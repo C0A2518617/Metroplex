@@ -1605,3 +1605,15 @@ utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。
 `engine/app/main.cpp` と `scripts/capture_model_quality.ps1` に単体／正背面／時刻の診断指定を追加。工業6、公共4、runtime utility7、project11、fallback23、駅3の54対象について12／18／00時×2方向の324画像と駅舎詳細12画像、計336画像を `build/model-quality-p2-final/` に保存。駅は鉄道用uploaderを通して材質semanticを保持し、Asset uploader経由の初回画像を除外した。画像は生成物、スクリプトはGit管理。
 
 最新評価は `3d_models.md` のP2節。LandfillはC→B、公園・広場・通常駅は未判定→B。fallback23件とdefault組立駅presetは未判定→Cとして不足を明確化し、品質合格扱いにはしない。fallbackの一面に偏る開口、projectの簡略箱・境界、通常駅の近景案内は残課題。LOD専用形状、normal map、可読な日本語案内、全斜面／全回転／移動中LOD／自然成長の網羅確認は未追加。広場の灯具は地面を照らす新規光源ではなく、任意の駅との自動接続も未実装。
+
+## 2026-09-08: 集合住宅の造形と街路反復の修正
+
+ユーザーの連続配置画像を受け、前回の「各棟の情報量を増やす」だけの方針を修正。中高密度住宅8件（#4〜8、31〜32、41）の段状・双塔・crown・丸階段室を直方体主体へ整理し、前面は階ごとに連続するバルコニー、側面は小窓と余白へ変更。既存ID、登録区分、敷地、全高は維持し、別モデル登録は増やしていない。各36 objects、8材質、972〜5,700 preview triangles。
+
+変更は `engine/assets/growable_buildings.cpp` と `urban_building_details.h`。サッシを濃い灰色、外壁を左官・微細タイル、窓反射率0.48へ変更。`shaders/basic.hlsl` で高反射windowの昼の空色寄与を増やし、黒潰れを抑える。夜間の発光には加算しない。`engine/graphics/growable_building_mesh.cpp` の住宅paletteは棟seedごとの4色へ変更（戸建ての共通色調にも適用）。既存の高さvariationと敷地適合によるモデル選択は維持。
+
+`growable_building_mesh.cpp/.h` にruntime変形・色・外構を使った12棟反復の診断fixtureを追加。`engine/app/main.cpp`、`scripts/capture_model_quality.ps1` の apartment／apartment-street は8モデルの単体・二列配置を昼夜・反対方向から撮影。`build/apartment-calm-final/` の64画像と50k playable city住宅街画像を確認。カタログindexは3,4,5,6,7,30,31,40。初回の後半3件の撮影指定誤りを訂正して撮り直した。反復fixtureに道路ネットワークはなく、実都市画像を別に確認している。
+
+必須 `build.bat test` のweb-ui-release全targetビルド、Web UI検査、CTest44/44成功。`tests/asset_preview_tests.cpp` に連続腰壁・端壁・材質と不要な段状形態の不在を追加し、従来の段状／双塔件数期待値を新方針に合わせた。`3d_models.md` 最新節に詳細を記録。
+
+制約: 同じモデルの連続を禁止する選択処理、配置・道路・敷地サイズの変更、専用LOD、住戸仕切り・生活小物は今回追加していない。反復fixtureの外周は一部画角端へかかるため単体も併用。商業・officeの複雑な形状は本変更の対象外。全斜面・全seed・LOD遷移の目視保証はしない。

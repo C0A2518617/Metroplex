@@ -91,6 +91,16 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
     doc.provenance = "Metroplex Japanese urban set v10; shared facade and roof components";
     // Opaque massing; the window materials belong only to individual openings.
     doc.materials[0] = doc.materials[5]; doc.materials[0].name = "Facade";
+    if (residential) {
+        doc.provenance = "Metroplex Japanese apartment slabs v11; calm continuous balconies";
+        // Fine plaster is quieter than strong horizontal siding at street scale.
+        doc.materials[5].texture = variant%2==0 ? "wall_mortar_light_01" : "wall_microtile_warm_02";
+        doc.materials[5].texture_scale_m = 2.0F;
+        doc.materials[0] = doc.materials[5]; doc.materials[0].name="Facade";
+        doc.materials[7].base_color = {.43F,.46F,.46F,1};
+        doc.materials[6].reflectivity = .48F;
+        doc.materials[6].roughness = .24F;
+    }
     doc.materials[4].texture = commercial ? "wooddeck_used" : "wall_microtile_warm_02";
     doc.materials[4].texture_scale_m = 1.2F;
     // Keep the original massing; all broad vertical faces are opaque.
@@ -130,13 +140,13 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
         if (available<1.0F) continue;
         const auto rows=static_cast<std::uint32_t>(std::max(1.0F,std::floor(available/2.8F)));
         const float pitch=available/static_cast<float>(rows);
-        const float wh=std::min(residential ? 1.65F : 1.85F,pitch-.45F);
+        const float wh=std::min(residential ? 1.50F : 1.85F,pitch-.45F);
         for (int face=0;face<4;++face) {
             const bool side=face>=2; const float sign=face%2==0 ? 1.0F : -1.0F;
             const float span=mass.dimensions[side ? 2 : 0];
-            const auto cols=static_cast<std::uint32_t>(std::max(1.0F,std::floor(span/(residential ? 2.5F : 2.1F))));
+            const auto cols=static_cast<std::uint32_t>(std::max(1.0F,std::floor(span/(residential ? (side ? 4.8F : 3.0F) : 2.1F))));
             const float spacing=span/static_cast<float>(cols);
-            const float ww=std::min(1.65F,spacing-.40F);
+            const float ww=std::min(residential && side ? .75F : 1.65F,spacing-.40F);
             const float along=-span*.5F+spacing*.5F;
             std::array<float,3> p=mass.position;
             p[1]=start+wh*.5F;
@@ -158,10 +168,17 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
                 side ? std::array<float,3>{.035F,wh,.045F} :
                     std::array<float,3>{.045F,wh,.035F},7,count,step);
             if (residential && face==0) {
-                p[1]-=wh*.5F+.13F; p[2]+=.20F;
-                box("Apartment balcony slabs",p,{ww+.3F,.12F,.55F},2,count,step);
-                p[1]+=.50F; p[2]+=.22F;
-                box("Apartment balcony guards",p,{ww+.3F,.80F,.07F},7,count,step);
+                p[0]=mass.position[0]; p[1]-=wh*.5F+.13F;
+                p[2]=mass.position[2]+mass.dimensions[2]*.5F+.45F;
+                const std::array<std::uint32_t,3> bands{1,rows,1};
+                const std::array<float,3> band_step{0,pitch,0};
+                box("Apartment balcony slabs",p,{span,.12F,.95F},2,bands,band_step);
+                p[1]+=.53F; p[2]+=.43F;
+                box("Apartment balcony guards",p,{span,.88F,.09F},5,bands,band_step);
+                // End cheeks make the continuous balcony visibly attached.
+                p[0]-=span*.5F-.055F; p[2]-=.40F;
+                box("Apartment balcony end cheeks",p,{.11F,.88F,.88F},5,
+                    {2,rows,1},{span-.11F,pitch,0});
             }
         }
     }

@@ -132,4 +132,9 @@ struct GrowableBuildingRevisions { std::uint64_t body = 0, scene = 0; };
     GrowableBuildingGalleryLayout* layout = nullptr,
     std::string* error = nullptr);
 
+// Repeated-model stress fixture using runtime transforms, material seeds and lot dressing.
+[[nodiscard]] bool build_growable_building_street_mesh(
+    const assets::GrowableBuildingCatalog& catalog,
+    const std::filesystem::path& asset_root, std::size_t asset_index,
+    RoadRenderMesh& output, std::string* error = nullptr);
 } // namespace metroplex::graphics

@@ -2,6 +2,20 @@
 
 監査日: 2026-09-08 / 対象ソース: `8ba5412` / 基準: 日本瓦住宅 published revision 7。
 
+## 集合住宅の過密な反復を修正（2026-09-08）
+
+前回の単体重視の評価を訂正する。段状の棟へ小窓・独立バルコニーを全面配列すると、街路で連続した際に黒い穴と白い縁が密集して見えた。対象は中高密度住宅8件（#4〜8、31〜32、41）。基準住宅・戸建て・商業・officeの形状は変更しない。
+
+- 住宅の段状・双塔・丸階段室・crownを廃し、低い基壇と一つの直方体へ整理。既存ID、用途・密度・レベル、敷地、全高は維持。上部の幅と奥行きに余白を確保。
+- 前面バルコニーは窓ごとの小箱から階ごとに連続する床・腰壁・端壁へ変更。側面窓は幅0.75m、間隔約4.8m以上の控えめな配列とし、壁の余白を残す。サッシを濃い灰色、外壁を細かな左官／微細タイルへ変更。
+- 窓の反射率を0.48に設定。`basic.hlsl` の既存window材質処理で反射率に応じた昼の空色寄与を加え、黒潰れを緩和。夜間はこの寄与が消える。共通shaderなので他の高反射window材質にも適用されるが、大壁面を発光させる変更ではない。
+- 住宅のruntime色選択を地区一色優先から棟seedごとの4色へ変更。戸建てもこの共通住宅色調整の対象。既存の4段階の高さ変動を維持。選択可能なモデルは敷地寸法・密度・レベルによって制約されるため、同じモデルの連続を禁止する選択ロジックは追加していない。
+- 各モデル36 objects / 8 materials。preview trianglesはSakura 972、Riverside 972、Garden 1,452、Metro Residence 3,432、Skyline 5,316、Terrace Residence 3,672、Twin Court 5,700、Alley Court 972。native validation、材質、連続腰壁、凹凸の再導入防止をテスト。
+- 必須web-ui-release全targetビルド・Web UI配置検査・CTest44/44成功。`scripts/capture_model_quality.ps1 -OutputDirectory build/apartment-calm-final -Kinds apartment,apartment-street -Hours 12,0` で単体32画像＋各12棟反復32画像を生成。index 0〜7は上記8モデル順。`city-residential.bmp` は50k playable cityの住宅街、昼の実シーン追加確認。画像はローカル生成物。
+- 反復fixtureは本体の変形・色seed・外構生成を使う診断用二列配置で、自然成長・道路ネットワークの再現ではない。一部外周の屋根が画角端へかかるため全体形状は単体画像でも確認。住棟ごとの窓明かり、接地、腰壁の連続性を比較し、単体だけの合格判定を避けた。
+
+関連: `engine/assets/growable_buildings.cpp`、`engine/assets/urban_building_details.h`、`engine/graphics/growable_building_mesh.cpp/.h`、`shaders/basic.hlsl`、`engine/app/main.cpp`、`tests/asset_preview_tests.cpp`。残る制約は専用LOD、住戸仕切り・室外機・生活小物、隣棟間隔の都市計画上の調整、同型連続を制御する選択方針。今回は落ち着いた普通の住棟へ寄せる修正で、全8件を個性的な高級物件へ作り替えたものではない。
+
 ## P2実装: 工業・公共・utilityと残りの描画経路（2026-09-08）
 
 以下は初回監査後の更新。元の全件表は当時の評価として残す。日本らしさは工業の折板・シャッター・管理用開口、公共の細いサッシと日本式の赤色警光灯、外構の歩行軸・植栽・水飲みで補強する。基準住宅の複製や別カタログへの重複登録はない。

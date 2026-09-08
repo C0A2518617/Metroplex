@@ -72,10 +72,12 @@ std::array<float, 3U> building_material_tint(
     auto profile = static_cast<std::size_t>((splitmix64(spatial_key) >> 22U) & 3U);
     if ((building_hash & 7U) == 0U)
         profile = (profile + static_cast<std::size_t>((building_hash >> 28U) & 3U)) & 3U;
+    if (use == assets::GrowableBuildingUse::Residential)
+        profile = static_cast<std::size_t>((building_hash >> 28U) & 3U);
 
     constexpr std::array<std::array<float, 3U>, 4U> residential{{
-        {1.035F, 0.995F, 0.945F}, {0.955F, 0.995F, 1.035F},
-        {1.020F, 0.955F, 0.910F}, {0.955F, 1.010F, 0.970F}}};
+        {1.08F, 1.04F, 0.98F}, {0.88F, 0.94F, 1.03F},
+        {0.86F, 0.80F, 0.73F}, {1.03F, 1.07F, 1.08F}}};
     constexpr std::array<std::array<float, 3U>, 4U> commercial{{
         {1.025F, 0.995F, 0.955F}, {0.945F, 0.985F, 1.045F},
         {1.010F, 0.965F, 0.925F}, {0.950F, 0.990F, 1.015F}}};
@@ -1360,15 +1362,21 @@ bool build_growable_building_gallery_range_mesh(
     const std::filesystem::path& asset_root, std::size_t first_asset,
     std::size_t maximum_buildings, std::size_t requested_columns,
     bool align_to_capture_camera, RoadRenderMesh& output,
-    GrowableBuildingGalleryLayout* output_layout, std::string* error) {
-    constexpr double spacing_x = 18.0;
-    constexpr double spacing_z = 18.0;
+    GrowableBuildingGalleryLayout* output_layout, std::string* error,
+    bool repeated_street = false) {
+    double spacing_x = 18.0;
+    double spacing_z = 18.0;
     const auto assets = catalog.assets();
     if (assets.empty() || first_asset >= assets.size() || maximum_buildings == 0U) {
         if (error != nullptr) *error = "growable building gallery range is empty";
         return false;
     }
-    const auto building_count = std::min(maximum_buildings, assets.size() - first_asset);
+    if (repeated_street) {
+        spacing_x=assets[first_asset].document.growable.footprint_width+1.2;
+        spacing_z=assets[first_asset].document.growable.footprint_depth+7.0;
+    }
+    const auto building_count = repeated_street ? maximum_buildings :
+        std::min(maximum_buildings, assets.size() - first_asset);
     const auto columns = std::min(std::max<std::size_t>(1U, requested_columns), building_count);
     const auto rows = (building_count + columns - 1U) / columns;
 
@@ -1384,7 +1392,7 @@ bool build_growable_building_gallery_range_mesh(
 
     auto& templates = mesh_template_cache(asset_root);
     for (std::size_t local_index = 0U; local_index < building_count; ++local_index) {
-        const auto asset_index = first_asset + local_index;
+        const auto asset_index = first_asset + (repeated_street ? 0U : local_index);
         const auto& asset = assets[asset_index];
         const auto found = templates.authored.find(asset.revision);
         RoadRenderMesh mesh;
@@ -1417,7 +1425,8 @@ bool build_growable_building_gallery_range_mesh(
         // road frontage; turn detail-page buildings around to expose that
         // authored front together with one side in the 45-degree review shot.
         parcel.footprint.rotation = align_to_capture_camera ? std::numbers::pi : 0.0;
-        const auto gallery_seed = static_cast<std::uint64_t>(asset_index + 1U) *
+        if (repeated_street) parcel.footprint.rotation = row==0 ? 0.0 : std::numbers::pi;
+        const auto gallery_seed = static_cast<std::uint64_t>((repeated_street ? local_index : asset_index) + 1U) *
             0x9E3779B97F4A7C15ULL;
         if (!append_transformed(generated, mesh, parcel, 1.0F, 0.0F,
                 gallery_seed, asset.document.growable.use)) {
@@ -1471,6 +1480,14 @@ bool build_growable_building_gallery_page_mesh(
     GrowableBuildingGalleryLayout* output_layout, std::string* error) {
     return build_growable_building_gallery_range_mesh(catalog, asset_root,
         first_asset, maximum_buildings, 6U, true, output, output_layout, error);
+}
+
+bool build_growable_building_street_mesh(
+    const assets::GrowableBuildingCatalog& catalog,
+    const std::filesystem::path& asset_root, std::size_t asset_index,
+    RoadRenderMesh& output, std::string* error) {
+    return build_growable_building_gallery_range_mesh(catalog,asset_root,
+        asset_index,12U,6U,false,output,nullptr,error,true);
 }
 
 } // namespace metroplex::graphics

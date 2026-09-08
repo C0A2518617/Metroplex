@@ -381,6 +381,20 @@ int main() {
             builtin.document.growable.use !=
                 metroplex::assets::GrowableBuildingUse::Industrial;
         if (structured_urban) {
+            if (builtin.document.growable.use == metroplex::assets::GrowableBuildingUse::Residential) {
+                CHECK(!has_named_part("side wing") && !has_named_part("crown"));
+                CHECK(!has_named_part("upper setback") && !has_named_part("paired wing"));
+                CHECK(builtin.document.materials[6].reflectivity >= .45F);
+                CHECK(builtin.document.materials[7].base_color[0] < .5F);
+                for (const auto& o : builtin.document.objects) {
+                    if (o.name=="Apartment balcony guards") {
+                        CHECK(o.array_count[0]==1U && o.array_count[2]==1U);
+                        CHECK(o.dimensions[0] > builtin.document.growable.footprint_width*.8F);
+                        CHECK(o.face_materials[0]==5U);
+                    }
+                }
+                CHECK(has_named_part("Apartment balcony end cheeks"));
+            }
             CHECK(has_named_part("Urban window frames"));
             CHECK(has_named_part("Urban window glazing"));
             CHECK(has_named_part("Urban sash mullions"));
@@ -716,7 +730,7 @@ int main() {
     CHECK(emissive_window_facades==0U);
     CHECK(structured_window_bay_assets==24U);
     CHECK(medium_residential_mass_variants==4U);
-    CHECK(medium_residential_courtyard_assets==1U);
+    CHECK(medium_residential_courtyard_assets==0U);
     CHECK(medium_commercial_mass_variants==4U);
     CHECK(medium_commercial_plate_assets==1U);
     CHECK(medium_commercial_l_shaped_assets==1U);
@@ -724,8 +738,8 @@ int main() {
     CHECK(medium_commercial_stepped_assets==1U);
     CHECK(medium_office_mass_variants==4U);
     CHECK(medium_office_paired_assets==1U);
-    CHECK(medium_l_shaped_assets==3U);
-    CHECK(medium_stepped_assets==2U);
+    CHECK(medium_l_shaped_assets==2U);
+    CHECK(medium_stepped_assets==1U);
     CHECK(broad_high_density_assets==14U);
     CHECK(pitched_low_residential==6U);
     CHECK(gable_low_residential==3U);
@@ -750,8 +764,8 @@ int main() {
     CHECK(high_urban_dark_faces==0U); // No upper mass retains the legacy photo material slot.
     CHECK(high_urban_warm_walls>=6U);
     CHECK(high_urban_cool_walls>=4U);
-    CHECK(high_stepped_mass_assets==3U);
-    CHECK(high_paired_mass_assets==3U);
+    CHECK(high_stepped_mass_assets==2U);
+    CHECK(high_paired_mass_assets==2U);
     metroplex::assets::GrowableBuildingCatalog gallery_catalog;
     gallery_catalog.reset_to_builtins();
     metroplex::graphics::GrowableBuildingGalleryLayout gallery_layout{};

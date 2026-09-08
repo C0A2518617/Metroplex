@@ -3822,6 +3822,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         (std::string(slugs[quality_index])+".massetproj"),doc,&error) ||
                     !graphics::build_asset_preview_mesh(runtime_paths.asset_root,doc,specimen,&error))
                     throw std::runtime_error(error);
+            } else if (quality_kind==L"apartment-street" && quality_index<8) {
+                constexpr std::array<std::size_t,8> indices{3,4,5,6,7,30,31,40};
+                std::string error;
+                if (!graphics::build_growable_building_street_mesh(growable_building_catalog,
+                        runtime_paths.asset_root,indices[quality_index],specimen,&error))
+                    throw std::runtime_error(error);
+            } else if (quality_kind==L"apartment" && quality_index<8) {
+                constexpr std::array<std::size_t,8> indices{3,4,5,6,7,30,31,40};
+                std::string error;
+                if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
+                        runtime_paths.asset_root,indices[quality_index],1U,specimen,nullptr,&error))
+                    throw std::runtime_error(error);
             } else if (quality_kind==L"industrial" && quality_index<6) {
                 std::string error;
                 if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
@@ -3837,7 +3849,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 maxy=std::max(maxy,v.position[1]);
             }
             asset_utility_gallery_layout={};
-            asset_utility_gallery_layout.building_count=1;
+            asset_utility_gallery_layout.building_count=quality_kind==L"apartment-street" ? 12U : 1U;
             asset_utility_gallery_layout.center_x=(minx+maxx)*.5;
             asset_utility_gallery_layout.center_z=(minz+maxz)*.5;
             asset_utility_gallery_layout.width=maxx-minx;
@@ -20155,7 +20167,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             "could not write asset utility capture manifest");
                     manifest << "mode=asset-utility-gallery\n"
                         << "file=" << asset_utility_capture_path.filename().string() << "\n"
-                        << "asset_count=" << (quality_index>=0 ? 1U : asset_utility_capture_slugs.size()) << "\n"
+                        << "asset_count=" << (quality_index>=0 ? asset_utility_gallery_layout.building_count : asset_utility_capture_slugs.size()) << "\n"
                         << "layout=" << (quality_index>=0 ? "single_specimen" : "3_columns_x_2_rows_row_major") << "\n"
                         << "width=" << result->width << "\n"
                         << "height=" << result->height << "\n"

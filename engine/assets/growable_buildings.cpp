@@ -60,8 +60,8 @@ constexpr std::array<SeedDefinition, 43> definitions{{
     {"Aurora Corporate", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 15.5F, 10.0F, 44.0F, "window04_dark", "granite_brown", {0.50F,0.60F,0.70F,1}, 3},
 
     // High-density districts need more than two silhouettes per use. These
-    // six assets deliberately use the unused detail 0/1 massing contracts:
-    // one stepped form and one paired-volume form for each urban use.
+    // Residential entries now use calm slabs; commercial/office retain
+    // the stepped and paired-volume contracts.
     {"Terrace Residence", GrowableBuildingUse::Residential, GrowableBuildingDensity::High, 3, 13.0F, 11.0F, 27.0F, "window01_dark", "roof_waterproof_concrete_01", {0.72F,0.68F,0.62F,1}, 1},
     {"Twin Court", GrowableBuildingUse::Residential, GrowableBuildingDensity::High, 3, 15.0F, 11.0F, 35.0F, "window03_dark", "roof_waterproof_concrete_01", {0.68F,0.66F,0.62F,1}, 0},
     {"Railway Galleria", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 13.0F, 11.0F, 25.0F, "window02_dark", "roof_waterproof_concrete_01", {0.66F,0.62F,0.56F,1}, 1},
@@ -557,121 +557,24 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     };
 
     switch (definition.use) {
-    case GrowableBuildingUse::Residential:
-        if (definition.density == GrowableBuildingDensity::Medium) {
-            constexpr float podium_height = 3.2F;
-            add_box("Residential podium", {0.0F, podium_height * 0.5F, 0.0F},
-                {definition.width, podium_height, definition.depth}, 5U, 5U, 1U, 2U);
-            const auto upper_height = definition.height - podium_height;
-            if (definition.detail == 0U) {
-                // Two unequal wings leave a readable notch in the roof line.
-                // Both masses sit on one street-facing podium, so this remains
-                // a single building and does not create a fake internal road.
-                const auto tall_x = -definition.width * 0.22F;
-                add_box("Apartment courtyard wing", {tall_x,
-                    podium_height + upper_height * 0.5F, -definition.depth * 0.10F},
-                    {definition.width * 0.46F, upper_height,
-                        definition.depth * 0.78F}, urban_mass_front, 5U, 1U, 2U);
-                add_box("Apartment courtyard side wing", {definition.width * 0.22F,
-                    podium_height + upper_height * 0.34F, definition.depth * 0.08F},
-                    {definition.width * 0.38F, upper_height * 0.68F,
-                        definition.depth * 0.58F}, 5U, 5U, 1U, 2U);
-
-            } else if (definition.detail == 1U) {
-                // A broad, shallow walk-up slab reads differently from the
-                // taller L and stepped variants even when the facade palette
-                // converges at metropolitan distance.
-                add_box("Apartment wing", {0.0F,
-                    podium_height + upper_height * 0.5F, -definition.depth * 0.14F},
-                    {definition.width * 0.92F, upper_height, definition.depth * 0.66F},
-                    urban_mass_front, 5U, 1U, 2U);
-
-            } else if (definition.detail == 2U) {
-                const auto main_x = -definition.width * 0.12F;
-                add_box("Apartment wing", {main_x,
-                    podium_height + upper_height * 0.5F, -definition.depth * 0.09F},
-                    {definition.width * 0.60F, upper_height, definition.depth * 0.84F},
-                    urban_mass_front, 5U, 1U, 2U);
-                add_box("Apartment side wing", {definition.width * 0.27F,
-                    podium_height + upper_height * 0.35F, definition.depth * 0.15F},
-                    {definition.width * 0.36F, upper_height * 0.70F,
-                        definition.depth * 0.48F}, 5U, 5U, 1U, 2U);
-
-            } else {
-                const auto lower_height = upper_height * 0.60F;
-                const auto upper_tier_height = upper_height - lower_height;
-                const auto lower_x = -definition.width * 0.06F;
-                add_box("Apartment lower wing", {lower_x,
-                    podium_height + lower_height * 0.5F, -definition.depth * 0.03F},
-                    {definition.width * 0.88F, lower_height, definition.depth * 0.82F},
-                    urban_mass_front, 5U, 1U, 2U);
-                add_box("Apartment wing", {definition.width * 0.10F,
-                    podium_height + lower_height + upper_tier_height * 0.5F,
-                    -definition.depth * 0.12F},
-                    {definition.width * 0.58F, upper_tier_height,
-                        definition.depth * 0.62F}, 5U, 5U, 1U, 2U);
-
-            }
-            if (definition.detail >= 2U)
-                add_round_stairwell({definition.width * 0.31F, 0.0F,
-                    -definition.depth * 0.13F}, 1.9F, podium_height, upper_height * 0.76F);
-            add_frontage("Residential entrance bay",
-                0.30F + 0.04F * static_cast<float>(definition.detail % 4U),
-                2.65F, 0.20F);
-            add_canopy(0.40F, 2.75F, 0.85F);
-            add_roof_equipment();
-        } else {
-            const auto podium_height = 4.0F;
-            const auto crown_height = definition.height * 0.20F;
-            const auto tower_height = definition.height - podium_height - crown_height;
-            add_box("Residential podium", {0.0F, podium_height * 0.5F, 0.0F},
-                {definition.width, podium_height, definition.depth}, 5U, 5U, 1U, 2U);
-            const auto stepped_high = definition.detail == 1U;
-            const auto paired_high = definition.detail == 0U;
-            const auto main_height = stepped_high ? tower_height * 0.62F : tower_height;
-            const auto main_width = definition.width *
-                (stepped_high ? 0.84F : paired_high ? 0.40F : 0.62F);
-            const auto main_x = paired_high ? -definition.width * 0.23F : variant_offset;
-            add_box("Residential tower", {main_x,
-                podium_height + main_height * 0.5F, -definition.depth * 0.08F},
-                {main_width, main_height, definition.depth * 0.78F},
-                urban_mass_front, 5U, 1U, 2U);
-
-            if (stepped_high) {
-                const auto upper_height = tower_height - main_height;
-                add_box("Residential upper setback", {definition.width * 0.12F,
-                    podium_height + main_height + upper_height * 0.5F,
-                    -definition.depth * 0.15F},
-                    {definition.width * 0.50F, upper_height,
-                        definition.depth * 0.56F}, 5U, 5U, 1U, 2U);
-            } else if (paired_high) {
-                add_box("Residential paired wing", {definition.width * 0.23F,
-                    podium_height + tower_height * 0.37F, definition.depth * 0.02F},
-                    {definition.width * 0.38F, tower_height * 0.74F,
-                        definition.depth * 0.68F}, 5U, 0U, 1U, 2U);
-            } else {
-                const auto wing_height = tower_height * 0.58F;
-                const auto wing_side = index % 2U == 0U ? -1.0F : 1.0F;
-                add_box("Residential street wing", {definition.width * 0.30F * wing_side,
-                    podium_height + wing_height * 0.5F, definition.depth * 0.10F},
-                    {definition.width * 0.30F, wing_height, definition.depth * 0.58F},
-                    5U, 0U, 1U, 2U);
-            }
-            add_box("Setback crown", {-variant_offset * 0.45F,
-                definition.height - crown_height * 0.5F, -definition.depth * 0.12F},
-                {definition.width * 0.62F, crown_height, definition.depth * 0.62F},
-                5U, 5U, 1U, 2U);
-            if (!stepped_high && !paired_high)
-                add_round_stairwell({definition.width * 0.31F, 0.0F,
-                    definition.depth * 0.16F}, 2.2F, podium_height,
-                    tower_height * 0.84F);
-            add_frontage("Residential entrance bay",
-                0.34F + 0.04F * static_cast<float>(definition.detail % 4U),
-                3.0F, 0.22F);
-            add_canopy(0.38F, 3.15F, 0.9F);
-            add_roof_equipment();
-        }
+    case GrowableBuildingUse::Residential: {
+        // Calm apartment slabs; one aligned ground floor and one upper body.
+        // Leave the street recess for a continuous balcony, not another wing.
+        constexpr float podium_height = 3.2F;
+        const float body_width = definition.width * (0.88F + .02F * (index % 3U));
+        const float body_depth = definition.depth - 1.2F;
+        add_box("Residential podium", {0, podium_height*.5F, 0},
+            {definition.width,podium_height,definition.depth},5U,5U,1U,2U);
+        add_box(definition.density == GrowableBuildingDensity::Medium ?
+                "Apartment wing" : "Residential tower",
+            {0,podium_height+(definition.height-podium_height)*.5F,-.6F},
+            {body_width,definition.height-podium_height,body_depth},
+            5U,5U,1U,2U);
+        add_frontage("Residential entrance bay",.34F,2.65F,.20F);
+        add_canopy(.40F,2.75F,.85F);
+        add_roof_equipment();
         break;
+    }
     case GrowableBuildingUse::Commercial:
         if (definition.density == GrowableBuildingDensity::Low) {
             add_box("Shop block", {0.0F, definition.height * 0.5F, 0.0F},

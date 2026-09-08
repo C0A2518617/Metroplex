@@ -756,7 +756,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // their contrast and the facade does not become self-lit.
             const float3 liftedGlass = sqrt(saturate(assetAlbedo));
             assetAlbedo = lerp(assetAlbedo, liftedGlass, daylight * 0.28f);
-            assetAlbedo += float3(0.024f, 0.034f, 0.052f) * daylight;
+            // Reflective authored glazing receives a muted sky contribution,
+            // not emission. Apartment openings should not read as black holes.
+            assetAlbedo += lerp(float3(0.024f, 0.034f, 0.052f),
+                float3(0.13f, 0.17f, 0.20f), saturate((reflectivity-.18f)*3.3f)) * daylight;
         }
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         // Authored city meshes share one broad shadow-map draw.  Preserve the
