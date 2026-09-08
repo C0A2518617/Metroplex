@@ -4029,6 +4029,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t finance_debt_status_revision = 0U;
         std::string finance_debt_status_action;
         std::string finance_debt_status_code = "ready";
+        std::uint64_t load_status_revision = 0U;
+        std::string load_status_state;
+        std::string load_status_message;
+        std::string load_status_detail;
         ui::NotificationFeed notification_feed;
         ui::NotificationCenter advisor_notifications{
             game::realtime_ticks_per_city_month, 4U, 128U};
@@ -8391,6 +8395,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             shipping::CitySaveState loaded{};
             shipping::SaveLoadReport report{};
             if (!save_manager.load_save(save_id, loaded, &report)) {
+                ++load_status_revision;
+                load_status_state = "error";
+                load_status_message = report.user_message.empty() ?
+                    "Unable to load save" : report.user_message;
+                load_status_detail = report.diagnostic;
                 notification_feed.push(report.user_message.empty() ?
                     "Unable to load save" : report.user_message,
                     ui::NotificationSeverity::Critical, utility_tick);
@@ -8400,6 +8409,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             std::string load_error;
             if (!restore_city_state(loaded, &load_error)) {
+                ++load_status_revision;
+                load_status_state = "error";
+                load_status_message = "Unable to restore saved city";
+                load_status_detail = load_error;
                 notification_feed.push("Unable to restore saved city",
                     ui::NotificationSeverity::Critical, utility_tick);
                 core::log_format(core::LogLevel::Warning, "Save restore failed: {}", load_error);
@@ -8427,6 +8440,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 report.recovered_backup ? ui::NotificationSeverity::Warning :
                     ui::NotificationSeverity::Info,
                 utility_tick);
+            ++load_status_revision;
+            load_status_state = "success";
+            load_status_message = report.recovered_backup ?
+                "Backup save recovered and loaded" : "City loaded";
+            load_status_detail.clear();
             return true;
         };
         const auto apply_ui_control = [&](ui::UiControlId control) {
@@ -17918,6 +17936,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"uiScreen\":\"" << web_ui_screen_name(player_ui.screen) << "\""
                         << ",\"mainMenu\":" << (player_ui.screen == ui::UiScreen::MainMenu ? "true" : "false")
                         << ",\"savedGameAvailable\":" << (player_ui.saved_game_available ? "true" : "false")
+                        << ",\"loadStatus\":{\"revision\":" << load_status_revision
+                        << ",\"state\":\"" << json_escape(load_status_state)
+                        << "\",\"message\":\"" << json_escape(load_status_message)
+                        << "\",\"detail\":\"" << json_escape(load_status_detail) << "\"}"
                         << ",\"saveEntries\":[";
                     for (std::size_t index = 0U; index < save_catalog.size(); ++index) {
                         const auto& entry = save_catalog[index];

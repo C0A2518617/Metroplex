@@ -1463,3 +1463,12 @@ P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エ
 | P2-16 | 政策結果ヘルプ | 2–4人日 | 財政設定と次回決算の因果を読めるようにする | `engine/app/main.cpp`, `workplace/final.html`, `workplace/runtime.js`, `workplace/styles/legacy.css` | 各設定に任意の説明を置き、設定値・実効値・反映時期・実収支を表示。資金不足から財政へ遷移 |
 
 最終検証は必須`web-ui-release`の全ビルド、Web UI型・構文・Vitest **61/61**、CTest **44/44**、package必須34ファイル・manifest 45件のhash検査、別cwdのpackaged smokeがすべて成功した。P2残件は7件である。
+
+### 2026-09-08 道路プレビュー入力・Abiko読込の回帰修正
+
+| 優先度 | 問題 | 工数目安 | 期待インパクト | 関連ファイル | 完了条件／状態 |
+|---|---|---:|---|---|---|
+| P0 | 道路の始点確定後にマウス移動がプレビューへ届かない | 0.5人日 | 道路形状を確定前に正しく確認できる | `engine/platform/windows/win32_window.cpp`, `workplace/runtime.js` | WebView入力の注入で親HWNDへ物理captureを移さず、frame内の継続pointermoveをネイティブ座標へ送る。始点後の移動だけで終点プレビューが追従し、WASD再描画を必要としないこと |
+| P0 | タイトルからAbikoを選ぶと無反応 | 0.5人日 | 既存都市を失わず再開でき、失敗時も原因を判断できる | `engine/game/game_session_save.cpp`, `engine/app/main.cpp`, `workplace/final.html`, `workplace/legacy/app.js` | v5以前の達成済み目標をv6へ正規化してAbikoを復元。読込中はダイアログを閉じず、失敗理由と診断詳細を同画面へ表示。実Abikoの別process復元で確認 |
+
+修正前の実Abikoはファイル検査には合格したが、live復元で`invalid objective state`を記録した。修正後は元セーブを変更しない隔離プロファイルで同じファイルを起動し、人口都市のゾーン28,024セル・道路75区間を復元してcity soakを終了コード0で完走した。必須`web-ui-release`のCTest **44/44**とWeb UI検査も合格した。

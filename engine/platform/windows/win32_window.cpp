@@ -210,11 +210,34 @@ void Win32Window::inject_mouse_move(std::int32_t x, std::int32_t y) {
 }
 void Win32Window::inject_mouse_button(std::uint8_t button, bool pressed,
     std::int32_t x, std::int32_t y) {
-    UINT message = 0U;
-    if (button == 0U) message = pressed ? WM_LBUTTONDOWN : WM_LBUTTONUP;
-    else if (button == 1U) message = pressed ? WM_MBUTTONDOWN : WM_MBUTTONUP;
-    else if (button == 2U) message = pressed ? WM_RBUTTONDOWN : WM_RBUTTONUP;
-    if (message != 0U) (void)handle_message(message, 0U, MAKELPARAM(x, y));
+    if (!input_enabled_) return;
+    mouse_x_ = x;
+    mouse_y_ = y;
+    // WebView2 owns the physical pointer and its capture. Routing an injected
+    // down event through handle_message() called SetCapture() on the parent
+    // HWND, stealing subsequent move/up events from WebView2. The first road
+    // point was therefore accepted while its live preview stayed at that
+    // point until camera movement forced a redraw.
+    if (button == 0U) {
+        if (pressed) left_click_ = true;
+        left_button_down_ = pressed;
+    } else if (button == 1U) {
+        if (pressed) {
+            middle_dragging_ = true;
+            middle_drag_delta_x_ = 0;
+            middle_drag_delta_y_ = 0;
+        } else {
+            middle_dragging_ = false;
+        }
+    } else if (button == 2U) {
+        if (pressed) {
+            right_dragging_ = true;
+            right_moved_ = false;
+        } else {
+            right_dragging_ = false;
+            right_click_ = !right_moved_;
+        }
+    }
 }
 void Win32Window::inject_mouse_wheel(float delta) noexcept {
     if (input_enabled_) wheel_delta_ += delta;

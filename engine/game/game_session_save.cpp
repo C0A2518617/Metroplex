@@ -136,12 +136,20 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
         })) return fail(error, "invalid objectives");
     if (version < 6U) {
         for (auto& objective : s.objectives) {
+            // Older builds could persist a completed objective with its last
+            // sampled progress below 1.0. Version 6 validates completion and
+            // adds sustained programme state, so normalize that legacy shape
+            // before GameSession validates the migrated save.
+            if (objective.completed) objective.progress = 1.0;
+            else if (objective.progress < 0.0) objective.progress = 0.0;
+            else if (objective.progress > 1.0) objective.progress = 1.0;
             if (objective.type == ObjectiveType::ProvideServiceCoverage ||
                 objective.type == ObjectiveType::ReachTransitRidership ||
                 objective.type == ObjectiveType::ReduceCongestion) {
                 objective.required_sustained_ticks = s.rules.ticks_per_month * 3ULL;
                 objective.sustained_ticks = objective.completed ?
                     objective.required_sustained_ticks : 0U;
+                objective.completed_tick = objective.completed ? s.last_tick : 0U;
             }
         }
     }

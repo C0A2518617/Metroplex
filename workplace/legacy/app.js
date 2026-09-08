@@ -17,6 +17,8 @@ document.querySelectorAll('[data-ui-density]').forEach(button =>
 const titleLayer = document.getElementById('titleLayer');
 const titleContinue = document.getElementById('titleContinue');
 const titleLoad = document.getElementById('titleLoad');
+const loadStatus = document.getElementById('loadStatus');
+let loadStatusRevision = -1;
 const tutorialLibraryLayer = document.getElementById('tutorialLibraryLayer');
 const tutorialLibraryOpen = document.querySelector('[data-tutorial-library-open]');
 const closeTutorialLibrary = (restoreFocus = true) => {
@@ -42,6 +44,24 @@ window.applyTitleScreen = state => {
   titleContinue.disabled = !state?.savedGameAvailable;
   titleContinue.title = state?.savedGameAvailable ? '' : '保存された都市はありません';
   applySaveCatalog(state?.saveEntries || []);
+  const status = state?.loadStatus || {};
+  const revision = Number(status.revision || 0);
+  if (revision !== loadStatusRevision) {
+    loadStatusRevision = revision;
+    loadStatus.hidden = !status.message;
+    loadStatus.classList.toggle('error', status.state === 'error');
+    const messages = {
+      'Unable to load save':uiString('セーブを読み込めませんでした', 'Unable to load save'),
+      'Unable to restore saved city':uiString('都市データを復元できませんでした', 'Unable to restore saved city'),
+      'City loaded':uiString('都市を読み込みました', 'City loaded'),
+      'Backup save recovered and loaded':uiString('バックアップから都市を復旧しました', 'Backup save recovered and loaded'),
+      'The selected city save no longer exists.':uiString('選択したセーブは移動または削除されています。', 'The selected city save no longer exists.'),
+      'Unable to load save. Save data is corrupted or incompatible.':uiString('セーブが破損しているか、このバージョンと互換性がありません。', 'Unable to load save. Save data is corrupted or incompatible.'),
+      'Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed.':uiString('セーブの読込メモリ上限、または空きメモリを超えています。現在の都市は変更していません。', 'Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed.')
+    };
+    loadStatus.textContent = status.message ?
+      `${messages[status.message] || status.message}${status.detail ? `\n${status.detail}` : ''}` : '';
+  }
   if (!open) closeTutorialLibrary(false);
   if (!open && !state?.pauseMenuOpen) closeLoadDialog();
 };
@@ -3435,8 +3455,10 @@ function applySaveCatalog(entries = []) {
           button.append(label, state);
           button.onclick = () => {
             if (!button.dataset.saveId) return;
+            loadStatus.hidden = false;
+            loadStatus.classList.remove('error');
+            loadStatus.textContent = uiString('都市を読み込んでいます…', 'Loading city…');
             window.chrome?.webview?.postMessage({type:'loadSave', id:button.dataset.saveId});
-            closeLoadDialog();
           };
           group.append(button);
         });

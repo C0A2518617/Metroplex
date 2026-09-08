@@ -2449,6 +2449,18 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   padding:18px 16px 16px;
 }
 .menu-window h2 { margin:0 0 12px; font-size:18px; }
+.load-status {
+  padding:8px 10px;
+  white-space:pre-wrap;
+  color:#c9f1d5;
+  background:rgba(31,86,58,.42);
+  border:1px solid rgba(101,201,137,.72);
+}
+.load-status.error {
+  color:#ffd0cc;
+  background:rgba(112,39,36,.48);
+  border-color:rgba(238,111,102,.8);
+}
 .system-layer {
   position:absolute;
   inset:0;

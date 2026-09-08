@@ -1338,7 +1338,9 @@
     event.preventDefault();
   });
   frame.addEventListener('pointermove', event => {
-    if (worldPointer !== event.pointerId && event.target !== frame) return;
+    // Pointer movement may target a transparent HUD/React child inside the
+    // frame. It is still the authoritative world cursor position; only clicks
+    // need strict world-surface hit testing.
     send({ type: 'pointer', phase: 'move', button: event.button, ...coordinates(event) });
   });
   frame.addEventListener('pointerup', event => {
