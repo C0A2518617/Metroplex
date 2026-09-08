@@ -1633,3 +1633,21 @@ utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。
 `engine/app/main.cpp` と `scripts/capture_model_quality.ps1` のindustrial撮影を7件へ拡張しindustrial-streetを追加。`build/industrial-fixed-final/` へ単体28、12棟反復28、fallback20の計76画像と50k実都市工業ビュー昼夜2画像を生成して確認した。詳細な対象別結果・再現コマンドは `3d_models.md` 最新節。静止画で浮遊・交差・大壁面発光は見られない。
 
 残る制約: 可読な社名・ドック番号、normal map、growable専用LOD、全傾斜・自然成長全件・移動中LOD遷移の網羅検証は未追加。fallbackは近接でgrowableより簡略。設備所有は従来設計に合わせたname判定でありsemantic field化していない。診断用反復配置だけで自然な街並みの多様性を保証せず、元の共通屋根3系統と棟seedによる変動を維持する。
+
+## 2026-09-08 日本の街並み6項目をruntimeへ統合
+
+「全部入れとけ」に対応し、日本語看板、道路の電柱・電線、公園の遊び場、線路フェンス、一方通行1車線の狭路、滑らかな鉄道高度変更を追加した。既存の建物・utility・道路・鉄道の採用経路を使い、publishedとproceduralへの同一モデル重複や既存セーブへの勝手な敷設は行わない。
+
+文字: `assets_source/textures/buildings/textures.manifest` の末尾ID46〜53へ汎用PNG8枚を追加。`scripts/generate_japanese_signs.ps1` がYu Gothicで日本語を組版し、PNGだけを配布する。`engine/assets/urban_building_details.h` は商業#9〜11、オフィス#23〜25、工業#16〜22の既存AssetDocumentへ正面表示を割り当てる。用途・密度・レベル・敷地は変更なし。`engine/graphics/japanese_signs.h` を既存の `population_city_fixture.cpp`（月極）、`parcel_life_dressing.cpp`（駐輪場）、`utility_facility_render.cpp`（公園・駅前・Landfill）が利用。支柱・背板は各既存モデルが所有する。`asset_preview.cpp` と `shaders/basic.hlsl` で看板のUV反転、繰返し、LODでの文字消失を修正し、道路propフラグをAsset材質と誤認しないよう分離した。
+
+公園: 既存PocketPark 18×18 mへ土の遊び場、砂場、鉄棒、園名を追加し、中央の舗装通路、ベンチ、水飲み、植栽を保持。StationPlaza 24×16 mは入口表示のみ追加。既存の外構33系統や側溝・ミラー・自販機等は再実装しない。駐輪場の背板・文字面の分だけparcel-life上限を27 props / 1,766 vertices / 8,358 indicesへ増加し、予算内の全配置を維持した。
+
+道路: `corridor_registry.h/.cpp` のbuiltin末尾へJapaneseOneLaneを追加（既存ID維持）。幅4.2 m、3.0 mのForward車道＋両側0.6 m路側帯、20 km/h、両側接道・区画対応。`corridor_save.h` と `main.cpp` は未使用builtinも選択・bindingできるよう既存registryへフォールバック。`RoadsTray.tsx` の道路→生活道路→「一方通行・生活路」から既存roadBuilder選択経路を使う。`road_render.cpp` は生活道路30 m・集散道路38 m間隔の電柱候補、同じ側の腕金、連続する支持柱間の弛んだ3本線を追加。線のalpha=0で影だけ見える不具合も修正。
+
+鉄道: `rail_vertical_alignment.h` が両端水平のcubic smoothstepを約4 m刻みにサンプリング。`RailTrackPlacementRequest` に任意の始終点高度を追加し、`rail_network.cpp` で実高度の勾配・地形・水面検査、上下線の誤接続防止、地上と高架の物理port接続・途中edge分岐を扱う。従来のatomic建設・保存形式を維持し、node高度として復元する。`TransportTray.tsx` とbridge protocol、`main.cpp` に「終点高さ」±1 m（地表から0〜30 m）を追加。始点を選んでから高さを調整し、既存線・駅へスナップした終点ではその実高さを優先する。プレビュー／preflight／建設は同じ高度列。`rail_render.cpp/.h` は傾斜する桁と約20 m基準の疎な橋脚を描く。地上線フェンスは並行線の外周だけに置き、駅と道路交差部は開口。道路topology変更時にもrail meshを更新する。
+
+最終検証: 必須 `build.bat test` によるweb-ui-release全target、配置済みWeb UI検査、CTest44/44成功。`workplace/ui` で `npm.cmd run check` のTypeScript／JS構文検査、Vitest61/61成功。`tests/test_main.cpp` は狭路builtin、両側接道、保存復元、1方向1車線20 km/hのrouting、電線不透明性を検査。`asset_station_train_tests.cpp` は200 m/6 m縦曲線、勾配拒否、rollback、上下線分離、地上／高架駅間経路、地上線途中からの接続を検査。既存Asset・utility・parcel-lifeテストも通過。
+
+`scripts/capture_model_quality.ps1` にbusiness/streetscapeを追加。`capture_japan_streetscape.ps1` と `contact_model_quality.ps1` で `build/japan-streetscape-final/` にモデル前後昼夜76、近接6、50k実都市の住宅／鉄道昼夜4、合計86 BMPとcontact PNGを生成。正面文字、夜間表示、支持と接地、電線の実体、柵の交差開口、連続した傾斜桁を実レンダリングで確認した。詳細・再現方法は `3d_models.md` 最新節。撮影生成物はコミットしない。
+
+制約: 任意文字入力ではなく8種の定型表示。電線はNear・同一道路の連続柱間だけで、交差点の配線網や電力simulationに対応するものではない。フェンス開口は道路クラスに基づく保守的な幅でcustom実幅未参照。鉄道高度は地上／高架0〜30 mのみで地下縦曲線は未対応、保存はnode列（元区間の分割上限256、preview上限4,096点）。全地形・自然成長・移動中LOD・手動UIジェスチャーの網羅検証はしていない。既存公園の生成頻度や街区構成は維持する。

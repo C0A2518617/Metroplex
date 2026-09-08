@@ -72,11 +72,12 @@ inline constexpr std::size_t ParcelLifePropFamilyCount =
 
 // Mixed-use parcels can reach the largest combination: 27 logical instances.
 // Summing every declared near-LOD reservation in that path requires at most
-// 1,754 vertices and 8,316 indices.  Keeping these production limits beside
+// 1,766 vertices and 8,358 indices, including the bicycle-parking label.
+// Keeping these production limits beside
 // the prop contract prevents a caller from retaining an obsolete pre-detail
 // cap and silently dropping already-selected street-life props.
-inline constexpr std::size_t ParcelLifeProductionMaxVertices = 1'754U;
-inline constexpr std::size_t ParcelLifeProductionMaxIndices = 8'316U;
+inline constexpr std::size_t ParcelLifeProductionMaxVertices = 1'766U;
+inline constexpr std::size_t ParcelLifeProductionMaxIndices = 8'358U;
 inline constexpr std::size_t ParcelLifeProductionMaxProps = 27U;
 
 struct ParcelLifeDressingBudget {

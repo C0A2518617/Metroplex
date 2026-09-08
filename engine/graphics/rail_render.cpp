@@ -548,12 +548,20 @@ CentralStationSpatialLayout central_station_spatial_layout(
 }
 
 RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_time_seconds,
-    const terrain::TerrainHeightfield* terrain, const RoadRenderBounds* render_bounds) {
+    const terrain::TerrainHeightfield* terrain, const RoadRenderBounds* render_bounds,
+    const transport::RoadNetworkSource* roads) {
     // Kept in the signature for compatibility.  All time-varying service
     // geometry is emitted by build_rail_service_train_visuals() below so this
     // result remains safe to cache across train poses.
     (void)visual_time_seconds;
     RoadRenderMesh mesh;
+    std::unordered_map<rail::RailNodeId,unsigned> node_degree;
+    for (const auto& e:network.edges()) if (e.enabled) {++node_degree[e.from];++node_degree[e.to];}
+    const auto short_span_support=[&](const rail::RailEdge& e,const rail::RailNode& a,const rail::RailNode& b,double spacing) {
+        if (node_degree[e.from]<=1 || node_degree[e.to]<=1) return true;
+        const bool along_x=std::abs(b.x-a.x)>=std::abs(b.z-a.z);
+        return std::floor((along_x?a.x:a.z)/spacing)!=std::floor((along_x?b.x:b.z)/spacing);
+    };
     const float track_color[] = {0.10F, 0.12F, 0.15F, 1.0F};
     const float ballast_color[] = {0.20F, 0.17F, 0.15F, 1.0F};
     // Low contrast is deliberate: dense dark sleepers alias into a giant
@@ -630,7 +638,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             const bool shared_gantry_owner = !companion || edge.id < companion->edge_id;
             const auto gantry_sequence_id = companion ?
                 std::min(edge.id, companion->edge_id) : edge.id;
-            if (shared_gantry_owner && gantry_sequence_id % 3U == 0U &&
+            const bool gantry_position=edge.length<8.0 ? short_span_support(edge,*from,*to,32.0) : gantry_sequence_id%3U==0U;
+            if (shared_gantry_owner && gantry_position &&
                 index == std::max<std::size_t>(1U, path.size() / 2U)) {
                 const double heading = std::atan2(second.z - first.z,
                     second.x - first.x);
@@ -660,6 +669,78 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 oriented_prism(mesh, gantry_x, gantry_z, first.elevation + 4.96,
                     heading, 0.10, 0.10, 0.34, rail_color,
                     rail_track_visual_code, 0U);
+            }
+        }
+    }
+
+    // Fences belong to the railway perimeter, never between a parallel pair.
+    // Query the road spatial index for crossing openings instead of placing
+    // uninterrupted barriers through streets. Station access stays unfenced.
+    const float fence_color[]{.31F,.38F,.35F,1};
+    for (const auto& edge:network.edges()) {
+        if (!edge.enabled || edge.station_internal || edge.elevation_mode!=rail::RailElevationMode::Surface) continue;
+        const auto from=std::find_if(network.nodes().begin(),network.nodes().end(),[&](const auto& n){return n.id==edge.from;});
+        const auto to=std::find_if(network.nodes().begin(),network.nodes().end(),[&](const auto& n){return n.id==edge.to;});
+        if (from==network.nodes().end() || to==network.nodes().end()) continue;
+        const bool legacy=legacy_double_track_centerline(network,edge);
+        const auto companion=legacy?std::optional<rail::RailSnapTarget>{}:parallel_track_at_midpoint(network,edge,*from,*to);
+        const auto path=edge_path(edge,*from,*to,terrain,render_bounds,legacy?rail::rail_standard_station_track_offset:0);
+        for (std::size_t i=1;i<path.size();++i) {
+            const auto& a=path[i-1]; const auto& b=path[i];
+            const double length=std::hypot(b.x-a.x,b.z-a.z);
+            if (length<.1) continue;
+            const double nx=-(b.z-a.z)/length,nz=(b.x-a.x)/length;
+            const unsigned count=static_cast<unsigned>(std::min(512.0,std::ceil(length/4.0)));
+            for (const double side:{-1.0,1.0}) {
+                if (companion && ((companion->x-(from->x+to->x)*.5)*nx+
+                    (companion->z-(from->z+to->z)*.5)*nz)*side>0) continue;
+                const double lateral=side*(legacy?4.05:1.8);
+                for (unsigned j=0;j<count;++j) {
+                    const double t0=static_cast<double>(j)/count,t1=static_cast<double>(j+1)/count;
+                    RailPathSample p{a.x+(b.x-a.x)*t0+nx*lateral,a.z+(b.z-a.z)*t0+nz*lateral,a.elevation+(b.elevation-a.elevation)*t0};
+                    RailPathSample q{a.x+(b.x-a.x)*t1+nx*lateral,a.z+(b.z-a.z)*t1+nz*lateral,a.elevation+(b.elevation-a.elevation)*t1};
+                    const double x=(p.x+q.x)*.5,z=(p.z+q.z)*.5;
+                    bool opening=false;
+                    for (const auto& station:network.stations()) {
+                        if (std::hypot(x-station.x,z-station.z)<18.0) {opening=true;break;}
+                    }
+                    if (roads && !opening) {
+                        for (const auto id:roads->segments_in_bounds({x-24,z-24},{x+24,z+24})) {
+                            const auto* road=roads->find_segment(id);
+                            if (!road || road->grade!=transport::RoadGrade::AtGrade) continue;
+                            const double clearance=road->profile==transport::RoadProfile::Local?8.0:
+                                road->profile==transport::RoadProfile::Collector?12.0:20.0;
+                            const auto near_line=[&](double ax,double az,double bx,double bz) {
+                                const double dx=bx-ax,dz=bz-az,den=dx*dx+dz*dz;
+                                const double t=den>0?std::clamp(((x-ax)*dx+(z-az)*dz)/den,0.0,1.0):0;
+                                return std::hypot(x-ax-dx*t,z-az-dz*t)<clearance;
+                            };
+                            if (road->geometry.size()>1) {
+                                for (std::size_t k=1;k<road->geometry.size();++k)
+                                    opening=opening || near_line(road->geometry[k-1].x,road->geometry[k-1].y,road->geometry[k].x,road->geometry[k].y);
+                            } else {
+                                const auto* ra=roads->find_node(road->from_node); const auto* rb=roads->find_node(road->to_node);
+                                if (ra && rb) opening=opening || near_line(ra->position.x,ra->position.y,rb->position.x,rb->position.y);
+                            }
+                            if (opening) break;
+                        }
+                    }
+                    if (opening) continue;
+                    if (terrain) {
+                        p.elevation=terrain->sample_render_height(p.x,p.z);
+                        q.elevation=terrain->sample_render_height(q.x,q.z);
+                    }
+                    for (const auto& post:{p,q}) oriented_prism(mesh,post.x,post.z,post.elevation,
+                        0,.07,.07,1.25,fence_color,rail_track_visual_code,0);
+                    for (const double height:{.28,1.15}) offset_prism(mesh,p,q,0,.026,height,.05,fence_color,rail_track_visual_code);
+                    // Sparse uprights read at street distance without a dense
+                    // repeating alpha texture shimmering at the city camera.
+                    for (unsigned bar=1;bar<4;++bar) {
+                        const double t=static_cast<double>(bar)/4;
+                        oriented_prism(mesh,p.x+(q.x-p.x)*t,p.z+(q.z-p.z)*t,
+                            p.elevation+(q.elevation-p.elevation)*t+.28,0,.024,.024,.9,fence_color,rail_track_visual_code,0);
+                    }
+                }
             }
         }
     }
@@ -700,15 +781,13 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             const double center_x = (first.x + second.x) * 0.5;
             const double center_z = (first.z + second.z) * 0.5;
             const double deck_y = std::min(first.elevation, second.elevation) - 0.52;
-            const double deck_length = length + 0.26;
-            oriented_prism(mesh, center_x, center_z, deck_y, heading,
-                deck_length, 4.25, 0.48, bridge_concrete, rail_track_visual_code, 0U);
+            offset_prism(mesh,first,second,0,2.125,-.52,.48,bridge_concrete,rail_track_visual_code);
             for (const double lateral : {-1.88, 1.88}) {
-                oriented_prism(mesh, center_x + normal_x * lateral,
-                    center_z + normal_z * lateral, deck_y + 0.42, heading,
-                    deck_length, 0.22, 0.62, bridge_shadow,
-                    rail_track_visual_code, 0U);
+                offset_prism(mesh,first,second,lateral,.11,-.10,.62,bridge_shadow,rail_track_visual_code);
             }
+            // A sampled grade has many short graph edges, not one pier per
+            // sample. Keep physical supports on a stable 20 m civil grid.
+            if (edge.length<8.0 && !short_span_support(edge,*from,*to,20.0)) continue;
             // Cross-beams remain sparse so a long viaduct does not become a
             // noisy picket fence from the product camera.
             oriented_prism(mesh, center_x, center_z, deck_y - 0.08,
@@ -1498,16 +1577,18 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
 
 RoadRenderMesh build_rail_preview_mesh(std::span<const double> x_positions,
     std::span<const double> z_positions, bool double_track,
-    rail::RailElevationMode elevation_mode, const terrain::TerrainHeightfield* terrain) {
+    rail::RailElevationMode elevation_mode, const terrain::TerrainHeightfield* terrain,
+    std::span<const double> elevations) {
     RoadRenderMesh mesh;
     if (x_positions.size() != z_positions.size() || x_positions.size() < 2U ||
-        x_positions.size() > 64U) return mesh;
+        x_positions.size() > 4096U || (!elevations.empty() && elevations.size()!=x_positions.size())) return mesh;
     const float ballast[] = {0.18F, 0.42F, 0.52F, 0.78F};
     const float rail_color[] = {0.50F, 0.90F, 0.98F, 0.95F};
     const double vertical_offset = elevation_mode == rail::RailElevationMode::Elevated ? 6.0 :
         elevation_mode == rail::RailElevationMode::Underground ? -6.0 : 0.0;
     for (std::size_t segment = 1U; segment < x_positions.size(); ++segment) {
         const auto height_at = [&](std::size_t index) {
+            if (!elevations.empty()) return elevations[index];
             const double base = terrain != nullptr ? static_cast<double>(terrain->sample_render_height(
                 x_positions[index], z_positions[index])) : 0.0;
             return base + vertical_offset;

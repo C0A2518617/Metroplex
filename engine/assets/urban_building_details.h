@@ -21,6 +21,7 @@ inline void detail_industrial_building(AssetDocument& doc) {
         {.76F,.83F,.85F,1},1.2F};
     doc.materials[5] = {"Secondary facade","wall_concrete_stained_01",.06F,.82F,0,
         {.78F,.77F,.72F,1},3.0F};
+    doc.materials[3] = {"Factory identification","sign_factory",0,.85F,0,{1,1,1,1},1};
     // Sheet metal, not black glass, on the service and processing masses.
     for (auto& o : doc.objects) {
         if (o.name=="Processing block" || o.name=="Service annex") {
@@ -90,6 +91,7 @@ inline void detail_industrial_building(AssetDocument& doc) {
                 {.10F,top,.10F},7);
             add("Factory entrance sign backing",{o.position[0],3.15F,o.dimensions[2]*.5F+.07F},
                 {2.1F,.38F,.12F},7);
+            doc.objects.back().face_materials[0]=3;
         }
         if (o.name=="Processing block") {
             const float top=o.position[1]+o.dimensions[1]*.5F;
@@ -298,6 +300,8 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
     }
     if (low && commercial) {
         box("Shop sign backing",{0,3.35F,front+.09F},{w*.80F,.45F,.13F},4);
+        doc.materials.push_back({"Shop identification","sign_shop",0,.85F,0,{1,1,1,1},1});
+        doc.objects.back().face_materials[0]=static_cast<std::uint16_t>(doc.materials.size()-1);
         if (variant==8) {
             box("Grocery produce bins",{w*.23F,.40F,front+.45F},{.40F,.55F,.44F},4,{2,1,1},{.48F,0,0});
             box("Grocery produce trays",{w*.23F,.70F,front+.45F},{.35F,.10F,.38F},7,{2,1,1},{.48F,0,0});
@@ -311,6 +315,9 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
             box("Arcade tenant sign divisions",{-w*.28F,3.36F,front+.18F},{.07F,.45F,.04F},7,{3,1,1},{w*.28F,0,0});
         }
     } else if (low) {
+        doc.materials.push_back({"Office identification","sign_office",0,.85F,0,{1,1,1,1},1});
+        box("Office entrance nameplate",{0,3.10F,front+.78F},{1.25F,.32F,.06F},7);
+        doc.objects.back().face_materials[0]=static_cast<std::uint16_t>(doc.materials.size()-1);
         if (variant==22) box("Studio timber entry fins",{w*.28F,1.5F,front+.25F},
             {.065F,2.7F,.18F},4,{4,1,1},{.12F,0,0});
         if (variant==23) box("Accountants stone portal lintel",{-w*.20F,2.7F,front+.30F},{1.2F,.18F,.24F},4);

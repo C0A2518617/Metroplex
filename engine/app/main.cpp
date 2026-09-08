@@ -56,6 +56,7 @@
 #include "engine/placement/placement_solver.h"
 #include "engine/rail/rail_line_builder.h"
 #include "engine/rail/rail_network.h"
+#include "engine/rail/rail_vertical_alignment.h"
 #include "engine/terrain/terrain_footprint.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_edit.h"
@@ -2381,6 +2382,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto quality_index_text = argument_value(L"--quality-index=");
         const int quality_index = quality_index_text.empty() ? -1 : std::stoi(quality_index_text);
         const bool quality_rear = arguments.find(L"--quality-rear") != std::wstring::npos;
+        const bool quality_close = arguments.find(L"--quality-close") != std::wstring::npos;
         if (quality_index >= 0 && !asset_utility_capture && !fallback_building_capture)
             throw std::runtime_error("quality specimen requires a catalog capture directory");
         const bool catalog_visual_capture = building_visual_capture ||
@@ -2922,6 +2924,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         terrain::WaterGeographySnapshot water_geography;
         std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> water_stream_pending;
         std::uint64_t cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t cached_rail_road_topology = 0;
         std::uint64_t cached_rail_static_slice_revision =
             std::numeric_limits<std::uint64_t>::max();
         std::uint64_t cached_rail_train_visual_revision =
@@ -3790,7 +3793,46 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         if (asset_utility_capture && quality_index>=0) {
             graphics::RoadRenderMesh specimen;
-            if (quality_kind==L"utility" && quality_index<7) {
+            if (quality_kind==L"streetscape" && quality_index<3) {
+                for (int tz=-8;tz<=8;++tz) for (int tx=-8;tx<=8;++tx)
+                    (void)terrain_heightfield.ensure_resident({tx,tz});
+                transport::RoadNetworkSource roads;
+                (void)roads.add_node({1,{-60,0},{}});(void)roads.add_node({2,{60,0},{}});
+                transport::RoadSourceSegment road;road.id=1;road.from_node=1;road.to_node=2;
+                road.geometry={{-60,0},{60,0}};road.directionality=transport::RoadDirectionality::OneWay;
+                (void)roads.add_segment(road);
+                if (quality_index==0) {
+                    specimen=graphics::build_road_segment_mesh(roads,*roads.find_segment(1),nullptr,&terrain_heightfield,
+                        &corridor::built_in_runtime_corridor(corridor::BuiltInCorridorPreset::JapaneseOneLane));
+                } else {
+                    rail::RailNetwork tracks;
+                    if (quality_index==1) {
+                        const std::array<RailWorldPoint,2> path{{{-100,0},{100,0}}};
+                        const auto samples=rail::sample_vertical_alignment_path<RailWorldPoint>(path);
+                        const double ground=terrain_heightfield.sample_render_height(-100,0);
+                        const auto heights=rail::vertical_alignment_heights<RailWorldPoint>(samples,ground,ground+6);
+                        std::vector<rail::RailTrackPlacementRequest> requests;
+                        for (std::size_t i=1;i<samples.size();++i) {
+                            rail::RailTrackPlacementRequest r{samples[i-1].x,samples[i-1].y,samples[i].x,samples[i].y,
+                                rail::RailElevationMode::Elevated,false,.06};
+                            r.start_elevation=heights[i-1];r.end_elevation=heights[i];requests.push_back(r);
+                        }
+                        if (!tracks.build_tracks_atomic(requests,terrain_heightfield).success())
+                            throw std::runtime_error("graded railway fixture failed");
+                    } else {
+                        if (!tracks.build_track({-2.2,-60,-2.2,60},terrain_heightfield).success() ||
+                            !tracks.build_track({2.2,-60,2.2,60},terrain_heightfield).success())
+                            throw std::runtime_error("fenced railway fixture failed");
+                    }
+                    specimen=graphics::build_rail_mesh(tracks,0,&terrain_heightfield,nullptr,quality_index==2?&roads:nullptr);
+                    if (quality_index==2) (void)append_rail_preview_mesh(specimen,graphics::build_road_segment_mesh(roads,*roads.find_segment(1),nullptr,&terrain_heightfield));
+                }
+            } else if (quality_kind==L"business" && quality_index<6) {
+                constexpr std::array<std::size_t,6> indices{8,9,10,22,23,24};
+                std::string error;
+                if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
+                    runtime_paths.asset_root,indices[quality_index],1,specimen,nullptr,&error)) throw std::runtime_error(error);
+            } else if (quality_kind==L"utility" && quality_index<7) {
                 specimen=graphics::build_utility_facility_mesh(
                     static_cast<ui::UtilityFacilityKind>(quality_index),0,0,0,nullptr);
             } else if (quality_kind==L"civic" && quality_index<4) {
@@ -4329,6 +4371,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool rail_double_track = true;
         rail::RailElevationMode rail_selected_elevation =
             rail::RailElevationMode::Surface;
+        bool rail_smooth_grade = false;
+        double rail_target_height = 0.0;
+        double rail_start_elevation = 0.0;
         struct RailServiceStopPick {
             std::optional<rail::RailServiceStop> stop;
             bool explicit_platform = false;
@@ -4641,6 +4686,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (quality_kind==L"station" && quality_index>=3)
                 camera.world_height=quality_index==3 ? 38.0 : 60.0;
             camera.distance=camera.world_height*1.8;
+            if (quality_close) {
+                camera.world_height*=.4;
+                camera.distance=camera.world_height*1.8;
+            }
         }
         if (japan_night_showcase) {
             const auto aspect = window.height() == 0U ? 1.0 :
@@ -6525,8 +6574,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             assignment_delay_frames = 0U;
         };
         const auto selected_corridor_runtime = [&]() -> const corridor::RuntimeCorridorType* {
-            return active_custom_road ? corridor_runtime.registry().find_runtime(
-                active_custom_road->asset_id, active_custom_road->revision) : nullptr;
+            if (!active_custom_road) return nullptr;
+            const auto* runtime=corridor_runtime.registry().find_runtime(
+                active_custom_road->asset_id,active_custom_road->revision);
+            return runtime ? runtime : corridor::built_in_corridor_registry().find_runtime(
+                active_custom_road->asset_id,active_custom_road->revision);
         };
         const auto occupied_building_footprint = [&](const building::BuildingEntity& building) {
             const auto* parcel = parcel_buildings.find(building.parcel);
@@ -9152,6 +9204,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         control == RailTrackUnderground ?
                             rail::RailElevationMode::Underground :
                             rail::RailElevationMode::Surface;
+                    rail_smooth_grade=false;
                 }
                 if (control == RailService || control == RailServiceRapid) {
                     const bool rapid = control == RailServiceRapid;
@@ -11312,6 +11365,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "railTrackConfig") {
                     if (!game_session.is_unlocked(game::UnlockId::Rail)) continue;
+                    if (const auto height=web_json_number(message,"height")) {
+                        rail_target_height=std::clamp(*height,0.0,30.0);
+                        rail_smooth_grade=true;
+                        rail_selected_elevation=rail::RailElevationMode::Elevated;
+                        preview_upload_required=true;
+                        continue;
+                    }
+                    rail_smooth_grade=false;
                     rail_double_track = std::lround(
                         web_json_number(message, "tracks").value_or(2.0)) == 2L;
                     const auto elevation = web_json_string(message, "elevation").value_or("Surface");
@@ -11471,8 +11532,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             preset_name == "Highway" ? corridor::BuiltInCorridorPreset::Highway :
                             corridor::BuiltInCorridorPreset::LocalStreet;
                         (void)road_builder_editor.begin_from_preset(preset, &builder_error);
-                    } else if (action == "editAsset" || action == "selectAsset") {
-                        const auto parsed = corridor_asset_reference(web_json_string(message, "assetKey").value_or(""));
+                    } else if (action == "editAsset" || action == "selectAsset" || action == "selectNarrowLane") {
+                        const auto parsed = action == "selectNarrowLane" ?
+                            std::optional<corridor::CorridorAssetReference>{{corridor::built_in_corridor_asset_id(
+                                corridor::BuiltInCorridorPreset::JapaneseOneLane),1U}} :
+                            corridor_asset_reference(web_json_string(message, "assetKey").value_or(""));
                         const auto* definition = parsed ? corridor_runtime.find_definition(*parsed) : nullptr;
                         if (definition == nullptr) builder_error = "Road asset is missing";
                         else if (action == "editAsset") (void)road_builder_editor.begin_from_asset(*definition, &builder_error);
@@ -12904,6 +12968,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::optional<rail::RailSnapTarget> rail_cursor_snap;
             std::vector<RailWorldPoint> rail_current_path;
             std::vector<RailWorldPoint> rail_current_paired_path;
+            const auto rail_alignment_heights = [&](std::span<const RailWorldPoint> path) {
+                if (!rail_smooth_grade || path.empty()) return std::vector<double>{};
+                const auto& end=path.back();
+                const double target=rail_cursor_snap ? rail_cursor_snap->elevation :
+                    terrain_heightfield.sample_render_height(end.x,end.y)+rail_target_height;
+                return rail::vertical_alignment_heights(path,rail_start_elevation,target);
+            };
             bool rail_current_path_auto_curve = false;
             bool rail_current_path_valid = true;
             bool rail_current_endpoint_alignment_valid = true;
@@ -13066,6 +13137,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             rail_double_track ? 2.8 : 1.5, 8.0);
                         rail_cursor_snap = rail_network.find_snap_target({cursor.x, cursor.y,
                             generic_snap_radius, snap_elevation, true, false, false});
+                    }
+                    if (!rail_cursor_snap && rail_smooth_grade) {
+                        rail_cursor_snap=rail_network.find_snap_target({cursor.x,cursor.y,
+                            station_port_snap_radius,rail::RailElevationMode::Surface,true,true,false});
                     }
                     if (rail_cursor_snap) {
                         rail_cursor = {rail_cursor_snap->x, rail_cursor_snap->z};
@@ -13309,6 +13384,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             rail_current_path_reason = "BuildingOccupied";
                         }
                     }
+                }
+                if (rail_smooth_grade && rail_pending_start) {
+                    rail_current_path=rail::sample_vertical_alignment_path<RailWorldPoint>(rail_current_path);
+                    rail_current_paired_path=rail::sample_vertical_alignment_path<RailWorldPoint>(rail_current_paired_path);
                 }
                 if (terrain_tool_mode != TerrainToolMode::None) {
                     const auto operation = terrain_tool_mode == TerrainToolMode::Lower ?
@@ -14962,6 +15041,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (!rail_pending_start) {
                                 rail_pending_start = rail_cursor;
                                 rail_pending_start_snap = rail_cursor_snap;
+                                rail_start_elevation=rail_cursor_snap ? rail_cursor_snap->elevation :
+                                    terrain_heightfield.sample_render_height(rail_cursor.x,rail_cursor.y)+
+                                    (rail_smooth_grade ? rail_target_height :
+                                        rail_selected_elevation==rail::RailElevationMode::Elevated ? 6.0 :
+                                        rail_selected_elevation==rail::RailElevationMode::Underground ? -6.0 : 0.0);
                                 const bool station_port_locked = rail_pending_start_snap &&
                                     rail_pending_start_snap->kind == rail::RailSnapKind::StationPort;
                                 notification_feed.push(station_port_locked ?
@@ -14990,6 +15074,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 const auto append_path = [&](std::span<const RailWorldPoint> path,
                                     bool allow_automatic_bridge = true) {
                                     if (path.size() < 2U) return false;
+                                    const auto heights=rail_alignment_heights(path);
                                     for (std::size_t segment = 1U; segment < path.size(); ++segment) {
                                         if (std::hypot(path[segment].x - path[segment - 1U].x,
                                                 path[segment].y - path[segment - 1U].y) < 0.5) return false;
@@ -14997,6 +15082,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                             path[segment].x, path[segment].y, elevation, allow_automatic_bridge,
                                             transport::network_maximum_average_grade,
                                             construction_anarchy});
+                                        if (!heights.empty()) {
+                                            requests.back().start_elevation=heights[segment-1];
+                                            requests.back().end_elevation=heights[segment];
+                                        }
                                     }
                                     return true;
                                 };
@@ -16337,7 +16426,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     rail_render_bounds.minimum_y != cached_rail_render_bounds.minimum_y ||
                     rail_render_bounds.maximum_x != cached_rail_render_bounds.maximum_x ||
                     rail_render_bounds.maximum_y != cached_rail_render_bounds.maximum_y;
-                const bool rail_network_changed = cached_rail_render_hash != rail_network.state_hash();
+                const bool rail_network_changed = cached_rail_render_hash != rail_network.state_hash() ||
+                    cached_rail_road_topology != road_source.topology_version();
                 const bool rail_static_slice_revision_changed =
                     cached_rail_static_slice_revision !=
                         rail_vertical_slice.static_visual_revision();
@@ -16431,7 +16521,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto rail_mesh_build_started = std::chrono::steady_clock::now();
                     auto rail_mesh = graphics::build_rail_mesh(
                         rail_network, static_cast<double>(utility_tick) * 0.05,
-                        &terrain_heightfield, &rail_render_bounds);
+                        &terrain_heightfield, &rail_render_bounds,&road_source);
                     frame_rail_mesh_build_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_mesh_build_started).count();
                     app::RailVerticalSliceMeshMetrics slice_metrics;
@@ -16456,6 +16546,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     frame_rail_mesh_set_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_mesh_set_started).count();
                     cached_rail_render_hash = rail_network.state_hash();
+                    cached_rail_road_topology = road_source.topology_version();
                     cached_rail_render_bounds = rail_render_bounds;
                     cached_rail_static_slice_revision =
                         rail_vertical_slice.static_visual_revision();
@@ -17167,13 +17258,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto preflight_path = [&](std::span<const RailWorldPoint> path,
                             bool allow_automatic_bridge = true) {
                             if (path.size() < 2U) return false;
+                            const auto heights=rail_alignment_heights(path);
                             for (std::size_t segment = 1U; segment < path.size(); ++segment) {
-                                const rail::RailTrackPlacementRequest request{
+                                rail::RailTrackPlacementRequest request{
                                     path[segment - 1U].x, path[segment - 1U].y,
                                     path[segment].x, path[segment].y,
                                     rail_selected_elevation, allow_automatic_bridge,
                                     transport::network_maximum_average_grade,
                                     construction_anarchy};
+                                if (!heights.empty()) {
+                                    request.start_elevation=heights[segment-1];
+                                    request.end_elevation=heights[segment];
+                                }
                                 const auto checked = rail_network.validate_track(request,
                                     terrain_heightfield, &water_geography);
                                 web_rail_maximum_grade = std::max(web_rail_maximum_grade,
@@ -18137,6 +18233,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         visual_finance.config().road_maintenance_per_segment) + "+ / month";
                     append_catalog_item("road.local", "roads", "local", true,
                         road_price, road_upkeep, "Local access", "By road width", "Grade and collision checked");
+                    append_catalog_item("road.narrow","roads","local",true,
+                        catalog_money(scaled_construction_cost(corridor::road_construction_cost_per_metre(
+                            corridor::built_in_corridor_definition(corridor::BuiltInCorridorPreset::JapaneseOneLane).construction_rules.capital_cost_per_reference_length)))+" / m",
+                        road_upkeep,"1 lane · 20 km/h","4.2 m","One-way; building access on both sides");
                     append_catalog_item("road.collector", "roads", "collector",
                         unlocked(game::UnlockId::Collector), road_price, road_upkeep,
                         "Collector capacity", "By road width", "Settlement milestone required");
@@ -18696,6 +18796,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"rotationDegrees\":" << normalized_degrees(rail_placement_rotation)
                         << ",\"reason\":\"" << json_escape(web_rail_reason) << "\"}"
                         << ",\"trackCount\":" << (rail_double_track ? 2 : 1)
+                        << ",\"heightOffset\":" << (rail_smooth_grade ? rail_target_height :
+                            rail_selected_elevation==rail::RailElevationMode::Elevated ? 6.0 : 0.0)
+                        << ",\"smoothGrade\":" << (rail_smooth_grade ? "true" : "false")
                         << ",\"elevationMode\":\"" <<
                             (rail_selected_elevation == rail::RailElevationMode::Elevated ?
                                 "Elevated" :
@@ -19747,7 +19850,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 preview_z.push_back(point.y);
                             }
                             return graphics::build_rail_preview_mesh(preview_x, preview_z,
-                                double_track, preview_elevation, &terrain_heightfield);
+                                double_track, preview_elevation, &terrain_heightfield,rail_alignment_heights(path));
                         };
                         const bool preview_double_track = rail_double_track &&
                             !rail_current_path_crossover &&

@@ -143,6 +143,24 @@ CorridorDefinition japanese_two_lane_marked() {
     return value;
 }
 
+CorridorDefinition japanese_one_lane() {
+    auto value = japanese_two_lane();
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::JapaneseOneLane);
+    value.name = "Japanese One-Way Lane";
+    value.elements = {
+        element(1U, CorridorElementType::Shoulder, .6, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Concrete, true, true, 5.0, 0.0),
+        element(2U, CorridorElementType::VehicleLane, 3.0, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, true, true, 20.0, 80.0),
+        element(3U, CorridorElementType::Shoulder, .6, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Concrete, true, true, 5.0, 0.0)};
+    value.geometry_rules.minimum_curve_radius = 5.0;
+    value.visual_style.lane_visual_width = 3.0;
+    value.simulation_rules.free_flow_cost = 2.0;
+    value.construction_rules.capital_cost_per_reference_length = 120.0;
+    return value;
+}
+
 CorridorDefinition japanese_four_lane() {
     CorridorDefinition value{};
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Japanese4Lane);
@@ -244,7 +262,8 @@ BuiltInCorridorPreset sanitize(BuiltInCorridorPreset preset) noexcept {
     case BuiltInCorridorPreset::Japanese4Lane:
     case BuiltInCorridorPreset::Japanese6Lane:
     case BuiltInCorridorPreset::Japanese8Lane:
-    case BuiltInCorridorPreset::Japanese2LaneMarked: return preset;
+    case BuiltInCorridorPreset::Japanese2LaneMarked:
+    case BuiltInCorridorPreset::JapaneseOneLane: return preset;
     }
     return BuiltInCorridorPreset::LocalStreet;
 }
@@ -318,6 +337,7 @@ const RuntimeCorridorRegistry& built_in_corridor_registry() noexcept {
         add(japanese_six_lane());
         add(japanese_eight_lane());
         add(japanese_two_lane_marked());
+        add(japanese_one_lane());
         return value;
     }();
     return registry;

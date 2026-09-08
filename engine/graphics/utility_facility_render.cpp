@@ -1,4 +1,5 @@
 #include "engine/graphics/utility_facility_render.h"
+#include "engine/graphics/japanese_signs.h"
 
 #include "engine/terrain/terrain_footprint.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -117,6 +118,7 @@ void append_vertex(RoadRenderMesh& mesh, double x, double z, double rotation,
     vertex.road_coordinates[1] = v;
     vertex.road_flags = material.flags;
     mesh.vertices.push_back(vertex);
+    mesh.structural_values.push_back(0);
 }
 
 void append_quad(RoadRenderMesh& mesh, double x, double z, double rotation,
@@ -562,6 +564,10 @@ void sewage_treatment_mesh(RoadRenderMesh& mesh, double x, double z,
 
 void landfill_mesh(RoadRenderMesh& mesh, double x, double z, double rotation,
     double ground, const FacilityMaterials& m) {
+    append_box(mesh,x,z,rotation,12.5,18.0,.10,.10,ground+.12,1.7,m.steel);
+    append_box(mesh,x,z,rotation,12.5,18.0,1.2,.08,ground+1.4,.3,m.white);
+    append_japanese_sign_face(mesh,x+12.5*std::cos(rotation)-18.05*std::sin(rotation),ground+1.4,
+        z+12.5*std::sin(rotation)+18.05*std::cos(rotation),1.2,.3,rotation,53,m.white.color);
     append_box(mesh, x, z, rotation, 0.0, 0.0, 47.6, 39.6,
         ground + 0.02, 0.10, m.soil);
     append_box(mesh, x, z, rotation, 8.0, 4.0, 7.0, 31.0,
@@ -690,6 +696,11 @@ void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
         ground + 0.02, 0.08, m.soil_cap);
     append_box(mesh, x, z, rotation, 0.0, 0.0, 3.0, 17.2,
         ground + 0.11, 0.035, m.concrete);
+    // Neighbourhood play courts use compacted earth; planting stays at the
+    // edges instead of turning every Japanese pocket park into a lawn.
+    const Material play_court{m.white.color,material_flags(0,.98F,0,texture_ground_earth)};
+    for (const double side:{-4.8,4.8})
+        append_box(mesh,x,z,rotation,side,0,6.4,6.4,ground+.112,.018,play_court);
     for (const auto [tree_x, tree_z] : {std::pair{-5.4,-5.4},
             std::pair{5.4,-4.7}, std::pair{-5.2,5.0}, std::pair{5.3,5.4}}) {
         append_cylinder(mesh, x, z, rotation, tree_x, tree_z, 0.28,
@@ -709,10 +720,24 @@ void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
     append_box(mesh,x,z,rotation,-2.5,1.8,.7,.6,ground+.12,.75,m.concrete);
     append_box(mesh,x,z,rotation,-2.5,1.8,.85,.72,ground+.87,.10,m.steel);
     append_cylinder(mesh,x,z,rotation,-2.5,1.8,.06,ground+.97,.12,8U,m.pipe);
+    // A compact sandpit and exercise bars leave the central accessible path clear.
+    append_box(mesh,x,z,rotation,-4.8,-.6,3.0,2.5,ground+.12,.20,m.concrete);
+    append_box(mesh,x,z,rotation,-4.8,-.6,2.7,2.2,ground+.32,.015,m.soil);
+    for (const double bar_x : {3.2,4.6,6.0})
+        append_cylinder(mesh,x,z,rotation,bar_x,.5,.045,ground+.12,1.6,6U,m.steel);
+    append_box(mesh,x,z,rotation,4.6,.5,2.9,.09,ground+1.67,.09,m.steel);
+    append_box(mesh,x,z,rotation,-2.3,7.9,.10,.10,ground+.12,1.5,m.steel);
+    append_box(mesh,x,z,rotation,-2.3,7.9,1.8,.08,ground+1.2,.45,m.white);
+    append_japanese_sign_face(mesh,x-2.3*std::cos(rotation)-7.951*std::sin(rotation),
+        ground+1.2,z-2.3*std::sin(rotation)+7.951*std::cos(rotation),1.8,.45,rotation,51,m.white.color);
 }
 
 void station_plaza_mesh(RoadRenderMesh& mesh, double x, double z,
     double rotation, double ground, const FacilityMaterials& m) {
+    append_box(mesh,x,z,rotation,-3.5,6.8,.1,.1,ground+.12,1.7,m.steel);
+    append_box(mesh,x,z,rotation,-3.5,6.8,1.2,.08,ground+1.4,.3,m.white);
+    append_japanese_sign_face(mesh,x-3.5*std::cos(rotation)-6.85*std::sin(rotation),ground+1.4,
+        z-3.5*std::sin(rotation)+6.85*std::cos(rotation),1.2,.3,rotation,52,m.white.color);
     append_box(mesh, x, z, rotation, 0.0, 0.0, 23.6, 15.6,
         ground + 0.02, 0.09, m.concrete);
     // A broad pedestrian axis, tactile line, planters, benches and lamps make

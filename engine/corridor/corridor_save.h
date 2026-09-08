@@ -69,7 +69,8 @@ public:
     [[nodiscard]] const RoadCorridorPersistentBinding* find_reference(
         transport::RoadSegmentId segment) const noexcept;
     [[nodiscard]] const CorridorDefinition* find_definition(CorridorAssetReference reference) const noexcept {
-        return registry_.find_definition(reference.asset_id, reference.revision);
+        const auto* value=registry_.find_definition(reference.asset_id, reference.revision);
+        return value ? value : built_in_corridor_registry().find_definition(reference.asset_id, reference.revision);
     }
 
 private:

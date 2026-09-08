@@ -44,3 +44,11 @@ texture|42|ground_gravel_mixed_01|../roads/ground_gravel_mixed_01.png|BaseColor|
 texture|43|ground_gravel_mixed_02|../roads/ground_gravel_mixed_02.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
 texture|44|wall_microtile_warm_02|wall_microtile_warm_02.png|BaseColor|OpenAI|OpenAI ImageGen 2026-09-04|project-generated
 texture|45|wall_corrugated_zinc_bluegrey_02|wall_corrugated_zinc_bluegrey_02.png|BaseColor|OpenAI|OpenAI ImageGen 2026-09-04|project-generated
+texture|46|sign_shop|sign_shop.png|BaseColor|Metroplex|Typeset Japanese label|project-generated
+texture|47|sign_factory|sign_factory.png|BaseColor|Metroplex|Typeset Japanese label|project-generated
+texture|48|sign_office|sign_office.png|BaseColor|Metroplex|Typeset Japanese label|project-generated
+texture|49|sign_parking|sign_parking.png|BaseColor|Metroplex|Typeset Japanese label|project-generated
+texture|50|sign_bicycle|sign_bicycle.png|BaseColor|Metroplex|Typeset Japanese label|project-generated
+texture|51|sign_park|sign_park.png|BaseColor|Metroplex|Typeset Japanese label|project-generated
+texture|52|sign_entrance|sign_entrance.png|BaseColor|Metroplex|Typeset Japanese label|project-generated
+texture|53|sign_slow|sign_slow.png|BaseColor|Metroplex|Typeset Japanese label|project-generated

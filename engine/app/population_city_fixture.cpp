@@ -1,6 +1,7 @@
 #include "engine/app/population_city_fixture.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/japanese_signs.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_geometry.h"
 
@@ -4495,6 +4496,13 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
         quad_local(-width * 0.44, 0.0, width * 0.04, depth * 0.90, hedge, 0.08);
         break;
     case OpenSpaceType::ParkingLot:
+        if (width>=5.0 && depth>=5.0 && writer.can_add(20,78)) {
+            const double px=-width*.40,pz=depth*.43;
+            box_local(px,pz,.10,1.9,.10,yard_fence,.06);
+            box_local(px,pz,1.8,.45,.10,white,1.5);
+            const auto label=local_point(px,pz+.056);
+            graphics::append_japanese_sign_face(writer.mesh,label[0],y+1.5,label[1],1.8,.45,rotation,49);
+        }
         if (authored_residual &&
             (parcel.district == CityDistrict::StationFront ||
                 parcel.district == CityDistrict::Cbd ||

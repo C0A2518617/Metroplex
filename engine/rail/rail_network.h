@@ -278,6 +278,10 @@ struct RailTrackPlacementRequest {
     // Anarchy remains bounded by finite coordinates and non-zero length, but
     // deliberately permits surface track through steep terrain or water.
     bool ignore_environment_constraints = false;
+    // Absolute railhead heights for a sampled vertical alignment. Persisted
+    // as ordinary node elevations; no second render-only rail geometry.
+    std::optional<double> start_elevation;
+    std::optional<double> end_elevation;
 };
 
 struct RailConstructionResult {

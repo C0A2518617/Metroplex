@@ -27,6 +27,8 @@ export interface RailState {
   manualCurve?: boolean;
   trackCount?: 1 | 2 | number;
   elevationMode?: "Surface" | "Elevated" | "Underground" | string;
+  heightOffset?: number;
+  smoothGrade?: boolean;
   line?: RailLineState;
   construction?: {
     active?: boolean;

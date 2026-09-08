@@ -74,7 +74,13 @@ export function RoadsTray({ close }: FeatureProps) {
       upkeep:nativeUpkeep ?? (english ? `$${Math.round(3 * maintenanceMultiplier).toLocaleString()}+ / month` : `$${Math.round(3 * maintenanceMultiplier).toLocaleString()}+ / 月`), capacity:english ? entry.capacity.replace("生活道路", "Local access").replace("集散・中容量", "Collector · medium").replace("幹線・大容量", "Arterial · high").replace("高速・大容量", "High-speed · high") : entry.capacity,
       footprint:native?.footprint ?? (english ? "Depends on road width" : "道路幅による"), condition:english ? "Checks grade, buildings and network" : "勾配・建物・既存網を自動判定",
     };
-    return [item];
+    return category === "local" ? [item, {
+      id:"road.narrow", label:english ? "One-way lane" : "一方通行・生活路",
+      price:nativeCatalog?.find((entry) => entry.id === "road.narrow")?.price ?? item.price, upkeep:item.upkeep,
+      summary:english ? "One vehicle lane with flat roadside strips" : "車1台分の車道と平坦な路側帯",
+      capacity:english ? "1 lane · 20 km/h" : "1車線・20 km/h", footprint:"4.2 m",
+      condition:english ? "Building access on both sides" : "両側に建物を建設可能",
+    }] : [item];
   }, [category, english, snapshot?.roadBuilder?.assets, nativeCatalog, constructionMultiplier, maintenanceMultiplier,
     unlocks.collector, unlocks.arterial, unlocks.highway]);
 
@@ -85,6 +91,9 @@ export function RoadsTray({ close }: FeatureProps) {
     if (entry?.control) sendControl(entry.control);
   };
   const select = (item: CompactItem) => {
+    if (item.id === "road.narrow") {
+      setSelectedId(item.id); sendCommand("roadBuilder", { action:"selectNarrowLane" }); return;
+    }
     setSelectedId(item.id); setDetailsExpanded(false);
     if (item.id === "road.builder") sendCommand("roadBuilder", { action:"openPreset", preset:"Local" });
     else if (item.id.startsWith("asset:")) sendCommand("roadBuilder", { action:"selectAsset", assetKey:item.id.slice(6) });

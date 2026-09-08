@@ -327,9 +327,34 @@ RailConstructionResult RailNetwork::validate_track(
         result.status = RailConstructionStatus::InvalidCoordinate;
         return result;
     }
-    const auto horizontal_grade = std::abs(end.height - start.height) / result.length;
+    if ((request.start_elevation && !std::isfinite(*request.start_elevation)) ||
+        (request.end_elevation && !std::isfinite(*request.end_elevation))) return result;
+    const auto horizontal_grade = std::abs(
+        request.end_elevation.value_or(elevation_for_mode(end.height,request.elevation_mode)) -
+        request.start_elevation.value_or(elevation_for_mode(start.height,request.elevation_mode))) / result.length;
     result.maximum_grade = horizontal_grade;
     result.applied_mode = request.elevation_mode;
+    if (!request.ignore_environment_constraints && (request.start_elevation || request.end_elevation) &&
+        request.elevation_mode!=RailElevationMode::Underground) {
+        const double h0=request.start_elevation.value_or(elevation_for_mode(start.height,request.elevation_mode));
+        const double h1=request.end_elevation.value_or(elevation_for_mode(end.height,request.elevation_mode));
+        const auto probes=std::max(2,static_cast<int>(std::ceil(result.length/2.0)));
+        for (int i=0;i<=probes;++i) {
+            const double t=static_cast<double>(i)/probes;
+            const double x=request.start_x+(request.end_x-request.start_x)*t;
+            const double z=request.start_z+(request.end_z-request.start_z)*t;
+            const double height=h0+(h1-h0)*t;
+            if (height < terrain.sample_render_height(x,z)-.15) {
+                result.status=RailConstructionStatus::InvalidGrade;return result;
+            }
+            if (water) {
+                const auto sample=water->sample(x,z,terrain.config().sample_spacing);
+                if (sample && height < sample.surface_level+.6) {
+                    result.status=RailConstructionStatus::InvalidWaterCrossing;return result;
+                }
+            }
+        }
+    }
     if (water != nullptr) {
         const auto samples = std::max(2, static_cast<int>(std::ceil(result.length / 2.0)));
         for (int i = 0; i <= samples; ++i) {
@@ -341,9 +366,11 @@ RailConstructionResult RailNetwork::validate_track(
             }
         }
     }
-    if (!request.ignore_environment_constraints && request.elevation_mode == RailElevationMode::Surface &&
+    if (!request.ignore_environment_constraints &&
+        (request.elevation_mode == RailElevationMode::Surface || request.start_elevation || request.end_elevation) &&
         horizontal_grade > request.max_grade) {
-        if (result.crosses_water && request.allow_automatic_bridge) {
+        if (result.crosses_water && request.allow_automatic_bridge &&
+            !request.start_elevation && !request.end_elevation) {
             result.applied_mode = RailElevationMode::Bridge;
         } else {
             result.status = RailConstructionStatus::InvalidGrade;
@@ -372,9 +399,10 @@ RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest&
     // returns the real junction node. The UI supplies the magnetic projection,
     // while this second guard makes programmatic/imported construction just
     // as topologically sound.
-    const auto node_at = [&](double x, double z) -> RailNodeId {
+    const auto node_at = [&](double x, double z, std::optional<double> height) -> RailNodeId {
         for (const auto& node : nodes_) {
             if (std::hypot(node.x - x, node.z - z) > 0.05) continue;
+            if (height && std::abs(node.elevation-*height)>.05) continue;
             bool attached = false;
             bool compatible = false;
             for (const auto& edge : edges_) {
@@ -382,13 +410,13 @@ RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest&
                 attached = true;
                 compatible = compatible || edge.elevation_mode == result.applied_mode;
             }
-            if (!attached || compatible) return node.id;
+            if (!attached || compatible || height) return node.id;
         }
         RailEdgeId split_candidate = 0U;
         double split_distance = std::numeric_limits<double>::infinity();
         for (const auto& edge : edges_) {
             if (!edge.enabled || edge.station_internal ||
-                edge.elevation_mode != result.applied_mode) continue;
+                (!height && edge.elevation_mode != result.applied_mode)) continue;
             const auto* from = find_node(edge.from);
             const auto* to = find_node(edge.to);
             if (from == nullptr || to == nullptr) continue;
@@ -400,6 +428,7 @@ RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest&
                 (z - from->z) * dz) / length_squared, 0.0, 1.0);
             const double projected_x = from->x + dx * fraction;
             const double projected_z = from->z + dz * fraction;
+            if (height && std::abs(from->elevation+(to->elevation-from->elevation)*fraction-*height)>.05) continue;
             const double distance = std::hypot(projected_x - x, projected_z - z);
             const double length = std::sqrt(length_squared);
             if (distance > station_topology_position_epsilon ||
@@ -414,17 +443,17 @@ RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest&
         }
         return split_candidate == 0U ? 0U : split_edge_at(split_candidate, x, z);
     };
-    result.from = node_at(request.start_x, request.start_z);
-    result.to = node_at(request.end_x, request.end_z);
+    result.from = node_at(request.start_x, request.start_z,request.start_elevation);
+    result.to = node_at(request.end_x, request.end_z,request.end_elevation);
     if (result.from == 0U) result.from = next_node_id_++;
     if (result.to == 0U) result.to = next_node_id_++;
     result.edge = next_edge_id_++;
     if (find_node(result.from) == nullptr)
         nodes_.push_back({result.from, request.start_x, request.start_z,
-            elevation_for_mode(start.height, result.applied_mode)});
+            request.start_elevation.value_or(elevation_for_mode(start.height, result.applied_mode))});
     if (find_node(result.to) == nullptr)
         nodes_.push_back({result.to, request.end_x, request.end_z,
-            elevation_for_mode(end.height, result.applied_mode)});
+            request.end_elevation.value_or(elevation_for_mode(end.height, result.applied_mode))});
     edges_.push_back({result.edge, result.from, result.to, result.length, result.maximum_grade,
         result.applied_mode == RailElevationMode::Underground ? 90.0 : 120.0,
         result.applied_mode == RailElevationMode::Bridge ? 18.0 : 24.0,
@@ -1733,13 +1762,15 @@ void RailNetwork::recompute_connectivity() {
         station.connected_edges.clear();
         const auto topology = station_topology_nodes(nodes_, edges_, station);
         for (const auto& edge : edges_) {
-            if (edge.station_internal || edge.elevation_mode != station.elevation_mode) continue;
+            if (edge.station_internal) continue;
             const auto* from = find_node(edge.from); const auto* to = find_node(edge.to);
             if (from == nullptr || to == nullptr) continue;
+            const bool physical_port=contains_topology_node(topology,from->id) || contains_topology_node(topology,to->id);
+            if (!physical_port && edge.elevation_mode!=station.elevation_mode) continue;
             const auto near = [&station](const RailNode& node) {
                 return std::hypot(node.x - station.x, node.z - station.z) <= legacy_station_connection_radius;
             };
-            if (contains_topology_node(topology, from->id) || contains_topology_node(topology, to->id) ||
+            if (physical_port ||
                 near(*from) || near(*to)) station.connected_edges.push_back(edge.id);
         }
         std::sort(station.connected_edges.begin(), station.connected_edges.end());

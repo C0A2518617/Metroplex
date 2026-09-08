@@ -306,19 +306,20 @@ void asset_tests() {
     asset_root /= "assets_source";
     TextureRegistry textures; std::string message;
     CHECK(textures.load_manifest(asset_root / "textures/buildings/textures.manifest", &message));
-    CHECK(textures.definitions().size() == 46U);
+    CHECK(textures.definitions().size() == 54U);
     for (const auto& texture : textures.definitions()) {
         if (texture.id == fallback_texture_id) continue;
         const bool requested = textures.request(texture.id, &message);
         if (!requested) std::cerr << "texture load: " << texture.name << ": " << message << '\n';
         CHECK(requested);
         const auto* resident = textures.find(texture.id);
-        const auto expected_width = texture.name == "iron_fence" ? 1024U :
+        const bool sign=texture.name.starts_with("sign_");
+        const auto expected_width = sign || texture.name == "iron_fence" ? 1024U :
             (texture.name == "iron_plate" || texture.id >= 31U) ? 1254U : 256U;
         CHECK(resident != nullptr && resident->width == expected_width &&
-            resident->height == expected_width);
+            resident->height == (sign ? 256U : expected_width));
     }
-    CHECK(textures.metrics().resident == 46U);
+    CHECK(textures.metrics().resident == 54U);
     CHECK(textures.resolve(123456U, true) == fallback_texture_id);
     CHECK(textures.resolve(123456U, false) == 0U);
     TextureDefinition duplicate{}; duplicate.id = 1U; duplicate.name = "duplicate"; duplicate.source_path = "duplicate.jpg";
@@ -3046,8 +3047,37 @@ void corridor_phase_one_compatibility_tests() {
     CHECK(static_cast<std::uint8_t>(RoadProfile::Collector) == 3U);
 
     const auto& registry = built_in_corridor_registry();
-    CHECK(registry.definitions().size() == 9U);
-    CHECK(registry.runtime_types().size() == 9U);
+    CHECK(registry.definitions().size() == 10U);
+    CHECK(registry.runtime_types().size() == 10U);
+    const auto* narrow=registry.find_runtime(built_in_corridor_asset_id(BuiltInCorridorPreset::JapaneseOneLane),1U);
+    CHECK(narrow != nullptr);
+    CHECK(std::abs(narrow->total_width-4.2)<1e-9);
+    CHECK(narrow->supports_zoning_left && narrow->supports_zoning_right);
+    CHECK(narrow->supports_building_access_left && narrow->supports_building_access_right);
+    {
+        transport::RoadNetworkSource roads;
+        CHECK(roads.add_node({1,{0,0},{}}));CHECK(roads.add_node({2,{120,0},{}}));
+        transport::RoadSourceSegment s;s.id=1;s.from_node=1;s.to_node=2;s.directionality=transport::RoadDirectionality::OneWay;
+        CHECK(roads.add_segment(s));
+        CorridorRuntimeState state;
+        CHECK(state.bind_segment(roads,1,CorridorAssetReference{narrow->asset_id,1}));
+        const auto saved=state.capture(roads);
+        CorridorRuntimeState restored;
+        CHECK(restored.restore(saved,roads));
+        CHECK(restored.bindings().size()==1);
+        CHECK(restored.bindings()[0].runtime->content_hash==narrow->content_hash);
+        const auto routing=transport::RoadNetwork::compile_with_corridors(roads,restored.bindings());
+        CHECK(routing.edges().size()==1);
+        CHECK(routing.edges().front().lane_count==1);
+        CHECK(routing.edges().front().maximum_speed_kmh==20);
+        const auto street=graphics::build_road_segment_mesh(roads,*roads.find_segment(1),nullptr,nullptr,narrow);
+        CHECK(street.utility_pole_count>=2);
+        std::size_t overhead_vertices=0;
+        for (const auto& vertex:street.vertices) if ((vertex.road_flags & graphics::RoadRenderRoadsideProp)!=0 && vertex.position[1]>6) {
+            CHECK(vertex.color[3]>0);++overhead_vertices;
+        }
+        CHECK(overhead_vertices>100);
+    }
     CHECK(registry.state_hash() != 0U);
     CHECK(registry.state_hash() == built_in_corridor_registry().state_hash());
     CHECK(std::abs(road_construction_cost_per_metre(220.0) - 11.0) < 1.0e-12);
@@ -10139,7 +10169,8 @@ void rail_tests() {
         single_track_max_lateral = std::max(single_track_max_lateral,
             std::abs(single_track_mesh.vertices[index].position[2] - 20.0F));
     }
-    CHECK(single_track_max_lateral > 0.5F && single_track_max_lateral < 1.6F);
+    // Includes the new outer fence at 1.8 m, but not a second phantom track.
+    CHECK(single_track_max_lateral > 1.8F && single_track_max_lateral < 2.0F);
 
     // A three-car local consist is centred on the station stop. The previous
     // one-sided offset placed the first car centre beyond the stop and left

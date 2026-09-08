@@ -69,7 +69,8 @@ struct CentralStationSpatialLayout {
 [[nodiscard]] RoadRenderMesh build_rail_mesh(
     const rail::RailNetwork& network, double visual_time_seconds = 0.0,
     const terrain::TerrainHeightfield* terrain = nullptr,
-    const RoadRenderBounds* render_bounds = nullptr);
+    const RoadRenderBounds* render_bounds = nullptr,
+    const transport::RoadNetworkSource* roads = nullptr);
 
 // Moving service trains are deliberately separate from build_rail_mesh(). The
 // supplied runtime is the same fixed-tick authority used for platform entry,
@@ -100,7 +101,8 @@ struct CentralStationSpatialLayout {
 [[nodiscard]] RoadRenderMesh build_rail_preview_mesh(
     std::span<const double> x_positions, std::span<const double> z_positions,
     bool double_track, rail::RailElevationMode elevation_mode,
-    const terrain::TerrainHeightfield* terrain = nullptr);
+    const terrain::TerrainHeightfield* terrain = nullptr,
+    std::span<const double> elevations = {});
 
 // Route-planning overlay: follows actual rail edges and marks the selected
 // physical boarding point on each station track. It is preview-only and never

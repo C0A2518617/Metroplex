@@ -64,7 +64,7 @@ constexpr std::array<BuildingUse, ParcelLifePropFamilyCount> family_uses{{
 // crown variants and grouped rows such as bollards to remain deterministic.
 constexpr std::array<std::size_t, ParcelLifePropFamilyCount> minimum_vertices{{
     40U, 56U, 56U, 92U, 76U, 48U, 74U, 80U, 52U, 40U, 62U,
-    128U, 40U, 64U, 96U, 72U, 72U, 44U, 94U, 88U, 96U, 96U,
+    140U, 40U, 64U, 96U, 72U, 72U, 44U, 94U, 88U, 96U, 96U,
     96U, 120U, 58U, 126U, 28U, 28U, 28U, 36U, 52U, 54U, 58U,
 }};
 

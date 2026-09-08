@@ -675,7 +675,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // the reserved high-bit material contract. Decorators carry traffic=29
     // for authored station color, but their reflectivity/roughness/emission
     // must remain authoritative instead of being overwritten by rail shading.
-    const bool authoredAssetMaterial = !waterSurface &&
+    const bool authoredAssetMaterial = !waterSurface && input.roadProfile == 0U &&
         (input.traffic == 254U || input.traffic == 29U) &&
         (input.roadFlags & 0x80000000U) != 0U;
     if (authoredAssetMaterial) {
@@ -693,6 +693,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // keeps their micro-detail from turning into crawling pixel noise
             // on deliberately simple low-poly utility geometry.
             const bool windowGraphic = encodedTexture >= 15U && encodedTexture <= 22U;
+            const bool signGraphic = encodedTexture >= 46U && encodedTexture <= 53U;
             const bool citySurfaceTexture = encodedTexture >= 31U && encodedTexture <= 39U;
             // Reusable architectural surfaces need visible joints/grain close
             // to the camera. Derivative-based fading preserves distant stability.
@@ -710,7 +711,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float textureFootprint = max(length(ddx(input.roadCoordinates)),
                 length(ddy(input.roadCoordinates)));
             const float windowStabilization = smoothstep(0.018f, 0.12f, textureFootprint);
-            const float lodBias = (input.assetMaterial & 1U) != 0U ? 0.90f :
+            const float lodBias = signGraphic ? 0.0f : (input.assetMaterial & 1U) != 0U ? 0.90f :
                 (windowGraphic ? lerp(1.35f, 2.85f, windowStabilization) :
                 (architecturalTexture ? lerp(0.25f, 2.50f, windowStabilization) :
                 (citySurfaceTexture ? lerp(0.75f, 3.15f, windowStabilization) : 3.25f)));
@@ -724,7 +725,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // curated city-surface range is deliberately authored for broad
             // roof/facade recognition, so retain restrained detail near the
             // camera and let mip bias collapse it smoothly in the distance.
-            const float detailAmount = windowGraphic ?
+            const float detailAmount = signGraphic ? 1.0f : windowGraphic ?
                 lerp(0.68f, 0.26f, windowStabilization) :
                 (maskedGraphic ? 0.38f :
                 (architecturalTexture ? lerp(0.90f, 0.10f, windowStabilization) :

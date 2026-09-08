@@ -4,6 +4,7 @@
 #include "engine/app/rail_vertical_slice.h"
 #include "engine/rail/station_builder.h"
 #include "engine/rail/train_builder.h"
+#include "engine/rail/rail_vertical_alignment.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <chrono>
@@ -513,6 +514,67 @@ int main() {
     terrain::TerrainHeightfield topologyTerrain(topologyConfig);
     topologyTerrain.update_residency(32.0, 0.0, 2U);
     rail::RailNetwork topologyNetwork;
+    {
+        struct Point {double x,y;};
+        topologyTerrain.update_residency(50,0,5);
+        const std::array<Point,2> endpoints{{{-50,20},{150,20}}};
+        const auto samples=rail::sample_vertical_alignment_path<Point>(endpoints);
+        const double ground=topologyTerrain.sample_render_height(-50,20);
+        const auto heights=rail::vertical_alignment_heights<Point>(samples,ground,ground+6);
+        CHECK(samples.size()==51 && heights.front()==ground && heights.back()==ground+6);
+        CHECK(heights[1]-heights[0] < heights[25]-heights[24]);
+        std::vector<rail::RailTrackPlacementRequest> ramp;
+        for (std::size_t i=1;i<samples.size();++i) {
+            rail::RailTrackPlacementRequest r{samples[i-1].x,samples[i-1].y,samples[i].x,samples[i].y,
+                rail::RailElevationMode::Elevated,false,.06};
+            r.start_elevation=heights[i-1];r.end_elevation=heights[i];ramp.push_back(r);
+        }
+        rail::RailNetwork graded;
+        const auto built=graded.build_tracks_atomic(ramp,topologyTerrain);
+        if (!built.success()) std::cerr << built.error << '\n';
+        CHECK(built.success() && graded.nodes().size()==51 && graded.edges().size()==50);
+        rail::RailNetwork restored;
+        CHECK(restored.restore_persistent_state(graded.capture_persistent_state()));
+        CHECK(restored.state_hash()==graded.state_hash());
+        auto steep=ramp.front();steep.end_elevation=ground+30;
+        CHECK(graded.validate_track(steep,topologyTerrain).status==rail::RailConstructionStatus::InvalidGrade);
+        const auto before=graded.state_hash();
+        CHECK(!graded.build_tracks_atomic(std::span{&steep,1},topologyTerrain).success());
+        CHECK(graded.state_hash()==before);
+        // An overpass at identical X/Z must never reuse a lower node.
+        auto upper=ramp.front();upper.start_elevation=ground+12;upper.end_elevation=ground+12;
+        CHECK(graded.build_track(upper,topologyTerrain).success());
+        CHECK(graded.nodes().size()==53);
+        std::vector<double> xs,zs;
+        for (const auto& p:samples) {xs.push_back(p.x);zs.push_back(p.y);}
+        const auto preview=graphics::build_rail_preview_mesh(xs,zs,false,rail::RailElevationMode::Elevated,&topologyTerrain,heights);
+        CHECK(!preview.vertices.empty());
+        CHECK(std::abs(preview.vertices.front().position[1]-ground-.10)<.001);
+        // Real platform ports connect across structure modes through a ramp.
+        rail::RailNetwork line;
+        const auto a=line.add_station(-50,0,"Surface",topologyTerrain,2,rail::RailElevationMode::Surface);
+        const auto b=line.add_station(150,0,"Elevated",topologyTerrain,2,rail::RailElevationMode::Elevated);
+        CHECK(a && b);
+        const auto start=line.station_ports(a)[1],end=line.station_ports(b)[0];
+        const std::array<Point,2> link{{{start.x,start.z},{end.x,end.z}}};
+        const auto link_samples=rail::sample_vertical_alignment_path<Point>(link);
+        const auto link_heights=rail::vertical_alignment_heights<Point>(link_samples,start.elevation,end.elevation);
+        ramp.clear();
+        for (std::size_t i=1;i<link_samples.size();++i) {
+            rail::RailTrackPlacementRequest r{link_samples[i-1].x,link_samples[i-1].y,link_samples[i].x,link_samples[i].y,
+                rail::RailElevationMode::Elevated,false,.12};
+            r.start_elevation=link_heights[i-1];r.end_elevation=link_heights[i];ramp.push_back(r);
+        }
+        CHECK(line.build_tracks_atomic(ramp,topologyTerrain).success());
+        CHECK(!line.route_between_stations(a,b).empty());
+        CHECK(!line.stations().front().connected_edges.empty());
+        rail::RailNetwork branch;
+        CHECK(branch.build_track({-40,30,40,30},topologyTerrain).success());
+        rail::RailTrackPlacementRequest ramp_branch{0,30,0,70,rail::RailElevationMode::Elevated};
+        ramp_branch.start_elevation=ground;ramp_branch.end_elevation=ground+1;
+        CHECK(branch.build_track(ramp_branch,topologyTerrain).success());
+        CHECK(branch.edges().size()==3 && branch.nodes().size()==4);
+    }
     const auto topologyStationA = topologyNetwork.add_station(0.0, 0.0, "Port A", topologyTerrain);
     const auto topologyStationB = topologyNetwork.add_station(60.0, 0.0, "Port B", topologyTerrain);
     const auto portsA = topologyNetwork.station_ports(topologyStationA);

@@ -133,7 +133,11 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const auto encoded=material_index<texture_slots.size()?texture_slots[material_index]:0U;
     const auto flags=material_flags(material,encoded);
     const auto asset_flags=asset_material_flags(material);
-    const std::array<std::array<float,2>,4> uv{{{0,repeat_v},{repeat_u,repeat_v},{repeat_u,0},{0,0}}};
+    std::array<std::array<float,2>,4> uv{{{0,repeat_v},{repeat_u,repeat_v},{repeat_u,0},{0,0}}};
+    // The runtime frontage basis reads +X right-to-left from outside +Z.
+    // Photographic repeats hid that convention; lettering must face readers.
+    if (material && material->texture.starts_with("sign_"))
+        for (auto& coordinate:uv) coordinate[0]=1.0F-coordinate[0];
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<4U;++corner) {
         const auto point=document_transform(local[corner],document);
@@ -174,8 +178,9 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
             transformed[corner]=object_point(faces[face][corner],object,offset);
         const auto material_index=object.face_materials[face];
         const auto scale=document.materials[material_index].texture_scale_m;
+        const bool sign=document.materials[material_index].texture.starts_with("sign_");
         if (!append_quad(mesh,document,texture_slots,material_index,transformed,
-            dimensions[face][0]/scale,dimensions[face][1]/scale,limits,error)) return false;
+            sign ? 1.0F : dimensions[face][0]/scale,sign ? 1.0F : dimensions[face][1]/scale,limits,error)) return false;
     }
     return true;
 }

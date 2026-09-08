@@ -145,6 +145,14 @@ export function TransportTray({ close }: FeatureProps) {
         <button className={elevationMode === "Underground" ? "active" : ""}
           onClick={() => setTrackStructure("Underground")}>{english ? "Underground" : "地下"}</button>
       </>}
+      {!upgrading && session.transportCategory === "track" && elevationMode !== "Underground" && <>
+        <span className="mp-assist-separator" />
+        <span title={english ? "Select a start, then adjust the end height. Long ramps ease into level track." : "始点を選んでから終点の高さを調整。長い区間で滑らかにつなぎます。"}>
+          {english ? "End height" : "終点高さ"}: {Number(rail.heightOffset) || 0} m</span>
+        <button onClick={() => sendCommand("railTrackConfig", { height: Math.max(0,(Number(rail.heightOffset)||0)-1) })}>−1 m</button>
+        <button onClick={() => sendCommand("railTrackConfig", { height: Math.min(30,(Number(rail.heightOffset)||0)+1) })}>＋1 m</button>
+        {rail.smoothGrade && <span>{english ? "Eased grade" : "縦曲線"}</span>}
+      </>}
     </div>}
 
     {line?.active && <div className="mp-line-builder" data-mp-rail-line-builder>

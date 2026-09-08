@@ -348,8 +348,12 @@ int main() {
         }
         const bool detailed = builtin.document.growable.use != metroplex::assets::GrowableBuildingUse::Industrial ||
             builtin.document.name == "Automated Plant";
-        CHECK(builtin.document.materials.size()==8U);
-        CHECK(builtin.document.materials[3].name=="Road frontage");
+        const bool signed_business=builtin.document.growable.density==metroplex::assets::GrowableBuildingDensity::Low &&
+            (builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Commercial ||
+             builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Office);
+        CHECK(builtin.document.materials.size()==(signed_business ? 9U : 8U));
+        CHECK(builtin.document.materials[3].name==(builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Industrial ?
+            "Factory identification" : "Road frontage"));
         CHECK(builtin.document.materials[4].name=="Architectural accent");
         CHECK(builtin.document.materials[5].name=="Secondary facade");
         CHECK(builtin.document.materials[6].name=="Daytime glazing");

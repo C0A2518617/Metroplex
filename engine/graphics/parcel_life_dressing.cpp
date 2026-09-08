@@ -1,4 +1,5 @@
 #include "engine/graphics/parcel_life_dressing.h"
+#include "engine/graphics/japanese_signs.h"
 
 #include <algorithm>
 #include <array>
@@ -1328,7 +1329,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         const auto z = front_center(0.7F);
         if (fits(parcel, x, z, 1.6F, 0.7F)) {
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::BikeParking,
-                128U, 636U, [&] {
+                140U, 678U, [&] {
                     for (std::uint32_t bike = 0U; bike < 2U; ++bike) {
                         const auto bike_x = x - 0.40F + bike * 0.80F;
                         append_wheel_geometry(mesh, parcel, bike_x - 0.18F,
@@ -1344,6 +1345,9 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                     }
                     append_box_geometry(mesh, parcel, x, ground_y + 1.46F,
                         z, 1.58F, 0.08F, 0.72F, 0.0F, pale_blue);
+                    append_box_geometry(mesh,parcel,x,ground_y+1.16F,z+.36F,1.1F,.28F,.04F,0,galvanized);
+                    const auto label=world_point(parcel,x,z+.385F);
+                    append_japanese_sign_face(mesh,label.x,ground_y+1.16F,label.z,1.1,.28,parcel.footprint.rotation,50);
                     for (const float post_x : {-0.69F,0.69F})
                         append_box_geometry(mesh, parcel, x + post_x,
                             ground_y, z + 0.28F, 0.06F, 1.46F, 0.06F,
