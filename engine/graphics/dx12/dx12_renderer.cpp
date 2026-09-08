@@ -3404,6 +3404,18 @@ void Dx12Renderer::render_frame() {
     const float sun_x = solar_lighting.direction[0];
     const float sun_y = solar_lighting.direction[1];
     const float sun_z = solar_lighting.direction[2];
+    // Direct light colour may move continuously, but a shadow texture cannot
+    // reuse a projection whose sun matrix changes by a few floating-point bits
+    // every frame. Six-minute solar buckets make the cached map stable while
+    // the visible lighting still transitions continuously.
+    constexpr double shadow_solar_steps_per_hour = 10.0;
+    const auto shadow_solar_hour = std::round(wrap_hour(time_of_day_hours_) *
+        shadow_solar_steps_per_hour) / shadow_solar_steps_per_hour;
+    const auto shadow_solar_lighting = evaluate_solar_lighting(
+        static_cast<float>(shadow_solar_hour));
+    const float shadow_sun_x = shadow_solar_lighting.direction[0];
+    const float shadow_sun_y = shadow_solar_lighting.direction[1];
+    const float shadow_sun_z = shadow_solar_lighting.direction[2];
     // Separate dawn/dusk thresholds prevent a floating-point value near the
     // horizon from enabling and disabling the complete shadow pass on
     // adjacent frames. The sun still fades continuously through lighting.
@@ -3417,16 +3429,27 @@ void Dx12Renderer::render_frame() {
     const bool shadow_enabled = shadow_map_.Get() != nullptr && shadow_sun_active_ &&
         camera_.world_height <= shadow_maximum_height && (draw_local_roads || draw_buildings);
     RoadCamera light_camera{};
-    const auto shadow_span = std::clamp(camera_.world_height * 2.15, 160.0, 1500.0);
-    const auto shadow_world_texel = shadow_span / static_cast<double>(shadow_map_size_);
-    light_camera.center_x = std::round(camera_.center_x / shadow_world_texel) * shadow_world_texel;
-    light_camera.center_y = std::round(camera_.center_y / shadow_world_texel) * shadow_world_texel;
-    light_camera.target_height = camera_.target_height;
+    // Keep the shadow projection stable inside a camera region. Tracking every
+    // sub-metre pan and every wheel interpolation step invalidated the complete
+    // 2K shadow pass every frame. The 12.5% span ladder remains wider than the
+    // view, while the centre grid leaves enough guard area for all casters.
+    constexpr double minimum_shadow_span = 160.0;
+    constexpr double shadow_span_step = 1.125;
+    const auto requested_shadow_span = std::clamp(
+        camera_.world_height * 2.15, minimum_shadow_span, 1500.0);
+    const auto shadow_span_level = std::max(0.0, std::ceil(std::log(
+        requested_shadow_span / minimum_shadow_span) / std::log(shadow_span_step)));
+    const auto shadow_span = std::min(1500.0, minimum_shadow_span *
+        std::pow(shadow_span_step, shadow_span_level));
+    const auto shadow_center_step = shadow_span / 16.0;
+    light_camera.center_x = std::round(camera_.center_x / shadow_center_step) * shadow_center_step;
+    light_camera.center_y = std::round(camera_.center_y / shadow_center_step) * shadow_center_step;
+    light_camera.target_height = std::round(camera_.target_height * 2.0) * 0.5;
     light_camera.world_height = shadow_span;
     light_camera.distance = shadow_span * 1.5;
     light_camera.projection = CameraProjection::Orthographic;
-    light_camera.pitch = std::acos(std::clamp(static_cast<double>(sun_y), 0.035, 0.999));
-    light_camera.yaw = std::atan2(static_cast<double>(-sun_x), static_cast<double>(-sun_z));
+    light_camera.pitch = std::acos(std::clamp(static_cast<double>(shadow_sun_y), 0.035, 0.999));
+    light_camera.yaw = std::atan2(static_cast<double>(-shadow_sun_x), static_cast<double>(-shadow_sun_z));
     const auto light_camera_constants = camera_root_constants(light_camera, 1.0);
     std::array<float, 32U> light_constants{};
     std::copy_n(light_camera_constants.begin(), 16U, light_constants.begin());

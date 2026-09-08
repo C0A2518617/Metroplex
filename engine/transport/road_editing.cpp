@@ -315,7 +315,8 @@ void append_unique(std::vector<RoadSegmentId>& values, std::span<const RoadSegme
 
 } // namespace
 
-RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest& request, const RoadGeometryConfig& config) {
+static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRequest& request,
+    const RoadGeometryConfig& config, bool commit) {
     RoadEditResult result{};
     const auto geometry_start = std::chrono::steady_clock::now();
     if (!valid_geometry_config(config) || request.points.size() < 2U ||
@@ -542,11 +543,17 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
     result.rollback_metadata_bytes = transaction_metrics.rollback_metadata_bytes;
     result.journal_entries = transaction_metrics.journal_entries;
     const auto commit_start = std::chrono::steady_clock::now();
-    transaction.commit();
+    if (commit) transaction.commit();
+    else transaction.rollback();
     result.commit_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - commit_start).count();
     result.success = true;
     return result;
+}
+
+RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest& request,
+    const RoadGeometryConfig& config) {
+    return edit_road(source, request, config, true);
 }
 
 RoadEditResult place_straight_road(RoadNetworkSource& source, RoadWorldPosition from, RoadWorldPosition to,
@@ -569,6 +576,11 @@ RoadEditResult preview_road(const RoadNetworkSource& source, const RoadPlacement
     const RoadGeometryConfig& config) {
     RoadNetworkSource isolated = source;
     return place_road(isolated, request, config);
+}
+
+RoadEditResult preview_road(RoadNetworkSource& source, const RoadPlacementRequest& request,
+    const RoadGeometryConfig& config) {
+    return edit_road(source, request, config, false);
 }
 
 RoadEditResult place_polyline_road(RoadNetworkSource& source, std::span<const RoadWorldPosition> points,

@@ -3762,9 +3762,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             sewage_network.add_node({node, position.x, position.z});
             power_network.add_node({node, position.x, position.z});
         }
+        constexpr std::uint32_t utility_solve_period_ticks = 20U;
         water::PopulationUtilityLoop utility_loop(utility_world, water_network, sewage_network,
-            {.water_per_person = 1.0, .sewage_return_fraction = 0.8, .solve_period_ticks = 8});
-        power::PopulationPowerLoop power_loop(utility_world, power_network);
+            {.water_per_person = 1.0, .sewage_return_fraction = 0.8,
+                .solve_period_ticks = utility_solve_period_ticks});
+        power::PopulationPowerLoop power_loop(utility_world, power_network, nullptr,
+            {.solve_period_ticks = utility_solve_period_ticks});
         std::uint64_t utility_tick = 0U;
         struct UtilityPlacement { std::uint64_t id; double x; double z; };
         std::vector<UtilityPlacement> utility_placements;
@@ -3941,7 +3944,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // separate from UiScreen so the native city renderer remains active;
         // UiScreen::PauseMenu is retained only as the WebView2 fallback.
         bool web_pause_menu_open = false;
-        ui::SimulationSpeed web_pause_resume_speed = ui::SimulationSpeed::One;
+        ui::SimulationSpeed pause_resume_speed = ui::SimulationSpeed::One;
         bool web_settings_return_to_pause = false;
         shipping::SaveManager save_manager(runtime_paths);
         save_manager.set_autosave_interval(std::chrono::seconds{shipping_settings.autosave_interval_seconds});
@@ -6151,6 +6154,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !power_network.restore_persistent_state(city.world.power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
                 !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
                 !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
+            // Loaded cities retain all utility state, but use the current
+            // one-simulated-second service cadence. The former 8-tick cadence
+            // recalculated identical maps 2.5 times per simulated second.
+            utility_loop.set_solve_period_ticks(utility_solve_period_ticks);
+            power_loop.set_solve_period_ticks(utility_solve_period_ticks);
             if (!utilities::synchronize_aggregate_utility_node_positions(
                     utility_world, zoning.config().chunk_world_size,
                     water_network, sewage_network, power_network, error))
@@ -7149,6 +7157,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if constexpr (std::is_same_v<T, ui::SetSimulationSpeedCommand>) {
                         const auto previous_speed = player_ui.speed;
                         player_ui.speed = payload.speed;
+                        if (payload.speed != ui::SimulationSpeed::Paused)
+                            pause_resume_speed = payload.speed;
                         result.state_changed = previous_speed != payload.speed;
                         if (previous_speed == ui::SimulationSpeed::Paused &&
                             payload.speed != ui::SimulationSpeed::Paused) {
@@ -8568,7 +8578,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (control == OpenMenu) {
                 if (player_ui.speed != ui::SimulationSpeed::Paused)
-                    web_pause_resume_speed = player_ui.speed;
+                    pause_resume_speed = player_ui.speed;
                 player_ui.speed = ui::SimulationSpeed::Paused;
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                 if (web_ui_enabled) {
@@ -8766,7 +8776,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (web_ui_enabled) {
                     web_pause_menu_open = false;
                     player_ui.screen = ui::UiScreen::City;
-                    player_ui.speed = web_pause_resume_speed;
+                    player_ui.speed = pause_resume_speed;
                     audio_system.emit(audio::make_audio_event(audio::AudioEventType::Resume, utility_tick));
                     return;
                 }
@@ -9669,6 +9679,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         double simulation_accumulator = 0.0;
         double camera_velocity_x = 0.0;
         double camera_velocity_z = 0.0;
+        // Wheel input adds log-space velocity. Integrating the decaying
+        // velocity preserves the exact requested zoom distance while turning
+        // a wheel notch into a short camera motion instead of a visible jump.
+        double camera_zoom_velocity = 0.0;
         double last_simulation_ms = 0.0;
         struct SimulationFrameDiagnostics {
             std::uint64_t first_tick = 0U;
@@ -13382,8 +13396,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             ui::simulation_speed_for_digit(digit)});
                 }
                 if (window.consume_key('V')) apply_ui_control(ui::UiControlId::TrainCabView);
-                if (window.consume_key(VK_SPACE)) player_commands.enqueue(ui::SetSimulationSpeedCommand{
-                    player_ui.speed == ui::SimulationSpeed::Paused ? ui::SimulationSpeed::One : ui::SimulationSpeed::Paused});
+                if (window.consume_key(VK_SPACE)) {
+                    if (player_ui.speed == ui::SimulationSpeed::Paused) {
+                        player_commands.enqueue(ui::SetSimulationSpeedCommand{pause_resume_speed});
+                    } else {
+                        pause_resume_speed = player_ui.speed;
+                        player_commands.enqueue(ui::SetSimulationSpeedCommand{ui::SimulationSpeed::Paused});
+                    }
+                }
                 if (window.consume_key('O')) { road_tool.toggle_one_way(); preview_upload_required = true; }
                 if (window.consume_key('G')) { road_tool.toggle_grade(); preview_upload_required = true; }
                 if (window.consume_key('C')) { road_tool.toggle_mode(); preview_upload_required = true; }
@@ -13551,10 +13571,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (web_ui_enabled) {
                             if (web_pause_menu_open) {
                                 web_pause_menu_open = false;
-                                player_ui.speed = web_pause_resume_speed;
+                                player_ui.speed = pause_resume_speed;
                             } else {
                                 if (player_ui.speed != ui::SimulationSpeed::Paused)
-                                    web_pause_resume_speed = player_ui.speed;
+                                    pause_resume_speed = player_ui.speed;
                                 player_ui.speed = ui::SimulationSpeed::Paused;
                                 web_pause_menu_open = true;
                             }
@@ -13857,11 +13877,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const double zoom_axis_total = wheel_axis * 0.08 * zoom_multiplier *
                     graphics::adaptive_zoom_input_scale(camera.world_height);
                 if (zoom_axis_total != 0.0) {
-                    const double zoom_factor = std::exp(-zoom_axis_total);
+                    constexpr double zoom_response_per_second = 14.0;
+                    camera_zoom_velocity += zoom_axis_total * zoom_response_per_second;
+                    if (game_active) (void)game_session.record_action(game::TutorialAction::CameraZoom, utility_tick);
+                }
+                if (camera_zoom_velocity != 0.0) {
+                    constexpr double zoom_response_per_second = 14.0;
+                    const double decay = std::exp(-zoom_response_per_second * frame_delta);
+                    const double zoom_step = camera_zoom_velocity *
+                        (1.0 - decay) / zoom_response_per_second;
+                    camera_zoom_velocity *= decay;
+                    if (std::abs(camera_zoom_velocity) < 1.0e-5)
+                        camera_zoom_velocity = 0.0;
+                    const double zoom_factor = std::exp(-zoom_step);
                     camera.world_height *= zoom_factor;
                     camera.distance *= zoom_factor;
                     if (zoning_view) preview_upload_required = true;
-                    if (game_active) (void)game_session.record_action(game::TutorialAction::CameraZoom, utility_tick);
                 }
                 if (!perf_capture_path.empty() && rendered_frames >= perf_warmup_frames &&
                     (perf_scenario == L"pan" || perf_scenario == L"dense" ||
@@ -15270,6 +15301,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     elapsed_ms += std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - started).count();
                 };
+                bool frame_parcel_visual_update_required = false;
+                bool frame_power_distribution_update_required = false;
                 for (std::uint8_t simulation_step = 0U; simulation_step < simulation_steps; ++simulation_step) {
                     ++utility_tick;
                     measure_simulation_phase(frame_simulation_diagnostics.rail_ms, [&] {
@@ -15353,6 +15386,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.utility_ms, [&] {
+                        // Population and economic inputs may change on every
+                        // fixed tick, but service maps are player-facing
+                        // aggregates. Coalesce those changes to one simulated
+                        // second; construction commands still force an immediate
+                        // coverage refresh before returning to this loop.
+                        if (utility_tick % utility_solve_period_ticks != 0U)
+                            return;
                         utility_loop.set_demand_inputs(visual_utility_demand_inputs);
                         auto update_reason = water::PopulationUtilityUpdateReason::Reused;
                         if (measure_simulation) update_reason = utility_loop.update_reason(utility_tick);
@@ -15624,8 +15664,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             (void)visual_civic.set_funding_level(static_cast<civic::CivicServiceType>(i), funding[i]);
                         (void)visual_civic.update(utility_tick);
                     });
-                    bool parcel_visual_update_required = false;
-                    bool power_distribution_update_required = false;
                     measure_simulation_phase(frame_simulation_diagnostics.parcel_updates_ms, [&] {
                         const auto completed_job_capacity = parcel_buildings.completed_job_capacity_by_chunk();
                         const auto committed_capacity = parcel_buildings.chunk_aggregates();
@@ -15702,25 +15740,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto building_count_before =
                             parcel_buildings.metrics().building_count;
                         (void)parcel_buildings.tick(utility_tick + 8U, parcel_development_inputs);
-                        parcel_visual_update_required =
+                        frame_parcel_visual_update_required =
+                            frame_parcel_visual_update_required ||
                             parcel_hash_before != parcel_buildings.metrics().state_hash;
-                        power_distribution_update_required = building_count_before !=
-                            parcel_buildings.metrics().building_count;
-                    });
-                    measure_simulation_phase(frame_simulation_diagnostics.visual_projection_ms, [&] {
-                        if (parcel_visual_update_required && !catalog_visual_capture) {
-                            // A newly started/completed building may bridge an
-                            // electricity gap to its neighbours. Re-evaluate
-                            // building-to-building distribution immediately;
-                            // water and sewage remain tied to their pipe bands.
-                            if (power_distribution_update_required)
-                                (void)refresh_utility_coverage();
-                            parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
-                                building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
-                            (void)rebuild_authored_buildings();
-                            append_visual_scene_building();
-                            building_upload_required = true;
-                        }
+                        frame_power_distribution_update_required =
+                            frame_power_distribution_update_required ||
+                            building_count_before != parcel_buildings.metrics().building_count;
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.outcomes_finance_ms, [&] {
                         auto combined_health_stress = utility_loop.health_stress();
@@ -15879,6 +15904,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (game_session.paused_for_critical()) player_ui.speed = ui::SimulationSpeed::Paused;
                     });
                 }
+                // Simulation can advance dozens of fixed ticks in one rendered
+                // frame at x100. Only the final parcel state is visible, so
+                // project and upload it once after catch-up instead of rebuilding
+                // every intermediate building mesh.
+                measure_simulation_phase(frame_simulation_diagnostics.visual_projection_ms, [&] {
+                    if (frame_parcel_visual_update_required && !catalog_visual_capture) {
+                        if (frame_power_distribution_update_required)
+                            (void)refresh_utility_coverage();
+                        parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
+                            building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
+                        (void)rebuild_authored_buildings();
+                        append_visual_scene_building();
+                        building_upload_required = true;
+                    }
+                });
                 frame_simulation_diagnostics.parcel_projection_ms =
                     frame_simulation_diagnostics.parcel_updates_ms +
                     frame_simulation_diagnostics.visual_projection_ms;

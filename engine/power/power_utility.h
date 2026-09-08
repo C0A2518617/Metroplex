@@ -192,6 +192,9 @@ public:
         const economy::AggregateEconomy* economy = nullptr, PowerDemandConfig config = {});
 
     [[nodiscard]] bool update(std::uint64_t tick, bool force = false);
+    void set_solve_period_ticks(std::uint32_t ticks) noexcept {
+        config_.solve_period_ticks = std::max(1U, ticks);
+    }
     [[nodiscard]] std::span<const ChunkPowerService> services() const noexcept { return services_; }
     [[nodiscard]] const PowerDemandMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] const PowerDemandConfig& config() const noexcept { return config_; }

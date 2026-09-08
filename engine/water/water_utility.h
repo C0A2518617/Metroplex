@@ -348,6 +348,9 @@ public:
     // for at most config().solve_period_ticks ticks.
     [[nodiscard]] bool update_if_needed(std::uint64_t tick);
     [[nodiscard]] PopulationUtilityUpdateReason update_reason(std::uint64_t tick, bool force = false) const noexcept;
+    void set_solve_period_ticks(std::uint32_t ticks) noexcept {
+        config_.solve_period_ticks = std::max(1U, ticks);
+    }
     [[nodiscard]] std::span<const ChunkUtilityService> services() const noexcept { return services_; }
     [[nodiscard]] const PopulationUtilityMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] const PopulationUtilityConfig& config() const noexcept { return config_; }

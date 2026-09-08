@@ -21,6 +21,11 @@ struct RoadPlacementPreview {
 };
 
 [[nodiscard]] RoadPlacementPreview evaluate_road_preview(
+    RoadNetworkSource& source,
+    const RoadPlacementRequest& request,
+    const terrain::TerrainHeightfield* terrain = nullptr,
+    const RoadGeometryConfig& config = {});
+[[nodiscard]] RoadPlacementPreview evaluate_road_preview(
     const RoadNetworkSource& source,
     const RoadPlacementRequest& request,
     const terrain::TerrainHeightfield* terrain = nullptr,

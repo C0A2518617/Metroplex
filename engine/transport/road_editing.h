@@ -85,6 +85,10 @@ struct RoadEditResult {
 // including snapped endpoints and planned intersections, is therefore the
 // same result the commit path would produce without mutating the live city.
 [[nodiscard]] RoadEditResult preview_road(
+    RoadNetworkSource& source,
+    const RoadPlacementRequest& request,
+    const RoadGeometryConfig& config = {});
+[[nodiscard]] RoadEditResult preview_road(
     const RoadNetworkSource& source,
     const RoadPlacementRequest& request,
     const RoadGeometryConfig& config = {});

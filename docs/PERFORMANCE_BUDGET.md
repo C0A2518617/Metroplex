@@ -349,3 +349,34 @@ falls back to `sleep_until` only when that Windows timer is unavailable. An Abik
 reported 56 FPS while startup smoothing was still converging, versus the reported
 32 FPS before this correction. The existing capped 30-second Abiko acceptance
 remains the sustained 59 FPS reference.
+
+## 2026-09-08 Camera, road preview, and x100 follow-up
+
+The player's Abiko save exposed three independent costs. First, the 2048-square
+shadow map used the exact camera centre, zoom and continuously changing sun
+direction as its cache key, so ordinary pan and wheel motion redrew it every
+frame. The shadow projection now uses a conservative 12.5% span ladder, a
+span-relative centre grid, a 0.5 m target-height grid and six-minute solar
+buckets. Direct-light colour and intensity remain continuous. In the 30-second
+1920x1080 Medium x1 capture, the shadow pass was reused for 1,872 frames and
+rendered for 16; the uncapped run averaged 804.58 FPS with p95 1.915 ms and p99
+5.917 ms. A far-camera pan/zoom capture with the normal 60 FPS cap averaged
+58.62 FPS with p95 17.191 ms and p99 17.267 ms.
+
+Second, every road cursor update copied the complete `RoadNetworkSource` before
+transactional preview. Mutable previews now run against the authoritative source
+and roll the existing edit transaction back. Regression coverage requires an
+identical state hash and topology version after preview and zero copied source
+bytes. The const overload remains available for callers that intentionally pass
+an immutable or temporary source.
+
+Third, x100 projected and rebuilt parcel visuals on every fixed simulation step
+inside one rendered frame and repeatedly recalculated utility service maps from
+intermediate states. Parcel projection now occurs once after the frame's catch-up
+steps, while water, sewage and electricity aggregates coalesce to one simulated
+second; construction still requests an immediate service refresh. On the exact
+Abiko save, the 30-second fixed-x100 capture averaged 53.28 FPS, p95 23.246 ms,
+p99 27.626 ms and advanced 2,994.25 simulated seconds: 99.77% of the requested
+speed. Its 1% low was 28.70 FPS, so rare slow frames remain and this result is not
+a locked-60 claim. The previous same-save run before parcel deferral and service
+coalescing averaged 18.18 FPS and advanced at 58.19x.

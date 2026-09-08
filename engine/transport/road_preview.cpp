@@ -26,7 +26,8 @@ RoadSourceSegment make_preview_segment(const RoadPlacementRequest& request) {
 
 } // namespace
 
-RoadPlacementPreview evaluate_road_preview(const RoadNetworkSource& source,
+template <typename RoadSource>
+RoadPlacementPreview evaluate_road_preview_impl(RoadSource& source,
     const RoadPlacementRequest& request, const terrain::TerrainHeightfield* terrain,
     const RoadGeometryConfig& config) {
     RoadPlacementPreview result{};
@@ -153,6 +154,18 @@ RoadPlacementPreview evaluate_road_preview(const RoadNetworkSource& source,
         result.reason = "Ready";
     }
     return result;
+}
+
+RoadPlacementPreview evaluate_road_preview(RoadNetworkSource& source,
+    const RoadPlacementRequest& request, const terrain::TerrainHeightfield* terrain,
+    const RoadGeometryConfig& config) {
+    return evaluate_road_preview_impl(source, request, terrain, config);
+}
+
+RoadPlacementPreview evaluate_road_preview(const RoadNetworkSource& source,
+    const RoadPlacementRequest& request, const terrain::TerrainHeightfield* terrain,
+    const RoadGeometryConfig& config) {
+    return evaluate_road_preview_impl(source, request, terrain, config);
 }
 
 } // namespace metroplex::transport

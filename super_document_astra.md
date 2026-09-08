@@ -1514,3 +1514,17 @@ P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エ
 | P0 | Spaceで停止後、押したままのkey repeatにより再生へ戻る | 0.25人日 | ポーズを信頼できる操作に戻し、意図しない都市進行を防ぐ | `engine/platform/windows/win32_window.cpp`, `workplace/runtime.js` | Web側でrepeat keydownを送らず、native注入もdown状態からrepeat bitを復元。同じ押下のSpaceを一度だけ処理し、keyup後の次押下でのみ再開 |
 
 必須`web-ui-release`の全ビルドとCTest **44/44**、Web UI型・構文・Vitest **61/61**が成功した。通常frame limiterを通るAbiko UI captureは`out/latest_input_framepace/fps-hud.png`に保存した。元のAbiko saveは隔離profileから読み、変更していない。package検査と別cwd smokeを最終工程で実行する。
+
+### 2026-09-08 Abikoの移動・ズーム・道路プレビュー・x100性能を修正
+
+実際のAbikoセーブで、通常移動、遠景ズーム、道路予定線の更新、100倍速を別々に計測した。15 FPSを人口1,400人の当然の限界とは扱わず、影cacheの無効化、道路網の全コピー、1描画frame内の中間parcel表示生成、utility全域計算の過剰頻度を修正した。
+
+| 優先度 | 問題／作業 | 工数実績 | 期待インパクト | 関連ファイル | 完了条件／結果 |
+|---|---|---:|---|---|---|
+| P0 | カメラ移動・ズームで影を毎frame再描画 | 0.5人日 | 都市を眺める基本操作の15〜30 FPS低下を除く | `engine/graphics/dx12/dx12_renderer.cpp` | 影投影を画面を覆う段階幅・中心grid・時刻bucketへ安定化。Abiko x1は影1,872 frame再利用／16 frame描画。遠景pan/zoomは平均58.62 FPS、p95 17.19 ms |
+| P1 | ホイールズームの段差 | 0.25人日 | 拡大縮小の視認性と操作感を改善 | `engine/app/main.cpp`, `docs/PLAYER_INTERACTION.md` | wheel量を対数空間の減衰速度として積分し、要求倍率を保ったまま短時間で補間。連続入力は速度へ加算 |
+| P0 | 道路予定線の移動ごとに道路網全体をコピー | 0.5人日 | 道路数に比例する入力遅延と一時allocationを除く | `engine/transport/road_editing.*`, `engine/transport/road_preview.*`, `tests/test_main.cpp` | mutable previewは既存transactionをrollbackし、`copied_source_bytes=0`。preview前後のstate hash・topology version一致を自動検査 |
+| P0 | Spaceがx100→STOP→x1になる | 0.25人日 | 高速確認と停止を予測可能にする | `engine/app/main.cpp`, `docs/PLAYER_INTERACTION.md` | 非停止速度を共通の再開値へ保存し、Space再開時にx1へ固定しない。UI・数字キーで選んだ1〜100倍を復元 |
+| P0 | x100で中間表示とservice mapを固定tickごとに再生成 | 0.75人日 | 高速進行中もUI応答と額面速度を両立 | `engine/app/main.cpp`, `engine/water/water_utility.h`, `engine/power/power_utility.h` | parcel表示は描画frame末に1回、utilityはシミュレーション1秒単位へ集約し、建設時は即時更新。Abiko固定x100は平均53.28 FPS、実効99.77倍 |
+
+同じAbiko・1920×1080・Mediumの固定x100 30秒は、変更途中の18.18 FPS／実効58.19倍から最終53.28 FPS／実効99.77倍へ改善した。最終値はp95 23.25 ms、p99 27.63 ms、1% low 28.70 FPSであり、常時60 FPSとは判定しない。x1上限なしは平均804.58 FPS、p95 1.92 ms、p99 5.92 ms。通常60 FPS上限の遠景pan/zoomは平均58.62 FPSだった。元のAbiko saveは隔離コピーを使用し変更していない。

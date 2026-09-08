@@ -5486,6 +5486,7 @@ void construction_ux_regression_tests() {
     RoadNetworkSource roads;
     CHECK(place_straight_road(roads, {0.0, 0.0}, {10.0, 0.0}).success);
     const auto topology_before = roads.topology_version();
+    const auto road_state_before = roads.state_hash();
     RoadPlacementRequest request{};
     request.points = {{0.1, 0.1}, {5.0, 5.0}};
     const auto preview = evaluate_road_preview(roads, request);
@@ -5494,6 +5495,8 @@ void construction_ux_regression_tests() {
     CHECK(!preview.edit.snapped_points.empty());
     CHECK(!preview.edit.intersection_points.empty() || preview.edit.intersection_count == 0U);
     CHECK(roads.topology_version() == topology_before);
+    CHECK(roads.state_hash() == road_state_before);
+    CHECK(preview.edit.copied_source_bytes == 0U);
 
     terrain::TerrainConfig slope_config{};
     slope_config.fixture = terrain::TerrainFixture::Flat;
