@@ -3138,7 +3138,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             playable_city_blueprint->config.maximum_frontage :
             benchmark_city_population > 0U ? 9.0 :
             render_benchmark ? 5.0 : 18.0;
-        parcel_building_config.usable_depth = render_benchmark ? 6.0 : 10.0;
+        // A 10 x 11 m lot is a common enough detached-house contract to be a
+        // normal low-density parcel, not an unreachable Asset Builder edge
+        // case. Fixed visual benchmarks retain their authored compact sites.
+        parcel_building_config.usable_depth = render_benchmark ? 6.0 : 11.0;
         // Natural play issues permits once per second at x1. Fixed visual
         // benchmarks keep their one-tick cadence because their fixture state
         // is authored and their warm-up interval is deliberately bounded.
@@ -3146,6 +3149,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto parcel_fixture_started = std::chrono::steady_clock::now();
         assets::GrowableBuildingCatalog growable_building_catalog;
         growable_building_catalog.reset_to_builtins();
+        assets::PublishedAssetCatalog shipped_asset_catalog;
+        assets::PublishedAssetCatalog published_asset_catalog;
+        {
+            std::string catalog_error;
+            if (!shipped_asset_catalog.load_directory(runtime_paths.asset_root,
+                    &catalog_error)) {
+                if (!catalog_error.empty())
+                    core::log_format(core::LogLevel::Warning,
+                        "Shipped asset catalog load skipped: {}", catalog_error);
+            } else {
+                growable_building_catalog.append(shipped_asset_catalog);
+            }
+            catalog_error.clear();
+            if (!published_asset_catalog.load_directory(
+                    runtime_paths.user_data_root / "assets", &catalog_error)) {
+                if (!catalog_error.empty())
+                    core::log_format(core::LogLevel::Warning,
+                        "Published asset catalog load skipped: {}", catalog_error);
+            } else {
+                // User revisions are appended second so an exact revision can
+                // override its shipped editable starting point.
+                growable_building_catalog.append(published_asset_catalog);
+            }
+        }
         building::ParcelBuildingSystem parcel_buildings(utility_world.chunks().size(), parcel_building_config);
         parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
         std::vector<building::ParcelFormationInput> parcel_formation(utility_world.chunks().size());
@@ -3832,6 +3859,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (!starter_utilities.installed)
                 throw std::runtime_error("playable city fixture utilities failed to install");
         }
+        // Some deterministic visual-capture modes enter the city loop without
+        // going through New Game or loading a save. Materialize the per-chunk
+        // service arrays before the first simulation tick so every presentation
+        // mode observes the same initialized utility state.
+        (void)utility_loop.update(utility_tick, true);
+        (void)power_loop.update(utility_tick, true);
         std::uint64_t pending_utility_node = 0U;
         std::uint64_t pending_utility_segment = 0U;
         std::optional<transport::RoadWorldPosition> pending_utility_start;
@@ -4078,7 +4111,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool road_start_on_elevated_surface = false;
         corridor::RoadBuilderEditor road_builder_editor;
         std::optional<corridor::CorridorAssetReference> active_custom_road;
-        assets::PublishedAssetCatalog published_asset_catalog;
         struct AssetBuilderState {
             bool open = false;
             assets::AssetDocument draft{};
@@ -4100,15 +4132,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto rail_preset_root = runtime_paths.user_data_root / "assets" / "rail_presets";
         const auto station_preset_artifact = rail_preset_root / "surface_side_platform.mstation";
         const auto train_preset_artifact = rail_preset_root / "orange_line_commuter.mtrain";
-        {
-            std::string catalog_error;
-            if (!published_asset_catalog.load_directory(runtime_paths.user_data_root / "assets", &catalog_error) &&
-                !catalog_error.empty()) {
-                core::log_format(core::LogLevel::Warning, "Published asset catalog load skipped: {}", catalog_error);
-            }
-            growable_building_catalog.append(published_asset_catalog);
-            parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
-        }
         {
             const auto load_projects = [&](const std::filesystem::path& project_root) {
                 std::error_code ec;
@@ -4472,7 +4495,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto frame_building_visual_gallery = [&](const auto& layout, bool detail_page) {
             camera.center_x = layout.center_x;
             camera.center_y = layout.center_z;
-            // The overview leaves a broad border around all thirty buildings.
+            // The overview leaves a broad border around the entire catalog.
             // Detail pages are intentionally closer but still account for the
             // projected height of a tower at the fixed 45-degree pitch.
             camera.world_height = detail_page ?
@@ -5450,7 +5473,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     .frontage_cell_size = 1.0,
                     .minimum_frontage = parcel_building_config.minimum_frontage,
                     .maximum_frontage = parcel_building_config.maximum_frontage,
-                    .low_density_maximum_frontage = 8.0,
+                    .low_density_maximum_frontage = 10.0,
                     .medium_density_maximum_frontage = 12.0,
                     .parcel_depth = parcel_building_config.usable_depth,
                     .terrain = &terrain_heightfield,
@@ -10543,8 +10566,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         constexpr std::size_t building_capture_detail_page_count = 8U;
         constexpr std::array<BuildingVisualCaptureJob,
             2U + building_capture_detail_page_count * 2U> building_capture_jobs{{
-            {"buildings_0000.bmp", 0.0F, 0U, 43U, false},
-            {"buildings_1200.bmp", 12.0F, 0U, 43U, false},
+            {"buildings_0000.bmp", 0.0F, 0U, 44U, false},
+            {"buildings_1200.bmp", 12.0F, 0U, 44U, false},
             {"buildings_page_01_0000.bmp", 0.0F, 0U, 6U, true},
             {"buildings_page_01_1200.bmp", 12.0F, 0U, 6U, true},
             {"buildings_page_02_0000.bmp", 0.0F, 6U, 6U, true},
@@ -10559,8 +10582,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             {"buildings_page_06_1200.bmp", 12.0F, 30U, 6U, true},
             {"buildings_page_07_0000.bmp", 0.0F, 36U, 6U, true},
             {"buildings_page_07_1200.bmp", 12.0F, 36U, 6U, true},
-            {"buildings_page_08_0000.bmp", 0.0F, 42U, 1U, true},
-            {"buildings_page_08_1200.bmp", 12.0F, 42U, 1U, true},
+            {"buildings_page_08_0000.bmp", 0.0F, 42U, 2U, true},
+            {"buildings_page_08_1200.bmp", 12.0F, 42U, 2U, true},
         }};
         std::array<graphics::dx12::Dx12Renderer::FrameCaptureResult,
             building_capture_jobs.size()>

@@ -1,6 +1,7 @@
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/published_asset_catalog.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/growable_building_mesh.h"
 
@@ -127,6 +128,117 @@ int main() {
     const auto builtins = metroplex::assets::make_builtin_growable_buildings();
     CHECK(builtins.size() == 43U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     CHECK(builtins.back().document.name == "Split Atrium Offices");
+    // Shipped Asset Builder revisions use the same immutable catalog path as
+    // user publications, but are staged beside the executable. This keeps the
+    // command source authoritative and avoids duplicating the house in the
+    // procedural built-in definitions.
+    metroplex::assets::PublishedAssetCatalog shipped_catalog;
+    CHECK(shipped_catalog.load_directory(packaged_assets, &error));
+    CHECK(shipped_catalog.size() == 1U);
+    const auto shipped_revisions = shipped_catalog.revisions();
+    CHECK(shipped_revisions.size() == 1U);
+    const auto* kawara_house = shipped_catalog.resolve(shipped_revisions.front());
+    CHECK(kawara_house != nullptr && kawara_house->name == "瓦屋根の二階建て民家");
+    CHECK(kawara_house->growable.enabled &&
+        kawara_house->growable.use == metroplex::assets::GrowableBuildingUse::Residential &&
+        kawara_house->growable.density == metroplex::assets::GrowableBuildingDensity::Low &&
+        kawara_house->growable.level == 1U &&
+        kawara_house->growable.footprint_width == 10.0F &&
+        kawara_house->growable.footprint_depth == 11.0F &&
+        kawara_house->growable.road_frontage == 10.0F &&
+        kawara_house->growable.theme == "japan");
+    CHECK(kawara_house->materials.size() == 6U && kawara_house->objects.size() == 32U);
+    const auto glass_material = std::find_if(kawara_house->materials.begin(),
+        kawara_house->materials.end(), [](const auto& material) {
+            return material.name == "Glass";
+        });
+    CHECK(glass_material != kawara_house->materials.end() &&
+        glass_material->texture == "window01_dark" &&
+        glass_material->emission > 0.99F &&
+        glass_material->texture_scale_m < 0.50F);
+    const auto roof_material = std::find_if(kawara_house->materials.begin(),
+        kawara_house->materials.end(), [](const auto& material) {
+            return material.name == "Roof";
+        });
+    const auto plaster_material = std::find_if(kawara_house->materials.begin(),
+        kawara_house->materials.end(), [](const auto& material) {
+            return material.name == "Plaster";
+        });
+    const auto gable_infill = std::find_if(kawara_house->objects.begin(),
+        kawara_house->objects.end(), [](const auto& object) {
+            return object.name == "Triangular gable infill";
+        });
+    CHECK(roof_material != kawara_house->materials.end() &&
+        plaster_material != kawara_house->materials.end() &&
+        gable_infill != kawara_house->objects.end() &&
+        gable_infill->face_materials[0] == static_cast<std::uint16_t>(
+            std::distance(kawara_house->materials.begin(), roof_material)) &&
+        gable_infill->face_materials[4] == static_cast<std::uint16_t>(
+            std::distance(kawara_house->materials.begin(), plaster_material)));
+    const auto has_object = [&](std::string_view name) {
+        return std::any_of(kawara_house->objects.begin(), kawara_house->objects.end(),
+            [&](const auto& object) { return object.name == name; });
+    };
+    CHECK(has_object("West Gable roof slope") &&
+        has_object("East Gable roof slope") && has_object("Roof ridge cap") &&
+        has_object("Timber entrance door") && has_object("Balcony floor"));
+
+    RoadRenderMesh kawara_preview;
+    CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,
+        *kawara_house, kawara_preview, &error));
+    CHECK(kawara_preview.vertices.size() == 1638U &&
+        kawara_preview.indices.size() / 3U == 816U);
+    std::array<float, 3U> kawara_minimum{
+        std::numeric_limits<float>::infinity(),
+        std::numeric_limits<float>::infinity(),
+        std::numeric_limits<float>::infinity()};
+    std::array<float, 3U> kawara_maximum{
+        -std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity()};
+    bool saw_emissive_window = false;
+    for (const auto& vertex : kawara_preview.vertices) {
+        for (std::size_t axis = 0U; axis < 3U; ++axis) {
+            kawara_minimum[axis] = std::min(kawara_minimum[axis], vertex.position[axis]);
+            kawara_maximum[axis] = std::max(kawara_maximum[axis], vertex.position[axis]);
+        }
+        saw_emissive_window = saw_emissive_window ||
+            ((vertex.road_flags >> 16U) & 0xffU) > 0U;
+    }
+    CHECK(std::abs(kawara_minimum[1]) < 1.0e-5F &&
+        kawara_maximum[1] < 7.50F &&
+        kawara_minimum[0] >= -5.0F && kawara_maximum[0] <= 5.0F &&
+        kawara_minimum[2] >= -5.5F && kawara_maximum[2] <= 5.5F &&
+        saw_emissive_window);
+
+    metroplex::assets::GrowableBuildingCatalog shipped_growables;
+    shipped_growables.reset_to_builtins();
+    shipped_growables.append(shipped_catalog);
+    CHECK(shipped_growables.size() == 44U);
+    bool selected_kawara_house = false;
+    for (std::uint64_t seed = 0U; seed < 4096U && !selected_kawara_house; ++seed) {
+        const auto selected_house = shipped_growables.select(
+            metroplex::assets::GrowableBuildingUse::Residential,
+            metroplex::assets::GrowableBuildingDensity::Low,
+            1U, 10.0F, 11.0F, seed);
+        selected_kawara_house = selected_house.has_value() &&
+            selected_house->revision == shipped_revisions.front() &&
+            std::abs(selected_house->scale - 1.0F) < 1.0e-5F;
+    }
+    CHECK(selected_kawara_house);
+
+    RoadRenderMesh shipped_gallery_page;
+    metroplex::graphics::GrowableBuildingGalleryLayout shipped_gallery_layout{};
+    CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(
+        shipped_growables, packaged_assets, 43U, 1U, shipped_gallery_page,
+        &shipped_gallery_layout, &error));
+    CHECK(shipped_gallery_layout.building_count == 1U &&
+        !shipped_gallery_page.vertices.empty() &&
+        std::any_of(shipped_gallery_page.vertices.begin(),
+            shipped_gallery_page.vertices.end(), [](const auto& vertex) {
+                return (vertex.asset_material & (1U << 22U)) != 0U &&
+                    ((vertex.road_flags >> 16U) & 0xffU) > 0U;
+            }));
     std::size_t emissive_window_facades=0U;
     std::size_t broad_high_density_assets=0U;
     std::size_t pitched_low_residential=0U;

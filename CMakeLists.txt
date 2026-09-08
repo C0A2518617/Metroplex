@@ -625,6 +625,9 @@ add_custom_target(metroplex_runtime_assets ALL
         "${CMAKE_SOURCE_DIR}/assets_source/projects"
         "${METROPLEX_STAGED_ASSET_ROOT}/projects"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets_source/published"
+        "${METROPLEX_STAGED_ASSET_ROOT}/published"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets_source/geodata"
         "${METROPLEX_STAGED_ASSET_ROOT}/geodata"
     COMMAND ${CMAKE_COMMAND} -E copy_directory

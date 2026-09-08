@@ -48,3 +48,10 @@ Building revisions with enabled growable metadata are appended to the same
 catalog and participate in selection for newly developed or redeveloped
 buildings. If no authored revision fits, the older procedural building catalog
 is used.
+
+The release also stages one Asset Builder-authored revision beside the built-in
+set: `瓦屋根の二階建て民家` (residential, low, level 1, Japan theme, 10 x 11 m).
+It is loaded from `assets/published` before the user's published directory, so
+the normal catalog contains 44 shipped growables while the 43 procedural
+definitions remain independently testable. The command JSON is the authoring
+source; the packaged `.mplxasset` is its immutable runtime revision.
