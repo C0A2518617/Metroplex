@@ -1,0 +1,203 @@
+#pragma once
+
+#include "engine/assets/asset_builder.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string>
+
+// Internal authoring components for the built-in catalogue. Positions are
+// metres, +Z is the street. No additional runtime catalogue or renderer.
+namespace metroplex::assets {
+inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
+    const auto use = doc.growable.use;
+    const bool industrial = use == GrowableBuildingUse::Industrial;
+    const bool residential = use == GrowableBuildingUse::Residential;
+    const bool commercial = use == GrowableBuildingUse::Commercial;
+    const bool low = doc.growable.density == GrowableBuildingDensity::Low;
+    const float w = doc.growable.footprint_width, d = doc.growable.footprint_depth;
+    const auto box = [&](std::string name, std::array<float,3> p,
+        std::array<float,3> size, std::uint16_t mat,
+        std::array<std::uint32_t,3> count = {1,1,1},
+        std::array<float,3> spacing = {0,0,0}) {
+        AssetObject o;
+        o.id = static_cast<std::uint32_t>(doc.objects.size()+1);
+        o.name = std::move(name); o.position=p; o.dimensions=size;
+        o.face_materials.fill(mat); o.array_count=count; o.array_spacing=spacing;
+        doc.objects.push_back(std::move(o));
+    };
+    doc.growable.theme = "japan";
+    doc.materials.push_back({"Sash and equipment", "", .22F,.52F,0.0F,
+        {.64F,.67F,.66F,1},1.0F});
+    doc.materials[6] = {"Daytime glazing","window01_dark",.18F,.35F,.65F,
+        {.78F,.84F,.88F,1},1.2F};
+    if (industrial) {
+        // Automated Plant: wall-sized interior photographs are not windows.
+        doc.materials[0] = {"Facade","wall_corrugated_zinc_bluegrey_02",
+            .12F,.72F,0.0F,{.76F,.80F,.81F,1},2.0F};
+        box("Factory clerestory frames",{-w*.32F,8.4F,d*.48F+.025F},
+            {1.35F,.88F,.10F},7,{5,1,1},{w*.12F,0,0});
+        box("Factory clerestory glazing",{-w*.32F,8.4F,d*.48F+.083F},
+            {1.18F,.68F,.025F},6,{5,1,1},{w*.12F,0,0});
+        box("Factory administration window frames",{w*.31F,2.7F,d*.50F+.04F},
+            {2.4F,1.1F,.12F},7);
+        box("Factory administration glazing",{w*.31F,2.7F,d*.50F+.11F},
+            {2.2F,.9F,.025F},6);
+        return;
+    }
+    doc.provenance = "Metroplex Japanese urban set v10; shared facade and roof components";
+    // Opaque massing; the window materials belong only to individual openings.
+    doc.materials[0] = doc.materials[5]; doc.materials[0].name = "Facade";
+    doc.materials[4].texture = commercial ? "wooddeck_used" : "wall_microtile_warm_02";
+    doc.materials[4].texture_scale_m = 1.2F;
+    // Keep the original massing; all broad vertical faces are opaque.
+    for (auto& o : doc.objects) {
+        if (o.dimensions[1]>3.0F && o.dimensions[0]>.8F && o.dimensions[2]>.8F) {
+            for (std::size_t face=0;face<4;++face) o.face_materials[face]=5;
+        }
+    }
+    // A crown must sit on a real tier, rather than hovering over its notch.
+    for (auto& crown : doc.objects) {
+        if (crown.name.find("crown")==std::string::npos) continue;
+        const AssetObject* support=nullptr;
+        const float bottom=crown.position[1]-crown.dimensions[1]*.5F;
+        for (const auto& mass : doc.objects) {
+            if (&mass==&crown || mass.kind!=AssetObjectKind::Box ||
+                mass.dimensions[0]<1 || mass.dimensions[2]<1) continue;
+            const float top=mass.position[1]+mass.dimensions[1]*.5F;
+            if (std::abs(top-bottom)<.05F &&
+                (!support || mass.dimensions[0]*mass.dimensions[2]>
+                    support->dimensions[0]*support->dimensions[2])) support=&mass;
+        }
+        if (support) {
+            crown.position[0]=support->position[0]; crown.position[2]=support->position[2];
+            crown.dimensions[0]=std::min(crown.dimensions[0],support->dimensions[0]);
+            crown.dimensions[2]=std::min(crown.dimensions[2],support->dimensions[2]);
+        }
+    }
+    const auto masses=doc.objects;
+    // Repeated framed openings on all four elevations of every rectangular
+    // wing/tier, not just the first tower. Arrays keep authoring size bounded.
+    for (const auto& mass : masses) {
+        if (mass.kind!=AssetObjectKind::Box || mass.dimensions[1]<3.1F ||
+            mass.dimensions[0]<1.4F || mass.dimensions[2]<1.4F) continue;
+        const float base=mass.position[1]-mass.dimensions[1]*.5F;
+        const float start=base<.1F ? 3.15F : base+.65F;
+        const float available=base+mass.dimensions[1]-start-.35F;
+        if (available<1.0F) continue;
+        const auto rows=static_cast<std::uint32_t>(std::max(1.0F,std::floor(available/2.8F)));
+        const float pitch=available/static_cast<float>(rows);
+        const float wh=std::min(residential ? 1.65F : 1.85F,pitch-.45F);
+        for (int face=0;face<4;++face) {
+            const bool side=face>=2; const float sign=face%2==0 ? 1.0F : -1.0F;
+            const float span=mass.dimensions[side ? 2 : 0];
+            const auto cols=static_cast<std::uint32_t>(std::max(1.0F,std::floor(span/(residential ? 2.5F : 2.1F))));
+            const float spacing=span/static_cast<float>(cols);
+            const float ww=std::min(1.65F,spacing-.40F);
+            const float along=-span*.5F+spacing*.5F;
+            std::array<float,3> p=mass.position;
+            p[1]=start+wh*.5F;
+            p[side ? 2 : 0]+=along;
+            p[side ? 0 : 2]+=sign*(mass.dimensions[side ? 0 : 2]*.5F+.035F);
+            std::array<std::uint32_t,3> count=side ?
+                std::array<std::uint32_t,3>{1,rows,cols} : std::array<std::uint32_t,3>{cols,rows,1};
+            std::array<float,3> step=side ? std::array<float,3>{0,pitch,spacing} :
+                std::array<float,3>{spacing,pitch,0};
+            box("Urban window frames "+mass.name,p,
+                side ? std::array<float,3>{.10F,wh+.14F,ww+.14F} :
+                    std::array<float,3>{ww+.14F,wh+.14F,.10F},7,count,step);
+            p[side ? 0 : 2]+=sign*.066F;
+            box("Urban window glazing "+mass.name,p,
+                side ? std::array<float,3>{.025F,wh,ww} :
+                    std::array<float,3>{ww,wh,.025F},6,count,step);
+            p[side ? 0 : 2]+=sign*.023F;
+            box("Urban sash mullions "+mass.name,p,
+                side ? std::array<float,3>{.035F,wh,.045F} :
+                    std::array<float,3>{.045F,wh,.035F},7,count,step);
+            if (residential && face==0) {
+                p[1]-=wh*.5F+.13F; p[2]+=.20F;
+                box("Apartment balcony slabs",p,{ww+.3F,.12F,.55F},2,count,step);
+                p[1]+=.50F; p[2]+=.22F;
+                box("Apartment balcony guards",p,{ww+.3F,.80F,.07F},7,count,step);
+            }
+        }
+    }
+    // Split the first-floor photo into human-scale bays with structural piers.
+    for (auto& o : doc.objects) {
+        if (o.name=="Shopfront" || o.name=="Continuous shopfront" ||
+            o.name=="Office lobby" || o.name=="Residential entrance bay") {
+            o.position[1]=1.35F; o.dimensions[1]=2.4F;
+            o.face_materials[0]=6;
+        }
+    }
+    const float front=d*.5F;
+    const float frontage=w*(commercial ? .90F : .50F);
+    const auto bays=static_cast<std::uint32_t>(std::max(2.0F,std::floor(frontage/1.7F)));
+    const float spacing=frontage/static_cast<float>(bays);
+    box("Street frontage piers",{-frontage*.5F,1.4F,front+.17F},
+        {.12F,2.8F,.18F},7,{bays+1,1,1},{spacing,0,0});
+    box("Street frontage transom",{0,2.55F,front+.18F},{frontage,.12F,.16F},7);
+    box("Street frontage sill",{0,.22F,front+.18F},{frontage,.16F,.18F},2);
+    box("Ground side window frames",{-w*.5F-.035F,1.55F,d*.22F},
+        {.10F,1.6F,1.8F},7,{2,1,1},{w+.07F,0,0});
+    box("Ground side window glazing",{-w*.5F-.10F,1.55F,d*.22F},
+        {.025F,1.42F,1.62F},6,{2,1,1},{w+.20F,0,0});
+    box("Street entrance door frame",{-w*.20F,1.25F,front+.25F},{.92F,2.4F,.09F},7);
+    box("Street entrance door glass",{-w*.20F,1.25F,front+.305F},{.76F,2.22F,.025F},6);
+    box("Street entrance door handle",{-w*.20F+.27F,1.20F,front+.34F},{.035F,.4F,.05F},7);
+    box("Street entrance threshold",{-w*.20F,.09F,front+.32F},{1.05F,.18F,.6F},2);
+    box("Tenant directory mounting",{w*.32F,1.6F,front+.16F},{.4F,.68F,.12F},7);
+    box("Tenant directory plates",{w*.32F,1.4F,front+.23F},{.32F,.12F,.025F},4,{1,3,1},{0,.18F,0});
+    box("Rear service door",{-w*.2F,1.15F,-d*.5F-.04F},{.85F,2.3F,.08F},7);
+    // Equipment is anchored to the highest solid roof, with a visible plinth.
+    const AssetObject* roof=nullptr;
+    for (const auto& mass : masses) {
+        if (mass.kind!=AssetObjectKind::Box || mass.dimensions[1]<1.0F ||
+            mass.dimensions[0]<1.4F || mass.dimensions[2]<1.4F) continue;
+        if (!roof || mass.position[1]+mass.dimensions[1]*.5F>
+            roof->position[1]+roof->dimensions[1]*.5F) roof=&mass;
+    }
+    if (roof) {
+        const float top=roof->position[1]+roof->dimensions[1]*.5F;
+        const float rw=std::min(1.6F,roof->dimensions[0]*.42F);
+        const float rd=std::min(1.3F,roof->dimensions[2]*.40F);
+        for (auto& o : doc.objects) if (o.name=="Roof equipment") {
+            o.position={roof->position[0],top+.55F,roof->position[2]};
+            o.dimensions={rw,.70F,rd}; o.face_materials.fill(7);
+        }
+        box("Urban roof service plinth",{roof->position[0],top+.10F,roof->position[2]},
+            {rw+.15F,.20F,rd+.15F},2);
+        box("Urban roof service louvers",{roof->position[0],top+.32F,roof->position[2]+rd*.5F+.015F},
+            {rw*.8F,.035F,.03F},4,{1,5,1},{0,.10F,0});
+        if (!low) {
+            box("Urban roof coping front rear",{roof->position[0],top+.10F,
+                roof->position[2]-roof->dimensions[2]*.5F+.06F},
+                {roof->dimensions[0],.20F,.12F},7,{1,1,2},{0,0,roof->dimensions[2]-.12F});
+            box("Urban roof coping sides",{roof->position[0]-roof->dimensions[0]*.5F+.06F,
+                top+.10F,roof->position[2]},
+                {.12F,.20F,roof->dimensions[2]-.24F},7,{2,1,1},{roof->dimensions[0]-.12F,0,0});
+        }
+    }
+    if (low && commercial) {
+        box("Shop sign backing",{0,3.35F,front+.09F},{w*.80F,.45F,.13F},4);
+        if (variant==8) {
+            box("Grocery produce bins",{w*.23F,.40F,front+.45F},{.40F,.55F,.44F},4,{2,1,1},{.48F,0,0});
+            box("Grocery produce trays",{w*.23F,.70F,front+.45F},{.35F,.10F,.38F},7,{2,1,1},{.48F,0,0});
+        } else if (variant==9) {
+            box("Cafe menu frame",{w*.28F,.70F,front+.5F},{.45F,1.05F,.12F},4);
+            box("Cafe menu inset",{w*.28F,.75F,front+.57F},{.35F,.72F,.025F},7);
+            box("Cafe bench seat",{-w*.35F,.48F,front+.43F},{.64F,.10F,.38F},4);
+            box("Cafe bench legs",{-w*.40F,.23F,front+.43F},{.07F,.46F,.3F},7,{2,1,1},{.5F,0,0});
+        } else {
+            box("Arcade canopy columns",{-w*.43F,1.45F,front+.62F},{.13F,2.9F,.13F},7,{3,1,1},{w*.43F,0,0});
+            box("Arcade tenant sign divisions",{-w*.28F,3.36F,front+.18F},{.07F,.45F,.04F},7,{3,1,1},{w*.28F,0,0});
+        }
+    } else if (low) {
+        if (variant==22) box("Studio timber entry fins",{w*.28F,1.5F,front+.25F},
+            {.065F,2.7F,.18F},4,{4,1,1},{.12F,0,0});
+        if (variant==23) box("Accountants stone portal lintel",{-w*.20F,2.7F,front+.30F},{1.2F,.18F,.24F},4);
+        if (variant==24) box("Design studio brise soleil",{w*.20F,2.9F,front+.35F},{w*.35F,.045F,.06F},7,{1,1,5},{0,0,.10F});
+    }
+    for (std::size_t i=0;i<doc.objects.size();++i) doc.objects[i].id=static_cast<std::uint32_t>(i+1);
+}
+} // namespace metroplex::assets

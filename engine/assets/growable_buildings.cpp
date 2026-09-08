@@ -5,6 +5,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include "engine/assets/urban_building_details.h"
 
 namespace metroplex::assets {
 namespace {
@@ -508,114 +509,6 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         document.objects.back().array_spacing = {
             definition.width - coping_depth, 0.0F, 0.0F};
     };
-    const auto add_window_bays = [&](std::string name, float center_x,
-        float base_y, float center_z, float width, float height, float depth) {
-        // The window photographs are intentionally dark, but assigning them to
-        // a complete tower face turns the aerial silhouette into a black board.
-        // Keep one array-backed object, but vary the opening grammar between
-        // horizontal ribbons, short vertical bays, and a punched-window grid.
-        // This removes the repeated full-height barcode without introducing a
-        // new material or per-window entity/draw call.
-        const auto row_count = static_cast<std::uint32_t>(std::clamp(
-            std::floor(height / 3.0F), 2.0F, 7.0F));
-        const float row_span = std::max(0.0F, height - 2.30F);
-        const float row_spacing = row_count > 1U ?
-            row_span / static_cast<float>(row_count - 1U) : 0.0F;
-        const auto window_grammar = index % 3U;
-        constexpr std::uint16_t daytime_glazing = 6U;
-        if (window_grammar == 0U) {
-            add_box(std::move(name), {center_x, base_y + 1.15F,
-                center_z + depth * 0.5F + 0.075F},
-                {width * 0.72F, 0.48F, 0.15F}, daytime_glazing, 5U, 5U, 5U);
-            document.objects.back().array_count = {1U, row_count, 1U};
-            document.objects.back().array_spacing = {0.0F, row_spacing, 0.0F};
-        } else if (window_grammar == 1U) {
-            add_box(std::move(name), {center_x - width * 0.23F,
-                base_y + height * 0.50F,
-                center_z + depth * 0.5F + 0.075F},
-                {width * 0.16F, height * 0.58F, 0.15F},
-                daytime_glazing, 5U, 5U, 5U);
-            document.objects.back().array_count = {2U, 1U, 1U};
-            document.objects.back().array_spacing = {width * 0.46F, 0.0F, 0.0F};
-        } else {
-            add_box(std::move(name), {center_x - width * 0.24F,
-                base_y + 1.15F, center_z + depth * 0.5F + 0.075F},
-                {width * 0.15F, 0.62F, 0.15F}, daytime_glazing, 5U, 5U, 5U);
-            document.objects.back().array_count = {2U, row_count, 1U};
-            document.objects.back().array_spacing = {width * 0.48F, row_spacing, 0.0F};
-        }
-
-        // Oblique city cameras expose the side walls much more often than the
-        // authored +Z frontage. Give roughly two thirds of the structured
-        // urban set a low-cost side treatment, while deliberately leaving the
-        // remainder plain so the skyline does not become a uniform barcode.
-        // A single X-array-backed object serves both side walls: only its +/-X
-        // faces use the existing window material, so this adds no material or
-        // texture and keeps the authored footprint unchanged.
-        constexpr float side_projection = 0.15F;
-        const auto side_grammar = index % 3U;
-        if (index % 6U >= 4U) {
-            // A party-wall/service elevation need not pretend to have a full
-            // window grid, but leaving the complete oblique face blank creates
-            // the giant featureless slabs visible in Hero and Station. Four
-            // shallow vertical piers add scale and a shadow break without
-            // changing the authored footprint or collision envelope.
-            add_box("Side service pilasters",
-                {center_x - width * 0.5F - side_projection * 0.5F,
-                    base_y + height * 0.49F, center_z - depth * 0.24F},
-                {side_projection, height * 0.64F, depth * 0.10F},
-                5U, 5U, 5U, 5U);
-            auto& side_pilasters = document.objects.back();
-            // Keep the same wall material on the exposed faces. The shallow
-            // projection and its shadow are the cue; a contrasting texture
-            // turned these into giant decorative stripes at overview scale.
-            side_pilasters.face_materials[2] = 5U;
-            side_pilasters.face_materials[3] = 5U;
-            side_pilasters.array_count = {2U, 1U, 2U};
-            side_pilasters.array_spacing = {
-                width + side_projection, 0.0F, depth * 0.48F};
-            return;
-        }
-        if (side_grammar == 0U) {
-            const auto side_rows = static_cast<std::uint32_t>(std::clamp(
-                std::floor(height / 4.2F), 2.0F, 4.0F));
-            const auto side_span = std::max(0.0F, height - 2.60F);
-            const auto side_spacing = side_rows > 1U ?
-                side_span / static_cast<float>(side_rows - 1U) : 0.0F;
-            add_box("Side window bays horizontal ribbons",
-                {center_x - width * 0.5F - side_projection * 0.5F,
-                    base_y + 1.30F, center_z - depth * 0.04F},
-                {side_projection, 0.38F, depth * 0.62F}, 5U, 5U, 5U, 5U);
-            auto& side_bays = document.objects.back();
-            side_bays.face_materials[2] = daytime_glazing;
-            side_bays.face_materials[3] = daytime_glazing;
-            side_bays.array_count = {2U, side_rows, 1U};
-            side_bays.array_spacing = {width + side_projection, side_spacing, 0.0F};
-        } else if (side_grammar == 1U) {
-            add_box("Side window bays vertical strips",
-                {center_x - width * 0.5F - side_projection * 0.5F,
-                    base_y + height * 0.50F, center_z - depth * 0.14F},
-                {side_projection, height * 0.58F, depth * 0.18F},
-                5U, 5U, 5U, 5U);
-            auto& side_bays = document.objects.back();
-            side_bays.face_materials[2] = daytime_glazing;
-            side_bays.face_materials[3] = daytime_glazing;
-            side_bays.array_count = {2U, 1U, 1U};
-            side_bays.array_spacing = {width + side_projection, 0.0F, 0.0F};
-        } else {
-            const auto side_spacing_y = height * 0.36F;
-            add_box("Side window bays punched pairs",
-                {center_x - width * 0.5F - side_projection * 0.5F,
-                    base_y + height * 0.32F, center_z - depth * 0.22F},
-                {side_projection, 0.56F, depth * 0.18F}, 5U, 5U, 5U, 5U);
-            auto& side_bays = document.objects.back();
-            side_bays.face_materials[2] = daytime_glazing;
-            side_bays.face_materials[3] = daytime_glazing;
-            side_bays.array_count = {2U, 2U, 2U};
-            side_bays.array_spacing = {
-                width + side_projection, side_spacing_y, depth * 0.44F};
-        }
-    };
     const auto variant_offset = (static_cast<float>(index % 3U) - 1.0F) *
         definition.width * 0.08F;
     // Alternate which broad tower plane carries the dark window material.
@@ -683,10 +576,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                     podium_height + upper_height * 0.34F, definition.depth * 0.08F},
                     {definition.width * 0.38F, upper_height * 0.68F,
                         definition.depth * 0.58F}, 5U, 5U, 1U, 2U);
-                add_window_bays("Apartment courtyard window bays", tall_x,
-                    podium_height, -definition.depth * 0.10F,
-                    definition.width * 0.46F, upper_height,
-                    definition.depth * 0.78F);
+
             } else if (definition.detail == 1U) {
                 // A broad, shallow walk-up slab reads differently from the
                 // taller L and stepped variants even when the facade palette
@@ -695,9 +585,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                     podium_height + upper_height * 0.5F, -definition.depth * 0.14F},
                     {definition.width * 0.92F, upper_height, definition.depth * 0.66F},
                     urban_mass_front, 5U, 1U, 2U);
-                add_window_bays("Apartment slab window bays", 0.0F,
-                    podium_height, -definition.depth * 0.14F,
-                    definition.width * 0.92F, upper_height, definition.depth * 0.66F);
+
             } else if (definition.detail == 2U) {
                 const auto main_x = -definition.width * 0.12F;
                 add_box("Apartment wing", {main_x,
@@ -708,9 +596,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                     podium_height + upper_height * 0.35F, definition.depth * 0.15F},
                     {definition.width * 0.36F, upper_height * 0.70F,
                         definition.depth * 0.48F}, 5U, 5U, 1U, 2U);
-                add_window_bays("Apartment L-wing window bays", main_x,
-                    podium_height, -definition.depth * 0.09F,
-                    definition.width * 0.60F, upper_height, definition.depth * 0.84F);
+
             } else {
                 const auto lower_height = upper_height * 0.60F;
                 const auto upper_tier_height = upper_height - lower_height;
@@ -724,9 +610,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                     -definition.depth * 0.12F},
                     {definition.width * 0.58F, upper_tier_height,
                         definition.depth * 0.62F}, 5U, 5U, 1U, 2U);
-                add_window_bays("Apartment stepped window bays", lower_x,
-                    podium_height, -definition.depth * 0.03F,
-                    definition.width * 0.88F, lower_height, definition.depth * 0.82F);
+
             }
             if (definition.detail >= 2U)
                 add_round_stairwell({definition.width * 0.31F, 0.0F,
@@ -752,9 +636,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                 podium_height + main_height * 0.5F, -definition.depth * 0.08F},
                 {main_width, main_height, definition.depth * 0.78F},
                 urban_mass_front, 5U, 1U, 2U);
-            add_window_bays("Residential tower window bays", main_x,
-                podium_height, -definition.depth * 0.08F,
-                main_width, main_height, definition.depth * 0.78F);
+
             if (stepped_high) {
                 const auto upper_height = tower_height - main_height;
                 add_box("Residential upper setback", {definition.width * 0.12F,
@@ -799,19 +681,6 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             add_box("Parapet sign band", {0.0F, definition.height - 0.18F,
                 definition.depth * 0.5F + 0.08F},
                 {definition.width * 0.98F, 0.36F, 0.16F}, 4U, 4U, 4U, 4U);
-            // Keep the photographic shopfront at street level, but use the
-            // texture-free glazing material for the two oblique display bays.
-            add_box("Shop side display bays",
-                {-definition.width * 0.5F - 0.04F,
-                    std::min(1.55F, definition.height * 0.35F),
-                    -definition.depth * 0.10F},
-                {0.08F, std::min(1.35F, definition.height * 0.30F),
-                    definition.depth * 0.34F}, 5U, 5U, 5U, 5U);
-            document.objects.back().face_materials[2] = 6U;
-            document.objects.back().face_materials[3] = 6U;
-            document.objects.back().array_count = {2U, 1U, 1U};
-            document.objects.back().array_spacing = {
-                definition.width + 0.08F, 0.0F, 0.0F};
             add_low_rise_roof_coping();
             add_roof_equipment();
         } else {
@@ -895,9 +764,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                     {definition.width * 0.40F, upper_height * 0.76F,
                         definition.depth * 0.66F}, 5U, 0U, 1U, 2U);
             }
-            add_window_bays("Commercial vertical window bays", main_commercial_x,
-                podium_height, commercial_z, main_commercial_width, main_upper_height,
-                commercial_depth);
+
             if (!stepped_high && !paired_high && (definition.detail >= 3U ||
                 (definition.density == GrowableBuildingDensity::High && index % 2U == 0U)))
                 add_setback_terrace("Retail setback terrace",
@@ -1002,11 +869,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                 {definition.width, definition.height, definition.depth}, 5U, 5U, 1U, 2U);
             add_frontage("Office lobby", 0.64F, 2.9F, 0.22F);
             add_canopy(0.52F, 3.05F, 0.82F);
-            const auto upper_base = 2.80F;
-            add_window_bays("Low office window bays", 0.0F, upper_base,
-                0.0F, definition.width * 0.88F,
-                std::max(2.4F, definition.height - upper_base),
-                definition.depth * 0.96F);
+
             add_low_rise_roof_coping();
             add_roof_equipment();
         } else {
@@ -1083,10 +946,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                     {definition.width * 0.48F, upper_height,
                         definition.depth * 0.58F}, 5U, 5U, 1U, 2U);
             }
-            add_window_bays("Office vertical window bays", tower_x,
-                podium_height, -definition.depth * 0.08F,
-                definition.width * tower_width_scale, main_tower_height,
-                definition.depth * tower_depth_scale);
+
             if ((!stepped_high && !paired_high &&
                     definition.density == GrowableBuildingDensity::High) ||
                 (medium_office && definition.detail >= 3U))
@@ -1125,6 +985,8 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             {definition.width, definition.height, definition.depth}, 0U, 0U, 1U, 2U);
         break;
     }
+    if (structured_urban || low_business || index == 21U)
+        detail_urban_building(document,index);
     document.preview.camera = "orbit:32,24,32";
     return document;
 }

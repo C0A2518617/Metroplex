@@ -1581,3 +1581,15 @@ Model Workbenchで制作した「瓦屋根の二階建て民家」を、最初�
 `engine/app/main.cpp`と`scripts/capture_building_visuals.bat`へ単体近景page 09を追加。`build/kawara-near-detail/`のDX12昼夜画像で瓦列、壁、サッシ、砂利、室外機格子、窓の散在点灯を目視確認し、page 08の通常距離およびpage 07の既存モデルも確認した。遠景の既存district overview LOD方式は変更しない。portable validate／previewはerror 0・object目安32超過のwarning 1、native apply／validate／buildは成功。HTML／OBJ／MTLも再生成した（HTMLは従来どおり仮色の形状ビューアで、製品テクスチャの最終検証はDX12画像）。
 
 最終検証: `build.bat build`成功、`build.bat test`で必須web-ui-release再ビルド・Web UI配置検査・CTest **44/44成功**、`python3 tools-external/model-workbench/workbench.py selftest` **6/6成功**、`git diff --check`成功。32 objectsのsoft target超過以外にportable警告なし。今回の近景改善に伴う追加の専用LOD／新規texture／外部依存はなし。
+
+### 2026-09-08 P1: 小規模商業・オフィスと中高層の共通ディテール
+
+対象は #9〜11・23〜25の6種、#4〜8・12〜15・26〜36・40〜43の中高層24種、優先確認の#22 Automated Plant、計31種。既存ID・登録順・用途・密度・レベル・敷地・+Z正面を維持しthemeをjapanへ。前回改善した住宅6種とpublished日本瓦住宅は未変更。既存builtin生成経路のみを更新し、重複登録・新規テクスチャ・ローダーは追加していない。
+
+`engine/assets/urban_building_details.h` に窓枠・ガラス・召合せ、住宅バルコニー、一階入口・柱・案内板、屋上支持台・設備ルーバー・笠木を共通化。`engine/assets/growable_buildings.cpp` の旧窓生成を置換し、黒い巨大面を非発光壁と独立開口へ変更。小店舗に商品箱、カフェのメニュー・ベンチ、アーケード支持柱、事務所に木フィン・石調門型・日除けを追加。Plantの発光外壁は非発光折板へ変更し、高窓と管理室窓だけに発光を割り当てた。
+
+`engine/graphics/growable_building_mesh.cpp` はモデル側に入口・屋上設備がある場合の旧汎用部品二重追加を抑止。crownと設備を実際の支持部へ整列。`tests/asset_preview_tests.cpp` で31種native validate・材質・非発光大壁面・屋上支持・予算を回帰検査し、`tests/core_simulation_tests.cpp` で再開発と32 seedの重複追加不在を検査。全種8材質、小規模6種456〜840 triangles、中高層984〜8,364、Plant388（preview mesh）。
+
+必須 `build.bat test` はweb-ui-releaseビルド・Web UI配置検査・CTest **44/44成功**。`engine/app/main.cpp` と `scripts/capture_building_visuals.bat` のgalleryを83 detail pagesへ拡張。最終 `build/urban-p1-final/` のpage 22〜52正面／53〜83背面、各12:00／00:00の124画像をDX12実レンダリングで確認。壁全体の発光、屋上の浮遊、旧汎用入口の重複を解消した。個別の集計と設計は `3d_models.md` 最新P1節を参照。
+
+制約: 多くが32 objects soft target超過。専用LODは未追加、全斜面・道路回転・全seed・LOD遷移・自然成長での全31種出現は網羅未確認。夜間目視は00:00のみ。看板に可読な日本語店名はなく、normal map・専用内装も未追加。重なる棟の内部窓geometry削除と、オブジェクト名による設備所有判定のsemantic field化は今後の課題。

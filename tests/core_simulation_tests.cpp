@@ -1157,8 +1157,18 @@ void authored_growable_redevelopment_tests() {
     CHECK(night_metrics.rendered_building_ids ==
         std::vector<building::BuildingId>{stable_id});
     CHECK(night_metrics.dressed_props > 0U);
-    CHECK(night_metrics.facade_cornice_props > 0U);
-    CHECK(night_metrics.residential_balcony_props > 0U);
+    // The revised catalogue owns these details; adding the old lot-envelope
+    // accessories again would float them beside setback/paired upper wings.
+    const auto* high_document=catalog.resolve(high_binding->revision);
+    CHECK(high_document!=nullptr);
+    if (high_document) {
+        for (const auto* name : {"Apartment balcony slabs", "Urban roof service plinth",
+                "Urban roof coping sides", "Urban window frames"})
+            CHECK(std::any_of(high_document->objects.begin(),high_document->objects.end(),
+                [&](const auto& o){return o.name.find(name)!=std::string::npos;}));
+    }
+    CHECK(night_metrics.facade_cornice_props == 0U);
+    CHECK(night_metrics.residential_balcony_props == 0U);
     CHECK(std::all_of(night_mesh.vertices.begin(),night_mesh.vertices.end(),
         [](const auto& vertex){return (vertex.asset_material&(1U<<22U))!=0U;}));
     CHECK(night_mesh.vertices.size() <= 1'000'000U &&
@@ -1202,9 +1212,8 @@ void authored_growable_redevelopment_tests() {
         night_metrics.rendered_building_ids);
     CHECK(repeat_mesh.vertices.size() <= 1'000'000U &&
         repeat_mesh.indices.size() <= 3'000'000U);
-    // Probe a bounded set of deterministic variation seeds so this fixture
-    // covers more than one Phase-2 family without requiring every single
-    // building to carry every rooftop accessory.
+    // Probe variation seeds: authored details must not acquire duplicate
+    // generic rooftop equipment, fences or detached exterior stair flights.
     auto* seeded_building = system.find(building::BuildingReference{
         stable_id, system.buildings().front().generation});
     CHECK(seeded_building != nullptr);
@@ -1232,10 +1241,10 @@ void authored_growable_redevelopment_tests() {
             CHECK(variant_mesh.vertices.size() <= 1'000'000U &&
                 variant_mesh.indices.size() <= 3'000'000U);
         }
-        CHECK(saw_coping);
+        CHECK(!saw_coping);
         seeded_building->variation_seed = original_seed;
     }
-    CHECK(phase2_families_seen >= 2U);
+    CHECK(phase2_families_seen == 0U);
 
     const auto path = std::filesystem::temp_directory_path() /
         "metroplex_authored_growable.mplxbuild";

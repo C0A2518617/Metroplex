@@ -285,11 +285,6 @@ int main() {
     std::size_t high_stepped_mass_assets=0U;
     std::size_t high_paired_mass_assets=0U;
     std::size_t structured_window_bay_assets=0U;
-    std::size_t structured_side_window_bay_assets=0U;
-    std::size_t structured_side_service_pilaster_assets=0U;
-    std::array<bool, 3U> side_window_grammars{};
-    std::size_t horizontal_window_ribbon_assets=0U;
-    std::size_t punched_window_grid_assets=0U;
     std::size_t medium_residential_mass_variants=0U;
     std::size_t medium_commercial_mass_variants=0U;
     std::size_t medium_commercial_plate_assets=0U;
@@ -351,15 +346,17 @@ int main() {
                 << " triangles=" << house_mesh.indices.size()/3U << '\n';
             continue;
         }
-        CHECK(builtin.document.materials.size()==7U);
+        const bool detailed = builtin.document.growable.use != metroplex::assets::GrowableBuildingUse::Industrial ||
+            builtin.document.name == "Automated Plant";
+        CHECK(builtin.document.materials.size()==(detailed ? 8U : 7U));
         CHECK(builtin.document.materials[3].name=="Road frontage");
         CHECK(builtin.document.materials[4].name=="Architectural accent");
         CHECK(builtin.document.materials[5].name=="Secondary facade");
         CHECK(builtin.document.materials[6].name=="Daytime glazing");
-        CHECK(builtin.document.materials[6].texture.empty());
+        CHECK(detailed ? builtin.document.materials[6].texture == "window01_dark" : builtin.document.materials[6].texture.empty());
         CHECK(builtin.document.materials[6].base_color[2] >
             builtin.document.materials[6].base_color[0]);
-        CHECK(!builtin.document.objects.empty() && builtin.document.objects.size()<=10U);
+        CHECK(!builtin.document.objects.empty() && builtin.document.objects.size()<=(detailed ? 128U : 10U));
         const auto& facade=builtin.document.materials.front();
         const bool window_facade=facade.texture.rfind("window",0U)==0U;
         CHECK(window_facade ? facade.emission>0.0F : facade.emission==0.0F);
@@ -379,64 +376,11 @@ int main() {
             builtin.document.growable.use !=
                 metroplex::assets::GrowableBuildingUse::Industrial;
         if (structured_urban) {
-            CHECK(has_named_part("window bays"));
-            const auto window_bays = std::find_if(
-                builtin.document.objects.begin(), builtin.document.objects.end(),
-                [](const auto& object) {
-                    return object.name.find("window bays") != std::string::npos;
-                });
-            CHECK(window_bays != builtin.document.objects.end());
-            CHECK(window_bays->face_materials[0] == 6U);
-            CHECK(window_bays->array_count[0] <= 2U &&
-                window_bays->array_count[1] <= 7U);
-            if (window_bays->array_count[0] == 1U &&
-                window_bays->array_count[1] >= 2U)
-                ++horizontal_window_ribbon_assets;
-            if (window_bays->array_count[0] == 2U &&
-                window_bays->array_count[1] >= 2U)
-                ++punched_window_grid_assets;
-            const auto side_window_bays = std::find_if(
-                builtin.document.objects.begin(), builtin.document.objects.end(),
-                [](const auto& object) {
-                    return object.name.find("Side window bays") != std::string::npos;
-                });
-            if (side_window_bays != builtin.document.objects.end()) {
-                CHECK(side_window_bays->face_materials[0] == 5U);
-                CHECK(side_window_bays->face_materials[1] == 5U);
-                CHECK(side_window_bays->face_materials[2] == 6U);
-                CHECK(side_window_bays->face_materials[3] == 6U);
-                CHECK(side_window_bays->face_materials[4] == 5U);
-                CHECK(side_window_bays->face_materials[5] == 5U);
-                CHECK(side_window_bays->array_count[0] == 2U);
-                CHECK(side_window_bays->array_count[1] <= 4U);
-                CHECK(side_window_bays->array_count[0] *
-                    side_window_bays->array_count[1] *
-                    side_window_bays->array_count[2] <= 8U);
-                if (side_window_bays->name.find("horizontal ribbons") !=
-                    std::string::npos)
-                    side_window_grammars[0] = true;
-                else if (side_window_bays->name.find("vertical strips") !=
-                    std::string::npos)
-                    side_window_grammars[1] = true;
-                else if (side_window_bays->name.find("punched pairs") !=
-                    std::string::npos)
-                    side_window_grammars[2] = true;
-                else
-                    CHECK(false);
-                ++structured_side_window_bay_assets;
-            } else {
-                const auto side_pilasters = std::find_if(
-                    builtin.document.objects.begin(), builtin.document.objects.end(),
-                    [](const auto& object) {
-                        return object.name == "Side service pilasters";
-                    });
-                CHECK(side_pilasters != builtin.document.objects.end());
-                CHECK(side_pilasters->face_materials[2] == 5U);
-                CHECK(side_pilasters->face_materials[3] == 5U);
-                CHECK(side_pilasters->array_count ==
-                    (std::array<std::uint32_t, 3>{2U, 1U, 2U}));
-                ++structured_side_service_pilaster_assets;
-            }
+            CHECK(has_named_part("Urban window frames"));
+            CHECK(has_named_part("Urban window glazing"));
+            CHECK(has_named_part("Urban sash mullions"));
+            CHECK(has_named_part("Urban roof service plinth"));
+            CHECK(has_named_part("Street frontage piers"));
             const auto upper_mass = std::find_if(
                 builtin.document.objects.begin(), builtin.document.objects.end(),
                 [](const auto& object) {
@@ -456,9 +400,7 @@ int main() {
                         object.name == "Office podium";
                 });
             CHECK(podium != builtin.document.objects.end());
-            const auto commercial = builtin.document.growable.use ==
-                metroplex::assets::GrowableBuildingUse::Commercial;
-            CHECK(podium->face_materials[0] == (commercial ? 3U : 5U));
+            CHECK(podium->face_materials[0] == 5U);
             CHECK(podium->face_materials[1] == 5U);
             CHECK(podium->face_materials[2] == 5U);
             CHECK(podium->face_materials[3] == 5U);
@@ -481,7 +423,7 @@ int main() {
                             object.name == "Office lobby";
                 });
                 CHECK(entrance != builtin.document.objects.end());
-                CHECK(entrance->face_materials[0] == 3U);
+                CHECK(entrance->face_materials[0] == 6U);
                 CHECK(entrance->face_materials[1] == 4U);
                 CHECK(entrance->dimensions[0] <=
                     builtin.document.growable.footprint_width * 0.50F);
@@ -492,7 +434,7 @@ int main() {
                         return object.name == "Continuous shopfront";
                     });
                 CHECK(shopfront != builtin.document.objects.end());
-                CHECK(shopfront->face_materials[0] == 3U);
+                CHECK(shopfront->face_materials[0] == 6U);
                 CHECK(shopfront->face_materials[1] == 4U);
             }
             ++structured_window_bay_assets;
@@ -605,25 +547,11 @@ int main() {
             ++low_business_readable_walls;
             if (builtin.document.growable.use ==
                     metroplex::assets::GrowableBuildingUse::Commercial) {
-                const auto side_bays = std::find_if(
-                    builtin.document.objects.begin(), builtin.document.objects.end(),
-                    [](const auto& object) {
-                        return object.name == "Shop side display bays";
-                    });
-                CHECK(side_bays != builtin.document.objects.end());
-                CHECK(side_bays->face_materials[2] == 6U &&
-                    side_bays->face_materials[3] == 6U);
-                CHECK(side_bays->array_count[0] == 2U);
+                CHECK(has_named_part("Shop sign backing"));
                 ++low_commercial_roof_copings;
                 ++low_commercial_side_bays;
             } else {
-                const auto office_bays = std::find_if(
-                    builtin.document.objects.begin(), builtin.document.objects.end(),
-                    [](const auto& object) {
-                        return object.name == "Low office window bays";
-                    });
-                CHECK(office_bays != builtin.document.objects.end());
-                CHECK(office_bays->face_materials[0] == 6U);
+                CHECK(has_named_part("Urban window glazing"));
                 ++low_office_roof_copings;
                 ++low_office_window_bays;
             }
@@ -741,18 +669,41 @@ int main() {
         CHECK(metroplex::graphics::build_asset_preview_mesh(
             packaged_assets,builtin.document,building_mesh,&error));
         CHECK(!building_mesh.vertices.empty() && !building_mesh.indices.empty());
+        if (detailed) {
+            CHECK(metroplex::assets::validate(builtin.document,&error));
+            CHECK(building_mesh.indices.size()/3U < 16000U);
+            const auto& objects=builtin.document.objects;
+            if (builtin.document.name=="Automated Plant") {
+                CHECK(has_named_part("Factory clerestory glazing"));
+                CHECK(builtin.document.materials[0].emission==0.0F);
+                CHECK(builtin.document.materials[0].texture=="wall_corrugated_zinc_bluegrey_02");
+            } else {
+                const auto plinth=std::find_if(objects.begin(),objects.end(),
+                    [](const auto& o){return o.name=="Urban roof service plinth";});
+                const auto equipment=std::find_if(objects.begin(),objects.end(),
+                    [](const auto& o){return o.name=="Roof equipment";});
+                CHECK(plinth!=objects.end() && equipment!=objects.end());
+                CHECK(std::abs(equipment->position[1]-equipment->dimensions[1]*.5F-
+                    plinth->position[1]-plinth->dimensions[1]*.5F)<.001F);
+                CHECK(std::any_of(objects.begin(),objects.end(),[&](const auto& mass) {
+                    return mass.dimensions[1]>=1.0F &&
+                        std::abs(mass.position[1]+mass.dimensions[1]*.5F-
+                            (plinth->position[1]-plinth->dimensions[1]*.5F))<.001F &&
+                        std::abs(plinth->position[0]-mass.position[0])+plinth->dimensions[0]*.5F<=mass.dimensions[0]*.5F &&
+                        std::abs(plinth->position[2]-mass.position[2])+plinth->dimensions[2]*.5F<=mass.dimensions[2]*.5F;
+                }));
+            }
+            for (const auto& o : builtin.document.objects) {
+                if (o.dimensions[1]>3.1F && o.dimensions[0]>1.4F && o.dimensions[2]>1.4F)
+                    for (std::size_t f=0;f<4;++f)
+                        CHECK(builtin.document.materials[o.face_materials[f]].emission==0.0F);
+            }
+            std::cout << builtin.document.name << " objects=" << builtin.document.objects.size()
+                << " triangles=" << building_mesh.indices.size()/3U << '\n';
+        }
     }
-    CHECK(emissive_window_facades>=20U);
+    CHECK(emissive_window_facades==0U);
     CHECK(structured_window_bay_assets==24U);
-    CHECK(structured_side_window_bay_assets==15U);
-    CHECK(structured_side_service_pilaster_assets==9U);
-    CHECK(structured_side_window_bay_assets +
-        structured_side_service_pilaster_assets ==
-        structured_window_bay_assets);
-    CHECK(std::all_of(side_window_grammars.begin(), side_window_grammars.end(),
-        [](const bool seen) { return seen; }));
-    CHECK(horizontal_window_ribbon_assets>=6U);
-    CHECK(punched_window_grid_assets>=6U);
     CHECK(medium_residential_mass_variants==4U);
     CHECK(medium_residential_courtyard_assets==1U);
     CHECK(medium_commercial_mass_variants==4U);
@@ -785,7 +736,7 @@ int main() {
     CHECK(industrial_sawtooth && industrial_long_span && industrial_clerestory);
     CHECK(setback_terraces>=4U);
     CHECK(high_urban_light_walls==12U);
-    CHECK(high_urban_dark_faces>=6U);
+    CHECK(high_urban_dark_faces==0U); // No upper mass retains the legacy photo material slot.
     CHECK(high_urban_warm_walls>=6U);
     CHECK(high_urban_cool_walls>=4U);
     CHECK(high_stepped_mass_assets==3U);

@@ -531,7 +531,8 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
         add_box(-building_width * 0.31F,
             ground_height + 0.03F, front_z + 0.58F, 0.16F, 0.06F, 1.15F,
             safety, authored_material_flags(0.03F, 0.84F));
-    } else {
+    } else if (!std::any_of(document.objects.begin(), document.objects.end(),
+        [](const auto& object) { return object.name == "Street entrance threshold"; })) {
         const auto entrance_x = variant == 1U ? -building_width * 0.19F :
             variant == 2U ? building_width * 0.19F : 0.0F;
         const std::array<std::array<float, 4U>, 4U> canopies{{
@@ -584,6 +585,10 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
         authored_roof = std::max(authored_roof,
             object.position[1] + object.dimensions[1] * 0.5F);
     }
+    // These catalogue models own their roof supports, sashes and services.
+    // Generic lot-envelope equipment/mullions would float beside setback wings.
+    if (std::any_of(document.objects.begin(), document.objects.end(),
+        [](const auto& object) { return object.name == "Urban roof service plinth"; })) return;
     const auto roof_height = authored_roof * scale * visual_variation.height_factor;
     const auto roof_y = ground_height + roof_height + 0.02F;
     float roof_min_x = std::numeric_limits<float>::max();
