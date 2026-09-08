@@ -268,6 +268,20 @@ int main() {
                 "invalid preview warning tint is incorrect")) return 1;
     }
 
+    const auto landfill=build_utility_facility_mesh(Kind::Landfill,0,0,0);
+    bool active_surface=false, lower_well=false, drain=false;
+    for (const auto& v:landfill.vertices) {
+        const auto texture=(v.road_flags>>24U)&0x7fU;
+        active_surface |= texture==42U && v.position[1]>2.0F;
+        lower_well |= texture==30U && std::abs(v.position[1]-2.06F)<.001F;
+        drain |= std::abs(v.position[0]-3.49F)<.001F && v.position[1]>.22F;
+        if (!require(!(texture==30U && v.position[2]>19.7F &&
+                std::abs(v.position[0]-8.0F)<3.5F),
+                "landfill perimeter blocks the truck gate")) return 1;
+    }
+    if (!require(active_surface && lower_well && drain,
+            "landfill working surface, grounded wells or drainage missing")) return 1;
+
     // Broad silhouette guardrails: water towers and stacks must read taller
     // than treatment/landfill yards, while the treatment plant remains a
     // substantial low-rise process campus.

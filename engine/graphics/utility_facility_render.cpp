@@ -147,18 +147,19 @@ void append_box(RoadRenderMesh& mesh, double x, double z, double rotation,
     const double top = bottom + height;
     const auto u = static_cast<float>(width * 0.22);
     const auto v = static_cast<float>(height * 0.22);
+    const auto depth_uv = static_cast<float>(depth * 0.22);
     append_quad(mesh, x, z, rotation,
         {p(-hw,bottom,-hd), p(hw,bottom,-hd), p(hw,top,-hd), p(-hw,top,-hd)}, material, u, v);
     append_quad(mesh, x, z, rotation,
         {p(hw,bottom,hd), p(-hw,bottom,hd), p(-hw,top,hd), p(hw,top,hd)}, material, u, v);
     append_quad(mesh, x, z, rotation,
-        {p(-hw,bottom,hd), p(-hw,bottom,-hd), p(-hw,top,-hd), p(-hw,top,hd)}, material, u, v);
+        {p(-hw,bottom,hd), p(-hw,bottom,-hd), p(-hw,top,-hd), p(-hw,top,hd)}, material, depth_uv, v);
     append_quad(mesh, x, z, rotation,
-        {p(hw,bottom,-hd), p(hw,bottom,hd), p(hw,top,hd), p(hw,top,-hd)}, material, u, v);
+        {p(hw,bottom,-hd), p(hw,bottom,hd), p(hw,top,hd), p(hw,top,-hd)}, material, depth_uv, v);
     append_quad(mesh, x, z, rotation,
-        {p(-hw,top,-hd), p(hw,top,-hd), p(hw,top,hd), p(-hw,top,hd)}, material, u, u);
+        {p(-hw,top,-hd), p(hw,top,-hd), p(hw,top,hd), p(-hw,top,hd)}, material, u, depth_uv);
     append_quad(mesh, x, z, rotation,
-        {p(-hw,bottom,hd), p(hw,bottom,hd), p(hw,bottom,-hd), p(-hw,bottom,-hd)}, material, u, u);
+        {p(-hw,bottom,hd), p(hw,bottom,hd), p(hw,bottom,-hd), p(-hw,bottom,-hd)}, material, u, depth_uv);
 }
 
 void append_cylinder(RoadRenderMesh& mesh, double x, double z, double rotation,
@@ -286,12 +287,20 @@ void append_pipe(RoadRenderMesh& mesh, double x, double z, double rotation,
 }
 
 void append_perimeter(RoadRenderMesh& mesh, double x, double z, double rotation,
-    double width, double depth, double ground, const Material& material) {
+    double width, double depth, double ground, const Material& material,
+    double gate_center = 0.0, double gate_width = 0.0) {
     for (const double rail_y : {ground + 0.48, ground + 1.18}) {
         append_box(mesh, x, z, rotation, 0.0, -depth * 0.5, width, 0.065,
             rail_y, 0.065, material);
-        append_box(mesh, x, z, rotation, 0.0, depth * 0.5, width, 0.065,
-            rail_y, 0.065, material);
+        if (gate_width == 0.0)
+            append_box(mesh,x,z,rotation,0.0,depth*.5,width,.065,rail_y,.065,material);
+        else {
+            const double left=gate_center-gate_width*.5, right=gate_center+gate_width*.5;
+            append_box(mesh,x,z,rotation,(-width*.5+left)*.5,depth*.5,
+                left+width*.5,.065,rail_y,.065,material);
+            append_box(mesh,x,z,rotation,(right+width*.5)*.5,depth*.5,
+                width*.5-right,.065,rail_y,.065,material);
+        }
         append_box(mesh, x, z, rotation, -width * 0.5, 0.0, 0.065, depth,
             rail_y, 0.065, material);
         append_box(mesh, x, z, rotation, width * 0.5, 0.0, 0.065, depth,
@@ -302,6 +311,8 @@ void append_perimeter(RoadRenderMesh& mesh, double x, double z, double rotation,
         for (int index = 0; index <= count; ++index) {
             const double along = -span * 0.5 + span * static_cast<double>(index) /
                 static_cast<double>(count);
+            if (along_x && fixed>0 && gate_width>0 &&
+                std::abs(along-gate_center)<gate_width*.5) continue;
             append_box(mesh, x, z, rotation, along_x ? along : fixed,
                 along_x ? fixed : along, 0.10, 0.10, ground + 0.10, 1.34,
                 material);
@@ -555,6 +566,15 @@ void landfill_mesh(RoadRenderMesh& mesh, double x, double z, double rotation,
         ground + 0.02, 0.10, m.soil);
     append_box(mesh, x, z, rotation, 8.0, 4.0, 7.0, 31.0,
         ground + 0.125, 0.055, m.asphalt);
+    // Active mineral working face, separate from the vegetated closed cells.
+    append_rectangular_frustum(mesh,x,z,rotation,-9.0,9.0,
+        22.0,10.0,16.5,6.0,ground+.18,1.88,m.soil,m.yard);
+    for (int row=0; row<5; ++row)
+        append_box(mesh,x,z,rotation,-9.0,7.0+row*.8,14.0,.16,
+            ground+2.065,.025,m.soil);
+    // Drainage channel on the pond side of the haul road.
+    append_box(mesh,x,z,rotation,3.6,0.0,.48,33.0,ground+.13,.09,m.concrete);
+    append_box(mesh,x,z,rotation,3.6,0.0,.22,32.6,ground+.225,.015,m.water);
     // Two broad, irregular-height capped cells replace the former four dark
     // rectangles. Sloped faces and offset tiers read as compacted landfill.
     append_rectangular_frustum(mesh, x, z, rotation, -10.5, -7.0,
@@ -568,9 +588,9 @@ void landfill_mesh(RoadRenderMesh& mesh, double x, double z, double rotation,
         {std::pair{-15.0,-8.0}, std::pair{-6.0,-5.0},
          std::pair{-13.0,9.0}, std::pair{-4.0,9.5}}) {
         append_cylinder(mesh, x, z, rotation, well_x, well_z, 0.16,
-            ground + 3.0, 1.25, 8U, m.pipe);
+            ground + (well_z < 0 ? 4.11 : 2.06), .70, 8U, m.pipe);
         append_pipe(mesh, x, z, rotation, well_x, well_z,
-            well_x + 0.65, well_z, ground + 4.18, 0.12, m.pipe);
+            well_x + 0.65, well_z, ground + (well_z < 0 ? 4.75 : 2.70), 0.12, m.pipe);
     }
     // Lined leachate pond, smaller storage tank and a visible transfer main.
     append_box(mesh, x, z, rotation, 16.0, -9.5, 10.0, 7.0,
@@ -581,7 +601,8 @@ void landfill_mesh(RoadRenderMesh& mesh, double x, double z, double rotation,
         ground + 0.22, 3.1, 10U, m.steel);
     append_cylinder_frustum(mesh, x, z, rotation, 14.0, -13.0, 2.32,
         0.55, ground + 3.32, 0.58, 10U, m.roof, false, true);
-    append_pipe(mesh, x, z, rotation, 1.0, -7.0, 14.0, -13.0,
+    // Transfer remains on the treatment side; the cross-road feed is buried.
+    append_pipe(mesh, x, z, rotation, 12.0, -9.5, 14.0, -13.0,
         ground + 1.05, 0.20, m.pipe);
     // Weighbridge and gatehouse clearly establish the truck entrance.
     append_box(mesh, x, z, rotation, 8.0, 13.0, 3.2, 10.5,
@@ -592,11 +613,11 @@ void landfill_mesh(RoadRenderMesh& mesh, double x, double z, double rotation,
         ground + 0.22, 4.0, m.body);
     append_box(mesh, x, z, rotation, 13.0, 14.0, 7.3, 5.3,
         ground + 4.24, 0.16, m.roof);
-    append_box(mesh, x, z, rotation, 13.0, 11.42, 1.35, 0.08,
+    append_box(mesh, x, z, rotation, 11.4, 11.42, 1.35, 0.08,
         ground + 1.2, 1.55, m.window);
-    append_box(mesh, x, z, rotation, 13.0, 11.36, 1.05, 0.08,
+    append_box(mesh, x, z, rotation, 14.5, 11.36, 1.05, 0.08,
         ground + 0.42, 2.20, m.warning);
-    append_perimeter(mesh, x, z, rotation, 47.8, 39.8, ground, m.steel);
+    append_perimeter(mesh, x, z, rotation, 47.8, 39.8, ground, m.steel,8.0,7.2);
 }
 
 void waste_incinerator_mesh(RoadRenderMesh& mesh, double x, double z,
@@ -617,7 +638,10 @@ void waste_incinerator_mesh(RoadRenderMesh& mesh, double x, double z,
     // the public-facing function unmistakable.
     for (const double bay_x : {-12.0,-6.0,0.0}) {
         append_box(mesh, x, z, rotation, bay_x, -5.08, 4.5, 0.10,
-            ground + 1.0, 4.0, m.window);
+            ground + .22, 4.78, m.steel);
+        for (int slat=0;slat<14;++slat)
+            append_box(mesh,x,z,rotation,bay_x,-5.16,4.35,.035,
+                ground+.4+slat*.32,.045,m.pipe);
         append_box(mesh, x, z, rotation, bay_x, -5.16, 4.85, 0.12,
             ground + 5.10, 0.22, m.warning);
         for (const double stripe_x : {bay_x - 1.55,bay_x + 1.55}) {
@@ -681,6 +705,10 @@ void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
         append_box(mesh, x, z, rotation, 3.75, bench_z, 0.18, 0.45,
             ground + 0.12, 0.32, m.steel);
     }
+    // Small public drinking fountain, beside rather than across the path.
+    append_box(mesh,x,z,rotation,-2.5,1.8,.7,.6,ground+.12,.75,m.concrete);
+    append_box(mesh,x,z,rotation,-2.5,1.8,.85,.72,ground+.87,.10,m.steel);
+    append_cylinder(mesh,x,z,rotation,-2.5,1.8,.06,ground+.97,.12,8U,m.pipe);
 }
 
 void station_plaza_mesh(RoadRenderMesh& mesh, double x, double z,
@@ -699,6 +727,8 @@ void station_plaza_mesh(RoadRenderMesh& mesh, double x, double z,
                 ground + 0.13, 0.45, m.body);
             append_cylinder(mesh, x, z, rotation, local_x, local_z, 0.16,
                 ground + 0.58, 1.6, 8U, m.pipe);
+            append_cylinder_frustum(mesh,x,z,rotation,local_x,local_z,
+                .72,.35,ground+1.55,1.2,8U,m.soil_cap,true,true);
         }
     }
     for (const double local_x : {-10.2, 10.2}) {
@@ -706,6 +736,10 @@ void station_plaza_mesh(RoadRenderMesh& mesh, double x, double z,
             ground + 0.16, 3.5, 8U, m.steel);
         append_box(mesh, x, z, rotation, local_x, 0.0, 0.7, 0.28,
             ground + 3.55, 0.20, m.white);
+        auto lamp=m.white;
+        lamp.flags=material_flags(.1F,.5F,.6F);
+        append_box(mesh,x,z,rotation,local_x,0.0,.58,.22,
+            ground+3.52,.025,lamp);
     }
 }
 

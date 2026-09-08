@@ -2,6 +2,66 @@
 
 監査日: 2026-09-08 / 対象ソース: `8ba5412` / 基準: 日本瓦住宅 published revision 7。
 
+## P2実装: 工業・公共・utilityと残りの描画経路（2026-09-08）
+
+以下は初回監査後の更新。元の全件表は当時の評価として残す。日本らしさは工業の折板・シャッター・管理用開口、公共の細いサッシと日本式の赤色警光灯、外構の歩行軸・植栽・水飲みで補強する。基準住宅の複製や別カタログへの重複登録はない。
+
+### 採用経路を先に固定
+
+| 対象 | 製品で採用される正本 | 今回の扱い |
+|---|---|---|
+| 工業 #16〜21 | builtin AssetDocument → growable runtime mesh | 既存6件の材質・シャッター・換気・人用扉を改善 |
+| 公共4種 | `civic_facility_render.cpp`（設置／preview共通） | 同一生成内に軽量サッシを共通追加。警察の青色警光灯を赤へ |
+| utility 7種 | `UtilityFacilityKind` → `utility_facility_render.cpp` | この実表示経路を改善。寸法・配置・preview契約を維持 |
+| utility project 11種 | `.massetproj` → Asset Builder／gallery | 未採用の編集用原稿。runtime同名5種とは別物として個別撮影。原稿の二重改修・publishはしない |
+| local／central駅 | RailNetwork → `build_rail_mesh` | runtime経路そのものを撮影 |
+| 組立駅preset | StationDocument → compile → `build_station_preset_visual` | 診断fixtureとして別撮影。local／centralの代用品とは数えない |
+| fallback 23種 | BuildingAssetCatalog → instance → `building.hlsl` | 通常growableとは別に、実際のinstancingで単体撮影 |
+
+詳細なutility採用方針は `assets_source/projects/utilities/README.md`。WaterPlantは現行製品では高架配水槽であり、projectのwater_pump_stationへ自動的には差し替わらない。今後projectを採用する場合は、旧runtime形状を同時に退役させる明示的な統合が必要。
+
+### 実装内容
+
+- 工業6種: `urban_building_details.h::detail_industrial_building` に折板の実寸材質、配列シャッター溝・両枠、高窓のサッシとガラス、背面人用扉、換気ルーバーを追加。既存屋根・煙突・用途・密度・レベル・敷地は維持。各8材質。前回のAutomated Plantは変更しない。
+- 公共4種: 既存の建物用ガラスに共通サッシを追加。小さい車両灯・警光灯は対象外。面の細帯を用い、最初の箱形枠案で超過した既存頂点予算内へ収めた。警察の警光灯は赤に統一。
+- Landfill: 土の法面、草地の閉鎖区画、砂礫の作業面と転圧列、排水路、搬入路・計量台を分離。既存段状地形を活かし、ガス管を各区画の実際の高さへ接地。搬入口のフェンスを切り、地上の送水管が搬入路を横切らない配置にした。管理小屋の窓と扉の重なりも解消。
+- utility共通: boxの側面／天面UVが幅だけで計算される問題を修正し、奥行きに対応。`basic.hlsl` で土・草地の近景模様を保持し、遠景は画面微分に応じた平滑化を維持。焼却場の搬入面は発光ガラスから非発光シャッターへ変更。公園に水飲み、駅前広場に植栽の樹冠と灯具下面の発光面を追加。
+- `scripts/capture_model_quality.ps1` とmainの診断引数で、種別・index・正背面・時刻を指定できる。project画像とruntime画像を混同しない。写真のファイル名は旧captureの互換名を維持し、実際の時刻・単体indexは親ディレクトリとmanifestへ記録。
+
+残る共通制約: 専用LOD・新規画像・normal mapは追加していない。窓枠やシャッターの細線は静止画だけでは移動時安定性を保証できない。広場は汎用の独立施設で、任意の駅入口との自動接続は今回の変更ではない。未採用projectの存在を新しいゲーム内施設として数えない。
+
+### 追加撮影の判定（この節を最新とする）
+
+DX12本体、1920×1080、High、正投影45度、yaw 45／225度、12:00／18:00／00:00で単体撮影。サイズに応じて全体が収まる画角へ調整するため、全件同一のpixels/mではない。front/rearはカメラ方向ラベルで、fallback等の実際の入口側を意味しない。保存先は `build/model-quality-p2-final/`。54モデル×6条件=324画像にlocal／central駅舎寄り12画像を加え、計336画像。画像はローカル生成物でGit対象外、再現スクリプトは追跡する。
+
+| 対象 / capture index | 最新判定 | 確認できた点・残る改善 |
+|---|---|---|
+| 工業 #16〜21 / industrial 0〜5 | B（改善済） | 折板、搬入口、シャッター溝、側面高窓・背面管理扉を識別。夜間は外壁が発光しない。小物・看板・屋根の使用感はまだ控えめ |
+| Fire / Police / Healthcare / School / civic 0〜3 | B（改善済） | 細いサッシで開口が分節。車庫・救急庇・学校の用途差を保持。夜間の窓と外壁を分離。日本語案内や室内までは未実装 |
+| Water / Sewage / Oil / utility 0〜2 | B | タンク、配管、処理槽の識別と実寸UVを確認。外構の搬入口整理はLandfill以外に残る |
+| Landfill / utility 3 | C→B | 砂礫作業面、草地、土法面、排水、搬入路を分離。ガス管の接地を修正。矩形で規則的な区画・土色の均一さは残る |
+| Incinerator / utility 4 | B（改善済） | 搬入シャッターの溝を追加し、大面積発光を解消。煙突・管理棟・配管を保持 |
+| PocketPark / utility 5 | 未判定→B | 通路、ベンチ、樹木、水飲みを確認。夜間照明はない。樹冠は簡略形状 |
+| StationPlaza / utility 6 | 未判定→B | 点字誘導帯、植栽枠と樹冠、灯具を確認。灯具下面の発光は控えめで、地面を照らす光源ではない。駅併設の動線は未検証 |
+| local / station 0・3 | 未判定→B | 細長いホーム、上屋支持、駅舎入口と窓、ホームの局所照明を確認。駅舎側壁が簡素で駅名の可読性は不足 |
+| central / station 1・4 | 未判定→B | 橋上接続、両側入口、前庭と誘導帯、上屋・照明を確認。入口の細部や夜の前庭照明は改善余地 |
+| 組立preset / station 2 | 未判定→C | 白い大箱と小箱が主体で開口・屋根支持の視覚情報が不足。診断用default presetであり通常駅の品質とは別 |
+| fallback 0〜14・19〜21（住宅・商業・office） | 未判定→C | 主な開口が一面に偏り、反対側・側面は巨大な無開口壁。住宅屋根の模様が粗大。夕夜の窓点灯は確認したが近景基準未達 |
+| fallback 15〜18・22（工業系） | 未判定→C | 折板・鋸屋根・換気設備で用途は読めるが、開口と搬入口が一面へ偏る。側背面の設備と敷地情報が不足 |
+
+fallbackは23種全件を実instancingで確認した結果であり、今回23種を作り直したという意味ではない。通常growable側の改善をfallbackへ複製しない。駅も本項では未判定の解消が目的で、駅の形状を新規実装していない。撮影経路は駅だけ `set_rail_mesh` を使い、鉄道の材質semanticを保持する（Asset uploaderを使った初回画像は夜間評価から除外）。
+
+未採用utility projectも11件を独立撮影した。index順: coal=B、nuclear=B、mega_solar=B、wind=B、water_pump=C、sewage_pump=C、oil=C、water_tower=B、sewage_treatment=C、landfill=C、incinerator=C。Bは用途の輪郭が読めるという意味で基準達成ではない。Cは白い無開口壁、乏しい作業面、境界の細線反復が目立つ。特にproject版Landfillの積層箱は今回改善したruntime版とは異なる。採用方針確定までは原稿の形状を二重改修しない。
+
+### 検証結果と再現
+
+- 必須 `build.bat test`：web-ui-release全targetビルド、Web UI配置検査、CTest **44/44成功**。DX12、鉄道、fallback、公共、utility、地形・preview・保存の既存テストを含む。
+- 工業6件のnative validationと予算検査成功。#16〜21の objects / preview triangles は順に14/568、14/568、15/580、16/628、15/580、16/736。各8材質、2,000 triangles未満（runtime敷地装飾は別）。
+- 公共はFire 3,920、Police 4,920、Healthcare 7,156、School 5,336 verticesで既存予算内。utilityは順に1,922 / 2,762 / 2,664 / 2,115 / 3,051 / 442 / 588 verticesで全件4,000以下。Landfillの搬入口・低区画ガス管・作業面・排水を回帰検査。
+- utility原稿11件の `metroplex_asset_cli validate <project> --asset-root assets_source` は全件 `ok=true`。原稿は未変更なのでModel Workbench portable validationの対象変更はない。
+- 再現：`scripts/capture_model_quality.ps1 -OutputDirectory build/model-quality-p2-final`。`-Kinds station` 等で限定、`-Indices 2` で単体指定できる。`-Resume` は同じビルド・同じモデルでの中断再開専用で、変更後の画像更新には使わない。各フォルダに実時刻・index・pixel hashのmanifestを保存。
+- 関連テストは `tests/asset_preview_tests.cpp`、`tests/utility_facility_render_tests.cpp`。全回転・全斜面・自然成長での全種類出現・移動中LOD遷移までの網羅保証はしない。
+
 ## P1実装結果: 小規模商業・オフィス／中高層24種／Automated Plant（2026-09-08）
 
 今回の31種について本節を最新状態とする。後段の初回評価・未修正という記述、および前回住宅実装時点の「他の37種は未変更」は履歴。既存の形態・ID・順序・用途・密度・レベル・敷地寸法・+Z道路正面を維持し、themeをjapanとした。基準住宅も前回改善した住宅6種も複製・変更していない。既存builtinのAssetDocument生成を更新し、publishedへの二重登録、新規画像・ローダーは追加しない。

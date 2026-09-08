@@ -9,6 +9,49 @@
 // Internal authoring components for the built-in catalogue. Positions are
 // metres, +Z is the street. No additional runtime catalogue or renderer.
 namespace metroplex::assets {
+inline void detail_industrial_building(AssetDocument& doc) {
+    doc.growable.theme = "japan";
+    doc.materials.push_back({"Galvanized frames", "", .25F,.55F,0,
+        {.68F,.71F,.70F,1},1.0F});
+    doc.materials[0] = {"Factory cladding","wall_corrugated_zinc_bluegrey_02",
+        .12F,.75F,0,{.80F,.83F,.82F,1},2.0F};
+    doc.materials[6] = {"Daytime glazing","window01_dark",.22F,.35F,.25F,
+        {.76F,.83F,.85F,1},1.2F};
+    const auto originals=doc.objects;
+    const auto add=[&](std::string name, std::array<float,3> p,
+        std::array<float,3> size, std::uint16_t mat,
+        std::array<std::uint32_t,3> count= {1,1,1},
+        std::array<float,3> spacing= {0,0,0}) {
+        AssetObject o; o.id=static_cast<std::uint32_t>(doc.objects.size()+1);
+        o.name=std::move(name); o.position=p; o.dimensions=size;
+        o.face_materials.fill(mat); o.array_count=count; o.array_spacing=spacing;
+        doc.objects.push_back(std::move(o));
+    };
+    for (const auto& o: originals) {
+        if (o.name=="Loading bay door row") {
+            auto p=o.position; p[1]=.28F; p[2]+=.11F;
+            auto count=o.array_count; count[1]=9;
+            auto spacing=o.array_spacing; spacing[1]=.26F;
+            add("Factory shutter slats",p,{o.dimensions[0]-.12F,.035F,.04F},7,count,spacing);
+            p[1]=1.34F; p[0]-=o.dimensions[0]*.5F;
+            add("Factory dock jambs",p,{.10F,2.68F,.12F},7,o.array_count,o.array_spacing);
+            p[0]+=o.dimensions[0];
+            add("Factory dock opposite jambs",p,{.10F,2.68F,.12F},7,o.array_count,o.array_spacing);
+        }
+        if (o.name=="Production hall") {
+            const float side=o.position[0]-o.dimensions[0]*.5F;
+            const float top=o.position[1]+o.dimensions[1]*.5F;
+            add("Factory high window frames",{side-.04F,top-1.0F,-o.dimensions[2]*.28F},
+                {.10F,.85F,1.2F},7,{1,1,3},{0,0,o.dimensions[2]*.28F});
+            add("Factory high glazing",{side-.10F,top-1.0F,-o.dimensions[2]*.28F},
+                {.025F,.65F,1.0F},6,{1,1,3},{0,0,o.dimensions[2]*.28F});
+            add("Factory rear service door",{o.position[0],1.05F,-o.dimensions[2]*.5F-.04F},
+                {.85F,2.1F,.08F},7);
+            add("Factory ventilation slats",{o.position[0]+1.1F,2.7F,-o.dimensions[2]*.5F-.08F},
+                {1.3F,.06F,.10F},7,{1,5,1},{0,.16F,0});
+        }
+    }
+}
 inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
     const auto use = doc.growable.use;
     const bool industrial = use == GrowableBuildingUse::Industrial;

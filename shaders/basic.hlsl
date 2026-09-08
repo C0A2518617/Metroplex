@@ -698,7 +698,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // to the camera. Derivative-based fading preserves distant stability.
             const bool architecturalTexture = encodedTexture == 3U || encodedTexture == 6U ||
                 (encodedTexture >= 23U && encodedTexture <= 28U) ||
-                (encodedTexture >= 42U && encodedTexture <= 45U);
+                (encodedTexture >= 40U && encodedTexture <= 45U);
             assetWindowGraphic = windowGraphic;
             // Window pairs are stored dark/light.  The dark image remains the
             // physical base color in daylight; the matching light image is a

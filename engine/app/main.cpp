@@ -2377,6 +2377,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto value = argument_value(L"--asset-utility-capture="); !value.empty())
             asset_utility_capture_dir = value;
         const bool asset_utility_capture = !asset_utility_capture_dir.empty();
+        const auto quality_kind = argument_value(L"--quality-kind=");
+        const auto quality_index_text = argument_value(L"--quality-index=");
+        const int quality_index = quality_index_text.empty() ? -1 : std::stoi(quality_index_text);
+        const bool quality_rear = arguments.find(L"--quality-rear") != std::wstring::npos;
+        if (quality_index >= 0 && !asset_utility_capture && !fallback_building_capture)
+            throw std::runtime_error("quality specimen requires a catalog capture directory");
         const bool catalog_visual_capture = building_visual_capture ||
             fallback_building_capture || asset_utility_capture;
         std::filesystem::path japan_night_capture_dir;
@@ -2550,7 +2556,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             shipping_settings.vsync = false;
             shipping_settings.edge_scroll = false;
             shipping_settings.graphics = shipping::GraphicsPreset::High;
-            forced_time_of_day = 12.0F;
+            if (!forced_time_of_day) forced_time_of_day = 12.0F;
         }
         if (asset_utility_capture) {
             shipping_settings.width = 1920U;
@@ -2558,7 +2564,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             shipping_settings.vsync = false;
             shipping_settings.edge_scroll = false;
             shipping_settings.graphics = shipping::GraphicsPreset::High;
-            forced_time_of_day = 12.0F;
+            if (!forced_time_of_day) forced_time_of_day = 12.0F;
         }
         if (japan_night_showcase) {
             shipping_settings.vsync = false;
@@ -3690,13 +3696,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             page.instances.reserve(archetypes.size());
             double maximum_height = 0.0;
             for (std::size_t index = 0U; index < archetypes.size(); ++index) {
+                if (quality_index>=0 && index!=static_cast<std::size_t>(quality_index)) continue;
                 const auto& asset = archetypes[index];
                 const auto row = index / columns;
                 const auto column = index % columns;
                 const auto row_count = std::min(columns, archetypes.size() - row * columns);
-                const double x = (static_cast<double>(column) -
+                const double x = quality_index>=0 ? 0.0 : (static_cast<double>(column) -
                     (static_cast<double>(row_count) - 1.0) * 0.5) * column_spacing;
-                const double z = (static_cast<double>(row) - 1.5) * row_spacing;
+                const double z = quality_index>=0 ? 0.0 : (static_cast<double>(row) - 1.5) * row_spacing;
                 const float scale = std::clamp(13.0F /
                     std::max(asset.footprint_width, asset.footprint_depth), 0.45F, 1.35F);
                 const auto grounding = graphics::sample_building_grounding(
@@ -3740,7 +3747,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             "wind_turbine", "water_pump_station", "sewage_pump_station",
         }};
         graphics::GrowableBuildingGalleryLayout asset_utility_gallery_layout{};
-        if (asset_utility_capture) {
+        if (asset_utility_capture && quality_index<0) {
             constexpr std::array<std::array<double, 2U>, 6U> placements{{
                 {{-76.0, -40.0}}, {{0.0, -40.0}}, {{76.0, -40.0}},
                 {{-76.0, 40.0}}, {{0.0, 40.0}}, {{76.0, 40.0}},
@@ -3780,6 +3787,64 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             asset_utility_gallery_layout.width = 218.0;
             asset_utility_gallery_layout.depth = 138.0;
             asset_utility_gallery_layout.maximum_height = maximum_height;
+        }
+        if (asset_utility_capture && quality_index>=0) {
+            graphics::RoadRenderMesh specimen;
+            if (quality_kind==L"utility" && quality_index<7) {
+                specimen=graphics::build_utility_facility_mesh(
+                    static_cast<ui::UtilityFacilityKind>(quality_index),0,0,0,nullptr);
+            } else if (quality_kind==L"civic" && quality_index<4) {
+                civic::CivicFacility f; f.id=1;
+                f.service=static_cast<civic::CivicServiceType>(quality_index);
+                specimen=graphics::build_civic_facility_mesh(f,nullptr);
+            } else if (quality_kind==L"station" && quality_index==2) {
+                const assets::AssetRevision ref{assets::make_test_asset_uuid(42),1};
+                const auto doc=rail::make_surface_side_platform_station_preset(ref,ref,ref);
+                rail::StationRuntimeDescriptor compiled; std::string error;
+                if (!rail::compile_station(doc,compiled,&error)) throw std::runtime_error(error);
+                specimen=graphics::build_station_preset_visual(compiled,{});
+            } else if (quality_kind==L"station" && quality_index<5) {
+                rail::RailNetwork fixture;
+                for (int tz=-2;tz<=2;++tz) for (int tx=-2;tx<=2;++tx)
+                    (void)terrain_heightfield.ensure_resident({tx,tz});
+                if (!fixture.add_station(0,0,"Quality station",terrain_heightfield,2,
+                        rail::RailElevationMode::Surface,{}, quality_index%3==0 ?
+                        rail::RailStationLayout::LocalThreeCar : rail::RailStationLayout::CentralTenCar))
+                    throw std::runtime_error("quality station placement failed");
+                specimen=graphics::build_rail_mesh(fixture,0,&terrain_heightfield);
+            } else if (quality_kind==L"project" && quality_index<11) {
+                constexpr std::array<std::string_view,11> slugs{"coal_power_plant",
+                    "nuclear_power_plant","mega_solar","wind_turbine","water_pump_station",
+                    "sewage_pump_station","oil_power_plant","water_tower",
+                    "sewage_treatment_plant","landfill","waste_incinerator"};
+                assets::AssetDocument doc; std::string error;
+                if (!assets::load_document(runtime_paths.asset_root/"projects"/"utilities"/
+                        (std::string(slugs[quality_index])+".massetproj"),doc,&error) ||
+                    !graphics::build_asset_preview_mesh(runtime_paths.asset_root,doc,specimen,&error))
+                    throw std::runtime_error(error);
+            } else if (quality_kind==L"industrial" && quality_index<6) {
+                std::string error;
+                if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
+                        runtime_paths.asset_root,15U+static_cast<std::size_t>(quality_index),1U,
+                        specimen,nullptr,&error))
+                    throw std::runtime_error(error);
+            } else throw std::runtime_error("invalid quality specimen kind/index");
+            if (specimen.vertices.empty()) throw std::runtime_error("empty quality specimen");
+            float minx=1e9F,maxx=-1e9F,minz=1e9F,maxz=-1e9F,maxy=0;
+            for (const auto& v:specimen.vertices) {
+                minx=std::min(minx,v.position[0]); maxx=std::max(maxx,v.position[0]);
+                minz=std::min(minz,v.position[2]); maxz=std::max(maxz,v.position[2]);
+                maxy=std::max(maxy,v.position[1]);
+            }
+            asset_utility_gallery_layout={};
+            asset_utility_gallery_layout.building_count=1;
+            asset_utility_gallery_layout.center_x=(minx+maxx)*.5;
+            asset_utility_gallery_layout.center_z=(minz+maxz)*.5;
+            asset_utility_gallery_layout.width=maxx-minx;
+            asset_utility_gallery_layout.depth=maxz-minz;
+            asset_utility_gallery_layout.maximum_height=maxy;
+            authored_building_mesh=std::move(specimen);
+            parcel_visual_pages.clear();
         }
         for (const auto& chunk : utility_world.chunks()) {
             const auto node = water::chunk_utility_node_id(chunk.coord());
@@ -4542,6 +4607,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             camera.target_height = asset_utility_gallery_layout.maximum_height * 0.22;
             camera.projection = graphics::CameraProjection::Orthographic;
             camera.distance = std::max(8.0, camera.world_height * 1.8);
+        }
+        if (quality_index>=0 && (asset_utility_capture || fallback_building_capture)) {
+            const auto& layout=asset_utility_capture ? asset_utility_gallery_layout : fallback_building_gallery_layout;
+            camera.center_x=layout.center_x; camera.center_y=layout.center_z;
+            camera.world_height=asset_utility_capture ?
+                std::max({layout.width*.85,layout.depth*1.25,layout.maximum_height*2.8,12.0}) :
+                std::max(22.0,layout.maximum_height*2.8);
+            camera.yaw=std::numbers::pi*.25+(quality_rear ? std::numbers::pi : 0);
+            camera.pitch=std::numbers::pi*.25;
+            camera.target_height=layout.maximum_height*.34;
+            if ((quality_kind==L"project" && quality_index==1) ||
+                (quality_kind==L"civic" && quality_index==2)) camera.world_height*=1.2;
+            // Hall detail complements the complete long-platform views.
+            if (quality_kind==L"station" && quality_index>=3)
+                camera.world_height=quality_index==3 ? 38.0 : 60.0;
+            camera.distance=camera.world_height*1.8;
         }
         if (japan_night_showcase) {
             const auto aspect = window.height() == 0U ? 1.0 :
@@ -19244,7 +19325,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     building_upload_required = false;
                 }
                 if (authored_building_upload_required) {
-                    renderer.set_authored_building_mesh(authored_building_mesh);
+                    if (asset_utility_capture && quality_kind==L"station" && quality_index>=0) {
+                        // Rail's semantic surface bytes must pass through the
+                        // rail uploader; the asset uploader forces traffic=254.
+                        renderer.set_authored_building_mesh({});
+                        renderer.set_rail_mesh(authored_building_mesh);
+                    } else renderer.set_authored_building_mesh(authored_building_mesh);
                     authored_building_upload_required = false;
                 }
                 if ((zoning_view || visible_zoning_grid.pending()) &&
@@ -20016,7 +20102,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         throw std::runtime_error(
                             "fallback building gallery capture produced an empty image");
                     const auto& frame_metrics = renderer.frame_metrics();
-                    if (frame_metrics.visible_buildings != 23U)
+                    if (frame_metrics.visible_buildings != (quality_index>=0 ? 1U : 23U))
                         throw std::runtime_error(
                             "fallback building gallery did not draw all 23 instanced meshes");
                     const auto manifest_path = fallback_building_capture_dir /
@@ -20027,17 +20113,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             "could not write fallback building capture manifest");
                     manifest << "mode=fallback-building-gallery\n"
                         << "file=" << fallback_building_capture_path.filename().string() << "\n"
-                        << "building_count=23\n"
-                        << "layout=6_columns_x_4_rows_row_major\n"
+                        << "building_count=" << (quality_index>=0 ? 1U : 23U) << "\n"
+                        << "layout=" << (quality_index>=0 ? "single_specimen" : "6_columns_x_4_rows_row_major") << "\n"
                         << "width=" << result->width << "\n"
                         << "height=" << result->height << "\n"
-                        << "hour=12\n"
+                        << "hour=" << forced_time_of_day.value_or(12.0F) << "\n"
+                        << "specimen_index=" << quality_index << "\nrear=" << quality_rear << "\n"
                         << "pixel_hash=" << std::format("{:016x}",
                             result->non_ui_pixel_hash) << "\n"
                         << "visible_instanced_buildings=" << frame_metrics.visible_buildings << "\n"
                         << "archetypes=";
                     const auto archetypes = building_projection.assets().archetypes();
                     for (std::size_t index = 0U; index < archetypes.size(); ++index) {
+                        if (quality_index>=0 && index!=static_cast<std::size_t>(quality_index)) continue;
                         if (index != 0U) manifest << '|';
                         manifest << archetypes[index].id << ':' << archetypes[index].name;
                     }
@@ -20067,17 +20155,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             "could not write asset utility capture manifest");
                     manifest << "mode=asset-utility-gallery\n"
                         << "file=" << asset_utility_capture_path.filename().string() << "\n"
-                        << "asset_count=" << asset_utility_capture_slugs.size() << "\n"
-                        << "layout=3_columns_x_2_rows_row_major\n"
+                        << "asset_count=" << (quality_index>=0 ? 1U : asset_utility_capture_slugs.size()) << "\n"
+                        << "layout=" << (quality_index>=0 ? "single_specimen" : "3_columns_x_2_rows_row_major") << "\n"
                         << "width=" << result->width << "\n"
                         << "height=" << result->height << "\n"
-                        << "hour=12\n"
+                        << "hour=" << forced_time_of_day.value_or(12.0F) << "\n"
+                        << "specimen_index=" << quality_index << "\nrear=" << quality_rear << "\n"
                         << "pixel_hash=" << std::format("{:016x}",
                             result->non_ui_pixel_hash) << "\n"
-                        << "objects=20|20|18|18|19|20\n"
-                        << "instances=29|25|141|21|25|25\n"
                         << "assets=";
-                    for (std::size_t index = 0U;
+                    if (quality_index>=0) {
+                        for (const auto c:quality_kind) manifest << static_cast<char>(c);
+                        manifest << ':' << quality_index;
+                    }
+                    else for (std::size_t index = 0U;
                             index < asset_utility_capture_slugs.size(); ++index) {
                         if (index != 0U) manifest << '|';
                         manifest << asset_utility_capture_slugs[index];

@@ -348,15 +348,20 @@ int main() {
         }
         const bool detailed = builtin.document.growable.use != metroplex::assets::GrowableBuildingUse::Industrial ||
             builtin.document.name == "Automated Plant";
-        CHECK(builtin.document.materials.size()==(detailed ? 8U : 7U));
+        CHECK(builtin.document.materials.size()==8U);
         CHECK(builtin.document.materials[3].name=="Road frontage");
         CHECK(builtin.document.materials[4].name=="Architectural accent");
         CHECK(builtin.document.materials[5].name=="Secondary facade");
         CHECK(builtin.document.materials[6].name=="Daytime glazing");
-        CHECK(detailed ? builtin.document.materials[6].texture == "window01_dark" : builtin.document.materials[6].texture.empty());
+        CHECK(builtin.document.materials[6].texture == "window01_dark");
         CHECK(builtin.document.materials[6].base_color[2] >
             builtin.document.materials[6].base_color[0]);
-        CHECK(!builtin.document.objects.empty() && builtin.document.objects.size()<=(detailed ? 128U : 10U));
+        CHECK(!builtin.document.objects.empty() && builtin.document.objects.size()<=(detailed ? 128U : 32U));
+        if (!detailed) {
+            CHECK(std::any_of(builtin.document.objects.begin(),builtin.document.objects.end(),
+                [](const auto& o){return o.name=="Factory shutter slats";}));
+            CHECK(builtin.document.materials[0].emission==0.0F);
+        }
         const auto& facade=builtin.document.materials.front();
         const bool window_facade=facade.texture.rfind("window",0U)==0U;
         CHECK(window_facade ? facade.emission>0.0F : facade.emission==0.0F);
@@ -669,6 +674,12 @@ int main() {
         CHECK(metroplex::graphics::build_asset_preview_mesh(
             packaged_assets,builtin.document,building_mesh,&error));
         CHECK(!building_mesh.vertices.empty() && !building_mesh.indices.empty());
+        if (!detailed) {
+            CHECK(metroplex::assets::validate(builtin.document,&error));
+            CHECK(building_mesh.indices.size()/3U<2000U);
+            std::cout << "Industrial " << builtin.document.name << " objects="
+                << builtin.document.objects.size() << " triangles=" << building_mesh.indices.size()/3U << '\n';
+        }
         if (detailed) {
             CHECK(metroplex::assets::validate(builtin.document,&error));
             CHECK(building_mesh.indices.size()/3U < 16000U);

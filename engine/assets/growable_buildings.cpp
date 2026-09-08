@@ -987,6 +987,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     }
     if (structured_urban || low_business || index == 21U)
         detail_urban_building(document,index);
+    if (index >= 15U && index <= 20U) detail_industrial_building(document);
     document.preview.camera = "orbit:32,24,32";
     return document;
 }

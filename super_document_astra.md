@@ -1593,3 +1593,15 @@ Model Workbenchで制作した「瓦屋根の二階建て民家」を、最初�
 必須 `build.bat test` はweb-ui-releaseビルド・Web UI配置検査・CTest **44/44成功**。`engine/app/main.cpp` と `scripts/capture_building_visuals.bat` のgalleryを83 detail pagesへ拡張。最終 `build/urban-p1-final/` のpage 22〜52正面／53〜83背面、各12:00／00:00の124画像をDX12実レンダリングで確認。壁全体の発光、屋上の浮遊、旧汎用入口の重複を解消した。個別の集計と設計は `3d_models.md` 最新P1節を参照。
 
 制約: 多くが32 objects soft target超過。専用LODは未追加、全斜面・道路回転・全seed・LOD遷移・自然成長での全31種出現は網羅未確認。夜間目視は00:00のみ。看板に可読な日本語店名はなく、normal map・専用内装も未追加。重なる棟の内部窓geometry削除と、オブジェクト名による設備所有判定のsemantic field化は今後の課題。
+
+## 2026-09-08: P2 工業・公共・utility改善と残経路の視覚監査
+
+工業 #16〜21の既存登録・敷地・形態を保持し、`engine/assets/urban_building_details.h` と `growable_buildings.cpp` で折板、搬入シャッター溝、高窓、裏口、換気設備を追加。公共4種は `engine/graphics/civic_facility_render.cpp` で軽量サッシを共通化し、日本の警察車両・施設の警光灯を赤色へ変更。既存の日本瓦住宅や前回P1を複製しない。
+
+utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。11件の編集用projectはruntime未採用と確認し、`assets_source/projects/utilities/README.md` に対応・採用方針を明記。同名5件も別原稿であり、今回publishや新規ローダーを増やしていない。Landfillは土法面／閉鎖草地／砂礫作業面・転圧列・排水を分離し、ガス管接地、搬入口開口、道路を横切る配管、管理小屋の開口重複を修正。共通box UVを奥行きに対応させ、`shaders/basic.hlsl` で土・草地の近景模様を保持。焼却場の搬入面は非発光シャッター、公園に水飲み、広場に樹冠・灯具下面を追加。
+
+必須 `build.bat test` によるweb-ui-releaseビルド・Web UI配置検査・CTest **44/44成功**。工業6件native validateと2,000 preview triangles上限、公共4件・utility7件の既存予算を通過。utility project11件もnative validateで全件ok。回帰追加は `tests/asset_preview_tests.cpp` と `tests/utility_facility_render_tests.cpp`。
+
+`engine/app/main.cpp` と `scripts/capture_model_quality.ps1` に単体／正背面／時刻の診断指定を追加。工業6、公共4、runtime utility7、project11、fallback23、駅3の54対象について12／18／00時×2方向の324画像と駅舎詳細12画像、計336画像を `build/model-quality-p2-final/` に保存。駅は鉄道用uploaderを通して材質semanticを保持し、Asset uploader経由の初回画像を除外した。画像は生成物、スクリプトはGit管理。
+
+最新評価は `3d_models.md` のP2節。LandfillはC→B、公園・広場・通常駅は未判定→B。fallback23件とdefault組立駅presetは未判定→Cとして不足を明確化し、品質合格扱いにはしない。fallbackの一面に偏る開口、projectの簡略箱・境界、通常駅の近景案内は残課題。LOD専用形状、normal map、可読な日本語案内、全斜面／全回転／移動中LOD／自然成長の網羅確認は未追加。広場の灯具は地面を照らす新規光源ではなく、任意の駅との自動接続も未実装。

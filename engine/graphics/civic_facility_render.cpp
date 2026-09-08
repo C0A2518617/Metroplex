@@ -245,6 +245,31 @@ void append_authored_box(RoadRenderMesh& mesh, double x, double z,
     append_authored_quad(mesh, x, z, rotation,
         {p(-hw,bottom,hd), p(hw,bottom,hd), p(hw,bottom,-hd), p(-hw,bottom,-hd)},
         color, material, asset_metadata, width_u, depth_u);
+    // Shared civic sash: only architectural glazing panels, never walls,
+    // beacons or vehicle lights. Inherit preview tint/alpha without emission.
+    if (((material >> 24U) & 0x7fU)==texture_window_dark && height>.7 &&
+        ((depth<.15 && width>.7) || (width<.15 && depth>.7))) {
+        const Color sash{.62F,.66F,.65F,color[3]};
+        const auto metal=authored_material_flags(.22F,.55F);
+        const bool front=depth<.15;
+        const double span=front ? width : depth;
+        const auto strip=[&](double offset,double y,double length,double h,double sign) {
+            const auto point=[&](double along,double py)->LocalPoint {
+                return {local_x+(front ? along : sign*(width*.5+.006)),py,
+                    local_z+(front ? sign*(depth*.5+.006) : along)};
+            };
+            append_authored_quad(mesh,x,z,rotation,
+                {point(offset-length*.5,y),point(offset+length*.5,y),
+                 point(offset+length*.5,y+h),point(offset-length*.5,y+h)},
+                sash,metal,0U,1,1);
+        };
+        // One outward elevation; existing mullions retain panel depth.
+        const double sign=(front ? local_z : local_x)<0 ? -1.0 : 1.0;
+        {
+            for (const double offset : {-span*.5,span*.5}) strip(offset,bottom,.055,height,sign);
+            for (const double y : {bottom,bottom+height-.055}) strip(0,y,span,.055,sign);
+        }
+    }
 }
 
 void append_gabled_roof(RoadRenderMesh& mesh, double x, double z,
@@ -720,7 +745,7 @@ void append_police_station(RoadRenderMesh& mesh,
     const auto foundation_color = tint({0.36F,0.39F,0.40F,1.0F}, preview, placement_valid);
     const auto roof_color = tint({0.18F,0.22F,0.25F,1.0F}, preview, placement_valid);
     const auto police_blue = tint({0.075F,0.23F,0.48F,1.0F}, preview, placement_valid);
-    const auto blue_light = tint({0.12F,0.46F,0.88F,1.0F}, preview, placement_valid);
+    const auto blue_light = tint({0.82F,0.08F,0.06F,1.0F}, preview, placement_valid); // Japanese emergency red
     const auto red_light = tint({0.82F,0.10F,0.075F,1.0F}, preview, placement_valid);
     const auto glass_color = tint({0.50F,0.68F,0.76F,1.0F}, preview, placement_valid);
     const auto dark_glass_color = tint({0.16F,0.25F,0.31F,1.0F}, preview, placement_valid);
