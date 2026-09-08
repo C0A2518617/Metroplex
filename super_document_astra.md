@@ -1528,3 +1528,15 @@ P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エ
 | P0 | x100で中間表示とservice mapを固定tickごとに再生成 | 0.75人日 | 高速進行中もUI応答と額面速度を両立 | `engine/app/main.cpp`, `engine/water/water_utility.h`, `engine/power/power_utility.h` | parcel表示は描画frame末に1回、utilityはシミュレーション1秒単位へ集約し、建設時は即時更新。Abiko固定x100は平均53.28 FPS、実効99.77倍 |
 
 同じAbiko・1920×1080・Mediumの固定x100 30秒は、変更途中の18.18 FPS／実効58.19倍から最終53.28 FPS／実効99.77倍へ改善した。最終値はp95 23.25 ms、p99 27.63 ms、1% low 28.70 FPSであり、常時60 FPSとは判定しない。x1上限なしは平均804.58 FPS、p95 1.92 ms、p99 5.92 ms。通常60 FPS上限の遠景pan/zoomは平均58.62 FPSだった。元のAbiko saveは隔離コピーを使用し変更していない。
+
+### 2026-09-08 クロスプラットフォームModel Workbench 初版
+
+WindowsとmacOSの両方で、AIへ低ポリモデルを作らせ、同じAsset Commands原稿を機械検査し、OBJで確認できる制作環境を`tools-external/model-workbench`へ追加した。本体のモデル形式を複製せずAsset Commands v1を正本とし、Windowsでは必須`web-ui-release`の`metroplex_asset_cli`へ同じ原稿を渡す。
+
+| 優先度 | 作業 | 工数実績 | 期待インパクト | 関連ファイル | 完了条件／結果 |
+|---|---|---:|---|---|---|
+| P2 | ポータブル制作・検査CLI | 1人日 | Macでの移動時間にもモデル候補を量産し、Windows統合時の手戻りを減らす | `tools-external/model-workbench/workbench.py`, `schemas/asset-commands.schema.json` | Python標準ライブラリだけでnew／validate／preview／pipeline／catalog／doctor／selftestを提供。重複key、未知field、危険path、texture、material参照、lot逸脱、複雑度を検査 |
+| P2 | AI制作契約と日本向けテンプレート | 0.5人日 | AIごとの形状・向き・命名・性能品質のばらつきを抑える | `tools-external/model-workbench/AGENTS.md`, `prompts/create-model.md`, `styles/japanese-urban-models.md`, `templates/` | +Z道路正面、Y=0接地、日本的な用途別cue、既存texture、provenance、object/material/triangle目標を明文化。戸建て・低層office starterを同梱 |
+| P2 | 依存なしプレビューとネイティブ橋渡し | 0.5人日 | DCC未導入のMacでも形状を確認し、Windowsで製品renderer契約を確定する | `tools-external/model-workbench/viewer/index.html`, `bootstrap.ps1`, `bootstrap.sh`, `model-workbench.bat`, `model-workbench.sh` | OBJ/MTL出力をブラウザでorbit/zoom可能。Windows native pipelineで`.massetproj`のapply／validateと`.mplxasset` publishまで成功 |
+
+自己テスト6件、`git diff --check`、低層officeテンプレートのportable検査、OBJ/MTL生成、既存Windows CLIによるapply／validate／buildが成功した。ポータブルOBJはDX12のtexture array、alpha mask、shader、grounding、LODを再現しないため、ゲーム採用の最終判定はWindows native pipelineと製品内表示で行う。

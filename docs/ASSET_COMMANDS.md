@@ -113,3 +113,12 @@ python3 .\tools\generate_utility_asset_projects.py `
   --output-root .\assets_source\projects\utilities `
   --command-root .\examples\asset_builder\utilities
 ```
+
+## Portable model workbench
+
+`tools-external/model-workbench` wraps this contract for AI-assisted model
+production on Windows and macOS. Asset Commands JSON remains the source of
+truth. Its Python validator and OBJ viewer give fast cross-platform feedback;
+the Windows `pipeline --native` step calls this CLI for authoritative project
+validation and immutable publication. See
+`tools-external/model-workbench/README.md` for setup and the production loop.

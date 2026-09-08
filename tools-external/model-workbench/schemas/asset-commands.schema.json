@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metroplex.local/schemas/asset-commands.schema.json",
+  "title": "Metroplex Asset Commands v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "commands"],
+  "properties": {
+    "version": {"const": 1},
+    "commands": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": {"$ref": "#/$defs/command"}
+    }
+  },
+  "$defs": {
+    "finiteNumber": {"type": "number"},
+    "positiveDimension": {"type": "number", "exclusiveMinimum": 0, "maximum": 10000},
+    "vec2": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {"$ref": "#/$defs/finiteNumber"}
+    },
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"$ref": "#/$defs/finiteNumber"}
+    },
+    "dimensions": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"$ref": "#/$defs/positiveDimension"}
+    },
+    "arrayCount": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "integer", "minimum": 1, "maximum": 64}
+    },
+    "materialFaces": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "all": {"type": "string", "minLength": 1},
+        "sides": {"type": "string", "minLength": 1},
+        "front": {"type": "string", "minLength": 1},
+        "back": {"type": "string", "minLength": 1},
+        "left": {"type": "string", "minLength": 1},
+        "right": {"type": "string", "minLength": 1},
+        "top": {"type": "string", "minLength": 1},
+        "bottom": {"type": "string", "minLength": 1}
+      }
+    },
+    "new": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "name"],
+      "properties": {
+        "op": {"const": "new"},
+        "id": {"type": "string", "pattern": "^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{8}){3}$"},
+        "name": {"type": "string", "minLength": 1},
+        "asset_type": {"enum": ["building", "station_component", "prop", "vehicle", "infrastructure"]},
+        "provenance": {"type": "string"}
+      }
+    },
+    "setAsset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op"],
+      "properties": {
+        "op": {"const": "set_asset"},
+        "name": {"type": "string", "minLength": 1},
+        "asset_type": {"enum": ["building", "station_component", "prop", "vehicle", "infrastructure"]},
+        "mesh_path": {"type": "string"},
+        "provenance": {"type": "string"},
+        "size": {"$ref": "#/$defs/positiveDimension"},
+        "ground_offset": {"type": "number", "minimum": -100000, "maximum": 100000},
+        "orientation": {"type": "number"},
+        "preview_camera": {"type": "string"},
+        "thumbnail": {"type": "string"}
+      }
+    },
+    "setBuilding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op"],
+      "properties": {
+        "op": {"const": "set_building"},
+        "enabled": {"type": "boolean"},
+        "use": {"enum": ["residential", "commercial", "industrial", "office"]},
+        "density": {"enum": ["low", "medium", "high"]},
+        "level": {"type": "integer", "minimum": 1, "maximum": 5},
+        "footprint": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": {"type": "number", "exclusiveMinimum": 0, "maximum": 256}
+        },
+        "road_frontage": {"type": "number", "exclusiveMinimum": 0, "maximum": 256},
+        "scale_range": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": {"type": "number", "minimum": 0.5, "maximum": 2.0}
+        },
+        "theme": {"type": "string", "minLength": 1}
+      }
+    },
+    "upsertMaterial": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "name"],
+      "properties": {
+        "op": {"const": "upsert_material"},
+        "name": {"type": "string", "minLength": 1},
+        "texture": {"type": "string"},
+        "reflectivity": {"type": "number", "minimum": 0, "maximum": 1},
+        "roughness": {"type": "number", "minimum": 0, "maximum": 1},
+        "emission": {"type": "number", "minimum": 0, "maximum": 1000},
+        "color": {
+          "type": "array", "minItems": 4, "maxItems": 4,
+          "items": {"type": "number", "minimum": 0, "maximum": 1}
+        },
+        "texture_scale_m": {"type": "number", "exclusiveMinimum": 0, "maximum": 10000},
+        "alpha_mode": {"enum": ["opaque", "mask"]},
+        "alpha_cutoff": {"type": "number", "minimum": 0, "maximum": 1},
+        "double_sided": {"type": "boolean"}
+      }
+    },
+    "upsertObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op"],
+      "properties": {
+        "op": {"const": "upsert_object"},
+        "id": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+        "name": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["box", "plane", "cylinder", "imported_mesh"]},
+        "position": {"$ref": "#/$defs/vec3"},
+        "rotation": {"$ref": "#/$defs/vec3"},
+        "dimensions": {"$ref": "#/$defs/dimensions"},
+        "array_count": {"$ref": "#/$defs/arrayCount"},
+        "array_spacing": {"$ref": "#/$defs/vec3"},
+        "segments": {"type": "integer", "minimum": 3, "maximum": 64},
+        "materials": {
+          "oneOf": [
+            {"type": "string", "minLength": 1},
+            {"$ref": "#/$defs/materialFaces"}
+          ]
+        }
+      },
+      "anyOf": [{"required": ["id"]}, {"required": ["name"]}]
+    },
+    "deleteObjectById": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "id"],
+      "properties": {
+        "op": {"const": "delete_object"},
+        "id": {"type": "integer", "minimum": 1, "maximum": 4294967295}
+      }
+    },
+    "deleteObjectByName": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "name"],
+      "properties": {
+        "op": {"const": "delete_object"},
+        "name": {"type": "string", "minLength": 1}
+      }
+    },
+    "command": {
+      "oneOf": [
+        {"$ref": "#/$defs/new"},
+        {"$ref": "#/$defs/setAsset"},
+        {"$ref": "#/$defs/setBuilding"},
+        {"$ref": "#/$defs/upsertMaterial"},
+        {"$ref": "#/$defs/upsertObject"},
+        {"$ref": "#/$defs/deleteObjectById"},
+        {"$ref": "#/$defs/deleteObjectByName"}
+      ]
+    }
+  }
+}

@@ -404,6 +404,12 @@ $project = ".\build\web-ui-release\ai-office.massetproj"
 See [docs/ASSET_COMMANDS.md](docs/ASSET_COMMANDS.md) for patching existing
 projects, stdin usage, the versioned command schema, and safety limits.
 
+For cross-platform model production, `tools-external/model-workbench` provides
+a standard-library Python validator, Japanese model templates and style rules,
+a dependency-free OBJ viewer, machine-readable reports, and a Windows bridge to
+the authoritative CLI. See
+[tools-external/model-workbench/README.md](tools-external/model-workbench/README.md).
+
 ### Web UI development contract
 
 The following ownership rules prevent generated files and game state from
