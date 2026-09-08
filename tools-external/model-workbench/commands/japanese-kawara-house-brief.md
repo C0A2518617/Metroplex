@@ -19,7 +19,8 @@
 - portable pipelineでHTML／OBJ／MTLを生成し、頂点・面・材質割当、+Z道路正面、Y=0接地、敷地内配置を構造検査。屋根・玄関・ベランダと約100px時の最終的な見え方は、同じrevisionを読むWindows製品rendererのdetail pageで確認した。
 - 同梱HTMLビューアはマテリアル名由来の仮色・半透明描画で、MTLの色・画像は表示しない。実画像の存在は検証済みだが、テクスチャ倍率と最終描画はBlender/Windowsで別途確認が必要。alpha mask使用なし。
 - catalogがMacのAppleDouble副ファイルをJSONとして拾ったため、今回作成分の副ファイルのみ削除して再実行し成功。
-- Windows native pipeline: `apply / validate / build` がすべて成功。正式な編集用projectとimmutable runtime revision 4をMetroplexへ同梱した。
+- Windows native pipeline: `apply / validate / build` がすべて成功。preview camera／thumbnailを持つ正式な編集用projectとimmutable runtime revision 5をMetroplexへ同梱した。
 - DirectX 12実機キャプチャ: 1920×1050の昼・深夜detail pageを生成し、+Z側の玄関・ベランダ、Y=0接地、濃灰色の瓦面、夜間の窓点灯を確認した。
 - 最終調整: 三角柱の側面をRoof、妻面をPlasterへ分け、屋根下地の明色面が瓦面を覆う問題を解消。Glassはnight scheduleが室単位で読める0.45 m反復・emission 1.0とした。
 - ゲーム統合: 既存43 procedural growablesは保持し、この住宅を44番目のshipped published growableとして追加。10×11 m低密度区画から通常選択される。
+- gallery受入で発見した浮遊物はモデル本体ではなく、bodyとlot dressingへ異なるheight variation seedを渡していたcapture経路の不具合。seedを統一し、切妻屋根へのgeneric rooftop equipmentも禁止した。

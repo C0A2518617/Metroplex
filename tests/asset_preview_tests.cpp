@@ -137,8 +137,11 @@ int main() {
     CHECK(shipped_catalog.size() == 1U);
     const auto shipped_revisions = shipped_catalog.revisions();
     CHECK(shipped_revisions.size() == 1U);
+    CHECK(shipped_revisions.front().revision == 5U);
     const auto* kawara_house = shipped_catalog.resolve(shipped_revisions.front());
     CHECK(kawara_house != nullptr && kawara_house->name == "瓦屋根の二階建て民家");
+    CHECK(kawara_house->preview.camera == "orbit:18,14,22" &&
+        kawara_house->preview.thumbnail == "bundled/buildings/japanese-kawara-house");
     CHECK(kawara_house->growable.enabled &&
         kawara_house->growable.use == metroplex::assets::GrowableBuildingUse::Residential &&
         kawara_house->growable.density == metroplex::assets::GrowableBuildingDensity::Low &&

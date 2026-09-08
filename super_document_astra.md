@@ -1543,7 +1543,7 @@ WindowsとmacOSの両方で、AIへ低ポリモデルを作らせ、同じAsset 
 
 ### 2026-09-08 瓦屋根の二階建て民家を正式導入
 
-Model Workbenchで制作した「瓦屋根の二階建て民家」を、最初のshipped published growableとして通常ゲームへ追加した。Asset Commands JSONを制作上の正本に保ち、そこから生成した編集用`.massetproj`とimmutable `.mplxasset` revision 4を同梱する。起動時は43件のprocedural builtinへ同梱published catalogを追加し、その後にユーザーの`%LOCALAPPDATA%/Metroplex/assets/published`を重ねる。ユーザー側に同一ID・同一revisionがあれば、その内容が最終的に優先される。
+Model Workbenchで制作した「瓦屋根の二階建て民家」を、最初のshipped published growableとして通常ゲームへ追加した。Asset Commands JSONを制作上の正本に保ち、そこから生成した編集用`.massetproj`とimmutable `.mplxasset` revision 5を同梱する。起動時は43件のprocedural builtinへ同梱published catalogを追加し、その後にユーザーの`%LOCALAPPDATA%/Metroplex/assets/published`を重ねる。ユーザー側に同一ID・同一revisionがあれば、その内容が最終的に優先される。
 
 | 優先度 | 作業 | 工数実績 | 期待インパクト | 関連ファイル | 完了条件／結果 |
 |---|---|---:|---|---|---|
@@ -1553,5 +1553,7 @@ Model Workbenchで制作した「瓦屋根の二階建て民家」を、最初�
 | P0 | catalog撮影初回tickの初期化 | 0.25人日 | 製品内の昼夜受入を再現可能にし、同じ入口を使う診断のaccess violationを防ぐ | `engine/app/main.cpp` | New Game／Loadを経由しないcapture modeでもwater／sewage／powerのchunk service配列を最初のsimulation tick前に実体化。既存23建物fallback galleryと44 growable昼夜captureが終了コード0 |
 
 三角柱で作る妻壁は、capsをPlaster、屋根下へ回るside facesをRoofに分けた。これにより明色の下地面が瓦を覆って見える問題を除き、切妻全体を濃灰瓦として読める。Glassは`window01_dark`／`window01_light`の既存pairを使い、0.45 m反復・emission 1.0を住宅scheduleへ渡すため、昼は暗いガラス、深夜は全点灯でなく室単位の散在点灯になる。専用texture、外部ライブラリ、別asset loaderは追加していない。
+
+受入画像で見つかった住宅上の灰色boxとoffice上の大型parapetはasset本体ではなく、gallery bodyとlot dressingに異なるvariation seedを渡していたため高さが分離した自動装飾だった。両者のseedを統一し、generic rooftop equipmentを平屋根だけへ限定、巨大な囲い型variantを廃止した。通常simulationのseed契約は元から一致しており、今回の修正は同じ不変条件をQA galleryにも適用する。
 
 最終検証は必須`web-ui-release`の全ビルド、Web UI型・構文・Vitest、CTest **44/44**、`git diff --check`が成功した。portable previewはHTML／OBJ／MTLを生成して形状・材質・texture参照を検査し、最終的な表示判定は同じrevisionを読む製品DX12 rendererの昼夜captureで行った。

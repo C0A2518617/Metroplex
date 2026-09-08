@@ -667,7 +667,10 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             }
         }
     }
-    if (authored_roof * scale > 5.0F && building_width > 4.0F && building_depth > 4.0F) {
+    // Generic equipment needs a genuinely flat service roof.  Using only the
+    // building height put HVAC boxes at ridge height on gable assets, where
+    // their offset footprints hung unsupported beside the roof slopes.
+    if (roof_accessory_allowed && visual_variation.roof_variant != 3U) {
         const auto tone = 0.32F + static_cast<float>(
             (visual_variation.hash >> 48U) & 0x0FU) * (0.10F / 15.0F);
         const std::array<float, 4> equipment{tone, tone + 0.015F, tone + 0.025F, 1.0F};
@@ -696,21 +699,6 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             add_box(building_width * 0.29F,
                 roof_y, -building_depth * 0.18F, 0.12F, 2.15F, 0.12F,
                 mast, authored_material_flags(0.22F, 0.42F));
-        } else {
-            const auto parapet = std::max(0.12F, std::min(building_width,
-                building_depth) * 0.018F);
-            add_box(0.0F, roof_y,
-                building_depth * 0.43F, building_width * 0.86F, 0.32F,
-                parapet, equipment, equipment_material);
-            add_box(0.0F, roof_y,
-                -building_depth * 0.43F, building_width * 0.86F, 0.32F,
-                parapet, equipment, equipment_material);
-            add_box(building_width * 0.43F,
-                roof_y, 0.0F, parapet, 0.32F, building_depth * 0.86F,
-                equipment, equipment_material);
-            add_box(-building_width * 0.43F,
-                roof_y, 0.0F, parapet, 0.32F, building_depth * 0.86F,
-                equipment, equipment_material);
         }
     }
 
@@ -767,7 +755,8 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
                 0.035F, std::clamp(roof_height, 2.2F, 8.0F), 6U,
                 pipe_metal, pipe_material);
         }
-        if (roof_height > 5.0F && prop_chance(visual_variation.hash,
+        if (roof_accessory_allowed && roof_height > 5.0F &&
+            prop_chance(visual_variation.hash,
                 0xA17E0001ULL, density == assets::GrowableBuildingDensity::High ?
                     30000U : 17000U)) {
             add_cylinder(-building_width * 0.18F, roof_y, -building_depth * 0.12F,
@@ -824,7 +813,8 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
                 0.12F, 0.92F, 0.58F, sign_color,
                 authored_material_flags(0.05F, 0.64F, 0.08F));
         }
-        if (roof_height > 8.0F && prop_chance(visual_variation.hash,
+        if (roof_accessory_allowed && roof_height > 8.0F &&
+            prop_chance(visual_variation.hash,
                 0xC0AA0001ULL, 28000U)) {
             add_cylinder(building_width * 0.22F, roof_y,
                 -building_depth * 0.16F, 0.38F, 0.52F, 8U,
@@ -952,13 +942,15 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
     } else if (use == assets::GrowableBuildingUse::Office) {
         // Offices keep equipment mostly on the roof, with a restrained mast
         // silhouette rather than residential clutter on every floor.
-        if (roof_height > 9.0F && prop_chance(visual_variation.hash,
+        if (roof_accessory_allowed && roof_height > 9.0F &&
+            prop_chance(visual_variation.hash,
                 0x0FF1CE01ULL, 24000U)) {
             add_cylinder(-building_width * 0.22F, roof_y,
                 -building_depth * 0.16F, 0.46F, 0.66F, 8U,
                 service_metal, service_material);
         }
-        if (roof_height > 7.0F && prop_chance(visual_variation.hash,
+        if (roof_accessory_allowed && roof_height > 7.0F &&
+            prop_chance(visual_variation.hash,
                 0xA17E0002ULL, 26000U)) {
             add_cylinder(building_width * 0.29F, roof_y,
                 -building_depth * 0.14F, 0.045F, 1.45F, 6U,
@@ -1406,14 +1398,19 @@ bool build_growable_building_gallery_range_mesh(
         // road frontage; turn detail-page buildings around to expose that
         // authored front together with one side in the 45-degree review shot.
         parcel.footprint.rotation = align_to_capture_camera ? std::numbers::pi : 0.0;
+        const auto gallery_seed = static_cast<std::uint64_t>(asset_index + 1U) *
+            0x9E3779B97F4A7C15ULL;
         if (!append_transformed(generated, mesh, parcel, 1.0F, 0.0F,
-                static_cast<std::uint64_t>(asset_index + 1U), asset.document.growable.use)) {
+                gallery_seed, asset.document.growable.use)) {
             if (error != nullptr) *error = "growable building gallery exceeded mesh limits";
             return false;
         }
         building::BuildingEntity gallery_building{};
         gallery_building.id = static_cast<std::uint64_t>(asset_index + 1U);
-        gallery_building.variation_seed = gallery_building.id * 0x9E3779B97F4A7C15ULL;
+        // Body and lot dressing must share the same variation seed. Different
+        // height bands made roof equipment hover above the capture specimen
+        // even though normal simulation already used a consistent seed.
+        gallery_building.variation_seed = gallery_seed;
         gallery_building.lifecycle = building::BuildingLifecycleState::Active;
         append_lot_dressing(generated, parcel, asset.document, 1.0F, 0.0F,
             0.18F, gallery_building);

@@ -14,7 +14,7 @@ if not exist "%METROPLEX_EXE%" (
 
 if not exist "%RESULT_DIR%" mkdir "%RESULT_DIR%"
 
-echo Capturing the 43-building overview plus eight detail pages...
+echo Capturing the 44-building overview plus eight detail pages...
 echo Camera: 45 degree yaw / 45 degree pitch. Times: 00:00 and 12:00.
 "%METROPLEX_EXE%" --building-visual-capture="%RESULT_DIR%"
 if errorlevel 1 exit /b %errorlevel%

@@ -9,6 +9,11 @@
       "id": "e4f509c6-3733ab74-52db258b-dee7669c"
     },
     {
+      "op": "set_asset",
+      "preview_camera": "orbit:18,14,22",
+      "thumbnail": "bundled/buildings/japanese-kawara-house"
+    },
+    {
       "op": "set_building",
       "enabled": true,
       "use": "residential",
