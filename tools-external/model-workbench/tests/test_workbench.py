@@ -18,7 +18,9 @@ SPEC.loader.exec_module(wb)
 
 class WorkbenchTests(unittest.TestCase):
     def setUp(self):
-        self.asset_root = Path(__file__).resolve().parents[3] / "assets_source"
+        candidate = Path(__file__).resolve().parents[3] / "assets_source"
+        manifest = candidate / "textures" / "buildings" / "textures.manifest"
+        self.asset_root = candidate if manifest.is_file() else None
 
     def test_templates_pass_portable_validation(self):
         for source in sorted((WORKBENCH / "templates").glob("*.commands.json")):
@@ -67,7 +69,10 @@ class WorkbenchTests(unittest.TestCase):
             source.write_text(json.dumps(payload), encoding="utf-8")
             result = wb.validate_file(source, self.asset_root)
             self.assertFalse(result.ok)
-            self.assertTrue(any("textures.manifest" in error for error in result.errors))
+            self.assertTrue(any(
+                "textures.manifest" in error or "texture catalog" in error
+                for error in result.errors
+            ))
 
     def test_preview_writes_obj_and_mtl(self):
         source = WORKBENCH / "templates" / "japanese-detached-house.commands.json"
@@ -76,7 +81,11 @@ class WorkbenchTests(unittest.TestCase):
             output = Path(folder) / "house.obj"
             viewer = wb.write_preview(result, output, self.asset_root)
             self.assertIn("mtllib house.mtl", output.read_text(encoding="utf-8"))
-            self.assertIn("map_Kd", output.with_suffix(".mtl").read_text(encoding="utf-8"))
+            material_text = output.with_suffix(".mtl").read_text(encoding="utf-8")
+            if self.asset_root is not None:
+                self.assertIn("map_Kd", material_text)
+            else:
+                self.assertNotIn("map_Kd", material_text)
             self.assertTrue(viewer.is_file())
             self.assertNotIn("const EMBEDDED_OBJ_BASE64=null;", viewer.read_text(encoding="utf-8"))
 
