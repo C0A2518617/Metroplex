@@ -136,7 +136,7 @@ summary cards. Clicking a month fixes it as a comparison baseline; subsequent
 hover and summary values show the absolute and relative change for every visible
 series, and the baseline survives range and series changes until explicitly
 cleared. Empty histories render an explicit no-data state rather than a false
-zero line. City save format v18 persists the solar hour and dated history
+zero line. World save format v20 persists the solar hour and dated history
 alongside the authoritative city state. Chronology section v5 appends
 construction starts, completions, and work in progress after the v4 policy
 targets, effective values, and service/outcome series while preserving the
@@ -159,10 +159,10 @@ migration, housing, and land value. The statistics window graphs target and
 effective policies together, adds a five-series Policy Outcomes view, and marks
 dated target changes for before/after comparison. Advisor diagnoses report the
 current outcome, effective budget/tax value, and the tick of the next policy
-phase step. Municipal Finance section v4 persists the municipal-bond portfolio
-and its fixed rates, issue periods, and terms. Economy section v3, Land Value
-section v3, Outcomes section v2, and Chronology section v4 persist the complete
-loop while retaining older-save compatibility. A deterministic 60-month test
+phase step. Municipal Finance section v6 persists the municipal-bond portfolio,
+citizen fee/support policies, and the current/previous monthly cash-flow ledgers.
+Economy section v4, Land Value section v4, Outcomes section v2, and Chronology
+section v5 persist the complete loop while retaining older-save compatibility. A deterministic 60-month test
 compares do-nothing, high-tax, service-cut, and service-investment scenarios.
 
 ## Requirements
@@ -179,6 +179,16 @@ compares do-nothing, high-tax, service-cut, and service-investment scenarios.
 - VSCode and Blender are useful but not required for CLI builds
 
 Use a Visual Studio Developer PowerShell, or run `VsDevCmd.bat` once in the shell, so MSVC's `PATH`, `INCLUDE`, and `LIB` variables are available to Ninja.
+
+## Player support and compatibility
+
+The title screen's **Credits & Support** window shows the product version and
+build commit, opens `%LOCALAPPDATA%\Metroplex\logs`, copies a diagnostic summary,
+and opens the packaged support guide. Metroplex never uploads diagnostics
+automatically; review logs before sharing because local paths, Windows account
+names, and city names can appear in them. See [support](docs/SUPPORT.md),
+[known issues](docs/KNOWN_ISSUES.md), and the canonical
+[save compatibility table](docs/SAVE_COMPATIBILITY.md).
 
 ## Start here
 

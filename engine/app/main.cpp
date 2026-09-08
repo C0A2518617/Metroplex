@@ -1,5 +1,6 @@
 #ifdef _WIN32
 #include <Windows.h>
+#include <shellapi.h>
 #include <psapi.h>
 #endif
 #include "build_identity.h"
@@ -2183,6 +2184,9 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     if (name == "SettingsFrameRateUp") return SettingsFrameRateUp;
     if (name == "SettingsSave") return SettingsSave;
     if (name == "SettingsBack") return SettingsBack;
+    if (name == "SupportOpenLogs") return SupportOpenLogs;
+    if (name == "SupportCopySummary") return SupportCopySummary;
+    if (name == "SupportOpenGuide") return SupportOpenGuide;
     if (name == "NewGameTerrainPrev") return NewGameTerrainPrev;
     if (name == "NewGameTerrainNext") return NewGameTerrainNext;
     if (name == "NewGameSeedReroll") return NewGameSeedReroll;
@@ -2240,6 +2244,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     core::initialize_logging(runtime_paths.log_root / "metroplex.log");
     try {
         shipping::SettingsState shipping_settings{};
+        std::string support_action_status = "診断情報は自動送信されません。";
         std::string settings_error;
         (void)shipping::load_settings(runtime_paths.settings_path, shipping_settings, &settings_error);
         const std::wstring arguments = command_line ? command_line : L"";
@@ -8473,6 +8478,62 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_ui.speed = ui::SimulationSpeed::Paused;
                 audio_system.emit(audio::make_audio_event(
                     audio::AudioEventType::UiOpen, utility_tick));
+                return;
+            }
+            if (control == SupportOpenLogs) {
+                std::error_code directory_error;
+                std::filesystem::create_directories(runtime_paths.log_root, directory_error);
+                const auto opened = !directory_error && reinterpret_cast<std::intptr_t>(
+                    ShellExecuteW(window.native_handle(), L"open", runtime_paths.log_root.c_str(),
+                        nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+                support_action_status = opened ? "診断フォルダーを開きました。" :
+                    "診断フォルダーを開けませんでした。";
+                notification_feed.push(support_action_status,
+                    opened ? ui::NotificationSeverity::Info : ui::NotificationSeverity::Warning,
+                    utility_tick);
+                return;
+            }
+            if (control == SupportOpenGuide) {
+                const auto guide = runtime_paths.install_root / "SUPPORT.md";
+                const auto opened = std::filesystem::is_regular_file(guide) &&
+                    reinterpret_cast<std::intptr_t>(ShellExecuteW(window.native_handle(), L"open",
+                        guide.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+                support_action_status = opened ? "サポートガイドを開きました。" :
+                    "SUPPORT.mdを開けませんでした。";
+                notification_feed.push(support_action_status,
+                    opened ? ui::NotificationSeverity::Info : ui::NotificationSeverity::Warning,
+                    utility_tick);
+                return;
+            }
+            if (control == SupportCopySummary) {
+                const auto summary = std::format(
+                    "Metroplex diagnostic summary\r\nVersion: {}\r\nCommit: {}\r\nBuild dirty: {}\r\nPlatform: Windows 11 x64\r\nLogs: %LOCALAPPDATA%\\Metroplex\\logs\r\n",
+                    shipping::build_version, METROPLEX_BUILD_COMMIT, METROPLEX_BUILD_DIRTY);
+                const auto wide_size = MultiByteToWideChar(CP_UTF8, 0, summary.data(),
+                    static_cast<int>(summary.size()), nullptr, 0);
+                bool copied = false;
+                if (wide_size > 0 && OpenClipboard(window.native_handle())) {
+                    if (EmptyClipboard()) {
+                        const auto memory = GlobalAlloc(GMEM_MOVEABLE,
+                            static_cast<SIZE_T>(wide_size + 1) * sizeof(wchar_t));
+                        if (memory != nullptr) {
+                            if (auto* destination = static_cast<wchar_t*>(GlobalLock(memory))) {
+                                MultiByteToWideChar(CP_UTF8, 0, summary.data(),
+                                    static_cast<int>(summary.size()), destination, wide_size);
+                                destination[wide_size] = L'\0';
+                                GlobalUnlock(memory);
+                                copied = SetClipboardData(CF_UNICODETEXT, memory) != nullptr;
+                            }
+                            if (!copied) GlobalFree(memory);
+                        }
+                    }
+                    CloseClipboard();
+                }
+                support_action_status = copied ? "診断概要をクリップボードへコピーしました。" :
+                    "診断概要をコピーできませんでした。";
+                notification_feed.push(support_action_status,
+                    copied ? ui::NotificationSeverity::Info : ui::NotificationSeverity::Warning,
+                    utility_tick);
                 return;
             }
             if (control == SettingsMute) {
@@ -17565,7 +17626,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "}"
                         << ",\"credits\":{\"active\":"
                         << (player_ui.screen == ui::UiScreen::Credits ? "true" : "false")
-                        << ",\"version\":\"" << json_escape(shipping::build_version) << "\"}"
+                        << ",\"version\":\"" << json_escape(shipping::build_version)
+                        << "\",\"commit\":\"" << json_escape(METROPLEX_BUILD_COMMIT)
+                        << "\",\"dirty\":\"" << json_escape(METROPLEX_BUILD_DIRTY)
+                        << "\",\"status\":\"" << json_escape(support_action_status) << "\"}"
                         << ",\"demoEnding\":{\"active\":"
                         << (player_ui.screen == ui::UiScreen::DemoEnding ? "true" : "false")
                         << "}"

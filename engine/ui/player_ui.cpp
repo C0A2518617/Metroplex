@@ -316,6 +316,9 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         modal_button(UiControlId::SettingsBack, 114.0F, 360.0F, "B", "BACK");
     } else if (state.screen == UiScreen::Credits) {
         layout.controls.clear();
+        modal_button(UiControlId::SupportOpenLogs, 24.0F, 312.0F, "L", "OPEN LOGS");
+        modal_button(UiControlId::SupportCopySummary, 150.0F, 312.0F, "C", "COPY INFO");
+        modal_button(UiControlId::SupportOpenGuide, 276.0F, 312.0F, "?", "SUPPORT GUIDE");
         modal_button(UiControlId::SettingsBack, 114.0F, 360.0F, "B", "BACK");
         for (auto& control : layout.controls) {
             control.hovered = state.hovered_control && *state.hovered_control == control.id;
@@ -507,6 +510,8 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::SettingsVsync: return "SettingsVsync";
     case UiControlId::SettingsFrameRateDown: return "SettingsFrameRateDown"; case UiControlId::SettingsFrameRateUp: return "SettingsFrameRateUp";
     case UiControlId::SettingsSave: return "SettingsSave"; case UiControlId::SettingsBack: return "SettingsBack";
+    case UiControlId::SupportOpenLogs: return "SupportOpenLogs"; case UiControlId::SupportCopySummary: return "SupportCopySummary";
+    case UiControlId::SupportOpenGuide: return "SupportOpenGuide";
     case UiControlId::NewGameTerrainPrev: return "NewGameTerrainPrev"; case UiControlId::NewGameTerrainNext: return "NewGameTerrainNext";
     case UiControlId::NewGameSeedReroll: return "NewGameSeedReroll"; case UiControlId::NewGameWaterDown: return "NewGameWaterDown";
     case UiControlId::NewGameWaterUp: return "NewGameWaterUp"; case UiControlId::NewGameConfirm: return "NewGameConfirm";
@@ -613,6 +618,9 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::TrainCabView: return UiIcon::Train;
     case UiControlId::MainNewGame: return UiIcon::Terrain;
     case UiControlId::MainCredits: return UiIcon::Information;
+    case UiControlId::SupportOpenLogs: return UiIcon::Information;
+    case UiControlId::SupportCopySummary: return UiIcon::Save;
+    case UiControlId::SupportOpenGuide: return UiIcon::Information;
     case UiControlId::Roads: case UiControlId::RoadLocal: case UiControlId::RoadCollector:
     case UiControlId::RoadArterial: case UiControlId::RoadHighway:
         return UiIcon::Roads;

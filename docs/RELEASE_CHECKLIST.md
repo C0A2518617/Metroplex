@@ -1,5 +1,9 @@
 # Release Checklist
 
+Current internal result: 2026-09-08, Metroplex 0.1.0. The checked items refer to
+the `web-ui-release` build and evidence recorded in `super_document_astra.md`;
+they are not claims about an older development preset.
+
 This list separates repeatable engineering checks from the final checks that need the target hardware or outside participants. Run `scripts/release_candidate.ps1` from a clean checkout to reproduce the internal release candidate.
 
 ## Internal release candidate
@@ -14,6 +18,9 @@ This list separates repeatable engineering checks from the final checks that nee
 - [x] Save, autosave, atomic replacement, backup recovery, corrupted-save UX, and live restore round-trip pass.
 - [x] 50K/200K UI soak covers construction, demolition, autosave, and fresh-process reload.
 - [x] Credits, provenance, product version, commit identity, and notices are present in the package.
+- [x] Credits & Support exposes the version/build, diagnostic folder, copyable summary, packaged support guide, privacy note, save recovery, contact, and known issues.
+- [x] Logs rotate at 4 MiB with three retained generations; settings and standalone world replacement preserve the prior file on failure.
+- [x] Texture manifest paths are canonicalized inside the permitted texture root, including link/junction escape rejection.
 - [x] Fixture captures are identified as fixtures; user-created Abiko save captures exist separately.
 
 ## External release qualification

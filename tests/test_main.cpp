@@ -1,6 +1,8 @@
 #include "engine/assets/runtime_asset.h"
 #include "engine/assets/material_runtime.h"
 #include "engine/assets/mtx_asset.h"
+#include "engine/core/atomic_file.h"
+#include "engine/core/log.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/corridor/corridor_definition.h"
 #include "engine/corridor/corridor_registry.h"
@@ -323,6 +325,35 @@ void asset_tests() {
     CHECK(!textures.register_texture(duplicate, &message));
     CHECK(textures.evict(1U));
     CHECK(textures.find(1U)->residency == TextureResidency::NonResident);
+
+    const auto boundary_root = std::filesystem::temp_directory_path() /
+        "metroplex_texture_boundary_test";
+    std::filesystem::remove_all(boundary_root, error);
+    std::filesystem::create_directories(boundary_root / "textures/buildings", error);
+    std::filesystem::create_directories(boundary_root / "textures/roads", error);
+    std::filesystem::create_directories(boundary_root / "outside", error);
+    { std::ofstream file(boundary_root / "textures/roads/shared.png", std::ios::binary); file << "fixture"; }
+    { std::ofstream file(boundary_root / "outside/escaped.png", std::ios::binary); file << "fixture"; }
+    const auto boundary_manifest = boundary_root / "textures/buildings/textures.manifest";
+    { std::ofstream file(boundary_manifest); file << "texture|1|shared|../roads/shared.png|BaseColor|test|generated|fixture\n"; }
+    TextureRegistry boundary_textures;
+    CHECK(boundary_textures.load_manifest(boundary_manifest, &message));
+    CHECK(boundary_textures.find("shared") != nullptr);
+    if (const auto* shared = boundary_textures.find("shared"))
+        CHECK(shared->source_path == std::filesystem::weakly_canonical(boundary_root / "textures/roads/shared.png"));
+    { std::ofstream file(boundary_manifest); file << "texture|1|escaped|../../outside/escaped.png|BaseColor|test|generated|fixture\n"; }
+    CHECK(!boundary_textures.load_manifest(boundary_manifest, &message));
+    { std::ofstream file(boundary_manifest); file << "texture|1|absolute|" <<
+        std::filesystem::absolute(boundary_root / "outside/escaped.png").string() <<
+        "|BaseColor|test|generated|fixture\n"; }
+    CHECK(!boundary_textures.load_manifest(boundary_manifest, &message));
+    const auto linked_directory = boundary_root / "textures/buildings/linked";
+    std::filesystem::create_directory_symlink(boundary_root / "outside", linked_directory, error);
+    if (!error) {
+        { std::ofstream file(boundary_manifest); file << "texture|1|linked|linked/escaped.png|BaseColor|test|generated|fixture\n"; }
+        CHECK(!boundary_textures.load_manifest(boundary_manifest, &message));
+    }
+    std::filesystem::remove_all(boundary_root, error);
 
     MaterialRegistry materials;
     CHECK(materials.load_manifest(asset_root / "materials/buildings.manifest", textures, &message));
@@ -6423,6 +6454,15 @@ void player_ui_command_tests() {
     const auto disabled_menu_mesh = build_player_ui_mesh(1920U, 1080U, empty_save_menu, menu_presentation);
     const auto enabled_menu_mesh = build_player_ui_mesh(1920U, 1080U, populated_save_menu, menu_presentation);
     CHECK(disabled_menu_mesh.vertices.size() < enabled_menu_mesh.vertices.size());
+    PlayerUiState support_state{};
+    support_state.screen = UiScreen::Credits;
+    const auto support_layout = build_player_ui_layout(1920U, 1080U, support_state);
+    for (const auto support_control : {UiControlId::SupportOpenLogs,
+            UiControlId::SupportCopySummary, UiControlId::SupportOpenGuide,
+            UiControlId::SettingsBack}) {
+        check_player_control_hit(support_layout, support_control);
+        CHECK(ui_control_name(support_control) != "Unknown");
+    }
     constexpr std::array corner_controls{UiControlId::ToggleDataPanel, UiControlId::Overview,
         UiControlId::QuickSave, UiControlId::OpenMenu};
     constexpr std::array dock_tools{UiControlId::Roads, UiControlId::Zoning, UiControlId::Civic,
@@ -11547,6 +11587,35 @@ void shipping_demo_save_tests() {
     std::error_code cleanup; std::filesystem::remove_all(root, cleanup);
     auto paths = shipping::RuntimePaths::from_executable(root / "package" / "metroplex.exe"); paths.user_data_root = root / "user"; paths.save_root = paths.user_data_root / "saves"; paths.settings_path = paths.user_data_root / "settings.ini";
     shipping::SaveManager manager(paths); std::string error;
+
+    const auto replace_target = root / "atomic/target.txt";
+    const auto replace_staging = root / "atomic/target.txt.tmp";
+    std::filesystem::create_directories(replace_target.parent_path(), cleanup);
+    { std::ofstream old_file(replace_target); old_file << "last-known-good"; }
+    error.clear();
+    CHECK(!core::replace_file_atomically(root / "atomic/missing.tmp", replace_target, &error));
+    { std::ifstream preserved(replace_target); std::string value; preserved >> value; CHECK(value == "last-known-good"); }
+    { std::ofstream new_file(replace_staging); new_file << "replacement"; }
+    CHECK(core::replace_file_atomically(replace_staging, replace_target, &error));
+    { std::ifstream replaced(replace_target); std::string value; replaced >> value; CHECK(value == "replacement"); }
+
+    const auto log_path = root / "logs/metroplex.log";
+    core::initialize_logging(log_path, {.maximum_file_bytes = 180U, .retained_generations = 3U});
+    std::thread first_writer([] { for (int index = 0; index < 12; ++index) core::log_format(core::LogLevel::Info, "retention-a-{:02}", index); });
+    std::thread second_writer([] { for (int index = 0; index < 12; ++index) core::log_format(core::LogLevel::Warning, "retention-b-{:02}", index); });
+    first_writer.join(); second_writer.join(); core::shutdown_logging();
+    CHECK(std::filesystem::exists(log_path));
+    CHECK(std::filesystem::exists(log_path.string() + ".1"));
+    CHECK(std::filesystem::exists(log_path.string() + ".3"));
+    CHECK(!std::filesystem::exists(log_path.string() + ".4"));
+    core::initialize_logging(log_path, {.maximum_file_bytes = 180U, .retained_generations = 3U});
+    core::log(core::LogLevel::Fatal, "restart-context-is-retained");
+    core::shutdown_logging();
+    const auto blocked_log_parent = root / "blocked-log-parent";
+    { std::ofstream blocker(blocked_log_parent); blocker << "not a directory"; }
+    core::initialize_logging(blocked_log_parent / "metroplex.log", {.maximum_file_bytes = 64U, .retained_generations = 1U});
+    core::log(core::LogLevel::Error, "logging failure remains non-fatal");
+    core::shutdown_logging();
     unsigned leave_save_attempts = 0U;
     const auto no_city_leave = shipping::resolve_leave_request(false,
         shipping::LeaveChoice::Cancel, [&] { ++leave_save_attempts; return false; });

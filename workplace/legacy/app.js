@@ -72,6 +72,8 @@ window.applySystemScreens = state => {
   document.getElementById('demoEndingLayer').hidden = !demo.active;
   document.getElementById('creditsLayer').hidden = !credits.active;
   document.getElementById('creditsVersion').textContent = credits.version || '—';
+  document.getElementById('creditsCommit').textContent = `${credits.commit || '—'}${credits.dirty === 'true' ? ' (dirty)' : ''}`;
+  document.getElementById('supportActionStatus').textContent = localized(credits.status || '診断情報は自動送信されません。');
   document.getElementById('newWorldTerrain').textContent = newWorld.terrain || '—';
   document.getElementById('newWorldSeed').textContent = String(newWorld.seed ?? '—');
   document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>

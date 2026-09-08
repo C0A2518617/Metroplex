@@ -7,6 +7,8 @@ $required = @(
     'VERSION.txt',
     'THIRD_PARTY_NOTICES.txt',
     'RELEASE_MANIFEST.json',
+    'SUPPORT.md',
+    'KNOWN_ISSUES.md',
     'licenses\Tabler-Icons-LICENSE.txt',
     'licenses\WebView2-LICENSE.txt',
     'licenses\WebView2-NOTICE.txt',

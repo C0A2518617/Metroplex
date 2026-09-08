@@ -1,32 +1,28 @@
 # Save Compatibility
 
-Session saves carry `ProductEdition`, `GameMode`, `BuildVersion`, and `SaveVersion`. Versions 1 through 4 remain readable; new saves use version 5. Version 3 added partial interactive-tutorial progress, version 4 added the stable city identity used by the save library, and version 5 stores the selected tutorial course. Older saves migrate to the complete Your First City course. Demo and Full builds share the same container and can continue the same city.
+Current for Metroplex 0.1.0 on 2026-09-08.
 
-Writes use a temporary file, validation read-back, and platform atomic replacement. The previous valid file is retained as `.bak`. A corrupt or incompatible primary save produces the player-facing message `Unable to load save. Save data is corrupted or incompatible.` and then attempts the backup.
+The packaged city container is version 1. It combines the authoritative session and world payloads and verifies them before replacing an existing city. Session saves use version 5; versions 1 through 5 remain readable. World saves use format 20 and accept formats 14 through 20. Demo and Full builds share the same container.
 
-New saves are grouped below `saves/cities/<city-id>/`. Each city has one
-player-requested `city.mplxsave` and three rotating recovery files,
-`autosave_0.mplxsave` through `autosave_2.mplxsave`. The opaque ID is persisted
-inside the authoritative session and remains unchanged when the visible city
-name changes. The WebView picker groups normal and recovery saves by visible
-city name; it never sends a filesystem path back to native code.
+Writes use a same-directory temporary file, validation read-back where the city-save layer applies it, and platform atomic replacement. The destination is never deleted before replacement. A failed replacement preserves the last known-good destination, and city saves also retain the previous verified generation as `.bak`. A corrupt or incompatible primary produces `Unable to load save. Save data is corrupted or incompatible.` before backup recovery is attempted.
 
-The former root-level `autosave.mplxsave`, `quick.mplxsave`, and
-`manual.mplxsave` files are legacy inputs. They remain readable (including a
-backup-only `.bak`) and are shown as imports until that city is saved into the
-new library. No legacy file is deleted during migration. Autosave cadence is
-settings-driven and does not alter simulation timing or RNG state.
+New saves live below `saves/cities/<city-id>/`. Each city has `city.mplxsave` plus three rotating recovery files, `autosave_0.mplxsave` through `autosave_2.mplxsave`. The opaque city ID survives visible city-name changes. The save picker sends IDs to native code and never accepts filesystem paths from WebView content. Legacy root-level `autosave.mplxsave`, `quick.mplxsave`, and `manual.mplxsave` files remain readable imports and are not deleted during migration.
 
-World saves use Municipal Finance section v4 for the municipal-bond portfolio:
-each issue retains its ID, remaining principal, fixed annual rate, issue fiscal
-period, and term. Section v1-v3 saves with aggregate debt remain readable; the
-loader represents that balance as one compatibility bond when play resumes.
+## Current world sections
 
-Rail section v11 persists the logical line ID and fare for every service type.
-Section v10 and earlier saves remain readable; each existing service migrates
-to its own line with the default $2.50 fare. Section v10 added vehicle motion
-and capacity, while section v9 added the station identity carried by
-station-internal edges (`station_internal`, `station_id`, and
-`station_track_index`). Older station-edge identity is rebuilt by the existing
-migration path. The migration tests reduce a current v11 payload to real v3
-and v2 byte layouts and load both through the public decoder.
+| Section | Version | Compatibility note |
+|---|---:|---|
+| World, Roads, Migration, Sewage, TransportDemand, GoodsFlow, Corridors, UtilityFacilities | 1 | Base layouts |
+| Terrain, Zoning, HousingLandUse, Water, Power, Civic, Outcomes, BuildingDevelopment | 2 | Older section layouts are migrated where present |
+| ParcelBuildings | 3 | Includes growable asset revision bindings; older bindings receive safe defaults |
+| Economy | 4 | Includes office and public-safety feedback added after earlier layouts |
+| LandValue | 4 | Includes expanded civic and property signals |
+| Chronology | 5 | Includes policy and construction histories while retaining original metric indices |
+| MunicipalFinance | 6 | v4 added bond portfolios, v5 citizen fees/support, v6 current/previous monthly cash-flow ledgers |
+| Rail | 11 | v9 added station-edge identity, v10 vehicle motion/capacity, v11 logical line IDs and per-service fares |
+
+Rail v10 and earlier services migrate to individual logical lines with the default $2.50 fare. Older station-edge identity is rebuilt by the migration path. Municipal Finance v1-v3 aggregate debt migrates to one compatibility bond. Finance sections before v6 reconstruct a safe current ledger from the persisted balance and pending capital expenditure.
+
+Session version 3 added partial tutorial progress, version 4 stable city identity, and version 5 the selected tutorial course. Older sessions migrate to the complete **Your First City** course and initialize missing partial fields safely.
+
+Compatibility tests cover current round trips, public decoding of reduced legacy layouts, corrupt/truncated input, unsupported versions, bounds, invalid references, atomic replacement failure, backup recovery, and live restoration without mutating the active city on failure.

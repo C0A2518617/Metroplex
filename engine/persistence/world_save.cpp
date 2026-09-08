@@ -1,5 +1,6 @@
 #include "engine/persistence/world_save.h"
 #include "engine/persistence/building_save.h"
+#include "engine/core/atomic_file.h"
 
 // Keep save serialization coupled to aggregate freight state layout changes.
 
@@ -2342,7 +2343,11 @@ bool save_world(const std::filesystem::path& path, const WorldSaveState& state, 
     const auto temporary = path.string() + ".tmp";
     const auto write_start = std::chrono::steady_clock::now();
     { std::ofstream output(temporary, std::ios::binary | std::ios::trunc); if (!output) { error(error_out, SaveErrorCode::Io, "cannot open temporary save file"); return false; } output.write(reinterpret_cast<const char*>(file_writer.bytes.data()), static_cast<std::streamsize>(file_writer.bytes.size())); output.flush(); if (!output) { error(error_out, SaveErrorCode::Io, "cannot write save file"); return false; } }
-    std::error_code filesystem_error; std::filesystem::remove(path, filesystem_error); filesystem_error.clear(); std::filesystem::rename(temporary, path, filesystem_error); if (filesystem_error) { std::filesystem::remove(temporary); error(error_out, SaveErrorCode::Io, "cannot replace save file"); return false; }
+    std::string replace_error;
+    if (!core::replace_file_atomically(temporary, path, &replace_error)) {
+        error(error_out, SaveErrorCode::Io, replace_error.c_str());
+        return false;
+    }
     if (report != nullptr) { report->file_size = file_writer.bytes.size(); report->serialization_ms = std::chrono::duration<double, std::milli>(serialization_end - total_start).count(); report->disk_write_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - write_start).count(); report->checksum = checksum; report->sections.clear(); for (const auto& section : sections) report->sections.push_back({section.first, section_version(section.first), section.second.size()}); report->authoritative_hash_before = authoritative_state_hash(state); }
     return true;
 }

@@ -25,7 +25,7 @@
           <button class="title-action" data-title-control="MainNewGame">新しい都市</button>
           <button class="title-action" data-tutorial-library-open>チュートリアル</button>
           <button class="title-action" data-title-control="MainSettings">設定</button>
-          <button class="title-action" data-title-control="MainCredits">クレジット</button>
+          <button class="title-action" data-title-control="MainCredits">クレジット・サポート</button>
           <button class="title-action" data-title-control="MainQuit">デスクトップへ戻る</button>
           <div class="title-footer">METROPLEX CIVIC DESKTOP · SYSTEM READY</div>
         </div>
@@ -930,9 +930,9 @@
       </div>
     </div>
   </section>
-  <section class="system-layer" id="creditsLayer" hidden role="dialog" aria-modal="true" aria-label="クレジット">
-    <div class="system-window" style="max-width:680px">
-      <div class="system-window-head"><span>Metroplex — Credits</span><span>クレジット</span></div>
+  <section class="system-layer" id="creditsLayer" hidden role="dialog" aria-modal="true" aria-label="クレジットとサポート">
+    <div class="system-window" style="max-width:760px">
+      <div class="system-window-head"><span>Metroplex — Credits &amp; Support</span><span>クレジット・サポート</span></div>
       <div class="system-window-body">
         <div class="system-kicker">制作・素材・依存関係 / CREDITS &amp; LICENSES</div>
         <div class="system-row"><span class="system-label">ゲーム・エンジン</span><strong>Metroplex project contributors</strong></div>
@@ -940,7 +940,16 @@
         <div class="system-row"><span class="system-label">Web UI</span><strong>Microsoft Edge WebView2 / React</strong></div>
         <div class="system-row"><span class="system-label">音響</span><strong>Metroplex procedural SFX / credited source material</strong></div>
         <div class="system-row"><span class="system-label">バージョン</span><strong id="creditsVersion">—</strong></div>
+        <div class="system-row"><span class="system-label">ビルド</span><strong id="creditsCommit">—</strong></div>
         <div class="system-note">詳細な著作権表示と素材由来は、配布物の THIRD_PARTY_NOTICES.txt、licenses/、Audio-Provenance.txt に収録しています。</div>
+        <div class="system-kicker">不具合を報告する / SUPPORT</div>
+        <div class="system-note">再現手順、診断概要、metroplex.log を添えると調査が早くなります。ログやセーブ名にはWindowsユーザー名や都市名が含まれる場合があるため、共有前に内容を確認してください。ファイルは自動送信されません。</div>
+        <div class="system-actions">
+          <button class="system-btn" data-system-control="SupportOpenLogs">診断フォルダーを開く</button>
+          <button class="system-btn" data-system-control="SupportCopySummary">診断概要をコピー</button>
+          <button class="system-btn" data-system-control="SupportOpenGuide">サポートガイド</button>
+        </div>
+        <div class="system-note" id="supportActionStatus" aria-live="polite">診断情報は自動送信されません。</div>
         <div class="system-actions"><button class="system-btn primary" data-system-control="SettingsBack">戻る</button></div>
       </div>
     </div>

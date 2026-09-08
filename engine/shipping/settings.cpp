@@ -1,4 +1,5 @@
 #include "engine/shipping/settings.h"
+#include "engine/core/atomic_file.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,13 +11,6 @@ namespace {
 bool fail(std::string* error, const char* message) { if (error != nullptr) *error = message; return false; }
 bool finite(float value) noexcept { return std::isfinite(value); }
 bool parse_bool(std::string_view value, bool& target) { if (value == "1" || value == "true") target = true; else if (value == "0" || value == "false") target = false; else return false; return true; }
-bool atomic_replace(const std::filesystem::path& temp, const std::filesystem::path& destination, std::string* error) {
-    std::error_code ec;
-    std::filesystem::create_directories(destination.parent_path(), ec);
-    ec.clear(); std::filesystem::remove(destination, ec); ec.clear(); std::filesystem::rename(temp, destination, ec);
-    if (ec) { std::filesystem::remove(temp); return fail(error, "cannot replace settings file"); }
-    return true;
-}
 }
 
 bool SettingsState::valid() const noexcept {
@@ -41,7 +35,7 @@ bool save_settings(const std::filesystem::path& path, const SettingsState& setti
     out << "version=1\nwidth=" << settings.width << "\nheight=" << settings.height << "\nfullscreen=" << settings.fullscreen << "\nvsync=" << settings.vsync << "\nframe_rate_limit=" << settings.frame_rate_limit << "\ngraphics=" << static_cast<int>(settings.graphics) << "\npan_speed=" << settings.pan_speed << "\nzoom_speed=" << settings.zoom_speed << "\nedge_scroll=" << settings.edge_scroll << "\nmaster_volume=" << settings.master_volume << "\nui_volume=" << settings.ui_volume << "\neffects_volume=" << settings.effects_volume << "\nambient_volume=" << settings.ambient_volume << "\nmusic_volume=" << settings.music_volume << "\nmuted=" << settings.muted << "\ntutorial_hints=" << settings.tutorial_hints << "\nautosave_interval_seconds=" << settings.autosave_interval_seconds << "\n";
     out.flush(); if (!out) { std::filesystem::remove(temp); return fail(error, "cannot write settings"); }
     out.close();
-    return atomic_replace(temp, path, error);
+    return core::replace_file_atomically(temp, path, error);
 }
 
 bool load_settings(const std::filesystem::path& path, SettingsState& settings, std::string* error) {

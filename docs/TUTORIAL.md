@@ -1,5 +1,9 @@
 # Interactive Tutorial
 
+Current for Metroplex 0.1.0 on 2026-09-08. This document describes the shipped
+title-screen Tutorial library and the authoritative completion rules in the
+mandatory `web-ui-release` build.
+
 Normal New City starts without a tutorial. The title screen has a Tutorial library that creates a dedicated new city for one of three selectable courses. Basic Controls ends after Camera, Road, and Zoning; City Foundations continues through Electricity, Water, Sewage, and First Residents; Your First City runs the complete 12-step sequence through Inspection, Data Views, Finance, Civic Services, and Rail. Demo may still enable the complete course; authored Sandbox fixtures leave it disabled.
 
 The tutorial is an observer and presentation layer, not simulation authority. Construction, zoning, finance, and rail operations still use the normal `PlayerCommand` validation or the existing subsystem API. A step advances only after the authoritative operation succeeds and changes state. Previewing or cancelling a road, clicking empty terrain, submitting a rejected command, selecting the wrong zone type, or repeating an already-recorded action does not advance it. Tutorial code never creates infrastructure, changes cash, grants unlocks, or relaxes placement and rail rules.

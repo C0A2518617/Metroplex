@@ -52,6 +52,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/app/rail_vertical_slice.cpp
     engine/app/render_benchmark_rail_fixture.cpp
     engine/core/log.cpp
+    engine/core/atomic_file.cpp
     engine/core/profiling.cpp
     engine/memory/allocations.cpp
     engine/jobs/job_system.cpp
@@ -314,6 +315,12 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${metroplex_webview2_sdk_SOURCE_DIR}/NOTICE.txt"
             "$<TARGET_FILE_DIR:metroplex>/WebView2-NOTICE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/docs/SUPPORT.md"
+            "$<TARGET_FILE_DIR:metroplex>/SUPPORT.md"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/docs/KNOWN_ISSUES.md"
+            "$<TARGET_FILE_DIR:metroplex>/KNOWN_ISSUES.md"
         VERBATIM
     )
 endif()
@@ -322,7 +329,7 @@ add_executable(metroplex_render_benchmark engine/app/main.cpp)
 foreach(identity_target IN ITEMS metroplex metroplex_render_benchmark)
     add_dependencies(${identity_target} metroplex_build_identity)
     if(WIN32)
-        target_link_libraries(${identity_target} PRIVATE psapi)
+        target_link_libraries(${identity_target} PRIVATE psapi shell32)
     endif()
     target_include_directories(${identity_target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 endforeach()

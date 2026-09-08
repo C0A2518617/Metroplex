@@ -486,14 +486,14 @@ USD価格の取得先: [TheoTown API](https://store.steampowered.com/api/appdeta
 | [ ] | **P2-05 音楽・効果音の仕上げ** | 2–5人日＋音源制作／購入 | 長く街を眺める体験を改善 | [audio][audio]、[AUDIO_RUNTIME][audiodoc]、[audio sources][audiorights] | 許諾済みの少数BGMで選択・音量・ループ・場面切替を確認。建設成功／失敗の適切な音を設ける。踏切・車内音との音量競合を実際に聴いて受入 |
 | [ ] | **P2-06 アクセシビリティと入力設定** | 3–6人日 | 小画面・高DPI・色覚・入力の選択肢を改善 | [settings][settings]、[legacycss][legacycss]、[i18n][i18n]、[window][window] | UI/文字倍率、キー再割当、色以外の状態識別、focusとEsc動作を確認。拡大しても配置不能にならず、設定が再起動後も維持される |
 | [ ] | **P2-07 保存一覧と保存停止時間を改善** | 3–5人日 | 都市数増加時の待ち時間と操作中断を減らす | [save_manager][savemanager]、[city_save][citysave]、[main][main] | 一覧表示のために全都市のworldを毎回復元しないmetadata設計。50都市程度で開く時間を測る。snapshotとI/Oを分離する場合もシミュレーション整合性を保つ |
-| [ ] | **P2-08 文書と互換表を現行版に合わせる**（B11） | 1–3人日 | 古い完了印による誤判断・再調査を減らす | [README][readme]、[TUTORIAL][tutorialdoc]、[SAVE_COMPATIBILITY][savedoc]、[THIRD_PARTY][thirdparty]、[release checklist][releasecheck] | 製品UI、対応機能、テスト結果日付、保存各section版、既知制約を統一。完了チェックは対応ビルドと証拠へリンクし、古い結果は履歴として分離 |
-| [ ] | **P2-09 障害報告とサポート導線** | 2–4人日 | 販売後の調査・復旧を速める | [build_info][buildinfo]、[log][log]、[runtime_paths][paths]、[main][main] | P1-15の診断基盤を利用し、バージョンと診断logを利用者が取得できる。添付する情報とユーザー名等の扱いを明示。保存復元の案内、連絡先、既知問題が見つかる |
+| [x] | **P2-08 文書と互換表を現行版に合わせる**（B11） | 実績1人日未満 | 古い完了印による誤判断・再調査を減らす | [README][readme]、[TUTORIAL][tutorialdoc]、[SAVE_COMPATIBILITY][savedoc]、[THIRD_PARTY][thirdparty]、[release checklist][releasecheck] | **完了**。0.1.0／2026-09-08を基準に製品UI、44/44検証、world format 20、session v5、全22 section版、既知制約を統一。現在状態を主表と末尾完了節へ集約し、旧結果は日付付き履歴として保持 |
+| [x] | **P2-09 障害報告とサポート導線** | 実績1人日 | 販売後の調査・復旧を速める | [build_info][buildinfo]、[log][log]、[runtime_paths][paths]、[main][main]、`docs/SUPPORT.md`、`docs/KNOWN_ISSUES.md` | **完了**。Credits & Supportでversion/commit、logフォルダー、診断概要copy、配布guideへ到達。添付内容・privacy・backup復元・連絡先・既知問題を表示／配布し、情報を自動送信しない |
 | [ ] | **P2-10 Steam機能を製品方針に合わせて整備** | 2–5人日＋Steam側設定 | PC移行と再訪の利便性を改善 | [save_manager][savemanager]、[runtime_paths][paths]、[build_info][buildinfo]、[SHIPPING][shippingdoc] | 実績は少数でも実状態へ接続。Cloudを採用する場合は都市ID・世代・競合・設定分離を検証。Steam Auto-Cloud等の外部設定も確認。未採用機能をストアで表示しない |
 | [ ] | **P2-11 生活インフラに比較できる選択肢を追加する** | 4–8人日 | 容量・費用・外部影響を比較する経営判断を増やす | [BuildTray][buildtray]、[player_ui][pui]、[utility_facility_render][utilityrender]、[main][main] | 既存3種に対して役割が異なる2種程度を先に設計。建設費・維持費・供給能力・立地条件の差をUIと実計算に接続し、配置／撤去／保存再開を確認。内部enum全種の追加を必須にしない |
 | [ ] | **P2-12 公園・広場を通常建設から編集できるようにする** | 4–7人日 | 駅前や住宅地を自分で整える楽しさを増やす | [BuildTray][buildtray]、[player_ui][pui]、[main][main]、[fixture][fixture]、[city_save][citysave] | 公園・広場の最小2用途を通常UIで配置・撤去・保存再開可能にする。費用と効果を実装に一致させ、地価等に効果を約束するなら計算へ接続。道路・建物・地形との衝突条件を確認 |
 | [ ] | **P2-13 鉄道を早く試せる任意の開始プリセットを用意する** | 3–6人日 | 初回でも主役へ到達しやすくし再プレイを促す | [session][session]、[main][main]、[menu][menu]、[tutorial][tutorial] | 通常の空都市開始に加え、小さな生活基盤・2駅候補を備えた選択肢を用意。初期資産と目的を明示し、通常の保存・経済・解放ルールで遊べる。自動撮影用fixtureの隠れた補正に依存しない。初見テストで到達時間を測る |
-| [ ] | **P2-14 ログ容量と世代を制限する**（B17） | 1–2人日 | 長時間運用のディスク消費と調査負荷を抑える | [log][log]、[runtime_paths][paths] | 容量・保持世代の上限を定義し、再起動・同時出力・書込不可でも安全に動作。直近の障害前後を残す。必要なら通常ログのflush頻度を調整するが、Fatal等の重要情報は保持 |
-| [ ] | **P2-15 設定・world置換とtextureパスの境界を保護する**（B17、B18） | 2–4人日 | 小規模なデータ喪失とassetルート外読込を防ぐ | [settings.cpp][settingscpp]、[world_save][worldsave]、[material_runtime][materialruntime]、[texture manifest][texturemanifest] | 設定・単独worldは元ファイルを先に消さず置換し、失敗時に旧版を保持。textureは正規化後に許可assetルート内か検証。正規の../roads参照は成功し、絶対パス・ルート外・junction等による逸脱を拒否する試験を持つ |
+| [x] | **P2-14 ログ容量と世代を制限する**（B17） | 実績1人日未満 | 長時間運用のディスク消費と調査負荷を抑える | [log][log]、[runtime_paths][paths] | **完了**。active 4 MiB、過去3世代を上限とし、同一processのthread mutexとWindows named mutexで同時出力を直列化。各書込み後にflushし、再起動時rotation・書込不可の非fatal動作・世代上限を回帰検査 |
+| [x] | **P2-15 設定・world置換とtextureパスの境界を保護する**（B17、B18） | 実績1人日 | 小規模なデータ喪失とassetルート外読込を防ぐ | [settings.cpp][settingscpp]、[world_save][worldsave]、[material_runtime][materialruntime]、[texture manifest][texturemanifest]、`engine/core/atomic_file.*` | **完了**。Windowsは`MoveFileExW(REPLACE_EXISTING|WRITE_THROUGH)`で旧版を先に消さず、失敗時にstagingだけを除去。textureはcanonicalなtextures root内へ限定し、正規の`../roads`成功、絶対／外部／symlink・junction逸脱拒否を検査 |
 | [ ] | **P2-16 政策の結果まで分かるヘルプを加える** | 2–4人日 | 財政・供給の数値を具体的な行動へ結びつける | [tutorial][tutorial]、[advisor][advisor]、[finance][finance]、[runtime][runtime] | 財政画面を開くだけでなく、任意の小さな政策変更について適用額・反映時期・結果を見る案内を用意。変更しない選択も許し、危険な税率変更をtutorial通過条件にしない。供給不足や建設拒否の理由から該当ヘルプへ進める |
 
 ### P3 — 拡張範囲を管理する
@@ -505,7 +505,7 @@ USD価格の取得先: [TheoTown API](https://store.steampowered.com/api/appdeta
 | [ ] | **P3-03 MOD配布・Workshopは本体安定後に判断** | 調査1–2人日、実装10–20人日以上 | 将来の継続性とコミュニティ価値 | [assetcatalog][assetcatalog]、[asset_command][assetcommand]、[SHIPPING][shippingdoc] | 採用判断を先に行う。実装するなら版依存、欠落MOD、読込失敗、保存互換を定義してから公開。採用しない場合も本体に支障がない |
 | [ ] | **P3-04 追加交通機関・車の運転を発売必須にしない** | 範囲整理0.5–1人日、各実装は別見積 | 巨大化を抑え、鉄道と都市の完成度を優先 | [multimodal][multimodal]、[transport catalog][transportcatalog]、[Instruction][instruction] | 現在遊べる交通と将来構想を分離。自動車運転や航空等を未実装のまま宣伝しない。追加時は道路／鉄道と同じ保存・経済・UI契約を用意 |
 
-合計**39項目: P0 3件、P1 16件、P2 16件、P3 4件**。P0 3件とP1 16件の内部実装・自動受入は完了した。残件はP2 16件、P3 4件と、コード外のリリース判定3件である。Claude照合で10項目を追加し、保存・鉄道接続等の既存項目も更新した。
+合計**39項目: P0 3件、P1 16件、P2 16件、P3 4件**。P0 3件、P1 16件、P2のうち4件（P2-08、09、14、15）の内部実装・自動受入は完了した。残件はP2 12件、P3 4件と、コード外のリリース判定3件である。Claude照合で10項目を追加し、保存・鉄道接続等の既存項目も更新した。
 
 ## 12. 実施順序と出荷判定
 
@@ -1436,3 +1436,16 @@ P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エ
 - 物理150% Windows表示スケールで全主要画面の欠け・重なりを確認する。
 - 初見5人中4人が助言なしで最初の住宅成立へ到達する。
 - 最終ストア画像と説明を通常saveと照合し、fixture固有の状態を通常体験として誇張しない。
+
+### 2026-09-08 P2-14／15／08／09 完了
+
+長時間運用の安全性、保存時の旧版保護、asset境界、利用者が自力で診断情報へ到達する導線を一組として完了した。第11章のP2主表を現在状態とし、それ以前の未完了表記は作業時点の履歴として読む。
+
+| 優先度 | 作業 | 工数実績 | 期待インパクト | 関連ファイル | 完了条件／結果 |
+|---|---|---:|---|---|---|
+| P2-14 | ログ容量と世代制限 | 1人日未満 | 長時間プレイによる無制限なディスク消費を防ぎ、直近障害を保持 | `engine/core/log.*`, `tests/test_main.cpp` | active 4 MiB＋3世代。Windows named mutexとthread mutexで出力／rotationを直列化し、再起動、同時thread、書込不可、世代上限を検査。書込失敗はゲームを終了させない |
+| P2-15 | atomic置換とtexture境界 | 1人日 | 置換失敗時の設定／world喪失とasset外読込を防止 | `engine/core/atomic_file.*`, `engine/shipping/settings.cpp`, `engine/persistence/world_save.cpp`, `engine/assets/material_runtime.cpp`, `tests/test_main.cpp` | destinationを事前削除しない置換へ統一。失敗時に旧版保持。canonical root内の`../roads`を許可し、絶対、外部、symlink/junction経由を拒否 |
+| P2-08 | 現行文書・互換表 | 1人日未満 | 古いversion記述や完了印による再調査を防止 | `README.md`, `docs/TUTORIAL.md`, `docs/SAVE_COMPATIBILITY.md`, `docs/RELEASE_CHECKLIST.md`, `docs/KNOWN_ISSUES.md` | 0.1.0／2026-09-08を基準にworld format 20、session v5、全22 section、製品UI、既知制約、検証結果を同期 |
+| P2-09 | 障害報告・サポート導線 | 1人日 | 販売後の初動とsave復旧を短縮 | `engine/app/main.cpp`, `engine/ui/player_ui.*`, `workplace/final.html`, `workplace/legacy/app.js`, `docs/SUPPORT.md`, packaging scripts | titleのCredits & Supportからversion/commit、log、copy可能な要約、guideへ到達。添付内容、privacy、backup復元、既知問題、GitHub Issuesを案内。診断を自動送信しない |
+
+最終検証は必須`web-ui-release`の全ビルド、Web UI型・構文・Vitest **60/60**、CTest **44/44**が成功した。`out/Metroplex`は`SUPPORT.md`と`KNOWN_ISSUES.md`を含む必須34ファイル、texture manifest 45件、全artifact SHA-256を検証してPASSした。P2残件は12件である。

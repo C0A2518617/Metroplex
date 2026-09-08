@@ -57,6 +57,8 @@ Copy-Item -LiteralPath (Join-Path $repo 'third_party\tabler-icons\LICENSE') -Des
 Copy-Item -LiteralPath (Join-Path $bin 'WebView2-LICENSE.txt') -Destination (Join-Path $packageRoot 'licenses\WebView2-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $bin 'WebView2-NOTICE.txt') -Destination (Join-Path $packageRoot 'licenses\WebView2-NOTICE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'assets_source\audio_sources\PROVENANCE.md') -Destination (Join-Path $packageRoot 'licenses\Audio-Provenance.txt') -Force
+Copy-Item -LiteralPath (Join-Path $repo 'docs\SUPPORT.md') -Destination (Join-Path $packageRoot 'SUPPORT.md') -Force
+Copy-Item -LiteralPath (Join-Path $repo 'docs\KNOWN_ISSUES.md') -Destination (Join-Path $packageRoot 'KNOWN_ISSUES.md') -Force
 
 $buildVersion = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($buildVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid root VERSION' }

@@ -126,13 +126,30 @@ bool TextureRegistry::register_texture(TextureDefinition definition, std::string
 
 bool TextureRegistry::load_manifest(const std::filesystem::path& manifest, std::string* error) {
     std::ifstream stream(manifest); if (!stream) return fail(error, "cannot open texture manifest: " + manifest.string());
+    std::error_code path_error;
+    const auto allowed_root = std::filesystem::weakly_canonical(
+        manifest.parent_path().parent_path(), path_error);
+    if (path_error) return fail(error, "cannot resolve texture asset root: " + path_error.message());
     TextureRegistry candidate; std::string line; std::size_t line_number = 0;
     while (std::getline(stream, line)) {
         ++line_number; if (line.empty() || line[0] == '#') continue; const auto fields = split(line, '|');
         if (fields.size() != 8U || fields[0] != "texture") return fail(error, "invalid texture manifest line " + std::to_string(line_number));
         TextureDefinition value{}; if (!number(fields[1], value.id)) return fail(error, "invalid texture id at line " + std::to_string(line_number));
         const auto usage = texture_usage(fields[4]); if (!usage) return fail(error, "invalid texture usage at line " + std::to_string(line_number));
-        value.name = fields[2]; value.source_path = manifest.parent_path() / fields[3]; value.usage = *usage; value.provenance = {fields[5], fields[6], fields[7]};
+        const std::filesystem::path source_reference{fields[3]};
+        if (source_reference.empty() || source_reference.is_absolute())
+            return fail(error, "texture path must be relative at line " + std::to_string(line_number));
+        path_error.clear();
+        const auto source_path = std::filesystem::weakly_canonical(
+            manifest.parent_path() / source_reference, path_error);
+        if (path_error)
+            return fail(error, "cannot resolve texture path at line " + std::to_string(line_number));
+        path_error.clear();
+        const auto relative = std::filesystem::relative(source_path, allowed_root, path_error);
+        if (path_error || relative.empty() || relative.is_absolute() ||
+            std::ranges::any_of(relative, [](const auto& component) { return component == ".."; }))
+            return fail(error, "texture path escapes the permitted asset root at line " + std::to_string(line_number));
+        value.name = fields[2]; value.source_path = source_path; value.usage = *usage; value.provenance = {fields[5], fields[6], fields[7]};
         if (!candidate.register_texture(std::move(value), error)) return false;
     }
     definitions_ = std::move(candidate.definitions_); refresh_metrics(); return true;

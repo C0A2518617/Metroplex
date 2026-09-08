@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <format>
+#include <cstdint>
 #include <utility>
 #include <string_view>
 
@@ -9,7 +10,13 @@ namespace metroplex::core {
 
 enum class LogLevel { Trace, Info, Warning, Error, Fatal };
 
-void initialize_logging(const std::filesystem::path& log_path = "logs/metroplex.log");
+struct LogRetentionPolicy {
+    std::uintmax_t maximum_file_bytes = 4U * 1024U * 1024U;
+    std::uint32_t retained_generations = 3U;
+};
+
+void initialize_logging(const std::filesystem::path& log_path = "logs/metroplex.log",
+    LogRetentionPolicy retention = {});
 void shutdown_logging();
 void log(LogLevel level, std::string_view message);
 
