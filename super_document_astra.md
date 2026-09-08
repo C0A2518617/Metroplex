@@ -1560,6 +1560,16 @@ Model Workbenchで制作した「瓦屋根の二階建て民家」を、最初�
 
 最終検証は必須`web-ui-release`の全ビルド、Web UI型・構文・Vitest、CTest **44/44**、`git diff --check`が成功した。portable previewはHTML／OBJ／MTLを生成して形状・材質・texture参照を検査し、最終的な表示判定は同じrevisionを読む製品DX12 rendererの昼夜captureで行った。
 
+### 2026-09-08 P1: 既存狭小低密度住宅6種
+
+`3d_models.md` のP1（#1〜3、#37〜39）を実装。Mapleは切妻平屋、Cedarは板金寄棟平屋、Canalは二戸長屋、Machiyaは木格子・連続庇の町家風住宅、Compactは瓦寄棟・浅いバルコニー、Narrowは板金片流れの現代狭小住宅。基準日本瓦住宅を複製せず、既存ID・敷地・住宅／低密度／level 1の6件を置換し、themeをjapanとした。他の37 builtinとpublished日本瓦住宅は未変更。
+
+関連ファイルは `engine/assets/growable_buildings.cpp`、`assets_source/models/houses/` の6屋根OBJ、`engine/graphics/growable_building_mesh.cpp`、`tests/asset_preview_tests.cpp`、`engine/app/main.cpp`、`scripts/capture_building_visuals.bat`。既存AssetDocument＋OBJ読込経路を使用し、別published登録や新規ローダーは追加していない。窓枠・窓台・召合せ、玄関取手、庇、雨樋、郵便受け、室外機格子、砂利等を追加。既存汎用テクスチャ8材質、604〜1,120 triangles。詳しい個別集計と敷地は `3d_models.md` のP1実装結果を参照。
+
+必須web-ui-releaseビルドとWeb UI配置検査、CTest 44/44成功。native validate、予算、接地Y=0、敷地内頂点、開口・設備を回帰検査。DX12の6種正面／背面×昼／夜を確認し、屋根下地のちらつき、寄棟UVの向き、汎用雨樋の重複浮遊を修正した。最終画像は `build/narrow-houses-accepted-uv/`（page 10〜15正面、16〜21背面）。窓は既存の散在点灯方式を継承。
+
+制約: 4種は32 objectsのsoft target超過。瓦凹凸はカラー画像のみ。OBJ寸法は建物定義と同期が必要で、既存仕様により材質slot 0を屋根に固定。設備抑止はオブジェクト名判定。新しい専用LODは追加していない。平坦galleryでの近景確認であり、全傾斜・全seed・道路全回転・LOD遷移・自然成長での全6種出現の網羅検証は未実施。
+
 ### 2026-09-08 日本瓦住宅の近景ディテール（revision 7）
 
 「近くでもローポリだが寂しくない」という追加要望に対応。正本`tools-external/model-workbench/commands/japanese-kawara-house.commands.json`とbriefを更新し、native CLIで`assets_source/projects/buildings/japanese-kawara-house.massetproj`および`assets_source/published/e4f509c6-3733ab74-52db258b-dee7669c-7.mplxasset`を生成した。旧同梱revision 6は削除し、Git履歴で復元可能。登録はresidential／low／level 1／Japan、敷地10×11 m、+Z道路正面、Y=0のまま。既存procedural 43件を維持し、正式published catalog経由の1件のみを更新した。

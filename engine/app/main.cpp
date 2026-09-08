@@ -10562,8 +10562,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::size_t first_asset = 0U;
             std::size_t building_count = 0U;
             bool detail_page = false;
+            bool rear_view = false;
         };
-        constexpr std::size_t building_capture_detail_page_count = 9U;
+        constexpr std::size_t building_capture_detail_page_count = 21U;
         constexpr std::array<BuildingVisualCaptureJob,
             2U + building_capture_detail_page_count * 2U> building_capture_jobs{{
             {"buildings_0000.bmp", 0.0F, 0U, 44U, false},
@@ -10586,6 +10587,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             {"buildings_page_08_1200.bmp", 12.0F, 42U, 2U, true},
             {"buildings_page_09_0000.bmp", 0.0F, 43U, 1U, true},
             {"buildings_page_09_1200.bmp", 12.0F, 43U, 1U, true},
+            {"buildings_page_10_0000.bmp", 0.0F, 0U, 1U, true},
+            {"buildings_page_10_1200.bmp", 12.0F, 0U, 1U, true},
+            {"buildings_page_11_0000.bmp", 0.0F, 1U, 1U, true},
+            {"buildings_page_11_1200.bmp", 12.0F, 1U, 1U, true},
+            {"buildings_page_12_0000.bmp", 0.0F, 2U, 1U, true},
+            {"buildings_page_12_1200.bmp", 12.0F, 2U, 1U, true},
+            {"buildings_page_13_0000.bmp", 0.0F, 36U, 1U, true},
+            {"buildings_page_13_1200.bmp", 12.0F, 36U, 1U, true},
+            {"buildings_page_14_0000.bmp", 0.0F, 37U, 1U, true},
+            {"buildings_page_14_1200.bmp", 12.0F, 37U, 1U, true},
+            {"buildings_page_15_0000.bmp", 0.0F, 38U, 1U, true},
+            {"buildings_page_15_1200.bmp", 12.0F, 38U, 1U, true},
+            {"buildings_page_16_0000.bmp", 0.0F, 0U, 1U, true, true},
+            {"buildings_page_16_1200.bmp", 12.0F, 0U, 1U, true, true},
+            {"buildings_page_17_0000.bmp", 0.0F, 1U, 1U, true, true},
+            {"buildings_page_17_1200.bmp", 12.0F, 1U, 1U, true, true},
+            {"buildings_page_18_0000.bmp", 0.0F, 2U, 1U, true, true},
+            {"buildings_page_18_1200.bmp", 12.0F, 2U, 1U, true, true},
+            {"buildings_page_19_0000.bmp", 0.0F, 36U, 1U, true, true},
+            {"buildings_page_19_1200.bmp", 12.0F, 36U, 1U, true, true},
+            {"buildings_page_20_0000.bmp", 0.0F, 37U, 1U, true, true},
+            {"buildings_page_20_1200.bmp", 12.0F, 37U, 1U, true, true},
+            {"buildings_page_21_0000.bmp", 0.0F, 38U, 1U, true, true},
+            {"buildings_page_21_1200.bmp", 12.0F, 38U, 1U, true, true},
         }};
         std::array<graphics::dx12::Dx12Renderer::FrameCaptureResult,
             building_capture_jobs.size()>
@@ -10618,6 +10643,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             authored_building_metrics.authored_buildings = page_layout.building_count;
             authored_building_upload_required = true;
             frame_building_visual_gallery(page_layout, true);
+            if (job.rear_view) camera.yaw += std::numbers::pi;
         };
         if (building_visual_capture) {
             std::error_code directory_error;
@@ -20058,6 +20084,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             const auto prefix = std::format("page_{:02}", page + 1U);
                             manifest << prefix << "_first_asset=" << job.first_asset + 1U << "\n"
                                 << prefix << "_building_count=" << job.building_count << "\n"
+                                << prefix << "_camera_yaw_degrees=" << (job.rear_view ? 225 : 45) << "\n"
                                 << prefix << "_assets=";
                             for (std::size_t local = 0U; local < job.building_count; ++local) {
                                 if (local != 0U) manifest << '|';

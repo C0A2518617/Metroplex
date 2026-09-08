@@ -270,9 +270,6 @@ int main() {
     std::size_t gable_low_residential=0U;
     std::size_t hip_low_residential=0U;
     std::size_t mono_pitch_low_residential=0U;
-    std::size_t l_shaped_low_residential=0U;
-    std::size_t low_residential_ridge_cues=0U;
-    std::size_t low_residential_eave_cues=0U;
     std::size_t low_business_readable_walls=0U;
     std::size_t low_commercial_roof_copings=0U;
     std::size_t low_commercial_side_bays=0U;
@@ -308,20 +305,52 @@ int main() {
     std::size_t industrial_roof_materials=0U;
     std::size_t industrial_loading_door_rows=0U;
     std::size_t industrial_low_medium_scale_contracts=0U;
-    constexpr std::array<std::array<float, 3>, 6> low_residential_roof_palette{{
-        {0.40F, 0.41F, 0.42F}, {0.47F, 0.39F, 0.34F},
-        {0.42F, 0.49F, 0.55F}, {0.46F, 0.52F, 0.47F},
-        {0.55F, 0.43F, 0.36F}, {0.64F, 0.66F, 0.65F}}};
-    std::array<bool, low_residential_roof_palette.size()>
-        low_residential_roof_palette_seen{};
-    float minimum_low_residential_roof_luminance =
-        std::numeric_limits<float>::max();
-    float maximum_low_residential_roof_luminance = 0.0F;
     bool industrial_sawtooth=false;
     bool industrial_long_span=false;
     bool industrial_clerestory=false;
     std::array<bool, 3U> industrial_roof_palette_seen{};
     for (const auto& builtin : builtins) {
+        const bool narrow_house = builtin.document.growable.use ==
+            metroplex::assets::GrowableBuildingUse::Residential &&
+            builtin.document.growable.density == metroplex::assets::GrowableBuildingDensity::Low;
+        if (narrow_house) {
+            const auto& doc = builtin.document;
+            CHECK(doc.growable.theme == "japan" && doc.materials.size() == 8U);
+            CHECK(metroplex::assets::validate(doc,&error));
+            CHECK(doc.materials[0].name == "Roof" && doc.materials[5].name == "Glass" &&
+                doc.materials[5].emission == 1.0F);
+            CHECK(doc.objects.size() >= 24U && doc.objects.size() <= 64U);
+            CHECK(doc.mesh_path.starts_with("models/houses/"));
+            const auto has = [&](std::string_view part) {
+                return std::any_of(doc.objects.begin(), doc.objects.end(),
+                    [&](const auto& o) { return o.name.find(part) != std::string::npos; });
+            };
+            CHECK(has("Timber entrance door") && has("Side window glazing") &&
+                has("Rear kitchen window") && has("Rain downpipes") && has("Condenser grille"));
+            gable_low_residential += has("Gable roof") ? 1U : 0U;
+            hip_low_residential += has("Hip roof") ? 1U : 0U;
+            mono_pitch_low_residential += has("Mono-pitch roof") ? 1U : 0U;
+            attached_storefronts += has("Ground-floor storefront") ? 1U : 0U;
+            ++pitched_low_residential;
+            RoadRenderMesh house_mesh;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,house_mesh,&error));
+            CHECK(house_mesh.indices.size()/3U < 2200U);
+            std::size_t instances = 0U;
+            for (const auto& o : doc.objects) instances += o.array_count[0]*o.array_count[1]*o.array_count[2];
+            CHECK(instances <= 160U);
+            float min_y = 100.0F;
+            for (const auto& v : house_mesh.vertices) {
+                CHECK(std::isfinite(v.position[0]) && std::isfinite(v.position[1]) && std::isfinite(v.position[2]));
+                CHECK(std::abs(v.position[0]) <= doc.growable.footprint_width*.5F+.001F);
+                CHECK(std::abs(v.position[2]) <= doc.growable.footprint_depth*.5F+.001F);
+                CHECK(v.position[1] >= -.001F && v.position[1] < 7.0F);
+                min_y = std::min(min_y,v.position[1]);
+            }
+            CHECK(std::abs(min_y)<.001F);
+            std::cout << doc.name << " objects=" << doc.objects.size() << " instances=" << instances
+                << " triangles=" << house_mesh.indices.size()/3U << '\n';
+            continue;
+        }
         CHECK(builtin.document.materials.size()==7U);
         CHECK(builtin.document.materials[3].name=="Road frontage");
         CHECK(builtin.document.materials[4].name=="Architectural accent");
@@ -550,46 +579,6 @@ int main() {
             medium_office_paired_assets += paired ? 1U : 0U;
             ++medium_office_mass_variants;
         }
-        if (builtin.document.growable.use == metroplex::assets::GrowableBuildingUse::Residential &&
-            builtin.document.growable.density == metroplex::assets::GrowableBuildingDensity::Low) {
-            const bool has_gable = has_named_part("Gable roof");
-            const bool has_hip = has_named_part("Hip roof");
-            const bool has_mono_pitch = has_named_part("Mono-pitch roof");
-            CHECK(static_cast<unsigned>(has_gable) + static_cast<unsigned>(has_hip) +
-                static_cast<unsigned>(has_mono_pitch) == 1U);
-            if (has_gable) ++gable_low_residential;
-            if (has_hip) ++hip_low_residential;
-            if (has_mono_pitch) ++mono_pitch_low_residential;
-            ++pitched_low_residential;
-            if (has_named_part("Side annex")) ++l_shaped_low_residential;
-            if (has_named_part("Ground-floor storefront")) ++attached_storefronts;
-            CHECK(has_named_part("Residential roof ridge or high-edge cap"));
-            CHECK(has_named_part("Residential eave fascia"));
-            ++low_residential_ridge_cues;
-            ++low_residential_eave_cues;
-            const auto& roof_color = builtin.document.materials[1].base_color;
-            bool matched_roof_palette = false;
-            for (std::size_t palette_index = 0U;
-                 palette_index < low_residential_roof_palette.size();
-                 ++palette_index) {
-                const auto& expected =
-                    low_residential_roof_palette[palette_index];
-                if (std::abs(roof_color[0] - expected[0]) < 0.001F &&
-                    std::abs(roof_color[1] - expected[1]) < 0.001F &&
-                    std::abs(roof_color[2] - expected[2]) < 0.001F) {
-                    low_residential_roof_palette_seen[palette_index] = true;
-                    matched_roof_palette = true;
-                    break;
-                }
-            }
-            CHECK(matched_roof_palette);
-            const auto luminance = roof_color[0] * 0.2126F +
-                roof_color[1] * 0.7152F + roof_color[2] * 0.0722F;
-            minimum_low_residential_roof_luminance = std::min(
-                minimum_low_residential_roof_luminance, luminance);
-            maximum_low_residential_roof_luminance = std::max(
-                maximum_low_residential_roof_luminance, luminance);
-        }
         const bool low_business = builtin.document.growable.density ==
             metroplex::assets::GrowableBuildingDensity::Low &&
             (builtin.document.growable.use ==
@@ -777,22 +766,15 @@ int main() {
     CHECK(medium_stepped_assets==2U);
     CHECK(broad_high_density_assets==14U);
     CHECK(pitched_low_residential==6U);
-    CHECK(gable_low_residential==2U);
+    CHECK(gable_low_residential==3U);
     CHECK(hip_low_residential==2U);
-    CHECK(mono_pitch_low_residential==2U);
-    CHECK(l_shaped_low_residential==4U);
-    CHECK(low_residential_ridge_cues==6U);
-    CHECK(low_residential_eave_cues==6U);
+    CHECK(mono_pitch_low_residential==1U);
     CHECK(low_business_readable_walls==6U);
     CHECK(low_commercial_roof_copings==3U);
     CHECK(low_commercial_side_bays==3U);
     CHECK(low_office_roof_copings==3U);
     CHECK(low_office_window_bays==3U);
-    CHECK(attached_storefronts==2U);
-    CHECK(std::count(low_residential_roof_palette_seen.begin(),
-        low_residential_roof_palette_seen.end(), true) == 6);
-    CHECK(maximum_low_residential_roof_luminance -
-        minimum_low_residential_roof_luminance >= 0.20F);
+    CHECK(attached_storefronts==1U);
     CHECK(industrial_roof_variants==7U);
     CHECK(industrial_roof_materials==7U);
     CHECK(industrial_loading_door_rows==7U);

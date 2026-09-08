@@ -88,7 +88,147 @@ constexpr std::array<SeedDefinition, 43> definitions{{
     {"Split Atrium Offices", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 6.2F, 8.0F, 17.0F, "window01_dark", "roof_waterproof_concrete_01", {0.64F,0.72F,0.78F,1}, 0},
 }};
 
+// Six narrow-lot Japanese homes retain their catalog IDs and selection sizes.
+// Roof shells use the existing document OBJ path; fittings remain array-backed
+// Asset Builder primitives. No second copy of the published kawara house.
+AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t index) {
+    const std::size_t style = index < 3U ? index : index - 33U;
+    constexpr std::array<const char*, 6> roofs{
+        "maple", "cedar", "canal", "machiya", "compact", "narrow"};
+    constexpr std::array<float, 6> eaves{3.10F, 3.50F, 4.90F, 5.30F, 4.65F, 5.30F};
+    constexpr std::array<float, 6> rises{1.55F, 1.40F, 0.95F, 1.25F, 1.05F, 0.95F};
+    const float w = d.width - 0.70F, depth = d.depth - 1.20F;
+    const float back = -0.25F - depth * 0.5F, front = -0.25F + depth * 0.5F;
+    const float eave = eaves.at(style);
+    const bool two_storey = style >= 2U;
+    const bool row = style == 2U, machiya = style == 3U;
+    AssetDocument doc;
+    doc.id = make_test_asset_uuid(0x47524F5741424C45ULL + index);
+    doc.name = d.name;
+    doc.provenance = "Metroplex Japanese narrow-lot homes v1; original project-authored geometry";
+    doc.asset_type = AssetBuilderType::Building;
+    doc.growable = {true, d.use, d.density, d.level, d.width, d.depth,
+        d.width, 0.75F, 1.25F, "japan"};
+    doc.mesh_path = std::string("models/houses/") + roofs[style] + "_roof.obj";
+    doc.materials = {
+        {"Roof", style == 1U || style == 5U ? "roof_metal_folded_factory_01" : "kawara",
+            .08F,.72F,0.0F,{.60F,.62F,.64F,1},1.0F},
+        {"Facade", style == 3U ? "wall_mortar_light_01" : d.facade,
+            .02F,.88F,0.0F,d.tint,1.3F},
+        {"Foundation", "wall_concrete_stained_01",.02F,.94F,0.0F,{.75F,.74F,.70F,1},1.3F},
+        {"Timber", "wooddeck_used",.04F,.80F,0.0F,{.58F,.40F,.25F,1},.7F},
+        {"Sash", "",.28F,.46F,0.0F,{.68F,.65F,.57F,1},1.0F},
+        {"Glass", "window01_dark",.18F,.35F,1.0F,{.66F,.76F,.83F,1},1.15F},
+        {"Metal", "",.18F,.62F,0.0F,{.33F,.36F,.37F,1},1.0F},
+        {"Gravel", "ground_gravel_mixed_01",.01F,.96F,0.0F,{.73F,.70F,.63F,1},1.0F},
+    };
+    if (style == 1U) doc.materials[0].base_color = {.48F,.38F,.30F,1};
+    if (style == 3U) doc.materials[4].base_color = {.35F,.25F,.16F,1};
+    if (style == 4U) doc.materials[0].base_color = {.47F,.53F,.57F,1};
+    if (style == 5U) doc.materials[0].base_color = {.65F,.67F,.65F,1};
+    const auto box = [&](std::string name, std::array<float,3> p,
+        std::array<float,3> size, std::uint16_t mat,
+        std::array<std::uint32_t,3> count = {1U,1U,1U},
+        std::array<float,3> spacing = {0,0,0}) {
+        AssetObject o;
+        o.id = static_cast<std::uint32_t>(doc.objects.size() + 1U);
+        o.name = std::move(name); o.position = p; o.dimensions = size;
+        o.face_materials.fill(mat); o.array_count = count; o.array_spacing = spacing;
+        doc.objects.push_back(std::move(o));
+    };
+    box("Site gravel", {0,.04F,0}, {d.width-.04F,.08F,d.depth-.04F},7);
+    box("House foundation", {0,.12F,-.25F}, {w+.08F,.16F,depth+.08F},2);
+    box("House", {0,(eave+.18F)*.5F,-.25F}, {w,eave-.18F,depth},1);
+    box(style == 1U || style == 4U ? "Hip roof closed shell" :
+        style == 5U ? "Mono-pitch roof closed shell" : "Gable roof closed shell",
+        {0,eave+rises[style]*.5F,-.25F}, {w+.36F,rises[style],depth+.36F},0);
+    doc.objects.back().kind = AssetObjectKind::ImportedMesh;
+    if (style == 0U || style == 2U || style == 3U) {
+        // Recess the prism below the OBJ slopes; coincident side faces flicker.
+        box("Gable roof wall infill",{0,eave+rises[style]/3.0F-.06F,-.25F},
+            {(w+.36F)*1.15470054F,depth,rises[style]*4.0F/3.0F},0);
+        auto& infill = doc.objects.back();
+        infill.kind = AssetObjectKind::Cylinder;
+        infill.segments = 3U;
+        infill.rotation_degrees[0] = -90.0F;
+        infill.face_materials[4] = 1U;
+        infill.face_materials[5] = 1U;
+    }
+    box("Residential roof ridge or high-edge cap",
+        {style == 5U ? w*.5F+.16F : 0.0F,eave+rises[style]+.015F,-.25F},
+        {.09F,.06F,style == 1U || style == 4U ? depth-w : depth+.36F},0);
+    box("Residential eave fascia", {-w*.5F-.10F,eave-.035F,-.25F},
+        {.10F,.10F,depth+.36F},6,{2,1,1},{w+.20F,0,0});
+    // Explicit roof geometry supplies its own ridge/high edge and closed ends.
+    box("Foundation drip edge", {-w*.5F-.025F,.26F,-.25F},
+        {.05F,.045F,depth},4,{2,1,1},{w+.05F,0,0});
+    const float door_x = row ? -w*.25F : -w*.28F;
+    box("Timber entrance door", {door_x,1.17F,front+.025F},
+        {row ? .68F : .78F,1.98F,.075F},3,{row ? 2U : 1U,1,1},{w*.5F,0,0});
+    box("Entrance door pull", {door_x+.22F,1.22F,front+.08F},
+        {.04F,.32F,.06F},4,{row ? 2U : 1U,1,1},{w*.5F,0,0});
+    box("Entrance step", {door_x,.13F,front+.35F},
+        {row ? .88F : 1.02F,.14F,.60F},2,{row ? 2U : 1U,1,1},{w*.5F,0,0});
+    box("Entrance canopy", {door_x,2.28F,front+.24F},
+        {row ? 1.02F : 1.15F,.09F,.52F},0,{row ? 2U : 1U,1,1},{w*.5F,0,0});
+    // Each opening has a shallow surround, glass and a physical meeting rail.
+    const auto front_window = [&](std::string name, float x, float y, float width,
+        float height, float z, bool rear = false) {
+        const float outward = rear ? -1.0F : 1.0F;
+        box(name+" surround",{x,y,z+outward*.025F},{width+.12F,height+.12F,.07F},4);
+        box(name+" glazing",{x,y,z+outward*.068F},{width,height,.025F},5);
+        box(name+" meeting rail",{x,y,z+outward*.09F},{.045F,height,.03F},4);
+        box(name+" sill",{x,y-height*.5F-.045F,z+outward*.075F},
+            {width+.18F,.06F,.19F},4);
+    };
+    if (!row) front_window(machiya ? "Ground-floor storefront" : "Living room window",
+        w*.22F,1.42F,w*(machiya ? .54F : .39F),1.08F,front);
+    if (two_storey) {
+        front_window("Upper front left",-w*.25F,eave-1.02F,w*.32F,1.10F,front);
+        front_window("Upper front right",w*.25F,eave-1.02F,w*.32F,1.10F,front);
+    }
+    front_window("Rear kitchen window",w*.15F,1.66F,w*.38F,.65F,back,true);
+    if (two_storey) front_window("Rear upper window",0,eave-1.02F,w*.50F,1.02F,back,true);
+    const std::uint32_t floors = two_storey ? 2U : 1U;
+    const float floor_spacing = two_storey ? eave-2.52F : 0.0F;
+    box("Side window surrounds",{-w*.5F-.025F,1.5F,-depth*.25F-.25F},
+        {.075F,1.02F,1.02F},4,{2,floors,2},{w+.05F,floor_spacing,depth*.5F});
+    box("Side window glazing",{-w*.5F-.068F,1.5F,-depth*.25F-.25F},
+        {.025F,.90F,.90F},5,{2,floors,2},{w+.136F,floor_spacing,depth*.5F});
+    box("Side window meeting rails",{-w*.5F-.09F,1.5F,-depth*.25F-.25F},
+        {.025F,.90F,.04F},4,{2,floors,2},{w+.18F,floor_spacing,depth*.5F});
+    box("Side window sills",{-w*.5F-.06F,.98F,-depth*.25F-.25F},
+        {.20F,.06F,1.12F},4,{2,floors,2},{w+.12F,floor_spacing,depth*.5F});
+    box("Rain downpipes",{-w*.5F-.07F,eave*.5F,back+.14F},
+        {.07F,eave-.16F,.07F},6,{2,1,1},{w+.14F,0,0});
+    box("Condenser",{w*.5F+.16F,.45F,back+.64F},{.28F,.58F,.74F},4);
+    box("Condenser grille",{w*.5F+.308F,.23F,back+.64F},
+        {.012F,.018F,.60F},6,{1,8,1},{0,.055F,0});
+    box("Utility meter",{-w*.5F-.075F,1.15F,front-.30F},{.12F,.26F,.18F},4);
+    box("Post box",{door_x-.35F,1.40F,front+.10F},{.16F,.22F,.14F},6);
+    if (row) box("Party wall pier",{0,eave*.5F,front+.07F},{.12F,eave,.14F},1);
+    if (machiya) {
+        box("Machiya timber lattice",{w*.02F,1.42F,front+.13F},
+            {.04F,1.10F,.045F},3,{9,1,1},{w*.05F,0,0});
+        box("Machiya continuous eave",{0,2.48F,front+.23F},{w+.12F,.12F,.52F},0);
+        box("Machiya timber posts",{-w*.5F+.08F,eave*.5F,front+.065F},
+            {.12F,eave,.13F},3,{2,1,1},{w-.16F,0,0});
+    }
+    if (style == 4U) {
+        box("Compact balcony floor",{0,2.85F,front+.26F},{w*.76F,.10F,.50F},2);
+        box("Compact balcony rail",{0,3.64F,front+.48F},{w*.76F,.055F,.055F},6);
+        box("Compact balcony balusters",{-w*.36F,3.23F,front+.48F},
+            {.035F,.80F,.035F},6,{13,1,1},{w*.06F,0,0});
+    }
+    if (style == 5U) box("Narrow house vertical accent",{w*.41F,eave*.5F,front+.03F},
+        {.23F,eave,.05F},3);
+    return doc;
+}
+
 AssetDocument make_document(const SeedDefinition& definition, std::size_t index) {
+    if (definition.use == GrowableBuildingUse::Residential &&
+        definition.density == GrowableBuildingDensity::Low)
+        return make_low_residential_document(definition, index);
     AssetDocument document;
     document.id = make_test_asset_uuid(0x47524F5741424C45ULL + index);
     document.name = definition.name;
@@ -482,59 +622,6 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     // The other plane stays on the light secondary wall so adjacent towers
     // read as structured facades instead of repeated black boards.
     const std::uint16_t urban_mass_front = structured_urban ? 5U : 0U;
-    // Rotated boxes keep the low-poly, instanced runtime path while making
-    // roof silhouettes readable from an aerial camera.
-    const auto add_gable_roof = [&](float roof_base, float width, float depth,
-        float center_x, float center_z, float pitch_degrees, float overhang) {
-        constexpr float degrees_to_radians = 0.01745329251994329577F;
-        const auto pitch = pitch_degrees * degrees_to_radians;
-        const auto half_run = width * 0.5F + overhang;
-        const auto roof_width = half_run / std::cos(pitch);
-        const auto roof_depth = depth + overhang * 2.0F;
-        const auto roof_y = roof_base + std::tan(pitch) * half_run * 0.5F;
-        add_box("Gable roof left", {center_x - half_run * 0.5F, roof_y, center_z},
-            {roof_width, 0.22F, roof_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[2] = pitch_degrees;
-        add_box("Gable roof right", {center_x + half_run * 0.5F, roof_y, center_z},
-            {roof_width, 0.22F, roof_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[2] = -pitch_degrees;
-    };
-    const auto add_hip_roof = [&](float roof_base, float width, float depth,
-        float center_x, float center_z, float pitch_degrees, float overhang) {
-        constexpr float degrees_to_radians = 0.01745329251994329577F;
-        const auto pitch = pitch_degrees * degrees_to_radians;
-        const auto half_run = width * 0.5F + overhang;
-        const auto roof_y = roof_base + std::tan(pitch) * half_run * 0.5F;
-        const auto side_width = half_run / std::cos(pitch);
-        const auto side_depth = depth * 0.72F;
-        add_box("Hip roof left", {center_x - half_run * 0.5F, roof_y, center_z},
-            {side_width, 0.22F, side_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[2] = pitch_degrees;
-        add_box("Hip roof right", {center_x + half_run * 0.5F, roof_y, center_z},
-            {side_width, 0.22F, side_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[2] = -pitch_degrees;
-        const auto cap_run = depth * 0.14F + overhang;
-        const auto cap_depth = cap_run / std::cos(pitch);
-        add_box("Hip roof front cap", {center_x, roof_y,
-            center_z + side_depth * 0.5F + cap_run * 0.5F - overhang * 0.5F},
-            {width * 0.66F, 0.22F, cap_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[0] = pitch_degrees;
-        add_box("Hip roof rear cap", {center_x, roof_y,
-            center_z - side_depth * 0.5F - cap_run * 0.5F + overhang * 0.5F},
-            {width * 0.66F, 0.22F, cap_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[0] = -pitch_degrees;
-    };
-    const auto add_mono_pitch_roof = [&](float roof_base, float width, float depth,
-        float center_x, float center_z, float pitch_degrees, float overhang) {
-        constexpr float degrees_to_radians = 0.01745329251994329577F;
-        const auto pitch = pitch_degrees * degrees_to_radians;
-        const auto run = width + overhang * 2.0F;
-        const auto roof_y = roof_base + std::tan(pitch) * run * 0.5F;
-        add_box("Mono-pitch roof", {center_x, roof_y, center_z},
-            {run / std::cos(pitch), 0.24F, depth + overhang * 2.0F},
-            1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[2] = pitch_degrees;
-    };
     const auto add_setback_terrace = [&](std::string name, float width, float depth,
         float height) {
         add_box(std::move(name), {variant_offset, height, -definition.depth * 0.08F},
@@ -578,65 +665,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
 
     switch (definition.use) {
     case GrowableBuildingUse::Residential:
-        if (definition.density == GrowableBuildingDensity::Low) {
-            constexpr float degrees_to_radians = 0.01745329251994329577F;
-            constexpr float overhang = 0.36F;
-            const auto roof_variant = index % 3U;
-            const auto main_width = definition.width *
-                (roof_variant == 0U ? 1.0F : roof_variant == 1U ? 0.82F : 0.78F);
-            const auto main_x = roof_variant == 0U ? 0.0F : -definition.width * 0.09F;
-            const auto pitch_degrees = roof_variant == 0U ? 32.0F :
-                roof_variant == 1U ? 27.0F : 18.0F;
-            const auto pitch = pitch_degrees * degrees_to_radians;
-            const auto roof_rise = roof_variant == 2U ?
-                std::tan(pitch) * (main_width + overhang * 2.0F) :
-                std::tan(pitch) * (main_width * 0.5F + overhang);
-            const auto wall_height = std::max(3.2F, definition.height - roof_rise);
-            add_box("House", {main_x, wall_height * 0.5F, 0.0F},
-                {main_width, wall_height, definition.depth}, 0U, 0U, 1U, 2U);
-            if (roof_variant == 0U) {
-                add_gable_roof(wall_height, main_width, definition.depth,
-                    main_x, 0.0F, pitch_degrees, overhang);
-            } else if (roof_variant == 1U) {
-                add_hip_roof(wall_height, main_width, definition.depth,
-                    main_x, 0.0F, pitch_degrees, overhang);
-            } else {
-                add_mono_pitch_roof(wall_height, main_width, definition.depth,
-                    main_x, 0.0F, pitch_degrees, overhang);
-            }
-            // The roof planes already provide six silhouettes, but their top
-            // seam and eaves disappear after store-image downsampling. These
-            // same-material caps add only geometric shadow, not bright stripes.
-            const auto ridge_x = roof_variant == 2U ?
-                main_x + main_width * 0.46F : main_x;
-            const auto ridge_depth = roof_variant == 1U ?
-                definition.depth * 0.52F :
-                definition.depth + overhang * 1.20F;
-            add_box("Residential roof ridge or high-edge cap",
-                {ridge_x, wall_height + roof_rise + 0.05F, 0.0F},
-                {0.16F, 0.14F, ridge_depth}, 1U, 1U, 1U, 1U);
-            add_box("Residential eave fascia",
-                {main_x, wall_height - 0.04F, -definition.depth * 0.5F},
-                {main_width, 0.18F, 0.14F}, 1U, 1U, 1U, 1U);
-            document.objects.back().array_count = {1U, 1U, 2U};
-            document.objects.back().array_spacing = {
-                0.0F, 0.0F, definition.depth};
-            if (definition.detail >= 1U) {
-                const auto annex_width = definition.width * 0.34F;
-                add_box("Side annex", {definition.width * 0.36F,
-                    definition.height * 0.25F, -definition.depth * 0.12F},
-                    {annex_width, definition.height * 0.50F, definition.depth * 0.52F},
-                    4U, 4U, 1U, 2U);
-            }
-            add_frontage("Front door and windows", 0.42F,
-                std::min(2.6F, definition.height * 0.48F), 0.18F);
-            if (definition.detail >= 2U) {
-                add_box("Ground-floor storefront projection", {0.0F, 1.05F,
-                    definition.depth * 0.5F + 0.20F},
-                    {definition.width * 0.72F, 2.10F, 0.40F}, 3U, 4U, 1U, 2U);
-                add_canopy(0.48F, 2.45F, 0.75F);
-            }
-        } else if (definition.density == GrowableBuildingDensity::Medium) {
+        if (definition.density == GrowableBuildingDensity::Medium) {
             constexpr float podium_height = 3.2F;
             add_box("Residential podium", {0.0F, podium_height * 0.5F, 0.0F},
                 {definition.width, podium_height, definition.depth}, 5U, 5U, 1U, 2U);

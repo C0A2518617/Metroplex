@@ -713,6 +713,13 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
     // biased toward service/rear elevations and correlated by one visual seed:
     // a home gets a sparse lived-in hint, while a shop or factory gets a
     // recognisable service cluster.  No prop is required on every lot.
+    // Narrow-lot authored homes already place services against their actual
+    // walls. Generic lot-edge pipes otherwise stand apart and exceed the eave.
+    if (document.growable.density == assets::GrowableBuildingDensity::Low &&
+        std::any_of(document.objects.begin(), document.objects.end(),
+            [](const auto& object) { return object.name == "Rain downpipes"; }) &&
+        std::any_of(document.objects.begin(), document.objects.end(),
+            [](const auto& object) { return object.name == "Condenser"; })) return;
     const auto facade_y = ground_height +
         std::clamp(roof_height * 0.38F, 1.25F, 6.0F);
     const auto rear_z = -building_depth * 0.5F + 0.12F;
