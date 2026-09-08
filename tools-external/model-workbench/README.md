@@ -38,6 +38,18 @@ python3 workbench.py new --template japanese-lowrise-office --name '大町駅前
 python3 workbench.py preview commands/omachi-ekimae-building.commands.json --open
 ```
 
+If the folder was copied directly from a Windows working tree and macOS reports
+`bad interpreter: /bin/sh^M`, normalize the copied launchers once:
+
+```sh
+sed -i '' $'s/\r$//' bootstrap.sh model-workbench.sh
+chmod +x bootstrap.sh model-workbench.sh
+./bootstrap.sh
+```
+
+The checked-in `.gitattributes` keeps shell and Python sources on LF for future
+Git checkouts.
+
 After bootstrap, `./model-workbench.sh` is a shorter equivalent on macOS and
 Linux. Fill `templates/model-brief.md` before asking an AI to produce a model.
 
