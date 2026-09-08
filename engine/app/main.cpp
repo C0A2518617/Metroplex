@@ -217,6 +217,27 @@ constexpr double utility_facility_construction_cost = 5000.0;
 // not present a fictional recurring bill.
 constexpr double utility_facility_upkeep = 0.0;
 constexpr double utility_facility_capacity = 250.0;
+struct UtilityFacilityGameplaySpec {
+    double construction_cost = utility_facility_construction_cost;
+    double upkeep = utility_facility_upkeep;
+    double capacity = utility_facility_capacity;
+    bool utility_network = true;
+};
+
+constexpr UtilityFacilityGameplaySpec utility_facility_gameplay_spec(
+    metroplex::ui::UtilityFacilityKind kind) noexcept {
+    using enum metroplex::ui::UtilityFacilityKind;
+    switch (kind) {
+    case WaterPlant: return {5'000.0, 4.0, 250.0, true};
+    case SewagePlant: return {5'000.0, 2.0, 250.0, true};
+    case OilPowerPlant: return {5'000.0, 2.0, 250.0, true};
+    case Landfill: return {3'500.0, 55.0, 600.0, false};
+    case WasteIncinerator: return {9'500.0, 180.0, 1'000.0, false};
+    case PocketPark: return {600.0, 20.0, 0.18, false};
+    case StationPlaza: return {900.0, 12.0, 0.12, false};
+    }
+    return {};
+}
 constexpr double rail_local_station_construction_cost = 2400.0;
 constexpr double rail_central_station_construction_cost = 12000.0;
 constexpr double rail_depot_construction_cost = 3600.0;
@@ -3078,6 +3099,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // predate the real-time 20 Hz calendar and posted every eight ticks,
         // draining a playable fixture before the player could open a tool.
         game::Difficulty pending_game_difficulty = game::Difficulty::Normal;
+        bool pending_rail_ready_start = false;
         bool pending_tutorial_enabled = false;
         game::TutorialCourse pending_tutorial_course = game::TutorialCourse::FirstCity;
         const double initial_city_cash = playable_city_fixture ?
@@ -3768,6 +3790,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             case ui::UtilityFacilityKind::OilPowerPlant: return Saved::OilPowerPlant;
             case ui::UtilityFacilityKind::Landfill: return Saved::Landfill;
             case ui::UtilityFacilityKind::WasteIncinerator: return Saved::WasteIncinerator;
+            case ui::UtilityFacilityKind::PocketPark: return Saved::PocketPark;
+            case ui::UtilityFacilityKind::StationPlaza: return Saved::StationPlaza;
             }
             return std::nullopt;
         };
@@ -3780,6 +3804,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             case Saved::OilPowerPlant: return ui::UtilityFacilityKind::OilPowerPlant;
             case Saved::Landfill: return ui::UtilityFacilityKind::Landfill;
             case Saved::WasteIncinerator: return ui::UtilityFacilityKind::WasteIncinerator;
+            case Saved::PocketPark: return ui::UtilityFacilityKind::PocketPark;
+            case Saved::StationPlaza: return ui::UtilityFacilityKind::StationPlaza;
             }
             return std::nullopt;
         };
@@ -3822,7 +3848,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::optional<ui::UtilityFacilityKind> utility_facility_mode;
         placement::PlacementResult utility_facility_preview{};
         double utility_facility_rotation = 0.0;
-        const double utility_facility_cost = utility_facility_construction_cost;
         bool utility_facility_position_snap_enabled = true;
         bool utility_facility_angle_snap_enabled = true;
         // A deliberately explicit, transient construction override. It is
@@ -4706,8 +4731,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             for (const auto& facility : utility_facility_placements) {
                 double height = 14.0;
-                if (facility.kind == ui::UtilityFacilityKind::WaterPlant) height = 30.0;
-                else if (facility.kind == ui::UtilityFacilityKind::OilPowerPlant) height = 38.0;
+                switch (facility.kind) {
+                case ui::UtilityFacilityKind::WaterPlant: height = 30.0; break;
+                case ui::UtilityFacilityKind::SewagePlant: height = 10.0; break;
+                case ui::UtilityFacilityKind::OilPowerPlant: height = 38.0; break;
+                case ui::UtilityFacilityKind::Landfill: height = 4.0; break;
+                case ui::UtilityFacilityKind::WasteIncinerator: height = 30.0; break;
+                case ui::UtilityFacilityKind::PocketPark: height = 3.5; break;
+                case ui::UtilityFacilityKind::StationPlaza: height = 4.0; break;
+                }
                 structures.push_back({facility.x, facility.z, facility.width, facility.depth,
                     facility.rotation, height,
                     facility.id ^ (static_cast<std::uint64_t>(facility.kind) << 56U),
@@ -7600,7 +7632,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 payload.network == ui::UtilityNetworkKind::Sewage ? game::TutorialAction::SewageLineBuilt : game::TutorialAction::ElectricityLineBuilt;
                         }
                     } else if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand>) {
-                        const auto actual_utility_cost = scaled_construction_cost(utility_facility_cost);
+                        const auto spec = utility_facility_gameplay_spec(payload.kind);
+                        const auto actual_utility_cost = scaled_construction_cost(spec.construction_cost);
                         const auto [width, depth] = utility_facility_dimensions(payload.kind);
                         const auto obstacles = placement_obstacles();
                         placement::PlacementRequest request{};
@@ -7610,7 +7643,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         request.width = width;
                         request.depth = depth;
                         request.construction_cost = actual_utility_cost;
-                        request.upkeep_cost = utility_facility_upkeep;
+                        request.upkeep_cost = spec.upkeep *
+                            game_session.difficulty_config().maintenance_cost_multiplier;
                         request.capacity = payload.capacity;
                         request.service_coverage = 0.85;
                         request.road_connection_radius = 3.0;
@@ -7689,11 +7723,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 {next_utility_record_id++, node, payload.capacity});
                             placed = treatment;
                             tutorial_action = game::TutorialAction::SewageFacilityBuilt;
-                        } else {
+                        } else if (payload.kind == ui::UtilityFacilityKind::OilPowerPlant) {
                             const bool generator = power_network.add_generator({next_utility_record_id++, node,
                                 power::PowerGeneratorType::Generic, payload.capacity, true});
                             placed = generator;
                             tutorial_action = game::TutorialAction::ElectricityFacilityBuilt;
+                        } else if (payload.kind == ui::UtilityFacilityKind::WasteIncinerator) {
+                            // Energy recovery is a real, modest generator.  The
+                            // much larger payload capacity remains solid-waste
+                            // throughput and is reported separately.
+                            placed = power_network.add_generator({next_utility_record_id++, node,
+                                power::PowerGeneratorType::Generic, 100.0, true});
+                        } else {
+                            placed = true;
                         }
                         result.entity_id = node;
                         result.state_changed = placed;
@@ -7715,7 +7757,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 placement.footprint.rotation});
                             (void)refresh_utility_coverage();
                             (void)rebuild_authored_buildings();
-                            (void)record_construction_expense("インフラ施設", actual_utility_cost);
+                            const auto expense_label = payload.kind == ui::UtilityFacilityKind::PocketPark ?
+                                "ポケットパーク" : payload.kind == ui::UtilityFacilityKind::StationPlaza ?
+                                    "駅前広場" : payload.kind == ui::UtilityFacilityKind::Landfill ?
+                                        "最終処分場" : payload.kind == ui::UtilityFacilityKind::WasteIncinerator ?
+                                            "ごみ発電施設" : "インフラ施設";
+                            (void)record_construction_expense(expense_label, actual_utility_cost);
                             push_infrastructure_history(std::move(history_before));
                             log_utility_service();
                             preview_upload_required = true;
@@ -8227,6 +8274,87 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             game_rules.tutorial_course = pending_tutorial_course;
             game_session = game::GameSession(game_rules, game_start);
             game_session.start_new_game();
+            if (pending_rail_ready_start && !render_benchmark && !playable_city_fixture) {
+                // This preset creates ordinary authored state. Every asset is
+                // subsequently demolished, charged upkeep, simulated and saved
+                // through the same paths as player-built infrastructure.
+                (void)road_source.add_node({1U, {-84.0, 0.0}, {}});
+                (void)road_source.add_node({2U, {0.0, 0.0}, {}});
+                (void)road_source.add_node({3U, {84.0, 0.0}, {}});
+                (void)road_source.add_segment({1U, 1U, 2U,
+                    transport::RoadProfile::Local});
+                (void)road_source.add_segment({2U, 2U, 3U,
+                    transport::RoadProfile::Local});
+                std::string preset_corridor_error;
+                if (!corridor_runtime.synchronize(road_source,
+                        &preset_corridor_error))
+                    core::log_format(core::LogLevel::Error,
+                        "Rail-ready preset corridor failed: {}",
+                        preset_corridor_error);
+                road_cache.set_corridor_bindings(corridor_runtime.bindings());
+                road_cache.mark_all_dirty(road_source);
+                compile_routing();
+
+                const std::array starter_zones{
+                    land_use::ZoningRect{-76.0, 7.0, -8.0, 27.0},
+                    land_use::ZoningRect{8.0, 7.0, 76.0, 27.0}};
+                (void)zoning.paint_rectangles(starter_zones,
+                    land_use::ZoningDesignationType::Residential, 1);
+
+                const auto add_starter_facility = [&](ui::UtilityFacilityKind kind,
+                    double x, double z) {
+                    const auto allocated = utilities::add_shared_utility_node(
+                        water_network, sewage_network, power_network,
+                        next_utility_node_id, x, z);
+                    if (!allocated) return;
+                    const auto node = *allocated;
+                    const auto spec = utility_facility_gameplay_spec(kind);
+                    bool added = true;
+                    ui::UtilityNetworkKind network = ui::UtilityNetworkKind::Power;
+                    if (kind == ui::UtilityFacilityKind::WaterPlant) {
+                        added = water_network.add_source({next_utility_record_id++, node,
+                            water::WaterSourceType::Reservoir, spec.capacity, 1.0}) &&
+                            water_network.add_treatment({next_utility_record_id++, node,
+                                spec.capacity, true});
+                        network = ui::UtilityNetworkKind::Water;
+                    } else if (kind == ui::UtilityFacilityKind::SewagePlant) {
+                        added = sewage_network.add_treatment(
+                            {next_utility_record_id++, node, spec.capacity});
+                        network = ui::UtilityNetworkKind::Sewage;
+                    } else if (kind == ui::UtilityFacilityKind::OilPowerPlant) {
+                        added = power_network.add_generator({next_utility_record_id++, node,
+                            power::PowerGeneratorType::Generic, spec.capacity, true});
+                    }
+                    if (!added) return;
+                    const auto [width, depth] = utility_facility_dimensions(kind);
+                    utility_placements.push_back({node, x, z});
+                    utility_facility_placements.push_back(
+                        {node, kind, x, z, width, depth, 0.0});
+                    if (const auto* chunk = utility_world.find_nearest_world_chunk(
+                            x, z, zoning.config().chunk_world_size)) {
+                        const auto target = water::chunk_utility_node_id(chunk->coord());
+                        const auto connection = next_utility_pipe_id;
+                        if (add_utility_coverage_connection(network, node, target,
+                                spec.capacity))
+                            utility_network_segments.push_back({network, connection});
+                    }
+                };
+                add_starter_facility(ui::UtilityFacilityKind::WaterPlant, -52.0, -24.0);
+                add_starter_facility(ui::UtilityFacilityKind::SewagePlant, 0.0, -26.0);
+                add_starter_facility(ui::UtilityFacilityKind::OilPowerPlant, 52.0, -24.0);
+                add_starter_facility(ui::UtilityFacilityKind::StationPlaza, -54.0, 39.0);
+                add_starter_facility(ui::UtilityFacilityKind::StationPlaza, 54.0, 39.0);
+                refresh_zoned_parcels();
+                (void)refresh_utility_coverage();
+                (void)utility_loop.update(0U, true);
+                (void)power_loop.update(0U, true);
+                terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
+                geometry_dirty = true;
+                page_upload_required = true;
+                building_upload_required = true;
+                core::log(core::LogLevel::Info,
+                    "New Game: rail-ready starter assets created");
+            }
             audio_bridge.reset_presentation_tracking();
             advisor_notifications = ui::NotificationCenter{
                 game::realtime_ticks_per_city_month, 4U, 128U}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
@@ -8450,6 +8578,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == MainNewGame) {
                 core::log(core::LogLevel::Info, "UI: New Game selected");
                 pending_tutorial_enabled = false;
+                pending_rail_ready_start = false;
                 pending_tutorial_course = game::TutorialCourse::FirstCity;
                 pending_terrain_config = terrain_config;
                 pending_terrain_config.seed = new_game_seed();
@@ -10620,6 +10749,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 case ui::UtilityFacilityKind::Landfill:
                     camera.world_height = std::max(camera.world_height, 76.0);
                     break;
+                case ui::UtilityFacilityKind::PocketPark:
+                case ui::UtilityFacilityKind::StationPlaza:
+                    break;
                 }
                 camera.yaw = 0.72;
                 camera.pitch = 0.70;
@@ -10739,6 +10871,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         value == "Hard" ? game::Difficulty::Hard : game::Difficulty::Normal;
                     continue;
                 }
+                if (*type == "newGamePreset") {
+                    pending_rail_ready_start =
+                        web_json_string(message, "value").value_or("Empty") == "RailReady";
+                    continue;
+                }
                 if (*type == "audioSettings") {
                     const auto channel = web_json_string(message, "channel").value_or("");
                     const auto value = static_cast<float>(std::clamp(
@@ -10830,6 +10967,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     clear_player_views();
                     utility_facility_mode = kind == "Water" ? ui::UtilityFacilityKind::WaterPlant :
                         kind == "Sewage" ? ui::UtilityFacilityKind::SewagePlant :
+                        kind == "Landfill" ? ui::UtilityFacilityKind::Landfill :
+                        kind == "WasteIncinerator" ? ui::UtilityFacilityKind::WasteIncinerator :
+                        kind == "PocketPark" ? ui::UtilityFacilityKind::PocketPark :
+                        kind == "StationPlaza" ? ui::UtilityFacilityKind::StationPlaza :
                         ui::UtilityFacilityKind::OilPowerPlant;
                     utility_mode = kind == "Water" ? UtilityMode::Water :
                         kind == "Sewage" ? UtilityMode::Sewage : UtilityMode::Power;
@@ -10956,6 +11097,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (player_ui.screen != ui::UiScreen::MainMenu) continue;
                     const auto course = web_json_string(message, "course").value_or("FirstCity");
                     pending_tutorial_enabled = true;
+                    pending_rail_ready_start = false;
                     pending_tutorial_course = course == "FirstSteps" ? game::TutorialCourse::FirstSteps :
                         course == "CityFoundation" ? game::TutorialCourse::CityFoundation :
                         game::TutorialCourse::FirstCity;
@@ -12938,6 +13080,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 utility_facility_preview = {};
                 if (utility_facility_mode) {
+                    const auto facility_spec =
+                        utility_facility_gameplay_spec(*utility_facility_mode);
                     civic_obstacles = placement_obstacles();
                     const auto [width, depth] = utility_facility_dimensions(*utility_facility_mode);
                     const bool utility_capture = !ui_icon_capture_path.empty() &&
@@ -12950,9 +13094,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     request.rotation = utility_facility_rotation;
                     request.width = width;
                     request.depth = depth;
-                    request.construction_cost = scaled_construction_cost(utility_facility_cost);
-                    request.upkeep_cost = utility_facility_upkeep;
-                    request.capacity = utility_facility_capacity;
+                    request.construction_cost = scaled_construction_cost(
+                        facility_spec.construction_cost);
+                    request.upkeep_cost = facility_spec.upkeep *
+                        game_session.difficulty_config().maintenance_cost_multiplier;
+                    request.capacity = facility_spec.capacity;
                     request.service_coverage = 0.85;
                     request.road_connection_radius = 3.0;
                     request.align_to_road = utility_facility_angle_snap_enabled;
@@ -12995,7 +13141,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         utility_facility_preview.reason = "TerrainUneven";
                     }
                     if (utility_facility_preview.valid &&
-                        scaled_construction_cost(utility_facility_cost) >
+                        scaled_construction_cost(facility_spec.construction_cost) >
                             visual_finance.available_construction_cash() + 1.0e-6) {
                         utility_facility_preview.valid = false;
                         utility_facility_preview.failure = placement::PlacementFailure::InsufficientFunds;
@@ -14825,10 +14971,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     } else if (utility_facility_mode) {
                         if (utility_facility_preview.valid) {
+                            const auto spec = utility_facility_gameplay_spec(
+                                *utility_facility_mode);
                             player_commands.enqueue(ui::PlaceUtilityFacilityCommand{*utility_facility_mode,
                                 utility_facility_preview.footprint.x, utility_facility_preview.footprint.z,
                                 utility_facility_preview.footprint.rotation,
-                                utility_facility_capacity});
+                                spec.capacity});
                         } else {
                             notification_feed.push(utility_facility_preview.reason.empty() ?
                                 "施設を道路沿いの空き地へ配置してください" : utility_facility_preview.reason,
@@ -15177,8 +15325,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             static_cast<double>(water_network.sources().size() +
                                 water_network.treatments().size() + sewage_network.treatments().size() +
                                 power_network.generators().size()) * 2.0;
+                        double local_facility_operating_cost = 0.0;
+                        for (const auto& facility : utility_facility_placements) {
+                            const auto spec = utility_facility_gameplay_spec(facility.kind);
+                            if (facility.kind == ui::UtilityFacilityKind::WasteIncinerator)
+                                local_facility_operating_cost += std::max(0.0, spec.upkeep - 2.0);
+                            else if (!spec.utility_network)
+                                local_facility_operating_cost += spec.upkeep;
+                        }
                         (void)visual_finance.set_utility_operating_cost(
-                            direct_utility_operating_cost *
+                            (direct_utility_operating_cost + local_facility_operating_cost) *
                                 game_session.difficulty_config().maintenance_cost_multiplier);
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.housing_ms, [&] {
@@ -15333,6 +15489,52 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             effective_land_inputs[i].passenger_accessibility = std::clamp(effective_land_inputs[i].passenger_accessibility + gain, 0.0, 1.0);
                             effective_land_inputs[i].customer_accessibility = std::clamp(effective_land_inputs[i].customer_accessibility + gain, 0.0, 1.0);
                             effective_land_inputs[i].office_accessibility = std::clamp(effective_land_inputs[i].office_accessibility + gain, 0.0, 1.0);
+                        }
+                        // Solid-waste choices and small public spaces are local,
+                        // persisted facilities. Their advertised trade-offs feed
+                        // the same land-value inputs used by development.
+                        // Waste capacity is presented as resident-equivalent
+                        // capacity, so one resident consumes one unit here.
+                        const double generated_waste =
+                            static_cast<double>(utility_world.total_population());
+                        double waste_capacity = 0.0;
+                        for (const auto& facility : utility_facility_placements) {
+                            if (facility.kind == ui::UtilityFacilityKind::Landfill ||
+                                facility.kind == ui::UtilityFacilityKind::WasteIncinerator)
+                                waste_capacity += utility_facility_gameplay_spec(facility.kind).capacity;
+                        }
+                        const double waste_service = generated_waste <= 0.0 ? 1.0 :
+                            std::clamp(waste_capacity / generated_waste, 0.0, 1.0);
+                        const double chunk_size = zoning.config().chunk_world_size;
+                        for (std::size_t i = 0; i < effective_land_inputs.size(); ++i) {
+                            const auto coord = utility_world.chunks()[i].coord();
+                            const double chunk_x = (static_cast<double>(coord.x) + 0.5) * chunk_size;
+                            const double chunk_z = (static_cast<double>(coord.y) + 0.5) * chunk_size;
+                            auto& input = effective_land_inputs[i];
+                            input.civic_quality = std::clamp(
+                                input.civic_quality - (1.0 - waste_service) * 0.20, 0.0, 1.0);
+                            for (const auto& facility : utility_facility_placements) {
+                                const double distance = std::hypot(
+                                    facility.x - chunk_x, facility.z - chunk_z);
+                                if (facility.kind == ui::UtilityFacilityKind::PocketPark &&
+                                    distance <= 150.0) {
+                                    input.civic_quality = std::clamp(input.civic_quality + 0.18, 0.0, 1.0);
+                                } else if (facility.kind == ui::UtilityFacilityKind::StationPlaza &&
+                                    distance <= 120.0) {
+                                    input.passenger_accessibility = std::clamp(
+                                        input.passenger_accessibility + 0.12, 0.0, 1.0);
+                                    input.customer_accessibility = std::clamp(
+                                        input.customer_accessibility + 0.08, 0.0, 1.0);
+                                    input.office_accessibility = std::clamp(
+                                        input.office_accessibility + 0.08, 0.0, 1.0);
+                                } else if (facility.kind == ui::UtilityFacilityKind::Landfill &&
+                                    distance <= 220.0) {
+                                    input.civic_quality = std::clamp(input.civic_quality - 0.20, 0.0, 1.0);
+                                } else if (facility.kind == ui::UtilityFacilityKind::WasteIncinerator &&
+                                    distance <= 140.0) {
+                                    input.civic_quality = std::clamp(input.civic_quality - 0.08, 0.0, 1.0);
+                                }
+                            }
                         }
                         visual_land_value.set_external_inputs(effective_land_inputs);
                         const auto land_value_update = visual_land_value.update(utility_tick);
@@ -15494,7 +15696,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 static_cast<double>(housing.residential_capacity);
                         session_metrics.municipal_revenue = visual_finance.revenue().total;
                         session_metrics.employment = economy_totals.employed;
-                        session_metrics.service_coverage = utility_coverage;
+                        double civic_coverage = 0.0;
+                        for (const auto& service : visual_civic.services())
+                            civic_coverage += service.mean_coverage_ratio;
+                        civic_coverage /= static_cast<double>(
+                            std::max<std::size_t>(1U, visual_civic.services().size()));
+                        session_metrics.service_coverage =
+                            std::min(utility_coverage, civic_coverage);
                         session_metrics.utility_coverage = utility_coverage;
                         session_metrics.rail_ridership = static_cast<double>(rail_network.metrics().passenger_trips);
                         session_metrics.congestion = cached_max_road_vc;
@@ -15550,7 +15758,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                                     (pipe.from == treatment.node || pipe.to == treatment.node);
                                             });
                                 });
+#if !defined(METROPLEX_RENDER_BENCHMARK)
+                        const auto completed_programmes_before = std::count_if(
+                            game_session.objectives().begin(), game_session.objectives().end(),
+                            [](const game::ObjectiveState& objective) {
+                                return objective.required_sustained_ticks != 0U &&
+                                    objective.completed;
+                            });
+#endif
                         if (game_active) game_session.tick(utility_tick, session_metrics);
+#if !defined(METROPLEX_RENDER_BENCHMARK)
+                        const auto completed_programmes_after = std::count_if(
+                            game_session.objectives().begin(), game_session.objectives().end(),
+                            [](const game::ObjectiveState& objective) {
+                                return objective.required_sustained_ticks != 0U &&
+                                    objective.completed;
+                            });
+                        if (completed_programmes_after > completed_programmes_before) {
+                            notification_feed.push(
+                                "都市プログラム達成：恒久報酬が有効になりました",
+                                ui::NotificationSeverity::Info, utility_tick);
+                        }
+#endif
                         // Deterministic captures are read-only diagnostics. They
                         // must never replace the player's real autosave slot.
                         if (game_active && perf_capture_path.empty() &&
@@ -16839,6 +17068,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     return "Landfill";
                                 case ui::UtilityFacilityKind::WasteIncinerator:
                                     return "Waste Incinerator";
+                                case ui::UtilityFacilityKind::PocketPark:
+                                    return "Pocket Park";
+                                case ui::UtilityFacilityKind::StationPlaza:
+                                    return "Station Plaza";
                                 }
                                 return "Utility Facility";
                             };
@@ -16850,25 +17083,87 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             web_inspection.subtitle = facility ==
                                     utility_facility_placements.end() ? "Water network node" :
                                 std::string(facility_type_name(facility->kind));
-                            web_inspection.rows.push_back({"Water service",
-                                ui::format_compact_number(water_network.metrics().delivered) +
-                                    " / " + ui::format_compact_number(
-                                        water_network.metrics().total_demand)});
-                            web_inspection.rows.push_back({"Sewage treatment",
-                                ui::format_compact_number(sewage_network.metrics().treated) +
-                                    " / " + ui::format_compact_number(
-                                        sewage_network.metrics().generated)});
-                            web_inspection.rows.push_back({"Power service",
-                                ui::format_compact_number(power_network.metrics().delivered) +
-                                    " / " + ui::format_compact_number(
-                                        power_network.metrics().total_demand)});
+                            if (facility == utility_facility_placements.end()) {
+                                web_inspection.rows.push_back({"Water service",
+                                    ui::format_compact_number(water_network.metrics().delivered) +
+                                        " / " + ui::format_compact_number(
+                                            water_network.metrics().total_demand)});
+                                web_inspection.rows.push_back({"Sewage treatment",
+                                    ui::format_compact_number(sewage_network.metrics().treated) +
+                                        " / " + ui::format_compact_number(
+                                            sewage_network.metrics().generated)});
+                                web_inspection.rows.push_back({"Power service",
+                                    ui::format_compact_number(power_network.metrics().delivered) +
+                                        " / " + ui::format_compact_number(
+                                            power_network.metrics().total_demand)});
+                            } else {
+                                const auto spec = utility_facility_gameplay_spec(facility->kind);
+                                web_inspection.rows.push_back({"Monthly upkeep",
+                                    "$" + ui::format_compact_number(spec.upkeep *
+                                        game_session.difficulty_config().maintenance_cost_multiplier)});
+                                switch (facility->kind) {
+                                case ui::UtilityFacilityKind::WaterPlant:
+                                    web_inspection.rows.push_back({"Water capacity",
+                                        ui::format_compact_number(spec.capacity)});
+                                    web_inspection.rows.push_back({"Network delivery",
+                                        ui::format_compact_number(water_network.metrics().delivered) +
+                                            " / " + ui::format_compact_number(
+                                                water_network.metrics().total_demand)});
+                                    break;
+                                case ui::UtilityFacilityKind::SewagePlant:
+                                    web_inspection.rows.push_back({"Treatment capacity",
+                                        ui::format_compact_number(spec.capacity)});
+                                    web_inspection.rows.push_back({"Network treatment",
+                                        ui::format_compact_number(sewage_network.metrics().treated) +
+                                            " / " + ui::format_compact_number(
+                                                sewage_network.metrics().generated)});
+                                    break;
+                                case ui::UtilityFacilityKind::OilPowerPlant:
+                                    web_inspection.rows.push_back({"Power capacity",
+                                        ui::format_compact_number(spec.capacity)});
+                                    web_inspection.rows.push_back({"Network delivery",
+                                        ui::format_compact_number(power_network.metrics().delivered) +
+                                            " / " + ui::format_compact_number(
+                                                power_network.metrics().total_demand)});
+                                    break;
+                                case ui::UtilityFacilityKind::Landfill:
+                                    web_inspection.rows.push_back({"Waste capacity",
+                                        ui::format_compact_number(spec.capacity) + " residents"});
+                                    web_inspection.rows.push_back({"Local effect",
+                                        "Civic quality -20% within 220 m"});
+                                    break;
+                                case ui::UtilityFacilityKind::WasteIncinerator:
+                                    web_inspection.rows.push_back({"Waste capacity",
+                                        ui::format_compact_number(spec.capacity) + " residents"});
+                                    web_inspection.rows.push_back({"Energy recovery", "100 power"});
+                                    web_inspection.rows.push_back({"Local effect",
+                                        "Civic quality -8% within 140 m"});
+                                    break;
+                                case ui::UtilityFacilityKind::PocketPark:
+                                    web_inspection.rows.push_back({"Local effect",
+                                        "Civic quality +18% within 150 m"});
+                                    break;
+                                case ui::UtilityFacilityKind::StationPlaza:
+                                    web_inspection.rows.push_back({"Passenger access",
+                                        "+12% within 120 m"});
+                                    web_inspection.rows.push_back({"Customer / office access",
+                                        "+8% within 120 m"});
+                                    break;
+                                }
+                            }
                             web_inspection.valid = true;
                             web_inspection_info_view =
                                 facility == utility_facility_placements.end() ||
                                     facility->kind == ui::UtilityFacilityKind::WaterPlant ?
                                         "DataWater" : facility->kind ==
                                             ui::UtilityFacilityKind::SewagePlant ?
-                                                "DataSewage" : "DataPower";
+                                                "DataSewage" : facility->kind ==
+                                                    ui::UtilityFacilityKind::PocketPark ?
+                                                        "DataCivic" : facility->kind ==
+                                                            ui::UtilityFacilityKind::StationPlaza ?
+                                                                "DataTransportation" : facility->kind ==
+                                                                    ui::UtilityFacilityKind::Landfill ?
+                                                                        "DataUtilities" : "DataPower";
                         } else if (selection.kind == ui::SelectionKind::Municipality) {
                             web_inspection.selection = selection;
                             web_inspection.title = "Municipality " +
@@ -17475,19 +17770,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         civic_price, civic_upkeep(civic::CivicServiceType::Healthcare), "500", "22 x 20 m", "Road within 3 m");
                     append_catalog_item("build.school", "build", "education", civic_available,
                         civic_price, civic_upkeep(civic::CivicServiceType::Education), "500", "24 x 18 m", "Road within 3 m");
-                    const auto utility_price = catalog_money(
-                        scaled_construction_cost(utility_facility_cost));
                     const auto direct_utility_upkeep = [&](double units) {
                         return catalog_money(units *
                             game_session.difficulty_config().maintenance_cost_multiplier) +
                             "+ / month";
                     };
                     append_catalog_item("build.power", "build", "utilities", true,
-                        utility_price, direct_utility_upkeep(2.0), "250", "40 x 34 m", "Road within 3 m");
+                        catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::OilPowerPlant).construction_cost)), direct_utility_upkeep(2.0), "250", "40 x 34 m", "Road within 3 m");
                     append_catalog_item("build.water", "build", "utilities", true,
-                        utility_price, direct_utility_upkeep(4.0), "250", "26 x 24 m", "Road within 3 m");
+                        catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WaterPlant).construction_cost)), direct_utility_upkeep(4.0), "250", "26 x 24 m", "Road within 3 m");
                     append_catalog_item("build.sewage", "build", "utilities", true,
-                        utility_price, direct_utility_upkeep(2.0), "250", "48 x 44 m", "Road within 3 m");
+                        catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::SewagePlant).construction_cost)), direct_utility_upkeep(2.0), "250", "48 x 44 m", "Road within 3 m");
+                    append_catalog_item("build.landfill", "build", "waste", true,
+                        catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::Landfill).construction_cost)), direct_utility_upkeep(55.0), "600 people", "48 x 40 m", "Cheap; lowers nearby civic quality");
+                    append_catalog_item("build.incinerator", "build", "waste", true,
+                        catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WasteIncinerator).construction_cost)), direct_utility_upkeep(180.0), "1,000 people + 100 power", "40 x 34 m", "High upkeep; smaller local penalty");
+                    append_catalog_item("build.park", "build", "places", true,
+                        catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::PocketPark).construction_cost)), direct_utility_upkeep(20.0), "+18% nearby civic quality", "18 x 18 m", "Road within 3 m; 150 m effect");
+                    append_catalog_item("build.plaza", "build", "places", true,
+                        catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::StationPlaza).construction_cost)), direct_utility_upkeep(12.0), "+12% passenger access", "24 x 16 m", "Road within 3 m; 120 m effect");
                     const auto utility_line_upkeep = std::format("${:.2f}+ / month",
                         0.35 * game_session.difficulty_config().maintenance_cost_multiplier);
                     append_catalog_item("utility.line.power", "build", "networks", true,
@@ -17536,10 +17837,61 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         unlocked(game::UnlockId::RapidRail), "$0", "Train operating cost",
                         "Initial 1 trainset", "Existing track", "Town milestone required");
                     construction_catalog << "]}";
+                    const bool midgame_challenges_unlocked = std::any_of(
+                        game_session.milestones().begin(), game_session.milestones().end(),
+                        [](const game::MilestoneState& milestone) {
+                            return milestone.id == game::MilestoneId::City && milestone.completed;
+                        });
+                    std::ostringstream web_challenges_json;
+                    web_challenges_json << "{\"unlocked\":"
+                        << (midgame_challenges_unlocked ? "true" : "false")
+                        << ",\"items\":[";
+                    bool first_challenge = true;
+                    for (const auto& objective : game_session.objectives()) {
+                        if (objective.required_sustained_ticks == 0U) continue;
+                        if (!first_challenge) web_challenges_json << ',';
+                        first_challenge = false;
+                        const auto name = objective.type == game::ObjectiveType::ReachTransitRidership ?
+                            "沿線黒字化" : objective.type == game::ObjectiveType::ProvideServiceCoverage ?
+                                "生活圏再生" : "交通再編";
+                        const auto condition = objective.type == game::ObjectiveType::ReachTransitRidership ?
+                            "鉄道利用500人/時以上と健全財政を3か月維持" :
+                            objective.type == game::ObjectiveType::ProvideServiceCoverage ?
+                                "生活サービス圏80%以上と健全財政を3か月維持" :
+                                "最大道路混雑70%以下と健全財政を3か月維持";
+                        const auto reward = objective.type == game::ObjectiveType::ReachTransitRidership ?
+                            "地域需要 +5%" : objective.type == game::ObjectiveType::ProvideServiceCoverage ?
+                                "建設費 -8%" : "域外輸送力 +8%";
+                        const double sustained_months = static_cast<double>(objective.sustained_ticks) /
+                            static_cast<double>(std::max<std::uint32_t>(1U,
+                                game_session.rules().ticks_per_month));
+                        web_challenges_json << "{\"name\":\"" << name
+                            << "\",\"condition\":\"" << condition
+                            << "\",\"reward\":\"" << reward
+                            << "\",\"progress\":" << objective.progress
+                            << ",\"sustainedMonths\":" << sustained_months
+                            << ",\"completed\":" << (objective.completed ? "true" : "false")
+                            << '}';
+                    }
+                    web_challenges_json << "]}";
+                    const double web_waste_generated =
+                        static_cast<double>(utility_world.total_population());
+                    double web_waste_capacity = 0.0;
+                    for (const auto& facility : utility_facility_placements) {
+                        if (facility.kind == ui::UtilityFacilityKind::Landfill ||
+                            facility.kind == ui::UtilityFacilityKind::WasteIncinerator)
+                            web_waste_capacity +=
+                                utility_facility_gameplay_spec(facility.kind).capacity;
+                    }
                     const auto web_road_grid_layout = road_tool.grid_layout();
                     snapshot << "{\"type\":\"snapshot\",\"protocolVersion\":1"
                         << ",\"capabilities\":{\"modularTransportUi\":true,\"constructionCatalog\":true}"
                         << ",\"constructionCatalog\":" << construction_catalog.str()
+                        << ",\"challenges\":" << web_challenges_json.str()
+                        << ",\"waste\":{\"generated\":" << web_waste_generated
+                        << ",\"capacity\":" << web_waste_capacity
+                        << ",\"serviceRatio\":" << (web_waste_generated <= 0.0 ? 1.0 :
+                            std::clamp(web_waste_capacity / web_waste_generated, 0.0, 1.0)) << "}"
                         << ",\"unlocks\":{\"collector\":" <<
                             (game_session.is_unlocked(game::UnlockId::Collector) ? "true" : "false")
                         << ",\"arterial\":" <<
@@ -17595,6 +17947,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"difficulty\":\"" <<
                             (pending_game_difficulty == game::Difficulty::Easy ? "Easy" :
                                 pending_game_difficulty == game::Difficulty::Hard ? "Hard" : "Normal") << "\""
+                        << ",\"startPreset\":\"" <<
+                            (pending_rail_ready_start ? "RailReady" : "Empty") << "\""
                         << ",\"waterLevel\":" << pending_terrain_config.water_level
                         << ",\"waterEnabled\":"
                         << (pending_terrain_config.fixture == terrain::TerrainFixture::Flat ? "false" : "true")
@@ -17831,7 +18185,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             civic_placement_mode ? civic_placement_preview.valid :
                             web_utility_line_active ? utility_preview_valid : true) ? "true" : "false")
                         << ",\"cost\":" << (road_tool.placing() ? road_preview_cost :
-                            utility_facility_mode ? scaled_construction_cost(utility_facility_cost) : civic_placement_mode ?
+                            utility_facility_mode ? scaled_construction_cost(utility_facility_gameplay_spec(*utility_facility_mode).construction_cost) : civic_placement_mode ?
                                 scaled_construction_cost(civic_preview_cost) : web_utility_line_active ?
                                     utility_preview_cost : 0.0)
                         << ",\"distance\":" << (road_tool.placing() ? road_preview_state.distance :
@@ -17876,10 +18230,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"footprintDepth\":" << (utility_facility_mode ?
                             utility_facility_preview.footprint.depth : civic_placement_mode ?
                                 civic_placement_preview.footprint.depth : 0.0)
-                        << ",\"upkeep\":" << (utility_facility_mode ? utility_facility_upkeep :
+                        << ",\"upkeep\":" << (utility_facility_mode ? utility_facility_gameplay_spec(*utility_facility_mode).upkeep :
                             civic_placement_mode ? civic_facility_base_upkeep(civic_service) *
                                 game_session.difficulty_config().maintenance_cost_multiplier : 0.0)
-                        << ",\"capacity\":" << (utility_facility_mode ? utility_facility_capacity :
+                        << ",\"capacity\":" << (utility_facility_mode ? utility_facility_gameplay_spec(*utility_facility_mode).capacity :
                             civic_placement_mode ? civic_facility_capacity : 0.0)
                         << ",\"lastTransaction\":{\"revision\":" << construction_receipt.revision
                         << ",\"label\":\"" << json_escape(construction_receipt.label) << "\""
@@ -18021,7 +18375,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
 #endif
                 const double preview_cost = road_tool.placing() ? road_preview_cost :
-                    utility_facility_mode ? scaled_construction_cost(utility_facility_cost) : civic_placement_mode ?
+                    utility_facility_mode ? scaled_construction_cost(utility_facility_gameplay_spec(*utility_facility_mode).construction_cost) : civic_placement_mode ?
                         scaled_construction_cost(civic_preview_cost) : utility_line_active ?
                             utility_preview_cost : 0.0;
                 if (road_tool.placing()) {
@@ -18047,7 +18401,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         utility_facility_preview.valid ? "VALID" : "INVALID",
                         utility_facility_preview.footprint.width, utility_facility_preview.footprint.depth,
                         utility_facility_preview.road_distance,
-                        scaled_construction_cost(utility_facility_cost));
+                        scaled_construction_cost(utility_facility_gameplay_spec(*utility_facility_mode).construction_cost));
                 } else if (utility_line_active) {
                     road_feedback_storage = pending_utility_start ?
                         std::format("{} UTILITY {:.1f}m COVER {:.0f}m COST {:.0f}",
@@ -18204,10 +18558,37 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             management_row("Coverage", ui::format_precise_number(summary.mean_coverage_ratio * 100.0, 1U) + "%");
                         }
                     } else if (selection.kind == ui::SelectionKind::Utility) {
-                        management_title = "UTILITY NODE " + std::to_string(selection.id);
-                        management_row("Water service", ui::format_compact_number(water_network.metrics().delivered) + " / " + ui::format_compact_number(water_network.metrics().total_demand));
-                        management_row("Sewage treatment", ui::format_compact_number(sewage_network.metrics().treated) + " / " + ui::format_compact_number(sewage_network.metrics().generated));
-                        management_row("Power service", ui::format_compact_number(power_network.metrics().delivered) + " / " + ui::format_compact_number(power_network.metrics().total_demand));
+                        const auto facility = std::find_if(utility_facility_placements.begin(),
+                            utility_facility_placements.end(), [&](const auto& candidate) {
+                                return candidate.id == selection.id && selection.generation ==
+                                    static_cast<std::uint32_t>(candidate.kind) + 1U;
+                            });
+                        management_title = facility == utility_facility_placements.end() ?
+                            "UTILITY NODE " + std::to_string(selection.id) :
+                            "FACILITY " + std::to_string(selection.id);
+                        if (facility == utility_facility_placements.end()) {
+                            management_row("Water service", ui::format_compact_number(water_network.metrics().delivered) + " / " + ui::format_compact_number(water_network.metrics().total_demand));
+                            management_row("Sewage treatment", ui::format_compact_number(sewage_network.metrics().treated) + " / " + ui::format_compact_number(sewage_network.metrics().generated));
+                            management_row("Power service", ui::format_compact_number(power_network.metrics().delivered) + " / " + ui::format_compact_number(power_network.metrics().total_demand));
+                        } else {
+                            const auto spec = utility_facility_gameplay_spec(facility->kind);
+                            management_row("Monthly upkeep", "$" +
+                                ui::format_compact_number(spec.upkeep *
+                                    game_session.difficulty_config().maintenance_cost_multiplier));
+                            if (facility->kind == ui::UtilityFacilityKind::Landfill ||
+                                facility->kind == ui::UtilityFacilityKind::WasteIncinerator)
+                                management_row("Waste capacity",
+                                    ui::format_compact_number(spec.capacity) + " residents");
+                            else if (facility->kind == ui::UtilityFacilityKind::PocketPark)
+                                management_row("Local effect", "Civic +18% / 150 m");
+                            else if (facility->kind == ui::UtilityFacilityKind::StationPlaza)
+                                management_row("Local effect", "Passenger +12% / 120 m");
+                            else
+                                management_row("Capacity",
+                                    ui::format_compact_number(spec.capacity));
+                            if (facility->kind == ui::UtilityFacilityKind::WasteIncinerator)
+                                management_row("Energy recovery", "100 power");
+                        }
                     } else if (selection.kind == ui::SelectionKind::Municipality) {
                         management_title = "MUNICIPALITY " + std::to_string(selection.id);
                         const auto aggregates = parcel_buildings.municipality_aggregates();

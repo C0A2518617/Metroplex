@@ -150,6 +150,7 @@ export interface PlayerSnapshot {
     revision: number;
     items: ConstructionCatalogItem[];
   };
+  waste?: { generated?: number; capacity?: number; serviceRatio?: number };
   rail?: RailState;
   construction?: ConstructionState;
   unlocks?: UnlockState;

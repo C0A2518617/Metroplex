@@ -41,7 +41,7 @@ The Skip Tutorial control sets `active = false`, `skipped = true`, and `complete
 
 ## Persistence and determinism
 
-Session save format 5 stores the selected course together with all tutorial progress, including partial Camera and Rail flags. Formats 1 through 4 remain readable and migrate to the complete Your First City course; missing partial fields are initialized safely. Loading resumes at the saved step without asking for completed actions again.
+Session save format 6 stores the selected course together with all tutorial progress, including partial Camera and Rail flags, plus the sustained midgame programme state. Formats 1 through 5 remain readable; older tutorial sessions migrate to the complete Your First City course and missing partial fields are initialized safely. Loading resumes at the saved step without asking for completed actions again.
 
 Tutorial state, camera movement, hover/highlight state, hint timing, and popup duration are excluded from the simulation hash. With the same seed, accepted command sequence, and simulation ticks, enabling, displaying, skipping, or completing the tutorial does not alter simulation results.
 

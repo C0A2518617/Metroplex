@@ -197,7 +197,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
         type == "toggleUi" || type == "tutorialDismissed") return "type";
     if (type == "constructionExerciseDiagnostic") return "type index found disabled activeFeature";
     if (type == "renameBuilding") return "type id name";
-    if (type == "newGameDifficulty") return "type value";
+    if (type == "newGameDifficulty" || type == "newGamePreset") return "type value";
     if (type == "audioSettings") return "type channel value";
     if (type == "financeTax") return "type category rate";
     if (type == "financeFunding") return "type service funding";
@@ -294,7 +294,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     }
     const auto required = [&]() -> std::string_view {
         if (type == "renameBuilding") return "id name";
-        if (type == "newGameDifficulty" || type == "zoneStyle" || type == "zoningDepth" ||
+        if (type == "newGameDifficulty" || type == "newGamePreset" || type == "zoneStyle" || type == "zoningDepth" ||
             type == "roadElevation" || type == "roadGridSpacing" || type == "speed") return "value";
         if (type == "audioSettings") return "channel value";
         if (type == "financeTax") return "category rate";
@@ -360,6 +360,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     }
     else if (type == "renameBuilding") valid = number_is("id", 1.0, 9'007'199'254'740'991.0, true) && string_field("name");
     else if (type == "newGameDifficulty") valid = string_is("value", {"Easy", "Normal", "Hard"});
+    else if (type == "newGamePreset") valid = string_is("value", {"Empty", "RailReady"});
     else if (type == "audioSettings") valid = string_is("channel", {"master", "effects", "ambient", "music"}) && number_is("value", 0.0, 1.0);
     else if (type == "financeTax") valid = number_is("category", 0.0, 3.0, true) && number_is("rate", 0.0, 0.20);
     else if (type == "financeFunding") valid = number_is("service", 0.0, 3.0, true) && number_is("funding", 0.0, 2.0);
@@ -377,7 +378,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
             (refinance && valid_bond && valid_term);
     }
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
-    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator"});
+    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza"});
     else if (type == "zoningDepth") valid = number_is("depth", 1.0, 12.0, true);
     else if (type == "railTrackConfig") valid = number_is("tracks", 1.0, 2.0, true) && string_is("elevation", {"Surface", "Elevated", "Underground"});
     else if (type == "roadElevation") valid = number_is("height", -12.0, 30.0);

@@ -16,7 +16,7 @@ struct SaveMetadata {
     ProductEdition product_edition = ProductEdition::Full;
     GameMode game_mode = GameMode::Standard;
     std::string build_version = std::string(shipping::build_version);
-    std::uint32_t save_version = 5U;
+    std::uint32_t save_version = 6U;
 };
 
 bool save_game_session(const std::filesystem::path& path, const GameSessionPersistentState& state,

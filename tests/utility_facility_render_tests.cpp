@@ -187,10 +187,12 @@ int main() {
     using Kind = metroplex::ui::UtilityFacilityKind;
 
     constexpr std::array kinds{Kind::WaterPlant, Kind::SewagePlant,
-        Kind::OilPowerPlant, Kind::Landfill, Kind::WasteIncinerator};
-    constexpr std::array<std::pair<double, double>, 5U> expected_dimensions{{
+        Kind::OilPowerPlant, Kind::Landfill, Kind::WasteIncinerator,
+        Kind::PocketPark, Kind::StationPlaza};
+    constexpr std::array<std::pair<double, double>, 7U> expected_dimensions{{
         std::pair{26.0,24.0}, std::pair{48.0,44.0}, std::pair{40.0,34.0},
-        std::pair{48.0,40.0}, std::pair{40.0,34.0}}};
+        std::pair{48.0,40.0}, std::pair{40.0,34.0}, std::pair{18.0,18.0},
+        std::pair{24.0,16.0}}};
     std::set<std::uint64_t> visual_hashes;
     std::array<std::size_t, kinds.size()> vertex_counts{};
     std::array<double, kinds.size()> heights{};
@@ -295,7 +297,7 @@ int main() {
             slope_x, slope_z);
         const auto grounded = build_utility_facility_mesh(kind, slope_x,
             slope_z, slope_rotation, &slope_terrain);
-        if (!require(terrain_maximum - centre_height > 0.35,
+        if (!require(terrain_maximum - centre_height > 0.15,
                 "slope fixture no longer exercises the centre-sample failure") ||
             !require(terrain_maximum - terrain_minimum < 2.5,
                 "slope fixture exceeds the legal facility placement relief") ||

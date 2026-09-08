@@ -762,7 +762,11 @@ PlayerCommandResult validate_command(const PlayerCommand& command) noexcept {
         } else if constexpr (std::is_same_v<T, PlaceUtilityFacilityCommand>) {
             const bool playable_kind = payload.kind == UtilityFacilityKind::WaterPlant ||
                 payload.kind == UtilityFacilityKind::SewagePlant ||
-                payload.kind == UtilityFacilityKind::OilPowerPlant;
+                payload.kind == UtilityFacilityKind::OilPowerPlant ||
+                payload.kind == UtilityFacilityKind::Landfill ||
+                payload.kind == UtilityFacilityKind::WasteIncinerator ||
+                payload.kind == UtilityFacilityKind::PocketPark ||
+                payload.kind == UtilityFacilityKind::StationPlaza;
             if (!playable_kind)
                 result.code = CommandResultCode::InvalidInput;
             else if (!finite(payload.x) || !finite(payload.z) || !finite(payload.rotation))

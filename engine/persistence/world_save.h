@@ -123,6 +123,8 @@ enum class UtilityFacilitySaveKind : std::uint8_t {
     OilPowerPlant,
     Landfill,
     WasteIncinerator,
+    PocketPark,
+    StationPlaza,
 };
 
 struct UtilityFacilityPlacementSaveState {

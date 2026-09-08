@@ -2015,6 +2015,14 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 }
 .chart-tip .tip-delta { margin-left:8px; color:#bfeeff; font-variant-numeric:tabular-nums; }
 .adv-list { display:grid; gap:8px; }
+.challenge-panel { border:1px solid #42657a; background:#132a35; padding:10px; margin-bottom:10px; }
+.challenge-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.challenge-card { position:relative; overflow:hidden; border:1px solid #42657a; padding:8px; background:#1d3541; min-height:92px; }
+.challenge-card > div { display:flex; justify-content:space-between; gap:8px; }
+.challenge-card span,.challenge-card p,.challenge-card em { font-size:11px; color:#b8c8d0; }
+.challenge-card p { margin:6px 0; }.challenge-card em { color:#7ee0a7; font-style:normal; }
+.challenge-card i { position:absolute; height:3px; left:0; bottom:0; background:#44c4f0; }
+.challenge-card.complete { border-color:#63d897; }.challenge-card.locked { opacity:.55; }
 .adv-empty { display:none; font-size:12px; color:var(--muted); padding:24px 8px; }
 .adv-empty.show { display:block; }
 .adv-card {
@@ -2278,6 +2286,9 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   display:block;
   padding:0;
 }
+.policy-help { margin-top:10px; border:1px solid #3d6679; background:#142c37; padding:8px 10px; color:#d8e8ee; }
+.policy-help summary { cursor:pointer; font-weight:700; color:#73d8ff; }
+.policy-help p { margin:7px 0 3px; }.policy-help small { color:#a8bdc7; }
 .rte-stop.on { background:#fff; color:#172530; font-weight:800; }
 .rte-add-row { display:flex; align-items:center; gap:6px; margin-bottom:8px; min-height:27px; }
 .rte-add-row span { color:var(--muted); font-size:10px; }

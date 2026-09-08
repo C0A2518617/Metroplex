@@ -1565,7 +1565,7 @@ bool read_utility_facilities(Reader& reader, WorldSaveState& state,
             std::uint8_t kind = 0U;
             if (!reader.u64(placement.utility_node_id) || !reader.u8(kind) ||
                 kind > static_cast<std::uint8_t>(
-                    UtilityFacilitySaveKind::WasteIncinerator) ||
+                    UtilityFacilitySaveKind::StationPlaza) ||
                 !reader.f64(placement.x) || !reader.f64(placement.z) ||
                 !reader.f64(placement.width) || !reader.f64(placement.depth) ||
                 !reader.f64(placement.rotation)) return false;
@@ -1599,7 +1599,7 @@ bool validate_utility_facilities(const WorldSaveState& state,
         const auto kind = static_cast<std::uint8_t>(placement.kind);
         if (placement.utility_node_id == 0U ||
             kind > static_cast<std::uint8_t>(
-                UtilityFacilitySaveKind::WasteIncinerator) ||
+                UtilityFacilitySaveKind::StationPlaza) ||
             !placed_nodes.insert(placement.utility_node_id).second ||
             !std::isfinite(placement.x) || !std::isfinite(placement.z) ||
             !std::isfinite(placement.width) || placement.width <= 0.0 ||
@@ -1629,12 +1629,19 @@ bool validate_utility_facilities(const WorldSaveState& state,
                 });
             break;
         case UtilityFacilitySaveKind::OilPowerPlant:
-        case UtilityFacilitySaveKind::Landfill:
         case UtilityFacilitySaveKind::WasteIncinerator:
             has_operating_record = std::any_of(state.power.generators.begin(),
                 state.power.generators.end(), [&](const auto& generator) {
                     return generator.node == placement.utility_node_id;
                 });
+            break;
+        case UtilityFacilitySaveKind::Landfill:
+        case UtilityFacilitySaveKind::PocketPark:
+        case UtilityFacilitySaveKind::StationPlaza:
+            // These are authoritative local services/amenities computed from
+            // their persisted footprint and do not claim a piped-network
+            // operating record.
+            has_operating_record = true;
             break;
         }
         if (!has_operating_record) {
@@ -1658,6 +1665,7 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::Chronology) return 5U;
     if (id == SaveSectionId::ParcelBuildings) return BuildingSaveVersion;
     if (id == SaveSectionId::MunicipalFinance) return 6U;
+    if (id == SaveSectionId::UtilityFacilities) return 2U;
     if (id == SaveSectionId::LandValue) return 4U;
     if (id == SaveSectionId::Economy) return 4U;
     if (id == SaveSectionId::Civic) return 2U;

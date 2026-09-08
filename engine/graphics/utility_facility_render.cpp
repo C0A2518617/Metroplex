@@ -660,6 +660,55 @@ void waste_incinerator_mesh(RoadRenderMesh& mesh, double x, double z,
     append_perimeter(mesh, x, z, rotation, 39.8, 33.8, ground, m.steel);
 }
 
+void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
+    double rotation, double ground, const FacilityMaterials& m) {
+    append_box(mesh, x, z, rotation, 0.0, 0.0, 17.6, 17.6,
+        ground + 0.02, 0.08, m.soil_cap);
+    append_box(mesh, x, z, rotation, 0.0, 0.0, 3.0, 17.2,
+        ground + 0.11, 0.035, m.concrete);
+    for (const auto [tree_x, tree_z] : {std::pair{-5.4,-5.4},
+            std::pair{5.4,-4.7}, std::pair{-5.2,5.0}, std::pair{5.3,5.4}}) {
+        append_cylinder(mesh, x, z, rotation, tree_x, tree_z, 0.28,
+            ground + 0.12, 2.6, 8U, m.soil);
+        append_cylinder_frustum(mesh, x, z, rotation, tree_x, tree_z,
+            2.15, 0.55, ground + 2.2, 3.1, 10U, m.soil_cap, true, true);
+    }
+    for (const double bench_z : {-4.0, 4.0}) {
+        append_box(mesh, x, z, rotation, 2.6, bench_z, 3.2, 0.55,
+            ground + 0.25, 0.18, m.soil);
+        append_box(mesh, x, z, rotation, 1.45, bench_z, 0.18, 0.45,
+            ground + 0.12, 0.32, m.steel);
+        append_box(mesh, x, z, rotation, 3.75, bench_z, 0.18, 0.45,
+            ground + 0.12, 0.32, m.steel);
+    }
+}
+
+void station_plaza_mesh(RoadRenderMesh& mesh, double x, double z,
+    double rotation, double ground, const FacilityMaterials& m) {
+    append_box(mesh, x, z, rotation, 0.0, 0.0, 23.6, 15.6,
+        ground + 0.02, 0.09, m.concrete);
+    // A broad pedestrian axis, tactile line, planters, benches and lamps make
+    // this readable as an editable station forecourt at normal camera height.
+    append_box(mesh, x, z, rotation, 0.0, 0.0, 22.8, 4.2,
+        ground + 0.12, 0.025, m.white);
+    append_box(mesh, x, z, rotation, 0.0, 0.0, 22.0, 0.28,
+        ground + 0.15, 0.025, m.warning);
+    for (const double local_x : {-8.0, 0.0, 8.0}) {
+        for (const double local_z : {-5.2, 5.2}) {
+            append_box(mesh, x, z, rotation, local_x, local_z, 3.1, 1.4,
+                ground + 0.13, 0.45, m.body);
+            append_cylinder(mesh, x, z, rotation, local_x, local_z, 0.16,
+                ground + 0.58, 1.6, 8U, m.pipe);
+        }
+    }
+    for (const double local_x : {-10.2, 10.2}) {
+        append_cylinder(mesh, x, z, rotation, local_x, 0.0, 0.11,
+            ground + 0.16, 3.5, 8U, m.steel);
+        append_box(mesh, x, z, rotation, local_x, 0.0, 0.7, 0.28,
+            ground + 3.55, 0.20, m.white);
+    }
+}
+
 } // namespace
 
 std::pair<double, double> utility_facility_render_dimensions(
@@ -670,6 +719,8 @@ std::pair<double, double> utility_facility_render_dimensions(
     case ui::UtilityFacilityKind::OilPowerPlant: return {40.0, 34.0};
     case ui::UtilityFacilityKind::Landfill: return {48.0, 40.0};
     case ui::UtilityFacilityKind::WasteIncinerator: return {40.0, 34.0};
+    case ui::UtilityFacilityKind::PocketPark: return {18.0, 18.0};
+    case ui::UtilityFacilityKind::StationPlaza: return {24.0, 16.0};
     }
     return {40.0, 34.0};
 }
@@ -735,6 +786,10 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
         landfill_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::WasteIncinerator:
         waste_incinerator_mesh(mesh, x, z, rotation, ground, m); break;
+    case ui::UtilityFacilityKind::PocketPark:
+        pocket_park_mesh(mesh, x, z, rotation, ground, m); break;
+    case ui::UtilityFacilityKind::StationPlaza:
+        station_plaza_mesh(mesh, x, z, rotation, ground, m); break;
     }
     return mesh;
 }

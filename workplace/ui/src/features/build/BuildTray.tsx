@@ -8,9 +8,10 @@ import { useEnglishUi } from "../shared/useLocale";
 import { previewCategory, trayText } from "../shared/trayText";
 
 export type BuildKind = "CivicPolice" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
-  "Power" | "Water" | "Sewage" | "UtilityPower" | "UtilityWater" | "UtilitySewage";
+  "Power" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
+  "StationPlaza" | "UtilityPower" | "UtilityWater" | "UtilitySewage";
 export interface BuildItem extends CompactItem { kind: BuildKind; utility?: boolean; utilityLine?: boolean }
-export const categoryIds = ["safety", "education", "networks", "utilities"] as const;
+export const categoryIds = ["safety", "education", "networks", "utilities", "waste", "places"] as const;
 
 export function buildItems(category: string, english: boolean, constructionMultiplier: number,
   maintenanceMultiplier: number, nativeCatalog?: readonly ConstructionCatalogItem[]): BuildItem[] {
@@ -63,6 +64,32 @@ export function buildItems(category: string, english: boolean, constructionMulti
       condition:english ? "Flat clear ground within 3m of a road" : "道路から3m以内・平坦な空き地",
     };
   });
+  if (category === "waste") return [
+    { id:"build.landfill", label:english ? "Landfill" : "最終処分場", kind:"Landfill" as BuildKind,
+      summary:english ? "Low capital cost and large capacity; depresses nearby land value" : "安価で大容量・周辺の生活環境と地価には不利",
+      fallbackPrice:3500, fallbackUpkeep:55, fallbackCapacity:english ? "600 people" : "人口600人分", footprint:"48 × 40m" },
+    { id:"build.incinerator", label:english ? "Waste-to-Energy Plant" : "ごみ発電施設", kind:"WasteIncinerator" as BuildKind,
+      summary:english ? "High throughput and 100 power; costly but smaller local penalty" : "高処理量＋発電100・高維持費だが周辺影響は小さい",
+      fallbackPrice:9500, fallbackUpkeep:180, fallbackCapacity:english ? "1,000 people + 100 power" : "人口1,000人分＋発電100", footprint:"40 × 34m" },
+  ].map(item => { const native=nativeCatalog?.find(value=>value.id===item.id); return {
+    id:item.id, label:item.label, kind:item.kind, utility:true,
+    price:native?.price ?? money(item.fallbackPrice * constructionMultiplier), summary:item.summary,
+    upkeep:native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月") ?? `${money(item.fallbackUpkeep * maintenanceMultiplier)} / ${english ? "month" : "月"}`,
+    capacity:native?.capacity ?? item.fallbackCapacity, footprint:native?.footprint ?? item.footprint,
+    condition:native?.condition ?? (english ? "Flat clear ground within 3m of a road" : "道路から3m以内・平坦な空き地"),
+  }; });
+  if (category === "places") return [
+    { id:"build.park", label:english ? "Pocket Park" : "ポケットパーク", kind:"PocketPark" as BuildKind,
+      summary:english ? "Raises nearby civic quality and land value inputs" : "周辺150mの生活環境を改善し地価へ反映", fallbackPrice:600, fallbackUpkeep:20, capacity:english ? "+18% civic quality" : "生活環境 +18%", footprint:"18 × 18m" },
+    { id:"build.plaza", label:english ? "Station Plaza" : "駅前広場", kind:"StationPlaza" as BuildKind,
+      summary:english ? "Improves nearby passenger, customer and office access" : "周辺120mの旅客・顧客・オフィス到達性を改善", fallbackPrice:900, fallbackUpkeep:12, capacity:english ? "+12% passenger access" : "旅客到達性 +12%", footprint:"24 × 16m" },
+  ].map(item => { const native=nativeCatalog?.find(value=>value.id===item.id); return {
+    id:item.id, label:item.label, kind:item.kind, utility:true,
+    price:native?.price ?? money(item.fallbackPrice * constructionMultiplier), summary:item.summary,
+    upkeep:native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月") ?? `${money(item.fallbackUpkeep * maintenanceMultiplier)} / ${english ? "month" : "月"}`,
+    capacity:native?.capacity ?? item.capacity, footprint:native?.footprint ?? item.footprint,
+    condition:native?.condition ?? (english ? "Flat clear ground within 3m of a road" : "道路から3m以内・平坦な空き地"),
+  }; });
   return [];
 }
 
@@ -78,10 +105,11 @@ export function BuildTray({ close }: FeatureProps) {
   const constructionMultiplier = Number(snapshot?.constructionCostMultiplier) || 1;
   const maintenanceMultiplier = Number(snapshot?.maintenanceCostMultiplier) || 1;
   const nativeCatalog = snapshot?.constructionCatalog?.items;
-  const availableCategoryIds = categoryIds.filter(id => id === "networks" || id === "utilities" || civicUnlocked);
+  const availableCategoryIds = categoryIds.filter(id =>
+    id === "networks" || id === "utilities" || id === "waste" || id === "places" || civicUnlocked);
   const categories = availableCategoryIds.map((id) => ({ id, label:english ? {
-    safety:"Public Safety", education:"Education", networks:"Networks", utilities:"Facilities",
-  }[id] : { safety:"公共安全", education:"教育", networks:"管線", utilities:"供給施設" }[id] }));
+    safety:"Public Safety", education:"Education", networks:"Networks", utilities:"Facilities", waste:"Waste", places:"Parks & Plazas",
+  }[id] : { safety:"公共安全", education:"教育", networks:"管線", utilities:"供給施設", waste:"ごみ処理", places:"公園・広場" }[id] }));
   useEffect(() => {
     if (!availableCategoryIds.includes(category as typeof categoryIds[number])) {
       setCategory("networks");
@@ -95,12 +123,14 @@ export function BuildTray({ close }: FeatureProps) {
     else if (build.utility) sendCommand("utilityFacility", { kind:build.kind });
     else { sendControl("Civic"); sendControl(build.kind); }
   };
+  const waste = snapshot?.waste;
   const assist = category === "networks" ? <div className="mp-assist-bar">
     <span className="mp-assist-label">{english ? "CONNECT" : "接続"}</span>
     <span>{english ? "Road-style: click start → preview → click end · snaps to endpoints and line middles · right-click steps back" :
       "道路式: 始点 → プレビュー → 終点 · 端点・管線途中へスナップ · 右クリックで一段取消"}</span>
   </div> : <div className="mp-assist-bar">
     <span className="mp-assist-label">{english ? "AIDS" : "建設補助"}</span>
+    {category === "waste" && <span>{english ? "Waste" : "ごみ"}: {Math.round(Number(waste?.capacity) || 0).toLocaleString()} / {Math.round(Number(waste?.generated) || 0).toLocaleString()} ({Math.round((Number(waste?.serviceRatio) || 0) * 100)}%)</span>}
     <button className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })}>⚠ {english ? "Anarchy" : "制約無視"}</button>
     <button className={construction.positionSnapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"FacilityPositionSnap" })}>⌖ {english ? "Position snap" : "位置スナップ"}</button>
     <button className={construction.angleSnapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"FacilityAngleSnap" })}>∠ {english ? "Angle snap" : "角度スナップ"}</button>

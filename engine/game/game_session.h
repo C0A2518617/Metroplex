@@ -174,6 +174,11 @@ struct ObjectiveState {
     double target = 0.0;
     double progress = 0.0;
     bool completed = false;
+    // Midgame programmes use a real sustained interval rather than a
+    // one-frame threshold.  Legacy objectives leave both values at zero.
+    std::uint64_t required_sustained_ticks = 0;
+    std::uint64_t sustained_ticks = 0;
+    std::uint64_t completed_tick = 0;
 };
 
 struct TutorialState {
@@ -261,7 +266,7 @@ public:
 private:
     void update_calendar(std::uint64_t simulation_tick);
     void update_milestones(std::uint64_t tick, const ProgressMetrics& metrics);
-    void update_objectives(const ProgressMetrics& metrics);
+    void update_objectives(std::uint64_t tick, const ProgressMetrics& metrics);
     void update_events(std::uint64_t tick, const ProgressMetrics& metrics);
     void update_failure(std::uint64_t tick, const ProgressMetrics& metrics);
     void update_tutorial(std::uint64_t tick, const ProgressMetrics& metrics);

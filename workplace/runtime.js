@@ -55,7 +55,20 @@
     ['Residential', '住宅'], ['Commercial', '商業'], ['Industrial', '産業'],
     ['Office', 'オフィス'], ['One way', '一方通行'], ['Two way', '双方向'],
     ['Grade separated', '立体交差'], ['Surface', '地上'],
-    ['None', 'なし'], ['Unknown', '不明']
+    ['Water Plant', '浄水場'], ['Sewage Treatment Plant', '下水処理場'],
+    ['Oil Power Plant', '石油発電所'], ['Landfill', '最終処分場'],
+    ['Waste Incinerator', 'ごみ発電施設'], ['Pocket Park', 'ポケットパーク'],
+    ['Station Plaza', '駅前広場'], ['Monthly upkeep', '月間維持費'], ['Water capacity', '上水能力'],
+    ['Treatment capacity', '処理能力'], ['Power capacity', '発電能力'],
+    ['Network delivery', 'ネットワーク供給'], ['Network treatment', 'ネットワーク処理'],
+    ['Waste capacity', 'ごみ処理能力'], ['Local effect', '周辺への影響'],
+    ['Energy recovery', '廃熱発電'], ['Passenger access', '旅客到達性'],
+    ['Customer / office access', '顧客・オフィス到達性'],
+    ['Civic quality -20% within 220 m', '220m以内の生活環境 -20%'],
+    ['Civic quality -8% within 140 m', '140m以内の生活環境 -8%'],
+    ['Civic quality +18% within 150 m', '150m以内の生活環境 +18%'],
+    ['+12% within 120 m', '120m以内 +12%'], ['+8% within 120 m', '120m以内 +8%'],
+    ['100 power', '発電100'], ['None', 'なし'], ['Unknown', '不明']
   ]);
   const inspectionText = value => {
     const raw = String(value ?? '');
@@ -77,6 +90,9 @@
       .replace(/^Oil Power Plant (\d+)$/, '石油発電所 $1')
       .replace(/^Landfill (\d+)$/, '埋立地 $1')
       .replace(/^Waste Incinerator (\d+)$/, '焼却場 $1')
+      .replace(/^Pocket Park (\d+)$/, 'ポケットパーク $1')
+      .replace(/^Station Plaza (\d+)$/, '駅前広場 $1')
+      .replace(/^([\d,.]+) residents$/, '$1人分')
       .replace(/^Utility Node (\d+)$/, 'インフラ接続点 $1')
       .replace(/^Municipality (\d+)$/, '自治体 $1');
   };
@@ -1578,6 +1594,7 @@
     window.applyDevelopmentSnapshot?.(state.development);
     window.applyHistorySnapshot?.(state.history, { year:state.year, month:state.month });
     window.applyFinanceSnapshot?.(state.finance);
+    window.applyChallengeSnapshot?.(state.challenges);
     if (construction) {
       const rail = state.rail || {};
       const railBuild = rail.construction || {};
@@ -1589,6 +1606,12 @@
       construction.classList.toggle('invalid', active && !valid);
       construction.classList.toggle('snapped', active && valid && Boolean(showingRail ?
         railBuild.snapped : build.positionSnapped || build.angleSnapped));
+      construction.onclick = !valid && (showingRail ? railBuild.reason : build.reason) === 'InsufficientFunds' ? () => {
+        document.querySelector('.tool[data-tool="budget"]')?.click();
+        document.querySelector('[data-pane="bud-main"]')?.click();
+      } : null;
+      construction.title = !valid && (showingRail ? railBuild.reason : build.reason) === 'InsufficientFunds'
+        ? 'クリックして財政を開く' : '';
       const reasons = {
         Ready: '建設可能',
         SlopeTooSteep: '勾配が急すぎます。地形をならすか高架線路を選んでください',

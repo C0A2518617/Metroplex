@@ -146,7 +146,7 @@ Unlock 例: LocalStreet, Residential, Commercial, BasicElectricity/Water/Sewage,
 
 タイトル画面のTutorial Libraryから、基本操作3段、都市基盤7段、はじめての都市12段を選ぶ。通常のNew Cityでは開始しない。完全版は Camera, Road, Zoning, Electricity, Water, Sewage, First Residents, Inspection, DataViews, Finance, Civic, Rail。Demoでは完全版を有効化でき、Sandbox fixtureでは無効。`GameSession::record_action()` は成功して状態を変更した通常コマンド/APIの意味イベントだけを観測し、失敗・preview・cancel・空クリック・重複では進まない。Camera は pan+zoom、Rail は track+2 stations+depot+有効 service の substep。Tutorial は world/cash/unlock を直接変更しない。
 
-`TutorialState`（current/substep/flags/active/completed/skipped）と選択コースは session save format 5 で保存し、load 後に途中から再開する。`TutorialSnapshot` は instruction/hint/progress/step count/highlight/skip を UI へ渡す read-only model。hint の実時間、camera、hover、tutorial進捗は simulation `state_hash` 非依存。Advisor/News/Notification とは別レイヤで共存する。詳細は [TUTORIAL.md](TUTORIAL.md)。
+`TutorialState`（current/substep/flags/active/completed/skipped）と選択コースは session save format 6 で保存し、load 後に途中から再開する。format 6 は中盤プログラムの継続月数と完了時刻も保存する。`TutorialSnapshot` は instruction/hint/progress/step count/highlight/skip を UI へ渡す read-only model。hint の実時間、camera、hover、tutorial進捗は simulation `state_hash` 非依存。Advisor/News/Notification とは別レイヤで共存する。詳細は [TUTORIAL.md](TUTORIAL.md)。
 
 ---
 

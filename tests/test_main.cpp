@@ -6353,14 +6353,16 @@ void player_ui_command_tests() {
     PlayerCommand invalid_utility_facility{7U, PlaceUtilityFacilityCommand{
         UtilityFacilityKind::WaterPlant, NAN, 8.0, 0.0, 250.0}};
     CHECK(validate_command(invalid_utility_facility).code == CommandResultCode::InvalidLocation);
-    // Waste facilities have completed visual assets, but remain intentionally
-    // unavailable until solid-waste gameplay and persistence are authoritative.
+    // Waste and place-making facilities are ordinary validated commands now
+    // that their economics, effects and persistence are authoritative.
     CHECK(validate_command(PlayerCommand{8U, PlaceUtilityFacilityCommand{
-        UtilityFacilityKind::Landfill, 4.0, 8.0, 0.0, 250.0}}).code ==
-        CommandResultCode::InvalidInput);
+        UtilityFacilityKind::Landfill, 4.0, 8.0, 0.0, 600.0}}).success());
     CHECK(validate_command(PlayerCommand{9U, PlaceUtilityFacilityCommand{
-        UtilityFacilityKind::WasteIncinerator, 4.0, 8.0, 0.0, 250.0}}).code ==
-        CommandResultCode::InvalidInput);
+        UtilityFacilityKind::WasteIncinerator, 4.0, 8.0, 0.0, 1'000.0}}).success());
+    CHECK(validate_command(PlayerCommand{10U, PlaceUtilityFacilityCommand{
+        UtilityFacilityKind::PocketPark, 4.0, 8.0, 0.0, 0.18}}).success());
+    CHECK(validate_command(PlayerCommand{11U, PlaceUtilityFacilityCommand{
+        UtilityFacilityKind::StationPlaza, 4.0, 8.0, 0.0, 0.12}}).success());
     PlayerCommand invalid{3U, SetTaxRateCommand{finance::RevenueCategory::Sales, 1.5}};
     const auto invalid_result = validate_command(invalid);
     CHECK(invalid_result.code == CommandResultCode::InvalidInput);
@@ -9227,7 +9229,7 @@ void persistence_tests() {
     state.has_rail_vehicles = true;
     state.rail_vehicles = rail_save_runtime.capture_persistent_state();
     // Placement is not derivable from utility capacity records: preserve the
-    // exact five visual kinds, their simulation node and their footprint.
+    // exact visual kinds, their simulation node and their footprint.
     state.has_utility_facilities = true;
     state.utility_facilities.next_node_id = 9'100U;
     state.utility_facilities.next_record_id = 9'200U;
@@ -9237,7 +9239,9 @@ void persistence_tests() {
         persistence::UtilityFacilitySaveKind::SewagePlant,
         persistence::UtilityFacilitySaveKind::OilPowerPlant,
         persistence::UtilityFacilitySaveKind::Landfill,
-        persistence::UtilityFacilitySaveKind::WasteIncinerator};
+        persistence::UtilityFacilitySaveKind::WasteIncinerator,
+        persistence::UtilityFacilitySaveKind::PocketPark,
+        persistence::UtilityFacilitySaveKind::StationPlaza};
     for (std::size_t index = 0U; index < utility_kinds.size(); ++index) {
         const auto node_id = 9'001U + index;
         const auto x = 12.0 + static_cast<double>(index) * 20.0;
@@ -9252,9 +9256,10 @@ void persistence_tests() {
     state.water.sources.push_back({9'101U, 9'001U,
         water::WaterSourceType::Reservoir, 250.0, 1.0, true});
     state.sewage.treatments.push_back({9'102U, 9'002U, 250.0, 250.0, 250.0, true});
-    for (std::size_t index = 2U; index < utility_kinds.size(); ++index)
-        state.power.generators.push_back({9'103U + index, 9'001U + index,
-            power::PowerGeneratorType::Generic, 250.0, true});
+    state.power.generators.push_back({9'105U, 9'003U,
+        power::PowerGeneratorType::Generic, 250.0, true});
+    state.power.generators.push_back({9'107U, 9'005U,
+        power::PowerGeneratorType::Generic, 100.0, true});
     state.has_chronology = true;
     state.solar_hour = 17.25;
     ui::HistorySnapshot dated_history{};
@@ -9312,7 +9317,7 @@ void persistence_tests() {
             return section.id == persistence::SaveSectionId::UtilityFacilities;
         });
     CHECK(utility_facility_section != save_report.sections.end() &&
-        utility_facility_section->version == 1U);
+        utility_facility_section->version == 2U);
     const auto chronology_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Chronology;
     });
@@ -10427,6 +10432,55 @@ void game_session_tests() {
             static_cast<std::ptrdiff_t>(step + 1U));
     }
     CHECK(ordered.unlocked().size() == 16U);
+
+    GameRules programme_rules = ordered_rules;
+    programme_rules.ticks_per_month = 10U;
+    GameSession programmes{programme_rules}; programmes.start_new_game();
+    for (std::uint64_t tick = 1U; tick <= 3U; ++tick)
+        programmes.tick(tick, metropolis);
+    CHECK(std::none_of(programmes.objectives().begin(), programmes.objectives().end(),
+        [](const auto& objective) {
+            return objective.required_sustained_ticks != 0U && objective.completed;
+        }));
+    for (std::uint64_t tick = 4U; tick <= 13U; ++tick)
+        programmes.tick(tick, metropolis);
+    auto interrupted_programme = metropolis;
+    interrupted_programme.cash = -1.0;
+    programmes.tick(14U, interrupted_programme);
+    CHECK(std::all_of(programmes.objectives().begin(), programmes.objectives().end(),
+        [](const auto& objective) {
+            return objective.required_sustained_ticks == 0U ||
+                objective.sustained_ticks == 0U;
+        }));
+    for (std::uint64_t tick = 15U; tick <= 44U; ++tick)
+        programmes.tick(tick, metropolis);
+    CHECK(std::count_if(programmes.objectives().begin(), programmes.objectives().end(),
+        [](const auto& objective) {
+            return objective.required_sustained_ticks != 0U && objective.completed;
+        }) == 3);
+    const auto programme_rewards = programmes.effective_modifiers();
+    CHECK(programme_rewards.demand == 0.05);
+    CHECK(programme_rewards.construction_cost == -0.08);
+    CHECK(programme_rewards.export_capacity == 0.08);
+    const auto programme_path = std::filesystem::temp_directory_path() /
+        "metroplex_programme_session.bin";
+    std::string programme_error;
+    CHECK(save_game_session(programme_path, programmes.capture_persistent_state(),
+        &programme_error));
+    GameSessionPersistentState programme_disk{};
+    CHECK(load_game_session(programme_path, programme_disk, &programme_error));
+    GameSession programme_restored{programme_rules};
+    CHECK(programme_restored.restore_persistent_state(programme_disk,
+        &programme_error));
+    CHECK(programme_restored.effective_modifiers().construction_cost == -0.08);
+    CHECK(std::all_of(programme_restored.objectives().begin(),
+        programme_restored.objectives().end(), [](const auto& objective) {
+            return objective.required_sustained_ticks == 0U ||
+                (objective.completed && objective.completed_tick != 0U &&
+                    objective.sustained_ticks == objective.required_sustained_ticks);
+        }));
+    std::error_code programme_remove_error;
+    std::filesystem::remove(programme_path, programme_remove_error);
 
     GameSession calendar_session{rules};
     calendar_session.start_new_game();
@@ -11665,7 +11719,7 @@ void shipping_demo_save_tests() {
     CHECK(manager.continue_slot() == shipping::SaveSlot::QuickSave);
     CHECK(manager.save(shipping::SaveSlot::ManualSave, demo_state, {}, &error)); CHECK(manager.has_save(shipping::SaveSlot::ManualSave));
     game::GameSessionPersistentState loaded{}; shipping::SaveLoadReport report{}; CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report));
-    CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending); CHECK(report.metadata.save_version == 5U && report.metadata.product_edition == game::ProductEdition::Demo);
+    CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending); CHECK(report.metadata.save_version == 6U && report.metadata.product_edition == game::ProductEdition::Demo);
     game::GameRules full_rules = loaded.rules; full_rules.mode = game::GameMode::Standard; game::GameSession full{full_rules}; loaded.rules.mode = game::GameMode::Standard; loaded.demo_state = game::DemoState::NotApplicable; CHECK(full.restore_persistent_state(loaded, &error));
     std::ofstream corrupt(manager.slot_path(shipping::SaveSlot::ManualSave), std::ios::binary | std::ios::trunc); corrupt << "corrupt"; corrupt.close(); CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report)); CHECK(report.recovered_backup);
     std::filesystem::remove(manager.slot_path(shipping::SaveSlot::ManualSave), cleanup);

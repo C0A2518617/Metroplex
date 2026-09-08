@@ -172,16 +172,14 @@ enum class CommandResultCode : std::uint8_t {
 
 enum class NotificationSeverity : std::uint8_t { Info, Notice, Warning, Critical };
 enum class UtilityNetworkKind : std::uint8_t { Water, Sewage, Power };
-// Landfill and WasteIncinerator are authored here so their finished visual
-// assets can be exercised and validated without exposing a non-functional
-// waste-construction button in the Demo 1 UI.  The playable waste service must
-// be wired to an authoritative simulation before either option is surfaced.
 enum class UtilityFacilityKind : std::uint8_t {
     WaterPlant,
     SewagePlant,
     OilPowerPlant,
     Landfill,
     WasteIncinerator,
+    PocketPark,
+    StationPlaza,
 };
 
 struct BuildRoadCommand {

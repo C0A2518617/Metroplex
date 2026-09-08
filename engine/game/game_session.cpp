@@ -33,8 +33,10 @@ GameSession::GameSession(GameRules rules, StartConfiguration start)
     demo_state_ = rules_.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable;
     milestones_ = {{MilestoneId::Settlement}, {MilestoneId::Town}, {MilestoneId::City}, {MilestoneId::RegionalCenter}, {MilestoneId::Metropolis}};
     objectives_ = {{ObjectiveType::ReachPopulation, 5'000.0}, {ObjectiveType::MaintainBudget, 0.0},
-        {ObjectiveType::ReachEmployment, 2'500.0}, {ObjectiveType::ProvideServiceCoverage, 0.70},
-        {ObjectiveType::ReachTransitRidership, 500.0}, {ObjectiveType::ReduceCongestion, 0.70}};
+        {ObjectiveType::ReachEmployment, 2'500.0},
+        {ObjectiveType::ProvideServiceCoverage, 0.80, 0.0, false, rules_.ticks_per_month * 3ULL},
+        {ObjectiveType::ReachTransitRidership, 500.0, 0.0, false, rules_.ticks_per_month * 3ULL},
+        {ObjectiveType::ReduceCongestion, 0.70, 0.0, false, rules_.ticks_per_month * 3ULL}};
 }
 
 void GameSession::start_new_game() {
@@ -42,8 +44,10 @@ void GameSession::start_new_game() {
     active_events_.clear(); event_history_.clear(); unlocked_.clear(); failure_state_ = FailureState::Healthy; failure_ticks_ = 0; paused_for_critical_ = false; demo_state_ = rules_.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable; started_ = true;
     milestones_.assign({{MilestoneId::Settlement}, {MilestoneId::Town}, {MilestoneId::City}, {MilestoneId::RegionalCenter}, {MilestoneId::Metropolis}});
     objectives_.assign({{ObjectiveType::ReachPopulation, 5'000.0}, {ObjectiveType::MaintainBudget, 0.0},
-        {ObjectiveType::ReachEmployment, 2'500.0}, {ObjectiveType::ProvideServiceCoverage, 0.70},
-        {ObjectiveType::ReachTransitRidership, 500.0}, {ObjectiveType::ReduceCongestion, 0.70}});
+        {ObjectiveType::ReachEmployment, 2'500.0},
+        {ObjectiveType::ProvideServiceCoverage, 0.80, 0.0, false, rules_.ticks_per_month * 3ULL},
+        {ObjectiveType::ReachTransitRidership, 500.0, 0.0, false, rules_.ticks_per_month * 3ULL},
+        {ObjectiveType::ReduceCongestion, 0.70, 0.0, false, rules_.ticks_per_month * 3ULL}});
     tutorial_ = {}; tutorial_.enabled = rules_.tutorial_enabled && (rules_.mode == GameMode::Standard || rules_.mode == GameMode::Demo); tutorial_.active = tutorial_.enabled; tutorial_.started_tick = 0;
     unlocked_ = {UnlockId::LocalStreet, UnlockId::Residential, UnlockId::Commercial, UnlockId::BasicElectricity, UnlockId::BasicWater, UnlockId::BasicSewage};
     if (rules_.mode == GameMode::Sandbox) {
@@ -119,17 +123,50 @@ void GameSession::unlock_for(MilestoneId milestone) {
 
 bool GameSession::unlock_exists(UnlockId id) const noexcept { return contains<UnlockId>(unlocked_, id); }
 
-void GameSession::update_objectives(const ProgressMetrics& metrics) {
+void GameSession::update_objectives(std::uint64_t tick, const ProgressMetrics& metrics) {
+    const auto elapsed = tick > last_tick_ ? tick - last_tick_ : 0U;
+    const bool city_reached = std::any_of(milestones_.begin(), milestones_.end(),
+        [](const MilestoneState& milestone) {
+            return milestone.id == MilestoneId::City && milestone.completed;
+        });
     for (auto& objective : objectives_) {
+        double threshold_progress = 0.0;
         switch (objective.type) {
-        case ObjectiveType::ReachPopulation: objective.progress = static_cast<double>(metrics.population) / objective.target; break;
-        case ObjectiveType::MaintainBudget: objective.progress = metrics.cash >= 0.0 && metrics.fiscal_stress < 0.65 ? 1.0 : 0.0; break;
-        case ObjectiveType::ReachEmployment: objective.progress = metrics.employment / objective.target; break;
-        case ObjectiveType::ProvideServiceCoverage: objective.progress = metrics.service_coverage / objective.target; break;
-        case ObjectiveType::ReachTransitRidership: objective.progress = metrics.rail_ridership / objective.target; break;
-        case ObjectiveType::ReduceCongestion: objective.progress = 1.0 - metrics.congestion; break;
+        case ObjectiveType::ReachPopulation: threshold_progress = static_cast<double>(metrics.population) / objective.target; break;
+        case ObjectiveType::MaintainBudget: threshold_progress = metrics.cash >= 0.0 && metrics.fiscal_stress < 0.65 ? 1.0 : 0.0; break;
+        case ObjectiveType::ReachEmployment: threshold_progress = metrics.employment / objective.target; break;
+        case ObjectiveType::ProvideServiceCoverage: threshold_progress = metrics.service_coverage / objective.target; break;
+        case ObjectiveType::ReachTransitRidership: threshold_progress = metrics.rail_ridership / objective.target; break;
+        case ObjectiveType::ReduceCongestion: threshold_progress = objective.target > 0.0 ?
+            (1.0 - metrics.congestion) / (1.0 - objective.target) : 0.0; break;
         }
-        objective.progress = std::clamp(objective.progress, 0.0, 1.0); objective.completed |= objective.progress >= 1.0;
+        threshold_progress = std::clamp(threshold_progress, 0.0, 1.0);
+        if (objective.completed) { objective.progress = 1.0; continue; }
+        if (objective.required_sustained_ticks == 0U) {
+            objective.progress = threshold_progress;
+        } else {
+            if (!city_reached) {
+                objective.progress = 0.0;
+                objective.sustained_ticks = 0U;
+                continue;
+            }
+            // Every programme also requires a sustainable operating budget.
+            // A broken threshold resets the clock so a single lucky frame can
+            // never award a permanent city bonus.
+            const bool sustainable = threshold_progress >= 1.0 && metrics.cash >= 0.0 &&
+                metrics.fiscal_stress < 0.65 && metrics.unfunded_expenditure <= 0.0;
+            objective.sustained_ticks = sustainable ?
+                std::min(objective.required_sustained_ticks,
+                    objective.sustained_ticks + elapsed) : 0U;
+            const auto duration_progress = static_cast<double>(objective.sustained_ticks) /
+                static_cast<double>(objective.required_sustained_ticks);
+            objective.progress = std::min(threshold_progress,
+                std::clamp(duration_progress, 0.0, 1.0));
+        }
+        if (objective.progress >= 1.0) {
+            objective.completed = true;
+            objective.completed_tick = tick;
+        }
     }
 }
 
@@ -212,7 +249,7 @@ void GameSession::tick(std::uint64_t simulation_tick, const ProgressMetrics& met
     if (demo_state_ == DemoState::Ended) return;
     if (demo_state_ == DemoState::Ending) { demo_state_ = DemoState::Ended; return; }
     if (started_ && simulation_tick <= last_tick_) return;
-    update_calendar(simulation_tick); update_milestones(simulation_tick, metrics); update_objectives(metrics); update_events(simulation_tick, metrics); update_failure(simulation_tick, metrics); update_tutorial(simulation_tick, metrics); last_tick_ = simulation_tick;
+    update_calendar(simulation_tick); update_milestones(simulation_tick, metrics); update_objectives(simulation_tick, metrics); update_events(simulation_tick, metrics); update_failure(simulation_tick, metrics); update_tutorial(simulation_tick, metrics); last_tick_ = simulation_tick;
     if (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year) paused_for_critical_ = true;
     if (rules_.mode == GameMode::Demo && ((rules_.maximum_elapsed_ticks != 0U && calendar_.elapsed_ticks >= rules_.maximum_elapsed_ticks) ||
         (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year))) {
@@ -380,6 +417,12 @@ void GameSession::skip_tutorial() noexcept {
 EventModifier GameSession::effective_modifiers() const noexcept {
     EventModifier result{};
     for (const auto& event : active_events_) { result.demand += event.modifier.demand; result.export_capacity += event.modifier.export_capacity; result.unemployment += event.modifier.unemployment; result.construction_cost += event.modifier.construction_cost; result.maintenance_cost += event.modifier.maintenance_cost; }
+    for (const auto& objective : objectives_) {
+        if (!objective.completed || objective.required_sustained_ticks == 0U) continue;
+        if (objective.type == ObjectiveType::ReachTransitRidership) result.demand += 0.05;
+        else if (objective.type == ObjectiveType::ProvideServiceCoverage) result.construction_cost -= 0.08;
+        else if (objective.type == ObjectiveType::ReduceCongestion) result.export_capacity += 0.08;
+    }
     return result;
 }
 
@@ -389,6 +432,7 @@ std::uint64_t GameSession::state_hash() const noexcept {
     for (const auto& milestone : milestones_) { hash = mix(hash, static_cast<std::uint8_t>(milestone.id)); hash = mix(hash, milestone.completed); hash = mix(hash, milestone.completion_tick); }
     for (const auto unlock : unlocked_) hash = mix(hash, static_cast<std::uint8_t>(unlock));
     for (const auto& event : active_events_) { hash = mix(hash, event.id); hash = mix(hash, static_cast<std::uint8_t>(event.type)); hash = mix(hash, event.end_tick); hash = mix(hash, bits(event.modifier.demand)); }
+    for (const auto& objective : objectives_) { hash = mix(hash, static_cast<std::uint8_t>(objective.type)); hash = mix(hash, bits(objective.progress)); hash = mix(hash, objective.completed); hash = mix(hash, objective.sustained_ticks); hash = mix(hash, objective.completed_tick); }
     return hash;
 }
 
@@ -411,6 +455,15 @@ bool GameSession::valid_state(std::string* error) const {
         (tutorial_.completed && tutorial_.current != TutorialStepId::Complete) ||
         (tutorial_.active && (!tutorial_.enabled || tutorial_.completed || tutorial_.skipped))) return fail("invalid tutorial progress");
     for (const auto& event : active_events_) if (event.end_tick < event.start_tick || !finite(event.modifier.demand) || !finite(event.modifier.export_capacity) || !finite(event.modifier.unemployment) || !finite(event.modifier.construction_cost) || !finite(event.modifier.maintenance_cost)) return fail("invalid event state");
+    for (const auto& objective : objectives_) {
+        if (static_cast<std::uint8_t>(objective.type) >
+                static_cast<std::uint8_t>(ObjectiveType::ReduceCongestion) ||
+            !finite(objective.target) || !finite(objective.progress) ||
+            objective.progress < 0.0 || objective.progress > 1.0 ||
+            objective.sustained_ticks > objective.required_sustained_ticks ||
+            (objective.completed && objective.progress < 1.0))
+            return fail("invalid objective state");
+    }
     return true;
 }
 

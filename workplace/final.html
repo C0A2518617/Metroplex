@@ -438,6 +438,7 @@
               </section>
             </div>
             <div class="policy-lag-note">決定値は保存され、実効値が毎月50%ずつ追従します。税収・需要への影響は実効値から計算されます。</div>
+            <details class="policy-help" open><summary>変更すると、いつ・何が変わる?</summary><p id="taxPolicyHelp">決定値 → 実効値 → 次回会計 → 税収と需要、の順に反映します。</p><small>変更せず現在値を観察しても構いません。</small></details>
           </div>
           <div class="win-pane" id="bud-maint">
             <section class="tax-group">
@@ -448,6 +449,7 @@
               <div class="maint-row" data-funding-index="3"><span>教育</span><input type="range" min="0" max="200" step="5" value="100"><strong>—</strong><em class="policy-effective">実効 —</em></div>
             </section>
             <div class="policy-lag-note">実効予算が施設の処理能力と運営費へ反映されます。変更直後は移行中としてAdvisorが追跡します。</div>
+            <details class="policy-help" open><summary>変更すると、いつ・何が変わる?</summary><p id="fundingPolicyHelp">決定値 → 実効値 → 次回会計 → 能力・運営費・市民結果、の順に反映します。</p><small>供給不足では、予算と施設容量の低い方が上限になります。</small></details>
           </div>
           <div class="win-pane" id="bud-citizen">
             <div class="citizen-policy-head">
@@ -474,6 +476,7 @@
               </section>
             </div>
             <div class="policy-lag-note">所得階層ごとの人口・受診行動を使って月次収支を計算します。決定値には他の財政政策と同じ反映遅延があります。</div>
+            <details class="policy-help" open><summary>利用料・給付の結果</summary><p id="citizenPolicyHelp">次回会計で収入、支出、受診控えへ反映します。</p><small>変更しない選択もできます。受診控えは所得層ごとに異なります。</small></details>
           </div>
           <div class="win-pane" id="bud-debt">
             <div class="kpi-row">
@@ -765,6 +768,10 @@
           <button class="side-tab active" data-filter="all">すべて</button>
         </div>
         <div class="win-right">
+          <section class="challenge-panel" id="challengePanel">
+            <div class="fin-head"><span>都市プログラム</span><span id="challengeState">Cityで解放</span></div>
+            <div class="challenge-list" id="challengeList"></div>
+          </section>
           <div class="adv-list" id="advList" aria-busy="true"></div>
           <div class="adv-empty" id="advEmpty">この条件に該当する提言はありません。</div>
         </div>
@@ -901,6 +908,8 @@
         <div class="system-row"><span class="system-label">地形プリセット</span><div class="system-controls"><button class="system-btn" data-system-control="NewGameTerrainPrev">◀</button><strong class="system-value" id="newWorldTerrain">—</strong><button class="system-btn" data-system-control="NewGameTerrainNext">▶</button></div></div>
         <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
         <div class="system-row"><span class="system-label">難易度</span><div class="system-controls"><button class="system-btn" data-new-game-difficulty="Easy">Easy</button><button class="system-btn" data-new-game-difficulty="Normal">Normal</button><button class="system-btn" data-new-game-difficulty="Hard">Hard</button></div></div>
+        <div class="system-row"><span class="system-label">開始プラン</span><div class="system-controls"><button class="system-btn" data-new-game-preset="Empty">空の都市</button><button class="system-btn" data-new-game-preset="RailReady">鉄道準備型</button></div></div>
+        <div class="system-note" id="newWorldPresetNote">空の土地からすべてを建設します。</div>
         <div class="system-row"><span class="system-label">水位</span><div class="system-controls"><button class="system-btn" id="newWorldWaterDown" data-system-control="NewGameWaterDown">−</button><strong class="system-value" id="newWorldWater">—</strong><button class="system-btn" id="newWorldWaterUp" data-system-control="NewGameWaterUp">＋</button></div></div>
         <div class="system-note" id="newWorldNote">空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。</div>
         <div class="system-actions"><button class="system-btn" data-system-control="NewGameCancel">キャンセル</button><button class="system-btn primary" data-system-control="NewGameConfirm">都市を作成</button></div>

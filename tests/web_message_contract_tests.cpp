@@ -38,6 +38,16 @@ int main() {
         R"({"type":"financeDebt","action":"issue","amount":100000,"termYears":10})").accepted);
     CHECK(validate_web_message(
         R"({"type":"railService","action":"toggleStop","serviceId":7,"stopIndex":2})").accepted);
+    CHECK(validate_web_message(
+        R"({"type":"newGamePreset","value":"RailReady"})").accepted);
+    CHECK(validate_web_message(
+        R"({"type":"utilityFacility","kind":"Landfill"})").accepted);
+    CHECK(validate_web_message(
+        R"({"type":"utilityFacility","kind":"WasteIncinerator"})").accepted);
+    CHECK(validate_web_message(
+        R"({"type":"utilityFacility","kind":"PocketPark"})").accepted);
+    CHECK(validate_web_message(
+        R"({"type":"utilityFacility","kind":"StationPlaza"})").accepted);
 
     CHECK(!validate_web_message(R"({"type":"control","type":"ready","name":"MainQuit"})").accepted);
     CHECK(!validate_web_message(R"({"type":"control","name":"MainQuit","admin":true})").accepted);
@@ -51,6 +61,8 @@ int main() {
     CHECK(!validate_web_message(R"({"protocolVersion":1,"requestId":0,"type":"control","name":"MainQuit"})").accepted);
     CHECK(!validate_web_message(R"({"type":"financeDebt","action":"issue","amount":100000})").accepted);
     CHECK(!validate_web_message(R"({"type":"railService","action":"setFare","serviceId":7,"fare":"free"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"newGamePreset","value":"FundedRail"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"utilityFacility","kind":"Park"})").accepted);
 
     const auto canonical = validate_web_message(
         R"({"type":"renameBuilding","name":"fake \"id\":999","id":2})");

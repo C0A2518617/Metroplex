@@ -10,7 +10,7 @@
 
 namespace metroplex::game {
 namespace {
-constexpr std::uint32_t kVersion = 5U;
+constexpr std::uint32_t kVersion = 6U;
 constexpr std::array<char, 8> kMagic{'M', 'P', 'G', 'A', 'M', 'E', 'S', '1'};
 
 template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
@@ -85,7 +85,7 @@ bool write_game_session(const std::filesystem::path& path, const GameSessionPers
     if (!write_vector(out, s.unlocked, [](auto& o, UnlockId id) { return write_enum(o, id); })) return fail(error, "cannot write unlocks");
     if (!write_vector(out, s.active_events, write_event)) return fail(error, "cannot write events");
     if (!write_vector(out, s.event_history, [](auto& o, const EventHistoryEntry& h) { return write_event(o, h.event) && write(o, h.resolved_tick); })) return fail(error, "cannot write history");
-    if (!write_vector(out, s.objectives, [](auto& o, const ObjectiveState& objective) { return write_enum(o, objective.type) && write(o, objective.target) && write(o, objective.progress) && write(o, objective.completed); })) return fail(error, "cannot write objectives");
+    if (!write_vector(out, s.objectives, [](auto& o, const ObjectiveState& objective) { return write_enum(o, objective.type) && write(o, objective.target) && write(o, objective.progress) && write(o, objective.completed) && write(o, objective.required_sustained_ticks) && write(o, objective.sustained_ticks) && write(o, objective.completed_tick); })) return fail(error, "cannot write objectives");
     if (!write_enum(out, s.tutorial.current) || !write(out, s.tutorial.enabled) || !write(out, s.tutorial.skipped) || !write(out, s.tutorial.completed) || !write(out, s.tutorial.started_tick) || !write(out, s.tutorial.completed_tick)) return fail(error, "cannot write tutorial");
     for (const auto value : s.tutorial.completed_steps) if (!write(out, value)) return fail(error, "cannot write tutorial steps");
     if (!write(out, s.tutorial.substep) || !write(out, s.tutorial.active) || !write(out, s.tutorial.progress_flags) || !write(out, s.tutorial.rail_stations_built)) return fail(error, "cannot write tutorial progress");
@@ -130,7 +130,21 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
     if (!read_vector(in, s.unlocked, [](auto& i, UnlockId& id) { return read_enum(i, id); })) return fail(error, "invalid unlocks");
     if (!read_vector(in, s.active_events, read_event)) return fail(error, "invalid events");
     if (!read_vector(in, s.event_history, [](auto& i, EventHistoryEntry& h) { return read_event(i, h.event) && read(i, h.resolved_tick); })) return fail(error, "invalid history");
-    if (!read_vector(in, s.objectives, [](auto& i, ObjectiveState& objective) { return read_enum(i, objective.type) && read(i, objective.target) && read(i, objective.progress) && read(i, objective.completed); })) return fail(error, "invalid objectives");
+    if (!read_vector(in, s.objectives, [version](auto& i, ObjectiveState& objective) {
+            if (!(read_enum(i, objective.type) && read(i, objective.target) && read(i, objective.progress) && read(i, objective.completed))) return false;
+            return version < 6U || (read(i, objective.required_sustained_ticks) && read(i, objective.sustained_ticks) && read(i, objective.completed_tick));
+        })) return fail(error, "invalid objectives");
+    if (version < 6U) {
+        for (auto& objective : s.objectives) {
+            if (objective.type == ObjectiveType::ProvideServiceCoverage ||
+                objective.type == ObjectiveType::ReachTransitRidership ||
+                objective.type == ObjectiveType::ReduceCongestion) {
+                objective.required_sustained_ticks = s.rules.ticks_per_month * 3ULL;
+                objective.sustained_ticks = objective.completed ?
+                    objective.required_sustained_ticks : 0U;
+            }
+        }
+    }
     if (!read_enum(in, s.tutorial.current) || !read(in, s.tutorial.enabled) || !read(in, s.tutorial.skipped) || !read(in, s.tutorial.completed) || !read(in, s.tutorial.started_tick) || !read(in, s.tutorial.completed_tick)) return fail(error, "invalid tutorial");
     for (auto& value : s.tutorial.completed_steps) if (!read(in, value)) return fail(error, "invalid tutorial steps");
     if (version >= 3U) {

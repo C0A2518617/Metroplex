@@ -50,4 +50,17 @@ describe("modular construction features", () => {
       ["utility.line.sewage", "UtilitySewage"],
     ]);
   });
+
+  it("exposes distinct waste and place tradeoffs with authoritative prices", () => {
+    expect(buildItems("waste", false, 1, 1).map(item =>
+      [item.id, item.kind, item.price, item.upkeep, item.capacity])).toEqual([
+      ["build.landfill", "Landfill", "$3,500", "$55 / 月", "人口600人分"],
+      ["build.incinerator", "WasteIncinerator", "$9,500", "$180 / 月", "人口1,000人分＋発電100"],
+    ]);
+    expect(buildItems("places", false, 1, 1).map(item =>
+      [item.id, item.kind, item.price, item.capacity])).toEqual([
+      ["build.park", "PocketPark", "$600", "生活環境 +18%"],
+      ["build.plaza", "StationPlaza", "$900", "旅客到達性 +12%"],
+    ]);
+  });
 });

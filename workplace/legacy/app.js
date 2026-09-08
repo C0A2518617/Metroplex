@@ -52,6 +52,10 @@ document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
   button.addEventListener('click', () => window.chrome?.webview?.postMessage({
     type:'newGameDifficulty', value:button.dataset.newGameDifficulty
   })));
+document.querySelectorAll('[data-new-game-preset]').forEach(button =>
+  button.addEventListener('click', () => window.chrome?.webview?.postMessage({
+    type:'newGamePreset', value:button.dataset.newGamePreset
+  })));
 document.querySelectorAll('[data-audio-channel]').forEach(input =>
   input.addEventListener('input', () => window.chrome?.webview?.postMessage({
     type:'audioSettings', channel:input.dataset.audioChannel, value:Number(input.value)
@@ -78,6 +82,12 @@ window.applySystemScreens = state => {
   document.getElementById('newWorldSeed').textContent = String(newWorld.seed ?? '—');
   document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
     button.classList.toggle('selected', button.dataset.newGameDifficulty === (newWorld.difficulty || 'Normal')));
+  document.querySelectorAll('[data-new-game-preset]').forEach(button =>
+    button.classList.toggle('selected', button.dataset.newGamePreset === (newWorld.startPreset || 'Empty')));
+  const presetNote = document.getElementById('newWorldPresetNote');
+  if (presetNote) presetNote.textContent = newWorld.startPreset === 'RailReady'
+    ? '小さな道路、住宅ゾーン、電力・上水・下水と2か所の駅前候補を含みます。通常の資金・経済・解放条件で鉄道を目指します。'
+    : '空の土地からすべてを建設します。';
   document.getElementById('newWorldWater').textContent = newWorld.waterEnabled
     ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : '無効';
   document.getElementById('newWorldWaterDown').disabled = !newWorld.waterEnabled;
@@ -2811,6 +2821,12 @@ window.applyFinanceSnapshot = finance => {
   setText('financeDebtSummary', `${uiString('債務', 'Debt')} ${money(Number(finance.debt) || 0)}`);
   setText('financeRevenueTotal', money(Number(finance.revenueTotal) || 0));
   setText('financeExpenseTotal', money(Number(finance.expenseTotal) || 0));
+  const average = values => values?.length ? values.reduce((sum, value) => sum + Number(value || 0), 0) / values.length : 0;
+  const transition = finance.policyTransitionActive ? uiString('移行中。次の月次更新で目標との差が半分になります。', 'Transition active. The next monthly update closes half the remaining gap.') : uiString('決定値と実効値は一致しています。', 'Targets and effective values match.');
+  setText('taxPolicyHelp', `${uiString('平均決定税率', 'Average target tax')} ${(average(finance.taxRates) * 100).toFixed(1)}% → ${uiString('実効', 'effective')} ${(average(finance.effectiveTaxRates) * 100).toFixed(1)}%。${transition} ${uiString('現在の月次収入', 'Current monthly revenue')} ${money(Number(finance.revenueTotal) || 0)}。`);
+  setText('fundingPolicyHelp', `${uiString('平均決定予算', 'Average target funding')} ${(average(finance.civicFunding) * 100).toFixed(0)}% → ${uiString('実効', 'effective')} ${(average(finance.effectiveCivicFunding) * 100).toFixed(0)}%。${transition} ${uiString('現在の運営支出', 'Current operating expense')} ${money(Number(finance.operatingTotal) || 0)}。`);
+  const citizen = finance.citizenPolicy || {};
+  setText('citizenPolicyHelp', `${transition} ${uiString('利用料収入', 'Fee revenue')} ${money(Number(citizen.feeRevenue) || 0)} − ${uiString('生活支援', 'support')} ${money(Number(citizen.supportExpense) || 0)} = ${money(Number(citizen.netRevenue) || 0)}。${uiString('見送られた受診', 'Avoided visits')} ${(citizen.avoidedVisits || []).reduce((sum, value) => sum + Number(value || 0), 0).toFixed(1)}。`);
   setText('financeNote', balance >= 0 ?
     uiString('現在の月次経常予算は黒字です。建設費は今月の収支で確認できます。', 'The recurring monthly budget is in surplus. Construction appears in This Month.') :
     uiString('現在の月次経常予算は赤字です。税率と運営費を確認してください。', 'The recurring monthly budget is in deficit. Review tax rates and operating costs.'));
@@ -3090,6 +3106,23 @@ function filterAdvisors() {
   });
   document.getElementById('advEmpty').classList.toggle('show', shown === 0);
 }
+window.applyChallengeSnapshot = challenges => {
+  const list = document.getElementById('challengeList');
+  const state = document.getElementById('challengeState');
+  if (!list || !state) return;
+  const unlocked = Boolean(challenges?.unlocked);
+  state.textContent = unlocked ? uiString('挑戦中', 'Active') : uiString('Cityで解放', 'Unlocks at City');
+  list.textContent = '';
+  (challenges?.items || []).forEach(item => {
+    const card = document.createElement('article');
+    card.className = `challenge-card${item.completed ? ' complete' : ''}${unlocked ? '' : ' locked'}`;
+    const progress = Math.round(Math.max(0, Math.min(1, Number(item.progress) || 0)) * 100);
+    const status = item.completed ? localized('達成') : unlocked ?
+      `${progress}% · ${Number(item.sustainedMonths || 0).toFixed(1)}/${localized('3か月')}` : localized('未解放');
+    card.innerHTML = `<div><strong>${localized(item.name)}</strong><span>${status}</span></div><p>${localized(item.condition)}</p><em>${localized('報酬')}: ${localized(item.reward)}</em><i style="width:${progress}%"></i>`;
+    list.appendChild(card);
+  });
+};
 document.getElementById('advRegion').onchange = filterAdvisors;
 document.querySelectorAll('.modal-window[data-win="advisor"] .side-tab').forEach(tab => {
   tab.onclick = () => {

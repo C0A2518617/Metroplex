@@ -282,7 +282,7 @@ Rail tutorialは初見時の空間計画をしやすくするため、「駅2つ
 | P1（Web選択インスペクタ・固有名・分析表示／実装済み） | 実装・回帰1.5人日 | 虫眼鏡の意味を統一し、都市へ愛着を持てる名称と初心者／分析派の両方に合う情報密度を提供 | [main][main]、[runtime][runtime]、[html][html]、[legacy CSS][legacycss]、[inspection model](C:/Users/toru3700X/Desktop/Metroplex/engine/ui/inspection.cpp) | 建物名・住所・接道路名が再読込で安定。標準／分析を選択維持で切替。分析値は実シミュレーション値。公共設備選択でInfoViewへ自動遷移しない。閉じる・対象消滅・再選択を同期。`web-ui-release`全build、CTest、Web UI check合格 |
 | P1（複線架線・線路立体化・列車補間・駅操作／実装済み） | 実装・回帰1–2人日 | 複線の架線重複を除き、近景の鉄道品質、列車の滑らかさ、駅の建設・選択の確実性を改善 | [rail render][railrender]、[rail network][rail]、[main][main]、[runtime][runtime]、[core tests][tests] | 平行複線に共用門型柱1組と各線の接触線。レール・枕木が立体。列車を描画frame間補間。駅敷地全体を選択可能。駅が道路へsnapしpreview位置で確定。施設種別を固有見出しに表示。`web-ui-release`全build、CTest **36/36**、Web UI check **52/52**合格 |
 | P1（チュートリアル誘導整合・施設敷地ゾーニング／実装済み） | 実装・回帰1人日 | 完了画面から離脱できるようにし、案内と実際の操作位置の食い違い、施設とゾーンの二重占有を解消 | [main][main]、[zoning placement][zoning]、[runtime][runtime]、[html][html]、[legacy CSS][legacycss]、[Web UI tests][tutoriali18ntest]、[core tests][tests] | 完了時だけ×を表示して閉じられる。閉じた完了cardは状態更新で再出現しない。各段階が画面内で可視の項目・tab・buttonを指し、card自身と重なる場合は反対側へ退避。公共、インフラ、駅、車庫の敷地セルをpreviewと正本commandの両方から除外。施設を既存ゾーン上へ建てた場合は下の指定を消す。`web-ui-release`全build、CTest **36/36**、Web UI check **54/54**合格 |
-| P1（タイトル起点の選択式チュートリアル／実装済み） | 実装・回帰1人日 | 新規都市を毎回拘束せず、経験と目的に合う長さで学習を開始できる | [main][main]、[tutorial][tutorial]、[session][session]、[runtime][runtime]、[html][html]、[i18n][i18n]、[tutorialdoc][tutorialdoc]、[core tests][tests] | タイトルにTutorialを表示。基本操作3段、都市基盤7段、はじめての都市12段を選べる。通常New Cityはtutorial無効。選択コースと途中進捗をsave format 5で往復し、旧版は完全版へ移行。コース別の分母と完了文を表示。Escape／戻るとfocus復帰に対応。`web-ui-release`全build、CTest **36/36**、Web UI check **55/55**合格 |
+| P1（タイトル起点の選択式チュートリアル／実装済み） | 実装・回帰1人日 | 新規都市を毎回拘束せず、経験と目的に合う長さで学習を開始できる | [main][main]、[tutorial][tutorial]、[session][session]、[runtime][runtime]、[html][html]、[i18n][i18n]、[tutorialdoc][tutorialdoc]、[core tests][tests] | タイトルにTutorialを表示。基本操作3段、都市基盤7段、はじめての都市12段を選べる。通常New Cityはtutorial無効。選択コースと途中進捗を現行save format 6で往復し、旧版は完全版へ移行。コース別の分母と完了文を表示。Escape／戻るとfocus復帰に対応。実装時の`web-ui-release`全build、CTest **36/36**、Web UI check **55/55**合格 |
 | P2（駅舎の視認性と個性） | アート・実装2–4人日 | 縮小時にも駅を判別でき、地方駅・中央駅へ愛着と格の差を与える | [rail render][railrender]、[station builder][station] | 道路側入口、駅名サイン、local/central差、夜間照明を通常カメラで判別可能。昼夜・複数角度・建設preview・選択highlightで破綻せず、性能予算内 |
 | P2（任意の短編チュートリアル） | 設計・実装4–7人日 | 初回導線を長くせず、つまずきやすい中級機能を必要な時に学べる | [tutorial][tutorial]、[session][session]、[runtime][runtime]、[html][html]、[i18n][i18n] | ヘルプから再生できる「鉄道運行」「建設不可の診断」「財政・市債」の3本を用意。各3–6分、途中中断・再開可能、対象機能の初回利用時は任意開始を提示。既存都市を破壊せず、完了報酬や機能解禁の必須条件にしない。初見試験で各課題の自力完了率80%以上 |
 
@@ -482,19 +482,19 @@ USD価格の取得先: [TheoTown API](https://store.steampowered.com/api/appdeta
 | [ ] | **P2-01 mainと巨大テストの責任分割** | 6–12人日 | 修正時の影響範囲と検証時間を減らす | [main][main]、[tests][tests]、[world_save][worldsave] | bridge dispatch、save orchestration、simulation step、計測を段階抽出。外部動作／保存互換／決定性が維持され、各責任を独立してテスト可能。全面書換えはしない |
 | [ ] | **P2-02 UIの状態所有者を統一する** | 6–10人日 | modal競合、二重イベント、翻訳同期の不具合を減らす | [App.tsx][app]、[runtime][runtime]、[legacy][legacy]、[player_ui][pui] | 機能ごとにReact・旧JS・nativeの責任を記録。1画面ずつ単一のstate/commandへ移行。native fallbackの必須機能を定義し、3実装で同じ画面を拡張しない |
 | [ ] | **P2-03 建設カタログと翻訳をデータ化する** | 3–6人日 | 費用・能力・条件・文言の食い違いを減らす | [transport catalog][transportcatalog]、[protocol][protocol]、[i18n][i18n]、[main][main] | 価格以外の能力・寸法・解放・維持費も同じmetadata源へ。日英はキーで管理しDOM全文置換への依存を減らす。難易度別previewと請求が一致 |
-| [ ] | **P2-04 中盤以降の選択と達成条件を追加**（B10） | 4–8人日 | 継続プレイと再挑戦の理由を増やす | [session][session]、[PROGRESSION][progressdoc]、[advisor][advisor] | 3つ程度の短い挑戦を用意。収支維持は期間を持たせ、鉄道・再開発・渋滞改善の選択に結果差が出る。City以降にも目に見える到達報酬がある |
+| [x] | **P2-04 中盤以降の選択と達成条件を追加**（B10） | 実績4–8人日 | 継続プレイと再挑戦の理由を増やす | [session][session]、[PROGRESSION][progressdoc]、[advisor][advisor] | **完了**。City以降にサービス80%、鉄道500人/時、混雑70%以下を各3か月かつ健全財政で維持する都市プログラムを追加。失敗時は継続月をリセットし、建設費-8%、需要+5%、輸出容量+8%の恒久報酬を実計算・UI・session v6保存へ接続 |
 | [ ] | **P2-05 音楽・効果音の仕上げ** | 2–5人日＋音源制作／購入 | 長く街を眺める体験を改善 | [audio][audio]、[AUDIO_RUNTIME][audiodoc]、[audio sources][audiorights] | 許諾済みの少数BGMで選択・音量・ループ・場面切替を確認。建設成功／失敗の適切な音を設ける。踏切・車内音との音量競合を実際に聴いて受入 |
 | [ ] | **P2-06 アクセシビリティと入力設定** | 3–6人日 | 小画面・高DPI・色覚・入力の選択肢を改善 | [settings][settings]、[legacycss][legacycss]、[i18n][i18n]、[window][window] | UI/文字倍率、キー再割当、色以外の状態識別、focusとEsc動作を確認。拡大しても配置不能にならず、設定が再起動後も維持される |
 | [ ] | **P2-07 保存一覧と保存停止時間を改善** | 3–5人日 | 都市数増加時の待ち時間と操作中断を減らす | [save_manager][savemanager]、[city_save][citysave]、[main][main] | 一覧表示のために全都市のworldを毎回復元しないmetadata設計。50都市程度で開く時間を測る。snapshotとI/Oを分離する場合もシミュレーション整合性を保つ |
-| [x] | **P2-08 文書と互換表を現行版に合わせる**（B11） | 実績1人日未満 | 古い完了印による誤判断・再調査を減らす | [README][readme]、[TUTORIAL][tutorialdoc]、[SAVE_COMPATIBILITY][savedoc]、[THIRD_PARTY][thirdparty]、[release checklist][releasecheck] | **完了**。0.1.0／2026-09-08を基準に製品UI、44/44検証、world format 20、session v5、全22 section版、既知制約を統一。現在状態を主表と末尾完了節へ集約し、旧結果は日付付き履歴として保持 |
+| [x] | **P2-08 文書と互換表を現行版に合わせる**（B11） | 実績1人日未満 | 古い完了印による誤判断・再調査を減らす | [README][readme]、[TUTORIAL][tutorialdoc]、[SAVE_COMPATIBILITY][savedoc]、[THIRD_PARTY][thirdparty]、[release checklist][releasecheck] | **完了・追随済み**。0.1.0／2026-09-08を基準に製品UI、44/44検証、world format 20、session v6、UtilityFacilities v2を含む全22 section版、既知制約を統一。現在状態を主表と末尾完了節へ集約し、旧結果は日付付き履歴として保持 |
 | [x] | **P2-09 障害報告とサポート導線** | 実績1人日 | 販売後の調査・復旧を速める | [build_info][buildinfo]、[log][log]、[runtime_paths][paths]、[main][main]、`docs/SUPPORT.md`、`docs/KNOWN_ISSUES.md` | **完了**。Credits & Supportでversion/commit、logフォルダー、診断概要copy、配布guideへ到達。添付内容・privacy・backup復元・連絡先・既知問題を表示／配布し、情報を自動送信しない |
 | [ ] | **P2-10 Steam機能を製品方針に合わせて整備** | 2–5人日＋Steam側設定 | PC移行と再訪の利便性を改善 | [save_manager][savemanager]、[runtime_paths][paths]、[build_info][buildinfo]、[SHIPPING][shippingdoc] | 実績は少数でも実状態へ接続。Cloudを採用する場合は都市ID・世代・競合・設定分離を検証。Steam Auto-Cloud等の外部設定も確認。未採用機能をストアで表示しない |
-| [ ] | **P2-11 生活インフラに比較できる選択肢を追加する** | 4–8人日 | 容量・費用・外部影響を比較する経営判断を増やす | [BuildTray][buildtray]、[player_ui][pui]、[utility_facility_render][utilityrender]、[main][main] | 既存3種に対して役割が異なる2種程度を先に設計。建設費・維持費・供給能力・立地条件の差をUIと実計算に接続し、配置／撤去／保存再開を確認。内部enum全種の追加を必須にしない |
-| [ ] | **P2-12 公園・広場を通常建設から編集できるようにする** | 4–7人日 | 駅前や住宅地を自分で整える楽しさを増やす | [BuildTray][buildtray]、[player_ui][pui]、[main][main]、[fixture][fixture]、[city_save][citysave] | 公園・広場の最小2用途を通常UIで配置・撤去・保存再開可能にする。費用と効果を実装に一致させ、地価等に効果を約束するなら計算へ接続。道路・建物・地形との衝突条件を確認 |
-| [ ] | **P2-13 鉄道を早く試せる任意の開始プリセットを用意する** | 3–6人日 | 初回でも主役へ到達しやすくし再プレイを促す | [session][session]、[main][main]、[menu][menu]、[tutorial][tutorial] | 通常の空都市開始に加え、小さな生活基盤・2駅候補を備えた選択肢を用意。初期資産と目的を明示し、通常の保存・経済・解放ルールで遊べる。自動撮影用fixtureの隠れた補正に依存しない。初見テストで到達時間を測る |
+| [x] | **P2-11 生活インフラに比較できる選択肢を追加する** | 実績4–8人日 | 容量・費用・外部影響を比較する経営判断を増やす | [BuildTray][buildtray]、[player_ui][pui]、[utility_facility_render][utilityrender]、[main][main] | **完了**。最終処分場は安価・大容量・周辺地価悪化、ごみ発電施設は高価・高維持費・大容量・発電100・局所影響小として実装。人口連動のごみ発生、未処理ペナルティ、建設／維持費、配置／撤去、UtilityFacilities v2保存、UI比較へ接続 |
+| [x] | **P2-12 公園・広場を通常建設から編集できるようにする** | 実績4–7人日 | 駅前や住宅地を自分で整える楽しさを増やす | [BuildTray][buildtray]、[player_ui][pui]、[main][main]、[fixture][fixture]、[city_save][citysave] | **完了**。ポケットパークと駅前広場を通常UIへ追加し、専用low-poly外観、費用・維持費、配置／撤去／保存再開を実装。公園は150mの生活環境+18%、広場は120mの旅客+12%・顧客／office+8%を地価入力へ反映 |
+| [x] | **P2-13 鉄道を早く試せる任意の開始プリセットを用意する** | 実績3–6人日 | 初回でも主役へ到達しやすくし再プレイを促す | [session][session]、[main][main]、[menu][menu]、[tutorial][tutorial] | **内部実装完了**。タイトルで空の都市／鉄道準備型を選択。後者は通常の道路・住宅ゾーン・3供給施設と実接続・2駅前候補を作り、追加資金・鉄道資産・解放・需要補正を与えない。通常worldとして保存可能。初見プレイヤーの鉄道到達時間測定は外部リリース判定 |
 | [x] | **P2-14 ログ容量と世代を制限する**（B17） | 実績1人日未満 | 長時間運用のディスク消費と調査負荷を抑える | [log][log]、[runtime_paths][paths] | **完了**。active 4 MiB、過去3世代を上限とし、同一processのthread mutexとWindows named mutexで同時出力を直列化。各書込み後にflushし、再起動時rotation・書込不可の非fatal動作・世代上限を回帰検査 |
 | [x] | **P2-15 設定・world置換とtextureパスの境界を保護する**（B17、B18） | 実績1人日 | 小規模なデータ喪失とassetルート外読込を防ぐ | [settings.cpp][settingscpp]、[world_save][worldsave]、[material_runtime][materialruntime]、[texture manifest][texturemanifest]、`engine/core/atomic_file.*` | **完了**。Windowsは`MoveFileExW(REPLACE_EXISTING|WRITE_THROUGH)`で旧版を先に消さず、失敗時にstagingだけを除去。textureはcanonicalなtextures root内へ限定し、正規の`../roads`成功、絶対／外部／symlink・junction逸脱拒否を検査 |
-| [ ] | **P2-16 政策の結果まで分かるヘルプを加える** | 2–4人日 | 財政・供給の数値を具体的な行動へ結びつける | [tutorial][tutorial]、[advisor][advisor]、[finance][finance]、[runtime][runtime] | 財政画面を開くだけでなく、任意の小さな政策変更について適用額・反映時期・結果を見る案内を用意。変更しない選択も許し、危険な税率変更をtutorial通過条件にしない。供給不足や建設拒否の理由から該当ヘルプへ進める |
+| [x] | **P2-16 政策の結果まで分かるヘルプを加える** | 実績2–4人日 | 財政・供給の数値を具体的な行動へ結びつける | [tutorial][tutorial]、[advisor][advisor]、[finance][finance]、[runtime][runtime] | **完了**。税率・サービス予算・利用料／給付に常設の説明を追加し、設定平均→実効平均→次回決算の現在収入・運営費・純額・回避利用まで実値で表示。変更は任意と明記し、資金不足の建設拒否から財政へ直接遷移 |
 
 ### P3 — 拡張範囲を管理する
 
@@ -505,7 +505,7 @@ USD価格の取得先: [TheoTown API](https://store.steampowered.com/api/appdeta
 | [ ] | **P3-03 MOD配布・Workshopは本体安定後に判断** | 調査1–2人日、実装10–20人日以上 | 将来の継続性とコミュニティ価値 | [assetcatalog][assetcatalog]、[asset_command][assetcommand]、[SHIPPING][shippingdoc] | 採用判断を先に行う。実装するなら版依存、欠落MOD、読込失敗、保存互換を定義してから公開。採用しない場合も本体に支障がない |
 | [ ] | **P3-04 追加交通機関・車の運転を発売必須にしない** | 範囲整理0.5–1人日、各実装は別見積 | 巨大化を抑え、鉄道と都市の完成度を優先 | [multimodal][multimodal]、[transport catalog][transportcatalog]、[Instruction][instruction] | 現在遊べる交通と将来構想を分離。自動車運転や航空等を未実装のまま宣伝しない。追加時は道路／鉄道と同じ保存・経済・UI契約を用意 |
 
-合計**39項目: P0 3件、P1 16件、P2 16件、P3 4件**。P0 3件、P1 16件、P2のうち4件（P2-08、09、14、15）の内部実装・自動受入は完了した。残件はP2 12件、P3 4件と、コード外のリリース判定3件である。Claude照合で10項目を追加し、保存・鉄道接続等の既存項目も更新した。
+合計**39項目: P0 3件、P1 16件、P2 16件、P3 4件**。P0 3件、P1 16件、P2のうち9件（P2-04、08、09、11〜16）の内部実装・自動受入は完了した。残件はP2 7件、P3 4件と、コード外のリリース判定である。Claude照合で10項目を追加し、保存・鉄道接続等の既存項目も更新した。
 
 ## 12. 実施順序と出荷判定
 
@@ -1430,7 +1430,7 @@ P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エ
 
 内部x100固定試験は、20万人・Web UI込み60秒で平均15.49 FPS、p99 75.18ms、実効49.57倍だった。製品UIで選べる最大速度はx10であり、x100の額面達成はP1発売阻害から外してP2のシミュレーション最適化候補とする。60秒の起動直後にはprivate bytes 696MB→1.28GB、VRAM 216→682MBのwarm-upが見えるが、固定x100の600秒後半はゲーム本体private -1.60MiB/分、VRAM 0、200Kの1時間後半はprivate +0.124MiB/分、VRAM 0だった。長時間の継続増加は観測されていない。
 
-最終内部検証は必須`web-ui-release`、Web UI **60/60**、CTest **44/44**、package hash検査、別cwdのpackaged smokeで構成する。外部環境を使う次の4件はP1実装残件に数えず、発売前のリリース判定とする。
+最終内部検証は必須`web-ui-release`、Web UI **61/61**、CTest **44/44**、package hash検査、別cwdのpackaged smokeで構成する。外部環境を使う次の4件はP1実装残件に数えず、発売前のリリース判定とする。
 
 - 最低対象Windows 11 64-bit PCで50K／200Kを各2時間測る。
 - 物理150% Windows表示スケールで全主要画面の欠け・重なりを確認する。
@@ -1445,7 +1445,21 @@ P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エ
 |---|---|---:|---|---|---|
 | P2-14 | ログ容量と世代制限 | 1人日未満 | 長時間プレイによる無制限なディスク消費を防ぎ、直近障害を保持 | `engine/core/log.*`, `tests/test_main.cpp` | active 4 MiB＋3世代。Windows named mutexとthread mutexで出力／rotationを直列化し、再起動、同時thread、書込不可、世代上限を検査。書込失敗はゲームを終了させない |
 | P2-15 | atomic置換とtexture境界 | 1人日 | 置換失敗時の設定／world喪失とasset外読込を防止 | `engine/core/atomic_file.*`, `engine/shipping/settings.cpp`, `engine/persistence/world_save.cpp`, `engine/assets/material_runtime.cpp`, `tests/test_main.cpp` | destinationを事前削除しない置換へ統一。失敗時に旧版保持。canonical root内の`../roads`を許可し、絶対、外部、symlink/junction経由を拒否 |
-| P2-08 | 現行文書・互換表 | 1人日未満 | 古いversion記述や完了印による再調査を防止 | `README.md`, `docs/TUTORIAL.md`, `docs/SAVE_COMPATIBILITY.md`, `docs/RELEASE_CHECKLIST.md`, `docs/KNOWN_ISSUES.md` | 0.1.0／2026-09-08を基準にworld format 20、session v5、全22 section、製品UI、既知制約、検証結果を同期 |
+| P2-08 | 現行文書・互換表 | 1人日未満 | 古いversion記述や完了印による再調査を防止 | `README.md`, `docs/TUTORIAL.md`, `docs/SAVE_COMPATIBILITY.md`, `docs/RELEASE_CHECKLIST.md`, `docs/KNOWN_ISSUES.md` | 0.1.0／2026-09-08を基準にworld format 20、session v6、UtilityFacilities v2を含む全22 section、製品UI、既知制約、検証結果を同期 |
 | P2-09 | 障害報告・サポート導線 | 1人日 | 販売後の初動とsave復旧を短縮 | `engine/app/main.cpp`, `engine/ui/player_ui.*`, `workplace/final.html`, `workplace/legacy/app.js`, `docs/SUPPORT.md`, packaging scripts | titleのCredits & Supportからversion/commit、log、copy可能な要約、guideへ到達。添付内容、privacy、backup復元、既知問題、GitHub Issuesを案内。診断を自動送信しない |
 
-最終検証は必須`web-ui-release`の全ビルド、Web UI型・構文・Vitest **60/60**、CTest **44/44**が成功した。`out/Metroplex`は`SUPPORT.md`と`KNOWN_ISSUES.md`を含む必須34ファイル、texture manifest 45件、全artifact SHA-256を検証してPASSした。P2残件は12件である。
+この時点の検証は必須`web-ui-release`の全ビルド、Web UI型・構文・Vitest **60/60**、CTest **44/44**が成功した。`out/Metroplex`は`SUPPORT.md`と`KNOWN_ISSUES.md`を含む必須34ファイル、texture manifest 45件、全artifact SHA-256を検証してPASSした。その後のP2追加実装は次節を現在状態とする。
+
+### 2026-09-08 P2-04／11／12／13／16 完了
+
+中盤の目標、廃棄物の経営判断、公園・駅前編集、鉄道へ近い任意開始、政策結果ヘルプを一組として実装した。P2-13の初見到達時間だけは、実装の完了条件から分けた外部リリース判定として残す。
+
+| 優先度 | 作業 | 工数実績 | 期待インパクト | 関連ファイル | 完了条件／結果 |
+|---|---|---:|---|---|---|
+| P2-04 | City以降の都市プログラム | 4–8人日 | 継続プレイに短期目標と恒久報酬を加える | `engine/game/game_session.*`, `engine/app/main.cpp`, `workplace/runtime.js`, `docs/PROGRESSION.md` | サービス・鉄道・渋滞の条件を健全財政で3か月維持。継続月をsession v6へ保存し、建設費・需要・輸出容量の実補正を付与 |
+| P2-11 | ごみ処理の比較選択 | 4–8人日 | 初期費用・維持費・容量・周辺影響を選ぶ経営判断 | `engine/app/main.cpp`, `engine/ui/player_ui.*`, `workplace/ui/src/features/build/BuildTray.tsx` | 最終処分場とごみ発電施設を人口連動の発生量、未処理ペナルティ、発電、地価、会計、保存へ接続 |
+| P2-12 | 公園・駅前広場 | 4–7人日 | 空地を都市景観と地価戦略へ変える | `engine/graphics/utility_facility_render.cpp`, `engine/persistence/world_save.*`, `workplace/ui/src/features/build/BuildTray.tsx` | 2用途を通常建設・撤去・保存でき、固有外観と範囲効果が実際の地価入力へ反映 |
+| P2-13 | 鉄道準備型の開始 | 3–6人日 | 鉄道へ向かう初回の仕込みを短縮 | `engine/app/main.cpp`, `workplace/final.html`, `workplace/legacy/app.js` | タイトルで明示選択し、通常道路・ゾーン・施設・接続・駅前候補のみを生成。隠れた資金・解放・需要補正なし。初見時間は外部判定 |
+| P2-16 | 政策結果ヘルプ | 2–4人日 | 財政設定と次回決算の因果を読めるようにする | `engine/app/main.cpp`, `workplace/final.html`, `workplace/runtime.js`, `workplace/styles/legacy.css` | 各設定に任意の説明を置き、設定値・実効値・反映時期・実収支を表示。資金不足から財政へ遷移 |
+
+最終検証は必須`web-ui-release`の全ビルド、Web UI型・構文・Vitest **61/61**、CTest **44/44**、package必須34ファイル・manifest 45件のhash検査、別cwdのpackaged smokeがすべて成功した。P2残件は7件である。
