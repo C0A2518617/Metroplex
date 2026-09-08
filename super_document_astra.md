@@ -1543,11 +1543,11 @@ WindowsとmacOSの両方で、AIへ低ポリモデルを作らせ、同じAsset 
 
 ### 2026-09-08 瓦屋根の二階建て民家を正式導入
 
-Model Workbenchで制作した「瓦屋根の二階建て民家」を、最初のshipped published growableとして通常ゲームへ追加した。Asset Commands JSONを制作上の正本に保ち、そこから生成した編集用`.massetproj`とimmutable `.mplxasset` revision 5を同梱する。起動時は43件のprocedural builtinへ同梱published catalogを追加し、その後にユーザーの`%LOCALAPPDATA%/Metroplex/assets/published`を重ねる。ユーザー側に同一ID・同一revisionがあれば、その内容が最終的に優先される。
+Model Workbenchで制作した「瓦屋根の二階建て民家」を、最初のshipped published growableとして通常ゲームへ追加した。Asset Commands JSONを制作上の正本に保ち、そこから生成した編集用`.massetproj`とimmutable `.mplxasset` revision 6を同梱する。起動時は43件のprocedural builtinへ同梱published catalogを追加し、その後にユーザーの`%LOCALAPPDATA%/Metroplex/assets/published`を重ねる。ユーザー側に同一ID・同一revisionがあれば、その内容が最終的に優先される。
 
 | 優先度 | 作業 | 工数実績 | 期待インパクト | 関連ファイル | 完了条件／結果 |
 |---|---|---:|---|---|---|
-| P1 | 日本住宅assetの製品品質調整 | 1人日未満 | 低密度住宅地へ日本固有の輪郭と生活感を加える | `tools-external/model-workbench/commands/japanese-kawara-house.commands.json`, `assets_source/projects/buildings/japanese-kawara-house.massetproj` | residential／low／level 1／Japan、10×11 m、+Z道路正面、Y=0接地。32 objects、68 instances、6 materials、816 triangles、高さ7.49 m。濃灰瓦、白モルタル、木玄関、南面ベランダ、雨樋、室外機、塀、郵便受けを通常距離で識別 |
+| P1 | 日本住宅assetの製品品質調整 | 1人日未満 | 低密度住宅地へ日本固有の輪郭と生活感を加える | `tools-external/model-workbench/commands/japanese-kawara-house.commands.json`, `assets_source/projects/buildings/japanese-kawara-house.massetproj` | residential／low／level 1／Japan、10×11 m、+Z道路正面、Y=0接地。32 objects、68 instances、6 materials、836 triangles、高さ7.54 m。濃灰瓦、白モルタル、木玄関、南面ベランダ、雨樋、室外機、塀、郵便受けを通常距離で識別 |
 | P1 | 同梱catalogと通常発生 | 0.5人日 | Asset Builder成果を特殊fixtureでなく通常の区画成長へ接続 | `CMakeLists.txt`, `engine/app/main.cpp`, `assets_source/published/` | runtimeの`assets/published`をstageし、builtins後に登録。低密度の最大間口を10 m、通常parcel有効奥行を11 mへ合わせ、10×11 m site・scale 1.0で正本selectionが成立。既存43件は用途やlotが重なるため削除せず保持 |
 | P1 | 昼夜・屋根・LODの受入 | 0.5人日 | 製品rendererでの向き、接地、瓦面、texture、夜間状態を固定 | `tests/asset_preview_tests.cpp`, `build/kawara-gallery-accepted/` | portableとnative apply／validate／buildはerror 0／warning 0。DX12 detail pageを1920×1050の12:00／00:00で取得し、暗色瓦面と住戸単位の暖色窓点灯を確認。通常距離はauthored mesh、遠距離は既存district overviewへ移るため個別assetだけの高負荷LODを追加しない |
 | P0 | catalog撮影初回tickの初期化 | 0.25人日 | 製品内の昼夜受入を再現可能にし、同じ入口を使う診断のaccess violationを防ぐ | `engine/app/main.cpp` | New Game／Loadを経由しないcapture modeでもwater／sewage／powerのchunk service配列を最初のsimulation tick前に実体化。既存23建物fallback galleryと44 growable昼夜captureが終了コード0 |
@@ -1555,5 +1555,7 @@ Model Workbenchで制作した「瓦屋根の二階建て民家」を、最初�
 三角柱で作る妻壁は、capsをPlaster、屋根下へ回るside facesをRoofに分けた。これにより明色の下地面が瓦を覆って見える問題を除き、切妻全体を濃灰瓦として読める。Glassは`window01_dark`／`window01_light`の既存pairを使い、0.45 m反復・emission 1.0を住宅scheduleへ渡すため、昼は暗いガラス、深夜は全点灯でなく室単位の散在点灯になる。専用texture、外部ライブラリ、別asset loaderは追加していない。
 
 受入画像で見つかった住宅上の灰色boxとoffice上の大型parapetはasset本体ではなく、gallery bodyとlot dressingに異なるvariation seedを渡していたため高さが分離した自動装飾だった。両者のseedを統一し、generic rooftop equipmentを平屋根だけへ限定、巨大な囲い型variantを廃止した。通常simulationのseed契約は元から一致しており、今回の修正は同じ不変条件をQA galleryにも適用する。
+
+拡大画像で屋根が「くの字」でなくX字に見えた原因は、妻壁用三角柱の断面が横向きで瓦面へ食い込んでいた初期rotationだった。縦向き断面へ修正し、屋根板厚を0.12 mへ抑え、棟を八角柱に変更した。瓦textureは単に高解像度化せず、既存`kawara`の反復を2.0 mから0.75 mへ、material tintを明るいneutral greyへ調整し、製品cameraのmipmap後にも瓦列が残るようにした。
 
 最終検証は必須`web-ui-release`の全ビルド、Web UI型・構文・Vitest、CTest **44/44**、`git diff --check`が成功した。portable previewはHTML／OBJ／MTLを生成して形状・材質・texture参照を検査し、最終的な表示判定は同じrevisionを読む製品DX12 rendererの昼夜captureで行った。

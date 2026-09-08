@@ -137,7 +137,7 @@ int main() {
     CHECK(shipped_catalog.size() == 1U);
     const auto shipped_revisions = shipped_catalog.revisions();
     CHECK(shipped_revisions.size() == 1U);
-    CHECK(shipped_revisions.front().revision == 5U);
+    CHECK(shipped_revisions.front().revision == 6U);
     const auto* kawara_house = shipped_catalog.resolve(shipped_revisions.front());
     CHECK(kawara_house != nullptr && kawara_house->name == "瓦屋根の二階建て民家");
     CHECK(kawara_house->preview.camera == "orbit:18,14,22" &&
@@ -174,6 +174,12 @@ int main() {
     CHECK(roof_material != kawara_house->materials.end() &&
         plaster_material != kawara_house->materials.end() &&
         gable_infill != kawara_house->objects.end() &&
+        roof_material->texture_scale_m < 0.80F &&
+        roof_material->base_color[0] > 0.55F &&
+        gable_infill->rotation_degrees[0] == -90.0F &&
+        gable_infill->rotation_degrees[2] == 0.0F &&
+        gable_infill->dimensions[0] > 7.8F &&
+        gable_infill->dimensions[2] < 2.3F &&
         gable_infill->face_materials[0] == static_cast<std::uint16_t>(
             std::distance(kawara_house->materials.begin(), roof_material)) &&
         gable_infill->face_materials[4] == static_cast<std::uint16_t>(
@@ -182,15 +188,22 @@ int main() {
         return std::any_of(kawara_house->objects.begin(), kawara_house->objects.end(),
             [&](const auto& object) { return object.name == name; });
     };
+    const auto ridge_cap = std::find_if(kawara_house->objects.begin(),
+        kawara_house->objects.end(), [](const auto& object) {
+            return object.name == "Roof ridge cap";
+        });
     CHECK(has_object("West Gable roof slope") &&
         has_object("East Gable roof slope") && has_object("Roof ridge cap") &&
-        has_object("Timber entrance door") && has_object("Balcony floor"));
+        has_object("Timber entrance door") && has_object("Balcony floor") &&
+        ridge_cap != kawara_house->objects.end() &&
+        ridge_cap->kind == metroplex::assets::AssetObjectKind::Cylinder &&
+        ridge_cap->segments == 8U);
 
     RoadRenderMesh kawara_preview;
     CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,
         *kawara_house, kawara_preview, &error));
-    CHECK(kawara_preview.vertices.size() == 1638U &&
-        kawara_preview.indices.size() / 3U == 816U);
+    CHECK(kawara_preview.vertices.size() == 1694U &&
+        kawara_preview.indices.size() / 3U == 836U);
     std::array<float, 3U> kawara_minimum{
         std::numeric_limits<float>::infinity(),
         std::numeric_limits<float>::infinity(),
@@ -209,7 +222,7 @@ int main() {
             ((vertex.road_flags >> 16U) & 0xffU) > 0U;
     }
     CHECK(std::abs(kawara_minimum[1]) < 1.0e-5F &&
-        kawara_maximum[1] < 7.50F &&
+        kawara_maximum[1] < 7.55F &&
         kawara_minimum[0] >= -5.0F && kawara_maximum[0] <= 5.0F &&
         kawara_minimum[2] >= -5.5F && kawara_maximum[2] <= 5.5F &&
         saw_emissive_window);

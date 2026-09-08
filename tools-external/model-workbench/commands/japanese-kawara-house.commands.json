@@ -49,13 +49,13 @@
       "name": "Roof",
       "texture": "kawara",
       "color": [
-        0.22,
-        0.25,
-        0.28,
+        0.56,
+        0.58,
+        0.62,
         1
       ],
       "roughness": 0.82,
-      "texture_scale_m": 2,
+      "texture_scale_m": 0.75,
       "reflectivity": 0.03
     },
     {
@@ -173,13 +173,13 @@
       "kind": "cylinder",
       "position": [
         0,
-        6.3,
+        6.366666666666667,
         -0.7
       ],
       "dimensions": [
-        2,
+        7.85196366097891,
         6.8,
-        7.85196366097891
+        2.2666666666666666
       ],
       "materials": {
         "all": "Plaster",
@@ -188,9 +188,9 @@
         "bottom": "Plaster"
       },
       "rotation": [
-        90,
+        -90,
         0,
-        90
+        0
       ],
       "segments": 3
     },
@@ -206,7 +206,7 @@
       ],
       "dimensions": [
         4.08779891873365,
-        0.17,
+        0.12,
         7.65
       ],
       "materials": "Roof",
@@ -228,7 +228,7 @@
       ],
       "dimensions": [
         4.08779891873365,
-        0.17,
+        0.12,
         7.65
       ],
       "materials": "Roof",
@@ -242,18 +242,24 @@
       "op": "upsert_object",
       "id": 7,
       "name": "Roof ridge cap",
-      "kind": "box",
+      "kind": "cylinder",
       "position": [
         0,
         7.39,
         -0.7
       ],
       "dimensions": [
-        0.23,
-        0.2,
-        7.8
+        0.3,
+        7.8,
+        0.3
       ],
-      "materials": "Roof"
+      "materials": "Roof",
+      "rotation": [
+        -90,
+        0,
+        0
+      ],
+      "segments": 8
     },
     {
       "op": "upsert_object",
