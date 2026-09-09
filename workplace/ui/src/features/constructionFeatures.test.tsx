@@ -56,6 +56,8 @@ describe("modular construction features", () => {
       [item.id, item.kind, item.footprint])).toEqual([
       ["build.power", "Power", "40 × 34m"],
       ["build.solar", "MegaSolar", "64 × 52m"],
+      ["build.wind", "WindTurbine", "24 × 70m"],
+      ["build.windLarge", "LargeWindTurbine", "72 × 70m"],
       ["build.water", "Water", "26 × 24m"],
       ["build.sewage", "Sewage", "48 × 44m"],
     ]);

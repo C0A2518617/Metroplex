@@ -1725,3 +1725,15 @@ utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。
 portable validationはerror 0、warning 1（141 instancesが住宅向け目安128を超過）。native `metroplex_asset_cli validate/inspect/build` は18 objects、141 instances、6 materials、5,544 vertices、2,292 trianglesで成功し、`.mplxasset` の生成も確認した。施設専用上限を6,000 verticesとして他施設の4,000上限は緩めていない。必須 `build.bat test` はweb-ui-release全target、Web UI配置検査、CTest **44/44成功**。`npm.cmd run check` はTypeScript／JS検査とVitest **69/69成功**。DX12の `utility-solar` 診断captureを追加し、通常描画と同じmeshで敷地寸法、道路側の向き、接地、パネル列、架台、柵、保守通路、変電設備、6材質を確認した。
 
 制約: 専用LOD meshはなく既存描画距離制御を使用する。`Variable` generator分類で保存するが、現行電力solverは日照・天候による出力曲線を持たず定格300固定。141 instancesは汎用目安を13超えるが、施設専用vertex／triangle予算内。夜間は既存material/light経路を使用し、パネル自体を発光させる専用演出や施設固有の夜間灯は追加していない。任意の外部published utilityをIDだけで採用する汎用registry化は今後の課題。
+
+## 2026-09-09 風力発電機・大型風力発電機の通常プレイ採用
+
+建設メニューの「供給施設」に通常風力と大型風力を追加した。通常風力は既存の `assets_source/projects/utilities/wind_turbine.massetproj` を改善して正本とし、敷地24 × 70 m、建設費8,000、維持費4、定格発電160、最高部43.5 m。大型風力は既存モデルが無かったため `large_wind_turbine.massetproj` を新規作成し、敷地72 × 70 m、建設費24,000、維持費9、定格発電600、最高部124 mとした。後者は三段塔体、40 m級三枚翼、ナセルと冷却部、変圧器・開閉器、クレーン作業床を持ち、通常型の単純な拡大ではない。両方とも製品utility captureで道路が来るprojectの-Z側へ保守路を接続した。大型型の広い敷地は全面コンクリートにせず草地基礎と作業床に分けた。
+
+生成の正本は `tools/generate_utility_asset_projects.py`、再生可能な編集履歴は `examples/asset_builder/utilities/{wind_turbine,large_wind_turbine}.commands.json`、製品入力は `assets_source/projects/utilities/{wind_turbine,large_wind_turbine}.massetproj`。起動時に各projectをAsset Builder preview compilerで一度だけlocal-space meshへコンパイルし、配置preview、確定後の施設、品質captureで同じmeshを共有する。procedural側へ同形状を複製せず、別のpublished copyも追加していない。既存enumの保存互換性を保つため両kindは `UtilityFacilityKind` とsave kindの末尾へ追加した。配置後は可変電源node、電線coverage、選択情報、保存・復元、電力チュートリアルへ接続される。
+
+portable validationは両方ともerror 0／warning 0。通常風力は7 materials、18 objects、21 instances、1,388 vertices、584 triangles、外形X 22.936 m・Y 43.5 m・Z 39 m。大型風力は7 materials、22 objects、28 instances、2,104 vertices、878 triangles、外形X 69.981 m・Y 124 m・Z 41.75 m。native `metroplex_asset_cli apply/validate/inspect/build` と `.mplxasset` publishも両モデルで成功した。接地は通常utilityのterrain extrema契約、回転4方向、previewと確定meshのtopology一致、道路側保守路、寸法、部品名、頂点予算を回帰検査へ追加した。夜間は共通の赤色emissive航空障害灯材質だけを発光させ、塔体・翼・地面が自己発光しない構成にした。
+
+関連ファイルは `engine/app/main.cpp`、`engine/graphics/utility_facility_render.*`、`engine/ui/player_ui.*`、`engine/persistence/world_save.*`、`engine/ui/web_message_contract.cpp`、`workplace/ui/src/features/build/BuildTray.tsx`、`workplace/runtime.js`、`tests/asset_preview_tests.cpp`、`tests/utility_facility_render_tests.cpp`、`tests/test_main.cpp`、`tests/web_message_contract_tests.cpp`、Asset Builder／3Dモデル文書。診断モードは `utility-wind` と `utility-wind-large` で、昼夜とも製品のDX12描画経路を使う。最終検証は必須 `build.bat test` のweb-ui-release全target、Web UI配置検査、CTest **44/44成功**、`workplace/ui` のTypeScript／JS構文検査とVitest **69/69成功**。昼夜4 captureで道路正面、接地、翼全体のフレーミング、赤色灯以外の誤発光がないことを目視確認した。
+
+制約: 翼の回転animationと風向によるyawは未実装。保存上は `PowerGeneratorType::Variable` だが、現行電力solverは風速・天候の出力曲線を持たず定格出力固定。専用LOD meshはなく既存の施設描画距離制御を使う。任意の外部published utilityをasset IDだけで登録する汎用registryはまだ無く、今回は既存の必須packaged project読込みへ明示的に2種を追加した。

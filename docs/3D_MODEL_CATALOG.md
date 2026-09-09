@@ -130,7 +130,7 @@ Metroplex Demo 1で使うモデル実体とプロシージャル描画系を中�
 | 診療所・病院 | はい | [医療](model_catalog/images/civic_healthcare.jpg) | C03 / Healthcare | 使用中 | 3階病棟、外来・救急入口、医療十字、屋上設備、個別夜間点灯 |
 | 小学校 | はい | [小学校](model_catalog/images/civic_education.jpg) | C04 / Education | 使用中 | authored material、窓帯、屋根、設備、植栽、夜間点灯 |
 
-## ゲーム内インフラ施設 — 5件
+## ゲーム内インフラ施設 — 8件
 
 | 日本語名 | 改修済みか | 現状の写真 | 識別子 / 英名 | 実ゲーム使用状況 | 備考 |
 |---|---|---|---|---|---|
@@ -139,10 +139,13 @@ Metroplex Demo 1で使うモデル実体とプロシージャル描画系を中�
 | 石油火力発電所 | はい | [電力](model_catalog/images/utility_power.jpg) | U03 / OilPowerPlant | 配置・描画中 | 防油堤、タンク、配管、発電棟、煙突、変電設備 |
 | 最終処分場 | はい | [埋立地](model_catalog/images/utility_landfill.jpg) | U04 / Landfill | 視覚のみ | 廃棄物シミュレーション/UI未接続 |
 | ごみ焼却施設 | はい | [焼却炉](model_catalog/images/utility_incinerator.jpg) | U05 / WasteIncinerator | 視覚のみ | 廃棄物シミュレーション/UI未接続 |
+| メガソーラー | はい | —（DX12昼夜確認） | U06 / MegaSolar | 配置・描画・発電中 | Asset Builder project正本、64×52 m、発電300 |
+| 風力発電機 | はい | —（DX12昼夜確認） | U07 / WindTurbine | 配置・描画・発電中 | Asset Builder project正本、24×70 m、43.5 m高、発電160 |
+| 大型風力発電機 | はい | —（DX12昼夜確認） | U08 / LargeWindTurbine | 配置・描画・発電中 | Asset Builder project正本、72×70 m、124 m高、発電600 |
 
-## Asset Builder用インフラプロジェクト — 11件
+## Asset Builder用インフラプロジェクト — 12件
 
-ここに並ぶのは編集可能な`.massetproj`です。11件すべてを用途が判別できる部品構成へ改修し、各`commands.json`を空のドキュメントへ再生した結果が対応する`.massetproj`と同じ決定論的hashになることを検証しています。追加改修した6件は、これに加えて部品数・展開instance数・材質数・triangle数・用途固有部品・外形寸法の品質ゲートと、ラベル付きAsset Builder実描画による個別確認を通しています。メガソーラーは同じprojectを正本として通常プレイへ採用済みで、残るprojectはゲーム内のプロシージャル・インフラメッシュとは別原稿のため未接続です。
+ここに並ぶのは編集可能な`.massetproj`です。12件すべてについて、各`commands.json`を空のドキュメントへ再生した結果が対応する`.massetproj`と同じ決定論的hashになることを検証しています。追加改修した7件は、これに加えて部品数・展開instance数・材質数・triangle数・用途固有部品・外形寸法の品質ゲートを通しています。メガソーラー、風力、大型風力は同じprojectを正本として通常プレイへ採用済みで、残るprojectはゲーム内のプロシージャル・インフラメッシュとは別原稿のため未接続です。
 
 | 日本語名 | 改修済みか | 現状の写真 | 識別子 / 英名 | 実ゲーム使用状況 | 備考 |
 |---|---|---|---|---|---|
@@ -150,13 +153,14 @@ Metroplex Demo 1で使うモデル実体とプロシージャル描画系を中�
 | 石油火力発電所 | はい | [電力](model_catalog/images/utility_power.jpg) | a5510002… / Oil Power Plant | Asset Builderのみ（同用途runtimeあり） | 13部品、配管・タンク拡張 |
 | 原子力発電所 | はい | [追加6種](model_catalog/images/asset_utilities_6_labeled.jpg) | a5510003… / Nuclear Power Plant | Asset Builderのみ（通常プレイ未接続） | 20部品、原子炉建屋・冷却塔・付帯設備 |
 | メガソーラー | はい | [追加6種](model_catalog/images/asset_utilities_6_labeled.jpg) | a5510004… / Mega Solar Farm | 通常プレイの供給施設「メガソーラー」へ採用 | 18部品、傾斜パネル列・変電設備。配置・保存・発電300へ接続 |
-| 風力発電機 | はい | [追加6種](model_catalog/images/asset_utilities_6_labeled.jpg) | a5510005… / Wind Turbine | Asset Builderのみ（通常プレイ未接続） | 18部品、塔体・ナセル・3枚翼 |
+| 風力発電機 | はい | [追加6種](model_catalog/images/asset_utilities_6_labeled.jpg) | a5510005… / Wind Turbine | 通常プレイの供給施設「風力発電機」へ採用 | 18部品、43.5 m、発電160、航空障害灯 |
 | 配水塔 | はい | [上水](model_catalog/images/utility_water.jpg) | a5510006… / Water Tower | Asset Builderのみ（同用途runtimeあり） | 13部品、ブレース・梯子・配管 |
 | 上水ポンプ場 | はい | [追加6種](model_catalog/images/asset_utilities_6_labeled.jpg) | a5510007… / Water Pump Station | Asset Builderのみ（通常プレイ未接続） | 19部品、ポンプ棟・貯水槽・配管 |
 | 汚水ポンプ場 | はい | [追加6種](model_catalog/images/asset_utilities_6_labeled.jpg) | a5510008… / Sewage Pump Station | Asset Builderのみ（通常プレイ未接続） | 20部品、ポンプ棟・槽・配管・換気設備 |
 | 下水処理場 | はい | [下水](model_catalog/images/utility_sewage.jpg) | a5510009… / Sewage Treatment Plant | Asset Builderのみ（同用途runtimeあり） | 14部品、水面・歩廊・曝気系 |
 | 最終処分場 | はい | [埋立地](model_catalog/images/utility_landfill.jpg) | a551000a… / Landfill | Asset Builderのみ（同用途の視覚runtimeあり） | 12部品、造成セル・浸出水系 |
 | ごみ焼却施設 | はい | [焼却炉](model_catalog/images/utility_incinerator.jpg) | a551000b… / Waste Incinerator | Asset Builderのみ（同用途の視覚runtimeあり） | 14部品、投入棟・煙突・搬入ヤード |
+| 大型風力発電機 | はい | —（DX12昼夜確認） | a551000c… / Large Wind Turbine | 通常プレイの供給施設「大型風力発電機」へ採用 | 22部品、124 m、発電600、三段塔体・開閉器・作業床・航空障害灯 |
 
 ## 鉄道モデル
 
@@ -250,9 +254,9 @@ MTXレコードにはLOD名、マテリアルID、フットプリント、付属
 
 - 台帳対象の実モデルは**未改修0件**、部分改修0件です。
 - `web-ui-release`の実プレイ用50,000人都市で住宅・工業の近景を再撮影し、成長建物・フォールバック建物・区画小物が同じ実行経路に載ることを確認しています。フォールバック23種の再撮影結果も台帳画像と同一です。
-- 公共施設4種とゲーム内インフラ施設5種は、平地だけでなく回転敷地内の孤立した山・窪み、ページ退避後の編集済み地形についても接地回帰テスト済みです。
+- 公共施設4種とゲーム内インフラ施設8種は、平地だけでなく回転敷地内の孤立した山・窪み、ページ退避後の編集済み地形についても接地回帰テスト済みです。
 - ゲーム内インフラ施設と汎用鉄道車両は、保存後に消える／管理列車と二重化する問題を修正し、別プロセスでのSave→Loadまで検証しています。
-- 石炭火力、原子力、風力、上水ポンプ、汚水ポンプのAsset Builderプロジェクトは視覚改修・追加品質ゲート・個別撮影まで完了していますが、通常プレイには未接続です。メガソーラーだけは通常プレイの建設・ゲーム描画・発電・保存へ採用済みです。
+- 石炭火力、原子力、上水ポンプ、汚水ポンプのAsset Builderプロジェクトは視覚改修・追加品質ゲートまで完了していますが、通常プレイには未接続です。メガソーラー、風力、大型風力は通常プレイの建設・ゲーム描画・発電・保存へ採用済みです。
 - 最終処分場とごみ焼却施設は見た目と写真まで完成していますが、正式な廃棄物シミュレーションと通常の建設UIには未接続です。
 - MTX 7レコードはメッシュを持たないメタデータ、OBJ 1件は実ゲーム未使用の検証fixtureであるため、8件とも改修判定の対象外です。
 - 区画小物33件の証拠は実メッシュ個別検査用の決定論的ソフトウェア投影であり、DX12実画面ではありません。

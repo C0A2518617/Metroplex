@@ -924,7 +924,7 @@ int main() {
         const bool upgraded=slug=="coal_power_plant" ||
             slug=="nuclear_power_plant" || slug=="mega_solar" ||
             slug=="wind_turbine" || slug=="water_pump_station" ||
-            slug=="sewage_pump_station";
+            slug=="sewage_pump_station" || slug=="large_wind_turbine";
 
         // Every checked-in command batch is the editable source of truth, not
         // just the six projects refreshed for this visual-quality pass. A
@@ -943,7 +943,7 @@ int main() {
         ++replayed_utility_count;
 
         if (upgraded) {
-            CHECK(utility.objects.size()>=12U && utility.objects.size()<=20U);
+            CHECK(utility.objects.size()>=12U && utility.objects.size()<=24U);
             std::size_t expanded_instances=0U;
             std::array<bool,64U> used_materials{};
             for (const auto& object:utility.objects) {
@@ -1018,6 +1018,15 @@ int main() {
                     std::abs(blade_c_tip->rotation_degrees[2]+120.0F)<0.01F);
                 CHECK(!has_secure_perimeter && maximum[1]>=43.0F &&
                     span_x>=18.0F && span_z>=36.0F);
+            } else if (slug=="large_wind_turbine") {
+                CHECK(has_part("Tower Lower") && has_part("Tower Middle") &&
+                    has_part("Tower Upper") && has_part("Yaw Deck Collar") &&
+                    has_part("Nacelle Cooling Grille") && has_part("Rotor Hub") &&
+                    has_part("Blade A") && has_part("Blade B") &&
+                    has_part("Blade C") && has_part("Pad Transformer") &&
+                    has_part("Switchgear Cabinets") && has_part("Access Track"));
+                CHECK(!has_secure_perimeter && maximum[1]>=123.0F &&
+                    span_x>=69.0F && span_z>=40.0F && minimum[2]<=-34.0F);
             } else if (slug=="water_pump_station") {
                 CHECK(has_part("Intake Basin Water") && has_part("Intake Pump Casings") &&
                     has_part("Suction Header") && has_part("Discharge Header") &&
@@ -1035,9 +1044,9 @@ int main() {
         }
         ++utility_count;
     }
-    CHECK(utility_count==11U && replayed_utility_count==utility_count &&
+    CHECK(utility_count==12U && replayed_utility_count==utility_count &&
         masked_utility_count==10U &&
-        upgraded_utility_count==6U);
+        upgraded_utility_count==7U);
     std::filesystem::remove_all(root, ec);
     return 0;
 }

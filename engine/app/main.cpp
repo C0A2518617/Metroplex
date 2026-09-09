@@ -169,6 +169,7 @@ metroplex::ui::UiControlId civic_visual_capture_control(
 bool is_utility_visual_capture_mode(std::wstring_view mode) noexcept {
     return mode == L"utility" || mode == L"utility-power" ||
         mode == L"utility-solar" ||
+        mode == L"utility-wind" || mode == L"utility-wind-large" ||
         mode == L"utility-water" || mode == L"utility-sewage" ||
         mode == L"utility-landfill" || mode == L"utility-incinerator";
 }
@@ -185,6 +186,10 @@ metroplex::ui::UtilityFacilityKind utility_visual_capture_kind(
         return metroplex::ui::UtilityFacilityKind::WasteIncinerator;
     if (mode == L"utility-solar")
         return metroplex::ui::UtilityFacilityKind::MegaSolar;
+    if (mode == L"utility-wind")
+        return metroplex::ui::UtilityFacilityKind::WindTurbine;
+    if (mode == L"utility-wind-large")
+        return metroplex::ui::UtilityFacilityKind::LargeWindTurbine;
     return metroplex::ui::UtilityFacilityKind::OilPowerPlant;
 }
 enum class TerrainToolMode : std::uint8_t {
@@ -236,6 +241,8 @@ constexpr UtilityFacilityGameplaySpec utility_facility_gameplay_spec(
     case SewagePlant: return {5'000.0, 2.0, 250.0, true};
     case OilPowerPlant: return {5'000.0, 2.0, 250.0, true};
     case MegaSolar: return {12'000.0, 2.0, 300.0, true};
+    case WindTurbine: return {8'000.0, 4.0, 160.0, true};
+    case LargeWindTurbine: return {24'000.0, 9.0, 600.0, true};
     case Landfill: return {3'500.0, 55.0, 600.0, false};
     case WasteIncinerator: return {9'500.0, 180.0, 1'000.0, false};
     case PocketPark: return {600.0, 20.0, 0.18, false};
@@ -3867,11 +3874,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         rail::RailStationLayout::LocalThreeCar : rail::RailStationLayout::CentralTenCar))
                     throw std::runtime_error("quality station placement failed");
                 specimen=graphics::build_rail_mesh(fixture,0,&terrain_heightfield);
-            } else if (quality_kind==L"project" && quality_index<11) {
-                constexpr std::array<std::string_view,11> slugs{"coal_power_plant",
+            } else if (quality_kind==L"project" && quality_index<12) {
+                constexpr std::array<std::string_view,12> slugs{"coal_power_plant",
                     "nuclear_power_plant","mega_solar","wind_turbine","water_pump_station",
                     "sewage_pump_station","oil_power_plant","water_tower",
-                    "sewage_treatment_plant","landfill","waste_incinerator"};
+                    "sewage_treatment_plant","landfill","waste_incinerator",
+                    "large_wind_turbine"};
                 assets::AssetDocument doc; std::string error;
                 if (!assets::load_document(runtime_paths.asset_root/"projects"/"utilities"/
                         (std::string(slugs[quality_index])+".massetproj"),doc,&error) ||
@@ -3962,6 +3970,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             case ui::UtilityFacilityKind::PocketPark: return Saved::PocketPark;
             case ui::UtilityFacilityKind::StationPlaza: return Saved::StationPlaza;
             case ui::UtilityFacilityKind::MegaSolar: return Saved::MegaSolar;
+            case ui::UtilityFacilityKind::WindTurbine: return Saved::WindTurbine;
+            case ui::UtilityFacilityKind::LargeWindTurbine: return Saved::LargeWindTurbine;
             }
             return std::nullopt;
         };
@@ -3977,6 +3987,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             case Saved::PocketPark: return ui::UtilityFacilityKind::PocketPark;
             case Saved::StationPlaza: return ui::UtilityFacilityKind::StationPlaza;
             case Saved::MegaSolar: return ui::UtilityFacilityKind::MegaSolar;
+            case Saved::WindTurbine: return ui::UtilityFacilityKind::WindTurbine;
+            case Saved::LargeWindTurbine: return ui::UtilityFacilityKind::LargeWindTurbine;
             }
             return std::nullopt;
         };
@@ -4316,22 +4328,42 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             load_projects(runtime_paths.asset_root / "projects");
             load_projects(runtime_paths.user_data_root / "assets" / "drafts");
         }
-        // Mega Solar is the first normal-play utility adopted directly from an
-        // editable Asset Builder project. Keep this local-space mesh immutable;
-        // placement and preview both transform the same compiled source.
+        // These normal-play utilities are adopted directly from editable Asset
+        // Builder projects. Keep the local-space meshes immutable; placement
+        // and preview both transform the same compiled source.
         graphics::RoadRenderMesh mega_solar_authored_model;
-        {
+        graphics::RoadRenderMesh wind_turbine_authored_model;
+        graphics::RoadRenderMesh large_wind_turbine_authored_model;
+        const auto load_required_utility_model = [&](std::string_view slug,
+            graphics::RoadRenderMesh& output) {
             assets::AssetDocument project;
             std::string project_error;
             const auto project_path = runtime_paths.asset_root / "projects" /
-                "utilities" / "mega_solar.massetproj";
+                "utilities" / (std::string(slug) + ".massetproj");
             if (!assets::load_document(project_path, project, &project_error) ||
                 !graphics::build_asset_preview_mesh(runtime_paths.asset_root,
-                    project, mega_solar_authored_model, &project_error)) {
-                throw std::runtime_error("required Mega Solar Asset Builder project invalid: " +
-                    project_error);
+                    project, output, &project_error)) {
+                throw std::runtime_error("required utility Asset Builder project invalid (" +
+                    std::string(slug) + "): " + project_error);
             }
-        }
+        };
+        load_required_utility_model("mega_solar", mega_solar_authored_model);
+        load_required_utility_model("wind_turbine", wind_turbine_authored_model);
+        load_required_utility_model("large_wind_turbine",
+            large_wind_turbine_authored_model);
+        const auto authored_utility_model = [&](ui::UtilityFacilityKind kind)
+            -> const graphics::RoadRenderMesh* {
+            switch (kind) {
+            case ui::UtilityFacilityKind::MegaSolar:
+                return &mega_solar_authored_model;
+            case ui::UtilityFacilityKind::WindTurbine:
+                return &wind_turbine_authored_model;
+            case ui::UtilityFacilityKind::LargeWindTurbine:
+                return &large_wind_turbine_authored_model;
+            default:
+                return nullptr;
+            }
+        };
         if (render_benchmark_rail_fixture) {
             // Keep the test asset and its generated train artifact underneath
             // the requested benchmark output. This prevents a fixed renderer
@@ -4959,6 +4991,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 case ui::UtilityFacilityKind::PocketPark: height = 3.5; break;
                 case ui::UtilityFacilityKind::StationPlaza: height = 4.0; break;
                 case ui::UtilityFacilityKind::MegaSolar: height = 7.5; break;
+                case ui::UtilityFacilityKind::WindTurbine: height = 44.0; break;
+                case ui::UtilityFacilityKind::LargeWindTurbine: height = 124.0; break;
                 }
                 structures.push_back({facility.x, facility.z, facility.width, facility.depth,
                     facility.rotation, height,
@@ -5244,8 +5278,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return graphics::build_utility_facility_preview_mesh(kind,
                 placement.footprint.x, placement.footprint.z,
                 placement.footprint.rotation, &terrain_heightfield,
-                placement.valid, kind == ui::UtilityFacilityKind::MegaSolar ?
-                    &mega_solar_authored_model : nullptr);
+                placement.valid, authored_utility_model(kind));
         };
         const auto append_asset_mesh = [&](graphics::RoadRenderMesh& destination,
             const graphics::RoadRenderMesh& source) {
@@ -5595,8 +5628,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     cached.mesh = graphics::build_utility_facility_mesh(
                         facility.kind, facility.x, facility.z, facility.rotation,
                         &terrain_heightfield, false, true,
-                        facility.kind == ui::UtilityFacilityKind::MegaSolar ?
-                            &mega_solar_authored_model : nullptr);
+                        authored_utility_model(facility.kind));
                     cached.revision = key;
                     cached.valid = true;
                 }
@@ -5913,7 +5945,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const bool matching =
                         (segment.network == ui::UtilityNetworkKind::Power &&
                             (facility.kind == ui::UtilityFacilityKind::OilPowerPlant ||
-                                facility.kind == ui::UtilityFacilityKind::MegaSolar)) ||
+                                facility.kind == ui::UtilityFacilityKind::MegaSolar ||
+                                facility.kind == ui::UtilityFacilityKind::WindTurbine ||
+                                facility.kind == ui::UtilityFacilityKind::LargeWindTurbine)) ||
                         (segment.network == ui::UtilityNetworkKind::Water &&
                             facility.kind == ui::UtilityFacilityKind::WaterPlant) ||
                         (segment.network == ui::UtilityNetworkKind::Sewage &&
@@ -7962,7 +7996,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 power::PowerGeneratorType::Generic, payload.capacity, true});
                             placed = generator;
                             tutorial_action = game::TutorialAction::ElectricityFacilityBuilt;
-                        } else if (payload.kind == ui::UtilityFacilityKind::MegaSolar) {
+                        } else if (payload.kind == ui::UtilityFacilityKind::MegaSolar ||
+                            payload.kind == ui::UtilityFacilityKind::WindTurbine ||
+                            payload.kind == ui::UtilityFacilityKind::LargeWindTurbine) {
                             const bool generator = power_network.add_generator({next_utility_record_id++, node,
                                 power::PowerGeneratorType::Variable, payload.capacity, true});
                             placed = generator;
@@ -11201,6 +11237,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 case ui::UtilityFacilityKind::MegaSolar:
                     camera.world_height = std::max(camera.world_height, 100.0);
                     break;
+                case ui::UtilityFacilityKind::WindTurbine:
+                    camera.world_height = std::max(camera.world_height, 110.0);
+                    break;
+                case ui::UtilityFacilityKind::LargeWindTurbine:
+                    camera.world_height = std::max(camera.world_height, 270.0);
+                    break;
                 case ui::UtilityFacilityKind::SewagePlant:
                 case ui::UtilityFacilityKind::Landfill:
                     camera.world_height = std::max(camera.world_height, 76.0);
@@ -11428,6 +11470,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         kind == "PocketPark" ? ui::UtilityFacilityKind::PocketPark :
                         kind == "StationPlaza" ? ui::UtilityFacilityKind::StationPlaza :
                         kind == "MegaSolar" ? ui::UtilityFacilityKind::MegaSolar :
+                        kind == "WindTurbine" ? ui::UtilityFacilityKind::WindTurbine :
+                        kind == "LargeWindTurbine" ? ui::UtilityFacilityKind::LargeWindTurbine :
                         ui::UtilityFacilityKind::OilPowerPlant;
                     utility_mode = kind == "Water" ? UtilityMode::Water :
                         kind == "Sewage" ? UtilityMode::Sewage : UtilityMode::Power;
@@ -17702,6 +17746,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     return "Station Plaza";
                                 case ui::UtilityFacilityKind::MegaSolar:
                                     return "Mega Solar Farm";
+                                case ui::UtilityFacilityKind::WindTurbine:
+                                    return "Wind Turbine";
+                                case ui::UtilityFacilityKind::LargeWindTurbine:
+                                    return "Large Wind Turbine";
                                 }
                                 return "Utility Facility";
                             };
@@ -17750,6 +17798,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     break;
                                 case ui::UtilityFacilityKind::OilPowerPlant:
                                 case ui::UtilityFacilityKind::MegaSolar:
+                                case ui::UtilityFacilityKind::WindTurbine:
+                                case ui::UtilityFacilityKind::LargeWindTurbine:
                                     web_inspection.rows.push_back({"Power capacity",
                                         ui::format_compact_number(spec.capacity)});
                                     web_inspection.rows.push_back({"Network delivery",
@@ -18419,6 +18469,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::OilPowerPlant).construction_cost)), direct_utility_upkeep(2.0), "250", "40 x 34 m", "Road within 3 m");
                     append_catalog_item("build.solar", "build", "utilities", true,
                         catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::MegaSolar).construction_cost)), direct_utility_upkeep(2.0), "300 power", "64 x 52 m", "Flat clear ground; road within 3 m");
+                    append_catalog_item("build.wind", "build", "utilities", true,
+                        catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WindTurbine).construction_cost)), direct_utility_upkeep(4.0), "160 power", "24 x 70 m", "Flat clear ground; road within 3 m");
+                    append_catalog_item("build.windLarge", "build", "utilities", true,
+                        catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::LargeWindTurbine).construction_cost)), direct_utility_upkeep(9.0), "600 power", "72 x 70 m", "Flat clear ground; road within 3 m");
                     append_catalog_item("build.water", "build", "utilities", true,
                         catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::WaterPlant).construction_cost)), direct_utility_upkeep(4.0), "250", "26 x 24 m", "Road within 3 m");
                     append_catalog_item("build.sewage", "build", "utilities", true,
@@ -19818,9 +19872,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     utility_facility_preview.footprint.z,
                                     utility_facility_preview.footprint.rotation,
                                     &terrain_heightfield, false, true,
-                                    *utility_facility_mode ==
-                                            ui::UtilityFacilityKind::MegaSolar ?
-                                        &mega_solar_authored_model : nullptr));
+                                    authored_utility_model(
+                                        *utility_facility_mode)));
                         } else {
                             auto facility_preview = utility_facility_model_preview(
                                 utility_facility_preview, *utility_facility_mode);

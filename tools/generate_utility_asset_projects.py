@@ -30,6 +30,10 @@ MATERIALS = [
     material("Asphalt", "asphalt001", roughness=0.92, reflectivity=0.01),
     material("Window", "window03_dark", roughness=0.38, reflectivity=0.24),
 ]
+AVIATION_BEACON = material("AviationBeacon", "window01_light",
+                           roughness=0.24, reflectivity=0.30)
+AVIATION_BEACON["emission"] = 3.0
+AVIATION_BEACON["color"] = [1.0, 0.08, 0.03, 1.0]
 
 
 def obj(name: str, kind: str, position: list[float], dimensions: list[float],
@@ -185,13 +189,59 @@ def models() -> list[tuple[str, str, list[dict]]]:
         obj("Blade C Tip", "box", [10.13, 24.65, 3.15], [0.85, 2.6, 0.45],
             "Roof", rotation=[0, 0, -120]),
         obj("Aviation Beacon", "cylinder", [0, 32.15, -0.4], [0.45, 0.7, 0.45],
-            "Window", segments=10),
+            "AviationBeacon", segments=10),
         obj("Transformer Plinth", "box", [7, 0.3, 2], [5, 0.6, 4], "Concrete"),
         obj("Pad Transformer", "box", [7, 1.5, 2], [3.5, 2.4, 2.8], "IronPlate"),
         obj("Crane Hardstand", "box", [0, 0.10, -10], [18, 0.20, 12], "Asphalt"),
         obj("Access Track", "box", [0, 0.08, -24], [5, 0.16, 22], "Asphalt"),
         obj("Cable Marker Posts", "cylinder", [4, 0.7, -18], [0.25, 1.4, 0.25],
             "Roof", count=[1, 1, 4], spacing=[0, 0, 4], segments=8),
+    ]
+    large_wind = [
+        obj("Foundation Pad", "cylinder", [0, 0.7, 0], [13, 1.4, 13],
+            "Concrete", segments=24),
+        obj("Tower Lower", "cylinder", [0, 15, 0], [5.4, 30, 5.4],
+            "IronPlate", segments=20),
+        obj("Tower Middle", "cylinder", [0, 45, 0], [4.0, 30, 4.0],
+            "IronPlate", segments=20),
+        obj("Tower Upper", "cylinder", [0, 71, 0], [2.7, 22, 2.7],
+            "IronPlate", segments=20),
+        obj("Tower Access Door", "box", [0, 2.2, 2.75], [1.5, 3.0, 0.22],
+            "Window"),
+        obj("Yaw Deck Collar", "cylinder", [0, 82.25, 0], [3.4, 0.7, 3.4],
+            "Roof", segments=20),
+        obj("Nacelle", "box", [0, 84.0, -0.6], [11.0, 4.0, 4.2],
+            "IronPlate"),
+        obj("Nacelle Cooling Grille", "plane", [0, 84.0, -2.72], [6.0, 1, 1.8],
+            "Window", rotation=[90, 0, 0]),
+        obj("Rotor Hub", "cylinder", [0, 84.0, 3.2], [3.8, 5.0, 3.8],
+            "IronPlate", rotation=[90, 0, 0], segments=20),
+        obj("Blade A", "box", [0, 104.0, 5.8], [1.4, 40, 0.55],
+            "IronPlate"),
+        obj("Blade B", "box", [-17.32, 74.0, 5.8], [1.4, 40, 0.55],
+            "IronPlate", rotation=[0, 0, 120]),
+        obj("Blade C", "box", [17.32, 74.0, 5.8], [1.4, 40, 0.55],
+            "IronPlate", rotation=[0, 0, -120]),
+        obj("Blade A Tip", "box", [0, 120.0, 5.82], [0.85, 8.0, 0.42],
+            "Roof"),
+        obj("Blade B Tip", "box", [-31.18, 66.0, 5.82], [0.85, 8.0, 0.42],
+            "Roof", rotation=[0, 0, 120]),
+        obj("Blade C Tip", "box", [31.18, 66.0, 5.82], [0.85, 8.0, 0.42],
+            "Roof", rotation=[0, 0, -120]),
+        obj("Aviation Beacon", "cylinder", [0, 86.35, -1.2], [0.65, 0.7, 0.65],
+            "AviationBeacon", segments=10),
+        obj("Transformer Plinth", "box", [11, 0.4, 4], [7.5, 0.8, 5.5],
+            "Concrete"),
+        obj("Pad Transformer", "box", [11, 2.0, 4], [5.2, 3.2, 3.8],
+            "IronPlate"),
+        obj("Switchgear Cabinets", "box", [-10, 1.6, 5], [2.4, 3.2, 1.8],
+            "IronPlate", count=[3, 1, 1], spacing=[3.1, 0, 0]),
+        obj("Crane Hardstand", "box", [0, 0.12, -14], [30, 0.24, 20],
+            "Asphalt"),
+        obj("Access Track", "box", [0, 0.10, -26], [6, 0.20, 18],
+            "Asphalt"),
+        obj("Cable Marker Posts", "cylinder", [4.5, 0.8, -30], [0.28, 1.6, 0.28],
+            "Roof", count=[1, 1, 5], spacing=[0, 0, 4], segments=8),
     ]
     water_tower = [
         obj("Tank", "cylinder", [0, 17, 0], [11, 7, 11], "IronPlate", segments=16),
@@ -316,6 +366,7 @@ def models() -> list[tuple[str, str, list[dict]]]:
         ("sewage_treatment_plant", "Sewage Treatment Plant", treatment),
         ("landfill", "Landfill", landfill),
         ("waste_incinerator", "Waste Incinerator", incinerator),
+        ("large_wind_turbine", "Large Wind Turbine", large_wind),
     ]
 
 
@@ -345,9 +396,13 @@ def main() -> int:
             "id": uuid,
             "provenance": "Metroplex procedural low-poly utility set",
         }, {
-            "op": "set_asset", "preview_camera": "orbit:42,28,55",
+            "op": "set_asset", "preview_camera":
+                "orbit:140,100,165" if slug == "large_wind_turbine" else
+                "orbit:42,28,55",
             "thumbnail": f"bundled/utilities/{slug}",
-        }, *MATERIALS, *objects]
+        }, *MATERIALS,
+            *([AVIATION_BEACON] if slug in {"wind_turbine", "large_wind_turbine"}
+              else []), *objects]
         command_path = command_root / f"{slug}.commands.json"
         project_path = args.output_root / f"{slug}.massetproj"
         command_path.write_text(json.dumps({"version": 1, "commands": commands},

@@ -10,7 +10,8 @@ namespace metroplex::terrain { class TerrainHeightfield; }
 namespace metroplex::graphics {
 
 // Utility sites share the RoadRenderMesh/material contract as growable buildings.
-// Most are procedural; Mega Solar passes its compiled Asset Builder model here.
+// Most are procedural; solar and wind facilities pass their compiled Asset
+// Builder models here.
 // Committed sites and placement previews call the same builder; preview only
 // changes tint/alpha.
 [[nodiscard]] RoadRenderMesh build_utility_facility_mesh(

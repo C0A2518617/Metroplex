@@ -782,6 +782,8 @@ std::pair<double, double> utility_facility_render_dimensions(
     case ui::UtilityFacilityKind::PocketPark: return {18.0, 18.0};
     case ui::UtilityFacilityKind::StationPlaza: return {24.0, 16.0};
     case ui::UtilityFacilityKind::MegaSolar: return {64.0, 52.0};
+    case ui::UtilityFacilityKind::WindTurbine: return {24.0, 70.0};
+    case ui::UtilityFacilityKind::LargeWindTurbine: return {72.0, 70.0};
     }
     return {40.0, 34.0};
 }
@@ -832,10 +834,12 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     // raised, level placement on a slope.  A small inset leaves the authored
     // slab/fence outline intact and avoids coplanar side faces.
     constexpr double foundation_top_offset = 0.04;
+    const bool wind_site = kind == ui::UtilityFacilityKind::WindTurbine ||
+        kind == ui::UtilityFacilityKind::LargeWindTurbine;
     append_box(mesh, x, z, rotation, 0.0, 0.0, width - 0.20,
         depth - 0.20, grounding.foundation_bottom,
         ground + foundation_top_offset - grounding.foundation_bottom,
-        concrete);
+        wind_site ? soil_cap : concrete);
     switch (kind) {
     case ui::UtilityFacilityKind::WaterPlant:
         water_tower_mesh(mesh, x, z, rotation, ground, m); break;
@@ -852,6 +856,8 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     case ui::UtilityFacilityKind::StationPlaza:
         station_plaza_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::MegaSolar:
+    case ui::UtilityFacilityKind::WindTurbine:
+    case ui::UtilityFacilityKind::LargeWindTurbine:
         if (authored_model != nullptr) {
             RoadRenderMesh placed = *authored_model;
             transform_asset_preview_mesh(placed, x, ground, z, rotation);

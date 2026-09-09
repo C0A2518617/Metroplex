@@ -11,6 +11,7 @@
 #include <iostream>
 #include <limits>
 #include <set>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -190,26 +191,42 @@ int main() {
     using Kind = metroplex::ui::UtilityFacilityKind;
 
     const auto packaged_assets = std::filesystem::current_path() / "bin" / "assets";
-    metroplex::assets::AssetDocument solar_document;
     metroplex::graphics::RoadRenderMesh solar_model;
-    std::string solar_error;
-    if (!require(metroplex::assets::load_document(packaged_assets / "projects" /
-                "utilities" / "mega_solar.massetproj", solar_document, &solar_error),
-            "Mega Solar Asset Builder project did not load") ||
-        !require(metroplex::graphics::build_asset_preview_mesh(packaged_assets,
-                solar_document, solar_model, &solar_error),
-            "Mega Solar Asset Builder project did not compile")) return 1;
-    const auto authored_model = [&](Kind kind) {
-        return kind == Kind::MegaSolar ? &solar_model : nullptr;
+    metroplex::graphics::RoadRenderMesh wind_model;
+    metroplex::graphics::RoadRenderMesh large_wind_model;
+    const auto load_model = [&](std::string_view slug,
+        metroplex::graphics::RoadRenderMesh& model) {
+        metroplex::assets::AssetDocument document;
+        std::string error;
+        return require(metroplex::assets::load_document(packaged_assets / "projects" /
+                    "utilities" / (std::string(slug) + ".massetproj"), document, &error),
+                "authored utility project did not load") &&
+            require(metroplex::graphics::build_asset_preview_mesh(packaged_assets,
+                    document, model, &error),
+                "authored utility project did not compile");
+    };
+    if (!load_model("mega_solar", solar_model) ||
+        !load_model("wind_turbine", wind_model) ||
+        !load_model("large_wind_turbine", large_wind_model)) return 1;
+    const auto authored_model = [&](Kind kind)
+        -> const metroplex::graphics::RoadRenderMesh* {
+        switch (kind) {
+        case Kind::MegaSolar: return &solar_model;
+        case Kind::WindTurbine: return &wind_model;
+        case Kind::LargeWindTurbine: return &large_wind_model;
+        default: return nullptr;
+        }
     };
 
     constexpr std::array kinds{Kind::WaterPlant, Kind::SewagePlant,
         Kind::OilPowerPlant, Kind::Landfill, Kind::WasteIncinerator,
-        Kind::PocketPark, Kind::StationPlaza, Kind::MegaSolar};
-    constexpr std::array<std::pair<double, double>, 8U> expected_dimensions{{
+        Kind::PocketPark, Kind::StationPlaza, Kind::MegaSolar,
+        Kind::WindTurbine, Kind::LargeWindTurbine};
+    constexpr std::array<std::pair<double, double>, 10U> expected_dimensions{{
         std::pair{26.0,24.0}, std::pair{48.0,44.0}, std::pair{40.0,34.0},
         std::pair{48.0,40.0}, std::pair{40.0,34.0}, std::pair{18.0,18.0},
-        std::pair{24.0,16.0}, std::pair{64.0,52.0}}};
+        std::pair{24.0,16.0}, std::pair{64.0,52.0}, std::pair{24.0,70.0},
+        std::pair{72.0,70.0}}};
     std::set<std::uint64_t> visual_hashes;
     std::array<std::size_t, kinds.size()> vertex_counts{};
     std::array<double, kinds.size()> heights{};
@@ -229,7 +246,8 @@ int main() {
                 "facility produced empty geometry") ||
             !require(mesh.indices.size() % 3U == 0U,
                 "facility is not a triangle list") ||
-            !require(mesh.vertices.size() <= (kind == Kind::MegaSolar ? 6'000U : 4'000U) &&
+            !require(mesh.vertices.size() <= ((kind == Kind::MegaSolar ||
+                        kind == Kind::LargeWindTurbine) ? 6'000U : 4'000U) &&
                     mesh.indices.size() <= 12'000U,
                 "facility exceeded the bounded low-poly budget") ||
             !require(bounds_ok(mesh, x, z, rotation, width, depth),

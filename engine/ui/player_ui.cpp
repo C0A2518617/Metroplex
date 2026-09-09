@@ -769,7 +769,9 @@ PlayerCommandResult validate_command(const PlayerCommand& command) noexcept {
                 payload.kind == UtilityFacilityKind::WasteIncinerator ||
                 payload.kind == UtilityFacilityKind::PocketPark ||
                 payload.kind == UtilityFacilityKind::StationPlaza ||
-                payload.kind == UtilityFacilityKind::MegaSolar;
+                payload.kind == UtilityFacilityKind::MegaSolar ||
+                payload.kind == UtilityFacilityKind::WindTurbine ||
+                payload.kind == UtilityFacilityKind::LargeWindTurbine;
             if (!playable_kind)
                 result.code = CommandResultCode::InvalidInput;
             else if (!finite(payload.x) || !finite(payload.z) || !finite(payload.rotation))

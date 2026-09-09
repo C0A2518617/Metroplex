@@ -122,6 +122,24 @@
       "double_sided": false
     },
     {
+      "op": "upsert_material",
+      "name": "AviationBeacon",
+      "texture": "window01_light",
+      "reflectivity": 0.3,
+      "roughness": 0.24,
+      "emission": 3.0,
+      "color": [
+        1.0,
+        0.08,
+        0.03,
+        1.0
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
       "op": "upsert_object",
       "name": "Foundation Pad",
       "kind": "cylinder",
@@ -396,7 +414,7 @@
         0.7,
         0.45
       ],
-      "materials": "Window",
+      "materials": "AviationBeacon",
       "segments": 10
     },
     {

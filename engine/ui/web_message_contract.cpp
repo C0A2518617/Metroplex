@@ -379,7 +379,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
             (refinance && valid_bond && valid_term);
     }
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
-    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar"});
+    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine"});
     else if (type == "zoningDepth") valid = number_is("depth", 1.0, 12.0, true);
     else if (type == "railTrackConfig") valid = number_is("tracks", 1.0, 2.0, true) && string_is("elevation", {"Surface", "Elevated", "Underground"});
     else if (type == "roadElevation") valid = number_is("height", -12.0, 30.0);

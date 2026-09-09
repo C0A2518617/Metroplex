@@ -9,7 +9,8 @@ import { previewCategory, trayText } from "../shared/trayText";
 
 export type BuildKind = "CivicPolice" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
   "Power" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
-  "StationPlaza" | "MegaSolar" | "UtilityPower" | "UtilityWater" | "UtilitySewage";
+  "StationPlaza" | "MegaSolar" | "WindTurbine" | "LargeWindTurbine" |
+  "UtilityPower" | "UtilityWater" | "UtilitySewage";
 export interface BuildItem extends CompactItem { kind: BuildKind; utility?: boolean; utilityLine?: boolean }
 export const categoryIds = ["safety", "education", "networks", "utilities", "waste", "places"] as const;
 
@@ -53,6 +54,8 @@ export function buildItems(category: string, english: boolean, constructionMulti
   if (category === "utilities") return [
     ["build.power", "石油発電所", "Oil Power Plant", "Power", "40 × 34m", "5000", "250"],
     ["build.solar", "メガソーラー", "Mega Solar Farm", "MegaSolar", "64 × 52m", "12000", english ? "300 power" : "発電 300"],
+    ["build.wind", "風力発電機", "Wind Turbine", "WindTurbine", "24 × 70m", "8000", english ? "160 power" : "発電 160"],
+    ["build.windLarge", "大型風力発電機", "Large Wind Turbine", "LargeWindTurbine", "72 × 70m", "24000", english ? "600 power" : "発電 600"],
     ["build.water", "給水塔", "Water Tower", "Water", "26 × 24m", "5000", "250"],
     ["build.sewage", "下水処理場", "Sewage Treatment", "Sewage", "48 × 44m", "5000", "250"],
   ].map(([id,ja,en,kind,footprint,fallbackPrice,fallbackCapacity]) => {

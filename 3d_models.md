@@ -102,7 +102,7 @@ fallbackはindex 15/16/17/18/22（ID 20/21/22/23/33）。既存の正規化メ�
 | 工業 #16〜21 | builtin AssetDocument → growable runtime mesh | 既存6件の材質・シャッター・換気・人用扉を改善 |
 | 公共4種 | `civic_facility_render.cpp`（設置／preview共通） | 同一生成内に軽量サッシを共通追加。警察の青色警光灯を赤へ |
 | utility 7種 | `UtilityFacilityKind` → `utility_facility_render.cpp` | この実表示経路を改善。寸法・配置・preview契約を維持 |
-| utility project 11種 | `.massetproj` → Asset Builder／gallery | 未採用の編集用原稿。runtime同名5種とは別物として個別撮影。原稿の二重改修・publishはしない |
+| utility project 12種 | `.massetproj` → Asset Builder／gallery／採用施設 | 編集用原稿。メガソーラー、風力、大型風力はprojectを正本としてruntimeへ採用し、残る同名projectはprocedural runtimeと別物として扱う |
 | local／central駅 | RailNetwork → `build_rail_mesh` | runtime経路そのものを撮影 |
 | 組立駅preset | StationDocument → compile → `build_station_preset_visual` | 診断fixtureとして別撮影。local／centralの代用品とは数えない |
 | fallback 23種 | BuildingAssetCatalog → instance → `building.hlsl` | 通常growableとは別に、実際のinstancingで単体撮影 |
@@ -140,14 +140,14 @@ DX12本体、1920×1080、High、正投影45度、yaw 45／225度、12:00／18:0
 
 fallbackは23種全件を実instancingで確認した結果であり、今回23種を作り直したという意味ではない。通常growable側の改善をfallbackへ複製しない。駅も本項では未判定の解消が目的で、駅の形状を新規実装していない。撮影経路は駅だけ `set_rail_mesh` を使い、鉄道の材質semanticを保持する（Asset uploaderを使った初回画像は夜間評価から除外）。
 
-utility project 11件も独立撮影した。index順: coal=B、nuclear=B、mega_solar=B、wind=B、water_pump=C、sewage_pump=C、oil=C、water_tower=B、sewage_treatment=C、landfill=C、incinerator=C。Bは用途の輪郭が読めるという意味で基準達成ではない。Cは白い無開口壁、乏しい作業面、境界の細線反復が目立つ。特にproject版Landfillの積層箱は今回改善したruntime版とは異なる。メガソーラーは2026-09-09にprojectを正本のまま通常プレイへ採用し、残る未採用projectは原稿の形状を二重改修しない。
+utility projectは現在12件。従来の11件合同撮影に加え、大型風力を単体の昼夜DX12 captureで確認した。index順: coal=B、nuclear=B、mega_solar=B、wind=B、water_pump=C、sewage_pump=C、oil=C、water_tower=B、sewage_treatment=C、landfill=C、incinerator=C、large_wind=B。Bは用途の輪郭が読めるという意味で基準達成ではない。Cは白い無開口壁、乏しい作業面、境界の細線反復が目立つ。特にproject版Landfillの積層箱は今回改善したruntime版とは異なる。メガソーラー、風力、大型風力はprojectを正本のまま通常プレイへ採用し、残る未採用projectは原稿の形状を二重改修しない。
 
 ### 検証結果と再現
 
 - 必須 `build.bat test`：web-ui-release全targetビルド、Web UI配置検査、CTest **44/44成功**。DX12、鉄道、fallback、公共、utility、地形・preview・保存の既存テストを含む。
 - 工業6件のnative validationと予算検査成功。#16〜21の objects / preview triangles は順に14/568、14/568、15/580、16/628、15/580、16/736。各8材質、2,000 triangles未満（runtime敷地装飾は別）。
 - 公共はFire 3,920、Police 4,920、Healthcare 7,156、School 5,336 verticesで既存予算内。utilityは順に1,922 / 2,762 / 2,664 / 2,115 / 3,051 / 442 / 588 verticesで全件4,000以下。Landfillの搬入口・低区画ガス管・作業面・排水を回帰検査。
-- utility原稿11件の `metroplex_asset_cli validate <project> --asset-root assets_source` は全件 `ok=true`。原稿は未変更なのでModel Workbench portable validationの対象変更はない。
+- utility原稿12件の `metroplex_asset_cli validate <project> --asset-root assets_source` は全件 `ok=true`。風力2件はportable validationもerror／warningとも0で、通常風力は18 objects・21 instances・584 triangles、大型風力は22 objects・28 instances・878 triangles。
 - 再現：`scripts/capture_model_quality.ps1 -OutputDirectory build/model-quality-p2-final`。`-Kinds station` 等で限定、`-Indices 2` で単体指定できる。`-Resume` は同じビルド・同じモデルでの中断再開専用で、変更後の画像更新には使わない。各フォルダに実時刻・index・pixel hashのmanifestを保存。
 - 関連テストは `tests/asset_preview_tests.cpp`、`tests/utility_facility_render_tests.cpp`。全回転・全斜面・自然成長での全種類出現・移動中LOD遷移までの網羅保証はしない。
 
@@ -255,8 +255,8 @@ utility project 11件も独立撮影した。index順: coal=B、nuclear=B、mega
 | 通常growable | builtin 43 + published住宅1 = 44 | 登録ソース、全8 detail pagesの昼夜画像、住宅単体近景。既存43種の同倍率単体撮影・裏面は未実施 |
 | fallback archetypes | 23 | 現行DX12経路で新規昼画像、メッシュ検査。俯瞰が強く正面近景／夜間は未判定 |
 | 公共施設 | 消防・警察・医療・教育4 | 現行DX12単体画像を新規取得、生成コード・関連テスト。夜間は未撮影 |
-| utility runtime | 建築を含む5 + 公園・駅前広場2 | 建築5種の現行DX12画像。公園・広場はコード／テストのみ |
-| utility Asset Builder project | 11 | 全11 native validate。うち6種は現行DX12合同画像。runtimeの同名施設と同一モデルだとは扱わない |
+| utility runtime | procedural建築5 + 公園・駅前広場2 + Asset Builder採用3 | 全10種を配置・preview・保存の同一経路で管理。メガソーラー・風力・大型風力はproject正本の製品DX12昼夜画像あり |
+| utility Asset Builder project | 12 | 全12 native validate。うちメガソーラー・風力・大型風力はproject正本をruntimeへ採用。未採用の同名施設はprocedural runtimeと同一モデルだとは扱わない |
 | 駅舎 | local / central、組立station document経路 | 登録・描画コード、関連テストのみ。今回の単体画像はなく視覚合格は保留 |
 | その他 | generalized / residential / parcel描画、demo OBJ、Workbench原稿 | 独立した製品建物と混同せず、後述の経路・未採用資料として整理 |
 
@@ -344,7 +344,7 @@ utility project 11件も独立撮影した。index順: coal=B、nuclear=B、mega
 
 実測テスト出力はFire 3,696 vertices / School 4,616 / Police 4,296 / Healthcare 5,764。住宅より多い頂点数でも必ずしも素材感が豊かとは限らない。用途を説明するgeometryを残し、窓・材質を先に改善する。
 
-## Utility runtime 7種
+## Utility runtime 10種
 
 実装: `engine/graphics/utility_facility_render.cpp`。WaterPlantはこの経路では`water_tower_mesh`を描く。UIの呼称と形状の意味を合わせることも品質課題。
 
@@ -357,19 +357,22 @@ utility project 11件も独立撮影した。index順: coal=B、nuclear=B、mega
 | WasteIncinerator | B / P2 | 段差建屋と煙突で用途は読める。無窓の大壁と暗い搬入面に、シャッター・ルーバー・車両誘導・設備詳細を追加 |
 | PocketPark | 未判定 / P2 | コードは通路・4本の樹木・ベンチ。376 vertices。建物ではないが外構品質として管理。遊具・水飲み・境界等は場所に応じて検討、実機単体画像が必要 |
 | StationPlaza | 未判定 / P2 | コードは歩行軸・点字誘導帯・植栽枠・灯具。432 vertices。駅入口との連続性、舗装割、駐輪／歩行の整理を単体・駅併設で確認 |
+| MegaSolar | B / 採用済 | Asset Builder project正本。64×52 m、発電300。パネル列、架台、柵、保守路、変電設備を昼夜確認 |
+| WindTurbine | B / 採用済 | Asset Builder project正本。24×70 m、43.5 m高、発電160。道路側保守路、接地、三枚翼、赤色航空障害灯を昼夜確認 |
+| LargeWindTurbine | B / 採用済 | Asset Builder project正本。72×70 m、124 m高、発電600。三段塔体、40 m級三枚翼、変電・開閉設備、赤色航空障害灯を昼夜確認 |
 
 今回のutility単体撮影は暗めの照明条件。正午の明度不足と決めつけず、固定時刻の比較撮影を追加してから色を調整する。
 
-## Utility Asset Builder projects全11件
+## Utility Asset Builder projects全12件
 
-場所: `assets_source/projects/utilities/`。全件native validate成功。各6 materials。下表の数値は**projectの値**で、前節のprocedural runtimeメッシュの値ではない。両経路に同名施設があるため、改善前に実際に使われる経路を確定する。
+場所: `assets_source/projects/utilities/`。全件native validate成功。従来10件とメガソーラーは6 materials、風力2件は夜間の赤色航空障害灯を分離して7 materials。下表の数値は**projectの値**で、前節のprocedural runtimeメッシュの値ではない。メガソーラー・風力・大型風力だけは、このprojectを起動時に一度コンパイルしpreviewと確定施設で共有する正式な採用経路へ接続した。
 
 | ファイル（.massetproj） | objects / instances / triangles | 視覚判定・課題 |
 |---|---:|---|
 | coal_power_plant | 20 / 29 / 774 | B、合同昼画像。煙突・タンクは分かるが白い大面が多い。搬入・配管・壁と屋根の質感 |
 | nuclear_power_plant | 20 / 25 / 950 | B、合同昼画像。円筒群が主体。日本向け施設構成・スケールの資料照合、管理棟と設備表面 |
 | mega_solar | 18 / 141 / 2,292 | B、合同昼画像。列配置は明瞭。セル割・架台・配線・保守通路。通常プレイ採用済み。141 instancesは住宅用目安128を超えるが、5,544頂点・2,292三角形の施設専用予算内 |
-| wind_turbine | 18 / 21 / 584 | B、合同昼画像。風車を識別。基礎・舗装の接続、支柱継目、羽根根元、保守扉 |
+| wind_turbine | 18 / 21 / 584 | B、通常プレイ採用済み。43.5 m、発電160。道路側保守路、接地、支柱継目、羽根根元、保守扉、夜間の赤色航空障害灯を確認 |
 | water_pump_station | 19 / 25 / 548 | B、合同昼画像。建屋と配管はあるがほぼ白色。ポンプ設備・換気・扉・管の塗分け |
 | sewage_pump_station | 20 / 25 / 778 | B、合同昼画像。円形槽と建屋は識別。処理面・蓋・配管・点検動線 |
 | oil_power_plant | 13 / 18 / 524 | 未判定。native検証のみ。runtime同名モデルの画像を流用して合格にしない |
@@ -377,6 +380,7 @@ utility project 11件も独立撮影した。index順: coal=B、nuclear=B、mega
 | sewage_treatment_plant | 14 / 25 / 1,060 | 未判定。同上。水面、歩廊、処理槽の納まりをproject自身で撮影する |
 | landfill | 12 / 18 / 268 | 未判定。同上。地表素材・搬入経路をproject自身で撮影する |
 | waste_incinerator | 14 / 14 / 200 | 未判定。同上。近景に対する極端な簡略化がないかproject自身で撮影する |
+| large_wind_turbine | 22 / 28 / 878 | B、通常プレイ採用済み。124 m、発電600。三段塔体、40 m級三枚翼、ナセル、開閉器、作業床、道路側保守路、夜間の赤色航空障害灯を確認 |
 
 合同画像では敷地周囲に細かい点状・線状の描画が見える。フェンスの細線／地面との干渉等が候補だが原因は未確定。画像の生成成功と見栄えの合格は分け、単体近景とカメラ移動で判定する。
 
@@ -442,8 +446,8 @@ utility project 11件も独立撮影した。index順: coal=B、nuclear=B、mega
 - 使用バイナリは直前の`web-ui-release`全ビルド／44 CTest成功済みのもの。今回の変更は本書だけで、エンジン・モデルを変更していないため再ビルドはしていない。
 - 今回再実行したCTest: asset_preview、fallback_building_mesh、civic_facility_render、utility_facility_render、asset_station_trainの **5/5成功**。
 - asset_previewをrepo rootから直接起動した初回は相対assetsパス前提で失敗。正規CTestの作業ディレクトリで再実行し成功。モデル不正とは判定しない。
-- utility project11件のnative validateはすべて成功。
+- utility project12件のnative validateはすべて成功。風力2件はportable validation、native inspect/build、通常プレイの昼夜DX12 captureも成功。
 - 新規DX12キャプチャ: fallback23、utility projects6、公共4、runtime utility5。公共／utility単体9実行は全てexit 0。
 - 既存growable44の昼夜画像を全件レビュー。43 builtinの同倍率単体近景、全方向、複数seed、全LOD、駅、公園・広場の単体視覚確認は未完了。
-- project11件のうち5件はnative構造検査まで。runtime同名施設の見栄えをそのprojectの検証として代用しない。
+- 未採用projectはruntime同名施設の見栄えをそのprojectの検証として代用しない。メガソーラー・風力・大型風力はproject自身をruntimeがコンパイルして使うため同一形状である。
 - 本書は全件棚卸しを伴う一次品質監査。未確認条件を含めて「全建物の品質保証完了」とはしていない。

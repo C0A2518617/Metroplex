@@ -1565,7 +1565,7 @@ bool read_utility_facilities(Reader& reader, WorldSaveState& state,
             std::uint8_t kind = 0U;
             if (!reader.u64(placement.utility_node_id) || !reader.u8(kind) ||
                 kind > static_cast<std::uint8_t>(
-                    UtilityFacilitySaveKind::MegaSolar) ||
+                    UtilityFacilitySaveKind::LargeWindTurbine) ||
                 !reader.f64(placement.x) || !reader.f64(placement.z) ||
                 !reader.f64(placement.width) || !reader.f64(placement.depth) ||
                 !reader.f64(placement.rotation)) return false;
@@ -1599,7 +1599,7 @@ bool validate_utility_facilities(const WorldSaveState& state,
         const auto kind = static_cast<std::uint8_t>(placement.kind);
         if (placement.utility_node_id == 0U ||
             kind > static_cast<std::uint8_t>(
-                UtilityFacilitySaveKind::MegaSolar) ||
+                UtilityFacilitySaveKind::LargeWindTurbine) ||
             !placed_nodes.insert(placement.utility_node_id).second ||
             !std::isfinite(placement.x) || !std::isfinite(placement.z) ||
             !std::isfinite(placement.width) || placement.width <= 0.0 ||
@@ -1631,6 +1631,8 @@ bool validate_utility_facilities(const WorldSaveState& state,
         case UtilityFacilitySaveKind::OilPowerPlant:
         case UtilityFacilitySaveKind::WasteIncinerator:
         case UtilityFacilitySaveKind::MegaSolar:
+        case UtilityFacilitySaveKind::WindTurbine:
+        case UtilityFacilitySaveKind::LargeWindTurbine:
             has_operating_record = std::any_of(state.power.generators.begin(),
                 state.power.generators.end(), [&](const auto& generator) {
                     return generator.node == placement.utility_node_id;

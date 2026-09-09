@@ -59,6 +59,10 @@ int main() {
     CHECK(validate_web_message(
         R"({"type":"utilityFacility","kind":"MegaSolar"})").accepted);
     CHECK(validate_web_message(
+        R"({"type":"utilityFacility","kind":"WindTurbine"})").accepted);
+    CHECK(validate_web_message(
+        R"({"type":"utilityFacility","kind":"LargeWindTurbine"})").accepted);
+    CHECK(validate_web_message(
         R"({"type":"deleteSave","id":"city:city-alpha:manual:0"})").accepted);
     CHECK(validate_web_message(R"({"type":"deleteAllSaves"})").accepted);
 
