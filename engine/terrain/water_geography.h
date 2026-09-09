@@ -81,6 +81,18 @@ struct WaterShorelineSample {
     std::uint64_t stream_accumulation,
     std::int64_t global_x) noexcept;
 
+// Uses Blueprint semantics when available and otherwise preserves the legacy
+// fixture/water-level classifier above. The sampled height is authoritative so
+// terrain edits can still fill or expose an authored channel.
+[[nodiscard]] WaterClassification classify_water_sample(
+    const TerrainHeightfield& terrain,
+    double world_x,
+    double world_z,
+    float height,
+    std::uint64_t accumulation,
+    std::uint64_t stream_accumulation,
+    std::int64_t global_x) noexcept;
+
 [[nodiscard]] std::uint64_t water_accumulation_threshold(
     TerrainFixture fixture, const HydrologyConfig& config, bool overview = false) noexcept;
 

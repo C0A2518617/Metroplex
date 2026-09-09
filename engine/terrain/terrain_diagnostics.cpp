@@ -24,8 +24,11 @@ TerrainDiagnostics analyze_terrain(const TerrainHeightfield& terrain, const Wate
                     const auto slope = std::hypot(gradient.dx, gradient.dz);
                     result.mean_slope += slope;
                     result.maximum_slope = std::max(result.maximum_slope, slope);
-                    const bool dry_land = !terrain_has_standing_water(terrain.config().fixture) ||
-                        height >= terrain.config().water_level;
+                    const auto authored = terrain.sample_authored_surface(world_x, world_z);
+                    const bool dry_land = authored.available ?
+                        (!authored.water || height > authored.water_surface + 0.25) :
+                        (!terrain_has_standing_water(terrain.config().fixture) ||
+                            height >= terrain.config().water_level);
                     if (dry_land && slope <= 0.15) ++buildable;
                 }
                 ++result.samples;

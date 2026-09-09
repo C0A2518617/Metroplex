@@ -1737,3 +1737,15 @@ portable validationは両方ともerror 0／warning 0。通常風力は7 materia
 関連ファイルは `engine/app/main.cpp`、`engine/graphics/utility_facility_render.*`、`engine/ui/player_ui.*`、`engine/persistence/world_save.*`、`engine/ui/web_message_contract.cpp`、`workplace/ui/src/features/build/BuildTray.tsx`、`workplace/runtime.js`、`tests/asset_preview_tests.cpp`、`tests/utility_facility_render_tests.cpp`、`tests/test_main.cpp`、`tests/web_message_contract_tests.cpp`、Asset Builder／3Dモデル文書。診断モードは `utility-wind` と `utility-wind-large` で、昼夜とも製品のDX12描画経路を使う。最終検証は必須 `build.bat test` のweb-ui-release全target、Web UI配置検査、CTest **44/44成功**、`workplace/ui` のTypeScript／JS構文検査とVitest **69/69成功**。昼夜4 captureで道路正面、接地、翼全体のフレーミング、赤色灯以外の誤発光がないことを目視確認した。
 
 制約: 翼の回転animationと風向によるyawは未実装。保存上は `PowerGeneratorType::Variable` だが、現行電力solverは風速・天候の出力曲線を持たず定格出力固定。専用LOD meshはなく既存の施設描画距離制御を使う。任意の外部published utilityをasset IDだけで登録する汎用registryはまだ無く、今回は既存の必須packaged project読込みへ明示的に2種を追加した。
+
+## 2026-09-09 Terrain Generator V4 河岸段丘の新規ワールド採用
+
+Terrain V4A/B1で実装した意味ベースの `TerrainBlueprint` を、製品の「新しい都市」から作成できる最初のplayable経路へ接続した。新規ゲームとtutorialは **河岸段丘（日本） / River Terrace V4** を推奨選択として開き、矢印で従来のFlat／Rolling／Ridge／Coastalへ戻せる。汎用 `TerrainConfig` のdefaultはV3のままとし、既存fixture、旧save、診断captureの生成結果を無条件に変更していない。V4はseedとgenerator versionを既存terrain saveへ保存し、Blueprint本体とsampling indexはload時に決定論的再生成する。
+
+Blueprintの検証済み開始平地をruntime world原点へ平行移動し、既存の原点基準simulation chunk、zoning、utility、道路、セーブ座標と二重座標系を作らず統合した。開始cameraは段丘面を中心にしながら隣接する川・段丘崖を認識できる高さへ引く。鉄道準備型の道路・住宅zone・utilityも従来どおり同じ原点周辺へ置かれる。
+
+V4のstanding waterは旧 `water_level=0` 判定を使わず、Blueprintのchannel membershipと下流へ単調に低下する河川水位を正本とする。`WaterGeographySnapshot`、詳細water mesh fallback、metro overview、植生除外、terrain buildability診断が同じsemantic APIを使う。terrain edit後の実地表が水面より0.25 m超高ければ乾地になるため、編集authorityも維持する。新規ゲーム画面の水位は「自動（河川勾配）」と表示し、誤った一括上下操作を無効化した。
+
+関連ファイルは `engine/terrain/terrain_heightfield.*`、`engine/terrain/water_geography.*`、`engine/graphics/terrain_render.cpp`、`engine/graphics/metro_view.cpp`、`engine/graphics/terrain_vegetation.cpp`、`engine/terrain/terrain_diagnostics.cpp`、`engine/app/main.cpp`、`workplace/legacy/app.js`、`tests/terrain_blueprint_tests.cpp`、`tests/test_main.cpp`、`docs/TERRAIN_BLUEPRINT_V4.md`。`web-ui-release`の新規ゲーム画面は `build/terrain-v4-new-world-ui.png`、DX12の5 zoom帯は `build/terrain-v4-new-world-capture-final/` に保存した。captureのgeometry correctnessは成功し、terrain hole 0、invalid page 0、NaN 0。固定performance gateはV3基準を超えてexit 4となったため、V4性能基準の確定は残る。world saveの全section round-tripでもV4 generator version、RiverValley fixture、seedからの開始平地再生成を確認した。最終検証は必須 `web-ui-release`全target、CTest **45/45成功**、Web UI TypeScript／JS／Vitest **69/69成功**、packaged Web UI検査（semantic icon 73件）成功。
+
+制約: 意味設計済み範囲は中央16,384 mの1 macro regionで、隣接regionをkey付きportal contractから生成するV4B2は未実装。97×97のCity／Metropolitan overviewは40～80 mの実幅河川を過少sampleするため、無理にkm幅へ拡大せずV4Dのspline/ribbon水面LODへ残した。land-cover別材質・植生はV4E、道路・線路の地形に沿った費用／勾配統合とseed visual previewはV4Fの対象。現段階は新規都市を開始・保存・復元して中央河岸段丘を遊べる最初の縦sliceであり、広域景観の完成版ではない。

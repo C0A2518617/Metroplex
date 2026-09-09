@@ -9128,6 +9128,8 @@ void persistence_tests() {
     const auto path = std::filesystem::temp_directory_path() / "metroplex_persistence_test.mplxsave";
     const auto bad_path = std::filesystem::temp_directory_path() / "metroplex_persistence_test_bad.mplxsave";
     const auto legacy_path = std::filesystem::temp_directory_path() / "metroplex_persistence_test_v15.mplxsave";
+    const auto blueprint_path = std::filesystem::temp_directory_path() /
+        "metroplex_persistence_test_terrain_v4.mplxsave";
     const auto rail_v3_path = std::filesystem::temp_directory_path() /
         "metroplex_persistence_test_rail_v3.mplxsave";
     const auto rail_v2_path = std::filesystem::temp_directory_path() /
@@ -9423,6 +9425,25 @@ void persistence_tests() {
     CHECK(persistence::load_world(path, loaded, &load_report, &error));
     CHECK(load_report.format_version == persistence::SaveFormatVersion);
     CHECK(loaded.terrain.config.generator_version == terrain::terrain_generator_legacy_version);
+    auto blueprint_state = state;
+    terrain::TerrainConfig blueprint_config{};
+    blueprint_config.fixture = terrain::TerrainFixture::RiverValley;
+    blueprint_config.seed = 0x5445525241434534ULL;
+    blueprint_config.generator_version = terrain::terrain_generator_blueprint_version;
+    terrain::TerrainHeightfield blueprint_terrain(blueprint_config);
+    blueprint_state.terrain = blueprint_terrain.capture_persistent_state();
+    CHECK(persistence::save_world(blueprint_path, blueprint_state, nullptr, &error));
+    persistence::WorldSaveState blueprint_loaded{};
+    CHECK(persistence::load_world(blueprint_path, blueprint_loaded, nullptr, &error));
+    CHECK(blueprint_loaded.terrain.config.fixture == terrain::TerrainFixture::RiverValley);
+    CHECK(blueprint_loaded.terrain.config.generator_version ==
+        terrain::terrain_generator_blueprint_version);
+    terrain::TerrainHeightfield blueprint_restored;
+    std::string blueprint_restore_error;
+    CHECK(blueprint_restored.restore_persistent_state(
+        blueprint_loaded.terrain, &blueprint_restore_error));
+    CHECK(blueprint_restore_error.empty());
+    CHECK(blueprint_restored.suggested_start().available);
     CHECK(loaded.zoning.designations.size() == 1U);
     CHECK(loaded.has_parcel_buildings &&
         loaded.parcel_buildings.dirty_chunks.size() == world.chunks().size());
@@ -9884,6 +9905,7 @@ void persistence_tests() {
     std::filesystem::remove(path, fs_error);
     std::filesystem::remove(bad_path, fs_error);
     std::filesystem::remove(legacy_path, fs_error);
+    std::filesystem::remove(blueprint_path, fs_error);
     std::filesystem::remove(rail_v3_path, fs_error);
     std::filesystem::remove(rail_v2_path, fs_error);
     std::filesystem::remove(generic_rail_path, fs_error);

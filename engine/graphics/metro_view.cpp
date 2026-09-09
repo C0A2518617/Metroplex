@@ -470,8 +470,12 @@ MetroOverviewMesh build_metro_overview(
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
             const auto index = static_cast<std::size_t>(z) * result.resolution + x;
             flow_order.push_back(static_cast<std::uint32_t>(index));
-            if (terrain::terrain_has_standing_water(config.fixture) &&
-                heights[index] <= static_cast<float>(water_level)) continue;
+            const double world_x = origin_x + static_cast<double>(x) * spacing;
+            const double world_z = origin_z + static_cast<double>(z) * spacing;
+            const auto authored = heightfield.sample_authored_surface(world_x, world_z);
+            if ((authored.available && authored.water) ||
+                (!authored.available && terrain::terrain_has_standing_water(config.fixture) &&
+                    heights[index] <= static_cast<float>(water_level))) continue;
             float best = heights[index];
             int best_index = -1;
             for (int dz = -1; dz <= 1; ++dz) {
@@ -519,7 +523,7 @@ MetroOverviewMesh build_metro_overview(
             const double world_z = origin_z + static_cast<double>(z) * spacing;
             const auto height = heights[index];
             const auto gx = static_cast<std::int64_t>(std::floor(world_x / sample_spacing));
-            auto classified = terrain::classify_water_sample(config.fixture, water_level, height,
+            auto classified = terrain::classify_water_sample(heightfield, world_x, world_z, height,
                 accumulation[index], stream_threshold, gx);
             if (water != nullptr) {
                 const auto sampled = water->sample(world_x, world_z, sample_spacing);
@@ -542,7 +546,8 @@ MetroOverviewMesh build_metro_overview(
             // boundary. RiverValley owns an authored lowland corridor, so use
             // that same continuous height gate for its map-scale water LOD,
             // independent of render residency or accumulation resolution.
-            if (config.fixture == terrain::TerrainFixture::RiverValley) {
+            if (config.fixture == terrain::TerrainFixture::RiverValley &&
+                config.generator_version != terrain::terrain_generator_blueprint_version) {
                 classified.water = static_cast<double>(height) <= water_level + 2.5;
                 classified.type = terrain::WaterBodyType::River;
                 classified.surface_level = classified.water ?

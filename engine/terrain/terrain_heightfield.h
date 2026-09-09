@@ -81,6 +81,23 @@ struct TerrainGradientSample {
     [[nodiscard]] explicit operator bool() const noexcept { return status == TerrainSampleStatus::Resident; }
 };
 
+// Optional semantic information owned by a finite authored terrain generator.
+// Legacy generators deliberately return available=false so their existing
+// hydrology and water-level contracts remain unchanged.
+struct TerrainAuthoredSurfaceSample {
+    bool available = false;
+    bool water = false;
+    double terrain_height = 0.0;
+    double water_surface = 0.0;
+};
+
+struct TerrainSuggestedStart {
+    bool available = false;
+    double world_x = 0.0;
+    double world_z = 0.0;
+    double elevation = 0.0;
+};
+
 struct TerrainResidencyMetrics {
     std::size_t resident_pages = 0;
     std::size_t pages_created = 0;
@@ -131,6 +148,9 @@ public:
     // This method never changes residency or persistent state.
     [[nodiscard]] float sample_render_height(double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainGradientSample sample_gradient(double world_x, double world_z) const noexcept;
+    [[nodiscard]] TerrainAuthoredSurfaceSample sample_authored_surface(
+        double world_x, double world_z) const noexcept;
+    [[nodiscard]] TerrainSuggestedStart suggested_start() const noexcept;
     [[nodiscard]] TerrainPageCoord page_coord(double world_x, double world_z) const noexcept;
     [[nodiscard]] const TerrainPage* find_page(TerrainPageCoord coord) const noexcept;
     [[nodiscard]] std::span<const TerrainPage* const> resident_pages() const noexcept { return page_views_; }

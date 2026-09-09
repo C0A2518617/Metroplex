@@ -254,10 +254,12 @@ window.applySystemScreens = state => {
   if (presetNote) presetNote.textContent = newWorld.startPreset === 'RailReady'
     ? '小さな道路、住宅ゾーン、電力・上水・下水と2か所の駅前候補を含みます。通常の資金・経済・解放条件で鉄道を目指します。'
     : '空の土地からすべてを建設します。';
-  document.getElementById('newWorldWater').textContent = newWorld.waterEnabled
-    ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : '無効';
-  document.getElementById('newWorldWaterDown').disabled = !newWorld.waterEnabled;
-  document.getElementById('newWorldWaterUp').disabled = !newWorld.waterEnabled;
+  const authoredRiverTerrace = Number(newWorld.terrainGenerator || 0) === 4;
+  document.getElementById('newWorldWater').textContent = authoredRiverTerrace
+    ? uiString('自動（河川勾配）', 'Automatic river profile')
+    : newWorld.waterEnabled ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : uiString('無効', 'Disabled');
+  document.getElementById('newWorldWaterDown').disabled = !newWorld.waterAdjustable;
+  document.getElementById('newWorldWaterUp').disabled = !newWorld.waterAdjustable;
   const tutorialCourse = localized(newWorld.tutorialCourse || 'はじめての都市');
   const english = (window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('en');
   document.getElementById('newWorldKicker').textContent = newWorld.tutorialEnabled
@@ -266,7 +268,10 @@ window.applySystemScreens = state => {
   document.getElementById('newWorldNote').textContent = newWorld.tutorialEnabled
     ? (english ? `Creates a new city for “${tutorialCourse}”. Progress is saved with the city.` :
       `「${tutorialCourse}」を開始する新しい都市です。進行状況は都市と一緒に保存されます。`)
-    : localized('空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。');
+    : authoredRiverTerrace
+      ? uiString('川・氾濫原・段丘・丘陵を地理設計図から生成し、安全な段丘面から開始します。',
+        'Generates a river, floodplain, terraces and hills from a geographic blueprint, starting on a safe terrace.')
+      : localized('空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。');
   document.getElementById('systemLanguage').value = window.MetroplexI18n?.locale || 'ja-JP';
   applyUiDensity(document.body.dataset.uiDensity);
   document.querySelectorAll('[data-setting-graphics]').forEach(button =>

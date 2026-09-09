@@ -72,6 +72,26 @@ WaterClassification classify_water_sample(
     return result;
 }
 
+WaterClassification classify_water_sample(
+    const TerrainHeightfield& terrain,
+    double world_x,
+    double world_z,
+    float height,
+    std::uint64_t accumulation,
+    std::uint64_t stream_accumulation,
+    std::int64_t global_x) noexcept {
+    const auto authored = terrain.sample_authored_surface(world_x, world_z);
+    if (!authored.available) {
+        return classify_water_sample(terrain.config().fixture,
+            terrain.config().water_level, height, accumulation,
+            stream_accumulation, global_x);
+    }
+    if (!authored.water || !std::isfinite(height) ||
+        static_cast<double>(height) > authored.water_surface + 0.25) return {};
+    return {true, WaterBodyType::River,
+        static_cast<float>(authored.water_surface + 0.02)};
+}
+
 std::size_t WaterCellKeyHash::operator()(WaterCellKey key) const noexcept {
     return static_cast<std::size_t>(coord_hash(key.x, key.z));
 }
@@ -83,8 +103,11 @@ WaterGeographySnapshot WaterGeographySnapshot::build(
     const auto& config = terrain.config();
     for (const auto& cell : hydrology.cells()) {
         if (!cell.valid) continue;
-        const auto classified = classify_water_sample(config.fixture, config.water_level, cell.height,
-            cell.accumulation, water_accumulation_threshold(config.fixture, hydrology.config()), cell.global_x);
+        const auto classified = classify_water_sample(terrain,
+            static_cast<double>(cell.global_x) * spacing,
+            static_cast<double>(cell.global_z) * spacing,
+            cell.height, cell.accumulation,
+            water_accumulation_threshold(config.fixture, hydrology.config()), cell.global_x);
         if (!classified.water) continue;
         WaterCell water{};
         water.global_x = cell.global_x;

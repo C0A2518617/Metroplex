@@ -148,7 +148,12 @@ RoadRenderMesh build_terrain_vegetation_mesh(const terrain::TerrainHeightfield& 
             const auto gradient = terrain.sample_gradient(x, z);
             const double slope = gradient ? std::hypot(gradient.dx, gradient.dz) : 0.0;
             const double ground = terrain.sample_render_height(x, z);
-            if (slope > 0.75 || ground <= terrain.config().water_level + 1.1) {
+            const auto authored = terrain.sample_authored_surface(x, z);
+            const bool water_margin = authored.available ?
+                ground <= authored.water_surface + 1.1 &&
+                    (authored.water || std::abs(authored.terrain_height - ground) < 4.0) :
+                ground <= terrain.config().water_level + 1.1;
+            if (slope > 0.75 || water_margin) {
                 ++local.slope_rejected; continue;
             }
             if (close_to_road(roads, {x, z}, 18.0)) { ++local.road_rejected; continue; }

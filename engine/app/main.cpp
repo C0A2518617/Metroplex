@@ -2446,7 +2446,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             ui_screenshot_view != L"selection" &&
             ui_screenshot_view != L"selection-analysis" &&
             ui_screenshot_view != L"selection-road" &&
-            ui_screenshot_view != L"rail")
+            ui_screenshot_view != L"rail" &&
+            ui_screenshot_view != L"new-world")
             throw std::runtime_error("unknown ui-screenshot-view");
 #if !defined(METROPLEX_WEB_UI_AVAILABLE)
         if (!ui_screenshot_path.empty())
@@ -2760,7 +2761,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         terrain_config.fixture = render_benchmark ? terrain::TerrainFixture::RiverValley :
             flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
         if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
-        else if (arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+        else if (arguments.find(L"--terrain=river-terrace") != std::wstring::npos) {
+            terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+            terrain_config.generator_version = terrain::terrain_generator_blueprint_version;
+        } else if (arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
         else if (arguments.find(L"--terrain=mountainous") != std::wstring::npos || arguments.find(L"--terrain=ridge") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Ridge;
         if (terrain_config.fixture == terrain::TerrainFixture::Flat) terrain_config.water_level = -100.0;
         if (const auto position = arguments.find(L"--seed="); position != std::wstring::npos) {
@@ -2976,13 +2980,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto new_game_city_id = [&] {
             return std::format("{:016x}{:016x}", new_game_seed(), new_game_seed());
         };
-        const auto terrain_fixture_name = [](terrain::TerrainFixture fixture) -> std::string_view {
+        const auto terrain_fixture_name = [](terrain::TerrainFixture fixture,
+            std::uint32_t generator_version = terrain::terrain_generator_current_version) -> std::string_view {
             switch (fixture) {
             case terrain::TerrainFixture::Flat: return "Flat";
             case terrain::TerrainFixture::Rolling: return "Rolling";
             case terrain::TerrainFixture::Ridge: return "Ridge";
             case terrain::TerrainFixture::Coastal: return "Coastal";
-            case terrain::TerrainFixture::RiverValley: return "River Valley";
+            case terrain::TerrainFixture::RiverValley:
+                return generator_version == terrain::terrain_generator_blueprint_version ?
+                    "河岸段丘（日本） / River Terrace V4" : "River Valley";
             }
             return "Rolling";
         };
@@ -2991,6 +2998,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             auto value = static_cast<int>(pending_terrain_config.fixture);
             value = (value + direction + fixture_count) % fixture_count;
             pending_terrain_config.fixture = static_cast<terrain::TerrainFixture>(value);
+            pending_terrain_config.generator_version =
+                pending_terrain_config.fixture == terrain::TerrainFixture::RiverValley ?
+                    terrain::terrain_generator_blueprint_version :
+                    terrain::terrain_generator_current_version;
             if (pending_terrain_config.fixture == terrain::TerrainFixture::Flat) {
                 pending_terrain_config.water_level = -100.0;
             } else if (pending_terrain_config.water_level <= -99.0) {
@@ -4173,6 +4184,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool game_active = benchmark_city_population > 0U || catalog_visual_capture ||
             japan_night_showcase;
         player_ui.screen = game_active ? ui::UiScreen::City : ui::UiScreen::MainMenu;
+        if (ui_screenshot_view == L"new-world") {
+            pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+            pending_terrain_config.generator_version =
+                terrain::terrain_generator_blueprint_version;
+            pending_terrain_config.water_level = 0.0;
+            player_ui.screen = ui::UiScreen::NewGameSetup;
+            player_ui.tool = ui::PlayerTool::Select;
+            player_ui.speed = ui::SimulationSpeed::Paused;
+        }
         if (game_active) {
             game_session.start_new_game();
             player_ui.speed = playable_city_capture ? ui::SimulationSpeed::Paused :
@@ -8489,6 +8509,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode);
             terrain_heightfield = terrain::TerrainHeightfield(terrain_config);
+            if (const auto start = terrain_heightfield.suggested_start(); start.available) {
+                camera.center_x = start.world_x;
+                camera.center_y = start.world_z;
+                if (!render_benchmark && !playable_city_fixture) {
+                    // Introduce the geography, not just an anonymous patch of
+                    // buildable grass. The first view keeps the validated start
+                    // terrace central while placing the river/scarp near frame.
+                    camera.world_height = std::max(camera.world_height, 520.0);
+                    camera.distance = camera.world_height * 1.8;
+                }
+            }
             reset_world_for_new_game();
             terrain_cache = {};
             water_cache = {};
@@ -8879,7 +8910,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == NewGameTerrainNext) { cycle_pending_terrain_fixture(1); return; }
             if (control == NewGameSeedReroll) { pending_terrain_config.seed = new_game_seed(); return; }
             if (control == NewGameWaterDown || control == NewGameWaterUp) {
-                if (pending_terrain_config.fixture != terrain::TerrainFixture::Flat) {
+                if (pending_terrain_config.fixture != terrain::TerrainFixture::Flat &&
+                    pending_terrain_config.generator_version !=
+                        terrain::terrain_generator_blueprint_version) {
                     const double delta = control == NewGameWaterUp ? 1.0 : -1.0;
                     pending_terrain_config.water_level = std::clamp(pending_terrain_config.water_level + delta, -20.0, 20.0);
                 }
@@ -8893,6 +8926,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 pending_rail_ready_start = false;
                 pending_tutorial_course = game::TutorialCourse::FirstCity;
                 pending_terrain_config = terrain_config;
+                pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+                pending_terrain_config.generator_version =
+                    terrain::terrain_generator_blueprint_version;
+                pending_terrain_config.water_level = 0.0;
                 pending_terrain_config.seed = new_game_seed();
                 player_ui.screen = ui::UiScreen::NewGameSetup;
                 player_ui.tool = ui::PlayerTool::Select;
@@ -11611,6 +11648,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         course == "CityFoundation" ? game::TutorialCourse::CityFoundation :
                         game::TutorialCourse::FirstCity;
                     pending_terrain_config = terrain_config;
+                    pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+                    pending_terrain_config.generator_version =
+                        terrain::terrain_generator_blueprint_version;
+                    pending_terrain_config.water_level = 0.0;
                     pending_terrain_config.seed = new_game_seed();
                     player_ui.screen = ui::UiScreen::NewGameSetup;
                     player_ui.tool = ui::PlayerTool::Select;
@@ -18665,7 +18706,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     snapshot << ",\"newWorld\":{\"active\":"
                         << (player_ui.screen == ui::UiScreen::NewGameSetup ? "true" : "false")
-                        << ",\"terrain\":\"" << terrain_fixture_name(pending_terrain_config.fixture) << "\""
+                        << ",\"terrain\":\"" << terrain_fixture_name(pending_terrain_config.fixture,
+                            pending_terrain_config.generator_version) << "\""
+                        << ",\"terrainGenerator\":" << pending_terrain_config.generator_version
                         << ",\"seed\":" << pending_terrain_config.seed
                         << ",\"difficulty\":\"" <<
                             (pending_game_difficulty == game::Difficulty::Easy ? "Easy" :
@@ -18675,6 +18718,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"waterLevel\":" << pending_terrain_config.water_level
                         << ",\"waterEnabled\":"
                         << (pending_terrain_config.fixture == terrain::TerrainFixture::Flat ? "false" : "true")
+                        << ",\"waterAdjustable\":"
+                        << (pending_terrain_config.fixture != terrain::TerrainFixture::Flat &&
+                            pending_terrain_config.generator_version !=
+                                terrain::terrain_generator_blueprint_version ? "true" : "false")
                         << ",\"tutorialEnabled\":" << (pending_tutorial_enabled ? "true" : "false")
                         << ",\"tutorialCourse\":\"" <<
                             (pending_tutorial_course == game::TutorialCourse::FirstSteps ? "基本操作" :
@@ -19259,9 +19306,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     management_row("Autosave", std::to_string(shipping_settings.autosave_interval_seconds) + " seconds");
                 } else if (player_ui.screen == ui::UiScreen::NewGameSetup) {
                     management_title = "NEW GAME / TERRAIN GENERATION";
-                    management_row("Terrain preset", std::string{terrain_fixture_name(pending_terrain_config.fixture)});
+                    management_row("Terrain preset", std::string{terrain_fixture_name(
+                        pending_terrain_config.fixture, pending_terrain_config.generator_version)});
                     management_row("Seed", std::to_string(pending_terrain_config.seed));
-                    if (pending_terrain_config.fixture == terrain::TerrainFixture::Flat) management_row("Water level", "Disabled for flat terrain");
+                    if (pending_terrain_config.generator_version ==
+                        terrain::terrain_generator_blueprint_version)
+                        management_row("Water level", "Automatic river profile");
+                    else if (pending_terrain_config.fixture == terrain::TerrainFixture::Flat) management_row("Water level", "Disabled for flat terrain");
                     else management_row("Water level", ui::format_precise_number(pending_terrain_config.water_level, 1U));
                     management_row("Preset", "< / > to change");
                     management_row("Actions", "Use the buttons below");
@@ -20413,19 +20464,38 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (!preview_result->success)
                             throw std::runtime_error("UI screenshot preview failed: " +
                                 preview_result->error);
-                        const auto composite =
-                            platform::windows::composite_ui_screenshot(
-                                ui_screenshot_city_frame,
-                                ui_screenshot_ui_preview,
-                                ui_screenshot_output, 1920U, 1080U);
-                        remove_ui_screenshot_temporary_files();
-                        if (!composite.success)
-                            throw std::runtime_error("UI screenshot composition failed: " +
-                                composite.error);
-                        core::log_format(core::LogLevel::Info,
-                            "UI screenshot captured {} ({}x{}, hash {:016x})",
-                            ui_screenshot_output.string(), composite.width,
-                            composite.height, composite.pixel_hash);
+                        if (ui_screenshot_view == L"new-world") {
+                            // Full-screen system layers intentionally own an
+                            // opaque background. Their WebView preview is the
+                            // final product image and must not be rejected by
+                            // the transparent city-HUD compositor.
+                            std::error_code copy_error;
+                            std::filesystem::copy_file(ui_screenshot_ui_preview,
+                                ui_screenshot_output,
+                                std::filesystem::copy_options::overwrite_existing,
+                                copy_error);
+                            remove_ui_screenshot_temporary_files();
+                            if (copy_error)
+                                throw std::runtime_error(
+                                    "UI screenshot copy failed: " + copy_error.message());
+                            core::log_format(core::LogLevel::Info,
+                                "Opaque system UI screenshot captured {} (1920x1080)",
+                                ui_screenshot_output.string());
+                        } else {
+                            const auto composite =
+                                platform::windows::composite_ui_screenshot(
+                                    ui_screenshot_city_frame,
+                                    ui_screenshot_ui_preview,
+                                    ui_screenshot_output, 1920U, 1080U);
+                            remove_ui_screenshot_temporary_files();
+                            if (!composite.success)
+                                throw std::runtime_error("UI screenshot composition failed: " +
+                                    composite.error);
+                            core::log_format(core::LogLevel::Info,
+                                "UI screenshot captured {} ({}x{}, hash {:016x})",
+                                ui_screenshot_output.string(), composite.width,
+                                composite.height, composite.pixel_hash);
+                        }
                         ui_screenshot_stage = UiScreenshotStage::Idle;
                         ui_screenshot_ready_frames = 0U;
                         ui_screenshot_completed = true;

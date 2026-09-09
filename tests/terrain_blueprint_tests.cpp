@@ -1,10 +1,13 @@
 #include "engine/terrain/terrain_blueprint.h"
 #include "engine/terrain/terrain_blueprint_diagnostics.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/hydrology.h"
+#include "engine/terrain/water_geography.h"
 
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
@@ -89,8 +92,9 @@ void diagnostic_tests() {
 
 void compatibility_boundary_tests() {
     using namespace metroplex::terrain;
-    // V4B is opt-in. New worlds remain on V3 until hydrology and cross-macro
-    // contracts are ready for adoption.
+    // The type-level default stays on V3 for old fixtures and callers. Product
+    // New World explicitly selects V4 without mutating this compatibility
+    // boundary.
     CHECK(terrain_generator_current_version == 3U);
     CHECK(terrain_generator_max_supported_version == 4U);
     TerrainConfig config{};
@@ -150,7 +154,9 @@ void heightfield_v4_tests() {
     for (const auto [x, z] : {TerrainPoint{-8'000.0, -7'504.0}, TerrainPoint{-2'048.0, 512.0},
              TerrainPoint{0.0, 0.0}, TerrainPoint{2'560.0, -1'024.0},
              TerrainPoint{7'504.0, 8'000.0}}) {
-        const auto expected = static_cast<float>(blueprint.sample_preview(x, z).design_height);
+        const auto expected = static_cast<float>(blueprint.sample_preview(
+            x + blueprint.start_site().center.x,
+            z + blueprint.start_site().center.z).design_height);
         CHECK(field.sample_generated_height(x, z) == expected);
         CHECK(procedural_height(config, x, z) == expected);
         CHECK(overview_height(config, x, z) == expected);
@@ -166,6 +172,45 @@ void heightfield_v4_tests() {
     CHECK(restored.config().generator_version == terrain_generator_blueprint_version);
     CHECK(restored.sample_generated_height(512.0, 256.0) ==
         field.sample_generated_height(512.0, 256.0));
+
+    const auto suggested = field.suggested_start();
+    CHECK(suggested.available);
+    CHECK(suggested.world_x == 0.0);
+    CHECK(suggested.world_z == 0.0);
+    const auto start_surface = field.sample_authored_surface(0.0, 0.0);
+    CHECK(start_surface.available);
+    CHECK(!start_surface.water);
+    CHECK(std::abs(start_surface.terrain_height - suggested.elevation) < 4.0);
+
+    const auto& river = blueprint.rivers().front();
+    const auto& canonical_river = river.centerline[river.centerline.size() / 2U];
+    const double river_x = canonical_river.position.x - blueprint.start_site().center.x;
+    const double river_z = canonical_river.position.z - blueprint.start_site().center.z;
+    const auto river_surface = field.sample_authored_surface(river_x, river_z);
+    CHECK(river_surface.available);
+    CHECK(river_surface.water);
+    CHECK(river_surface.water_surface > river_surface.terrain_height);
+    const auto classified = classify_water_sample(field, river_x, river_z,
+        field.sample_render_height(river_x, river_z), 0U,
+        std::numeric_limits<std::uint64_t>::max(), 0);
+    CHECK(classified.water);
+    CHECK(classified.type == WaterBodyType::River);
+    CHECK(std::abs(static_cast<double>(classified.surface_level) -
+        (river_surface.water_surface + 0.02)) < 0.001);
+
+    const auto river_page = field.page_coord(river_x, river_z);
+    for (std::int32_t z = river_page.z - 1; z <= river_page.z + 1; ++z) {
+        for (std::int32_t x = river_page.x - 1; x <= river_page.x + 1; ++x) {
+            field.ensure_resident({x, z});
+        }
+    }
+    const auto hydrology = HydrologySnapshot::build(field);
+    const auto water = WaterGeographySnapshot::build(field, hydrology);
+    CHECK(hydrology.validate());
+    CHECK(water.validate());
+    CHECK(water.metrics().river_cells > 0U);
+    CHECK(water.metrics().lake_cells == 0U);
+    CHECK(water.metrics().ocean_cells == 0U);
 
     bool rejected = false;
     try {

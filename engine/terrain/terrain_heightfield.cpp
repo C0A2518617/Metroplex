@@ -120,7 +120,13 @@ std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& con
 
 float clamp_blueprint_height(const TerrainBlueprint& blueprint, double world_x,
     double world_z) noexcept {
-    const double value = blueprint.sample_preview(world_x, world_z).design_height;
+    // Runtime worlds are anchored on the Blueprint's validated buildable
+    // start site. The canonical Blueprint remains in macro-region coordinates,
+    // while roads, zoning, utilities and save data retain Metroplex's existing
+    // world-origin convention.
+    const auto& origin = blueprint.start_site().center;
+    const double value = blueprint.sample_preview(
+        world_x + origin.x, world_z + origin.z).design_height;
     return std::isfinite(value) ? static_cast<float>(std::clamp(value, -5'000.0, 8'000.0)) : 0.0F;
 }
 
@@ -443,6 +449,24 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
     const auto sample_x = static_cast<std::int64_t>(std::llround(world_x / config_.sample_spacing));
     const auto sample_z = static_cast<std::int64_t>(std::llround(world_z / config_.sample_spacing));
     return generated_height(sample_x, sample_z);
+}
+
+TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
+    double world_x, double world_z) const noexcept {
+    if (blueprint_ == nullptr || !std::isfinite(world_x) || !std::isfinite(world_z)) return {};
+    const auto& origin = blueprint_->start_site().center;
+    const auto sample = blueprint_->sample_preview(
+        world_x + origin.x, world_z + origin.z);
+    if (!std::isfinite(sample.design_height) || !std::isfinite(sample.water_surface)) return {};
+    return {true, sample.water, sample.design_height, sample.water_surface};
+}
+
+TerrainSuggestedStart TerrainHeightfield::suggested_start() const noexcept {
+    if (blueprint_ == nullptr) return {};
+    const auto& start = blueprint_->start_site();
+    if (!std::isfinite(start.center.x) || !std::isfinite(start.center.z) ||
+        !std::isfinite(start.elevation)) return {};
+    return {true, 0.0, 0.0, start.elevation};
 }
 
 float overview_height(const TerrainConfig& config, double world_x, double world_z) noexcept {

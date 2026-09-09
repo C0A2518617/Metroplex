@@ -1,9 +1,12 @@
 # Terrain Blueprint V4
 
 Terrain Generator V4 is split into independent stages. V4A is the semantic
-blueprint prototype. V4B1 now exposes that surface through an explicit,
-experimental heightfield version. New games still use generator V3, so this work
-does not silently change existing worlds or terrain stored by existing saves.
+blueprint prototype and V4B1 exposes that surface through an explicit heightfield
+version. The first playable integration now makes the river-terrace preset the
+recommended selection in New World, gives its authored river authority over
+standing water, and starts the camera and simulation on its validated terrace.
+The default `TerrainConfig` remains V3 so old fixtures, tests, command-line
+captures, and saved terrain do not silently change generator.
 
 ## V4A river-terrace prototype
 
@@ -25,8 +28,9 @@ preview surface is evaluated:
 8. coarse land-cover regions and per-sample moisture/land-cover semantics.
 
 The visible river is part of the blueprint rather than water classified after
-height generation. Existing D8 hydrology remains unchanged during V4A. V4C will
-later connect local drainage and terrain edits to the authored river network.
+height generation. D8 hydrology remains the local drainage/accumulation source,
+while the playable V4 integration uses Blueprint channel membership and its
+monotonically descending water profile for standing-water classification.
 
 ## Diagnostic atlas
 
@@ -114,17 +118,51 @@ the V4 terrain configuration through `TerrainPersistentState`. A render-staging
 smoke test also sends four adjacent V4 pages through the production terrain
 mesh and terrain-visual encoding path, requiring finite, non-flat geometry.
 
-V4B1 is deliberately limited to the primary 16,384 m river-terrace macro
-region. The current boundary records describe its inlet and outlet, but do not
-yet produce a keyed neighboring macro region with byte-identical shared portal
-contracts. Therefore the following remain hard blockers for selecting V4 in the
-new-game screen:
+## First playable New World integration
 
-- exact neighboring-region inlet/outlet, valley, ridge, and saddle contracts;
-- meaningful synthesis outside the primary macro region;
-- V4C authored-water integration (the legacy scalar `water_level` is not the
-  river surface); and
-- an in-game overview and close render review.
+Selecting **New Game** or a tutorial now opens with **河岸段丘（日本） / River
+Terrace V4** selected. Other legacy presets remain available with the arrow
+buttons. V4 water level is shown as automatic and cannot be adjusted as one
+scalar: every river sample follows the authored downstream profile instead.
+
+Runtime coordinates are translated so the Blueprint's validated start plain is
+world origin. This preserves the existing origin-based zoning, utilities,
+starter roads, simulation chunks, and save format instead of creating a second
+coordinate convention. The initial camera pulls back far enough to introduce
+the adjacent river/scarp while keeping the buildable terrace central.
+
+The production water pipeline now checks Blueprint semantics in resident water
+geography, detailed water mesh fallback, metropolitan overview classification,
+vegetation exclusion, and buildability diagnostics. Edited ground remains
+authoritative: filling a river cell above its authored water surface makes the
+sample dry. Save/load continues to serialize the seed, generator version, and
+edited pages; the Blueprint and acceleration indices are regenerated.
+
+Acceptance evidence from `web-ui-release` is stored in local build artifacts:
+
+- `build/terrain-v4-new-world-ui.png` — shipped New World WebView showing the
+  V4 preset and automatic river profile;
+- `build/terrain-v4-new-world-capture-final/` — five production DX12 zoom-band
+  captures and benchmark JSON; geometry correctness passed with zero terrain
+  holes, invalid pages, or NaN detections. The fixed performance gate returned
+  exit 4 because its frame budget is calibrated to V3, not because correctness
+  failed.
+
+The final `web-ui-release` build passed all 45 CTest cases, including terrain
+Blueprint/render staging, complete world-save V4 round-trip, Web UI startup,
+DX12 smoke, and live save restore. The Web UI TypeScript/JavaScript suite passed
+69/69 tests and packaged-Web-UI verification passed all 73 semantic icons.
+
+The playable integration is still limited to the primary 16,384 m designed
+macro region. Remaining work is deliberately kept in separate stages:
+
+- V4B2: keyed neighboring-region inlet/outlet, valley, ridge, and saddle
+  contracts plus meaningful terrain beyond the primary macro region;
+- V4D: a spline/ribbon river representation for City and Metropolitan LOD. The
+  current 97x97 overview grid can under-sample the physical 40–80 m river; it
+  is not widened into kilometre-scale blocky map cells as a workaround;
+- V4E: Blueprint-driven land-cover materials and biome vegetation; and
+- V4F: road/rail grading plus an interactive seed preview before creation.
 
 ## Scenery targets
 
@@ -146,9 +184,10 @@ shoreline and mountain LOD needed for those forms to remain readable close up.
 ## Deferred stages
 
 - V4B2 adds keyed neighboring macro regions and exact portal/seam contracts.
-- V4C makes authored rivers authoritative for standing water while retaining
-  D8 drainage for local flow and edits.
+- V4C local drainage remains a follow-up; authored standing-water authority is
+  complete, while tributary flow and edit-driven reconnection still use D8.
 - V4D addresses terrain rendering and overview LOD independently.
 - V4E consumes moisture, slope, elevation, and river distance for materials and
   vegetation.
-- V4F integrates road/rail grading and the new-game terrain preview.
+- V4F integrates road/rail grading and a visual new-game seed preview. Preset
+  selection and world creation are already connected.

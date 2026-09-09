@@ -76,7 +76,10 @@ terrain::WaterClassification query_authoritative_water(const terrain::TerrainHei
             height = cell->height;
         }
     }
-    auto classified = terrain::classify_water_sample(heightfield.config().fixture, heightfield.config().water_level,
+    const double spacing = heightfield.config().sample_spacing;
+    auto classified = terrain::classify_water_sample(heightfield,
+        static_cast<double>(global_x) * spacing,
+        static_cast<double>(global_z) * spacing,
         height, accumulation, terrain::water_accumulation_threshold(
             heightfield.config().fixture, hydrology_config), global_x);
     if (classified.water && !water_body_renderable(heightfield.config().fixture, classified.type)) return {};
@@ -736,7 +739,9 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
             accumulation = cell->accumulation;
             height = cell->height;
         }
-        const auto classified = terrain::classify_water_sample(config.fixture, config.water_level,
+        const auto classified = terrain::classify_water_sample(heightfield,
+            static_cast<double>(x) * config.sample_spacing,
+            static_cast<double>(z) * config.sample_spacing,
             height, accumulation, stream, x);
         if (!classified.water || !water_body_renderable(config.fixture, classified.type)) {
             return {x, z, std::numeric_limits<float>::quiet_NaN(), water_traffic_lake};
