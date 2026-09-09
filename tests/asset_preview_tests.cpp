@@ -351,7 +351,8 @@ int main() {
         const bool signed_business=builtin.document.growable.density==metroplex::assets::GrowableBuildingDensity::Low &&
             (builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Commercial ||
              builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Office);
-        CHECK(builtin.document.materials.size()==(signed_business ? 9U : 8U));
+        const bool balcony_resident=builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Residential;
+        CHECK(builtin.document.materials.size()==(balcony_resident ? 11U : signed_business ? 9U : 8U));
         CHECK(builtin.document.materials[3].name==(builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Industrial ?
             "Factory identification" : "Road frontage"));
         CHECK(builtin.document.materials[4].name=="Architectural accent");
@@ -398,6 +399,19 @@ int main() {
                     }
                 }
                 CHECK(has_named_part("Apartment balcony end cheeks"));
+                CHECK(has_named_part("Balcony clothes pole"));
+                CHECK(has_named_part("Balcony planter"));
+                for (const auto& o : builtin.document.objects) {
+                    if (o.name.starts_with("Balcony ")) {
+                        CHECK(builtin.document.materials[o.face_materials[0]].emission==0);
+                        if (o.array_count[1]>1 && o.name!="Balcony party screens")
+                            CHECK(o.array_spacing[1]>6.0F);
+                    }
+                    if (o.name.starts_with("Urban window glazing") && o.dimensions[2]==.025F && o.position[2]>0) {
+                        CHECK(o.dimensions[0]>=2.0F);
+                        CHECK(o.dimensions[1]>=2.0F);
+                    }
+                }
             }
             CHECK(has_named_part("Urban window frames"));
             CHECK(has_named_part("Urban window glazing"));

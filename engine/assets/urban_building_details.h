@@ -152,7 +152,10 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
     // Opaque massing; the window materials belong only to individual openings.
     doc.materials[0] = doc.materials[5]; doc.materials[0].name = "Facade";
     if (residential) {
-        doc.provenance = "Metroplex Japanese apartment slabs v11; calm continuous balconies";
+        doc.provenance = "Metroplex Japanese apartment slabs v14; human-scale openings and sparse balcony life";
+        doc.materials.push_back({"Balcony ceramic", "",0,.90F,0,{.43F,.29F,.21F,1},1});
+        doc.materials.push_back({"Balcony foliage", "",0,.95F,0,{.25F,.36F,.20F,1},1});
+        doc.materials.push_back({"Balcony linen", "",0,.95F,0,{.71F,.76F,.77F,1},1});
         // Fine plaster is quieter than strong horizontal siding at street scale.
         doc.materials[5].texture = variant%2==0 ? "wall_mortar_light_01" : "wall_microtile_warm_02";
         doc.materials[5].texture_scale_m = 2.0F;
@@ -206,10 +209,12 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
             const float span=mass.dimensions[side ? 2 : 0];
             const auto cols=static_cast<std::uint32_t>(std::max(1.0F,std::floor(span/(residential ? (side ? 4.8F : 3.0F) : 2.1F))));
             const float spacing=span/static_cast<float>(cols);
-            const float ww=std::min(residential && side ? .75F : 1.65F,spacing-.40F);
+            const bool balcony_opening=residential && face==0;
+            const float opening_height=balcony_opening ? std::min(2.1F,pitch-.45F) : wh;
+            const float ww=std::min(balcony_opening ? 2.5F : residential && side ? .75F : 1.65F,spacing-.50F);
             const float along=-span*.5F+spacing*.5F;
             std::array<float,3> p=mass.position;
-            p[1]=start+wh*.5F;
+            p[1]=start+opening_height*.5F;
             p[side ? 2 : 0]+=along;
             p[side ? 0 : 2]+=sign*(mass.dimensions[side ? 0 : 2]*.5F+.035F);
             std::array<std::uint32_t,3> count=side ?
@@ -217,18 +222,18 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
             std::array<float,3> step=side ? std::array<float,3>{0,pitch,spacing} :
                 std::array<float,3>{spacing,pitch,0};
             box("Urban window frames "+mass.name,p,
-                side ? std::array<float,3>{.10F,wh+.14F,ww+.14F} :
-                    std::array<float,3>{ww+.14F,wh+.14F,.10F},7,count,step);
+                side ? std::array<float,3>{.10F,opening_height+.14F,ww+.14F} :
+                    std::array<float,3>{ww+.14F,opening_height+.14F,.10F},7,count,step);
             p[side ? 0 : 2]+=sign*.066F;
             box("Urban window glazing "+mass.name,p,
-                side ? std::array<float,3>{.025F,wh,ww} :
-                    std::array<float,3>{ww,wh,.025F},6,count,step);
+                side ? std::array<float,3>{.025F,opening_height,ww} :
+                    std::array<float,3>{ww,opening_height,.025F},6,count,step);
             p[side ? 0 : 2]+=sign*.023F;
             box("Urban sash mullions "+mass.name,p,
-                side ? std::array<float,3>{.035F,wh,.045F} :
-                    std::array<float,3>{.045F,wh,.035F},7,count,step);
+                side ? std::array<float,3>{.035F,opening_height,.045F} :
+                    std::array<float,3>{.045F,opening_height,.035F},7,count,step);
             if (residential && face==0) {
-                p[0]=mass.position[0]; p[1]-=wh*.5F+.13F;
+                p[0]=mass.position[0]; p[1]-=opening_height*.5F+.13F;
                 p[2]=mass.position[2]+mass.dimensions[2]*.5F+.45F;
                 const std::array<std::uint32_t,3> bands{1,rows,1};
                 const std::array<float,3> band_step{0,pitch,0};
@@ -239,6 +244,47 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
                 p[0]-=span*.5F-.055F; p[2]-=.40F;
                 box("Apartment balcony end cheeks",p,{.11F,.88F,.88F},5,
                     {2,rows,1},{span-.11F,pitch,0});
+                const float floor=start-.07F;
+                const float wall=mass.position[2]+mass.dimensions[2]*.5F;
+                // Broad continuous balconies remain calm. Only actual multiple
+                // bays get party screens; never subdivide a single small flat.
+                if (cols>1) box("Balcony party screens",
+                    {mass.position[0]-span*.5F+spacing,floor+.85F,wall+.43F},
+                    {.035F,1.7F,.68F},7,{cols-1,rows,1},{spacing,pitch,0});
+                // Three floor cohorts, one deliberately empty. Bounded arrays
+                // keep high rises cheap, with different sides per catalogue seed.
+                for (unsigned cohort=0;cohort<2 && cohort<rows;++cohort) {
+                    const unsigned first=(cohort+variant)%3;
+                    if (first>=rows) continue;
+                    const std::array<std::uint32_t,3> repeat{1,1+(rows-1-first)/3,1};
+                    const std::array<float,3> stride{0,pitch*3,0};
+                    const float y=floor+pitch*first;
+                    const float x=mass.position[0]+((variant+cohort)%2 ? -1.F:1.F)*(span*.5F-.53F);
+                    if (cohort==0) {
+                        box("Balcony AC feet",{x,y+.06F,wall+.32F},{.72F,.12F,.38F},7,repeat,stride);
+                        box("Balcony AC cabinet",{x,y+.39F,wall+.32F},{.68F,.54F,.32F},7,repeat,stride);
+                        box("Balcony AC grille",{x,y+.40F,wall+.49F},{.48F,.32F,.02F},4,repeat,stride);
+                        const float cx=mass.position[0]-span*.16F;
+                        box("Balcony clothes bracket left",{cx-.50F,y+1.65F,wall+.31F},{.04F,.06F,.58F},7,repeat,stride);
+                        box("Balcony clothes bracket right",{cx+.50F,y+1.65F,wall+.31F},{.04F,.06F,.58F},7,repeat,stride);
+                        box("Balcony clothes pole",{cx,y+1.69F,wall+.57F},{1.18F,.035F,.035F},7,repeat,stride);
+                        box("Balcony hanging towel",{cx-.28F,y+1.37F,wall+.57F},{.30F,.61F,.018F},10,repeat,stride);
+                        box("Balcony hanging linen",{cx+.21F,y+1.44F,wall+.57F},{.36F,.47F,.018F},10,repeat,stride);
+                    } else {
+                        box("Balcony planter",{x,y+.16F,wall+.40F},{.42F,.32F,.38F},8,repeat,stride);
+                        box("Balcony plant",{x,y+.71F,wall+.40F},{.34F,.78F,.30F},9,repeat,stride);
+                        doc.objects.back().kind=AssetObjectKind::Cylinder;
+                        doc.objects.back().segments=7;
+                    }
+                }
+                // A single small receiver on selected buildings, not every flat.
+                if (variant%3==1) {
+                    const float x=mass.position[0]+span*.5F-.28F;
+                    box("Balcony dish mount",{x,floor+1.01F,wall+.72F},{.04F,.42F,.04F},7);
+                    box("Balcony satellite dish",{x,floor+1.20F,wall+.72F},{.40F,.07F,.40F},7);
+                    auto& dish=doc.objects.back();dish.kind=AssetObjectKind::Cylinder;
+                    dish.segments=10;dish.rotation_degrees={60,0,0};
+                }
             }
         }
     }
