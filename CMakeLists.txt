@@ -81,6 +81,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/metro_view.cpp
     engine/graphics/japan_night_showcase.cpp
     engine/terrain/terrain_heightfield.cpp
+    engine/terrain/terrain_blueprint.cpp
+    engine/terrain/terrain_blueprint_diagnostics.cpp
     engine/terrain/terrain_footprint.cpp
     engine/terrain/terrain_edit.cpp
     engine/terrain/road_elevation.cpp
@@ -414,10 +416,16 @@ target_link_libraries(metroplex_asset_command_tests PRIVATE metroplex_engine)
 add_executable(metroplex_terrain_render_staging_tests tests/terrain_render_staging_tests.cpp)
 target_link_libraries(metroplex_terrain_render_staging_tests PRIVATE metroplex_engine)
 
+add_executable(metroplex_terrain_blueprint_tests tests/terrain_blueprint_tests.cpp)
+target_link_libraries(metroplex_terrain_blueprint_tests PRIVATE metroplex_engine)
+
 add_executable(metroplex_population_utility_cadence_tests tests/population_utility_cadence_tests.cpp)
 target_link_libraries(metroplex_population_utility_cadence_tests PRIVATE metroplex_engine)
 
-add_executable(metroplex_benchmark tools/benchmark/main.cpp)
+add_executable(metroplex_benchmark
+    tools/benchmark/main.cpp
+    tools/benchmark/terrain_blueprint_report.cpp
+)
 target_link_libraries(metroplex_benchmark PRIVATE metroplex_engine)
 
 add_executable(metroplex_core_benchmark tools/core_simulation_benchmark.cpp)
@@ -710,6 +718,9 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_asset_command_tests COMMAND metroplex_asset_command_tests)
     set_tests_properties(metroplex_asset_command_tests PROPERTIES LABELS "asset-builder;cli")
     add_test(NAME metroplex_terrain_render_staging_tests COMMAND metroplex_terrain_render_staging_tests)
+    add_test(NAME metroplex_terrain_blueprint_tests COMMAND metroplex_terrain_blueprint_tests)
+    set_tests_properties(metroplex_terrain_blueprint_tests PROPERTIES
+        LABELS "terrain;blueprint;determinism")
     add_test(NAME metroplex_population_utility_cadence_tests COMMAND metroplex_population_utility_cadence_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
     set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")

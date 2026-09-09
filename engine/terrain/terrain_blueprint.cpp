@@ -1,0 +1,838 @@
+#include "engine/terrain/terrain_blueprint.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <limits>
+#include <numbers>
+#include <stdexcept>
+
+namespace metroplex::terrain {
+namespace {
+
+constexpr std::uint64_t mountain_kind = 0x4D4F554E5441494EULL;
+constexpr std::uint64_t ridge_kind = 0x5249444745000000ULL;
+constexpr std::uint64_t valley_kind = 0x56414C4C45590000ULL;
+constexpr std::uint64_t river_kind = 0x5249564552000000ULL;
+constexpr std::uint64_t basin_kind = 0x424153494E000000ULL;
+constexpr std::uint64_t terrace_kind = 0x5445525241434500ULL;
+constexpr std::uint64_t plain_kind = 0x504C41494E000000ULL;
+constexpr std::uint64_t cover_kind = 0x434F564552000000ULL;
+
+std::uint64_t mix(std::uint64_t value) noexcept {
+    value += 0x9E3779B97F4A7C15ULL;
+    value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL;
+    return value ^ (value >> 31U);
+}
+
+std::uint64_t combine(std::uint64_t hash, std::uint64_t value) noexcept {
+    return mix(hash ^ (value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U)));
+}
+
+TerrainFeatureId feature_id(std::uint64_t seed, std::uint64_t kind, std::uint64_t index) noexcept {
+    return mix(seed ^ kind ^ mix(index));
+}
+
+double unit(std::uint64_t seed, std::uint64_t salt) noexcept {
+    return static_cast<double>(mix(seed ^ salt) >> 11U) * (1.0 / 9'007'199'254'740'992.0);
+}
+
+double signed_unit(std::uint64_t seed, std::uint64_t salt) noexcept {
+    return unit(seed, salt) * 2.0 - 1.0;
+}
+
+double smoothstep(double edge0, double edge1, double value) noexcept {
+    if (edge1 <= edge0) return value >= edge1 ? 1.0 : 0.0;
+    const double t = std::clamp((value - edge0) / (edge1 - edge0), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+TerrainPoint from_local(double longitudinal, double normal, double cosine, double sine) noexcept {
+    return {longitudinal * cosine - normal * sine, longitudinal * sine + normal * cosine};
+}
+
+TerrainPoint add(TerrainPoint left, TerrainPoint right) noexcept {
+    return {left.x + right.x, left.z + right.z};
+}
+
+TerrainPoint subtract(TerrainPoint left, TerrainPoint right) noexcept {
+    return {left.x - right.x, left.z - right.z};
+}
+
+TerrainPoint multiply(TerrainPoint value, double scalar) noexcept {
+    return {value.x * scalar, value.z * scalar};
+}
+
+double length(TerrainPoint value) noexcept {
+    return std::hypot(value.x, value.z);
+}
+
+struct ClosestSplinePoint {
+    TerrainPoint position{};
+    TerrainPoint tangent{1.0, 0.0};
+    double longitudinal = 0.0;
+    double elevation = 0.0;
+    double width = 1.0;
+    double signed_distance = 0.0;
+    double absolute_distance = std::numeric_limits<double>::infinity();
+};
+
+ClosestSplinePoint closest_point(const std::vector<TerrainSplinePoint>& spline,
+    TerrainPoint point) noexcept {
+    ClosestSplinePoint result{};
+    if (spline.empty()) return result;
+    if (spline.size() == 1U) {
+        result.position = spline.front().position;
+        result.longitudinal = spline.front().longitudinal;
+        result.elevation = spline.front().elevation;
+        result.width = spline.front().width;
+        result.absolute_distance = length(subtract(point, result.position));
+        result.signed_distance = result.absolute_distance;
+        return result;
+    }
+    for (std::size_t index = 1U; index < spline.size(); ++index) {
+        const auto& a = spline[index - 1U];
+        const auto& b = spline[index];
+        const TerrainPoint segment = subtract(b.position, a.position);
+        const double segment_length_sq = segment.x * segment.x + segment.z * segment.z;
+        if (segment_length_sq <= 1.0e-9) continue;
+        const TerrainPoint relative = subtract(point, a.position);
+        const double t = std::clamp((relative.x * segment.x + relative.z * segment.z) /
+            segment_length_sq, 0.0, 1.0);
+        const TerrainPoint projection = add(a.position, multiply(segment, t));
+        const TerrainPoint delta = subtract(point, projection);
+        const double distance = length(delta);
+        if (distance >= result.absolute_distance) continue;
+        const double segment_length = std::sqrt(segment_length_sq);
+        result.position = projection;
+        result.tangent = {segment.x / segment_length, segment.z / segment_length};
+        result.longitudinal = a.longitudinal + (b.longitudinal - a.longitudinal) * t;
+        result.elevation = a.elevation + (b.elevation - a.elevation) * t;
+        result.width = a.width + (b.width - a.width) * t;
+        result.signed_distance = (segment.x * relative.z - segment.z * relative.x) / segment_length;
+        result.absolute_distance = distance;
+    }
+    return result;
+}
+
+TerrainSplinePoint point_at(const std::vector<TerrainSplinePoint>& spline,
+    double longitudinal) noexcept {
+    if (spline.empty()) return {};
+    if (longitudinal <= spline.front().longitudinal) return spline.front();
+    for (std::size_t index = 1U; index < spline.size(); ++index) {
+        const auto& a = spline[index - 1U];
+        const auto& b = spline[index];
+        if (longitudinal > b.longitudinal) continue;
+        const double range = b.longitudinal - a.longitudinal;
+        const double t = range <= 1.0e-9 ? 0.0 :
+            std::clamp((longitudinal - a.longitudinal) / range, 0.0, 1.0);
+        return {
+            add(a.position, multiply(subtract(b.position, a.position), t)),
+            longitudinal,
+            a.elevation + (b.elevation - a.elevation) * t,
+            a.width + (b.width - a.width) * t,
+        };
+    }
+    return spline.back();
+}
+
+TerrainPoint catmull_rom(TerrainPoint p0, TerrainPoint p1, TerrainPoint p2,
+    TerrainPoint p3, double t) noexcept {
+    const double t2 = t * t;
+    const double t3 = t2 * t;
+    return {
+        0.5 * ((2.0 * p1.x) + (-p0.x + p2.x) * t +
+            (2.0 * p0.x - 5.0 * p1.x + 4.0 * p2.x - p3.x) * t2 +
+            (-p0.x + 3.0 * p1.x - 3.0 * p2.x + p3.x) * t3),
+        0.5 * ((2.0 * p1.z) + (-p0.z + p2.z) * t +
+            (2.0 * p0.z - 5.0 * p1.z + 4.0 * p2.z - p3.z) * t2 +
+            (-p0.z + 3.0 * p1.z - 3.0 * p2.z + p3.z) * t3),
+    };
+}
+
+std::vector<TerrainSplinePoint> smooth_spline(
+    const std::vector<TerrainSplinePoint>& controls, std::uint32_t samples_per_segment) {
+    if (controls.size() < 3U || samples_per_segment == 0U) return controls;
+    std::vector<TerrainSplinePoint> result;
+    result.reserve((controls.size() - 1U) * samples_per_segment + 1U);
+    for (std::size_t index = 0U; index + 1U < controls.size(); ++index) {
+        const auto& p0 = controls[index == 0U ? 0U : index - 1U];
+        const auto& p1 = controls[index];
+        const auto& p2 = controls[index + 1U];
+        const auto& p3 = controls[std::min(index + 2U, controls.size() - 1U)];
+        for (std::uint32_t sample = 0U; sample < samples_per_segment; ++sample) {
+            const double t = static_cast<double>(sample) / static_cast<double>(samples_per_segment);
+            result.push_back({
+                catmull_rom(p0.position, p1.position, p2.position, p3.position, t),
+                p1.longitudinal + (p2.longitudinal - p1.longitudinal) * t,
+                p1.elevation + (p2.elevation - p1.elevation) * t,
+                p1.width + (p2.width - p1.width) * t,
+            });
+        }
+    }
+    result.push_back(controls.back());
+    return result;
+}
+
+double profile_value(const std::vector<TerrainProfilePoint>& profile,
+    double distance, double fallback) noexcept {
+    if (profile.empty()) return fallback;
+    if (distance <= profile.front().distance) return profile.front().value;
+    for (std::size_t index = 1U; index < profile.size(); ++index) {
+        const auto& a = profile[index - 1U];
+        const auto& b = profile[index];
+        if (distance > b.distance) continue;
+        const double range = b.distance - a.distance;
+        const double t = range <= 1.0e-9 ? 0.0 :
+            std::clamp((distance - a.distance) / range, 0.0, 1.0);
+        return a.value + (b.value - a.value) * t;
+    }
+    return profile.back().value;
+}
+
+double lattice_noise(std::uint64_t seed, std::int64_t x, std::int64_t z) noexcept {
+    const auto ux = static_cast<std::uint64_t>(x);
+    const auto uz = static_cast<std::uint64_t>(z);
+    return signed_unit(seed, mix(ux * 0x9E3779B97F4A7C15ULL) ^
+        mix(uz * 0xD1B54A32D192ED03ULL));
+}
+
+double value_noise(std::uint64_t seed, double x, double z, double cell) noexcept {
+    const double gx = x / cell;
+    const double gz = z / cell;
+    const auto ix = static_cast<std::int64_t>(std::floor(gx));
+    const auto iz = static_cast<std::int64_t>(std::floor(gz));
+    const double tx = smoothstep(0.0, 1.0, gx - static_cast<double>(ix));
+    const double tz = smoothstep(0.0, 1.0, gz - static_cast<double>(iz));
+    const double a = lattice_noise(seed, ix, iz);
+    const double b = lattice_noise(seed, ix + 1, iz);
+    const double c = lattice_noise(seed, ix, iz + 1);
+    const double d = lattice_noise(seed, ix + 1, iz + 1);
+    const double ab = a + (b - a) * tx;
+    const double cd = c + (d - c) * tx;
+    return ab + (cd - ab) * tz;
+}
+
+double distance_to_polyline(const std::vector<TerrainSplinePoint>& spline,
+    TerrainPoint point) noexcept {
+    return closest_point(spline, point).absolute_distance;
+}
+
+double orientation(TerrainPoint a, TerrainPoint b, TerrainPoint c) noexcept {
+    return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+}
+
+bool proper_intersection(TerrainPoint a, TerrainPoint b, TerrainPoint c,
+    TerrainPoint d) noexcept {
+    const double ab_c = orientation(a, b, c);
+    const double ab_d = orientation(a, b, d);
+    const double cd_a = orientation(c, d, a);
+    const double cd_b = orientation(c, d, b);
+    return ((ab_c > 1.0e-8 && ab_d < -1.0e-8) || (ab_c < -1.0e-8 && ab_d > 1.0e-8)) &&
+        ((cd_a > 1.0e-8 && cd_b < -1.0e-8) || (cd_a < -1.0e-8 && cd_b > 1.0e-8));
+}
+
+std::size_t self_intersections(const std::vector<TerrainSplinePoint>& spline) noexcept {
+    std::size_t intersections = 0U;
+    for (std::size_t first = 1U; first < spline.size(); ++first) {
+        for (std::size_t second = first + 2U; second < spline.size(); ++second) {
+            if (first == 1U && second + 1U == spline.size()) continue;
+            if (proper_intersection(spline[first - 1U].position, spline[first].position,
+                spline[second - 1U].position, spline[second].position)) ++intersections;
+        }
+    }
+    return intersections;
+}
+
+TerrainMacroEdge nearest_edge(TerrainPoint point) noexcept {
+    if (std::abs(point.x) >= std::abs(point.z)) {
+        return point.x < 0.0 ? TerrainMacroEdge::West : TerrainMacroEdge::East;
+    }
+    return point.z < 0.0 ? TerrainMacroEdge::North : TerrainMacroEdge::South;
+}
+
+std::vector<TerrainPoint> ellipse_polygon(TerrainPoint center, double major_radius,
+    double minor_radius, double rotation) {
+    constexpr std::size_t points = 16U;
+    std::vector<TerrainPoint> result;
+    result.reserve(points);
+    const double cosine = std::cos(rotation);
+    const double sine = std::sin(rotation);
+    for (std::size_t index = 0U; index < points; ++index) {
+        const double angle = 2.0 * std::numbers::pi * static_cast<double>(index) /
+            static_cast<double>(points);
+        result.push_back(add(center, from_local(std::cos(angle) * major_radius,
+            std::sin(angle) * minor_radius, cosine, sine)));
+    }
+    return result;
+}
+
+const TerrainTerrace* find_terrace(const std::vector<TerrainTerrace>& terraces,
+    TerrainFeatureId river_id, TerrainRiverBank bank, std::uint8_t level) noexcept {
+    for (const auto& terrace : terraces) {
+        if (terrace.river_id == river_id && terrace.bank == bank && terrace.level == level) return &terrace;
+    }
+    return nullptr;
+}
+
+void append_profile(std::vector<TerrainProfilePoint>& profile, double distance,
+    double value) {
+    profile.push_back({distance, value});
+}
+
+void hash_double(std::uint64_t& hash, double value) noexcept {
+    hash = combine(hash, std::bit_cast<std::uint64_t>(value));
+}
+
+void hash_point(std::uint64_t& hash, TerrainPoint point) noexcept {
+    hash_double(hash, point.x);
+    hash_double(hash, point.z);
+}
+
+void hash_spline(std::uint64_t& hash, const std::vector<TerrainSplinePoint>& spline) noexcept {
+    hash = combine(hash, static_cast<std::uint64_t>(spline.size()));
+    for (const auto& point : spline) {
+        hash_point(hash, point.position);
+        hash_double(hash, point.longitudinal);
+        hash_double(hash, point.elevation);
+        hash_double(hash, point.width);
+    }
+}
+
+void hash_profile(std::uint64_t& hash, const std::vector<TerrainProfilePoint>& profile) noexcept {
+    hash = combine(hash, static_cast<std::uint64_t>(profile.size()));
+    for (const auto& point : profile) {
+        hash_double(hash, point.distance);
+        hash_double(hash, point.value);
+    }
+}
+
+bool finite_point(TerrainPoint point) noexcept {
+    return std::isfinite(point.x) && std::isfinite(point.z);
+}
+
+bool finite_spline(const std::vector<TerrainSplinePoint>& spline) noexcept {
+    return std::all_of(spline.begin(), spline.end(), [](const TerrainSplinePoint& point) {
+        return finite_point(point.position) && std::isfinite(point.longitudinal) &&
+            std::isfinite(point.elevation) && std::isfinite(point.width) && point.width > 0.0;
+    });
+}
+
+} // namespace
+
+TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
+    if (config.blueprint_version != 1U) throw std::invalid_argument("unsupported terrain blueprint version");
+    if (config.preset != TerrainBlueprintPreset::RiverTerrace) throw std::invalid_argument("unsupported terrain blueprint preset");
+    if (!std::isfinite(config.macro_region_size) || config.macro_region_size < 8'192.0 ||
+        config.macro_region_size > 65'536.0) {
+        throw std::invalid_argument("terrain blueprint macro region size must be in [8192, 65536]");
+    }
+
+    TerrainBlueprint result{};
+    result.config_ = config;
+    const double half = config.macro_region_size * 0.5;
+    const double angle = signed_unit(config.seed, 1U) * 0.45;
+    const double cosine = std::cos(angle);
+    const double sine = std::sin(angle);
+    const double start_side = unit(config.seed, 2U) < 0.5 ? -1.0 : 1.0;
+    const double start_river_distance = 780.0 + unit(config.seed, 3U) * 100.0;
+    const double phase_a = unit(config.seed, 4U) * 2.0 * std::numbers::pi;
+    const double phase_b = unit(config.seed, 5U) * 2.0 * std::numbers::pi;
+    const double river_grade = 0.0007 + unit(config.seed, 6U) * 0.0006;
+    const double start_water = 34.0 + signed_unit(config.seed, 7U) * 6.0;
+    const auto meander = [&](double longitudinal, std::uint64_t salt) {
+        const double raw = 360.0 * std::sin(longitudinal / 2'900.0 + phase_a) +
+            155.0 * std::sin(longitudinal / 1'270.0 + phase_b) +
+            signed_unit(config.seed, salt) * 70.0;
+        const double zero = 360.0 * std::sin(phase_a) + 155.0 * std::sin(phase_b);
+        return raw - zero - start_side * start_river_distance;
+    };
+
+    // The shared macro drainage direction and inlet/outlet guide are established
+    // before landforms, but this is not yet a water body. Mountain masses and
+    // ridges reserve the watershed around the guide; the valley and river
+    // records are materialized only after those enclosing landforms exist.
+    TerrainRiver river{};
+    river.id = feature_id(config.seed, river_kind, 0U);
+    river.strahler_order = 4U;
+    constexpr std::size_t river_points = 15U;
+    const double river_span = half * 1.35;
+    std::vector<TerrainSplinePoint> river_controls;
+    river_controls.reserve(river_points);
+    for (std::size_t index = 0U; index < river_points; ++index) {
+        const double t = static_cast<double>(index) / static_cast<double>(river_points - 1U);
+        const double longitudinal = -river_span + river_span * 2.0 * t;
+        const double normal = meander(longitudinal, 100U + static_cast<std::uint64_t>(index));
+        const double width = 58.0 + unit(config.seed, 200U + static_cast<std::uint64_t>(index)) * 42.0;
+        river_controls.push_back({from_local(longitudinal, normal, cosine, sine), longitudinal,
+            start_water - longitudinal * river_grade, width});
+        append_profile(river.bed_depth, longitudinal,
+            2.8 + unit(config.seed, 300U + static_cast<std::uint64_t>(index)) * 2.6);
+        append_profile(river.floodplain_half_width, longitudinal,
+            360.0 + unit(config.seed, 400U + static_cast<std::uint64_t>(index)) * 190.0);
+    }
+    for (std::int32_t side_index = -1; side_index <= 1; side_index += 2) {
+        const double side = static_cast<double>(side_index);
+        for (std::size_t index = 0U; index < 2U; ++index) {
+            const std::uint64_t ordinal = static_cast<std::uint64_t>((side_index + 1) * 2) + index;
+            const double longitudinal = (index == 0U ? -3'700.0 : 3'600.0) +
+                signed_unit(config.seed, 500U + ordinal) * 850.0;
+            const double normal = side * (4'100.0 + unit(config.seed, 520U + ordinal) * 1'050.0);
+            TerrainMountainMass mountain{};
+            mountain.id = feature_id(config.seed, mountain_kind, ordinal);
+            mountain.center = from_local(longitudinal, normal, cosine, sine);
+            mountain.major_radius = 2'500.0 + unit(config.seed, 540U + ordinal) * 1'200.0;
+            mountain.minor_radius = 1'650.0 + unit(config.seed, 560U + ordinal) * 750.0;
+            mountain.rotation = angle + signed_unit(config.seed, 580U + ordinal) * 0.55;
+            mountain.summit_height = 175.0 + unit(config.seed, 600U + ordinal) * 105.0;
+            mountain.shoulder_height = 70.0 + unit(config.seed, 620U + ordinal) * 45.0;
+            mountain.ruggedness = 0.35 + unit(config.seed, 640U + ordinal) * 0.45;
+            result.mountains_.push_back(mountain);
+        }
+
+        TerrainRidge ridge{};
+        const std::uint64_t ridge_index = side_index < 0 ? 0U : 1U;
+        ridge.id = feature_id(config.seed, ridge_kind, ridge_index);
+        constexpr std::size_t ridge_points = 9U;
+        const std::size_t saddle_index = 3U + static_cast<std::size_t>(unit(config.seed, 700U + ridge_index) * 3.0);
+        std::vector<TerrainSplinePoint> ridge_controls;
+        ridge_controls.reserve(ridge_points);
+        for (std::size_t index = 0U; index < ridge_points; ++index) {
+            const double t = static_cast<double>(index) / static_cast<double>(ridge_points - 1U);
+            const double longitudinal = -river_span + river_span * 2.0 * t;
+            const double normal = side * (3'150.0 +
+                480.0 * std::sin(longitudinal / 2'600.0 + phase_b + side) +
+                signed_unit(config.seed, 720U + ridge_index * 20U + static_cast<std::uint64_t>(index)) * 190.0);
+            double relative_height = 112.0 +
+                unit(config.seed, 760U + ridge_index * 20U + static_cast<std::uint64_t>(index)) * 75.0;
+            if (index == saddle_index) relative_height -= 58.0;
+            const double water = start_water - longitudinal * river_grade;
+            ridge_controls.push_back({from_local(longitudinal, normal, cosine, sine), longitudinal,
+                water + relative_height, 820.0 + unit(config.seed,
+                    800U + ridge_index * 20U + static_cast<std::uint64_t>(index)) * 440.0});
+            if (index == saddle_index) {
+                ridge.saddles.push_back({ridge_controls.back().position,
+                    ridge_controls.back().elevation, 320.0});
+            }
+        }
+        ridge.centerline = smooth_spline(ridge_controls, 5U);
+        result.ridges_.push_back(std::move(ridge));
+    }
+
+    river.centerline = smooth_spline(river_controls, 6U);
+    TerrainValley main_valley{};
+    main_valley.id = feature_id(config.seed, valley_kind, 0U);
+    main_valley.outlet_feature_id = 0U;
+    main_valley.incision_depth = 80.0;
+    main_valley.centerline = river.centerline;
+    for (auto& point : main_valley.centerline) {
+        point.width = profile_value(river.floodplain_half_width, point.longitudinal, 450.0) * 2.0;
+    }
+    river.valley_id = main_valley.id;
+    result.valleys_.push_back(main_valley);
+    result.rivers_.push_back(river);
+
+    constexpr std::size_t tributary_count = 4U;
+    for (std::size_t index = 0U; index < tributary_count; ++index) {
+        const double side = index % 2U == 0U ? -1.0 : 1.0;
+        const double mouth_s = -4'500.0 + static_cast<double>(index) * 3'000.0 +
+            signed_unit(config.seed, 900U + static_cast<std::uint64_t>(index)) * 420.0;
+        const auto mouth = point_at(river.centerline, mouth_s);
+        const double source_s = mouth_s + signed_unit(config.seed,
+            920U + static_cast<std::uint64_t>(index)) * 1'100.0;
+        const double source_n = side * (3'250.0 + unit(config.seed,
+            940U + static_cast<std::uint64_t>(index)) * 650.0);
+        const TerrainPoint source = from_local(source_s, source_n, cosine, sine);
+        const TerrainPoint bend_a = from_local((source_s * 2.0 + mouth_s) / 3.0,
+            source_n * 0.70 + signed_unit(config.seed, 960U + static_cast<std::uint64_t>(index)) * 220.0,
+            cosine, sine);
+        const TerrainPoint bend_b = from_local((source_s + mouth_s * 2.0) / 3.0,
+            source_n * 0.34 + signed_unit(config.seed, 980U + static_cast<std::uint64_t>(index)) * 160.0,
+            cosine, sine);
+        TerrainValley tributary{};
+        tributary.id = feature_id(config.seed, valley_kind, static_cast<std::uint64_t>(index) + 1U);
+        tributary.outlet_feature_id = main_valley.id;
+        tributary.incision_depth = 35.0 + unit(config.seed, 1'000U + static_cast<std::uint64_t>(index)) * 25.0;
+        const double source_elevation = start_water - source_s * river_grade + 92.0;
+        const std::vector<TerrainSplinePoint> tributary_controls{
+            {source, 0.0, source_elevation, 260.0},
+            {bend_a, 0.33, source_elevation * 0.67 + (mouth.elevation + 4.0) * 0.33, 220.0},
+            {bend_b, 0.67, source_elevation * 0.33 + (mouth.elevation + 4.0) * 0.67, 165.0},
+            {mouth.position, 1.0, mouth.elevation + 3.0, 155.0},
+        };
+        tributary.centerline = smooth_spline(tributary_controls, 8U);
+        result.valleys_.push_back(std::move(tributary));
+    }
+
+    TerrainBasin basin{};
+    basin.id = feature_id(config.seed, basin_kind, 0U);
+    basin.outlet_river_id = river.id;
+    basin.center = point_at(river.centerline, 0.0).position;
+    basin.major_radius = 5'600.0;
+    basin.minor_radius = 2'450.0;
+    basin.floor_elevation = start_water + 2.5;
+    result.basins_.push_back(basin);
+
+    for (std::int32_t side_index = -1; side_index <= 1; side_index += 2) {
+        const auto bank = side_index > 0 ? TerrainRiverBank::Left : TerrainRiverBank::Right;
+        const std::uint64_t bank_index = side_index > 0 ? 1U : 0U;
+        TerrainTerrace first{};
+        first.id = feature_id(config.seed, terrace_kind, bank_index * 2U);
+        first.river_id = river.id;
+        first.bank = bank;
+        first.level = 1U;
+        first.longitudinal_begin = -river_span;
+        first.longitudinal_end = river_span;
+        TerrainTerrace second = first;
+        second.id = feature_id(config.seed, terrace_kind, bank_index * 2U + 1U);
+        second.level = 2U;
+        for (std::size_t index = 0U; index < river_controls.size(); ++index) {
+            const double longitudinal = river_controls[index].longitudinal;
+            const double floodplain = profile_value(river.floodplain_half_width, longitudinal, 450.0) +
+                signed_unit(config.seed, 1'100U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 45.0;
+            const double first_outer = floodplain + 570.0 +
+                unit(config.seed, 1'180U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 250.0;
+            const double second_outer = first_outer + 870.0 +
+                unit(config.seed, 1'260U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 420.0;
+            append_profile(first.inner_offset, longitudinal, floodplain);
+            append_profile(first.outer_offset, longitudinal, first_outer);
+            append_profile(first.elevation_above_river, longitudinal,
+                11.0 + unit(config.seed, 1'340U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 7.0);
+            append_profile(first.scarp_width, longitudinal,
+                55.0 + unit(config.seed, 1'420U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 45.0);
+            append_profile(second.inner_offset, longitudinal, first_outer);
+            append_profile(second.outer_offset, longitudinal, second_outer);
+            append_profile(second.elevation_above_river, longitudinal,
+                31.0 + unit(config.seed, 1'500U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 12.0);
+            append_profile(second.scarp_width, longitudinal,
+                80.0 + unit(config.seed, 1'580U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 65.0);
+        }
+        result.terraces_.push_back(std::move(first));
+        result.terraces_.push_back(std::move(second));
+    }
+
+    const auto& main_river = result.rivers_.front();
+    const auto start_bank = start_side > 0.0 ? TerrainRiverBank::Left : TerrainRiverBank::Right;
+    const auto* first_terrace = find_terrace(result.terraces_, main_river.id, start_bank, 1U);
+    const auto river_at_start = point_at(main_river.centerline, 0.0);
+    const auto near = closest_point(main_river.centerline, river_at_start.position);
+    const TerrainPoint tangent = near.tangent;
+    const TerrainPoint normal{-tangent.z * start_side, tangent.x * start_side};
+    const double inner = profile_value(first_terrace->inner_offset, 0.0, 450.0);
+    const double outer = profile_value(first_terrace->outer_offset, 0.0, 1'150.0);
+    const double start_offset = std::clamp(start_river_distance, inner + 100.0, outer - 120.0);
+    const TerrainPoint start_center = add(river_at_start.position, multiply(normal, start_offset));
+    TerrainBuildablePlain plain{};
+    plain.id = feature_id(config.seed, plain_kind, 0U);
+    plain.target_max_slope = 0.08;
+    plain.minimum_flood_clearance = 8.0;
+    constexpr double along = 350.0;
+    constexpr double across = 165.0;
+    plain.boundary = {
+        add(start_center, add(multiply(tangent, -along), multiply(normal, -across * 0.72))),
+        add(start_center, add(multiply(tangent, -along * 0.35), multiply(normal, -across))),
+        add(start_center, add(multiply(tangent, along * 0.45), multiply(normal, -across * 0.92))),
+        add(start_center, add(multiply(tangent, along), multiply(normal, -across * 0.55))),
+        add(start_center, add(multiply(tangent, along * 0.88), multiply(normal, across * 0.74))),
+        add(start_center, add(multiply(tangent, along * 0.22), multiply(normal, across))),
+        add(start_center, add(multiply(tangent, -along * 0.52), multiply(normal, across * 0.86))),
+        add(start_center, add(multiply(tangent, -along), multiply(normal, across * 0.42))),
+    };
+    plain.access_points = {
+        add(start_center, multiply(tangent, -along)),
+        add(start_center, multiply(tangent, along)),
+    };
+    result.plains_.push_back(plain);
+    result.start_site_.plain_id = plain.id;
+    result.start_site_.center = start_center;
+    result.start_site_.river_distance = start_offset;
+    result.start_site_.flood_clearance = profile_value(first_terrace->elevation_above_river, 0.0, 14.0);
+    result.start_site_.elevation = river_at_start.elevation + result.start_site_.flood_clearance;
+
+    for (std::size_t index = 0U; index < result.mountains_.size(); ++index) {
+        const auto& mountain = result.mountains_[index];
+        TerrainLandCoverRegion cover{};
+        cover.id = feature_id(config.seed, cover_kind, static_cast<std::uint64_t>(index));
+        cover.classification = TerrainLandCover::Forest;
+        cover.boundary = ellipse_polygon(mountain.center, mountain.major_radius,
+            mountain.minor_radius, mountain.rotation);
+        cover.density = 0.74 + unit(config.seed, 1'700U + static_cast<std::uint64_t>(index)) * 0.18;
+        cover.moisture = 0.42 + unit(config.seed, 1'720U + static_cast<std::uint64_t>(index)) * 0.24;
+        result.land_cover_.push_back(std::move(cover));
+    }
+
+    TerrainBoundaryContract inlet{};
+    inlet.edge = nearest_edge(main_river.centerline.front().position);
+    inlet.river_portals.push_back({main_river.id, main_river.centerline.front().position,
+        main_river.centerline.front().elevation, main_river.centerline.front().width, true});
+    inlet.valley_portals.push_back({main_valley.id, main_river.centerline.front().position,
+        main_river.centerline.front().elevation, main_valley.centerline.front().width, true});
+    result.boundaries_.push_back(std::move(inlet));
+    TerrainBoundaryContract outlet{};
+    outlet.edge = nearest_edge(main_river.centerline.back().position);
+    outlet.river_portals.push_back({main_river.id, main_river.centerline.back().position,
+        main_river.centerline.back().elevation, main_river.centerline.back().width, false});
+    outlet.valley_portals.push_back({main_valley.id, main_river.centerline.back().position,
+        main_river.centerline.back().elevation, main_valley.centerline.back().width, false});
+    result.boundaries_.push_back(std::move(outlet));
+
+    std::string error;
+    if (!result.validate(&error)) throw std::runtime_error("generated invalid terrain blueprint: " + error);
+    return result;
+}
+
+bool TerrainBlueprint::validate(std::string* error) const {
+    const auto fail = [&](const char* message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    if (config_.blueprint_version != 1U) return fail("unsupported blueprint version");
+    if (config_.preset != TerrainBlueprintPreset::RiverTerrace) return fail("unsupported blueprint preset");
+    if (!std::isfinite(config_.macro_region_size) || config_.macro_region_size < 8'192.0) {
+        return fail("invalid macro region size");
+    }
+    if (mountains_.size() < 4U || ridges_.size() < 2U || valleys_.size() < 5U ||
+        rivers_.size() != 1U || basins_.empty() || terraces_.size() != 4U || plains_.empty()) {
+        return fail("river-terrace feature set is incomplete");
+    }
+    const auto& river = rivers_.front();
+    if (river.centerline.size() < 5U || !finite_spline(river.centerline)) return fail("invalid river centerline");
+    for (std::size_t index = 1U; index < river.centerline.size(); ++index) {
+        if (river.centerline[index].longitudinal <= river.centerline[index - 1U].longitudinal) {
+            return fail("river longitudinal coordinate is not increasing");
+        }
+        if (river.centerline[index].elevation >= river.centerline[index - 1U].elevation) {
+            return fail("river does not descend downstream");
+        }
+    }
+    if (self_intersections(river.centerline) != 0U) return fail("river centerline self-intersects");
+    for (const auto& ridge : ridges_) {
+        if (ridge.centerline.size() < 3U || !finite_spline(ridge.centerline) || ridge.saddles.empty()) {
+            return fail("invalid ridge or missing saddle");
+        }
+    }
+    for (const auto& valley : valleys_) {
+        if (valley.centerline.size() < 2U || !finite_spline(valley.centerline)) return fail("invalid valley");
+        for (std::size_t index = 1U; index < valley.centerline.size(); ++index) {
+            if (valley.centerline[index].elevation > valley.centerline[index - 1U].elevation + 1.0e-6) {
+                return fail("tributary valley climbs toward its outlet");
+            }
+        }
+    }
+    if (!finite_point(start_site_.center) || !std::isfinite(start_site_.elevation) ||
+        start_site_.river_distance < 300.0 || start_site_.river_distance > 1'000.0 ||
+        start_site_.flood_clearance < 8.0) {
+        return fail("invalid start site");
+    }
+    const auto plain = std::find_if(plains_.begin(), plains_.end(), [&](const TerrainBuildablePlain& candidate) {
+        return candidate.id == start_site_.plain_id;
+    });
+    if (plain == plains_.end() || plain->boundary.size() < 6U || plain->access_points.size() < 2U) {
+        return fail("start site does not reference an accessible buildable plain");
+    }
+    if (boundaries_.size() < 2U || boundaries_.front().river_portals.empty() ||
+        boundaries_.back().river_portals.empty() || !boundaries_.front().river_portals.front().inlet ||
+        boundaries_.back().river_portals.front().inlet) {
+        return fail("river boundary contracts are incomplete");
+    }
+    return true;
+}
+
+TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double world_z) const noexcept {
+    TerrainBlueprintSample result{};
+    if (rivers_.empty()) return result;
+    const TerrainPoint point{world_x, world_z};
+    const auto& river = rivers_.front();
+    const auto nearest_river = closest_point(river.centerline, point);
+    const double signed_distance = nearest_river.signed_distance;
+    const double absolute_distance = nearest_river.absolute_distance;
+    const auto bank = signed_distance >= 0.0 ? TerrainRiverBank::Left : TerrainRiverBank::Right;
+    const auto* first = find_terrace(terraces_, river.id, bank, 1U);
+    const auto* second = find_terrace(terraces_, river.id, bank, 2U);
+    if (first == nullptr || second == nullptr) return result;
+
+    const double s = nearest_river.longitudinal;
+    const double water = nearest_river.elevation;
+    const double channel_half = nearest_river.width * 0.5;
+    const double bed_depth = profile_value(river.bed_depth, s, 4.0);
+    const double first_inner = profile_value(first->inner_offset, s, 450.0);
+    const double first_outer = profile_value(first->outer_offset, s, 1'100.0);
+    const double first_height = profile_value(first->elevation_above_river, s, 14.0);
+    const double first_scarp = profile_value(first->scarp_width, s, 75.0);
+    const double second_inner = profile_value(second->inner_offset, s, first_outer);
+    const double second_outer = profile_value(second->outer_offset, s, 2'200.0);
+    const double second_height = profile_value(second->elevation_above_river, s, 36.0);
+    const double second_scarp = profile_value(second->scarp_width, s, 110.0);
+    const double macro_noise = value_noise(config_.seed ^ 0xA17F92C3ULL, world_x, world_z, 430.0);
+    const double broad_noise = value_noise(config_.seed ^ 0xB42D19E5ULL, world_x, world_z, 1'350.0);
+
+    result.water_surface = water;
+    result.signed_river_distance = signed_distance;
+    result.moisture = std::clamp(std::exp(-absolute_distance / 720.0) * 0.78 + 0.12 +
+        broad_noise * 0.08, 0.0, 1.0);
+
+    double height = water + 2.4 + macro_noise * 0.35;
+    if (absolute_distance <= channel_half) {
+        const double normalized = channel_half <= 1.0e-9 ? 0.0 : absolute_distance / channel_half;
+        height = water - bed_depth * (1.0 - normalized * normalized);
+        result.water = true;
+        result.landform = TerrainLandform::River;
+        result.land_cover = TerrainLandCover::Water;
+        result.design_height = height;
+        return result;
+    }
+
+    const double first_scarp_end = first_inner + first_scarp;
+    const double second_scarp_end = second_inner + second_scarp;
+    if (absolute_distance <= first_inner) {
+        result.landform = TerrainLandform::Floodplain;
+        result.land_cover = result.moisture > 0.68 ? TerrainLandCover::Wetland : TerrainLandCover::OpenLand;
+    } else if (absolute_distance < first_scarp_end) {
+        height += first_height * smoothstep(first_inner, first_scarp_end, absolute_distance);
+        result.landform = TerrainLandform::TerraceScarp;
+        result.land_cover = TerrainLandCover::RiparianForest;
+    } else if (absolute_distance <= first_outer) {
+        height += first_height + macro_noise * 0.55;
+        result.landform = TerrainLandform::Terrace;
+        result.land_cover = TerrainLandCover::Grassland;
+    } else if (absolute_distance < second_scarp_end) {
+        const double transition = smoothstep(second_inner, second_scarp_end, absolute_distance);
+        height += first_height + (second_height - first_height) * transition;
+        result.landform = TerrainLandform::TerraceScarp;
+        result.land_cover = TerrainLandCover::Forest;
+    } else if (absolute_distance <= second_outer) {
+        height += second_height + macro_noise * 0.9;
+        result.landform = TerrainLandform::Terrace;
+        result.land_cover = TerrainLandCover::Grassland;
+    } else {
+        const double foothill_distance = absolute_distance - second_outer;
+        height += second_height + foothill_distance * 0.021 + broad_noise * 3.0 + macro_noise * 1.4;
+        result.landform = TerrainLandform::Foothill;
+        result.land_cover = TerrainLandCover::SparseForest;
+    }
+
+    double mountain_target = -std::numeric_limits<double>::infinity();
+    for (const auto& mountain : mountains_) {
+        const double cosine = std::cos(mountain.rotation);
+        const double sine = std::sin(mountain.rotation);
+        const TerrainPoint delta = subtract(point, mountain.center);
+        const double local_x = delta.x * cosine + delta.z * sine;
+        const double local_z = -delta.x * sine + delta.z * cosine;
+        const double q = std::hypot(local_x / mountain.major_radius, local_z / mountain.minor_radius);
+        if (q >= 1.35) continue;
+        const double mass = 1.0 - smoothstep(0.12, 1.35, q);
+        const double target = water + mountain.shoulder_height * mass +
+            (mountain.summit_height - mountain.shoulder_height) * mass * mass +
+            value_noise(config_.seed ^ mountain.id, world_x, world_z, 310.0) * mountain.ruggedness * 8.0;
+        mountain_target = std::max(mountain_target, target);
+        if (q < 0.50) {
+            result.landform = TerrainLandform::Mountain;
+            result.land_cover = target - water > 215.0 ? TerrainLandCover::Rock : TerrainLandCover::Forest;
+        }
+    }
+    if (std::isfinite(mountain_target)) height = std::max(height, mountain_target);
+
+    for (const auto& ridge : ridges_) {
+        const auto nearest = closest_point(ridge.centerline, point);
+        const double normalized = nearest.absolute_distance / std::max(1.0, nearest.width);
+        if (normalized >= 1.4) continue;
+        const double ridge_weight = 1.0 - smoothstep(0.05, 1.4, normalized);
+        const double target = water + (nearest.elevation - water) * ridge_weight;
+        height = std::max(height, target);
+        if (normalized < 0.28) {
+            result.landform = TerrainLandform::Ridge;
+            result.land_cover = TerrainLandCover::Forest;
+        }
+    }
+
+    for (std::size_t index = 1U; index < valleys_.size(); ++index) {
+        const auto nearest = closest_point(valleys_[index].centerline, point);
+        const double outer = nearest.width * 1.8;
+        if (nearest.absolute_distance >= outer) continue;
+        const double source_fade = smoothstep(0.0, 0.16, nearest.longitudinal);
+        const double valley_weight = (1.0 - smoothstep(nearest.width * 0.45, outer,
+            nearest.absolute_distance)) * source_fade;
+        const double target = nearest.elevation + nearest.absolute_distance * 0.045;
+        height += (std::min(height, target) - height) * valley_weight;
+        result.moisture = std::max(result.moisture, valley_weight * 0.68);
+        if (valley_weight > 0.42 && result.landform != TerrainLandform::River) {
+            result.land_cover = TerrainLandCover::RiparianForest;
+        }
+    }
+
+    result.design_height = height;
+    return result;
+}
+
+std::uint64_t TerrainBlueprint::state_hash() const noexcept {
+    std::uint64_t hash = mix(config_.seed);
+    hash = combine(hash, config_.blueprint_version);
+    hash = combine(hash, static_cast<std::uint64_t>(config_.preset));
+    hash_double(hash, config_.macro_region_size);
+    hash_point(hash, start_site_.center);
+    hash_double(hash, start_site_.elevation);
+    hash_double(hash, start_site_.river_distance);
+    hash_double(hash, start_site_.flood_clearance);
+    for (const auto& mountain : mountains_) {
+        hash = combine(hash, mountain.id);
+        hash_point(hash, mountain.center);
+        hash_double(hash, mountain.major_radius);
+        hash_double(hash, mountain.minor_radius);
+        hash_double(hash, mountain.rotation);
+        hash_double(hash, mountain.summit_height);
+        hash_double(hash, mountain.shoulder_height);
+        hash_double(hash, mountain.ruggedness);
+    }
+    for (const auto& ridge : ridges_) {
+        hash = combine(hash, ridge.id);
+        hash_spline(hash, ridge.centerline);
+        for (const auto& saddle : ridge.saddles) {
+            hash_point(hash, saddle.position);
+            hash_double(hash, saddle.elevation);
+            hash_double(hash, saddle.half_width);
+        }
+    }
+    for (const auto& valley : valleys_) {
+        hash = combine(hash, valley.id);
+        hash = combine(hash, valley.outlet_feature_id);
+        hash_spline(hash, valley.centerline);
+        hash_double(hash, valley.incision_depth);
+    }
+    for (const auto& river : rivers_) {
+        hash = combine(hash, river.id);
+        hash = combine(hash, river.valley_id);
+        hash_spline(hash, river.centerline);
+        hash_profile(hash, river.bed_depth);
+        hash_profile(hash, river.floodplain_half_width);
+        hash = combine(hash, river.strahler_order);
+    }
+    for (const auto& terrace : terraces_) {
+        hash = combine(hash, terrace.id);
+        hash = combine(hash, terrace.river_id);
+        hash = combine(hash, static_cast<std::uint64_t>(terrace.bank == TerrainRiverBank::Left ? 1U : 2U));
+        hash = combine(hash, terrace.level);
+        hash_profile(hash, terrace.inner_offset);
+        hash_profile(hash, terrace.outer_offset);
+        hash_profile(hash, terrace.elevation_above_river);
+        hash_profile(hash, terrace.scarp_width);
+    }
+    for (const auto& plain : plains_) {
+        hash = combine(hash, plain.id);
+        for (const auto point : plain.boundary) hash_point(hash, point);
+        for (const auto point : plain.access_points) hash_point(hash, point);
+    }
+    for (const auto& boundary : boundaries_) {
+        hash = combine(hash, static_cast<std::uint64_t>(boundary.edge));
+        for (const auto& portal : boundary.river_portals) {
+            hash = combine(hash, portal.feature_id);
+            hash_point(hash, portal.position);
+            hash_double(hash, portal.elevation);
+            hash_double(hash, portal.width);
+            hash = combine(hash, portal.inlet ? 1U : 0U);
+        }
+    }
+    return hash;
+}
+
+} // namespace metroplex::terrain
