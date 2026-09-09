@@ -460,6 +460,182 @@ bool clip_segment_centerline(std::vector<transport::RoadGeometryPoint>& points,
     return points.size() >= 2U;
 }
 
+struct RoadEarthworkCrossSection {
+    transport::RoadGeometryPoint inner{};
+    transport::RoadGeometryPoint toe{};
+    transport::RoadGeometryPoint wall{};
+    double formation_y = 0.0;
+    double toe_y = 0.0;
+    double wall_terrain_y = 0.0;
+    double distance = 0.0;
+    double delta = 0.0;
+    bool surface = false;
+    bool graded_shoulder = false;
+};
+
+std::uint32_t earthwork_flags(std::uint32_t element) noexcept {
+    return static_cast<std::uint32_t>(RoadRenderCorridorBand) |
+        (element << road_render_element_shift) |
+        (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) <<
+            road_render_surface_shift);
+}
+
+void append_earthwork_vertex(RoadRenderMesh& mesh,
+    transport::RoadGeometryPoint point, double elevation, double lateral_coordinate,
+    double longitudinal_coordinate, std::uint32_t profile_code, std::uint32_t element) {
+    RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(elevation),
+        static_cast<float>(point.y)}, {0.48F, 0.50F, 0.50F, 1.0F}};
+    vertex.road_coordinates[0] = static_cast<float>(lateral_coordinate);
+    vertex.road_coordinates[1] = static_cast<float>(longitudinal_coordinate);
+    vertex.road_profile = profile_code;
+    vertex.road_flags = earthwork_flags(element);
+    mesh.vertices.push_back(vertex);
+    mesh.structural_values.push_back(0U);
+}
+
+// Convert the already-authoritative fixed road/terrain relationship into
+// close-range construction evidence. The actual heightfield edits and costs
+// remain owned by road construction; this renderer only exposes their cut,
+// fill, retaining and drainage vocabulary. Keeping the result in the road
+// page mesh also gives it the existing invalidation and LOD lifecycle.
+void append_road_earthwork_surfaces(RoadRenderMesh& mesh,
+    std::span<const transport::RoadGeometryPoint> points,
+    std::span<const double> elevations, std::span<const double> distances,
+    const terrain::TerrainHeightfield& terrain_heightfield,
+    const terrain::RoadStructuralProfile& structural_profile,
+    const corridor::RuntimeCorridorType& runtime, CorridorRenderLod lod,
+    std::uint32_t profile_code) {
+    if (!structural_profile.complete || lod == CorridorRenderLod::Far ||
+        points.size() < 2U || elevations.size() != points.size() ||
+        distances.size() != points.size()) return;
+
+    constexpr double shoulder_outset = 0.35;
+    constexpr double transition_width = 6.40;
+    constexpr double visible_delta = 0.28;
+    constexpr double retaining_delta = 1.20;
+    constexpr double surface_separation = 0.025;
+    const std::size_t sample_limit = lod == CorridorRenderLod::Near ? 320U : 160U;
+    const auto sample_count = std::min(points.size(), sample_limit);
+    if (sample_count < 2U) return;
+
+    for (const auto side : {-1.0, 1.0}) {
+        const auto extent = side < 0.0 ? runtime.left_extent : runtime.right_extent;
+        const auto inner_offset = side * (extent + shoulder_outset);
+        const auto wall_offset = side * (extent + 0.62);
+        const auto toe_offset = side * (extent + transition_width);
+        std::vector<RoadEarthworkCrossSection> sections;
+        sections.reserve(sample_count);
+        for (std::size_t sample_index = 0U; sample_index < sample_count; ++sample_index) {
+            const auto index = sample_index * (points.size() - 1U) / (sample_count - 1U);
+            const auto& previous = points[index == 0U ? 0U : index - 1U];
+            const auto& next = points[index + 1U < points.size() ? index + 1U : index];
+            auto tangent_x = next.x - previous.x;
+            auto tangent_z = next.y - previous.y;
+            const auto tangent_length = std::hypot(tangent_x, tangent_z);
+            if (tangent_length <= epsilon) continue;
+            tangent_x /= tangent_length;
+            tangent_z /= tangent_length;
+            const auto offset_point = [&](double offset) {
+                return transport::RoadGeometryPoint{
+                    points[index].x - tangent_z * offset,
+                    points[index].y + tangent_x * offset};
+            };
+            RoadEarthworkCrossSection section{};
+            section.inner = offset_point(inner_offset);
+            section.wall = offset_point(wall_offset);
+            section.toe = offset_point(toe_offset);
+            section.formation_y = elevations[index];
+            section.toe_y = terrain_heightfield.sample_render_height(
+                section.toe.x, section.toe.y);
+            section.wall_terrain_y = terrain_heightfield.sample_render_height(
+                section.wall.x, section.wall.y);
+            const auto inner_terrain_y = terrain_heightfield.sample_render_height(
+                section.inner.x, section.inner.y);
+            section.delta = section.formation_y - section.toe_y;
+            section.distance = distances[index];
+            section.surface = structure_at(structural_profile, distances[index]) ==
+                transport::RoadStructuralType::Surface;
+            // A real terrain brush leaves the shoulder close to formation.
+            // This guards against drawing a drain on an ungraded cliff while
+            // still allowing the exposed slope to preview a pending cut/fill.
+            section.graded_shoulder = std::abs(inner_terrain_y - section.formation_y) < 0.55;
+            sections.push_back(section);
+        }
+
+        for (std::size_t index = 1U; index < sections.size(); ++index) {
+            const auto& a = sections[index - 1U];
+            const auto& b = sections[index];
+            if (!a.surface || !b.surface ||
+                std::abs(a.delta) < visible_delta || std::abs(b.delta) < visible_delta ||
+                std::signbit(a.delta) != std::signbit(b.delta)) continue;
+
+            const auto earth_base = static_cast<std::uint32_t>(mesh.vertices.size());
+            append_earthwork_vertex(mesh, a.inner, a.formation_y + surface_separation,
+                side, a.distance, profile_code, road_render_exposed_earth_element);
+            append_earthwork_vertex(mesh, b.inner, b.formation_y + surface_separation,
+                side, b.distance, profile_code, road_render_exposed_earth_element);
+            append_earthwork_vertex(mesh, a.toe, a.toe_y + surface_separation,
+                side * 2.0, a.distance, profile_code, road_render_exposed_earth_element);
+            append_earthwork_vertex(mesh, b.toe, b.toe_y + surface_separation,
+                side * 2.0, b.distance, profile_code, road_render_exposed_earth_element);
+            mesh.indices.insert(mesh.indices.end(), {
+                earth_base, earth_base + 2U, earth_base + 1U,
+                earth_base + 1U, earth_base + 2U, earth_base + 3U,
+                earth_base, earth_base + 1U, earth_base + 2U,
+                earth_base + 1U, earth_base + 3U, earth_base + 2U});
+            if (a.delta < 0.0) ++mesh.cut_slope_sections;
+            else ++mesh.fill_slope_sections;
+
+            if (std::min(std::abs(a.delta), std::abs(b.delta)) >= retaining_delta &&
+                a.graded_shoulder && b.graded_shoulder) {
+                const auto wall_base = static_cast<std::uint32_t>(mesh.vertices.size());
+                const auto wall_bounds = [](const RoadEarthworkCrossSection& section) {
+                    const auto terrain = section.wall_terrain_y;
+                    const auto formation = section.formation_y;
+                    return std::pair{std::min(terrain, formation) + 0.02,
+                        std::max(terrain, formation) + 0.08};
+                };
+                const auto a_bounds = wall_bounds(a);
+                const auto b_bounds = wall_bounds(b);
+                append_earthwork_vertex(mesh, a.wall, a_bounds.first, side, a.distance,
+                    profile_code, road_render_retaining_wall_element);
+                append_earthwork_vertex(mesh, b.wall, b_bounds.first, side, b.distance,
+                    profile_code, road_render_retaining_wall_element);
+                append_earthwork_vertex(mesh, a.wall, a_bounds.second, side, a.distance,
+                    profile_code, road_render_retaining_wall_element);
+                append_earthwork_vertex(mesh, b.wall, b_bounds.second, side, b.distance,
+                    profile_code, road_render_retaining_wall_element);
+                mesh.indices.insert(mesh.indices.end(), {
+                    wall_base, wall_base + 1U, wall_base + 2U,
+                    wall_base + 1U, wall_base + 3U, wall_base + 2U,
+                    wall_base, wall_base + 2U, wall_base + 1U,
+                    wall_base + 1U, wall_base + 2U, wall_base + 3U});
+                ++mesh.retaining_wall_sections;
+            }
+
+            if (lod == CorridorRenderLod::Near && a.delta < 0.0 &&
+                a.graded_shoulder && b.graded_shoulder) {
+                const auto drain_base = static_cast<std::uint32_t>(mesh.vertices.size());
+                const auto drain_outer_a = transport::RoadGeometryPoint{
+                    std::lerp(a.inner.x, a.wall.x, 0.72), std::lerp(a.inner.y, a.wall.y, 0.72)};
+                const auto drain_outer_b = transport::RoadGeometryPoint{
+                    std::lerp(b.inner.x, b.wall.x, 0.72), std::lerp(b.inner.y, b.wall.y, 0.72)};
+                append_earthwork_vertex(mesh, a.inner, a.formation_y + 0.035, side,
+                    a.distance, profile_code, road_render_drainage_element);
+                append_earthwork_vertex(mesh, b.inner, b.formation_y + 0.035, side,
+                    b.distance, profile_code, road_render_drainage_element);
+                append_earthwork_vertex(mesh, drain_outer_a, a.formation_y + 0.018,
+                    side * 1.08, a.distance, profile_code, road_render_drainage_element);
+                append_earthwork_vertex(mesh, drain_outer_b, b.formation_y + 0.018,
+                    side * 1.08, b.distance, profile_code, road_render_drainage_element);
+                mesh.indices.insert(mesh.indices.end(), {drain_base, drain_base + 2U,
+                    drain_base + 1U, drain_base + 1U, drain_base + 2U, drain_base + 3U});
+                ++mesh.drainage_sections;
+            }
+        }
+    }
+}
+
 }
 
 void append_bridge_pier(RoadRenderMesh& mesh, BridgePierStyle style,
@@ -1926,6 +2102,10 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         if (cutbacks->to)
             clip_road_pedestrian_surfaces(mesh, cutbacks->to->carriageway_exclusions);
     }
+    if (terrain_heightfield != nullptr && infrastructure_alignment.complete) {
+        append_road_earthwork_surfaces(mesh, points, elevations, distances,
+            *terrain_heightfield, structural_profile, runtime, lod, profile_code);
+    }
     if (road_lighting_metadata != 0U)
         for (auto& vertex : mesh.vertices)
             vertex.asset_material = road_lighting_metadata;
@@ -2033,6 +2213,10 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
         combined_.roadside_marking_count += part.roadside_marking_count;
         combined_.utility_pole_count += part.utility_pole_count;
         combined_.ground_equipment_count += part.ground_equipment_count;
+        combined_.cut_slope_sections += part.cut_slope_sections;
+        combined_.fill_slope_sections += part.fill_slope_sections;
+        combined_.retaining_wall_sections += part.retaining_wall_sections;
+        combined_.drainage_sections += part.drainage_sections;
         if (!part.vertices.empty()) {
             const auto class_index = presentation_class_index(
                 part.presentation_metrics.road_class);
@@ -2183,6 +2367,10 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
         page.mesh.roadside_marking_count += part.roadside_marking_count;
         page.mesh.utility_pole_count += part.utility_pole_count;
         page.mesh.ground_equipment_count += part.ground_equipment_count;
+        page.mesh.cut_slope_sections += part.cut_slope_sections;
+        page.mesh.fill_slope_sections += part.fill_slope_sections;
+        page.mesh.retaining_wall_sections += part.retaining_wall_sections;
+        page.mesh.drainage_sections += part.drainage_sections;
         entry.vertex_ranges.emplace(id, std::pair{vertex_base, part.vertices.size()});
     }
     std::vector<transport::RoadSourceNodeId> node_ids(entry.nodes.begin(), entry.nodes.end());
@@ -2337,6 +2525,10 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         metrics_.roadside_marking_count += page->mesh.roadside_marking_count;
         metrics_.utility_pole_count += page->mesh.utility_pole_count;
         metrics_.ground_equipment_count += page->mesh.ground_equipment_count;
+        metrics_.cut_slope_sections += page->mesh.cut_slope_sections;
+        metrics_.fill_slope_sections += page->mesh.fill_slope_sections;
+        metrics_.retaining_wall_sections += page->mesh.retaining_wall_sections;
+        metrics_.drainage_sections += page->mesh.drainage_sections;
         const auto used = page->mesh.vertices.size() * sizeof(RoadRenderVertex) + page->mesh.indices.size() * sizeof(std::uint32_t);
         metrics_.used_bytes += used;
         metrics_.allocated_bytes += page->allocated_bytes;

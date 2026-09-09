@@ -441,3 +441,37 @@ shoreline and mountain LOD needed for those forms to remain readable close up.
   versioned terrain/water authority, and New World previews seed geography
   before creation. Future construction work belongs to richer engineered
   structures and earthwork simulation rather than a second V4 grading path.
+
+## Close-range road earthworks
+
+Fixed and grade-separated roads now expose the construction relationship that
+was already authoritative in `RoadElevationProfile`,
+`InfrastructureAlignment`, and the terrain brush. Near and Medium road page
+meshes compare the finished formation against untouched terrain just outside
+the 6 m transition margin. Surface spans with a meaningful height difference
+receive a textured cut/fill face; larger differences receive jointed concrete
+retaining walls, and Near cut faces receive a narrow roadside drainage strip.
+Bridge and tunnel spans are excluded because their deck, pier, portal, and
+lining geometry already owns that relationship.
+
+This is render state derived from road and terrain authority, not another saved
+earthwork model. It shares road page invalidation, disappears entirely in Far
+LOD, is bounded to 320 cross sections in Near and 160 in Medium, and does not
+mutate the terrain while rendering. The dedicated product scene
+`--visual-scene=road-earthwork` creates one cut side and one fill side using the
+ordinary terrain brush. Evidence is stored in
+`build/road-earthwork-visual-final4/`: all five screenshots are valid, terrain
+holes/invalid pages/NaNs are zero, and diagnostics observed one cut slope, one
+fill slope, two retaining-wall sections, and one drainage section. Its stopped
+and transition p99 values remained below 2.2 ms, while the legacy absolute
+transition-max gate remained red because two un-attributed scheduler gaps were
+about 40.6 ms; terrain-cache work in those frames was at most 0.50 ms.
+The mandatory `web-ui-release` all-target build and shader packaging passed,
+as did all 45 CTest cases, 69 Web UI tests, TypeScript/JavaScript checks, and
+the packaged 73-icon Web UI verification.
+
+This closes the first near-field grading gap. Parcel pads still use buried
+foundations rather than parcel-scale retaining walls, road cuts do not yet
+place rockfall mesh, vegetation succession, culverts, or guardrail terminals,
+and rail earthwork presentation still stops at its existing ballast/support
+geometry. Those are follow-up visual layers on the same alignment authority.

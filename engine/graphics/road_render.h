@@ -57,6 +57,12 @@ enum RoadRenderFlags : std::uint32_t {
 
 inline constexpr std::uint32_t road_render_element_shift = 8U;
 inline constexpr std::uint32_t road_render_surface_shift = 16U;
+// Renderer-only corridor vocabulary. These values deliberately live above
+// the persisted CorridorElementType range: earthworks are a presentation of
+// the authoritative road/terrain relationship, not extra simulation bands.
+inline constexpr std::uint32_t road_render_retaining_wall_element = 11U;
+inline constexpr std::uint32_t road_render_exposed_earth_element = 12U;
+inline constexpr std::uint32_t road_render_drainage_element = 13U;
 
 // Road/Terrain height contract:
 // - simulation/elevation profiles own the logical centreline height;
@@ -113,6 +119,12 @@ struct RoadRenderMesh {
     std::size_t roadside_marking_count = 0;
     std::size_t utility_pole_count = 0;
     std::size_t ground_equipment_count = 0;
+    // Close-range evidence that a fixed alignment was cut into or raised
+    // above its site. Far LOD deliberately emits none of this geometry.
+    std::size_t cut_slope_sections = 0;
+    std::size_t fill_slope_sections = 0;
+    std::size_t retaining_wall_sections = 0;
+    std::size_t drainage_sections = 0;
     // Cross-section diagnostics make the hierarchy visible to the capture
     // and benchmark code without adding another GPU stream. These values are
     // derived from the runtime Corridor presentation and are intentionally
@@ -378,6 +390,10 @@ struct RoadPagedRenderMetrics {
     std::size_t roadside_marking_count = 0;
     std::size_t utility_pole_count = 0;
     std::size_t ground_equipment_count = 0;
+    std::size_t cut_slope_sections = 0;
+    std::size_t fill_slope_sections = 0;
+    std::size_t retaining_wall_sections = 0;
+    std::size_t drainage_sections = 0;
     std::array<std::size_t, 4U> hierarchy_segments{};
     std::array<std::size_t, 4U> hierarchy_vertices{};
 };

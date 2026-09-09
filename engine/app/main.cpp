@@ -569,6 +569,10 @@ bool append_rail_preview_mesh(metroplex::graphics::RoadRenderMesh& destination,
     destination.roadside_marking_count += source.roadside_marking_count;
     destination.utility_pole_count += source.utility_pole_count;
     destination.ground_equipment_count += source.ground_equipment_count;
+    destination.cut_slope_sections += source.cut_slope_sections;
+    destination.fill_slope_sections += source.fill_slope_sections;
+    destination.retaining_wall_sections += source.retaining_wall_sections;
+    destination.drainage_sections += source.drainage_sections;
     return true;
 }
 
@@ -1868,6 +1872,46 @@ std::string_view fixed_road_density_name(FixedRoadDensity density) noexcept {
     return "dense";
 }
 
+metroplex::transport::RoadNetworkSource make_road_earthwork_showcase_fixture() {
+    using namespace metroplex::transport;
+    RoadNetworkSource source;
+    if (!source.add_node({1U, {-42.0, 0.0}, {}}) ||
+        !source.add_node({2U, {42.0, 0.0}, {}}))
+        throw std::runtime_error("road earthwork showcase node rejected");
+    RoadSourceSegment road{1U, 1U, 2U, RoadProfile::Local};
+    road.elevation_mode = RoadElevationMode::Fixed;
+    road.fixed_elevation = 0.0;
+    if (!source.add_segment(road))
+        throw std::runtime_error("road earthwork showcase segment rejected");
+    return source;
+}
+
+void apply_road_earthwork_showcase_terrain(
+    metroplex::terrain::TerrainHeightfield& terrain_heightfield) {
+    using namespace metroplex::terrain;
+    terrain_heightfield.update_residency(0.0, 0.0, 3U);
+    TerrainBrush cut_bank{};
+    cut_bank.operation = TerrainEditOperation::Slope;
+    cut_bank.center_x = -44.0;
+    cut_bank.center_z = 11.0;
+    cut_bank.radius = 7.5;
+    cut_bank.strength = 1.0;
+    cut_bank.target_height = 3.0;
+    cut_bank.end_x = 44.0;
+    cut_bank.end_z = 11.0;
+    cut_bank.end_height = 3.0;
+    cut_bank.clamp_to_segment_ends = true;
+    if (!apply_terrain_brush(terrain_heightfield, cut_bank).success)
+        throw std::runtime_error("road earthwork showcase cut bank failed");
+    auto fill_bank = cut_bank;
+    fill_bank.center_z = -11.0;
+    fill_bank.target_height = -2.4;
+    fill_bank.end_z = -11.0;
+    fill_bank.end_height = -2.4;
+    if (!apply_terrain_brush(terrain_heightfield, fill_bank).success)
+        throw std::runtime_error("road earthwork showcase fill bank failed");
+}
+
 metroplex::transport::RoadNetworkSource make_camera_world_surface_fixture(FixedRoadDensity density = FixedRoadDensity::Dense) {
     using namespace metroplex::transport;
     RoadNetworkSource source;
@@ -2348,6 +2392,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             benchmark_focus_x = 4200.0;
             benchmark_focus_z = 0.0;
             benchmark_yaw = 0.56;
+        } else if (visual_scene == L"road-earthwork") {
+            benchmark_focus_x = 0.0;
+            benchmark_focus_z = 0.0;
+            benchmark_yaw = 0.58;
         } else if (visual_scene == L"terrain-showcase") {
             if (arguments.find(L"--terrain=mountainous") != std::wstring::npos ||
                 arguments.find(L"--terrain=ridge") != std::wstring::npos) {
@@ -2775,6 +2823,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             terrain_config.generator_version = terrain::terrain_generator_blueprint_version;
         } else if (arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
         else if (arguments.find(L"--terrain=mountainous") != std::wstring::npos || arguments.find(L"--terrain=ridge") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Ridge;
+        if (visual_scene == L"road-earthwork") {
+            terrain_config.fixture = terrain::TerrainFixture::Flat;
+            terrain_config.water_level = -100.0;
+        }
         if (terrain_config.fixture == terrain::TerrainFixture::Flat) terrain_config.water_level = -100.0;
         if (const auto position = arguments.find(L"--seed="); position != std::wstring::npos) {
             terrain_config.seed = std::stoull(arguments.substr(position + 7U));
@@ -2784,6 +2836,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
             static_cast<float>(terrain_config.water_level), terrain_debug_mode);
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
+        if (visual_scene == L"road-earthwork") {
+            // A deterministic close-range proof scene: one side of the road
+            // is cut into a bank and the other is carried on fill. The road
+            // remains at authoritative elevation zero while the same terrain
+            // brush used by construction produces the surrounding formation.
+            road_source = make_road_earthwork_showcase_fixture();
+            apply_road_earthwork_showcase_terrain(terrain_heightfield);
+        }
         if (visual_scene == L"terrain-showcase" &&
             terrain_config.fixture == terrain::TerrainFixture::Ridge) {
             double best_relief = -1.0;
@@ -3208,7 +3268,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool rail_line_error = false;
         std::optional<app::RenderBenchmarkRailFixture> render_benchmark_rail_fixture;
         if (render_benchmark && visual_scene != L"terrain-showcase" &&
-            visual_scene != L"building-slope") {
+            visual_scene != L"building-slope" && visual_scene != L"road-earthwork") {
             render_benchmark_rail_fixture =
                 app::make_render_benchmark_rail_fixture(terrain_config);
             std::string rail_error;
@@ -3737,7 +3797,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         std::optional<std::array<double, 2U>> visual_building_location;
         const auto append_visual_scene_building = [&] {
-            if (visual_scene == L"terrain-showcase") {
+            if (visual_scene == L"terrain-showcase" || visual_scene == L"road-earthwork") {
                 parcel_visual_pages.clear();
                 return;
             }
@@ -8464,9 +8524,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // Product New Game is blank. The fixed renderer benchmark keeps
             // its authored road fixture so CLOSE/BLOCK captures exercise the
             // real Segment/Junction path instead of stale pre-reset GPU pages.
-            road_source = render_benchmark ?
-                make_camera_world_surface_fixture(fixed_road_density) :
-                transport::RoadNetworkSource{};
+            road_source = visual_scene == L"road-earthwork" ?
+                make_road_earthwork_showcase_fixture() :
+                render_benchmark ? make_camera_world_surface_fixture(fixed_road_density) :
+                    transport::RoadNetworkSource{};
+            if (visual_scene == L"road-earthwork") {
+                apply_road_earthwork_showcase_terrain(terrain_heightfield);
+                camera.center_x = 0.0;
+                camera.center_y = 0.0;
+            }
             invalidate_visible_zoning_grid();
             routing = transport::RoadNetwork{};
             std::string corridor_error;
@@ -10323,6 +10389,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::vector<RenderBenchmarkSegment> render_benchmark_segments;
         std::vector<RenderBenchmarkScreenshot> render_benchmark_screenshots;
         std::vector<RenderBenchmarkCapture> render_benchmark_captures;
+        std::size_t benchmark_cut_slope_sections = 0U;
+        std::size_t benchmark_fill_slope_sections = 0U;
+        std::size_t benchmark_retaining_wall_sections = 0U;
+        std::size_t benchmark_drainage_sections = 0U;
         RenderBenchmarkRailRuntimeProbe benchmark_rail_runtime{};
         benchmark_rail_runtime.required = render_benchmark_rail_fixture.has_value();
         benchmark_rail_runtime.active_motion_frame_times_ms.reserve(65'536U);
@@ -10441,6 +10511,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (render_benchmark_screenshots.size() != 5U || non_ui_hashes.size() != 5U ||
                 non_ui_hashes.contains(0U)) correctness_failed = true;
+            if (visual_scene == L"road-earthwork" &&
+                (benchmark_cut_slope_sections == 0U ||
+                    benchmark_fill_slope_sections == 0U ||
+                    benchmark_retaining_wall_sections == 0U ||
+                    benchmark_drainage_sections == 0U)) {
+                correctness_failed = true;
+            }
             sample_benchmark_rail_runtime();
             const auto active_rail_service = benchmark_rail_runtime.required ?
                 std::find_if(rail_network.services().begin(), rail_network.services().end(),
@@ -10587,7 +10664,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             json << "{\n  \"scenario\": \"fixed_renderer\",\n  \"width\": 1920,\n  \"height\": 1080,\n  \"vsync\": false,\n  \"graphics_preset\": \"Medium\",\n  \"road_density\": \"" << fixed_road_density_name(fixed_road_density) << "\",\n  \"build_configuration\": \"" << benchmark_build_configuration
                 << "\",\n  \"build_commit\":\"" << METROPLEX_BUILD_COMMIT
                 << "\",\n  \"build_dirty\":\"" << METROPLEX_BUILD_DIRTY
-                << "\",\n  \"percentile_definition\":\"nearest_rank_ceil_p_times_N"
+                << "\",\n  \"earthwork_render\":{\"cut_slope_sections\":"
+                << benchmark_cut_slope_sections
+                << ",\"fill_slope_sections\":" << benchmark_fill_slope_sections
+                << ",\"retaining_wall_sections\":" << benchmark_retaining_wall_sections
+                << ",\"drainage_sections\":" << benchmark_drainage_sections
+                << "},\n  \"percentile_definition\":\"nearest_rank_ceil_p_times_N"
                 << "\",\n  \"adapter\": {\"name\":\"" << json_escape(renderer.adapter_name())
                 << "\",\"driver_version\":\"" << json_escape(renderer.adapter_driver_version())
                 << "\",\"vendor_id\":" << renderer.adapter_vendor_id()
@@ -19729,6 +19811,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         terrain_cutout_source_hash = road_geometry_hash;
                     }
                     const auto& update = road_cache.rebuild_geometry(road_source);
+                    if (render_benchmark) {
+                        benchmark_cut_slope_sections = std::max(
+                            benchmark_cut_slope_sections, update.cut_slope_sections);
+                        benchmark_fill_slope_sections = std::max(
+                            benchmark_fill_slope_sections, update.fill_slope_sections);
+                        benchmark_retaining_wall_sections = std::max(
+                            benchmark_retaining_wall_sections,
+                            update.retaining_wall_sections);
+                        benchmark_drainage_sections = std::max(
+                            benchmark_drainage_sections, update.drainage_sections);
+                    }
                     road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry,
                         road_cache.page_size(), {camera.center_x, camera.center_y}, camera.distance);
                     core::log_format(core::LogLevel::Info, "Road render update: {} dirty segments, {} pages, {:.3f} ms, {} upload bytes",

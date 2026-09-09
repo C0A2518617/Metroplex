@@ -29,6 +29,7 @@ $runs = @(
     @{ Name = "mountainous"; Terrain = "mountainous"; Scene = "terrain-showcase"; RoadDensity = "empty" },
     @{ Name = "roads"; Terrain = "river-valley"; Scene = "default"; RoadDensity = "dense" },
     @{ Name = "junction"; Terrain = "river-valley"; Scene = "junction"; RoadDensity = "dense" },
+    @{ Name = "road_earthwork"; Terrain = "flat"; Scene = "road-earthwork"; RoadDensity = "empty" },
     @{ Name = "building_slope"; Terrain = "mountainous"; Scene = "building-slope"; RoadDensity = "empty" }
 )
 
@@ -58,6 +59,7 @@ $captures = @(
     @{ File = "visual_road_close.png"; Run = "roads"; Band = "CLOSE" },
     @{ File = "visual_road_far.png"; Run = "roads"; Band = "DISTRICT" },
     @{ File = "visual_junction.png"; Run = "junction"; Band = "CLOSE" },
+    @{ File = "visual_road_earthwork.png"; Run = "road_earthwork"; Band = "CLOSE" },
     @{ File = "visual_building_slope.png"; Run = "building_slope"; Band = "CLOSE" }
 )
 
@@ -88,4 +90,4 @@ foreach ($capture in $captures) {
     captures = $manifest
 } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outputRoot "visual_regression_manifest.json")
 
-Write-Host "wrote seven fixed-seed visual regression scenes under $outputRoot"
+Write-Host "wrote eight fixed-seed visual regression scenes under $outputRoot"

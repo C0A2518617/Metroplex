@@ -369,6 +369,36 @@ float3 roadMaterial(PixelInput input) {
         else if (elementType == 7U) bandColor = float3(0.34f, 0.18f, 0.14f); // Bike lane
         else if (elementType == 8U || elementType == 9U) bandColor = float3(0.20f, 0.19f, 0.19f);
         else if (elementType == 10U) bandColor = float3(0.38f, 0.39f, 0.37f); // Platform
+        else if (elementType == 11U) { // Retaining wall
+            const float concreteNoise = water_hash01(input.worldPosition.xz + input.worldPosition.yy,
+                roadSeed ^ 0x7f4a7c15U, 0.55f) - 0.5f;
+            const float horizontalJoint = 1.0f - smoothstep(0.035f, 0.075f,
+                abs(frac(input.worldPosition.y / 0.72f) - 0.5f));
+            const float verticalJoint = 1.0f - smoothstep(0.025f, 0.065f,
+                abs(frac(longitudinal / 1.80f) - 0.5f));
+            bandColor = float3(0.39f, 0.40f, 0.38f) + concreteNoise * 0.055f * detailFade;
+            bandColor *= 1.0f - max(horizontalJoint, verticalJoint) * 0.16f * detailFade;
+        }
+        else if (elementType == 12U) { // Exposed cut/fill earth
+            const float soilFine = water_hash01(input.worldPosition.xz,
+                roadSeed ^ 0x94d049bbU, 0.22f) - 0.5f;
+            const float soilPatch = water_hash01(input.worldPosition.xz + float2(7.3f, -11.8f),
+                roadSeed ^ 0xbf58476dU, 1.6f) - 0.5f;
+            bandColor = float3(0.31f, 0.235f, 0.15f) *
+                (1.0f + detailFade * (soilFine * 0.20f + soilPatch * 0.24f));
+            if (roadTextureSliceCount >= 3U && detailFade > 0.0f) {
+                const float3 dirtTexture = roadTextures.Sample(roadTextureSampler,
+                    float3(input.worldPosition.xz / 2.4f, 1.0f)).rgb;
+                bandColor = lerp(bandColor, dirtTexture * float3(0.66f, 0.56f, 0.42f),
+                    detailFade * 0.34f);
+            }
+        }
+        else if (elementType == 13U) { // Japanese roadside drainage channel
+            const float drainJoint = 1.0f - smoothstep(0.035f, 0.075f,
+                abs(frac(longitudinal / 0.60f) - 0.5f));
+            bandColor = lerp(float3(0.205f, 0.215f, 0.205f), float3(0.12f, 0.135f, 0.13f),
+                0.45f + drainJoint * 0.35f * detailFade);
+        }
 
         if (tactilePaving) {
             const float2 tactileCell = frac(input.worldPosition.xz / 0.12f) - 0.5f;

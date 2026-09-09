@@ -1825,3 +1825,15 @@ New Worldは6地形を循環でき、`山間盆地（日本） / Mountain Basin 
 関連ファイル: `engine/terrain/terrain_blueprint.*`、`engine/terrain/terrain_heightfield.*`、`engine/terrain/water_geography.cpp`、`engine/graphics/terrain_render.cpp`、`engine/graphics/metro_view.*`、`engine/graphics/rail_render.*`、`engine/persistence/world_save.cpp`、`engine/app/main.cpp`、`tools/benchmark/main.cpp`、`tools/benchmark/terrain_blueprint_report.cpp`、`workplace/legacy/app.js`、`tests/terrain_blueprint_tests.cpp`、`tests/test_main.cpp`、`scripts/verify_web_ui.py`、`docs/TERRAIN_BLUEPRINT_V4.md`。
 
 残る制約: authored範囲は3×3 macroまでで、海岸・デルタ・島・積雪preset、雨水flowとterrain edit後の水路再接続は未実装。近距離では地形の意味は見えるが、建設に伴う切土・盛土の露出面、法面、擁壁、側溝・排水、造成境界の専用geometryはまだ不足し、「大地を切り開いて建てた」痕跡はCities／Minecraftほど強くない。これは小物propsではなく、既存road／rail construction evaluationの標高差を描画へ渡す次のV4D3造成表現として実装する。
+
+## 2026-09-09 Terrain V4D3 道路の近景造成表現
+
+「道路や建物を地面へ置いた」だけに見えていた近景へ、最初の造成痕跡を実装した。既存の正本は `RoadElevationProfile`、`InfrastructureAlignment`、`build_infrastructure_earthwork_plan` と `TerrainBrush::Slope` のままで、別のprocedural造成やsave payloadは追加していない。Near／Mediumの道路page meshが完成路盤と6 m造成遷移外の実地形を比較し、surface spanへ切土・盛土の露出面を生成する。高低差1.2 m以上かつ路肩が造成高へ接続済みなら目地付きコンクリート擁壁、Nearの切土側には日本の沿道で一般的な細い排水側溝を追加する。橋・トンネルは既存deck／pier／portal／liningを優先し重複させない。
+
+土色は既存road texture arrayの汎用dirt sliceとseed noiseを混ぜ、擁壁は縦横目地、側溝は0.6 m間隔の継ぎ目をshaderで表現する。ジオメトリはNear最大320断面、Medium最大160断面、Farは完全に0で、道路page cacheの更新・破棄・LODに従う。描画前後のterrain state hash不変、頂点有限、index範囲、Near／Medium／Far差、paged metrics集約を `tests/test_main.cpp` で検査した。`scripts/run_visual_regression.ps1` には固定 `road-earthwork` sceneを加え、今後の標準撮影対象を7から8 sceneへ増やした。
+
+製品DX12証跡 `build/road-earthwork-visual-final4/` は5 zoom帯の実画像を保存し、terrain hole 0、invalid page 0、NaN 0、renderer correctness成功、resource plateau成功。造成診断は切土1、盛土1、擁壁2、側溝1で、Close画像では舗装・歩道の外へ土色法面、擁壁線、側溝が連続し、Blockでは造成帯全体、Farでは追加geometryを省略できている。固定performance gateのみBlock／District transitionの単発約40.6 msで失敗したが、同区間p99は2.2 ms未満、terrain cache最大0.50 msで、造成meshの持続的負荷や資源増殖ではない。
+
+最終検証は必須 `web-ui-release` 全targetとshader packaging成功、CTest **45/45成功**、TypeScript／JavaScript検査とVitest **69/69成功**、packaged Web UI検査（semantic icon 73件）成功。
+
+関連ファイル: `engine/graphics/road_render.*`、`shaders/basic.hlsl`、`engine/app/main.cpp`、`tests/test_main.cpp`、`scripts/run_visual_regression.ps1`、`docs/TERRAIN_BLUEPRINT_V4.md`。残る制約は、宅地造成面の独立擁壁、法面の石・植生遷移、暗渠／集水桝、ガードレール端部、線路の切土・盛土表現である。建物は現状の斜面対応foundationを維持し、未実装部分を別procedural建物へ重複させない。

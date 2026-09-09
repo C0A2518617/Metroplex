@@ -5544,6 +5544,80 @@ void road_render_and_interactive_edit_tests() {
     CHECK(alternate_flow > 0.0);
 }
 
+void road_earthwork_render_tests() {
+    using namespace metroplex;
+    using namespace transport;
+
+    terrain::TerrainConfig config{};
+    config.resolution = 33U;
+    config.sample_spacing = 1.0;
+    config.fixture = terrain::TerrainFixture::Flat;
+    config.water_level = -100.0;
+    terrain::TerrainHeightfield flat(config);
+    flat.update_residency(20.0, 0.0, 2U);
+    const auto terrain_state_before_render = flat.state_hash();
+
+    RoadNetworkSource roads;
+    CHECK(roads.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(roads.add_node({2U, {40.0, 0.0}, {}}));
+    RoadSourceSegment segment{1U, 1U, 2U, RoadProfile::Local};
+    segment.elevation_mode = RoadElevationMode::Fixed;
+    segment.fixed_elevation = 0.65;
+    CHECK(roads.add_segment(segment));
+
+    const auto fill = graphics::build_road_segment_mesh(roads,
+        *roads.find_segment(1U), nullptr, &flat, nullptr,
+        graphics::CorridorRenderLod::Near);
+    CHECK(fill.fill_slope_sections > 0U);
+    CHECK(fill.cut_slope_sections == 0U);
+    CHECK(fill.structural_values.size() == fill.vertices.size());
+    CHECK(std::any_of(fill.vertices.begin(), fill.vertices.end(), [](const auto& vertex) {
+        return ((vertex.road_flags >> graphics::road_render_element_shift) & 0xffU) ==
+            graphics::road_render_exposed_earth_element;
+    }));
+
+    segment.fixed_elevation = -0.45;
+    CHECK(roads.remove_segment(1U));
+    CHECK(roads.add_segment(segment));
+    const auto cut = graphics::build_road_segment_mesh(roads,
+        *roads.find_segment(1U), nullptr, &flat, nullptr,
+        graphics::CorridorRenderLod::Near);
+    CHECK(cut.cut_slope_sections > 0U);
+    CHECK(cut.fill_slope_sections == 0U);
+    CHECK(cut.drainage_sections > 0U);
+    CHECK(std::any_of(cut.vertices.begin(), cut.vertices.end(), [](const auto& vertex) {
+        return ((vertex.road_flags >> graphics::road_render_element_shift) & 0xffU) ==
+            graphics::road_render_drainage_element;
+    }));
+    for (const auto& vertex : cut.vertices) {
+        CHECK(std::isfinite(vertex.position[0]));
+        CHECK(std::isfinite(vertex.position[1]));
+        CHECK(std::isfinite(vertex.position[2]));
+    }
+    for (const auto index : cut.indices) CHECK(index < cut.vertices.size());
+
+    const auto medium = graphics::build_road_segment_mesh(roads,
+        *roads.find_segment(1U), nullptr, &flat, nullptr,
+        graphics::CorridorRenderLod::Medium);
+    CHECK(medium.cut_slope_sections > 0U);
+    CHECK(medium.drainage_sections == 0U);
+    const auto far_mesh = graphics::build_road_segment_mesh(roads,
+        *roads.find_segment(1U), nullptr, &flat, nullptr,
+        graphics::CorridorRenderLod::Far);
+    CHECK(far_mesh.cut_slope_sections == 0U);
+    CHECK(far_mesh.fill_slope_sections == 0U);
+    CHECK(far_mesh.retaining_wall_sections == 0U);
+    CHECK(far_mesh.drainage_sections == 0U);
+
+    graphics::RoadRenderPageCache page_cache(64.0);
+    page_cache.set_terrain(&flat);
+    page_cache.mark_all_dirty(roads);
+    const auto& metrics = page_cache.rebuild_geometry(roads);
+    CHECK(metrics.cut_slope_sections == cut.cut_slope_sections);
+    CHECK(metrics.drainage_sections == cut.drainage_sections);
+    CHECK(flat.state_hash() == terrain_state_before_render);
+}
+
 void construction_ux_regression_tests() {
     using namespace metroplex;
     using namespace transport;
@@ -12245,6 +12319,7 @@ int main() {
     road_network_source_tests();
     road_editing_tests();
     road_render_and_interactive_edit_tests();
+    road_earthwork_render_tests();
     construction_ux_regression_tests();
     world_visual_correctness_contract_tests();
     road_visual_snapshot_tests();
