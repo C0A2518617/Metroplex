@@ -1689,3 +1689,15 @@ utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。
 関連ファイルは `engine/shipping/save_manager.h/.cpp`、`engine/shipping/city_save.cpp`、`engine/shipping/settings.cpp`、`engine/app/main.cpp`、`workplace/final.html`、`workplace/legacy/app.js`、`workplace/styles/legacy.css`、`workplace/localization.js`、`tests/test_main.cpp`、`workplace/ui/src/bridge/saveLibraryUxContracts.test.ts`。必須 `build.bat test` はweb-ui-release全target、配置済みWeb UI検査、CTest **44/44成功**。`npm.cmd run check` はTypeScript／JS構文検査とVitest **66/66成功**。unit testは通常保存とbackupを実ファイル生成して削除し、metadata・都市ディレクトリ消去、二重削除の安全な失敗、staging残骸不在、autosave無効化と設定再読込を検証した。
 
 制約: Steam Cloud等のcloud同期、複数端末conflict UI、削除後のごみ箱復元、同一都市の任意名manual slot複数作成は未実装。現在のゲーム設計どおり、都市ごとに通常保存1件と3 autosave世代を持つ。削除は確認後に完全削除される。
+
+## 2026-09-09 設定からの全セーブデータリセット
+
+設定画面に「リセット」を追加し、専用画面の「セーブデータをすべて削除」から全都市を削除できるようにした。誤操作対策はブラウザ標準confirmではなくゲーム内alert dialogで3段階とし、(1) 通常保存・オートセーブ・バックアップを含む全都市が対象、(2) 復元不能だが言語・画面・音量・オートセーブ間隔等の設定は残る、(3) 現在都市を閉じてタイトルへ戻る、を順に明示する。各段階でキャンセルとEscapeが使え、最終段階だけがnativeへ削除要求を送る。実行中は戻る操作と再実行を無効化し、nativeの成功／失敗を同じ画面へ返す。
+
+`engine/shipping/save_manager.h/.cpp` に全削除APIを追加。再帰削除前に保存先が `user_data_root/saves` そのものか検証し、save rootがsymlink・通常ファイル・空path・別階層なら拒否する。都市libraryは破損してcatalogへ出ないディレクトリも含めて削除し、旧manual／quick／autosaveのprimary、backup、metadata、tmp、session/world companionも清掃する一方、`settings.ini` と他のユーザーデータは対象外。処理は空の状態でも成功するため再実行可能で、途中I/O失敗時にもcatalog cacheを無効化する。
+
+`engine/app/main.cpp` は削除前にbackground autosave writerの完了を待ち、成功時に現在都市を閉じ、simulationを停止してタイトル画面へ移し、「続ける」を無効化する。これにより削除直後に開いていた都市のautosaveが復活しない。関連UIは `workplace/final.html`、`workplace/legacy/app.js`、`workplace/styles/legacy.css`、`workplace/localization.js`、回帰検査は `tests/test_main.cpp` と `workplace/ui/src/bridge/saveLibraryUxContracts.test.ts`。
+
+検証は隔離した一時user-dataだけを使用し、複数都市、破損した未登録ディレクトリ、旧固定slot、backup companionの削除、settings保持、catalog空化、二度目の安全な成功、不正な広域pathの拒否を検査する。実ユーザーの既存セーブにはテスト・実装作業中に触れておらず、自動削除もしていない。最終検証は必須 `build.bat test` のweb-ui-release全target、Web UI配置検査、CTest **44/44成功**、TypeScript／JS構文検査とVitest **67/67成功**、`git diff --check`成功。
+
+制約: 完全削除はごみ箱を経由せず復元不能。Steam Cloud等の同期先データは対象外で、同期クライアント側の再ダウンロード制御も未実装。確認3段階はローカルWebViewのゲームUIであり、OSアカウントの再認証やPIN入力は要求しない。

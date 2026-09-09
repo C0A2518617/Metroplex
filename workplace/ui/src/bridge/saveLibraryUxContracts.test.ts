@@ -41,6 +41,19 @@ describe("save library and pointer performance contracts", () => {
     expect(legacy).toContain("localized('分')");
   });
 
+  it("puts delete-all under Reset and requires three in-game confirmations", () => {
+    expect(html).toContain('id="settingsResetOpen"');
+    expect(html).toContain('id="resetSettingsLayer"');
+    expect(html).toContain('id="deleteAllSavesConfirm"');
+    expect(html).toContain('確認 1 / 3');
+    expect(legacy).toContain("const resetConfirmationStages = () => [");
+    expect(legacy).toContain("本当にいいんですね？");
+    expect(legacy).toContain("最終確認です。削除していいんですね？");
+    expect(legacy).toContain("resetConfirmationStage < stages.length - 1");
+    expect(legacy).toContain("postMessage({type:'deleteAllSaves'})");
+    expect(legacy).toContain("deleteAllSavesConfirm.hidden = false");
+  });
+
   it("coalesces world and custom cursor movement to one update per frame", () => {
     expect(runtime).toContain("requestAnimationFrame(flushWorldPointerMove)");
     expect(runtime).toContain("pendingWorldPointerMove");

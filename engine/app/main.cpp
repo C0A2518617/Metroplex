@@ -4208,6 +4208,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::string save_status_state;
         std::string save_status_message;
         std::string save_status_detail;
+        [[maybe_unused]] std::uint64_t reset_status_revision = 0U;
+        [[maybe_unused]] std::string reset_status_state;
+        [[maybe_unused]] std::string reset_status_message;
+        [[maybe_unused]] std::string reset_status_detail;
         ui::NotificationFeed notification_feed;
         ui::NotificationCenter advisor_notifications{
             game::realtime_ticks_per_city_month, 4U, 128U};
@@ -12215,6 +12219,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     continue;
                 }
+                if (*type == "deleteAllSaves") {
+                    // The browser presents three explicit confirmations. Stop
+                    // the writer before deletion and close the active city on
+                    // success so it cannot immediately recreate an autosave.
+                    (void)poll_background_autosave(true);
+                    std::string delete_error;
+                    ++reset_status_revision;
+                    if (save_manager.delete_all_saves(&delete_error)) {
+                        reset_status_state = "success";
+                        reset_status_message = "All save data deleted";
+                        reset_status_detail.clear();
+                        web_pause_menu_open = false;
+                        game_active = false;
+                        player_ui.screen = ui::UiScreen::MainMenu;
+                        player_ui.speed = ui::SimulationSpeed::Paused;
+                        player_ui.saved_game_available = false;
+                        notification_feed.push("All save data deleted",
+                            ui::NotificationSeverity::Info, utility_tick);
+                        audio_system.emit(audio::make_audio_event(
+                            audio::AudioEventType::MenuEnter, utility_tick));
+                    } else {
+                        reset_status_state = "error";
+                        reset_status_message = "Unable to delete all save data";
+                        reset_status_detail = delete_error;
+                        notification_feed.push("Unable to delete all save data",
+                            ui::NotificationSeverity::Warning, utility_tick);
+                    }
+                    continue;
+                }
                 if (*type == "control") {
                     if (const auto name = web_json_string(message, "name")) {
                         if (const auto control = web_ui_control(*name)) apply_ui_control(*control);
@@ -18504,6 +18537,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"state\":\"" << json_escape(save_status_state)
                         << "\",\"message\":\"" << json_escape(save_status_message)
                         << "\",\"detail\":\"" << json_escape(save_status_detail) << "\"}"
+                        << ",\"resetStatus\":{\"revision\":" << reset_status_revision
+                        << ",\"state\":\"" << json_escape(reset_status_state)
+                        << "\",\"message\":\"" << json_escape(reset_status_message)
+                        << "\",\"detail\":\"" << json_escape(reset_status_detail) << "\"}"
                         << ",\"saveCatalogRevision\":" << web_save_catalog_revision;
                     if (include_web_save_catalog) {
                         const auto& save_catalog = save_manager.catalog();

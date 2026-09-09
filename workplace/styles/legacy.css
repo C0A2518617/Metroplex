@@ -2550,6 +2550,8 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .save-delete-actions { display:flex; justify-content:flex-end; gap:8px; }
 .system-btn.danger { color:#fff; background:#7c292e; border-color:#ba6569; }
 .system-btn.danger:hover { background:#96343a; }
+.system-btn.danger-outline { color:#ffd3d3; border-color:#ba6569 #4b1f22 #4b1f22 #ba6569; }
+.system-btn.danger-outline:hover { color:#fff; background:#703136; }
 .system-layer {
   position:absolute;
   inset:0;
@@ -2562,6 +2564,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 }
 .system-layer[hidden] { display:none; }
 .system-window {
+  position:relative;
   width:min(680px,92vw);
   max-height:calc(100vh - 32px);
   min-height:0;
@@ -2631,6 +2634,22 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .system-btn.primary { background:#225574; border-color:#78bad5 #0b2635 #0b2635 #78bad5; }
 .system-actions { display:flex; justify-content:flex-end; gap:7px; padding-top:5px; }
 .system-note { color:var(--muted); font-size:11px; line-height:1.5; }
+.reset-settings-window { width:min(620px,92vw); }
+.reset-warning {
+  padding:10px 12px;
+  color:#f0d8b4;
+  background:rgba(116,75,29,.22);
+  border-left:3px solid #d49a4f;
+}
+.reset-danger-row { border-color:#4d2024 #a86469 #a86469 #4d2024; }
+.reset-action-status { margin-top:2px; }
+.reset-delete-confirm { z-index:6; }
+.reset-confirm-step {
+  margin-bottom:8px;
+  color:#f1a3a8;
+  font:700 11px Consolas,monospace;
+  letter-spacing:.08em;
+}
 .tutorial-library-window { width:min(720px,92vw); }
 .tutorial-course-list { display:grid; gap:8px; }
 .tutorial-course {

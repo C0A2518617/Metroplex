@@ -20,6 +20,7 @@ const titleLoad = document.getElementById('titleLoad');
 const loadStatus = document.getElementById('loadStatus');
 let loadStatusRevision = -1;
 let saveStatusRevision = -1;
+let resetStatusRevision = -1;
 const tutorialLibraryLayer = document.getElementById('tutorialLibraryLayer');
 const tutorialLibraryOpen = document.querySelector('[data-tutorial-library-open]');
 const closeTutorialLibrary = (restoreFocus = true) => {
@@ -103,6 +104,106 @@ document.getElementById('systemLanguage').addEventListener('change', event =>
 document.getElementById('settingsSystemSave').addEventListener('click', () => {
   document.getElementById('settingsSystemNote').textContent = '設定を保存しました。';
 });
+const resetSettingsLayer = document.getElementById('resetSettingsLayer');
+const settingsResetOpen = document.getElementById('settingsResetOpen');
+const resetSettingsBack = document.getElementById('resetSettingsBack');
+const deleteAllSavesOpen = document.getElementById('deleteAllSavesOpen');
+const deleteAllSavesConfirm = document.getElementById('deleteAllSavesConfirm');
+const deleteAllSavesStep = document.getElementById('deleteAllSavesStep');
+const deleteAllSavesTitle = document.getElementById('deleteAllSavesTitle');
+const deleteAllSavesDescription = document.getElementById('deleteAllSavesDescription');
+const deleteAllSavesAccept = document.getElementById('deleteAllSavesAccept');
+const resetActionStatus = document.getElementById('resetActionStatus');
+let resetConfirmationStage = -1;
+let resetDeletionPending = false;
+let resetDeletionSucceeded = false;
+const resetConfirmationStages = () => [
+  {
+    title:uiString('すべてのセーブデータを削除しますか？', 'Delete all save data?'),
+    description:uiString(
+      '通常保存、オートセーブ、バックアップを含む全都市が削除されます。',
+      'Every city, including manual saves, autosaves, and backups, will be deleted.'),
+    accept:uiString('確認して次へ', 'Confirm and continue')
+  },
+  {
+    title:uiString('本当にいいんですね？', 'Are you absolutely sure?'),
+    description:uiString(
+      '削除したセーブデータは元に戻せません。設定だけは残ります。',
+      'Deleted save data cannot be recovered. Only your settings will remain.'),
+    accept:uiString('はい、次へ', 'Yes, continue')
+  },
+  {
+    title:uiString('最終確認です。削除していいんですね？', 'Final confirmation: delete everything?'),
+    description:uiString(
+      '現在の都市を閉じ、すべてのセーブデータを完全に削除してタイトル画面へ戻ります。',
+      'The current city will close, all save data will be permanently deleted, and the title screen will open.'),
+    accept:uiString('すべて削除する', 'Delete everything')
+  }
+];
+const renderResetConfirmation = () => {
+  const stages = resetConfirmationStages();
+  const stage = stages[Math.max(0, Math.min(resetConfirmationStage, stages.length - 1))];
+  deleteAllSavesStep.textContent = uiString(
+    `確認 ${resetConfirmationStage + 1} / ${stages.length}`,
+    `Confirmation ${resetConfirmationStage + 1} of ${stages.length}`);
+  deleteAllSavesTitle.textContent = stage.title;
+  deleteAllSavesDescription.textContent = stage.description;
+  deleteAllSavesAccept.textContent = stage.accept;
+};
+const closeDeleteAllSavesConfirm = (restoreFocus = true) => {
+  deleteAllSavesConfirm.hidden = true;
+  resetConfirmationStage = -1;
+  if (restoreFocus) deleteAllSavesOpen.focus();
+};
+const closeResetSettings = () => {
+  if (resetDeletionPending) return;
+  closeDeleteAllSavesConfirm(false);
+  resetSettingsLayer.hidden = true;
+  if (resetDeletionSucceeded)
+    document.querySelector('[data-title-control="MainNewGame"]')?.focus();
+  else settingsResetOpen.focus();
+};
+settingsResetOpen.addEventListener('click', () => {
+  resetDeletionSucceeded = false;
+  deleteAllSavesOpen.hidden = false;
+  deleteAllSavesOpen.disabled = false;
+  resetSettingsBack.disabled = false;
+  resetSettingsBack.textContent = uiString('設定へ戻る', 'Back to settings');
+  resetActionStatus.hidden = true;
+  resetSettingsLayer.hidden = false;
+  deleteAllSavesOpen.focus();
+});
+resetSettingsBack.addEventListener('click', closeResetSettings);
+deleteAllSavesOpen.addEventListener('click', () => {
+  if (resetDeletionPending) return;
+  resetConfirmationStage = 0;
+  renderResetConfirmation();
+  deleteAllSavesConfirm.hidden = false;
+  deleteAllSavesAccept.focus();
+});
+document.getElementById('deleteAllSavesCancel').addEventListener('click', () =>
+  closeDeleteAllSavesConfirm());
+deleteAllSavesAccept.addEventListener('click', () => {
+  const stages = resetConfirmationStages();
+  if (resetConfirmationStage < stages.length - 1) {
+    ++resetConfirmationStage;
+    renderResetConfirmation();
+    return;
+  }
+  resetDeletionPending = true;
+  deleteAllSavesOpen.disabled = true;
+  resetSettingsBack.disabled = true;
+  resetActionStatus.hidden = false;
+  resetActionStatus.classList.remove('error');
+  resetActionStatus.textContent = uiString(
+    'すべてのセーブデータを削除しています…', 'Deleting all save data…');
+  closeDeleteAllSavesConfirm(false);
+  window.chrome?.webview?.postMessage({type:'deleteAllSaves'});
+});
+document.addEventListener('metroplex:localechange', () => {
+  if (!deleteAllSavesConfirm.hidden && resetConfirmationStage >= 0)
+    renderResetConfirmation();
+});
 window.applySystemScreens = state => {
   const newWorld = state?.newWorld || {};
   const settings = state?.settings || {};
@@ -116,6 +217,33 @@ window.applySystemScreens = state => {
   document.getElementById('creditsVersion').textContent = credits.version || '—';
   document.getElementById('creditsCommit').textContent = `${credits.commit || '—'}${credits.dirty === 'true' ? ' (dirty)' : ''}`;
   document.getElementById('supportActionStatus').textContent = localized(credits.status || '診断情報は自動送信されません。');
+  const resetStatus = state?.resetStatus || {};
+  const nextResetRevision = Number(resetStatus.revision || 0);
+  if (nextResetRevision !== resetStatusRevision) {
+    resetStatusRevision = nextResetRevision;
+    if (resetStatus.message) {
+      resetDeletionPending = false;
+      resetDeletionSucceeded = resetStatus.state === 'success';
+      resetActionStatus.hidden = false;
+      resetActionStatus.classList.toggle('error', resetStatus.state === 'error');
+      const resetMessages = {
+        'All save data deleted':uiString(
+          'すべてのセーブデータを削除しました。タイトル画面へ戻りました。',
+          'All save data was deleted. Returned to the title screen.'),
+        'Unable to delete all save data':uiString(
+          'セーブデータをすべて削除できませんでした。',
+          'Unable to delete all save data.')
+      };
+      resetActionStatus.textContent = `${resetMessages[resetStatus.message] || resetStatus.message}${
+        resetStatus.detail ? ` — ${resetStatus.detail}` : ''}`;
+      deleteAllSavesOpen.disabled = false;
+      deleteAllSavesOpen.hidden = resetDeletionSucceeded;
+      resetSettingsBack.disabled = false;
+      resetSettingsBack.textContent = resetDeletionSucceeded
+        ? uiString('タイトル画面を表示', 'Show title screen')
+        : uiString('設定へ戻る', 'Back to settings');
+    }
+  }
   document.getElementById('newWorldTerrain').textContent = newWorld.terrain || '—';
   document.getElementById('newWorldSeed').textContent = String(newWorld.seed ?? '—');
   document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
@@ -3636,6 +3764,14 @@ window.syncPauseMenu = open => {
   } else if (menuLayer.classList.contains('open')) closeMenu();
 };
 window.handlePauseMenuEscape = () => {
+  if (!deleteAllSavesConfirm.hidden) {
+    closeDeleteAllSavesConfirm();
+    return 'subview';
+  }
+  if (!resetSettingsLayer.hidden) {
+    if (!resetDeletionPending) closeResetSettings();
+    return 'subview';
+  }
   if (!saveDeleteConfirm.hidden) {
     closeSaveDeleteConfirm();
     return 'subview';

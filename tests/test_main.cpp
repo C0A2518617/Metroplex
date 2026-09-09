@@ -11979,6 +11979,38 @@ void shipping_demo_save_tests() {
         return static_cast<std::uint8_t>(control.id) >= static_cast<std::uint8_t>(ui::UiControlId::NewGameTerrainPrev);
     }) == 7U);
     CHECK(!ui::build_player_ui_mesh(1920U, 1080U, menu_state, menu_presentation).vertices.empty());
+
+    // The settings reset path removes the complete city library and every
+    // legacy recovery companion, but never the user's settings file.
+    const auto invalid_city_directory = paths.save_root / "cities" / "broken-city";
+    std::filesystem::create_directories(invalid_city_directory, cleanup);
+    { std::ofstream corrupt_city(invalid_city_directory / "unreadable.data");
+      corrupt_city << "not-a-save"; }
+    const auto orphan_companion = std::filesystem::path{
+        manager.slot_path(shipping::SaveSlot::QuickSave).string() +
+        ".components.session.bak"};
+    { std::ofstream orphan(orphan_companion); orphan << "orphan"; }
+    auto unsafe_reset_paths = paths;
+    unsafe_reset_paths.save_root = unsafe_reset_paths.user_data_root;
+    shipping::SaveManager unsafe_reset_manager(unsafe_reset_paths);
+    error.clear();
+    CHECK(!unsafe_reset_manager.delete_all_saves(&error));
+    CHECK(!error.empty());
+    CHECK(std::filesystem::is_regular_file(orphan_companion));
+    error.clear();
+    CHECK(manager.delete_all_saves(&error));
+    CHECK(std::filesystem::is_regular_file(paths.settings_path));
+    CHECK(!std::filesystem::exists(paths.save_root / "cities"));
+    CHECK(!std::filesystem::exists(manager.slot_path(shipping::SaveSlot::ManualSave)));
+    CHECK(!std::filesystem::exists(manager.slot_path(shipping::SaveSlot::QuickSave)));
+    CHECK(!std::filesystem::exists(manager.slot_path(shipping::SaveSlot::Autosave)));
+    CHECK(!std::filesystem::exists(orphan_companion));
+    CHECK(manager.catalog().empty());
+    CHECK(!manager.continue_save_id().has_value());
+    error.clear();
+    CHECK(manager.delete_all_saves(&error));
+    CHECK(error.empty());
+
     CHECK(shipping::is_portable_asset_reference("textures/buildings/textures.manifest")); CHECK(!shipping::is_portable_asset_reference("C:/developer/assets/file"));
     std::filesystem::remove_all(root, cleanup);
 }

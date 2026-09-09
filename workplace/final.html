@@ -965,8 +965,36 @@
         <div class="system-row"><span class="system-label">SE</span><div class="system-controls"><input id="settingsEffectsVolume" data-audio-channel="effects" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="effects">100%</strong></div></div>
         <div class="system-row"><span class="system-label">Environment</span><div class="system-controls"><input id="settingsAmbientVolume" data-audio-channel="ambient" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="ambient">80%</strong></div></div>
         <div class="system-row"><span class="system-label">オートセーブ間隔</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsAutosaveDown" aria-label="オートセーブ間隔を短くする">−</button><strong class="system-value" id="settingsAutosave">—</strong><button class="system-btn" data-system-control="SettingsAutosaveUp" aria-label="オートセーブ間隔を長くする">＋</button><span class="system-hint">無効／1／2／5／10／15／30／60分</span></div></div>
+        <div class="system-row"><span class="system-label">リセット</span><div class="system-controls"><button type="button" class="system-btn danger-outline" id="settingsResetOpen">リセットメニューを開く</button></div></div>
         <div class="system-note" id="settingsSystemNote">変更は即時反映されます。F11でもフルスクリーンを切り替えられます。「保存」で次回起動時にも適用します。</div>
         <div class="system-actions"><button class="system-btn" data-system-control="SettingsBack">戻る</button><button class="system-btn primary" data-system-control="SettingsSave" id="settingsSystemSave">保存</button></div>
+      </div>
+    </div>
+  </section>
+  <section class="system-layer" id="resetSettingsLayer" hidden role="dialog" aria-modal="true" aria-label="リセット">
+    <div class="system-window reset-settings-window">
+      <div class="system-window-head"><span>Metroplex — Reset</span><span>リセット</span></div>
+      <div class="system-window-body">
+        <div class="system-kicker">保存データの管理 / RESET</div>
+        <div class="system-note reset-warning">ここでは都市のセーブデータだけを削除できます。言語、画面、音量、オートセーブ間隔などの設定は削除されません。</div>
+        <div class="system-row reset-danger-row">
+          <span class="system-label">すべてのセーブデータ</span>
+          <div class="system-controls"><button type="button" class="system-btn danger" id="deleteAllSavesOpen">セーブデータをすべて削除</button></div>
+        </div>
+        <div class="system-note">通常保存、オートセーブ、バックアップを含む全都市が対象です。削除後の復元はできません。</div>
+        <div class="load-status reset-action-status" id="resetActionStatus" role="status" aria-live="assertive" hidden></div>
+        <div class="system-actions"><button type="button" class="system-btn" id="resetSettingsBack">設定へ戻る</button></div>
+      </div>
+      <div class="save-delete-confirm reset-delete-confirm" id="deleteAllSavesConfirm" role="alertdialog" aria-modal="true" aria-labelledby="deleteAllSavesTitle" aria-describedby="deleteAllSavesDescription" hidden>
+        <div class="save-delete-card">
+          <div class="reset-confirm-step" id="deleteAllSavesStep">確認 1 / 3</div>
+          <strong id="deleteAllSavesTitle">すべてのセーブデータを削除しますか？</strong>
+          <p id="deleteAllSavesDescription">通常保存、オートセーブ、バックアップを含む全都市が削除されます。</p>
+          <div class="save-delete-actions">
+            <button type="button" class="system-btn" id="deleteAllSavesCancel">キャンセル</button>
+            <button type="button" class="system-btn danger" id="deleteAllSavesAccept">確認して次へ</button>
+          </div>
+        </div>
       </div>
     </div>
   </section>

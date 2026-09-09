@@ -711,6 +711,102 @@ bool SaveManager::delete_save(std::string_view id, std::string* error) {
     return true;
 }
 
+bool SaveManager::delete_all_saves(std::string* error) {
+    if (error != nullptr) error->clear();
+    if (paths_.user_data_root.empty() || paths_.save_root.empty()) {
+        if (error != nullptr) *error = "configured save directory is unsafe";
+        return false;
+    }
+    std::error_code fs_error;
+    const auto user_root = std::filesystem::absolute(paths_.user_data_root, fs_error)
+        .lexically_normal();
+    if (fs_error) {
+        if (error != nullptr) *error = "cannot resolve user data directory";
+        return false;
+    }
+    const auto save_root = std::filesystem::absolute(paths_.save_root, fs_error)
+        .lexically_normal();
+    if (fs_error) {
+        if (error != nullptr) *error = "cannot resolve save directory";
+        return false;
+    }
+    const auto relative = save_root.lexically_relative(user_root);
+    const auto relative_text = relative.generic_string();
+    if (save_root.filename() != "saves" || relative.empty() || relative.is_absolute() ||
+        relative_text != "saves") {
+        if (error != nullptr) *error = "configured save directory is unsafe";
+        return false;
+    }
+
+    const auto remove_entry = [&](const std::filesystem::path& path,
+                                  bool recursive) -> bool {
+        fs_error.clear();
+        const auto status = std::filesystem::symlink_status(path, fs_error);
+        if (fs_error == std::errc::no_such_file_or_directory) {
+            fs_error.clear();
+            return true;
+        }
+        if (fs_error) return false;
+        if (!std::filesystem::exists(status)) return true;
+        if (recursive && std::filesystem::is_directory(status) &&
+            !std::filesystem::is_symlink(status)) {
+            (void)std::filesystem::remove_all(path, fs_error);
+            return !fs_error;
+        }
+        return std::filesystem::remove(path, fs_error) && !fs_error;
+    };
+
+    fs_error.clear();
+    const auto save_root_status = std::filesystem::symlink_status(save_root, fs_error);
+    if (fs_error != std::errc::no_such_file_or_directory && fs_error) {
+        if (error != nullptr) *error = "cannot inspect save directory";
+        return false;
+    }
+    fs_error.clear();
+    if (std::filesystem::exists(save_root_status) &&
+        (std::filesystem::is_symlink(save_root_status) ||
+         !std::filesystem::is_directory(save_root_status))) {
+        if (error != nullptr) *error = "configured save directory is unsafe";
+        return false;
+    }
+
+    // Invalidate before the first mutation so a partial I/O failure can never
+    // leave the UI with a stale catalog.
+    for (auto& cached : summary_cache_) cached = {};
+    invalidate_catalog_cache();
+    if (!remove_entry(save_root / "cities", true)) {
+        if (error != nullptr) *error = "cannot delete city save library";
+        return false;
+    }
+
+    for (const auto slot : {SaveSlot::Autosave, SaveSlot::QuickSave,
+                            SaveSlot::ManualSave}) {
+        const auto path = slot_path(slot);
+        const std::array companions{
+            path,
+            std::filesystem::path{path.string() + ".bak"},
+            std::filesystem::path{path.string() + ".tmp"},
+            metadata_path(path),
+            std::filesystem::path{metadata_path(path).string() + ".tmp"},
+            metadata_path(std::filesystem::path{path.string() + ".bak"}),
+            std::filesystem::path{metadata_path(
+                std::filesystem::path{path.string() + ".bak"}).string() + ".tmp"},
+            std::filesystem::path{path.string() + ".components.session"},
+            std::filesystem::path{path.string() + ".components.session.bak"},
+            std::filesystem::path{path.string() + ".components.session.tmp"},
+            std::filesystem::path{path.string() + ".components.world"},
+            std::filesystem::path{path.string() + ".components.world.bak"},
+            std::filesystem::path{path.string() + ".components.world.tmp"},
+        };
+        for (const auto& companion : companions) {
+            if (remove_entry(companion, false)) continue;
+            if (error != nullptr) *error = "cannot delete legacy save data";
+            return false;
+        }
+    }
+    return true;
+}
+
 std::optional<std::string> SaveManager::continue_save_id() const {
     const auto& entries = catalog();
     if (entries.empty()) return {};
