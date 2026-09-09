@@ -19,6 +19,7 @@ const titleContinue = document.getElementById('titleContinue');
 const titleLoad = document.getElementById('titleLoad');
 const loadStatus = document.getElementById('loadStatus');
 let loadStatusRevision = -1;
+let saveStatusRevision = -1;
 const tutorialLibraryLayer = document.getElementById('tutorialLibraryLayer');
 const tutorialLibraryOpen = document.querySelector('[data-tutorial-library-open]');
 const closeTutorialLibrary = (restoreFocus = true) => {
@@ -55,12 +56,29 @@ window.applyTitleScreen = state => {
       'Unable to restore saved city':uiString('都市データを復元できませんでした', 'Unable to restore saved city'),
       'City loaded':uiString('都市を読み込みました', 'City loaded'),
       'Backup save recovered and loaded':uiString('バックアップから都市を復旧しました', 'Backup save recovered and loaded'),
+      'Save deleted':uiString('セーブデータを削除しました', 'Save deleted'),
+      'Unable to delete save':uiString('セーブデータを削除できませんでした', 'Unable to delete save'),
       'The selected city save no longer exists.':uiString('選択したセーブは移動または削除されています。', 'The selected city save no longer exists.'),
       'Unable to load save. Save data is corrupted or incompatible.':uiString('セーブが破損しているか、このバージョンと互換性がありません。', 'Unable to load save. Save data is corrupted or incompatible.'),
       'Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed.':uiString('セーブの読込メモリ上限、または空きメモリを超えています。現在の都市は変更していません。', 'Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed.')
     };
     loadStatus.textContent = status.message ?
       `${messages[status.message] || status.message}${status.detail ? `\n${status.detail}` : ''}` : '';
+  }
+  const saveStatus = state?.saveStatus || {};
+  const nextSaveRevision = Number(saveStatus.revision || 0);
+  if (nextSaveRevision !== saveStatusRevision) {
+    saveStatusRevision = nextSaveRevision;
+    const menuNote = document.getElementById('menuNote');
+    const saveMessages = {
+      'City saved':uiString('都市を保存しました', 'City saved'),
+      'Unable to save city':uiString('都市を保存できませんでした', 'Unable to save city'),
+      'No active city':uiString('保存できる都市がありません', 'No active city')
+    };
+    menuNote.classList.toggle('error', saveStatus.state === 'error');
+    menuNote.textContent = saveStatus.message
+      ? `${saveMessages[saveStatus.message] || saveStatus.message}${saveStatus.detail ? ` — ${saveStatus.detail}` : ''}`
+      : '';
   }
   if (!open) closeTutorialLibrary(false);
   if (!open && !state?.pauseMenuOpen) closeLoadDialog();
@@ -153,7 +171,12 @@ window.applySystemScreens = state => {
     const output = document.querySelector(`[data-audio-value="${input.dataset.audioChannel}"]`);
     if (output) output.textContent = `${Math.round(value * 100)}%`;
   });
-  document.getElementById('settingsAutosave').textContent = `${settings.autosaveSeconds || 120} ${localized('秒')}`;
+  const autosaveSeconds = Number(settings.autosaveSeconds ?? 120);
+  document.getElementById('settingsAutosave').textContent = autosaveSeconds <= 0
+    ? localized('無効')
+    : autosaveSeconds >= 60 && autosaveSeconds % 60 === 0
+      ? `${autosaveSeconds / 60} ${localized('分')}`
+      : `${autosaveSeconds} ${localized('秒')}`;
 };
 document.querySelectorAll('[data-title-control]').forEach(button => {
   button.addEventListener('click', () => window.chrome?.webview?.postMessage({
@@ -3412,6 +3435,42 @@ const loadFilter = document.getElementById('loadFilter');
 const loadKindFilter = document.getElementById('loadKindFilter');
 const loadSort = document.getElementById('loadSort');
 const loadResultCount = document.getElementById('loadResultCount');
+const saveDeleteConfirm = document.getElementById('saveDeleteConfirm');
+const saveDeleteDescription = document.getElementById('saveDeleteDescription');
+const saveDeleteAccept = document.getElementById('saveDeleteAccept');
+let pendingDeleteSaveId = '';
+let saveDeleteReturnFocus = null;
+const closeSaveDeleteConfirm = (restoreFocus = true) => {
+  saveDeleteConfirm.hidden = true;
+  pendingDeleteSaveId = '';
+  if (restoreFocus) saveDeleteReturnFocus?.focus();
+  saveDeleteReturnFocus = null;
+};
+const openSaveDeleteConfirm = (entry, source) => {
+  pendingDeleteSaveId = entry.id || '';
+  saveDeleteReturnFocus = source;
+  const kind = entry.kind === 'manual'
+    ? uiString('通常保存', 'Manual save')
+    : entry.generation > 0
+      ? uiString(`オートセーブ（${entry.generation}つ前）`, `Autosave (${entry.generation} older)`)
+      : uiString('オートセーブ（最新）', 'Autosave (latest)');
+  saveDeleteDescription.textContent = uiString(
+    `「${entry.cityName || 'Metroplex'}」の${kind}を完全に削除します。この操作は元に戻せません。`,
+    `Permanently delete the ${kind} for “${entry.cityName || 'Metroplex'}”? This cannot be undone.`);
+  saveDeleteConfirm.hidden = false;
+  saveDeleteAccept.disabled = !pendingDeleteSaveId;
+  saveDeleteAccept.focus();
+};
+document.getElementById('saveDeleteCancel')?.addEventListener('click', () => closeSaveDeleteConfirm());
+saveDeleteAccept?.addEventListener('click', () => {
+  if (!pendingDeleteSaveId) return;
+  const id = pendingDeleteSaveId;
+  loadStatus.hidden = false;
+  loadStatus.classList.remove('error');
+  loadStatus.textContent = uiString('セーブデータを削除しています…', 'Deleting save…');
+  closeSaveDeleteConfirm(false);
+  window.chrome?.webview?.postMessage({type:'deleteSave', id});
+});
 function renderSaveCatalog() {
   const allEntries = saveCatalogEntries;
   const query = String(loadFilter?.value || '').trim().toLocaleLowerCase();
@@ -3512,7 +3571,18 @@ function renderSaveCatalog() {
             loadStatus.textContent = uiString('都市を読み込んでいます…', 'Loading city…');
             window.chrome?.webview?.postMessage({type:'loadSave', id:button.dataset.saveId});
           };
-          group.append(button);
+          const row = document.createElement('div');
+          row.className = 'load-save-row';
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'load-delete-button';
+          remove.textContent = englishUi ? 'Delete' : '削除';
+          remove.setAttribute('aria-label', englishUi
+            ? `Delete save for ${entry.cityName || 'Metroplex'}`
+            : `${entry.cityName || 'Metroplex'}のセーブを削除`);
+          remove.addEventListener('click', () => openSaveDeleteConfirm(entry, remove));
+          row.append(button, remove);
+          group.append(row);
         });
         list.append(group);
       });
@@ -3554,7 +3624,10 @@ document.addEventListener('metroplex:localechange', () => {
   renderSaveCatalog();
 });
 function openLoadDialog() { loadLayer.classList.add('open'); }
-function closeLoadDialog() { loadLayer.classList.remove('open'); }
+function closeLoadDialog() {
+  closeSaveDeleteConfirm(false);
+  loadLayer.classList.remove('open');
+}
 document.querySelectorAll('[data-load-open]').forEach(button => button.onclick = openLoadDialog);
 document.querySelector('[data-load-close]').onclick = closeLoadDialog;
 window.syncPauseMenu = open => {
@@ -3563,6 +3636,10 @@ window.syncPauseMenu = open => {
   } else if (menuLayer.classList.contains('open')) closeMenu();
 };
 window.handlePauseMenuEscape = () => {
+  if (!saveDeleteConfirm.hidden) {
+    closeSaveDeleteConfirm();
+    return 'subview';
+  }
   if (loadLayer.classList.contains('open')) {
     closeLoadDialog();
     return 'subview';
@@ -3592,7 +3669,9 @@ document.querySelectorAll('#menuLayer .menu-item').forEach(btn => {
     if (act === 'exitCancel') { resetExitChoices(); return; }
     if (act === 'setting') { closeMenu(); return; }
     if (act === 'save') {
-      document.getElementById('menuNote').textContent = '保存しました';
+      const menuNote = document.getElementById('menuNote');
+      menuNote.classList.remove('error');
+      menuNote.textContent = uiString('保存しています…', 'Saving…');
       return;
     }
     if (act === 'load') {

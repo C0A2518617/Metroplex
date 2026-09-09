@@ -2432,6 +2432,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .menu-layer.open { opacity:1; pointer-events:auto; }
 .load-layer { z-index:140; }
 .load-layer .menu-window {
+  position:relative;
   width:min(680px, 92%);
   max-height:min(720px, calc(100vh - 32px));
   display:grid;
@@ -2481,11 +2482,23 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .load-city-heading span { color:var(--muted); font:9px Consolas,monospace; }
 .load-empty { padding:16px 10px; border:1px dashed var(--line); color:var(--muted); text-align:center; }
 .load-save-button { display:flex; justify-content:space-between; gap:12px; width:100%; }
+.load-save-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px; }
+.load-delete-button {
+  min-width:58px;
+  margin:2px 0;
+  padding:5px 8px;
+  color:#ffd6d2;
+  background:#482326;
+  border:1px solid #a45c60;
+  font:700 10px inherit;
+}
+.load-delete-button:hover { background:#643034; }
 .load-slot-state { color:var(--muted); font:10px Consolas,monospace; text-align:right; }
 .load-slot-label { display:grid; gap:2px; text-align:left; }
 .load-slot-name { font-weight:800; }
 .load-slot-city { color:var(--text); font-size:11px; font-weight:650; }
 .menu-item:disabled { opacity:.45; cursor:not-allowed; }
+.menu-note.error { color:#ffaaa4; }
 @media (max-width:640px) {
   .load-catalog-tools { grid-template-columns:1fr 1fr; }
   .load-catalog-tools input { grid-column:1/-1; }
@@ -2515,6 +2528,28 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   background:rgba(112,39,36,.48);
   border-color:rgba(238,111,102,.8);
 }
+.save-delete-confirm {
+  position:absolute;
+  inset:0;
+  z-index:4;
+  display:grid;
+  place-items:center;
+  padding:16px;
+  background:rgba(4,8,12,.78);
+}
+.save-delete-confirm[hidden] { display:none; }
+.save-delete-card {
+  width:min(420px,100%);
+  padding:16px;
+  color:var(--text);
+  background:#1b2a31;
+  border:2px solid #a45c60;
+  box-shadow:0 14px 38px rgba(0,0,0,.62);
+}
+.save-delete-card p { margin:9px 0 14px; color:var(--muted); line-height:1.55; }
+.save-delete-actions { display:flex; justify-content:flex-end; gap:8px; }
+.system-btn.danger { color:#fff; background:#7c292e; border-color:#ba6569; }
+.system-btn.danger:hover { background:#96343a; }
 .system-layer {
   position:absolute;
   inset:0;

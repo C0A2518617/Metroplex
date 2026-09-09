@@ -82,6 +82,9 @@ public:
         const game::SaveMetadata& metadata = {}, std::string* error = nullptr);
     bool load_save(std::string_view id, CitySaveState& state,
         SaveLoadReport* report = nullptr) const;
+    // Delete one catalog entry and all of its recovery/metadata companions.
+    // The id must come from catalog(); paths supplied by callers are never used.
+    bool delete_save(std::string_view id, std::string* error = nullptr);
     [[nodiscard]] const std::vector<CitySaveCatalogEntry>& catalog() const;
     [[nodiscard]] std::uint64_t catalog_revision() const noexcept {
         return catalog_revision_;

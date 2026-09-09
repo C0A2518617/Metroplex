@@ -11736,6 +11736,9 @@ void shipping_demo_save_tests() {
     const auto failed_autosave_at = std::chrono::steady_clock::now();
     CHECK(!manager.autosave_due(failed_autosave_at));
     CHECK(manager.autosave_due(failed_autosave_at + std::chrono::seconds{121}));
+    manager.set_autosave_interval(std::chrono::seconds::zero());
+    CHECK(!manager.autosave_due(failed_autosave_at + std::chrono::hours{24}));
+    manager.set_autosave_interval(std::chrono::seconds{120});
     shipping::CitySaveState summary_city{};
     summary_city.session = demo_state;
     summary_city.world.simulation_tick = demo_state.last_tick;
@@ -11784,6 +11787,8 @@ void shipping_demo_save_tests() {
     city_beta.session.rules.city_id = "city-beta";
     city_beta.session.rules.city_name = "Beta";
     CHECK(manager.save_manual(city_beta, {}, &error));
+    city_beta.world.simulation_tick += 1U;
+    CHECK(manager.save_manual(city_beta, {}, &error));
     const auto catalog_revision_after_city_saves = manager.catalog_revision();
     const auto* cached_catalog_address = &manager.catalog();
     CHECK(&manager.catalog() == cached_catalog_address);
@@ -11811,6 +11816,24 @@ void shipping_demo_save_tests() {
     CHECK(loaded_alpha.session.rules.city_id == "city-alpha");
     CHECK(loaded_alpha.session.rules.city_name == "Alpha");
     CHECK(manager.continue_save_id().has_value());
+    const auto beta_save = std::find_if(city_catalog.begin(), city_catalog.end(),
+        [](const auto& entry) { return entry.city_id == "city-beta"; });
+    CHECK(beta_save != city_catalog.end());
+    const auto beta_save_id = beta_save->id;
+    const auto beta_path = paths.save_root / "cities" / "city-beta" / "city.mplxsave";
+    CHECK(std::filesystem::is_regular_file(beta_path));
+    CHECK(std::filesystem::is_regular_file(beta_path.string() + ".bak"));
+    CHECK(!std::filesystem::exists(beta_path.string() + ".components.session.bak"));
+    CHECK(manager.delete_save(beta_save_id, &error));
+    CHECK(!std::filesystem::exists(beta_path));
+    CHECK(!std::filesystem::exists(beta_path.string() + ".bak"));
+    CHECK(!std::filesystem::exists(beta_path.string() + ".meta"));
+    CHECK(!std::filesystem::exists(beta_path.parent_path()));
+    CHECK(std::none_of(manager.catalog().begin(), manager.catalog().end(),
+        [](const auto& entry) { return entry.city_id == "city-beta"; }));
+    error.clear();
+    CHECK(!manager.delete_save(beta_save_id, &error));
+    CHECK(!error.empty());
 
     // Save catalogs use a compact, signature-bound sidecar. A fresh manager
     // must be able to enumerate a realistic library without restoring any
@@ -11930,6 +11953,11 @@ void shipping_demo_save_tests() {
     settings.pan_speed = 1.5F; settings.zoom_speed = 0.75F; settings.edge_scroll = true; settings.performance_overlay = true; settings.vsync = false; settings.fullscreen = true;
     settings.frame_rate_limit = 120U;
     CHECK(shipping::save_settings(paths.settings_path, settings, &error)); shipping::SettingsState restored_settings{}; CHECK(shipping::load_settings(paths.settings_path, restored_settings, &error)); CHECK(restored_settings.width == 1920U && restored_settings.muted && restored_settings.autosave_interval_seconds == 300U);
+    restored_settings.autosave_interval_seconds = 0U;
+    CHECK(shipping::save_settings(paths.settings_path, restored_settings, &error));
+    shipping::SettingsState autosave_disabled_settings{};
+    CHECK(shipping::load_settings(paths.settings_path, autosave_disabled_settings, &error));
+    CHECK(autosave_disabled_settings.autosave_interval_seconds == 0U);
     CHECK(restored_settings.pan_speed == 1.5F && restored_settings.zoom_speed == 0.75F && restored_settings.edge_scroll && restored_settings.performance_overlay && !restored_settings.vsync && restored_settings.fullscreen);
     CHECK(restored_settings.frame_rate_limit == 120U);
     restored_settings.frame_rate_limit = 29U; CHECK(!restored_settings.valid());

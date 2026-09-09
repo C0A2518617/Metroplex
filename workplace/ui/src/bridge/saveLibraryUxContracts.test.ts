@@ -27,6 +27,20 @@ describe("save library and pointer performance contracts", () => {
     expect(legacy).not.toContain("applySaveCatalog(state?.saveEntries || [])");
   });
 
+  it("requires confirmation before deleting a save and reports native results", () => {
+    expect(html).toContain('id="saveDeleteConfirm"');
+    expect(html).toContain('role="alertdialog"');
+    expect(legacy).toContain("openSaveDeleteConfirm(entry, remove)");
+    expect(legacy).toContain("postMessage({type:'deleteSave', id})");
+    expect(legacy).toContain("'Save deleted'");
+  });
+
+  it("shows human autosave choices including disabled", () => {
+    expect(html).toContain("無効／1／2／5／10／15／30／60分");
+    expect(legacy).toContain("autosaveSeconds <= 0");
+    expect(legacy).toContain("localized('分')");
+  });
+
   it("coalesces world and custom cursor movement to one update per frame", () => {
     expect(runtime).toContain("requestAnimationFrame(flushWorldPointerMove)");
     expect(runtime).toContain("pendingWorldPointerMove");

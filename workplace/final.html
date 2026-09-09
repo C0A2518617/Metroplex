@@ -888,6 +888,16 @@
         <span id="loadResultCount" class="load-result-count" aria-live="polite"></span>
       </div>
       <div class="load-slot-list" id="loadSlotList"><div class="load-empty">保存された都市はありません</div></div>
+      <div class="save-delete-confirm" id="saveDeleteConfirm" role="alertdialog" aria-modal="true" aria-labelledby="saveDeleteTitle" hidden>
+        <div class="save-delete-card">
+          <strong id="saveDeleteTitle">このセーブデータを削除しますか？</strong>
+          <p id="saveDeleteDescription">削除したデータは元に戻せません。</p>
+          <div class="save-delete-actions">
+            <button type="button" class="system-btn" id="saveDeleteCancel">キャンセル</button>
+            <button type="button" class="system-btn danger" id="saveDeleteAccept">削除する</button>
+          </div>
+        </div>
+      </div>
       <div class="load-status" id="loadStatus" role="status" aria-live="assertive" hidden></div>
       <button type="button" class="menu-item" data-load-close>キャンセル</button>
       <div class="menu-note">読み込むと、現在の未保存の変更は失われます。</div>
@@ -954,7 +964,7 @@
         <div class="system-row"><span class="system-label">BGM</span><div class="system-controls"><input id="settingsMusicVolume" data-audio-channel="music" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="music">60%</strong></div></div>
         <div class="system-row"><span class="system-label">SE</span><div class="system-controls"><input id="settingsEffectsVolume" data-audio-channel="effects" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="effects">100%</strong></div></div>
         <div class="system-row"><span class="system-label">Environment</span><div class="system-controls"><input id="settingsAmbientVolume" data-audio-channel="ambient" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="ambient">80%</strong></div></div>
-        <div class="system-row"><span class="system-label">オートセーブ間隔</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsAutosaveDown">−</button><strong class="system-value" id="settingsAutosave">—</strong><button class="system-btn" data-system-control="SettingsAutosaveUp">＋</button></div></div>
+        <div class="system-row"><span class="system-label">オートセーブ間隔</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsAutosaveDown" aria-label="オートセーブ間隔を短くする">−</button><strong class="system-value" id="settingsAutosave">—</strong><button class="system-btn" data-system-control="SettingsAutosaveUp" aria-label="オートセーブ間隔を長くする">＋</button><span class="system-hint">無効／1／2／5／10／15／30／60分</span></div></div>
         <div class="system-note" id="settingsSystemNote">変更は即時反映されます。F11でもフルスクリーンを切り替えられます。「保存」で次回起動時にも適用します。</div>
         <div class="system-actions"><button class="system-btn" data-system-control="SettingsBack">戻る</button><button class="system-btn primary" data-system-control="SettingsSave" id="settingsSystemSave">保存</button></div>
       </div>

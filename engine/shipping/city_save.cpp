@@ -99,18 +99,55 @@ bool replace_atomic(const std::filesystem::path& temp, const std::filesystem::pa
 }
 
 bool save_city(const std::filesystem::path& path, const CitySaveState& state, const game::SaveMetadata& metadata, std::string* error) {
-    const auto base = path.string() + ".components"; const auto session_path = base + ".session"; const auto world_path = base + ".world"; const auto temp = path.string() + ".tmp";
-    std::error_code ec; if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), ec);
-    if (!game::save_game_session(session_path, state.session, error, metadata)) return false;
-    if (!persistence::save_world(world_path, state.world, nullptr, nullptr)) { std::filesystem::remove(session_path, ec); return fail(error, "cannot write city world"); }
+    const auto base = path.string() + ".components";
+    const std::filesystem::path session_path = base + ".session";
+    const std::filesystem::path world_path = base + ".world";
+    const std::filesystem::path temp = path.string() + ".tmp";
+    std::error_code ec;
+    const auto cleanup_components = [&] {
+        for (const auto& component : std::array{
+                session_path,
+                std::filesystem::path{session_path.string() + ".bak"},
+                std::filesystem::path{session_path.string() + ".tmp"},
+                world_path,
+                std::filesystem::path{world_path.string() + ".bak"},
+                std::filesystem::path{world_path.string() + ".tmp"}}) {
+            ec.clear();
+            (void)std::filesystem::remove(component, ec);
+        }
+    };
+    if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), ec);
+    if (!game::save_game_session(session_path, state.session, error, metadata)) {
+        cleanup_components();
+        return false;
+    }
+    if (!persistence::save_world(world_path, state.world, nullptr, nullptr)) {
+        cleanup_components();
+        return fail(error, "cannot write city world");
+    }
     std::vector<char> session_bytes; std::vector<char> world_bytes;
-    if (!read_bytes(session_path, session_bytes, error) || !read_bytes(world_path, world_bytes, error)) { std::filesystem::remove(session_path, ec); std::filesystem::remove(world_path, ec); return false; }
-    std::ofstream out(temp, std::ios::binary | std::ios::trunc); if (!out || !out.write(magic.data(), magic.size()) || !write(out, version) || !write(out, static_cast<std::uint64_t>(session_bytes.size())) || !write(out, static_cast<std::uint64_t>(world_bytes.size())) || !session_bytes.empty() && !out.write(session_bytes.data(), static_cast<std::streamsize>(session_bytes.size())) || !world_bytes.empty() && !out.write(world_bytes.data(), static_cast<std::streamsize>(world_bytes.size()))) { std::filesystem::remove(session_path, ec); std::filesystem::remove(world_path, ec); std::filesystem::remove(temp, ec); return fail(error, "cannot write city save"); }
+    if (!read_bytes(session_path, session_bytes, error) ||
+        !read_bytes(world_path, world_bytes, error)) {
+        cleanup_components();
+        return false;
+    }
+    std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+    if (!out || !out.write(magic.data(), magic.size()) || !write(out, version) ||
+        !write(out, static_cast<std::uint64_t>(session_bytes.size())) ||
+        !write(out, static_cast<std::uint64_t>(world_bytes.size())) ||
+        (!session_bytes.empty() && !out.write(session_bytes.data(),
+            static_cast<std::streamsize>(session_bytes.size()))) ||
+        (!world_bytes.empty() && !out.write(world_bytes.data(),
+            static_cast<std::streamsize>(world_bytes.size())))) {
+        cleanup_components();
+        std::filesystem::remove(temp, ec);
+        return fail(error, "cannot write city save");
+    }
     out.flush();
     const bool flushed = static_cast<bool>(out);
     out.close();
     const bool closed = static_cast<bool>(out);
-    std::filesystem::remove(session_path, ec); std::filesystem::remove(world_path, ec);
+    cleanup_components();
     if (!flushed || !closed) {
         std::filesystem::remove(temp, ec);
         return fail(error, "cannot flush city save");

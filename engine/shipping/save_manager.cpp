@@ -538,7 +538,7 @@ const std::vector<CitySaveCatalogEntry>& SaveManager::catalog() const {
     if (std::filesystem::is_directory(cities_root, fs_error)) {
         for (std::filesystem::directory_iterator iterator(cities_root, fs_error), end;
              !fs_error && iterator != end; iterator.increment(fs_error)) {
-            if (!iterator->is_directory(fs_error)) {
+            if (iterator->is_symlink(fs_error) || !iterator->is_directory(fs_error)) {
                 fs_error.clear();
                 continue;
             }
@@ -646,6 +646,71 @@ bool SaveManager::load_save(std::string_view id, CitySaveState& state,
     return true;
 }
 
+bool SaveManager::delete_save(std::string_view id, std::string* error) {
+    const auto& entries = catalog();
+    const auto found = std::find_if(entries.begin(), entries.end(),
+        [&](const CitySaveCatalogEntry& entry) { return entry.id == id; });
+    if (found == entries.end())
+        return error != nullptr ? (*error = "selected save no longer exists", false) : false;
+    const auto entry = *found;
+
+    std::filesystem::path path;
+    if (!entry.imported_legacy) {
+        const auto directory = city_directory(entry.city_id);
+        std::error_code status_error;
+        if (std::filesystem::is_symlink(std::filesystem::symlink_status(
+                directory, status_error)) || status_error)
+            return error != nullptr ? (*error = "city save directory is unsafe", false) : false;
+        path = city_save_path(entry.city_id, entry.kind, entry.generation);
+    } else if (id.ends_with(":quick")) {
+        path = slot_path(SaveSlot::QuickSave);
+    } else if (id.ends_with(":autosave")) {
+        path = slot_path(SaveSlot::Autosave);
+    } else {
+        path = slot_path(SaveSlot::ManualSave);
+    }
+
+    const std::array companions{
+        path,
+        std::filesystem::path{path.string() + ".bak"},
+        std::filesystem::path{path.string() + ".tmp"},
+        metadata_path(path),
+        std::filesystem::path{metadata_path(path).string() + ".tmp"},
+        metadata_path(std::filesystem::path{path.string() + ".bak"}),
+        std::filesystem::path{metadata_path(
+            std::filesystem::path{path.string() + ".bak"}).string() + ".tmp"},
+        std::filesystem::path{path.string() + ".components.session"},
+        std::filesystem::path{path.string() + ".components.session.bak"},
+        std::filesystem::path{path.string() + ".components.session.tmp"},
+        std::filesystem::path{path.string() + ".components.world"},
+        std::filesystem::path{path.string() + ".components.world.bak"},
+        std::filesystem::path{path.string() + ".components.world.tmp"},
+    };
+    bool removed = false;
+    for (const auto& companion : companions) {
+        std::error_code exists_error;
+        const bool exists = std::filesystem::exists(companion, exists_error);
+        if (exists_error)
+            return error != nullptr ? (*error = "cannot inspect selected save", false) : false;
+        if (!exists) continue;
+        std::error_code remove_error;
+        if (!std::filesystem::remove(companion, remove_error) || remove_error)
+            return error != nullptr ? (*error = "cannot delete selected save", false) : false;
+        removed = true;
+    }
+    if (!removed)
+        return error != nullptr ? (*error = "selected save no longer exists", false) : false;
+
+    if (!entry.imported_legacy) {
+        std::error_code cleanup_error;
+        (void)std::filesystem::remove(city_directory(entry.city_id), cleanup_error);
+    } else {
+        for (auto& cached : summary_cache_) cached.initialized = false;
+    }
+    invalidate_catalog_cache();
+    return true;
+}
+
 std::optional<std::string> SaveManager::continue_save_id() const {
     const auto& entries = catalog();
     if (entries.empty()) return {};
@@ -653,12 +718,17 @@ std::optional<std::string> SaveManager::continue_save_id() const {
 }
 
 void SaveManager::set_autosave_interval(std::chrono::seconds interval) noexcept {
+    if (interval <= std::chrono::seconds::zero()) {
+        autosave_interval_ = std::chrono::seconds::zero();
+        return;
+    }
     if (interval < std::chrono::seconds{15}) interval = std::chrono::seconds{15};
     if (interval > std::chrono::seconds{3600}) interval = std::chrono::seconds{3600};
     autosave_interval_ = interval;
 }
 
 bool SaveManager::autosave_due(std::chrono::steady_clock::time_point now) const noexcept {
+    if (autosave_interval_ == std::chrono::seconds::zero()) return false;
     return last_autosave_ == std::chrono::steady_clock::time_point{} || now - last_autosave_ >= autosave_interval_;
 }
 

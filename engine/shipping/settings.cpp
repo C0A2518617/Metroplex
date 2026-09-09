@@ -20,7 +20,9 @@ bool SettingsState::valid() const noexcept {
         finite(pan_speed) && finite(zoom_speed) && pan_speed >= 0.35F && pan_speed <= 2.5F &&
         zoom_speed >= 0.35F && zoom_speed <= 2.5F &&
         finite(master_volume) && finite(ui_volume) && finite(effects_volume) && finite(ambient_volume) && finite(music_volume) &&
-        master_volume >= 0.0F && master_volume <= 1.0F && ui_volume >= 0.0F && ui_volume <= 1.0F && effects_volume >= 0.0F && effects_volume <= 1.0F && ambient_volume >= 0.0F && ambient_volume <= 1.0F && music_volume >= 0.0F && music_volume <= 1.0F && autosave_interval_seconds >= 15U && autosave_interval_seconds <= 3600U;
+        master_volume >= 0.0F && master_volume <= 1.0F && ui_volume >= 0.0F && ui_volume <= 1.0F && effects_volume >= 0.0F && effects_volume <= 1.0F && ambient_volume >= 0.0F && ambient_volume <= 1.0F && music_volume >= 0.0F && music_volume <= 1.0F &&
+        (autosave_interval_seconds == 0U ||
+            (autosave_interval_seconds >= 15U && autosave_interval_seconds <= 3600U));
 }
 
 SettingsState default_settings() noexcept { return {}; }

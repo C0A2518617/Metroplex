@@ -1675,3 +1675,17 @@ utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。
 検証は必須 `build.bat test` のweb-ui-release全target、配置済みWeb UI検査、CTest **44/44成功**。`npm.cmd run check` はTypeScript／JS構文検査とVitest **64/64成功**。save managerでは保存によるrevision変更とcache参照の安定性を回帰検査した。実レンダリングcaptureでも既存の都市描画を確認した。
 
 制約: CSS描画のcustom cursorをOS hardware cursorへ置換したわけではなく、WebView2とnative間の1-frame分の追従遅延は残り得る。実セーブ1,120件の整理・削除は未実施。検索は都市名・人口・年月で、保存IDや道路／建物数の高度な条件式には未対応。load listは仮想スクロールではなく160件単位の段階表示である。
+
+## 2026-09-09 セーブ管理の製品品質化
+
+既存の強みである、検証後atomic置換、読戻し検証、primary破損時のbackup復旧、都市IDごとの通常保存1件＋autosave 3世代、background autosave、ロード失敗時に現在都市を変更しない処理を維持した。その上で、ロード一覧の各通常保存／autosaveに「削除」を追加した。削除前は都市名・保存種別を明記する専用alert dialogを表示し、不可逆操作であることを通知する。Escape／キャンセル時は元のボタンへfocusを戻す。nativeはUIからファイルパスを受け取らず、現在のcatalogに実在するIDだけを解決し、本体、backup、metadata、既知のstaging companionを削除する。symlink都市ディレクトリはcatalogと削除の対象外。background writer完了を待ってから削除し、成功後はcatalog revisionと「続ける」の有無を即時更新する。
+
+手動保存のWeb表示を、クリック直後に成功したように見せる仮表示からauthoritativeな状態へ変更。「保存しています…」の後、nativeの成功／失敗とdiagnosticをpause menuへ返す。画面右上の保存とpause menuの保存は同じ処理を通る。
+
+オートセーブ間隔は設定画面で **無効／1／2／5／10／15／30／60分** を順に選択可能。従来設定値との互換性を保ち、0秒を明示的な無効値としてsettings.iniへatomic保存する。無効時は `SaveManager::autosave_due()` が常にfalseとなり、手動保存・既存autosave・backupには影響しない。
+
+テスト中に、都市ファイルへ結合する一時sessionのbackup（`*.components.session.bak`）が成功後も残る旧不具合を検出した。`engine/shipping/city_save.cpp` は成功・各失敗経路で既知のsession/world staging一式を清掃し、削除処理も過去のcompanionを対象に含める。実ユーザーデータの読取り調査ではcity save 1,166ファイルに対し旧companion 1,130ファイルを確認したが、本物の都市に対する一括破壊を避けるため既存分を自動削除していない。今後の保存では増えず、該当セーブをUI削除すると同時に除去される。
+
+関連ファイルは `engine/shipping/save_manager.h/.cpp`、`engine/shipping/city_save.cpp`、`engine/shipping/settings.cpp`、`engine/app/main.cpp`、`workplace/final.html`、`workplace/legacy/app.js`、`workplace/styles/legacy.css`、`workplace/localization.js`、`tests/test_main.cpp`、`workplace/ui/src/bridge/saveLibraryUxContracts.test.ts`。必須 `build.bat test` はweb-ui-release全target、配置済みWeb UI検査、CTest **44/44成功**。`npm.cmd run check` はTypeScript／JS構文検査とVitest **66/66成功**。unit testは通常保存とbackupを実ファイル生成して削除し、metadata・都市ディレクトリ消去、二重削除の安全な失敗、staging残骸不在、autosave無効化と設定再読込を検証した。
+
+制約: Steam Cloud等のcloud同期、複数端末conflict UI、削除後のごみ箱復元、同一都市の任意名manual slot複数作成は未実装。現在のゲーム設計どおり、都市ごとに通常保存1件と3 autosave世代を持つ。削除は確認後に完全削除される。

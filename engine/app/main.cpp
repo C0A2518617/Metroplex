@@ -4204,6 +4204,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::string load_status_state;
         std::string load_status_message;
         std::string load_status_detail;
+        std::uint64_t save_status_revision = 0U;
+        std::string save_status_state;
+        std::string save_status_message;
+        std::string save_status_detail;
         ui::NotificationFeed notification_feed;
         ui::NotificationCenter advisor_notifications{
             game::realtime_ticks_per_city_month, 4U, 128U};
@@ -8642,6 +8646,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             load_status_detail.clear();
             return true;
         };
+        const auto save_active_city = [&] {
+            (void)poll_background_autosave(true);
+            ++save_status_revision;
+            save_status_detail.clear();
+            if (!game_active) {
+                save_status_state = "error";
+                save_status_message = "No active city";
+                notification_feed.push(save_status_message,
+                    ui::NotificationSeverity::Warning, utility_tick);
+                return false;
+            }
+            std::string save_error;
+            if (!save_manager.save_manual(capture_city_state(), {}, &save_error)) {
+                save_status_state = "error";
+                save_status_message = "Unable to save city";
+                save_status_detail = save_error;
+                notification_feed.push(save_status_message,
+                    ui::NotificationSeverity::Critical, utility_tick);
+                return false;
+            }
+            save_status_state = "success";
+            save_status_message = "City saved";
+            player_ui.saved_game_available = true;
+            notification_feed.push(save_status_message,
+                ui::NotificationSeverity::Info, utility_tick);
+            return true;
+        };
         const auto apply_ui_control = [&](ui::UiControlId control) {
             using enum ui::UiControlId;
             if (control == CaptureOnly) return;
@@ -8753,11 +8784,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 return;
             }
             if (control == QuickSave) {
-                std::string save_error;
-                (void)poll_background_autosave(true);
-                if (!game_active || !save_manager.save_manual(capture_city_state(), {}, &save_error))
-                    notification_feed.push(game_active ? "Unable to save" : "No active city", ui::NotificationSeverity::Critical, utility_tick);
-                else notification_feed.push("City saved", ui::NotificationSeverity::Info, utility_tick);
+                (void)save_active_city();
                 return;
             }
             if (control == OpenMenu) {
@@ -8885,10 +8912,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 return;
             }
             if (control == SettingsAutosaveDown || control == SettingsAutosaveUp) {
-                const auto delta = control == SettingsAutosaveUp ? 15U : 15U;
-                shipping_settings.autosave_interval_seconds = control == SettingsAutosaveUp ?
-                    std::min(3600U, shipping_settings.autosave_interval_seconds + delta) :
-                    shipping_settings.autosave_interval_seconds > 15U ? shipping_settings.autosave_interval_seconds - delta : 15U;
+                constexpr std::array<std::uint32_t, 8U> choices{{
+                    0U, 60U, 120U, 300U, 600U, 900U, 1800U, 3600U,
+                }};
+                const auto current = shipping_settings.autosave_interval_seconds;
+                if (control == SettingsAutosaveUp) {
+                    const auto next = std::find_if(choices.begin(), choices.end(),
+                        [&](std::uint32_t value) { return value > current; });
+                    shipping_settings.autosave_interval_seconds =
+                        next == choices.end() ? choices.back() : *next;
+                } else {
+                    const auto previous = std::find_if(choices.rbegin(), choices.rend(),
+                        [&](std::uint32_t value) { return value < current; });
+                    shipping_settings.autosave_interval_seconds =
+                        previous == choices.rend() ? choices.front() : *previous;
+                }
                 save_manager.set_autosave_interval(std::chrono::seconds{shipping_settings.autosave_interval_seconds}); return;
             }
             if (control == SettingsGraphicsLow || control == SettingsGraphicsMedium || control == SettingsGraphicsHigh) {
@@ -8988,9 +9026,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 return;
             }
             if (control == PauseSave) {
-                (void)poll_background_autosave(true);
-                std::string save_error; if (!save_manager.save_manual(capture_city_state(), {}, &save_error)) notification_feed.push("Unable to save", ui::NotificationSeverity::Critical, utility_tick);
-                else notification_feed.push("Saved", ui::NotificationSeverity::Info, utility_tick);
+                (void)save_active_city();
                 return;
             }
             if (control == PauseLoad) {
@@ -12152,6 +12188,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (*type == "loadSave") {
                     if (const auto save_id = web_json_string(message, "id"))
                         (void)load_save_id(*save_id);
+                    continue;
+                }
+                if (*type == "deleteSave") {
+                    if (const auto save_id = web_json_string(message, "id")) {
+                        // A writer must not recreate or rotate the selected
+                        // entry while its recovery family is being removed.
+                        (void)poll_background_autosave(true);
+                        std::string delete_error;
+                        ++load_status_revision;
+                        if (save_manager.delete_save(*save_id, &delete_error)) {
+                            load_status_state = "success";
+                            load_status_message = "Save deleted";
+                            load_status_detail.clear();
+                            player_ui.saved_game_available =
+                                save_manager.continue_save_id().has_value();
+                            notification_feed.push("Save deleted",
+                                ui::NotificationSeverity::Info, utility_tick);
+                        } else {
+                            load_status_state = "error";
+                            load_status_message = "Unable to delete save";
+                            load_status_detail = delete_error;
+                            notification_feed.push("Unable to delete save",
+                                ui::NotificationSeverity::Warning, utility_tick);
+                        }
+                    }
                     continue;
                 }
                 if (*type == "control") {
@@ -18439,6 +18500,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"state\":\"" << json_escape(load_status_state)
                         << "\",\"message\":\"" << json_escape(load_status_message)
                         << "\",\"detail\":\"" << json_escape(load_status_detail) << "\"}"
+                        << ",\"saveStatus\":{\"revision\":" << save_status_revision
+                        << ",\"state\":\"" << json_escape(save_status_state)
+                        << "\",\"message\":\"" << json_escape(save_status_message)
+                        << "\",\"detail\":\"" << json_escape(save_status_detail) << "\"}"
                         << ",\"saveCatalogRevision\":" << web_save_catalog_revision;
                     if (include_web_save_catalog) {
                         const auto& save_catalog = save_manager.catalog();
