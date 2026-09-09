@@ -17,6 +17,7 @@
 #include "engine/graphics/static_instances.h"
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/terrain_vegetation.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/japan_night_showcase.h"
 #include "engine/terrain/terrain_material.h"
@@ -1309,6 +1310,15 @@ void terrain_material_tests() {
     CHECK(!near_water);
     CHECK(std::abs(curvature - 0.2F) < 0.08F);
     CHECK(std::abs(curvature) > 0.01F);
+    TerrainLandCover decoded_cover = TerrainLandCover::Water;
+    CHECK(!unpack_terrain_visual_land_cover(dry, decoded_cover));
+    const auto forest_visual = pack_terrain_visual_land_cover(TerrainLandCover::Forest, 0.6F);
+    unpack_terrain_visual(forest_visual, near_water, type, proximity, curvature);
+    CHECK(!near_water);
+    CHECK(unpack_terrain_visual_land_cover(forest_visual, decoded_cover));
+    CHECK(decoded_cover == TerrainLandCover::Forest);
+    CHECK(std::abs(curvature - 0.6F) < 0.08F);
+    CHECK(!unpack_terrain_visual_land_cover(packed, decoded_cover));
 
     const auto first_noise = terrain_hash01(12.0F, -8.0F, 0x4D4554524F504C58ULL, 160.0F);
     const auto second_noise = terrain_hash01(12.0F, -8.0F, 0x4D4554524F504C58ULL, 160.0F);
@@ -11347,6 +11357,24 @@ void metro_view_tests() {
             (wet && body == terrain::WaterBodyType::River);
     }
     CHECK(ribbon_is_authored_water);
+    std::unordered_set<std::uint8_t> authored_covers;
+    for (std::size_t index = 0U; index < blueprint_city_overview.core_vertex_count; ++index) {
+        terrain::TerrainLandCover cover = terrain::TerrainLandCover::Water;
+        if (terrain::unpack_terrain_visual_land_cover(
+                blueprint_city_overview.terrain_visual[index], cover)) {
+            authored_covers.insert(static_cast<std::uint8_t>(cover));
+        }
+    }
+    CHECK(authored_covers.size() >= 4U);
+    transport::RoadNetworkSource vegetation_roads;
+    graphics::TerrainVegetationMetrics vegetation_metrics{};
+    const auto vegetation = graphics::build_terrain_vegetation_mesh(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+        &vegetation_metrics);
+    CHECK(vegetation_metrics.clusters > 0U);
+    CHECK(vegetation_metrics.trees >= vegetation_metrics.clusters * 2U);
+    CHECK(vegetation_metrics.biome_rejected > vegetation_metrics.clusters);
+    CHECK(vegetation.vertices.size() > vegetation_metrics.trees);
 
     transport::RoadNetworkSource roads;
     CHECK(roads.add_node({1U, {0.0, 0.0}, {}}));

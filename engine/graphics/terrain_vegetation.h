@@ -15,6 +15,9 @@ struct TerrainVegetationMetrics {
     std::size_t rocks = 0;
     std::size_t road_rejected = 0;
     std::size_t slope_rejected = 0;
+    std::size_t biome_rejected = 0;
+    std::size_t forest_clusters = 0;
+    std::size_t open_clusters = 0;
 };
 
 // Builds sparse deterministic countryside clusters around the playable road

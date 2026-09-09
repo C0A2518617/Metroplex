@@ -170,7 +170,6 @@ Remaining work is deliberately kept in separate stages:
 - V4D2: richer shoreline banks, tributary ribbons, and water animation. The
   main river already has a spline/ribbon City and Metropolitan LOD rather than
   kilometre-wide wet overview cells;
-- V4E: Blueprint-driven land-cover materials and biome vegetation; and
 - V4F: road/rail grading plus an interactive seed preview before creation.
 
 ## V4B2 3-by-3 atlas, exact boundary contracts, and river overview LOD
@@ -226,6 +225,44 @@ still fails on a District transition: rail-mesh build reaches about 179 ms,
 while terrain-cache work peaks at about 5.7 ms. The final `web-ui-release`
 build passes all 45 CTest cases.
 
+## V4E land-cover materials and biome vegetation
+
+The finite authored atlas now carries `TerrainLandCover` and moisture through
+`TerrainHeightfield::sample_authored_surface` into both resident page meshes
+and the 97-by-97 overview. The existing eight-bit terrain visual value remains
+the only GPU attribute: wet vertices retain water type and proximity, while
+the otherwise-unused dry proximity bits encode wetland, open land, grassland,
+riparian forest, forest, sparse forest, or rock. Code 7 is reserved as the
+legacy-neutral value, so V1-V3 terrain and existing diagnostic fixtures keep
+their previous material response.
+
+The terrain shader continuously interpolates the authored dry value across
+coarse overview triangles instead of rounding it back to a category. Hard
+classification produced visible nested polygons at City and Metropolitan
+scale; the final capture preserves the broad river-terrace bands without a
+second low-resolution mask. Wet floodplain is cooler and darker, terrace
+grass/field is warmer and open, wooded scarps and tributaries are deep green,
+and exposed summits retain the slope/rock material. The ordinary material
+textures, noise, lighting, fog, and LOD path still applies; V4 does not add a
+parallel terrain renderer or a save payload.
+
+Countryside clusters now use deterministic cover-dependent density. Forest and
+riparian forest receive dense clusters with distinct upland and river foliage
+palettes; sparse forest remains open; grass terraces and floodplains receive
+only occasional trees; wetland, water, and rock are strongly suppressed. Road
+clearance, slope rejection, water exclusion, mesh ownership, and regeneration
+behavior are unchanged. Metrics expose biome rejection and forest/open cluster
+counts for regression diagnostics.
+
+Release evidence is in `build/terrain-v4-land-cover-capture-final/` (roadless
+material inspection) and `build/terrain-v4-land-cover-product-final/` (normal
+renderer workload). The latter records five distinct zoom bands, all 14
+segments, terrain holes 0, invalid pages 0, NaNs 0, renderer correctness pass,
+and resource plateau pass. Terrain-cache work peaks at 6.1341 ms. The legacy
+performance gate still fails independently: City transition reaches 185.738 ms
+and District rail mesh build reaches 153.00 ms. Required `web-ui-release` all-
+target build and shader compilation succeed, and all 45 CTest cases pass.
+
 ## Scenery targets
 
 The river-terrace preset is the first playable-landform target, not the full
@@ -249,7 +286,5 @@ shoreline and mountain LOD needed for those forms to remain readable close up.
 - V4C local drainage remains a follow-up; authored standing-water authority is
   complete, while tributary flow and edit-driven reconnection still use D8.
 - V4D2 adds bank geometry, tributary overview ribbons, and water animation.
-- V4E consumes moisture, slope, elevation, and river distance for materials and
-  vegetation.
 - V4F integrates road/rail grading and a visual new-game seed preview. Preset
   selection and world creation are already connected.

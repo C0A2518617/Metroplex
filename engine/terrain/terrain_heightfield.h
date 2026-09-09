@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/terrain/terrain_blueprint.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -10,7 +12,6 @@
 
 namespace metroplex::terrain {
 
-class TerrainBlueprint;
 class TerrainBlueprintHeightCache;
 
 struct TerrainPageCoord {
@@ -90,6 +91,9 @@ struct TerrainAuthoredSurfaceSample {
     bool water = false;
     double terrain_height = 0.0;
     double water_surface = 0.0;
+    double moisture = 0.0;
+    TerrainLandform landform = TerrainLandform::Floodplain;
+    TerrainLandCover land_cover = TerrainLandCover::OpenLand;
 };
 
 struct TerrainSuggestedStart {

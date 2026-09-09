@@ -571,7 +571,8 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     if (!blueprint_contains_authored_point(*blueprint_, canonical_x, canonical_z)) return {};
     const auto sample = blueprint_->sample_preview(canonical_x, canonical_z);
     if (!std::isfinite(sample.design_height) || !std::isfinite(sample.water_surface)) return {};
-    return {true, sample.water, sample.design_height, sample.water_surface};
+    return {true, sample.water, sample.design_height, sample.water_surface,
+        sample.moisture, sample.landform, sample.land_cover};
 }
 
 TerrainSuggestedStart TerrainHeightfield::suggested_start() const noexcept {

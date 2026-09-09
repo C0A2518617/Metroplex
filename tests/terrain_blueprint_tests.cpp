@@ -271,6 +271,8 @@ void heightfield_v4_tests() {
     CHECK(start_surface.available);
     CHECK(!start_surface.water);
     CHECK(std::abs(start_surface.terrain_height - suggested.elevation) < 4.0);
+    CHECK(start_surface.moisture >= 0.0 && start_surface.moisture <= 1.0);
+    CHECK(start_surface.land_cover != TerrainLandCover::Water);
 
     const auto& river = blueprint.rivers().front();
     const auto& canonical_river = river.centerline[river.centerline.size() / 2U];
@@ -280,6 +282,8 @@ void heightfield_v4_tests() {
     CHECK(river_surface.available);
     CHECK(river_surface.water);
     CHECK(river_surface.water_surface > river_surface.terrain_height);
+    CHECK(river_surface.landform == TerrainLandform::River);
+    CHECK(river_surface.land_cover == TerrainLandCover::Water);
     const auto classified = classify_water_sample(field, river_x, river_z,
         field.sample_render_height(river_x, river_z), 0U,
         std::numeric_limits<std::uint64_t>::max(), 0);

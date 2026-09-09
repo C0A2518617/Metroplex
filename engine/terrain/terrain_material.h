@@ -86,8 +86,14 @@ struct TerrainMaterialInput {
 
 [[nodiscard]] std::uint8_t pack_terrain_visual(bool near_water, WaterBodyType type, float proximity01,
     float curvature01) noexcept;
+// Dry vertices do not need water proximity, so V4 uses those three bits for
+// authored land cover. Legacy callers retain the all-ones neutral code.
+[[nodiscard]] std::uint8_t pack_terrain_visual_land_cover(TerrainLandCover land_cover,
+    float curvature01) noexcept;
 void unpack_terrain_visual(std::uint8_t packed, bool& near_water, WaterBodyType& type, float& proximity01,
     float& curvature01) noexcept;
+[[nodiscard]] bool unpack_terrain_visual_land_cover(std::uint8_t packed,
+    TerrainLandCover& land_cover) noexcept;
 
 [[nodiscard]] float terrain_hash01(float world_x, float world_z, std::uint64_t seed, float scale) noexcept;
 [[nodiscard]] float terrain_slope_degrees(float normal_x, float normal_y, float normal_z) noexcept;

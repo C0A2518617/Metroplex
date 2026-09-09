@@ -145,13 +145,49 @@ float material_lod(float camera_height) {
     return saturate(medium * 0.35f + far_d * 0.40f + extreme * 0.25f);
 }
 
+float3 land_cover_grass(float cover) {
+    const float3 wetland = float3(0.16f, 0.30f, 0.17f);
+    const float3 openLand = float3(0.29f, 0.40f, 0.18f);
+    const float3 field = float3(0.34f, 0.43f, 0.17f);
+    const float3 riparian = float3(0.105f, 0.265f, 0.115f);
+    const float3 forest = float3(0.075f, 0.205f, 0.085f);
+    const float3 sparse = float3(0.18f, 0.29f, 0.115f);
+    const float3 rockGround = float3(0.20f, 0.25f, 0.14f);
+    if (cover < 1.0f) return lerp(wetland, openLand, cover);
+    if (cover < 2.0f) return lerp(openLand, field, cover - 1.0f);
+    if (cover < 3.0f) return lerp(field, riparian, cover - 2.0f);
+    if (cover < 4.0f) return lerp(riparian, forest, cover - 3.0f);
+    if (cover < 5.0f) return lerp(forest, sparse, cover - 4.0f);
+    return lerp(sparse, rockGround, saturate(cover - 5.0f));
+}
+
+float3 land_cover_soil(float cover) {
+    const float3 wetland = float3(0.25f, 0.25f, 0.17f);
+    const float3 openLand = float3(0.38f, 0.30f, 0.17f);
+    const float3 field = float3(0.42f, 0.32f, 0.16f);
+    const float3 riparian = float3(0.25f, 0.235f, 0.145f);
+    const float3 forest = float3(0.22f, 0.205f, 0.13f);
+    const float3 sparse = float3(0.31f, 0.255f, 0.145f);
+    const float3 rockGround = float3(0.35f, 0.33f, 0.29f);
+    if (cover < 1.0f) return lerp(wetland, openLand, cover);
+    if (cover < 2.0f) return lerp(openLand, field, cover - 1.0f);
+    if (cover < 3.0f) return lerp(field, riparian, cover - 2.0f);
+    if (cover < 4.0f) return lerp(riparian, forest, cover - 3.0f);
+    if (cover < 5.0f) return lerp(forest, sparse, cover - 4.0f);
+    return lerp(sparse, rockGround, saturate(cover - 5.0f));
+}
+
 PixelInput main(VertexInput input) {
     PixelInput output;
     const uint type_bits = (input.visual >> 6) & 3;
     const float proximity = float((input.visual >> 3) & 7) / 7.0f;
     const float curvature = float(input.visual & 7) / 7.0f;
     const bool near_water = type_bits != 0;
-    output.materialAux = float3(near_water ? (1.0f - proximity) : 0.0f, curvature, float(type_bits));
+    const uint dry_cover = (input.visual >> 3) & 7;
+    // A negative third component distinguishes authored dry cover from water
+    // without expanding the vertex format. Code 7 remains legacy-neutral.
+    output.materialAux = float3(near_water ? (1.0f - proximity) : 0.0f,
+        curvature, near_water ? float(type_bits) : -float(dry_cover + 1));
     // Overview vertices are deliberately stored below the detailed surface to
     // provide a stable depth layer. Reconstruct the logical surface height for
     // material evaluation so representation changes cannot reveal tile bounds.
@@ -206,7 +242,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float shore_packed = saturate(input.materialAux.x);
     const float curvature = saturate(input.materialAux.y);
     const float material_curvature = lerp(curvature, 0.5f, representation_unification);
-    const uint water_type = uint(input.materialAux.z + 0.5f);
+    const uint water_type = input.materialAux.z > 0.0f ?
+        uint(input.materialAux.z + 0.5f) : 0U;
+    // Do not round this value: interpolation across the coarse overview mesh
+    // is the land-cover transition filter. Integer classification here made
+    // city-scale terraces look like nested low-resolution polygons.
+    const float land_cover = input.materialAux.z < -0.5f ?
+        clamp(-input.materialAux.z - 1.0f, 0.0f, 7.0f) : 7.0f;
+    const bool authored_cover = water_type == 0U && land_cover < 6.75f;
 
     float3 grass = float3(0.27f, 0.38f, 0.18f);
     float3 soil = float3(0.36f, 0.27f, 0.16f);
@@ -260,10 +303,23 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         medium_strength = 0.03f;
     }
 
+    // V4 land cover is authored from hydrology and landform rather than a
+    // second random texture mask. Keep the changes restrained enough for
+    // zoning to read clearly, but make floodplain, wooded scarps and rocky
+    // summits legible from both street and city scale.
+    if (authored_cover) {
+        grass = land_cover_grass(land_cover);
+        soil = land_cover_soil(land_cover);
+        macro_strength = lerp(0.055f, 0.085f,
+            smoothstep(1.5f, 4.0f, land_cover));
+    }
+
     float rock_f = smoothstep(rock_start - slope_filter, rock_full + slope_filter, slope_deg);
     float soil_f = smoothstep(soil_start - slope_filter, soil_full + slope_filter, slope_deg) * (1.0f - rock_f);
     const float highland = smoothstep(6.0f, 18.0f, altitude);
     rock_f = saturate(rock_f + highland * highland_rock * (0.75f + lod * 0.35f));
+    if (authored_cover) rock_f = max(rock_f,
+        smoothstep(5.15f, 6.0f, land_cover) * 0.72f);
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
     const bool height_shore_allowed = fixture == 3 || fixture == 4;
     const float height_shore = height_shore_allowed ?

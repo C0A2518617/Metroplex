@@ -166,6 +166,14 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     }
     const bool near_water = water_distance <= search_radius;
     const float proximity = near_water ? static_cast<float>(water_distance) / static_cast<float>(search_radius) : 1.0F;
+    if (!near_water) {
+        const double spacing = memo.heightfield.config().sample_spacing;
+        const auto authored = memo.heightfield.sample_authored_surface(
+            static_cast<double>(gx) * spacing, static_cast<double>(gz) * spacing);
+        if (authored.available && !authored.water) {
+            return terrain::pack_terrain_visual_land_cover(authored.land_cover, curvature);
+        }
+    }
     return terrain::pack_terrain_visual(near_water, water_type, proximity, curvature);
 }
 

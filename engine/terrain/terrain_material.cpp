@@ -121,6 +121,26 @@ std::uint8_t pack_terrain_visual(bool near_water, WaterBodyType type, float prox
     return static_cast<std::uint8_t>((type_bits << 6) | ((proximity_q & 7U) << 3) | (curvature_q & 7U));
 }
 
+std::uint8_t pack_terrain_visual_land_cover(TerrainLandCover land_cover,
+    float curvature01) noexcept {
+    // 7 is deliberately reserved for unclassified legacy terrain. Water is
+    // represented by the ordinary wet encoding and must not occur here.
+    std::uint8_t cover_bits = 7U;
+    switch (land_cover) {
+    case TerrainLandCover::Wetland: cover_bits = 0U; break;
+    case TerrainLandCover::OpenLand: cover_bits = 1U; break;
+    case TerrainLandCover::Grassland: cover_bits = 2U; break;
+    case TerrainLandCover::RiparianForest: cover_bits = 3U; break;
+    case TerrainLandCover::Forest: cover_bits = 4U; break;
+    case TerrainLandCover::SparseForest: cover_bits = 5U; break;
+    case TerrainLandCover::Rock: cover_bits = 6U; break;
+    default: break;
+    }
+    const auto curvature_q = static_cast<std::uint8_t>(std::lround(
+        static_cast<double>(saturate(curvature01)) * 7.0));
+    return static_cast<std::uint8_t>((cover_bits << 3) | (curvature_q & 7U));
+}
+
 void unpack_terrain_visual(std::uint8_t packed, bool& near_water, WaterBodyType& type, float& proximity01,
     float& curvature01) noexcept {
     const auto type_bits = static_cast<std::uint8_t>((packed >> 6) & 3U);
@@ -128,6 +148,21 @@ void unpack_terrain_visual(std::uint8_t packed, bool& near_water, WaterBodyType&
     proximity01 = near_water ? static_cast<float>((packed >> 3) & 7U) / 7.0F : 1.0F;
     curvature01 = static_cast<float>(packed & 7U) / 7.0F;
     type = type_bits == 1U ? WaterBodyType::Ocean : type_bits == 2U ? WaterBodyType::Lake : WaterBodyType::River;
+}
+
+bool unpack_terrain_visual_land_cover(std::uint8_t packed,
+    TerrainLandCover& land_cover) noexcept {
+    if (((packed >> 6U) & 3U) != 0U) return false;
+    switch ((packed >> 3U) & 7U) {
+    case 0U: land_cover = TerrainLandCover::Wetland; return true;
+    case 1U: land_cover = TerrainLandCover::OpenLand; return true;
+    case 2U: land_cover = TerrainLandCover::Grassland; return true;
+    case 3U: land_cover = TerrainLandCover::RiparianForest; return true;
+    case 4U: land_cover = TerrainLandCover::Forest; return true;
+    case 5U: land_cover = TerrainLandCover::SparseForest; return true;
+    case 6U: land_cover = TerrainLandCover::Rock; return true;
+    default: return false;
+    }
 }
 
 float terrain_hash01(float world_x, float world_z, std::uint64_t seed, float scale) noexcept {

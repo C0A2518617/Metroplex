@@ -1769,3 +1769,15 @@ City／Metropolitanの97×97 overviewにはmain riverの専用water ribbonを追
 検証: `build/terrain-v4-complete-atlas-final/` の16 seed全てhard pass。24,576 m half-extent／128² sampleで8%以下の乾地84.1〜87.3%、relief 285.8〜370.8 m。`terrain_blueprint_heightfield` seed 1000はpage seam 0、canonical inspection差0、生成page最大差0.5043 m、0.772 ms/pageでhard pass。最終DX12 capture `build/terrain-v4-complete-capture-release/` は5 zoom帯、14計測segment、terrain hole 0、invalid page 0、NaN 0、rail runtime検証成功、renderer correctness成功、resource plateau成功。固定performance gateだけはDistrict切替のrail mesh build最大約179 msにより失敗しており、Terrain V4完成判定とは分離する（同captureのterrain cache最大は約5.7 ms）。benchmarkはworld構築中の同期処理でClose帯を飛ばさないよう、最初の有効地表frameからcamera timelineを開始する。必須 `web-ui-release` 全target build成功、CTest **45/45成功**。
 
 関連ファイル: `engine/terrain/terrain_blueprint.*`、`engine/terrain/terrain_heightfield.*`、`engine/graphics/metro_view.*`、`engine/app/main.cpp`、`tests/terrain_blueprint_tests.cpp`、`tests/test_main.cpp`、`docs/TERRAIN_BLUEPRINT_V4.md`。残る制約は、3×3外のauthored ring streaming、tributaryの遠景ribbon、河岸専用geometry／water animation、land-cover別material、道路・鉄道造成費とseed visual previewである。
+
+## 2026-09-09 Terrain V4E 土地被覆材質・生態植生
+
+`TerrainBlueprintSample` が既に持っていた水分量、地形区分、土地被覆を `TerrainHeightfield::sample_authored_surface` の正式なruntime semanticへ接続した。resident terrain pageとCity／Metropolitan overviewは同じ値を参照する。GPU vertex形式や別texture maskは増やさず、既存8-bit terrain visualのうち乾地では不要だったwater proximity 3 bitへ、湿地、開放地、草地、河畔林、森林、疎林、岩地を符号化した。値7をlegacy neutralとして予約したため、V1〜V3 terrainと既存fixtureの表示は従来の材質応答を維持する。
+
+`shaders/terrain.hlsl` は土地被覆を既存の草、土、岩、岸、共通texture／noise／lightingへ混合する。最初のDX12撮影で整数分類が97×97 overview上に大きな多角形帯を作ることを確認したため、最終版では頂点間の分類値を連続補間し、河川沿いの湿潤帯、明るい段丘平地、暗い段丘崖・支谷林、山地・露岩へ滑らかに遷移させた。並行renderer、保存payload、procedural duplicateは追加していない。
+
+`engine/graphics/terrain_vegetation.*` は34 m格子の一律22%抽選を廃止し、同じ土地被覆と水分から決定論的なcluster密度を決める。森林・河畔林は密集し、疎林は間隔を空け、段丘草地・氾濫原は都市用の空地を残し、湿地・水面・岩地は強く抑制する。河畔、山林、疎林で樹冠色も変える。道路離隔、急斜面除外、水面除外、presentation-only meshの既存所有権は維持し、biome rejectionとforest/open clusterをmetricsへ追加した。
+
+関連ファイルは `engine/terrain/terrain_heightfield.*`、`engine/terrain/terrain_material.*`、`engine/graphics/terrain_render.cpp`、`engine/graphics/metro_view.cpp`、`engine/graphics/terrain_vegetation.*`、`shaders/terrain.hlsl`、`tests/test_main.cpp`、`tests/terrain_blueprint_tests.cpp`、`docs/TERRAIN_BLUEPRINT_V4.md`。roadless材質確認は `build/terrain-v4-land-cover-capture-final/`、通常製品経路の最終DX12検証は `build/terrain-v4-land-cover-product-final/`。後者は5 zoom帯、14 segment、terrain hole 0、invalid page 0、NaN 0、renderer correctness成功、resource plateau成功、terrain cache最大6.1341 ms。固定performance gateだけはCity transition最大185.738 ms、District rail mesh build最大153.00 msで失敗しており、V4Eの材質処理とは分けて残す。必須 `web-ui-release` 全targetとshader compile成功、CTest **45/45成功**。
+
+残る制約: 3×3外のauthored ring streaming、tributaryの遠景water ribbon、河岸専用geometry／water animation、道路・鉄道の造成費・勾配統合、New Worldのseed visual previewは未実装。遠景植生は個別樹木ではなく土地被覆材質で表現し、個別tree clusterは既存の道路周辺2.4 km上限に従う。季節、積雪、樹種別mesh、林業simulationは本段階の対象外。

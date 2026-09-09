@@ -613,6 +613,11 @@ MetroOverviewMesh build_metro_overview(
             if (classified.water) {
                 visual = terrain::pack_terrain_visual(true, classified.type, 0.0F, curvature);
                 ++result.water_cells;
+            } else {
+                const auto authored = heightfield.sample_authored_surface(world_x, world_z);
+                if (authored.available && !authored.water) {
+                    visual = terrain::pack_terrain_visual_land_cover(authored.land_cover, curvature);
+                }
             }
             result.terrain_visual.push_back(visual);
         }
