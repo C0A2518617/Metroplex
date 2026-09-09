@@ -153,6 +153,72 @@ const TerrainBlueprint* cached_blueprint(const TerrainConfig& config) noexcept {
 }
 }
 
+// V4's canonical Blueprint sampler performs several spline and landform
+// queries per point. Render pages ask for many of the same immutable design
+// samples at different LODs, so rasterize the primary macro once on a 32 m
+// lattice. The lattice is anchored to runtime-world multiples of 32 m; page
+// seams and exact lattice samples therefore remain bit-identical. Authored
+// water/land-cover semantics continue to come from the canonical Blueprint.
+class TerrainBlueprintHeightCache {
+public:
+    explicit TerrainBlueprintHeightCache(const TerrainBlueprint& blueprint) {
+        constexpr double spacing = 32.0;
+        spacing_ = spacing;
+        const auto& origin = blueprint.start_site().center;
+        const double half = blueprint.config().macro_region_size * 0.5;
+        minimum_x_ = std::floor((-half - origin.x) / spacing) * spacing;
+        minimum_z_ = std::floor((-half - origin.z) / spacing) * spacing;
+        const double maximum_x = std::ceil((half - origin.x) / spacing) * spacing;
+        const double maximum_z = std::ceil((half - origin.z) / spacing) * spacing;
+        width_ = static_cast<std::size_t>(std::llround((maximum_x - minimum_x_) / spacing)) + 1U;
+        height_ = static_cast<std::size_t>(std::llround((maximum_z - minimum_z_) / spacing)) + 1U;
+        heights_.resize(width_ * height_);
+        for (std::size_t z = 0U; z < height_; ++z) {
+            for (std::size_t x = 0U; x < width_; ++x) {
+                heights_[z * width_ + x] = clamp_blueprint_height(blueprint,
+                    minimum_x_ + static_cast<double>(x) * spacing_,
+                    minimum_z_ + static_cast<double>(z) * spacing_);
+            }
+        }
+    }
+
+    [[nodiscard]] bool sample(double world_x, double world_z, float& result) const noexcept {
+        const double gx = (world_x - minimum_x_) / spacing_;
+        const double gz = (world_z - minimum_z_) / spacing_;
+        if (!std::isfinite(gx) || !std::isfinite(gz) || gx < 0.0 || gz < 0.0 ||
+            gx > static_cast<double>(width_ - 1U) || gz > static_cast<double>(height_ - 1U)) return false;
+        const auto x0 = static_cast<std::size_t>(std::floor(gx));
+        const auto z0 = static_cast<std::size_t>(std::floor(gz));
+        const auto x1 = std::min(x0 + 1U, width_ - 1U);
+        const auto z1 = std::min(z0 + 1U, height_ - 1U);
+        const float h00 = heights_[z0 * width_ + x0];
+        const float h10 = heights_[z0 * width_ + x1];
+        const float h01 = heights_[z1 * width_ + x0];
+        const float h11 = heights_[z1 * width_ + x1];
+        const auto [minimum, maximum] = std::minmax({h00, h10, h01, h11});
+        // Preserve narrow river banks, terrace scarps and ridge shoulders. A
+        // cache cell with substantial relief is cheap to identify here and is
+        // delegated to the canonical sampler instead of being over-smoothed.
+        if (maximum - minimum > 0.5F) return false;
+        const double tx = gx - static_cast<double>(x0);
+        const double tz = gz - static_cast<double>(z0);
+        const double north = static_cast<double>(h00) +
+            (static_cast<double>(h10) - h00) * tx;
+        const double south = static_cast<double>(h01) +
+            (static_cast<double>(h11) - h01) * tx;
+        result = static_cast<float>(north + (south - north) * tz);
+        return std::isfinite(result);
+    }
+
+private:
+    double minimum_x_ = 0.0;
+    double minimum_z_ = 0.0;
+    double spacing_ = 32.0;
+    std::size_t width_ = 0U;
+    std::size_t height_ = 0U;
+    std::vector<float> heights_;
+};
+
 std::size_t TerrainPageCoordHash::operator()(TerrainPageCoord coord) const noexcept {
     std::uint64_t value = (static_cast<std::uint64_t>(static_cast<std::uint32_t>(coord.x)) << 32U) ^
         static_cast<std::uint32_t>(coord.z);
@@ -189,6 +255,9 @@ TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
     page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
     if (!std::isfinite(page_extent_) || page_extent_ <= 0.0) throw std::invalid_argument("terrain page extent is not representable");
     blueprint_ = build_blueprint(config_);
+    if (blueprint_ != nullptr) {
+        blueprint_height_cache_ = std::make_shared<const TerrainBlueprintHeightCache>(*blueprint_);
+    }
 }
 
 TerrainPersistentState TerrainHeightfield::capture_persistent_state() const {
@@ -219,6 +288,10 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
     }
     config_ = state.config;
     blueprint_ = std::move(restored_blueprint);
+    blueprint_height_cache_.reset();
+    if (blueprint_ != nullptr) {
+        blueprint_height_cache_ = std::make_shared<const TerrainBlueprintHeightCache>(*blueprint_);
+    }
     page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
     pages_.clear();
     stored_pages_.clear();
@@ -448,6 +521,14 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
     if (!std::isfinite(world_x) || !std::isfinite(world_z) || config_.sample_spacing <= 0.0) return 0.0f;
     const auto sample_x = static_cast<std::int64_t>(std::llround(world_x / config_.sample_spacing));
     const auto sample_z = static_cast<std::int64_t>(std::llround(world_z / config_.sample_spacing));
+    // This inspection API exposes the canonical generator rather than the
+    // render acceleration lattice. Page generation below is free to use the
+    // lattice because edited pages remain authoritative once materialized.
+    if (blueprint_ != nullptr) {
+        return clamp_blueprint_height(*blueprint_,
+            static_cast<double>(sample_x) * config_.sample_spacing,
+            static_cast<double>(sample_z) * config_.sample_spacing);
+    }
     return generated_height(sample_x, sample_z);
 }
 
@@ -476,7 +557,11 @@ float overview_height(const TerrainConfig& config, double world_x, double world_
 float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept {
     const double x = static_cast<double>(sample_x) * config_.sample_spacing;
     const double z = static_cast<double>(sample_z) * config_.sample_spacing;
-    if (blueprint_ != nullptr) return clamp_blueprint_height(*blueprint_, x, z);
+    if (blueprint_ != nullptr) {
+        float cached = 0.0F;
+        if (blueprint_height_cache_ != nullptr && blueprint_height_cache_->sample(x, z, cached)) return cached;
+        return clamp_blueprint_height(*blueprint_, x, z);
+    }
     return procedural_height(config_, x, z);
 }
 

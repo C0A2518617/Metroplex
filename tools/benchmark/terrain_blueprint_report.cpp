@@ -390,6 +390,23 @@ TerrainBlueprintHeightfieldReport run_terrain_blueprint_heightfield(
         for (std::int32_t x = -page_radius; x <= page_radius; ++x) {
             const auto* page = heightfield.find_page({x, z});
             if (page == nullptr) continue;
+            const auto& origin = blueprint.start_site().center;
+            const double page_extent = static_cast<double>(config.resolution - 1U) *
+                config.sample_spacing;
+            for (std::uint32_t row = 0U; row < config.resolution; ++row) {
+                for (std::uint32_t column = 0U; column < config.resolution; ++column) {
+                    const double world_x = static_cast<double>(x) * page_extent +
+                        static_cast<double>(column) * config.sample_spacing;
+                    const double world_z = static_cast<double>(z) * page_extent +
+                        static_cast<double>(row) * config.sample_spacing;
+                    const double expected = static_cast<float>(blueprint.sample_preview(
+                        world_x + origin.x, world_z + origin.z).design_height);
+                    report.maximum_generated_page_delta = std::max(
+                        report.maximum_generated_page_delta,
+                        std::abs(static_cast<double>(page->heights[
+                            static_cast<std::size_t>(row) * config.resolution + column]) - expected));
+                }
+            }
             if (x < page_radius) {
                 const auto* right = heightfield.find_page({x + 1, z});
                 for (std::uint32_t row = 0U; right != nullptr && row < config.resolution; ++row) {
@@ -412,14 +429,17 @@ TerrainBlueprintHeightfieldReport run_terrain_blueprint_heightfield(
         for (std::int32_t x = -64; x <= 64; x += 8) {
             const double world_x = static_cast<double>(x) * config.sample_spacing;
             const double world_z = static_cast<double>(z) * config.sample_spacing;
-            const double expected = static_cast<float>(blueprint.sample_preview(world_x, world_z).design_height);
+            const auto& origin = blueprint.start_site().center;
+            const double expected = static_cast<float>(blueprint.sample_preview(
+                world_x + origin.x, world_z + origin.z).design_height);
             report.maximum_blueprint_delta = std::max(report.maximum_blueprint_delta,
                 std::abs(static_cast<double>(heightfield.sample_generated_height(world_x, world_z)) - expected));
         }
     }
     report.state_hash = heightfield.state_hash();
     report.hard_pass = report.maximum_page_seam_delta == 0.0 &&
-        report.maximum_blueprint_delta == 0.0 && std::isfinite(report.nanoseconds_per_sample) &&
+        report.maximum_blueprint_delta == 0.0 && report.maximum_generated_page_delta <= 0.55 &&
+        std::isfinite(report.nanoseconds_per_sample) &&
         std::isfinite(report.milliseconds_per_page);
     return report;
 }
@@ -428,11 +448,12 @@ void print_terrain_blueprint_heightfield(const TerrainBlueprintHeightfieldReport
     bool json) {
     if (json) {
         std::cout << std::format(
-            "{{\"workload\":\"terrain_blueprint_heightfield\",\"seed\":{},\"samples\":{},\"pages\":{},\"blueprint_generation_ms\":{:.6f},\"sample_ms\":{:.6f},\"nanoseconds_per_sample\":{:.3f},\"page_generation_ms\":{:.6f},\"milliseconds_per_page\":{:.6f},\"maximum_page_seam_delta\":{:.9f},\"maximum_blueprint_delta\":{:.9f},\"state_hash\":\"{:016x}\",\"hard_pass\":{}}}\n",
+            "{{\"workload\":\"terrain_blueprint_heightfield\",\"seed\":{},\"samples\":{},\"pages\":{},\"blueprint_generation_ms\":{:.6f},\"sample_ms\":{:.6f},\"nanoseconds_per_sample\":{:.3f},\"page_generation_ms\":{:.6f},\"milliseconds_per_page\":{:.6f},\"maximum_page_seam_delta\":{:.9f},\"maximum_blueprint_delta\":{:.9f},\"maximum_generated_page_delta\":{:.9f},\"state_hash\":\"{:016x}\",\"hard_pass\":{}}}\n",
             report.seed, report.sample_count, report.generated_pages,
             report.blueprint_generation_ms, report.sample_ms, report.nanoseconds_per_sample,
             report.page_generation_ms, report.milliseconds_per_page,
             report.maximum_page_seam_delta, report.maximum_blueprint_delta,
+            report.maximum_generated_page_delta,
             report.state_hash, report.hard_pass ? "true" : "false");
     } else {
         std::cout << "workload: terrain_blueprint_heightfield\nseed/samples/pages: " <<
@@ -441,8 +462,9 @@ void print_terrain_blueprint_heightfield(const TerrainBlueprintHeightfieldReport
             "\nsampling ms/ns per sample: " << report.sample_ms << '/' <<
             report.nanoseconds_per_sample << "\npage generation ms/ms per page: " <<
             report.page_generation_ms << '/' << report.milliseconds_per_page <<
-            "\nmax page seam/blueprint delta: " << report.maximum_page_seam_delta << '/' <<
-            report.maximum_blueprint_delta << "\nstate hash: " << hash_text(report.state_hash) <<
+            "\nmax page seam/blueprint/generated-page delta: " << report.maximum_page_seam_delta << '/' <<
+            report.maximum_blueprint_delta << '/' << report.maximum_generated_page_delta <<
+            "\nstate hash: " << hash_text(report.state_hash) <<
             "\nhard checks: " << (report.hard_pass ? "PASS" : "FAIL") << '\n';
     }
 }

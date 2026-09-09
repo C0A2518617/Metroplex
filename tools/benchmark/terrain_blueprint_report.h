@@ -47,6 +47,7 @@ struct TerrainBlueprintHeightfieldReport {
     double milliseconds_per_page = 0.0;
     double maximum_page_seam_delta = 0.0;
     double maximum_blueprint_delta = 0.0;
+    double maximum_generated_page_delta = 0.0;
     std::uint64_t state_hash = 0U;
     bool hard_pass = false;
 };

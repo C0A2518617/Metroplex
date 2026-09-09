@@ -164,6 +164,35 @@ macro region. Remaining work is deliberately kept in separate stages:
 - V4E: Blueprint-driven land-cover materials and biome vegetation; and
 - V4F: road/rail grading plus an interactive seed preview before creation.
 
+## V4B2 boundary addressing and render sampling preparation
+
+The first V4B2 preparation step defines stable integer `TerrainMacroCoord` and
+canonical `TerrainMacroBoundaryKey` types. Macro `(0,0)` is centered on the
+existing world origin and occupies the canonical Blueprint square. A vertical
+or horizontal boundary is addressed by its grid line and segment, so the east
+key of `(x,z)` is exactly the west key of `(x+1,z)`, including negative world
+coordinates. Region seeds are derived from `(world seed, macro coordinate)`;
+boundary seeds are derived from `(world seed, canonical boundary key)` rather
+than from either owning region. Unit tests pin both adjacency identities. This
+is the contract required before generating a 3-by-3 neighbor set; neighboring
+feature geometry is not yet generated and the playable authored extent remains
+one 16,384 m macro.
+
+V4 page generation also now uses an immutable 32 m height lattice for smooth
+cells in the primary macro. Cells containing more than 0.5 m of local relief
+fall back to the canonical sampler, preserving narrow river banks, terrace
+scarps, and ridge shoulders. The canonical inspection API and authored water
+semantics bypass this render acceleration. The release probe for seed 1000
+uses a 0.55 m maximum generated-page deviation as a hard fidelity gate, with
+exactly zero page-seam and canonical inspection deltas. The seed-1000 probe
+measured 0.361 ms per 33-by-33 page (previously 1.11-1.19 ms) and a 0.504 m
+maximum generated-page deviation. In the final production DX12 zoom test,
+maximum terrain-cache work fell from 132.63 ms to 39.39 ms, with zero terrain
+holes, invalid pages, or NaNs. The overall fixed performance gate still failed:
+a 110.06 ms District transition remained, while the recorded terrain work was
+0.004 ms and rail-mesh build reached 89.99 ms in that segment. That remaining
+non-terrain spike is tracked separately rather than attributed to V4 sampling.
+
 ## Scenery targets
 
 The river-terrace preset is the first playable-landform target, not the full

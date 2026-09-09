@@ -20,6 +20,37 @@ enum class TerrainMacroEdge : std::uint8_t {
     South,
 };
 
+enum class TerrainMacroBoundaryAxis : std::uint8_t {
+    Vertical,
+    Horizontal,
+};
+
+// Stable integer addressing for independently generated macro regions. A
+// boundary is identified by its grid line and by the segment on that line;
+// therefore either region adjacent to an edge derives exactly the same key.
+struct TerrainMacroCoord {
+    std::int32_t x = 0;
+    std::int32_t z = 0;
+    friend bool operator==(const TerrainMacroCoord&, const TerrainMacroCoord&) = default;
+};
+
+struct TerrainMacroBoundaryKey {
+    TerrainMacroBoundaryAxis axis = TerrainMacroBoundaryAxis::Vertical;
+    std::int32_t line = 0;
+    std::int32_t segment = 0;
+    friend bool operator==(const TerrainMacroBoundaryKey&, const TerrainMacroBoundaryKey&) = default;
+};
+
+[[nodiscard]] TerrainMacroCoord terrain_macro_coord(
+    double world_x, double world_z, double macro_region_size) noexcept;
+[[nodiscard]] TerrainMacroBoundaryKey terrain_macro_boundary_key(
+    TerrainMacroCoord coord, TerrainMacroEdge edge) noexcept;
+[[nodiscard]] TerrainMacroEdge opposite_terrain_macro_edge(TerrainMacroEdge edge) noexcept;
+[[nodiscard]] std::uint64_t terrain_macro_seed(
+    std::uint64_t world_seed, TerrainMacroCoord coord) noexcept;
+[[nodiscard]] std::uint64_t terrain_macro_boundary_seed(
+    std::uint64_t world_seed, TerrainMacroBoundaryKey key) noexcept;
+
 enum class TerrainRiverBank : std::int8_t {
     Left = 1,
     Right = -1,

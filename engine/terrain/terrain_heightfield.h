@@ -11,6 +11,7 @@
 namespace metroplex::terrain {
 
 class TerrainBlueprint;
+class TerrainBlueprintHeightCache;
 
 struct TerrainPageCoord {
     std::int32_t x = 0;
@@ -172,6 +173,7 @@ private:
 
     TerrainConfig config_{};
     std::shared_ptr<const TerrainBlueprint> blueprint_;
+    std::shared_ptr<const TerrainBlueprintHeightCache> blueprint_height_cache_;
     double page_extent_ = 0.0;
     std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> pages_;
     std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> stored_pages_;

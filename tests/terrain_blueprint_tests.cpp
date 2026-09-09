@@ -90,6 +90,32 @@ void diagnostic_tests() {
     }
 }
 
+void macro_addressing_tests() {
+    using namespace metroplex::terrain;
+    constexpr double size = 16'384.0;
+    CHECK((terrain_macro_coord(0.0, 0.0, size) == TerrainMacroCoord{0, 0}));
+    CHECK((terrain_macro_coord(size * 0.5 - 0.01, size * 0.5 - 0.01, size) == TerrainMacroCoord{0, 0}));
+    CHECK((terrain_macro_coord(size * 0.5, size * 0.5, size) == TerrainMacroCoord{1, 1}));
+    CHECK((terrain_macro_coord(-size * 0.5 - 0.01, -size * 0.5 - 0.01, size) == TerrainMacroCoord{-1, -1}));
+
+    constexpr TerrainMacroCoord center{0, 0};
+    constexpr TerrainMacroCoord east{1, 0};
+    constexpr TerrainMacroCoord south{0, 1};
+    const auto east_key = terrain_macro_boundary_key(center, TerrainMacroEdge::East);
+    const auto west_key = terrain_macro_boundary_key(east, TerrainMacroEdge::West);
+    const auto south_key = terrain_macro_boundary_key(center, TerrainMacroEdge::South);
+    const auto north_key = terrain_macro_boundary_key(south, TerrainMacroEdge::North);
+    CHECK(east_key == west_key);
+    CHECK(south_key == north_key);
+    CHECK(terrain_macro_boundary_seed(1'000U, east_key) ==
+        terrain_macro_boundary_seed(1'000U, west_key));
+    CHECK(terrain_macro_boundary_seed(1'000U, south_key) ==
+        terrain_macro_boundary_seed(1'000U, north_key));
+    CHECK(terrain_macro_seed(1'000U, center) != terrain_macro_seed(1'000U, east));
+    CHECK(opposite_terrain_macro_edge(TerrainMacroEdge::West) == TerrainMacroEdge::East);
+    CHECK(opposite_terrain_macro_edge(TerrainMacroEdge::North) == TerrainMacroEdge::South);
+}
+
 void compatibility_boundary_tests() {
     using namespace metroplex::terrain;
     // The type-level default stays on V3 for old fixtures and callers. Product
@@ -228,6 +254,7 @@ void heightfield_v4_tests() {
 int main() {
     deterministic_feature_tests();
     diagnostic_tests();
+    macro_addressing_tests();
     compatibility_boundary_tests();
     heightfield_v4_tests();
     if (failures == 0) std::cout << "metroplex_terrain_blueprint_tests: all checks passed\n";

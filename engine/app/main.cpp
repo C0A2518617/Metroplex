@@ -8512,6 +8512,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (const auto start = terrain_heightfield.suggested_start(); start.available) {
                 camera.center_x = start.world_x;
                 camera.center_y = start.world_z;
+#ifndef METROPLEX_RENDER_BENCHMARK
                 if (!render_benchmark && !playable_city_fixture) {
                     // Introduce the geography, not just an anonymous patch of
                     // buildable grass. The first view keeps the validated start
@@ -8519,6 +8520,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     camera.world_height = std::max(camera.world_height, 520.0);
                     camera.distance = camera.world_height * 1.8;
                 }
+#endif
             }
             reset_world_for_new_game();
             terrain_cache = {};

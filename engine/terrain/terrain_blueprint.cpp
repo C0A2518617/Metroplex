@@ -403,6 +403,64 @@ bool finite_spline(const std::vector<TerrainSplinePoint>& spline) noexcept {
 
 } // namespace
 
+TerrainMacroCoord terrain_macro_coord(double world_x, double world_z,
+    double macro_region_size) noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_z) ||
+        !std::isfinite(macro_region_size) || macro_region_size <= 0.0) return {};
+    const auto component = [macro_region_size](double value) {
+        // Macro (0,0) is centered on the existing world origin so the first
+        // atlas region is exactly the canonical Blueprint's square.
+        const double cell = std::floor(value / macro_region_size + 0.5);
+        return static_cast<std::int32_t>(std::clamp(cell,
+            static_cast<double>(std::numeric_limits<std::int32_t>::min()),
+            static_cast<double>(std::numeric_limits<std::int32_t>::max())));
+    };
+    return {component(world_x), component(world_z)};
+}
+
+TerrainMacroBoundaryKey terrain_macro_boundary_key(TerrainMacroCoord coord,
+    TerrainMacroEdge edge) noexcept {
+    switch (edge) {
+    case TerrainMacroEdge::West:
+        return {TerrainMacroBoundaryAxis::Vertical, coord.x, coord.z};
+    case TerrainMacroEdge::East:
+        return {TerrainMacroBoundaryAxis::Vertical,
+            coord.x == std::numeric_limits<std::int32_t>::max() ? coord.x : coord.x + 1,
+            coord.z};
+    case TerrainMacroEdge::North:
+        return {TerrainMacroBoundaryAxis::Horizontal, coord.z, coord.x};
+    case TerrainMacroEdge::South:
+        return {TerrainMacroBoundaryAxis::Horizontal,
+            coord.z == std::numeric_limits<std::int32_t>::max() ? coord.z : coord.z + 1,
+            coord.x};
+    }
+    return {};
+}
+
+TerrainMacroEdge opposite_terrain_macro_edge(TerrainMacroEdge edge) noexcept {
+    switch (edge) {
+    case TerrainMacroEdge::West: return TerrainMacroEdge::East;
+    case TerrainMacroEdge::East: return TerrainMacroEdge::West;
+    case TerrainMacroEdge::North: return TerrainMacroEdge::South;
+    case TerrainMacroEdge::South: return TerrainMacroEdge::North;
+    }
+    return TerrainMacroEdge::West;
+}
+
+std::uint64_t terrain_macro_seed(std::uint64_t world_seed, TerrainMacroCoord coord) noexcept {
+    auto hash = combine(world_seed ^ 0x4D4143524F524547ULL,
+        static_cast<std::uint32_t>(coord.x));
+    return combine(hash, static_cast<std::uint32_t>(coord.z));
+}
+
+std::uint64_t terrain_macro_boundary_seed(std::uint64_t world_seed,
+    TerrainMacroBoundaryKey key) noexcept {
+    auto hash = combine(world_seed ^ 0x424F554E44415259ULL,
+        static_cast<std::uint64_t>(key.axis));
+    hash = combine(hash, static_cast<std::uint32_t>(key.line));
+    return combine(hash, static_cast<std::uint32_t>(key.segment));
+}
+
 TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
     if (config.blueprint_version != 1U) throw std::invalid_argument("unsupported terrain blueprint version");
     if (config.preset != TerrainBlueprintPreset::RiverTerrace) throw std::invalid_argument("unsupported terrain blueprint preset");
