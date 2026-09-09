@@ -1,8 +1,9 @@
 # Terrain Blueprint V4
 
-Terrain Generator V4 is split into independent stages. V4A is an offline,
-diagnostic-only prototype: it does not change the terrain used by new games and
-does not change generator versions stored by existing saves.
+Terrain Generator V4 is split into independent stages. V4A is the semantic
+blueprint prototype. V4B1 now exposes that surface through an explicit,
+experimental heightfield version. New games still use generator V3, so this work
+does not silently change existing worlds or terrain stored by existing saves.
 
 ## V4A river-terrace prototype
 
@@ -74,17 +75,77 @@ A second property sweep used 256 seeds at 64 samples per axis. All 256 passed
 the same structural checks; buildable land ranged from 59.8% to 80.6% and
 relief from 164 to 295 m.
 
-The atlas is intentionally an offline design view. Its preview sampler currently
-checks all nearby semantic splines directly and averaged about 231 ms per
-256-by-256 raster in this run. V4B must add immutable macro-region feature
-indexing before the sampler can be considered for frame-time use. The current
-boundary records also describe the prototype's inlet and outlet only; exact
-neighbor-region portal equality and seam tests remain a V4B hard gate.
+The first atlas used an unindexed preview sampler and averaged about 231 ms per
+256-by-256 raster. V4B1 added immutable, derived spline-block indices; those
+indices are not saved or hashed because they can be rebuilt from the canonical
+feature geometry.
+
+## V4B1 experimental heightfield
+
+`TerrainHeightfield` accepts `generator_version = 4` only together with the
+`RiverValley` fixture. The default and `terrain_generator_current_version`
+remain V3. The V4 object retains one immutable blueprint and uses it for page
+generation, continuous render fallback, and overview sampling. The blueprint is
+derived from the saved seed after load; it does not add a new save payload.
+
+Run the integration/performance probe with:
+
+```powershell
+build\web-ui-release\bin\metroplex_benchmark.exe `
+  terrain_blueprint_heightfield 100000 --seed 1000 --json
+```
+
+The 2026-09-09 release-build probe for seeds 1000–1002 reported:
+
+| Observation | Range |
+|---|---:|
+| Height samples | 1.33–1.41 us/sample |
+| 33x33 pages at 16 m spacing | 1.11–1.19 ms/page |
+| Adjacent page seam delta | exactly 0 |
+| Blueprint/heightfield delta on grid | exactly 0 |
+
+This is approximately 2.5 times faster than the initial direct spline walk
+(about 3.5 us/sample in the same probe). A regenerated 16-seed, 256-sample atlas
+still passed all V4A hard checks and retained the prior diagnostic ranges.
+
+Compatibility tests pin the release-build state hashes of every V1–V3 fixture,
+verify that V4 cannot be paired with unrelated legacy fixtures, and round-trip
+the V4 terrain configuration through `TerrainPersistentState`. A render-staging
+smoke test also sends four adjacent V4 pages through the production terrain
+mesh and terrain-visual encoding path, requiring finite, non-flat geometry.
+
+V4B1 is deliberately limited to the primary 16,384 m river-terrace macro
+region. The current boundary records describe its inlet and outlet, but do not
+yet produce a keyed neighboring macro region with byte-identical shared portal
+contracts. Therefore the following remain hard blockers for selecting V4 in the
+new-game screen:
+
+- exact neighboring-region inlet/outlet, valley, ridge, and saddle contracts;
+- meaningful synthesis outside the primary macro region;
+- V4C authored-water integration (the legacy scalar `water_level` is not the
+  river surface); and
+- an in-game overview and close render review.
+
+## Scenery targets
+
+The river-terrace preset is the first playable-landform target, not the full
+visual range. The requested broad mountain/lake/coastal references require
+additional semantic presets after it is stable:
+
+1. `MountainBasin` and `LakesideBasin` for a buildable urban basin enclosed by
+   600–1,500 m background mountain masses;
+2. `CoastalDelta` and `IslandEstuary` for bays, islands, deltas, multiple river
+   mouths, ports, and bridges; and
+3. `SnowyMountainBasin`, paired with a separate season/snow material and
+   atmosphere stage.
+
+The intended scale split is 100–300 m playable terraces and hills plus a
+600–1,500 m outer mountain barrier/backdrop. Terrain V4D must provide the
+shoreline and mountain LOD needed for those forms to remain readable close up.
 
 ## Deferred stages
 
-- V4B connects blueprint height synthesis to `TerrainHeightfield` behind a new
-  generator version and adds page/macro-boundary and performance contracts.
+- V4B2 adds keyed neighboring macro regions and exact portal/seam contracts.
 - V4C makes authored rivers authoritative for standing water while retaining
   D8 drainage for local flow and edits.
 - V4D addresses terrain rendering and overview LOD independently.

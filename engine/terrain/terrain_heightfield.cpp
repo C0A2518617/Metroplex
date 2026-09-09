@@ -1,10 +1,13 @@
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/terrain_blueprint.h"
 
 #include <algorithm>
 #include <bit>
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -99,6 +102,49 @@ double sample_page_height(const TerrainPage& page, double page_extent, double wo
     const double b = at(x0, z1) + (at(x1, z1) - at(x0, z1)) * tx;
     return a + (b - a) * tz;
 }
+
+bool is_supported_terrain_config(const TerrainConfig& config) noexcept {
+    return config.generator_version >= terrain_generator_legacy_version &&
+        config.generator_version <= terrain_generator_max_supported_version &&
+        (config.generator_version != terrain_generator_blueprint_version ||
+            config.fixture == TerrainFixture::RiverValley);
+}
+
+std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& config) {
+    if (config.generator_version != terrain_generator_blueprint_version) return {};
+    TerrainBlueprintConfig blueprint_config{};
+    blueprint_config.seed = config.seed;
+    blueprint_config.preset = TerrainBlueprintPreset::RiverTerrace;
+    return std::make_shared<const TerrainBlueprint>(TerrainBlueprint::generate(blueprint_config));
+}
+
+float clamp_blueprint_height(const TerrainBlueprint& blueprint, double world_x,
+    double world_z) noexcept {
+    const double value = blueprint.sample_preview(world_x, world_z).design_height;
+    return std::isfinite(value) ? static_cast<float>(std::clamp(value, -5'000.0, 8'000.0)) : 0.0F;
+}
+
+const TerrainBlueprint* cached_blueprint(const TerrainConfig& config) noexcept {
+    struct Cache {
+        std::uint64_t seed = 0U;
+        std::optional<TerrainBlueprint> blueprint;
+    };
+    thread_local Cache cache{};
+    if (config.generator_version != terrain_generator_blueprint_version ||
+        config.fixture != TerrainFixture::RiverValley) return nullptr;
+    if (!cache.blueprint.has_value() || cache.seed != config.seed) {
+        try {
+            TerrainBlueprintConfig blueprint_config{};
+            blueprint_config.seed = config.seed;
+            cache.blueprint = TerrainBlueprint::generate(blueprint_config);
+            cache.seed = config.seed;
+        } catch (...) {
+            cache.blueprint.reset();
+            return nullptr;
+        }
+    }
+    return &*cache.blueprint;
+}
 }
 
 std::size_t TerrainPageCoordHash::operator()(TerrainPageCoord coord) const noexcept {
@@ -132,11 +178,11 @@ TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
     if (config_.resolution < 2U || config_.resolution > 4097U || !std::isfinite(config_.sample_spacing) ||
         config_.sample_spacing <= 0.0 || !std::isfinite(config_.amplitude) || !std::isfinite(config_.frequency) ||
         config_.frequency < 0.0 || !std::isfinite(config_.water_level) ||
-        config_.generator_version < terrain_generator_legacy_version ||
-        config_.generator_version > terrain_generator_current_version)
+        !is_supported_terrain_config(config_))
         throw std::invalid_argument("invalid terrain heightfield configuration");
     page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
     if (!std::isfinite(page_extent_) || page_extent_ <= 0.0) throw std::invalid_argument("terrain page extent is not representable");
+    blueprint_ = build_blueprint(config_);
 }
 
 TerrainPersistentState TerrainHeightfield::capture_persistent_state() const {
@@ -158,9 +204,15 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
     };
     if (state.config.resolution < 2U || state.config.resolution > 4097U || !std::isfinite(state.config.sample_spacing) || state.config.sample_spacing <= 0.0 ||
         !std::isfinite(state.config.amplitude) || !std::isfinite(state.config.frequency) || state.config.frequency < 0.0 || !std::isfinite(state.config.water_level) ||
-        state.config.generator_version < terrain_generator_legacy_version ||
-        state.config.generator_version > terrain_generator_current_version) return fail("invalid terrain configuration");
+        !is_supported_terrain_config(state.config)) return fail("invalid terrain configuration");
+    std::shared_ptr<const TerrainBlueprint> restored_blueprint;
+    try {
+        restored_blueprint = build_blueprint(state.config);
+    } catch (const std::exception&) {
+        return fail("invalid terrain blueprint configuration");
+    }
     config_ = state.config;
+    blueprint_ = std::move(restored_blueprint);
     page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
     pages_.clear();
     stored_pages_.clear();
@@ -177,6 +229,10 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
 
 float procedural_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
+    if (config.generator_version == terrain_generator_blueprint_version) {
+        const auto* blueprint = cached_blueprint(config);
+        return blueprint == nullptr ? 0.0F : clamp_blueprint_height(*blueprint, world_x, world_z);
+    }
     if (config.fixture == TerrainFixture::Flat) return 0.0f;
     const double p0 = seed_phase(config.seed, 0U);
     const double p1 = seed_phase(config.seed, 16U);
@@ -396,6 +452,7 @@ float overview_height(const TerrainConfig& config, double world_x, double world_
 float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept {
     const double x = static_cast<double>(sample_x) * config_.sample_spacing;
     const double z = static_cast<double>(sample_z) * config_.sample_spacing;
+    if (blueprint_ != nullptr) return clamp_blueprint_height(*blueprint_, x, z);
     return procedural_height(config_, x, z);
 }
 

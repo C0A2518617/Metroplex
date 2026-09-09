@@ -2,12 +2,15 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 namespace metroplex::terrain {
+
+class TerrainBlueprint;
 
 struct TerrainPageCoord {
     std::int32_t x = 0;
@@ -24,6 +27,9 @@ enum class TerrainSampleStatus : std::uint8_t { Resident, NotResident, InvalidCo
 
 inline constexpr std::uint32_t terrain_generator_legacy_version = 1U;
 inline constexpr std::uint32_t terrain_generator_current_version = 3U;
+inline constexpr std::uint32_t terrain_generator_blueprint_version = 4U;
+inline constexpr std::uint32_t terrain_generator_max_supported_version =
+    terrain_generator_blueprint_version;
 
 [[nodiscard]] inline bool terrain_has_standing_water(TerrainFixture fixture) noexcept {
     return fixture == TerrainFixture::Coastal || fixture == TerrainFixture::RiverValley;
@@ -145,6 +151,7 @@ private:
     void publish_pages();
 
     TerrainConfig config_{};
+    std::shared_ptr<const TerrainBlueprint> blueprint_;
     double page_extent_ = 0.0;
     std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> pages_;
     std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> stored_pages_;

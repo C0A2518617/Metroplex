@@ -116,6 +116,88 @@ ClosestSplinePoint closest_point(const std::vector<TerrainSplinePoint>& spline,
     return result;
 }
 
+double squared_distance_to_block(const TerrainSplineSamplingBlock& block,
+    TerrainPoint point) noexcept {
+    const double dx = point.x < block.minimum_x ? block.minimum_x - point.x :
+        point.x > block.maximum_x ? point.x - block.maximum_x : 0.0;
+    const double dz = point.z < block.minimum_z ? block.minimum_z - point.z :
+        point.z > block.maximum_z ? point.z - block.maximum_z : 0.0;
+    return dx * dx + dz * dz;
+}
+
+ClosestSplinePoint closest_point(const std::vector<TerrainSplinePoint>& spline,
+    const std::vector<TerrainSplineSamplingBlock>& blocks, TerrainPoint point) noexcept {
+    if (spline.size() < 2U || blocks.empty()) return closest_point(spline, point);
+    ClosestSplinePoint result{};
+    const auto visit = [&](const TerrainSplineSamplingBlock& block) {
+        for (std::size_t index = block.first_segment; index < block.segment_end; ++index) {
+            const auto& a = spline[index - 1U];
+            const auto& b = spline[index];
+            const TerrainPoint segment = subtract(b.position, a.position);
+            const double segment_length_sq = segment.x * segment.x + segment.z * segment.z;
+            if (segment_length_sq <= 1.0e-9) continue;
+            const TerrainPoint relative = subtract(point, a.position);
+            const double t = std::clamp((relative.x * segment.x + relative.z * segment.z) /
+                segment_length_sq, 0.0, 1.0);
+            const TerrainPoint projection = add(a.position, multiply(segment, t));
+            const TerrainPoint delta = subtract(point, projection);
+            const double distance_sq = delta.x * delta.x + delta.z * delta.z;
+            if (distance_sq >= result.absolute_distance * result.absolute_distance) continue;
+            const double segment_length = std::sqrt(segment_length_sq);
+            const double distance = std::sqrt(distance_sq);
+            result.position = projection;
+            result.tangent = {segment.x / segment_length, segment.z / segment_length};
+            result.longitudinal = a.longitudinal + (b.longitudinal - a.longitudinal) * t;
+            result.elevation = a.elevation + (b.elevation - a.elevation) * t;
+            result.width = a.width + (b.width - a.width) * t;
+            result.signed_distance = (segment.x * relative.z - segment.z * relative.x) / segment_length;
+            result.absolute_distance = distance;
+        }
+    };
+
+    std::size_t nearest_block = 0U;
+    double nearest_bound = std::numeric_limits<double>::infinity();
+    for (std::size_t index = 0U; index < blocks.size(); ++index) {
+        const double bound = squared_distance_to_block(blocks[index], point);
+        if (bound < nearest_bound) {
+            nearest_bound = bound;
+            nearest_block = index;
+        }
+    }
+    visit(blocks[nearest_block]);
+    for (std::size_t index = 0U; index < blocks.size(); ++index) {
+        if (index == nearest_block ||
+            squared_distance_to_block(blocks[index], point) >=
+                result.absolute_distance * result.absolute_distance) continue;
+        visit(blocks[index]);
+    }
+    return result;
+}
+
+std::vector<TerrainSplineSamplingBlock> build_sampling_index(
+    const std::vector<TerrainSplinePoint>& spline) {
+    constexpr std::size_t segments_per_block = 8U;
+    std::vector<TerrainSplineSamplingBlock> result;
+    if (spline.size() < 2U) return result;
+    result.reserve((spline.size() - 1U + segments_per_block - 1U) / segments_per_block);
+    for (std::size_t first = 1U; first < spline.size(); first += segments_per_block) {
+        const std::size_t end = std::min(spline.size(), first + segments_per_block);
+        TerrainSplineSamplingBlock block{};
+        block.first_segment = first;
+        block.segment_end = end;
+        block.minimum_x = block.maximum_x = spline[first - 1U].position.x;
+        block.minimum_z = block.maximum_z = spline[first - 1U].position.z;
+        for (std::size_t point_index = first; point_index < end; ++point_index) {
+            block.minimum_x = std::min(block.minimum_x, spline[point_index].position.x);
+            block.minimum_z = std::min(block.minimum_z, spline[point_index].position.z);
+            block.maximum_x = std::max(block.maximum_x, spline[point_index].position.x);
+            block.maximum_z = std::max(block.maximum_z, spline[point_index].position.z);
+        }
+        result.push_back(block);
+    }
+    return result;
+}
+
 TerrainSplinePoint point_at(const std::vector<TerrainSplinePoint>& spline,
     double longitudinal) noexcept {
     if (spline.empty()) return {};
@@ -456,9 +538,12 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
         tributary.incision_depth = 35.0 + unit(config.seed, 1'000U + static_cast<std::uint64_t>(index)) * 25.0;
         const double source_elevation = start_water - source_s * river_grade + 92.0;
         const std::vector<TerrainSplinePoint> tributary_controls{
-            {source, 0.0, source_elevation, 260.0},
-            {bend_a, 0.33, source_elevation * 0.67 + (mouth.elevation + 4.0) * 0.33, 220.0},
-            {bend_b, 0.67, source_elevation * 0.33 + (mouth.elevation + 4.0) * 0.67, 165.0},
+            // A headwater begins as a narrow draw and widens toward its
+            // confluence. Reversing that relationship creates a conspicuous
+            // horseshoe cut at the source in slope/buildability maps.
+            {source, 0.0, source_elevation, 42.0},
+            {bend_a, 0.33, source_elevation * 0.67 + (mouth.elevation + 4.0) * 0.33, 105.0},
+            {bend_b, 0.67, source_elevation * 0.33 + (mouth.elevation + 4.0) * 0.67, 145.0},
             {mouth.position, 1.0, mouth.elevation + 3.0, 155.0},
         };
         tributary.centerline = smooth_spline(tributary_controls, 8U);
@@ -577,9 +662,29 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
         main_river.centerline.back().elevation, main_valley.centerline.back().width, false});
     result.boundaries_.push_back(std::move(outlet));
 
+    result.rebuild_sampling_indices();
+
     std::string error;
     if (!result.validate(&error)) throw std::runtime_error("generated invalid terrain blueprint: " + error);
     return result;
+}
+
+void TerrainBlueprint::rebuild_sampling_indices() {
+    river_sampling_indices_.clear();
+    ridge_sampling_indices_.clear();
+    valley_sampling_indices_.clear();
+    river_sampling_indices_.reserve(rivers_.size());
+    ridge_sampling_indices_.reserve(ridges_.size());
+    valley_sampling_indices_.reserve(valleys_.size());
+    for (const auto& river : rivers_) {
+        river_sampling_indices_.push_back(build_sampling_index(river.centerline));
+    }
+    for (const auto& ridge : ridges_) {
+        ridge_sampling_indices_.push_back(build_sampling_index(ridge.centerline));
+    }
+    for (const auto& valley : valleys_) {
+        valley_sampling_indices_.push_back(build_sampling_index(valley.centerline));
+    }
 }
 
 bool TerrainBlueprint::validate(std::string* error) const {
@@ -642,9 +747,12 @@ bool TerrainBlueprint::validate(std::string* error) const {
 TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double world_z) const noexcept {
     TerrainBlueprintSample result{};
     if (rivers_.empty()) return result;
+    static const std::vector<TerrainSplineSamplingBlock> empty_sampling_index;
     const TerrainPoint point{world_x, world_z};
     const auto& river = rivers_.front();
-    const auto nearest_river = closest_point(river.centerline, point);
+    const auto& river_index = river_sampling_indices_.empty() ? empty_sampling_index :
+        river_sampling_indices_.front();
+    const auto nearest_river = closest_point(river.centerline, river_index, point);
     const double signed_distance = nearest_river.signed_distance;
     const double absolute_distance = nearest_river.absolute_distance;
     const auto bank = signed_distance >= 0.0 ? TerrainRiverBank::Left : TerrainRiverBank::Right;
@@ -733,8 +841,11 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
     }
     if (std::isfinite(mountain_target)) height = std::max(height, mountain_target);
 
-    for (const auto& ridge : ridges_) {
-        const auto nearest = closest_point(ridge.centerline, point);
+    for (std::size_t index = 0U; index < ridges_.size(); ++index) {
+        const auto& ridge = ridges_[index];
+        const auto& ridge_index = index < ridge_sampling_indices_.size() ?
+            ridge_sampling_indices_[index] : empty_sampling_index;
+        const auto nearest = closest_point(ridge.centerline, ridge_index, point);
         const double normalized = nearest.absolute_distance / std::max(1.0, nearest.width);
         if (normalized >= 1.4) continue;
         const double ridge_weight = 1.0 - smoothstep(0.05, 1.4, normalized);
@@ -747,7 +858,9 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
     }
 
     for (std::size_t index = 1U; index < valleys_.size(); ++index) {
-        const auto nearest = closest_point(valleys_[index].centerline, point);
+        const auto& valley_index = index < valley_sampling_indices_.size() ?
+            valley_sampling_indices_[index] : empty_sampling_index;
+        const auto nearest = closest_point(valleys_[index].centerline, valley_index, point);
         const double outer = nearest.width * 1.8;
         if (nearest.absolute_distance >= outer) continue;
         const double source_fade = smoothstep(0.0, 0.16, nearest.longitudinal);

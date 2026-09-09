@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -141,5 +142,34 @@ int main() {
     TerrainRenderPageCache expected;
     (void)expected.synchronize(reset_field, nullptr, 1U, 1U, 0U);
     CHECK(same_pages(staged, expected));
+
+    // V4B1 must traverse the same real terrain-mesh path as legacy terrain,
+    // even though new games do not select V4 until authored water and macro
+    // neighbors are complete.
+    TerrainConfig blueprint_config{};
+    blueprint_config.resolution = 17U;
+    blueprint_config.sample_spacing = 16.0;
+    blueprint_config.fixture = TerrainFixture::RiverValley;
+    blueprint_config.seed = 1'000U;
+    blueprint_config.generator_version = metroplex::terrain::terrain_generator_blueprint_version;
+    TerrainHeightfield blueprint_field(blueprint_config);
+    for (std::int32_t z = -1; z <= 0; ++z) {
+        for (std::int32_t x = -1; x <= 0; ++x) blueprint_field.ensure_resident({x, z});
+    }
+    TerrainRenderPageCache blueprint_render;
+    const auto& blueprint_metrics = blueprint_render.synchronize(
+        blueprint_field, nullptr, 1U, 1U, 0U);
+    CHECK(blueprint_metrics.pages == 4U);
+    CHECK(blueprint_metrics.vertices > 0U && blueprint_metrics.indices > 0U);
+    CHECK(pages_are_finite(blueprint_render));
+    float minimum_height = std::numeric_limits<float>::infinity();
+    float maximum_height = -std::numeric_limits<float>::infinity();
+    for (const auto* page : blueprint_render.pages()) {
+        for (const auto& vertex : page->mesh.vertices) {
+            minimum_height = std::min(minimum_height, vertex.position[1]);
+            maximum_height = std::max(maximum_height, vertex.position[1]);
+        }
+    }
+    CHECK(maximum_height - minimum_height > 1.0F);
     return 0;
 }

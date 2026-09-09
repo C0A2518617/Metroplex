@@ -171,6 +171,17 @@ struct TerrainBoundaryContract {
     std::vector<TerrainBoundaryPortal> ridge_portals;
 };
 
+// Derived acceleration data. It is rebuilt from canonical spline points and is
+// intentionally excluded from persistence and state hashes.
+struct TerrainSplineSamplingBlock {
+    std::size_t first_segment = 0U;
+    std::size_t segment_end = 0U;
+    double minimum_x = 0.0;
+    double minimum_z = 0.0;
+    double maximum_x = 0.0;
+    double maximum_z = 0.0;
+};
+
 struct TerrainBlueprintConfig {
     std::uint32_t blueprint_version = 1;
     std::uint64_t seed = 0x4D4554524F504C58ULL;
@@ -210,6 +221,8 @@ public:
     [[nodiscard]] const std::vector<TerrainBoundaryContract>& boundaries() const noexcept { return boundaries_; }
 
 private:
+    void rebuild_sampling_indices();
+
     TerrainBlueprintConfig config_{};
     TerrainStartSite start_site_{};
     std::vector<TerrainMountainMass> mountains_;
@@ -222,6 +235,9 @@ private:
     std::vector<TerrainBuildablePlain> plains_;
     std::vector<TerrainLandCoverRegion> land_cover_;
     std::vector<TerrainBoundaryContract> boundaries_;
+    std::vector<std::vector<TerrainSplineSamplingBlock>> river_sampling_indices_;
+    std::vector<std::vector<TerrainSplineSamplingBlock>> ridge_sampling_indices_;
+    std::vector<std::vector<TerrainSplineSamplingBlock>> valley_sampling_indices_;
 };
 
 } // namespace metroplex::terrain

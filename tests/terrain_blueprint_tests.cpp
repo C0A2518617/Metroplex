@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <unordered_set>
 
@@ -88,11 +89,93 @@ void diagnostic_tests() {
 
 void compatibility_boundary_tests() {
     using namespace metroplex::terrain;
-    // V4A is deliberately diagnostic-only. Runtime terrain and old save
-    // reproduction remain on generator V3 until V4B is explicitly adopted.
+    // V4B is opt-in. New worlds remain on V3 until hydrology and cross-macro
+    // contracts are ready for adoption.
     CHECK(terrain_generator_current_version == 3U);
+    CHECK(terrain_generator_max_supported_version == 4U);
     TerrainConfig config{};
     CHECK(config.generator_version == 3U);
+
+    struct CompatibilityCase {
+        TerrainFixture fixture;
+        std::uint64_t expected_hash;
+    };
+    constexpr CompatibilityCase cases[] = {
+        {TerrainFixture::Flat, 0x87880b5d75e6fcefULL},
+        {TerrainFixture::Rolling, 0x8efc32ea2487ad47ULL},
+        {TerrainFixture::Ridge, 0x70c9eb9a7265e761ULL},
+        {TerrainFixture::Coastal, 0x24e38aaa44903f84ULL},
+        {TerrainFixture::RiverValley, 0x23498a738e61d8ebULL},
+    };
+    for (const auto& entry : cases) {
+        TerrainConfig legacy_config{};
+        legacy_config.fixture = entry.fixture;
+        legacy_config.seed = 12'345U;
+        TerrainHeightfield field(legacy_config);
+        for (std::int32_t index = 0; index < 100; ++index) {
+            field.ensure_resident({index, 100});
+        }
+        CHECK(field.state_hash() == entry.expected_hash);
+    }
+}
+
+void heightfield_v4_tests() {
+    using namespace metroplex::terrain;
+    TerrainConfig config{};
+    config.resolution = 33U;
+    config.sample_spacing = 16.0;
+    config.fixture = TerrainFixture::RiverValley;
+    config.seed = 1'000U;
+    config.generator_version = terrain_generator_blueprint_version;
+
+    TerrainHeightfield field(config);
+    const auto horizontal_left = field.generate_page_copy({-1, 0});
+    const auto horizontal_right = field.generate_page_copy({0, 0});
+    const auto vertical_top = field.generate_page_copy({0, -1});
+    const auto vertical_bottom = field.generate_page_copy({0, 0});
+    CHECK(horizontal_left.validate());
+    CHECK(horizontal_right.validate());
+    CHECK(vertical_top.validate());
+    CHECK(vertical_bottom.validate());
+    for (std::uint32_t index = 0; index < config.resolution; ++index) {
+        CHECK(horizontal_left.heights[static_cast<std::size_t>(index) * config.resolution +
+            (config.resolution - 1U)] ==
+            horizontal_right.heights[static_cast<std::size_t>(index) * config.resolution]);
+        CHECK(vertical_top.heights[static_cast<std::size_t>(config.resolution - 1U) *
+            config.resolution + index] == vertical_bottom.heights[index]);
+    }
+
+    const auto blueprint = TerrainBlueprint::generate({1U, config.seed,
+        TerrainBlueprintPreset::RiverTerrace, 16'384.0});
+    for (const auto [x, z] : {TerrainPoint{-8'000.0, -7'504.0}, TerrainPoint{-2'048.0, 512.0},
+             TerrainPoint{0.0, 0.0}, TerrainPoint{2'560.0, -1'024.0},
+             TerrainPoint{7'504.0, 8'000.0}}) {
+        const auto expected = static_cast<float>(blueprint.sample_preview(x, z).design_height);
+        CHECK(field.sample_generated_height(x, z) == expected);
+        CHECK(procedural_height(config, x, z) == expected);
+        CHECK(overview_height(config, x, z) == expected);
+    }
+
+    field.ensure_resident({0, 0});
+    const auto captured = field.capture_persistent_state();
+    CHECK(captured.config.generator_version == terrain_generator_blueprint_version);
+    TerrainHeightfield restored;
+    std::string error;
+    CHECK(restored.restore_persistent_state(captured, &error));
+    CHECK(error.empty());
+    CHECK(restored.config().generator_version == terrain_generator_blueprint_version);
+    CHECK(restored.sample_generated_height(512.0, 256.0) ==
+        field.sample_generated_height(512.0, 256.0));
+
+    bool rejected = false;
+    try {
+        auto invalid = config;
+        invalid.fixture = TerrainFixture::Rolling;
+        [[maybe_unused]] TerrainHeightfield unsupported(invalid);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    CHECK(rejected);
 }
 
 } // namespace
@@ -101,6 +184,7 @@ int main() {
     deterministic_feature_tests();
     diagnostic_tests();
     compatibility_boundary_tests();
+    heightfield_v4_tests();
     if (failures == 0) std::cout << "metroplex_terrain_blueprint_tests: all checks passed\n";
     else std::cout << "metroplex_terrain_blueprint_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

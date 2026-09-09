@@ -5062,7 +5062,7 @@ void print_rail_result(const RailBenchmarkResult& result, bool json) {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|building_development|lifecycle|roads|rail|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|municipal_finance|road_network|road_edit|road_mesh|terrain|terrain_blueprint|terrain_edit|structures|hydrology|water|sewage|utility_only|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|building_development|lifecycle|roads|rail|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|municipal_finance|road_network|road_edit|road_mesh|terrain|terrain_blueprint|terrain_blueprint_heightfield|terrain_edit|structures|hydrology|water|sewage|utility_only|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -5075,6 +5075,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark road_mesh 100000 --pattern straight|curve-heavy|churn [--operations 1..10000] [--json]\n"
                      "       metroplex_benchmark terrain 1000000 --fixture flat|rolling|ridge|mountainous|coastal|river-valley [--seed N] [--json]\n"
                      "       metroplex_benchmark terrain_blueprint 16 --preset river-terrace --seed 1000 --extent 8192 --map-resolution 256 --output build/terrain-blueprint-audit [--json]\n"
+                     "       metroplex_benchmark terrain_blueprint_heightfield 100000 --seed 1000 [--json]\n"
                      "       metroplex_benchmark terrain_edit 100000 [--json]\n"
                      "       metroplex_benchmark structures 100000 [--json]\n"
                      "       metroplex_benchmark hydrology 100000 [--json]\n"
@@ -5257,7 +5258,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "building_development" && workload != "lifecycle" && workload != "roads" && workload != "rail" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "municipal_finance" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_blueprint" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "utility_only" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "building_development" && workload != "lifecycle" && workload != "roads" && workload != "rail" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "municipal_finance" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_blueprint" && workload != "terrain_blueprint_heightfield" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "utility_only" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -5388,6 +5389,10 @@ int main(int argc, char** argv) {
             const auto report = metroplex::benchmark::run_terrain_blueprint_batch(options);
             metroplex::benchmark::print_terrain_blueprint_batch(report, json);
             if (!report.hard_pass) throw std::runtime_error("terrain blueprint hard checks failed");
+        } else if (workload == "terrain_blueprint_heightfield") {
+            const auto report = metroplex::benchmark::run_terrain_blueprint_heightfield(count, seed);
+            metroplex::benchmark::print_terrain_blueprint_heightfield(report, json);
+            if (!report.hard_pass) throw std::runtime_error("terrain blueprint heightfield hard checks failed");
         } else if (workload == "terrain_edit") {
             print_terrain_edit_result(run_terrain_edit_benchmark(count), json);
         } else if (workload == "structures") {

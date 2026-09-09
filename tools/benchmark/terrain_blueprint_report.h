@@ -36,8 +36,27 @@ struct TerrainBlueprintBatchReport {
     bool hard_pass = false;
 };
 
+struct TerrainBlueprintHeightfieldReport {
+    std::uint64_t seed = 0U;
+    std::uint64_t sample_count = 0U;
+    std::uint32_t generated_pages = 0U;
+    double blueprint_generation_ms = 0.0;
+    double sample_ms = 0.0;
+    double nanoseconds_per_sample = 0.0;
+    double page_generation_ms = 0.0;
+    double milliseconds_per_page = 0.0;
+    double maximum_page_seam_delta = 0.0;
+    double maximum_blueprint_delta = 0.0;
+    std::uint64_t state_hash = 0U;
+    bool hard_pass = false;
+};
+
 [[nodiscard]] TerrainBlueprintBatchReport run_terrain_blueprint_batch(
     const TerrainBlueprintBatchOptions& options);
 void print_terrain_blueprint_batch(const TerrainBlueprintBatchReport& report, bool json);
+[[nodiscard]] TerrainBlueprintHeightfieldReport run_terrain_blueprint_heightfield(
+    std::uint64_t sample_count, std::uint64_t seed);
+void print_terrain_blueprint_heightfield(const TerrainBlueprintHeightfieldReport& report,
+    bool json);
 
 } // namespace metroplex::benchmark

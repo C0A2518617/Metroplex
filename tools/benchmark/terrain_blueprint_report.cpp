@@ -1,5 +1,7 @@
 #include "tools/benchmark/terrain_blueprint_report.h"
 
+#include "engine/terrain/terrain_heightfield.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -328,6 +330,120 @@ void print_terrain_blueprint_batch(const TerrainBlueprintBatchReport& report, bo
             minimum_buildable << '/' << maximum_buildable << "\nrelief min/max: " <<
             minimum_relief << '/' << maximum_relief << " m\natlas: " <<
             report.html_path << '\n';
+    }
+}
+
+TerrainBlueprintHeightfieldReport run_terrain_blueprint_heightfield(
+    std::uint64_t sample_count, std::uint64_t seed) {
+    if (sample_count == 0U || sample_count > 10'000'000U) {
+        throw std::invalid_argument("terrain blueprint heightfield sample count must be in [1, 10000000]");
+    }
+    TerrainBlueprintHeightfieldReport report{};
+    report.seed = seed;
+    report.sample_count = sample_count;
+
+    terrain::TerrainBlueprintConfig blueprint_config{};
+    blueprint_config.seed = seed;
+    const auto blueprint_start = std::chrono::steady_clock::now();
+    const auto blueprint = terrain::TerrainBlueprint::generate(blueprint_config);
+    const auto blueprint_finished = std::chrono::steady_clock::now();
+    report.blueprint_generation_ms = std::chrono::duration<double, std::milli>(
+        blueprint_finished - blueprint_start).count();
+
+    terrain::TerrainConfig config{};
+    config.resolution = 33U;
+    config.sample_spacing = 16.0;
+    config.fixture = terrain::TerrainFixture::RiverValley;
+    config.seed = seed;
+    config.generator_version = terrain::terrain_generator_blueprint_version;
+    terrain::TerrainHeightfield heightfield(config);
+
+    volatile float sample_sink = 0.0F;
+    const auto sample_start = std::chrono::steady_clock::now();
+    for (std::uint64_t index = 0U; index < sample_count; ++index) {
+        const auto mixed_x = index * 0x9E3779B97F4A7C15ULL + seed;
+        const auto mixed_z = index * 0xBF58476D1CE4E5B9ULL + (seed ^ 0x94D049BB133111EBULL);
+        const double x = (static_cast<double>(mixed_x % 1'000'001ULL) / 1'000'000.0 - 0.5) * 16'000.0;
+        const double z = (static_cast<double>(mixed_z % 1'000'001ULL) / 1'000'000.0 - 0.5) * 16'000.0;
+        sample_sink = sample_sink + heightfield.sample_generated_height(x, z);
+    }
+    const auto sample_finished = std::chrono::steady_clock::now();
+    (void)sample_sink;
+    report.sample_ms = std::chrono::duration<double, std::milli>(sample_finished - sample_start).count();
+    report.nanoseconds_per_sample = report.sample_ms * 1'000'000.0 /
+        static_cast<double>(sample_count);
+
+    constexpr std::int32_t page_radius = 2;
+    const auto page_start = std::chrono::steady_clock::now();
+    for (std::int32_t z = -page_radius; z <= page_radius; ++z) {
+        for (std::int32_t x = -page_radius; x <= page_radius; ++x) {
+            heightfield.ensure_resident({x, z});
+            ++report.generated_pages;
+        }
+    }
+    const auto page_finished = std::chrono::steady_clock::now();
+    report.page_generation_ms = std::chrono::duration<double, std::milli>(page_finished - page_start).count();
+    report.milliseconds_per_page = report.page_generation_ms /
+        static_cast<double>(report.generated_pages);
+
+    for (std::int32_t z = -page_radius; z <= page_radius; ++z) {
+        for (std::int32_t x = -page_radius; x <= page_radius; ++x) {
+            const auto* page = heightfield.find_page({x, z});
+            if (page == nullptr) continue;
+            if (x < page_radius) {
+                const auto* right = heightfield.find_page({x + 1, z});
+                for (std::uint32_t row = 0U; right != nullptr && row < config.resolution; ++row) {
+                    report.maximum_page_seam_delta = std::max(report.maximum_page_seam_delta,
+                        std::abs(static_cast<double>(page->heights[static_cast<std::size_t>(row) * config.resolution + config.resolution - 1U]) -
+                            right->heights[static_cast<std::size_t>(row) * config.resolution]));
+                }
+            }
+            if (z < page_radius) {
+                const auto* bottom = heightfield.find_page({x, z + 1});
+                for (std::uint32_t column = 0U; bottom != nullptr && column < config.resolution; ++column) {
+                    report.maximum_page_seam_delta = std::max(report.maximum_page_seam_delta,
+                        std::abs(static_cast<double>(page->heights[static_cast<std::size_t>(config.resolution - 1U) * config.resolution + column]) -
+                            bottom->heights[column]));
+                }
+            }
+        }
+    }
+    for (std::int32_t z = -64; z <= 64; z += 8) {
+        for (std::int32_t x = -64; x <= 64; x += 8) {
+            const double world_x = static_cast<double>(x) * config.sample_spacing;
+            const double world_z = static_cast<double>(z) * config.sample_spacing;
+            const double expected = static_cast<float>(blueprint.sample_preview(world_x, world_z).design_height);
+            report.maximum_blueprint_delta = std::max(report.maximum_blueprint_delta,
+                std::abs(static_cast<double>(heightfield.sample_generated_height(world_x, world_z)) - expected));
+        }
+    }
+    report.state_hash = heightfield.state_hash();
+    report.hard_pass = report.maximum_page_seam_delta == 0.0 &&
+        report.maximum_blueprint_delta == 0.0 && std::isfinite(report.nanoseconds_per_sample) &&
+        std::isfinite(report.milliseconds_per_page);
+    return report;
+}
+
+void print_terrain_blueprint_heightfield(const TerrainBlueprintHeightfieldReport& report,
+    bool json) {
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"terrain_blueprint_heightfield\",\"seed\":{},\"samples\":{},\"pages\":{},\"blueprint_generation_ms\":{:.6f},\"sample_ms\":{:.6f},\"nanoseconds_per_sample\":{:.3f},\"page_generation_ms\":{:.6f},\"milliseconds_per_page\":{:.6f},\"maximum_page_seam_delta\":{:.9f},\"maximum_blueprint_delta\":{:.9f},\"state_hash\":\"{:016x}\",\"hard_pass\":{}}}\n",
+            report.seed, report.sample_count, report.generated_pages,
+            report.blueprint_generation_ms, report.sample_ms, report.nanoseconds_per_sample,
+            report.page_generation_ms, report.milliseconds_per_page,
+            report.maximum_page_seam_delta, report.maximum_blueprint_delta,
+            report.state_hash, report.hard_pass ? "true" : "false");
+    } else {
+        std::cout << "workload: terrain_blueprint_heightfield\nseed/samples/pages: " <<
+            report.seed << '/' << report.sample_count << '/' << report.generated_pages <<
+            "\nblueprint generation ms: " << report.blueprint_generation_ms <<
+            "\nsampling ms/ns per sample: " << report.sample_ms << '/' <<
+            report.nanoseconds_per_sample << "\npage generation ms/ms per page: " <<
+            report.page_generation_ms << '/' << report.milliseconds_per_page <<
+            "\nmax page seam/blueprint delta: " << report.maximum_page_seam_delta << '/' <<
+            report.maximum_blueprint_delta << "\nstate hash: " << hash_text(report.state_hash) <<
+            "\nhard checks: " << (report.hard_pass ? "PASS" : "FAIL") << '\n';
     }
 }
 
