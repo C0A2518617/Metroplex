@@ -245,7 +245,7 @@ bool SaveManager::save(SaveSlot slot, const game::GameSessionPersistentState& st
     const bool result = game::save_game_session(slot_path(slot), state, error, metadata);
     if (result) {
         summary_cache_[slot_index(slot)].initialized = false;
-        catalog_cache_initialized_ = false;
+        invalidate_catalog_cache();
     }
     // A failed automatic attempt must still consume one cadence interval;
     // otherwise a persistent validation or I/O error retries every fixed tick.
@@ -261,7 +261,7 @@ bool SaveManager::save(SaveSlot slot, const CitySaveState& state, const game::Sa
         const auto summary = summary_from_state(state, signature);
         if (!write_summary_metadata(path, summary)) remove_summary_metadata(path);
         summary_cache_[slot_index(slot)].initialized = false;
-        catalog_cache_initialized_ = false;
+        invalidate_catalog_cache();
     }
     // City autosaves use this overload in the product loop and need the same
     // failure backoff as the standalone session overload above.
@@ -461,8 +461,7 @@ bool SaveManager::save_manual(const CitySaveState& state,
         const auto signature = file_signature(path);
         const auto summary = summary_from_state(state, signature);
         if (!write_summary_metadata(path, summary)) remove_summary_metadata(path);
-        path_summary_cache_.clear();
-        catalog_cache_initialized_ = false;
+        invalidate_catalog_cache();
     }
     return saved;
 }
@@ -483,8 +482,7 @@ bool SaveManager::save_autosave(const CitySaveState& state,
     // Rotation can change one or more files even if a later copy or the final
     // write fails. Invalidate before the first mutation so the recovery picker
     // can never retain a stale generation list.
-    path_summary_cache_.clear();
-    catalog_cache_initialized_ = false;
+    invalidate_catalog_cache();
     for (std::uint32_t generation = 2U; generation > 0U; --generation) {
         const auto source = city_save_path(state.session.rules.city_id,
             CitySaveKind::Autosave, generation - 1U);
@@ -524,9 +522,11 @@ void SaveManager::invalidate_catalog_cache() noexcept {
     path_summary_cache_.clear();
     catalog_cache_.clear();
     catalog_cache_initialized_ = false;
+    ++catalog_revision_;
+    if (catalog_revision_ == 0U) catalog_revision_ = 1U;
 }
 
-std::vector<CitySaveCatalogEntry> SaveManager::catalog() const {
+const std::vector<CitySaveCatalogEntry>& SaveManager::catalog() const {
     if (catalog_cache_initialized_) return catalog_cache_;
     const auto began = std::chrono::steady_clock::now();
     last_catalog_metrics_ = {};
@@ -621,7 +621,7 @@ bool SaveManager::load_path(const std::filesystem::path& path, CitySaveState& st
 
 bool SaveManager::load_save(std::string_view id, CitySaveState& state,
     SaveLoadReport* report) const {
-    const auto entries = catalog();
+    const auto& entries = catalog();
     const auto found = std::find_if(entries.begin(), entries.end(),
         [&](const CitySaveCatalogEntry& entry) { return entry.id == id; });
     if (found == entries.end()) {
@@ -647,7 +647,7 @@ bool SaveManager::load_save(std::string_view id, CitySaveState& state,
 }
 
 std::optional<std::string> SaveManager::continue_save_id() const {
-    const auto entries = catalog();
+    const auto& entries = catalog();
     if (entries.empty()) return {};
     return entries.front().id;
 }

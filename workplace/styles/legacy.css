@@ -66,12 +66,15 @@ html, body, #frame, #frame * { cursor:none !important; }
   position:fixed;
   left:0;
   top:0;
+  --cursor-x:0px;
+  --cursor-y:0px;
   width:18px;
   height:18px;
   pointer-events:none;
   z-index:100000;
   opacity:0;
-  transform:translate(-50%,-50%);
+  transform:translate3d(var(--cursor-x),var(--cursor-y),0) translate(-50%,-50%);
+  will-change:transform;
   filter:drop-shadow(0 2px 3px rgba(0,0,0,.75));
   transition:opacity .08s ease, width .12s ease, height .12s ease;
 }
@@ -110,7 +113,7 @@ html, body, #frame, #frame * { cursor:none !important; }
   border-radius:50%;
   transform:none;
 }
-#metroplexCursor.pressed { transform:translate(-50%,-50%) scale(.82); }
+#metroplexCursor.pressed { transform:translate3d(var(--cursor-x),var(--cursor-y),0) translate(-50%,-50%) scale(.82); }
 .data-hover-tooltip {
   position:fixed;
   left:0;
@@ -2429,12 +2432,39 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .menu-layer.open { opacity:1; pointer-events:auto; }
 .load-layer { z-index:140; }
 .load-layer .menu-window {
-  width:min(520px, 86%);
+  width:min(680px, 92%);
   max-height:min(720px, calc(100vh - 32px));
   display:grid;
-  grid-template-rows:auto minmax(0, 1fr) auto auto;
+  grid-template-rows:auto auto auto minmax(0, 1fr) auto auto;
   overflow:hidden;
 }
+.load-catalog-tools {
+  display:grid;
+  grid-template-columns:minmax(150px,1fr) auto auto;
+  gap:6px;
+  align-items:center;
+  margin-bottom:8px;
+}
+.load-catalog-tools input,
+.load-catalog-tools select {
+  min-width:0;
+  height:32px;
+  padding:5px 8px;
+  color:var(--text);
+  background:#13222a;
+  border:1px solid #536b77;
+  font:11px inherit;
+}
+.load-result-count { grid-column:1/-1; color:var(--muted); font:10px Consolas,monospace; }
+.load-more {
+  width:100%;
+  min-height:34px;
+  color:var(--accent);
+  background:#142832;
+  border:1px solid #45626f;
+  font:700 11px inherit;
+}
+.load-more:hover { background:#1b3541; }
 .load-slot-list {
   display:grid;
   align-content:start;
@@ -2456,6 +2486,10 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .load-slot-name { font-weight:800; }
 .load-slot-city { color:var(--text); font-size:11px; font-weight:650; }
 .menu-item:disabled { opacity:.45; cursor:not-allowed; }
+@media (max-width:640px) {
+  .load-catalog-tools { grid-template-columns:1fr 1fr; }
+  .load-catalog-tools input { grid-column:1/-1; }
+}
 .menu-window {
   width:min(300px, 70%);
   max-height:calc(100vh - 32px);

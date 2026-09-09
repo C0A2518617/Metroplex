@@ -325,7 +325,8 @@ def main() -> int:
                       '--scroll-thumb:', '*::-webkit-scrollbar-thumb',
                       'scrollbar-color:var(--scroll-thumb) var(--scroll-track)',
                       '.load-slot-list {', 'overflow-y:auto;',
-                      'grid-template-rows:auto minmax(0, 1fr) auto auto;',
+                      'grid-template-rows:auto auto auto minmax(0, 1fr) auto auto;',
+                      '.load-catalog-tools {',
                       '.system-window-body {', 'scrollbar-gutter:stable;')) and
                   '*::-webkit-scrollbar { width:0' not in legacy_css and
                   '.win-left::-webkit-scrollbar { width:0' not in legacy_css,

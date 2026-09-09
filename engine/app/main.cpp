@@ -2534,6 +2534,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             shipping_settings.edge_scroll = false;
             shipping_settings.vsync = false;
         }
+        // Fixtures and visual diagnostics are disposable processes. They used
+        // to create a fresh autosave city on their first simulation tick,
+        // polluting the player's library with thousands of 0/1000-population
+        // entries. Only an ordinary interactive session owns product saves.
+        const bool product_autosave_allowed = !playable_city_fixture &&
+            benchmark_city_population == 0U && perf_capture_path.empty() &&
+            ui_icon_capture_path.empty() && ui_screenshot_path.empty() &&
+            !catalog_visual_capture && !japan_night_showcase &&
+            !playable_city_capture && !smoke_test && !render_benchmark;
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         // The WebView is the product UI. Keep benchmark/smoke-test runs
         // headless and deterministic, but retain it for the explicit cab-view
@@ -9837,6 +9846,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         auto last_ui_build_time = std::chrono::steady_clock::time_point::min();
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         auto last_web_ui_snapshot = std::chrono::steady_clock::time_point::min();
+        std::uint64_t web_save_catalog_revision_sent = 0U;
         enum class UiScreenshotStage : std::uint8_t {
             Idle,
             AwaitingUi,
@@ -16247,7 +16257,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
                         // Deterministic captures are read-only diagnostics. They
                         // must never replace the player's real autosave slot.
-                        if (game_active && perf_capture_path.empty() &&
+                        if (game_active && product_autosave_allowed &&
                             save_manager.autosave_due(std::chrono::steady_clock::now())) {
                             (void)begin_background_autosave();
                         }
@@ -18084,7 +18094,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (next_station != rail_network.stations().end())
                             cab_next_station_name = next_station->name;
                     }
-                    const auto save_catalog = save_manager.catalog();
+                    const bool web_save_catalog_visible = web_pause_menu_open ||
+                        player_ui.screen == ui::UiScreen::MainMenu ||
+                        player_ui.screen == ui::UiScreen::PauseMenu;
+                    const auto web_save_catalog_revision = save_manager.catalog_revision();
+                    const bool include_web_save_catalog = web_save_catalog_visible &&
+                        web_save_catalog_revision_sent != web_save_catalog_revision;
                     const building::ParcelRecord* web_hover_parcel = nullptr;
                     if (const auto* building = pick_building_from_ray(
                             cursor_ray_origin, cursor_ray_direction))
@@ -18424,29 +18439,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"state\":\"" << json_escape(load_status_state)
                         << "\",\"message\":\"" << json_escape(load_status_message)
                         << "\",\"detail\":\"" << json_escape(load_status_detail) << "\"}"
-                        << ",\"saveEntries\":[";
-                    for (std::size_t index = 0U; index < save_catalog.size(); ++index) {
-                        const auto& entry = save_catalog[index];
-                        const auto& save = entry.summary;
-                        if (index != 0U) snapshot << ',';
-                        snapshot << "{\"id\":\"" << json_escape(entry.id) << "\""
-                            << ",\"cityId\":\"" << json_escape(entry.city_id) << "\""
-                            << ",\"kind\":\""
-                            << (entry.kind == shipping::CitySaveKind::Manual ? "manual" : "autosave")
-                            << "\",\"generation\":" << entry.generation
-                            << ",\"importedLegacy\":" << (entry.imported_legacy ? "true" : "false")
-                            << ",\"recoveredBackup\":" << (save.recovered_backup ? "true" : "false")
-                            << ",\"cityName\":\"" << json_escape(save.city_name) << "\""
-                            << ",\"population\":" << save.population
-                            << ",\"year\":" << save.year
-                            << ",\"month\":" << static_cast<unsigned int>(save.month)
-                            << ",\"roads\":" << save.road_count
-                            << ",\"buildings\":" << save.building_count
-                            << ",\"modifiedUnixSeconds\":" << save.modified_unix_seconds
-                            << '}';
+                        << ",\"saveCatalogRevision\":" << web_save_catalog_revision;
+                    if (include_web_save_catalog) {
+                        const auto& save_catalog = save_manager.catalog();
+                        snapshot << ",\"saveEntries\":[";
+                        for (std::size_t index = 0U; index < save_catalog.size(); ++index) {
+                            const auto& entry = save_catalog[index];
+                            const auto& save = entry.summary;
+                            if (index != 0U) snapshot << ',';
+                            snapshot << "{\"id\":\"" << json_escape(entry.id) << "\""
+                                << ",\"cityId\":\"" << json_escape(entry.city_id) << "\""
+                                << ",\"kind\":\""
+                                << (entry.kind == shipping::CitySaveKind::Manual ? "manual" : "autosave")
+                                << "\",\"generation\":" << entry.generation
+                                << ",\"importedLegacy\":" << (entry.imported_legacy ? "true" : "false")
+                                << ",\"recoveredBackup\":" << (save.recovered_backup ? "true" : "false")
+                                << ",\"cityName\":\"" << json_escape(save.city_name) << "\""
+                                << ",\"population\":" << save.population
+                                << ",\"year\":" << save.year
+                                << ",\"month\":" << static_cast<unsigned int>(save.month)
+                                << ",\"roads\":" << save.road_count
+                                << ",\"buildings\":" << save.building_count
+                                << ",\"modifiedUnixSeconds\":" << save.modified_unix_seconds
+                                << '}';
+                        }
+                        snapshot << ']';
                     }
-                    snapshot << "]"
-                        << ",\"newWorld\":{\"active\":"
+                    snapshot << ",\"newWorld\":{\"active\":"
                         << (player_ui.screen == ui::UiScreen::NewGameSetup ? "true" : "false")
                         << ",\"terrain\":\"" << terrain_fixture_name(pending_terrain_config.fixture) << "\""
                         << ",\"seed\":" << pending_terrain_config.seed
@@ -18898,7 +18917,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     append_road_builder_snapshot(snapshot);
                     append_asset_builder_snapshot(snapshot);
                     snapshot << '}';
-                    if (web_ui.post_json(snapshot.str())) last_web_ui_snapshot = frame_time;
+                    if (web_ui.post_json(snapshot.str())) {
+                        last_web_ui_snapshot = frame_time;
+                        if (include_web_save_catalog)
+                            web_save_catalog_revision_sent = web_save_catalog_revision;
+                    }
                 }
 #endif
                 const double preview_cost = road_tool.placing() ? road_preview_cost :

@@ -11772,7 +11772,9 @@ void shipping_demo_save_tests() {
     auto city_alpha = summary_city;
     city_alpha.session.rules.city_id = "city-alpha";
     city_alpha.session.rules.city_name = "Alpha";
+    const auto catalog_revision_before_city_save = manager.catalog_revision();
     CHECK(manager.save_manual(city_alpha, {}, &error));
+    CHECK(manager.catalog_revision() != catalog_revision_before_city_save);
     city_alpha.session.rules.city_name = "Alpha Renamed";
     for (std::uint32_t generation = 0U; generation < 4U; ++generation) {
         city_alpha.world.simulation_tick = 100U + generation;
@@ -11782,6 +11784,10 @@ void shipping_demo_save_tests() {
     city_beta.session.rules.city_id = "city-beta";
     city_beta.session.rules.city_name = "Beta";
     CHECK(manager.save_manual(city_beta, {}, &error));
+    const auto catalog_revision_after_city_saves = manager.catalog_revision();
+    const auto* cached_catalog_address = &manager.catalog();
+    CHECK(&manager.catalog() == cached_catalog_address);
+    CHECK(manager.catalog_revision() == catalog_revision_after_city_saves);
     const auto city_catalog = manager.catalog();
     CHECK(std::count_if(city_catalog.begin(), city_catalog.end(), [](const auto& entry) {
         return entry.city_id == "city-alpha" && entry.kind == shipping::CitySaveKind::Manual;

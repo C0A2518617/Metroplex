@@ -43,7 +43,7 @@ window.applyTitleScreen = state => {
   titleLayer.hidden = !open;
   titleContinue.disabled = !state?.savedGameAvailable;
   titleContinue.title = state?.savedGameAvailable ? '' : '保存された都市はありません';
-  applySaveCatalog(state?.saveEntries || []);
+  if (Array.isArray(state?.saveEntries)) applySaveCatalog(state.saveEntries);
   const status = state?.loadStatus || {};
   const revision = Number(status.revision || 0);
   if (revision !== loadStatusRevision) {
@@ -168,9 +168,17 @@ const updateMetroplexCursorMode = () => {
   const selectedTool = document.querySelector('.tool.selected')?.dataset.tool;
   metroplexCursor.classList.toggle('road-mode', selectedTool === 'roads');
 };
-document.addEventListener('pointermove', event => {
-  metroplexCursor.style.left = `${event.clientX}px`;
-  metroplexCursor.style.top = `${event.clientY}px`;
+let pendingCursorEvent = null;
+let cursorAnimationFrame = 0;
+const paintMetroplexCursor = () => {
+  cursorAnimationFrame = 0;
+  const event = pendingCursorEvent;
+  pendingCursorEvent = null;
+  if (!event) return;
+  // left/top invalidated layout on every raw WebView pointer event. A single
+  // compositor transform per display frame stays under the hardware cursor.
+  metroplexCursor.style.setProperty('--cursor-x', `${event.clientX}px`);
+  metroplexCursor.style.setProperty('--cursor-y', `${event.clientY}px`);
   metroplexCursor.classList.add('visible');
   updateMetroplexCursorMode();
   if (dataHoverTooltip) {
@@ -188,6 +196,10 @@ document.addEventListener('pointermove', event => {
       dataHoverTooltip.style.top = `${top}px`;
     }
   }
+};
+document.addEventListener('pointermove', event => {
+  pendingCursorEvent = event;
+  if (!cursorAnimationFrame) cursorAnimationFrame = requestAnimationFrame(paintMetroplexCursor);
 }, { passive:true });
 document.addEventListener('pointerdown', () => metroplexCursor.classList.add('pressed'));
 document.addEventListener('pointerup', () => metroplexCursor.classList.remove('pressed'));
@@ -3393,24 +3405,61 @@ function openMenu() {
 }
 function closeMenu() { menuLayer.classList.remove('open'); closeLoadDialog(); resetExitChoices(); }
 let saveCatalogSignature = '';
-function applySaveCatalog(entries = []) {
-  const catalog = Array.isArray(entries) ? entries : [];
-  const available = catalog.length > 0;
+let saveCatalogEntries = [];
+let saveCatalogVisibleLimit = 160;
+let saveCatalogVersion = 0;
+const loadFilter = document.getElementById('loadFilter');
+const loadKindFilter = document.getElementById('loadKindFilter');
+const loadSort = document.getElementById('loadSort');
+const loadResultCount = document.getElementById('loadResultCount');
+function renderSaveCatalog() {
+  const allEntries = saveCatalogEntries;
+  const query = String(loadFilter?.value || '').trim().toLocaleLowerCase();
+  const kindFilter = loadKindFilter?.value || 'all';
+  const sortMode = loadSort?.value || 'newest';
+  const available = allEntries.length > 0;
   const locale = uiLocale();
   const englishUi = locale.toLowerCase().startsWith('en');
-  const signature = `${locale}:${JSON.stringify(catalog)}`;
+  if (loadFilter) {
+    loadFilter.placeholder = englishUi ? 'Search city name' : '都市名を検索';
+    loadFilter.setAttribute('aria-label', englishUi ? 'Filter saved cities' : 'セーブデータを検索');
+  }
+  const kindLabels = englishUi ? ['All saves','Manual saves','Autosaves'] : ['すべての保存','通常保存','オートセーブ'];
+  const sortLabels = englishUi
+    ? ['Modified: newest','Modified: oldest','Population: high to low','Population: low to high','City name']
+    : ['更新日時：新しい順','更新日時：古い順','人口：多い順','人口：少ない順','都市名順'];
+  [...(loadKindFilter?.options || [])].forEach((option,index) => { option.textContent = kindLabels[index]; });
+  [...(loadSort?.options || [])].forEach((option,index) => { option.textContent = sortLabels[index]; });
+  const catalog = allEntries.filter(entry => {
+    if (kindFilter !== 'all' && entry.kind !== kindFilter) return false;
+    if (!query) return true;
+    const haystack = `${entry.cityName || ''} ${entry.population || 0} ${entry.year || 0}/${entry.month || 0}`.toLocaleLowerCase();
+    return haystack.includes(query);
+  });
+  const tieNewest = (left,right) => Number(right.modifiedUnixSeconds || 0) - Number(left.modifiedUnixSeconds || 0);
+  catalog.sort((left,right) => {
+    if (sortMode === 'oldest') return -tieNewest(left,right);
+    if (sortMode === 'population-desc') return Number(right.population || 0) - Number(left.population || 0) || tieNewest(left,right);
+    if (sortMode === 'population-asc') return Number(left.population || 0) - Number(right.population || 0) || tieNewest(left,right);
+    if (sortMode === 'city') return String(left.cityName || '').localeCompare(String(right.cityName || ''),locale) || tieNewest(left,right);
+    return tieNewest(left,right);
+  });
+  const visibleCatalog = catalog.slice(0, saveCatalogVisibleLimit);
+  const signature = `${locale}:${query}:${kindFilter}:${sortMode}:${saveCatalogVisibleLimit}:${saveCatalogVersion}`;
   if (signature !== saveCatalogSignature) {
     saveCatalogSignature = signature;
     const list = document.getElementById('loadSlotList');
     list.replaceChildren();
-    if (!available) {
+    if (!catalog.length) {
       const empty = document.createElement('div');
       empty.className = 'load-empty';
-      empty.textContent = englishUi ? 'No saved city is available' : '保存された都市はありません';
+      empty.textContent = available
+        ? (englishUi ? 'No save matches the filters' : '条件に一致するセーブはありません')
+        : (englishUi ? 'No saved city is available' : '保存された都市はありません');
       list.append(empty);
     } else {
       const groups = new Map();
-      catalog.forEach(entry => {
+      visibleCatalog.forEach(entry => {
         const key = entry.cityId || entry.cityName || 'legacy';
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(entry);
@@ -3467,12 +3516,43 @@ function applySaveCatalog(entries = []) {
         });
         list.append(group);
       });
+      if (visibleCatalog.length < catalog.length) {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'load-more';
+        const increment = Math.min(160, catalog.length - visibleCatalog.length);
+        more.textContent = englishUi ? `Show ${increment} more` : `さらに${increment}件を表示`;
+        more.addEventListener('click', () => {
+          saveCatalogVisibleLimit += 160;
+          renderSaveCatalog();
+        });
+        list.append(more);
+      }
     }
   }
+  if (loadResultCount) loadResultCount.textContent = englishUi
+    ? `${catalog.length} of ${allEntries.length} saves`
+    : `${allEntries.length}件中 ${catalog.length}件を表示`;
   titleLoad.disabled = !available;
   const pauseLoad = document.querySelector('[data-menu="load"]');
   if (pauseLoad) pauseLoad.disabled = !available;
 }
+function applySaveCatalog(entries = []) {
+  saveCatalogEntries = Array.isArray(entries) ? entries : [];
+  saveCatalogVisibleLimit = 160;
+  ++saveCatalogVersion;
+  saveCatalogSignature = '';
+  renderSaveCatalog();
+}
+[loadFilter,loadKindFilter,loadSort].forEach(control =>
+  control?.addEventListener(control === loadFilter ? 'input' : 'change', () => {
+    saveCatalogVisibleLimit = 160;
+    renderSaveCatalog();
+  }));
+document.addEventListener('metroplex:localechange', () => {
+  saveCatalogSignature = '';
+  renderSaveCatalog();
+});
 function openLoadDialog() { loadLayer.classList.add('open'); }
 function closeLoadDialog() { loadLayer.classList.remove('open'); }
 document.querySelectorAll('[data-load-open]').forEach(button => button.onclick = openLoadDialog);

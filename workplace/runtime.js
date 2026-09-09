@@ -1325,12 +1325,22 @@
 
   const frame = document.getElementById('frame');
   let worldPointer = null;
+  let pendingWorldPointerMove = null;
+  let worldPointerMoveFrame = 0;
   const coordinates = event => ({
     x: event.clientX, y: event.clientY,
     viewportWidth: innerWidth, viewportHeight: innerHeight
   });
+  const flushWorldPointerMove = () => {
+    if (worldPointerMoveFrame) cancelAnimationFrame(worldPointerMoveFrame);
+    worldPointerMoveFrame = 0;
+    if (!pendingWorldPointerMove) return;
+    send({ type:'pointer', phase:'move', ...pendingWorldPointerMove });
+    pendingWorldPointerMove = null;
+  };
   frame.addEventListener('pointerdown', event => {
     if (event.target !== frame) return;
+    flushWorldPointerMove();
     worldPointer = { id:event.pointerId, button:event.button };
     frame.setPointerCapture(event.pointerId);
     send({ type: 'pointer', phase: 'down', button: event.button, ...coordinates(event) });
@@ -1340,15 +1350,19 @@
     // Pointer movement may target a transparent HUD/React child inside the
     // frame. It is still the authoritative world cursor position; only clicks
     // need strict world-surface hit testing.
-    send({ type: 'pointer', phase: 'move', button: event.button, ...coordinates(event) });
+    pendingWorldPointerMove = { button:event.button, ...coordinates(event) };
+    if (!worldPointerMoveFrame)
+      worldPointerMoveFrame = requestAnimationFrame(flushWorldPointerMove);
   });
   frame.addEventListener('pointerup', event => {
     if (worldPointer?.id !== event.pointerId) return;
+    flushWorldPointerMove();
     send({ type: 'pointer', phase: 'up', button: event.button, ...coordinates(event) });
     worldPointer = null;
   });
   const cancelWorldPointer = event => {
     if (worldPointer?.id !== event.pointerId) return;
+    flushWorldPointerMove();
     send({ type: 'pointer', phase: 'cancel', button: worldPointer.button, ...coordinates(event) });
     worldPointer = null;
   };

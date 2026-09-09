@@ -871,6 +871,22 @@
     <div class="menu-window">
       <div class="win-kicker">保存データ</div>
       <h2>都市を読み込む</h2>
+      <div class="load-catalog-tools">
+        <input id="loadFilter" type="search" autocomplete="off" placeholder="都市名を検索" aria-label="セーブデータを検索">
+        <select id="loadKindFilter" aria-label="保存種別で絞り込み">
+          <option value="all">すべての保存</option>
+          <option value="manual">通常保存</option>
+          <option value="autosave">オートセーブ</option>
+        </select>
+        <select id="loadSort" aria-label="セーブデータの並べ替え">
+          <option value="newest">更新日時：新しい順</option>
+          <option value="oldest">更新日時：古い順</option>
+          <option value="population-desc">人口：多い順</option>
+          <option value="population-asc">人口：少ない順</option>
+          <option value="city">都市名順</option>
+        </select>
+        <span id="loadResultCount" class="load-result-count" aria-live="polite"></span>
+      </div>
       <div class="load-slot-list" id="loadSlotList"><div class="load-empty">保存された都市はありません</div></div>
       <div class="load-status" id="loadStatus" role="status" aria-live="assertive" hidden></div>
       <button type="button" class="menu-item" data-load-close>キャンセル</button>

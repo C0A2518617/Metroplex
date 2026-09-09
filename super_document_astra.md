@@ -1661,3 +1661,17 @@ utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。
 必須 `build.bat test` のweb-ui-release全target、配置済みWeb UI検査、CTest44/44成功。`tests/asset_preview_tests.cpp` へ小物存在・無発光・疎な配置間隔・正面開口寸法を追記し、既存validation・予算検査も維持。8種単体の前後昼夜32画像、3種12棟反復の前後昼夜12画像、2種の近接昼夜4画像を `build/balcony-life-final/` に保存。対象別の詳細は `3d_models.md` 最新節。
 
 制約: 洗濯物は静止し天候・時間で出し入れしない。型別の固定配置なので同型個体は同じ小物配置。専用小物LOD、居住者simulation、低密度戸建て・fallbackへの変更は今回含まない。
+
+## 2026-09-09 カーソル遅延・診断セーブ増殖・ロード一覧操作
+
+実ユーザーデータ `AppData/Local/Metroplex/saves/cities` を読取り調査し、都市ディレクトリ1,120件中1,117件がランダムな32桁IDだった。sidecar metadataでは「Metroplex・人口1,000」が998件、「Metroplex・人口0」が98件。建物・街並み等の診断撮影processも通常ゲームと同じ即時autosave判定へ入り、processごとに新しいcity IDを保存していたことが主因。既存の通常保存1件＋autosave 3世代という同一都市内のrotation仕様は維持する。
+
+`engine/app/main.cpp` は、通常の対話型プレイだけにproduct autosaveを許可し、play-city fixture、各種visual/UI capture、benchmark、smoke testでは保存しない。隔離した `LOCALAPPDATA` で人口1,000のresidential実レンダリングcaptureを実行し、終了コード0・BMP生成成功・都市ディレクトリ生成0件を確認した。既にある1,120件は、本物の都市を誤削除しないため自動削除していない。
+
+カーソルは `workplace/legacy/app.js` の見た目を `left/top` のraw event更新からCSS `translate3d` のrequestAnimationFrame更新へ変更し、tooltip計測とtool状態参照も1画面更新につき最大1回にした。`workplace/runtime.js` からnativeへ送るworld pointer moveも同様に1画面更新へcoalesceし、down/up/cancel直前だけ保留座標をflushして入力順を保つ。さらに、従来100 msごとに全save catalogを値copy・JSON化していたsnapshotを、タイトル／pause系画面でcatalog revisionが変わった時だけ送る方式へ変更。`SaveManager::catalog()` はcacheのconst参照を返し、保存・外部background autosave完了時のrevision更新を追加した。
+
+ロード画面は都市名・人口・年月の検索、通常保存／autosaveのfilter、更新日時・人口・都市名のsortを追加。該当件数を表示し、巨大な既存libraryでもDOMを一度に作らないよう160件ずつ段階表示する。日本語／英語の表示と小画面2列layoutを用意し、catalog deltaが省略された通常のgameplay snapshotでは既存一覧を消さない。関連ファイルは `engine/shipping/save_manager.h/.cpp`、`engine/app/main.cpp`、`workplace/final.html`、`workplace/legacy/app.js`、`workplace/runtime.js`、`workplace/styles/legacy.css`、`workplace/localization.js`、`scripts/verify_web_ui.py`、`tests/test_main.cpp`、`workplace/ui/src/bridge/saveLibraryUxContracts.test.ts`。
+
+検証は必須 `build.bat test` のweb-ui-release全target、配置済みWeb UI検査、CTest **44/44成功**。`npm.cmd run check` はTypeScript／JS構文検査とVitest **64/64成功**。save managerでは保存によるrevision変更とcache参照の安定性を回帰検査した。実レンダリングcaptureでも既存の都市描画を確認した。
+
+制約: CSS描画のcustom cursorをOS hardware cursorへ置換したわけではなく、WebView2とnative間の1-frame分の追従遅延は残り得る。実セーブ1,120件の整理・削除は未実施。検索は都市名・人口・年月で、保存IDや道路／建物数の高度な条件式には未対応。load listは仮想スクロールではなく160件単位の段階表示である。

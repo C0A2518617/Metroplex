@@ -82,7 +82,10 @@ public:
         const game::SaveMetadata& metadata = {}, std::string* error = nullptr);
     bool load_save(std::string_view id, CitySaveState& state,
         SaveLoadReport* report = nullptr) const;
-    [[nodiscard]] std::vector<CitySaveCatalogEntry> catalog() const;
+    [[nodiscard]] const std::vector<CitySaveCatalogEntry>& catalog() const;
+    [[nodiscard]] std::uint64_t catalog_revision() const noexcept {
+        return catalog_revision_;
+    }
     [[nodiscard]] std::optional<std::string> continue_save_id() const;
     [[nodiscard]] const SaveCatalogMetrics& last_catalog_metrics() const noexcept {
         return last_catalog_metrics_;
@@ -136,6 +139,7 @@ private:
     mutable std::unordered_map<std::string, SummaryCacheEntry> path_summary_cache_;
     mutable std::vector<CitySaveCatalogEntry> catalog_cache_;
     mutable bool catalog_cache_initialized_ = false;
+    std::uint64_t catalog_revision_ = 1U;
     mutable SaveCatalogMetrics last_catalog_metrics_{};
     mutable bool building_catalog_ = false;
     std::chrono::seconds autosave_interval_{120};
