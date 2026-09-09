@@ -194,7 +194,8 @@ bool one_of(std::string_view value, std::initializer_list<std::string_view> valu
 
 std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "ready" || type == "clearSelection" || type == "screenshot" ||
-        type == "toggleUi" || type == "tutorialDismissed") return "type";
+        type == "toggleUi" || type == "tutorialDismissed" ||
+        type == "deleteAllSaves") return "type";
     if (type == "constructionExerciseDiagnostic") return "type index found disabled activeFeature";
     if (type == "renameBuilding") return "type id name";
     if (type == "newGameDifficulty" || type == "newGamePreset") return "type value";
@@ -229,7 +230,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
         "rotationZ dimensionX dimensionY dimensionZ spacingX spacingY spacingZ countX countY countZ "
         "sideMaterial topMaterial bottomMaterial segments";
     if (type == "railService") return "type action serviceId name fare stopIndex serviceType";
-    if (type == "loadSave") return "type id";
+    if (type == "loadSave" || type == "deleteSave") return "type id";
     if (type == "control") return "type name";
     if (type == "networkUpgrade") return "type kind enabled";
     if (type == "assist") return "type name";
@@ -312,7 +313,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "financeCitizenPolicy") return "policy tier value";
         if (type == "tutorialSelect") return "course";
         if (type == "cityName") return "value";
-        if (type == "loadSave") return "id";
+        if (type == "loadSave" || type == "deleteSave") return "id";
         if (type == "control") return "name";
         if (type == "networkUpgrade") return "kind enabled";
         if (type == "assist") return "name";
@@ -404,7 +405,8 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "railLine") valid = string_is("action", {"back", "cancel", "finish"});
     else if (type == "networkUpgrade") valid = string_is("kind", {"Road", "Rail"}) && bool_is("enabled");
     else if (type == "cityName") valid = string_field("value");
-    else if (type == "loadSave") valid = string_field("id");
+    else if (type == "loadSave" || type == "deleteSave") valid = string_field("id");
+    else if (type == "deleteAllSaves") valid = true;
     else if (type == "control") valid = string_field("name");
     else if (type == "assist") valid = string_is("name", {"Anarchy", "RailSnap", "FacilityPositionSnap", "FacilityAngleSnap", "Snap", "SnapMaster", "スナップ", "SnapNode", "SnapSegment", "Angle", "SnapGuideline", "角度", "SnapOrthogonal", "Length", "SnapLength", "長さ", "SnapGrid", "GridMode", "FreeMode", "Brush", "Marquee", "Fill", "Rotate", "Parallel", "並行", "RoadGrid", "Straight", "Curve", "曲面"});
     else if (type == "speed") valid = number_is("value", 0.0, 10.0, true);

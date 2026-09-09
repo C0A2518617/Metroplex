@@ -9,6 +9,8 @@ describe("save library and pointer performance contracts", () => {
   const runtime = readFileSync(resolve(workplaceRoot, "runtime.js"), "utf8");
   const legacy = readFileSync(resolve(workplaceRoot, "legacy/app.js"), "utf8");
   const styles = readFileSync(resolve(workplaceRoot, "styles/legacy.css"), "utf8");
+  const nativeContract = readFileSync(resolve(
+    workplaceRoot, "../engine/ui/web_message_contract.cpp"), "utf8");
 
   it("offers save search, kind filtering, and useful sort orders", () => {
     expect(html).toContain('id="loadFilter"');
@@ -52,6 +54,8 @@ describe("save library and pointer performance contracts", () => {
     expect(legacy).toContain("resetConfirmationStage < stages.length - 1");
     expect(legacy).toContain("postMessage({type:'deleteAllSaves'})");
     expect(legacy).toContain("deleteAllSavesConfirm.hidden = false");
+    expect(nativeContract).toContain('type == "deleteAllSaves"');
+    expect(nativeContract).toContain('type == "loadSave" || type == "deleteSave"');
   });
 
   it("coalesces world and custom cursor movement to one update per frame", () => {

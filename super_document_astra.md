@@ -1701,3 +1701,9 @@ utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。
 検証は隔離した一時user-dataだけを使用し、複数都市、破損した未登録ディレクトリ、旧固定slot、backup companionの削除、settings保持、catalog空化、二度目の安全な成功、不正な広域pathの拒否を検査する。実ユーザーの既存セーブにはテスト・実装作業中に触れておらず、自動削除もしていない。最終検証は必須 `build.bat test` のweb-ui-release全target、Web UI配置検査、CTest **44/44成功**、TypeScript／JS構文検査とVitest **67/67成功**、`git diff --check`成功。
 
 制約: 完全削除はごみ箱を経由せず復元不能。Steam Cloud等の同期先データは対象外で、同期クライアント側の再ダウンロード制御も未実装。確認3段階はローカルWebViewのゲームUIであり、OSアカウントの再認証やPIN入力は要求しない。
+
+### 2026-09-09 全削除メッセージ拒否の修正
+
+実機で3段階確認後に「すべてのデータを削除しています…」から進まない問題を調査。`AppData/Local/Metroplex/saves` は都市ディレクトリ1,120件、都市関連ファイル4,585件、旧manual／quick／autosave一式が残っており、削除は開始されていなかった。ログの `Web UI rejected message` から、`engine/ui/web_message_contract.cpp` の許可schemaへ `deleteAllSaves` と直前実装の `deleteSave` を追加していなかったことを特定した。
+
+引数なしの `deleteAllSaves` と文字列ID必須の `deleteSave` だけを許可し、余計なfield付き全削除、IDなし個別削除は拒否する回帰検査を `tests/web_message_contract_tests.cpp` とWeb UI契約テストへ追加。調査・検証中に実ユーザーのセーブは変更していない。
