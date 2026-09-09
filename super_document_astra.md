@@ -1715,3 +1715,13 @@ utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。
 同時に、WebViewの `PointerEvent.button` がpointer-move時に押下中でも `-1` になる仕様を見落としていた問題を修正。`workplace/runtime.js` はpointer-downでcaptureしたbutton（右=2、中=1）をmove packetへ載せ、未押下hoverだけ0を送る。従来はvalidation範囲0〜2に反してmoveが拒否されていたため、右ドラッグも中ドラッグもnativeへdeltaが届かなかった。中ボタンドラッグは、公共施設・utility・駅・車庫の配置中にpointer位置を地面上で更新しながら横移動量でpreviewを連続回転する既存処理へ正しく到達する。配置中でなければ従来の地面平行移動も残す。
 
 関連ファイルは `workplace/runtime.js`、`engine/platform/windows/win32_window.*`（既存注入経路）、`engine/app/main.cpp`、`engine/ui/tutorial.cpp`、`workplace/localization.js`、各操作文書、`tests/test_main.cpp`、`tests/web_message_contract_tests.cpp`、Web UI契約テスト。回帰検査は右／中ボタン注入delta、move message、active button保持、右ドラッグpan接続、配置3系統の連続回転接続を対象とする。
+
+## 2026-09-09 Asset Builder版メガソーラーの通常プレイ採用
+
+未採用だった `assets_source/projects/utilities/mega_solar.massetproj` を正本として、建設メニューの「供給施設 > メガソーラー」へ登録した。敷地64 × 52 m、建設費12,000、維持費2、定格発電300。道路正面はprojectの+Z方向を施設配置の正面へ合わせ、通常のutility敷地基礎・地形extrema接地・回転・配置可否判定を使用する。建設後は電力generator nodeと電線coverageへ接続され、選択情報、保存・復元、電力チュートリアルにも参加する。既存enum値を変えないよう `MegaSolar` は `UtilityFacilityKind` とsave kindの末尾へ追加した。
+
+起動時に同projectをAsset Builder preview compilerで一度だけlocal-space meshへコンパイルし、配置previewと確定施設meshの両方が同じ不変meshを変換して使う。proceduralなパネル形状や別published copyは追加していない。既存runtimeが任意published assetをutility種別へ自動bindingする経路はまだ無いため、現在のAsset Builder設計に沿う最小統合としてpackaged `.massetproj` を必須assetとして読み込む。関連ファイルは `engine/app/main.cpp`、`engine/graphics/utility_facility_render.*`、`engine/ui/player_ui.*`、`engine/persistence/world_save.*`、`engine/ui/web_message_contract.cpp`、`workplace/ui/src/features/build/BuildTray.tsx`、`workplace/runtime.js`、各回帰テスト、Asset Builder／3Dモデル文書。
+
+portable validationはerror 0、warning 1（141 instancesが住宅向け目安128を超過）。native `metroplex_asset_cli validate/inspect/build` は18 objects、141 instances、6 materials、5,544 vertices、2,292 trianglesで成功し、`.mplxasset` の生成も確認した。施設専用上限を6,000 verticesとして他施設の4,000上限は緩めていない。必須 `build.bat test` はweb-ui-release全target、Web UI配置検査、CTest **44/44成功**。`npm.cmd run check` はTypeScript／JS検査とVitest **69/69成功**。DX12の `utility-solar` 診断captureを追加し、通常描画と同じmeshで敷地寸法、道路側の向き、接地、パネル列、架台、柵、保守通路、変電設備、6材質を確認した。
+
+制約: 専用LOD meshはなく既存描画距離制御を使用する。`Variable` generator分類で保存するが、現行電力solverは日照・天候による出力曲線を持たず定格300固定。141 instancesは汎用目安を13超えるが、施設専用vertex／triangle予算内。夜間は既存material/light経路を使用し、パネル自体を発光させる専用演出や施設固有の夜間灯は追加していない。任意の外部published utilityをIDだけで採用する汎用registry化は今後の課題。

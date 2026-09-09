@@ -9,7 +9,7 @@ import { previewCategory, trayText } from "../shared/trayText";
 
 export type BuildKind = "CivicPolice" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
   "Power" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
-  "StationPlaza" | "UtilityPower" | "UtilityWater" | "UtilitySewage";
+  "StationPlaza" | "MegaSolar" | "UtilityPower" | "UtilityWater" | "UtilitySewage";
 export interface BuildItem extends CompactItem { kind: BuildKind; utility?: boolean; utilityLine?: boolean }
 export const categoryIds = ["safety", "education", "networks", "utilities", "waste", "places"] as const;
 
@@ -51,16 +51,19 @@ export function buildItems(category: string, english: boolean, constructionMulti
     };
   });
   if (category === "utilities") return [
-    ["build.power", "石油発電所", "Oil Power Plant", "Power", "40 × 34m"], ["build.water", "給水塔", "Water Tower", "Water", "26 × 24m"], ["build.sewage", "下水処理場", "Sewage Treatment", "Sewage", "48 × 44m"],
-  ].map(([id,ja,en,kind,footprint]) => {
+    ["build.power", "石油発電所", "Oil Power Plant", "Power", "40 × 34m", "5000", "250"],
+    ["build.solar", "メガソーラー", "Mega Solar Farm", "MegaSolar", "64 × 52m", "12000", english ? "300 power" : "発電 300"],
+    ["build.water", "給水塔", "Water Tower", "Water", "26 × 24m", "5000", "250"],
+    ["build.sewage", "下水処理場", "Sewage Treatment", "Sewage", "48 × 44m", "5000", "250"],
+  ].map(([id,ja,en,kind,footprint,fallbackPrice,fallbackCapacity]) => {
     const native = nativeCatalog?.find(item => item.id === id);
     const nativeUpkeep = native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月");
     return {
       id, label:english ? en : ja, kind:kind as BuildKind, utility:true,
-      price:native?.price ?? money(5000 * constructionMultiplier),
+      price:native?.price ?? money(Number(fallbackPrice) * constructionMultiplier),
       summary:english ? "Connects automatically to the service network" : "サービス網へ自動接続する大型施設",
       upkeep:nativeUpkeep ?? (english ? "Varies with supply" : "需給量で変動"),
-      capacity:native?.capacity ?? "250", footprint:native?.footprint ?? footprint,
+      capacity:native?.capacity ?? fallbackCapacity, footprint:native?.footprint ?? footprint,
       condition:english ? "Flat clear ground within 3m of a road" : "道路から3m以内・平坦な空き地",
     };
   });

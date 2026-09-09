@@ -125,6 +125,7 @@ enum class UtilityFacilitySaveKind : std::uint8_t {
     WasteIncinerator,
     PocketPark,
     StationPlaza,
+    MegaSolar,
 };
 
 struct UtilityFacilityPlacementSaveState {

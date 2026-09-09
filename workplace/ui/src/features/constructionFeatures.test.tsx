@@ -51,6 +51,16 @@ describe("modular construction features", () => {
     ]);
   });
 
+  it("offers the authored Mega Solar model as a power facility", () => {
+    expect(buildItems("utilities", false, 1, 1).map(item =>
+      [item.id, item.kind, item.footprint])).toEqual([
+      ["build.power", "Power", "40 × 34m"],
+      ["build.solar", "MegaSolar", "64 × 52m"],
+      ["build.water", "Water", "26 × 24m"],
+      ["build.sewage", "Sewage", "48 × 44m"],
+    ]);
+  });
+
   it("exposes distinct waste and place tradeoffs with authoritative prices", () => {
     expect(buildItems("waste", false, 1, 1).map(item =>
       [item.id, item.kind, item.price, item.upkeep, item.capacity])).toEqual([

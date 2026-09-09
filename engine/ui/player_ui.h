@@ -180,6 +180,7 @@ enum class UtilityFacilityKind : std::uint8_t {
     WasteIncinerator,
     PocketPark,
     StationPlaza,
+    MegaSolar,
 };
 
 struct BuildRoadCommand {

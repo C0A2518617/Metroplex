@@ -1,4 +1,5 @@
 #include "engine/graphics/utility_facility_render.h"
+#include "engine/graphics/asset_preview.h"
 #include "engine/graphics/japanese_signs.h"
 
 #include "engine/terrain/terrain_footprint.h"
@@ -780,13 +781,14 @@ std::pair<double, double> utility_facility_render_dimensions(
     case ui::UtilityFacilityKind::WasteIncinerator: return {40.0, 34.0};
     case ui::UtilityFacilityKind::PocketPark: return {18.0, 18.0};
     case ui::UtilityFacilityKind::StationPlaza: return {24.0, 16.0};
+    case ui::UtilityFacilityKind::MegaSolar: return {64.0, 52.0};
     }
     return {40.0, 34.0};
 }
 
 RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     double x, double z, double rotation, const terrain::TerrainHeightfield* terrain,
-    bool preview, bool placement_valid) {
+    bool preview, bool placement_valid, const RoadRenderMesh* authored_model) {
     RoadRenderMesh mesh;
     const auto [width, depth] = utility_facility_render_dimensions(kind);
     const auto grounding = sample_facility_grounding(terrain, x, z, rotation,
@@ -849,15 +851,40 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
         pocket_park_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::StationPlaza:
         station_plaza_mesh(mesh, x, z, rotation, ground, m); break;
+    case ui::UtilityFacilityKind::MegaSolar:
+        if (authored_model != nullptr) {
+            RoadRenderMesh placed = *authored_model;
+            transform_asset_preview_mesh(placed, x, ground, z, rotation);
+            for (auto& vertex : placed.vertices) {
+                const Color tinted{vertex.color[0], vertex.color[1],
+                    vertex.color[2], vertex.color[3]};
+                const auto color = preview_color(tinted, preview, placement_valid);
+                std::copy(color.begin(), color.end(), vertex.color);
+            }
+            const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+            mesh.vertices.insert(mesh.vertices.end(), placed.vertices.begin(),
+                placed.vertices.end());
+            mesh.indices.reserve(mesh.indices.size() + placed.indices.size());
+            for (const auto index : placed.indices) mesh.indices.push_back(base + index);
+            if (mesh.structural_values.size() != base)
+                mesh.structural_values.resize(base, 0U);
+            if (placed.structural_values.size() == placed.vertices.size())
+                mesh.structural_values.insert(mesh.structural_values.end(),
+                    placed.structural_values.begin(), placed.structural_values.end());
+            else
+                mesh.structural_values.insert(mesh.structural_values.end(),
+                    placed.vertices.size(), 0U);
+        }
+        break;
     }
     return mesh;
 }
 
 RoadRenderMesh build_utility_facility_preview_mesh(ui::UtilityFacilityKind kind,
     double x, double z, double rotation, const terrain::TerrainHeightfield* terrain,
-    bool placement_valid) {
+    bool placement_valid, const RoadRenderMesh* authored_model) {
     return build_utility_facility_mesh(kind, x, z, rotation, terrain, true,
-        placement_valid);
+        placement_valid, authored_model);
 }
 
 } // namespace metroplex::graphics

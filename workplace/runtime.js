@@ -56,7 +56,7 @@
     ['Office', 'オフィス'], ['One way', '一方通行'], ['Two way', '双方向'],
     ['Grade separated', '立体交差'], ['Surface', '地上'],
     ['Water Plant', '浄水場'], ['Sewage Treatment Plant', '下水処理場'],
-    ['Oil Power Plant', '石油発電所'], ['Landfill', '最終処分場'],
+    ['Oil Power Plant', '石油発電所'], ['Mega Solar Farm', 'メガソーラー'], ['Landfill', '最終処分場'],
     ['Waste Incinerator', 'ごみ発電施設'], ['Pocket Park', 'ポケットパーク'],
     ['Station Plaza', '駅前広場'], ['Monthly upkeep', '月間維持費'], ['Water capacity', '上水能力'],
     ['Treatment capacity', '処理能力'], ['Power capacity', '発電能力'],

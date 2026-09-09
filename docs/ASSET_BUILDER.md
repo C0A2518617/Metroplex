@@ -5,3 +5,9 @@
 The versioned text artifact is written through a temporary file and rename. Loading validates into a temporary document, so malformed input cannot mutate the caller's state. `AssetRevisionCatalog` is an in-memory immutable revision catalog; `PublishedAssetCatalog` is the filesystem-backed catalog that writes and reloads `.mplxasset` runtime files. Payload v5 retains alpha-test metadata and continues to decode v1-v4. `publish_initial_revision` is explicitly a convenience for a fresh in-memory catalog and starts at revision 1. OBJ is currently preview-imported and can be displayed, while glTF/GLB/FBX are metadata/path contracts only; runtime importers for those formats are not implemented. Manual `Place Built` remains render-only and is not integrated into World Save. Parcel-building companion save v2 separately persists growable Asset revision bindings and accepts v1 saves without bindings.
 
 Eleven editable utility starter projects are shipped below `assets_source/projects/utilities`: coal, oil and nuclear power, mega-solar, wind, water tower/pump, sewage pump/treatment, landfill and incinerator. They are generated transactionally by `tools/generate_utility_asset_projects.py`, use `iron_plate`, and use the masked `iron_fence` material where a perimeter is present. Packaged projects are listed in Asset Builder and user drafts with the same UUID override them.
+
+`mega_solar.massetproj` is also a live utility model. Normal play compiles the
+shipped project once, then uses the same immutable local-space mesh for placement
+preview and committed facilities. The utility runtime owns only grounding,
+rotation, preview tint, power capacity and save state; there is no procedural
+duplicate of the solar geometry.

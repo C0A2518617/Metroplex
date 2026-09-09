@@ -140,7 +140,7 @@ DX12本体、1920×1080、High、正投影45度、yaw 45／225度、12:00／18:0
 
 fallbackは23種全件を実instancingで確認した結果であり、今回23種を作り直したという意味ではない。通常growable側の改善をfallbackへ複製しない。駅も本項では未判定の解消が目的で、駅の形状を新規実装していない。撮影経路は駅だけ `set_rail_mesh` を使い、鉄道の材質semanticを保持する（Asset uploaderを使った初回画像は夜間評価から除外）。
 
-未採用utility projectも11件を独立撮影した。index順: coal=B、nuclear=B、mega_solar=B、wind=B、water_pump=C、sewage_pump=C、oil=C、water_tower=B、sewage_treatment=C、landfill=C、incinerator=C。Bは用途の輪郭が読めるという意味で基準達成ではない。Cは白い無開口壁、乏しい作業面、境界の細線反復が目立つ。特にproject版Landfillの積層箱は今回改善したruntime版とは異なる。採用方針確定までは原稿の形状を二重改修しない。
+utility project 11件も独立撮影した。index順: coal=B、nuclear=B、mega_solar=B、wind=B、water_pump=C、sewage_pump=C、oil=C、water_tower=B、sewage_treatment=C、landfill=C、incinerator=C。Bは用途の輪郭が読めるという意味で基準達成ではない。Cは白い無開口壁、乏しい作業面、境界の細線反復が目立つ。特にproject版Landfillの積層箱は今回改善したruntime版とは異なる。メガソーラーは2026-09-09にprojectを正本のまま通常プレイへ採用し、残る未採用projectは原稿の形状を二重改修しない。
 
 ### 検証結果と再現
 
@@ -368,7 +368,7 @@ fallbackは23種全件を実instancingで確認した結果であり、今回23�
 |---|---:|---|
 | coal_power_plant | 20 / 29 / 774 | B、合同昼画像。煙突・タンクは分かるが白い大面が多い。搬入・配管・壁と屋根の質感 |
 | nuclear_power_plant | 20 / 25 / 950 | B、合同昼画像。円筒群が主体。日本向け施設構成・スケールの資料照合、管理棟と設備表面 |
-| mega_solar | 18 / 141 / 2,292 | B、合同昼画像。列配置は明瞭。セル割・架台・配線・保守通路。141 instancesは住宅用目安128を超えるが直ちに不具合ではない |
+| mega_solar | 18 / 141 / 2,292 | B、合同昼画像。列配置は明瞭。セル割・架台・配線・保守通路。通常プレイ採用済み。141 instancesは住宅用目安128を超えるが、5,544頂点・2,292三角形の施設専用予算内 |
 | wind_turbine | 18 / 21 / 584 | B、合同昼画像。風車を識別。基礎・舗装の接続、支柱継目、羽根根元、保守扉 |
 | water_pump_station | 19 / 25 / 548 | B、合同昼画像。建屋と配管はあるがほぼ白色。ポンプ設備・換気・扉・管の塗分け |
 | sewage_pump_station | 20 / 25 / 778 | B、合同昼画像。円形槽と建屋は識別。処理面・蓋・配管・点検動線 |

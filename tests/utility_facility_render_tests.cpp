@@ -1,10 +1,13 @@
 #include "engine/graphics/utility_facility_render.h"
+#include "engine/assets/asset_builder.h"
+#include "engine/graphics/asset_preview.h"
 #include "engine/terrain/terrain_heightfield.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <set>
@@ -186,13 +189,27 @@ int main() {
     using metroplex::graphics::utility_facility_render_dimensions;
     using Kind = metroplex::ui::UtilityFacilityKind;
 
+    const auto packaged_assets = std::filesystem::current_path() / "bin" / "assets";
+    metroplex::assets::AssetDocument solar_document;
+    metroplex::graphics::RoadRenderMesh solar_model;
+    std::string solar_error;
+    if (!require(metroplex::assets::load_document(packaged_assets / "projects" /
+                "utilities" / "mega_solar.massetproj", solar_document, &solar_error),
+            "Mega Solar Asset Builder project did not load") ||
+        !require(metroplex::graphics::build_asset_preview_mesh(packaged_assets,
+                solar_document, solar_model, &solar_error),
+            "Mega Solar Asset Builder project did not compile")) return 1;
+    const auto authored_model = [&](Kind kind) {
+        return kind == Kind::MegaSolar ? &solar_model : nullptr;
+    };
+
     constexpr std::array kinds{Kind::WaterPlant, Kind::SewagePlant,
         Kind::OilPowerPlant, Kind::Landfill, Kind::WasteIncinerator,
-        Kind::PocketPark, Kind::StationPlaza};
-    constexpr std::array<std::pair<double, double>, 7U> expected_dimensions{{
+        Kind::PocketPark, Kind::StationPlaza, Kind::MegaSolar};
+    constexpr std::array<std::pair<double, double>, 8U> expected_dimensions{{
         std::pair{26.0,24.0}, std::pair{48.0,44.0}, std::pair{40.0,34.0},
         std::pair{48.0,40.0}, std::pair{40.0,34.0}, std::pair{18.0,18.0},
-        std::pair{24.0,16.0}}};
+        std::pair{24.0,16.0}, std::pair{64.0,52.0}}};
     std::set<std::uint64_t> visual_hashes;
     std::array<std::size_t, kinds.size()> vertex_counts{};
     std::array<double, kinds.size()> heights{};
@@ -206,12 +223,14 @@ int main() {
         if (!require(width == expected_dimensions[i].first &&
                 depth == expected_dimensions[i].second,
                 "facility footprint changed from the placement contract")) return 1;
-        const auto mesh = build_utility_facility_mesh(kind, x, z, rotation);
+        const auto mesh = build_utility_facility_mesh(kind, x, z, rotation,
+            nullptr, false, true, authored_model(kind));
         if (!require(!mesh.vertices.empty() && !mesh.indices.empty(),
                 "facility produced empty geometry") ||
             !require(mesh.indices.size() % 3U == 0U,
                 "facility is not a triangle list") ||
-            !require(mesh.vertices.size() <= 4'000U && mesh.indices.size() <= 12'000U,
+            !require(mesh.vertices.size() <= (kind == Kind::MegaSolar ? 6'000U : 4'000U) &&
+                    mesh.indices.size() <= 12'000U,
                 "facility exceeded the bounded low-poly budget") ||
             !require(bounds_ok(mesh, x, z, rotation, width, depth),
                 "facility escaped its authoritative footprint")) return 1;
@@ -236,16 +255,17 @@ int main() {
         vertex_counts[i] = mesh.vertices.size();
         heights[i] = max_y;
 
-        const auto repeated = build_utility_facility_mesh(kind, x, z, rotation);
+        const auto repeated = build_utility_facility_mesh(kind, x, z, rotation,
+            nullptr, false, true, authored_model(kind));
         if (!require(equal_mesh(mesh, repeated),
                 "facility mesh is not deterministic")) return 1;
         const auto preview = build_utility_facility_preview_mesh(
-            kind, x, z, rotation, nullptr, true);
+            kind, x, z, rotation, nullptr, true, authored_model(kind));
         if (!require(preview.indices == mesh.indices &&
                 preview.vertices.size() == mesh.vertices.size(),
                 "preview topology differs from committed facility") ||
             !require(equal_mesh(preview, build_utility_facility_preview_mesh(
-                kind, x, z, rotation, nullptr, true)),
+                kind, x, z, rotation, nullptr, true, authored_model(kind))),
                 "preview mesh is not deterministic")) return 1;
         for (std::size_t vertex = 0U; vertex < mesh.vertices.size(); ++vertex) {
             if (!require(preview.vertices[vertex].position[0] == mesh.vertices[vertex].position[0] &&
@@ -258,7 +278,7 @@ int main() {
                     "preview dropped authored material flags")) return 1;
         }
         const auto invalid = build_utility_facility_preview_mesh(
-            kind, x, z, rotation, nullptr, false);
+            kind, x, z, rotation, nullptr, false, authored_model(kind));
         if (!require(invalid.vertices.size() == mesh.vertices.size() &&
                 invalid.indices == mesh.indices,
                 "invalid preview changed topology") ||
@@ -310,7 +330,8 @@ int main() {
         const double centre_height = slope_terrain.sample_render_height(
             slope_x, slope_z);
         const auto grounded = build_utility_facility_mesh(kind, slope_x,
-            slope_z, slope_rotation, &slope_terrain);
+            slope_z, slope_rotation, &slope_terrain, false, true,
+            authored_model(kind));
         if (!require(terrain_maximum - centre_height > 0.15,
                 "slope fixture no longer exercises the centre-sample failure") ||
             !require(terrain_maximum - terrain_minimum < 2.5,
@@ -320,7 +341,8 @@ int main() {
                 "utility foundation does not safely cover rotated slope"))
             return 1;
         const auto slope_preview = build_utility_facility_preview_mesh(kind,
-            slope_x, slope_z, slope_rotation, &slope_terrain, true);
+            slope_x, slope_z, slope_rotation, &slope_terrain, true,
+            authored_model(kind));
         if (!require(same_positions(grounded, slope_preview),
                 "utility preview and committed grounding diverged")) return 1;
     }
@@ -341,7 +363,8 @@ int main() {
     set_lattice_height(isolated_terrain, 59.5, 63.0, pit_height);
     for (const auto kind : kinds) {
         const auto isolated = build_utility_facility_mesh(kind, slope_x,
-            slope_z, slope_rotation, &isolated_terrain);
+            slope_z, slope_rotation, &isolated_terrain, false, true,
+            authored_model(kind));
         if (!require(isolated.vertices.size() >= 24U,
                 "isolated-extrema utility lost its foundation")) return 1;
         double foundation_minimum = std::numeric_limits<double>::infinity();

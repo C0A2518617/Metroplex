@@ -6421,6 +6421,8 @@ void player_ui_command_tests() {
         UtilityFacilityKind::PocketPark, 4.0, 8.0, 0.0, 0.18}}).success());
     CHECK(validate_command(PlayerCommand{11U, PlaceUtilityFacilityCommand{
         UtilityFacilityKind::StationPlaza, 4.0, 8.0, 0.0, 0.12}}).success());
+    CHECK(validate_command(PlayerCommand{12U, PlaceUtilityFacilityCommand{
+        UtilityFacilityKind::MegaSolar, 4.0, 8.0, 0.0, 300.0}}).success());
     PlayerCommand invalid{3U, SetTaxRateCommand{finance::RevenueCategory::Sales, 1.5}};
     const auto invalid_result = validate_command(invalid);
     CHECK(invalid_result.code == CommandResultCode::InvalidInput);
@@ -9301,7 +9303,8 @@ void persistence_tests() {
         persistence::UtilityFacilitySaveKind::Landfill,
         persistence::UtilityFacilitySaveKind::WasteIncinerator,
         persistence::UtilityFacilitySaveKind::PocketPark,
-        persistence::UtilityFacilitySaveKind::StationPlaza};
+        persistence::UtilityFacilitySaveKind::StationPlaza,
+        persistence::UtilityFacilitySaveKind::MegaSolar};
     for (std::size_t index = 0U; index < utility_kinds.size(); ++index) {
         const auto node_id = 9'001U + index;
         const auto x = 12.0 + static_cast<double>(index) * 20.0;
@@ -9320,6 +9323,8 @@ void persistence_tests() {
         power::PowerGeneratorType::Generic, 250.0, true});
     state.power.generators.push_back({9'107U, 9'005U,
         power::PowerGeneratorType::Generic, 100.0, true});
+    state.power.generators.push_back({9'108U, 9'008U,
+        power::PowerGeneratorType::Variable, 300.0, true});
     state.has_chronology = true;
     state.solar_hour = 17.25;
     ui::HistorySnapshot dated_history{};
