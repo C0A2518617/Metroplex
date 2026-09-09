@@ -118,6 +118,17 @@ std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& con
     return std::make_shared<const TerrainBlueprint>(TerrainBlueprint::generate(blueprint_config));
 }
 
+double blueprint_authored_half_extent(const TerrainBlueprint& blueprint) noexcept {
+    return blueprint.config().macro_region_size *
+        (static_cast<double>(blueprint.config().macro_region_radius) + 0.5);
+}
+
+bool blueprint_contains_authored_point(const TerrainBlueprint& blueprint,
+    double canonical_x, double canonical_z) noexcept {
+    const double half = blueprint_authored_half_extent(blueprint);
+    return std::abs(canonical_x) <= half && std::abs(canonical_z) <= half;
+}
+
 float clamp_blueprint_height(const TerrainBlueprint& blueprint, double world_x,
     double world_z) noexcept {
     // Runtime worlds are anchored on the Blueprint's validated buildable
@@ -125,8 +136,27 @@ float clamp_blueprint_height(const TerrainBlueprint& blueprint, double world_x,
     // while roads, zoning, utilities and save data retain Metroplex's existing
     // world-origin convention.
     const auto& origin = blueprint.start_site().center;
-    const double value = blueprint.sample_preview(
-        world_x + origin.x, world_z + origin.z).design_height;
+    const double canonical_x = world_x + origin.x;
+    const double canonical_z = world_z + origin.z;
+    const double half = blueprint_authored_half_extent(blueprint);
+    const double authored_x = std::clamp(canonical_x, -half, half);
+    const double authored_z = std::clamp(canonical_z, -half, half);
+    double value = blueprint.sample_preview(authored_x, authored_z).design_height;
+    if (!blueprint_contains_authored_point(blueprint, canonical_x, canonical_z)) {
+        // The authored 3x3 atlas has an explicit semantic boundary. Continue
+        // the physical surface outside it without extending its final river
+        // portal or land-cover classification forever. The zero-width blend
+        // at the atlas edge preserves exact height continuity for streaming.
+        const double dx = canonical_x - authored_x;
+        const double dz = canonical_z - authored_z;
+        const double outside_distance = std::hypot(dx, dz);
+        const double blend = smoothstep(0.0,
+            blueprint.config().macro_region_size * 0.25, outside_distance);
+        const double rolling = fractal_noise(canonical_x, canonical_z,
+            blueprint.config().seed ^ 0x4F555445525634ULL, 6'400.0, 4, 0.52);
+        const double outward_relief = std::min(outside_distance * 0.003, 110.0);
+        value += blend * (rolling * 42.0 + outward_relief);
+    }
     return std::isfinite(value) ? static_cast<float>(std::clamp(value, -5'000.0, 8'000.0)) : 0.0F;
 }
 
@@ -536,8 +566,10 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     double world_x, double world_z) const noexcept {
     if (blueprint_ == nullptr || !std::isfinite(world_x) || !std::isfinite(world_z)) return {};
     const auto& origin = blueprint_->start_site().center;
-    const auto sample = blueprint_->sample_preview(
-        world_x + origin.x, world_z + origin.z);
+    const double canonical_x = world_x + origin.x;
+    const double canonical_z = world_z + origin.z;
+    if (!blueprint_contains_authored_point(*blueprint_, canonical_x, canonical_z)) return {};
+    const auto sample = blueprint_->sample_preview(canonical_x, canonical_z);
     if (!std::isfinite(sample.design_height) || !std::isfinite(sample.water_surface)) return {};
     return {true, sample.water, sample.design_height, sample.water_surface};
 }
@@ -548,6 +580,21 @@ TerrainSuggestedStart TerrainHeightfield::suggested_start() const noexcept {
     if (!std::isfinite(start.center.x) || !std::isfinite(start.center.z) ||
         !std::isfinite(start.elevation)) return {};
     return {true, 0.0, 0.0, start.elevation};
+}
+
+std::vector<TerrainAuthoredRiverPoint> TerrainHeightfield::authored_river_centerline() const {
+    std::vector<TerrainAuthoredRiverPoint> result;
+    if (blueprint_ == nullptr || blueprint_->rivers().empty()) return result;
+    const auto& origin = blueprint_->start_site().center;
+    const auto& centerline = blueprint_->rivers().front().centerline;
+    result.reserve(centerline.size());
+    for (const auto& point : centerline) {
+        if (!std::isfinite(point.position.x) || !std::isfinite(point.position.z) ||
+            !std::isfinite(point.elevation) || !std::isfinite(point.width) || point.width <= 0.0) continue;
+        result.push_back({point.position.x - origin.x, point.position.z - origin.z,
+            point.elevation, point.width});
+    }
+    return result;
 }
 
 float overview_height(const TerrainConfig& config, double world_x, double world_z) noexcept {

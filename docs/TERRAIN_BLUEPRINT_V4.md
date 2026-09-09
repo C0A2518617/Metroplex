@@ -18,10 +18,10 @@ size.
 The river-terrace prototype generates the following semantic features before a
 preview surface is evaluated:
 
-1. a macro-region and inlet/outlet boundary contracts;
+1. a 3-by-3 authored macro atlas and shared inlet/outlet boundary contracts;
 2. mountain masses;
 3. paired ridges with explicit saddles;
-4. a main valley and four tributary valleys;
+4. a main valley and twelve tributary valleys;
 5. a monotonically descending, self-intersection-free main river;
 6. a floodplain and two terrace levels on both banks;
 7. an irregular buildable start site on the first terrace; and
@@ -83,6 +83,13 @@ The first atlas used an unindexed preview sampler and averaged about 231 ms per
 256-by-256 raster. V4B1 added immutable, derived spline-block indices; those
 indices are not saved or hashed because they can be rebuilt from the canonical
 feature geometry.
+
+The completed 3-by-3 sweep covers a 49,152 m square. A 16-seed, 128-sample
+audit over the full 24,576 m half-extent passed every structural hard check;
+dry land at or below 8% slope ranged from 84.1% to 87.3%, and total relief
+ranged from 286 m to 371 m. These wider-grid ratios are not directly comparable
+to the earlier 8,192 m prototype raster because they include the outer mountain
+and terrace strips at a different sample spacing.
 
 ## V4B1 experimental heightfield
 
@@ -153,33 +160,45 @@ Blueprint/render staging, complete world-save V4 round-trip, Web UI startup,
 DX12 smoke, and live save restore. The Web UI TypeScript/JavaScript suite passed
 69/69 tests and packaged-Web-UI verification passed all 73 semantic icons.
 
-The playable integration is still limited to the primary 16,384 m designed
-macro region. Remaining work is deliberately kept in separate stages:
+The playable authored integration now covers a continuous 3-by-3 macro atlas.
+Remaining work is deliberately kept in separate stages:
 
-- V4B2: keyed neighboring-region inlet/outlet, valley, ridge, and saddle
-  contracts plus meaningful terrain beyond the primary macro region;
-- V4D: a spline/ribbon river representation for City and Metropolitan LOD. The
-  current 97x97 overview grid can under-sample the physical 40–80 m river; it
-  is not widened into kilometre-scale blocky map cells as a workaround;
+- V4B3: stream further macro rings on demand from the same keyed boundary
+  contract. Outside the current 49,152 m square, the physical heightfield blends
+  continuously into deterministic rolling relief, but authored river and
+  land-cover semantics intentionally stop at the atlas boundary;
+- V4D2: richer shoreline banks, tributary ribbons, and water animation. The
+  main river already has a spline/ribbon City and Metropolitan LOD rather than
+  kilometre-wide wet overview cells;
 - V4E: Blueprint-driven land-cover materials and biome vegetation; and
 - V4F: road/rail grading plus an interactive seed preview before creation.
 
-## V4B2 boundary addressing and render sampling preparation
+## V4B2 3-by-3 atlas, exact boundary contracts, and river overview LOD
 
-The first V4B2 preparation step defines stable integer `TerrainMacroCoord` and
+V4B2 defines stable integer `TerrainMacroCoord` and
 canonical `TerrainMacroBoundaryKey` types. Macro `(0,0)` is centered on the
 existing world origin and occupies the canonical Blueprint square. A vertical
 or horizontal boundary is addressed by its grid line and segment, so the east
 key of `(x,z)` is exactly the west key of `(x+1,z)`, including negative world
 coordinates. Region seeds are derived from `(world seed, macro coordinate)`;
 boundary seeds are derived from `(world seed, canonical boundary key)` rather
-than from either owning region. Unit tests pin both adjacency identities. This
-is the contract required before generating a 3-by-3 neighbor set; neighboring
-feature geometry is not yet generated and the playable authored extent remains
-one 16,384 m macro.
+than from either owning region. The generator now authors radius 1: three
+longitudinal river/terrace strips crossed by three lateral macro columns. It
+contains 12 mountain masses, two continuous ridges, one main valley, 12
+tributary valleys, and one descending main river. The established central
+region retains its prior control points and salts, so expanding the atlas does
+not re-roll the New World start.
 
-V4 page generation also now uses an immutable 32 m height lattice for smooth
-cells in the primary macro. Cells containing more than 0.5 m of local relief
+Every river crossing of a vertical or horizontal macro grid line is solved at
+the exact spline intersection. The two neighboring owners store the same
+canonical key, boundary seed, portal position, water elevation, width, and
+feature ID, with opposite edges and inverted inlet/outlet direction. Tests
+pair every internal crossing and also require bit-identical generated heights
+on adjacent terrain-page edges. Outer-edge contracts remain available for a
+future streamed ring.
+
+V4 page generation uses an immutable 32 m height lattice for smooth cells in
+the primary macro. Cells containing more than 0.5 m of local relief
 fall back to the canonical sampler, preserving narrow river banks, terrace
 scarps, and ridge shoulders. The canonical inspection API and authored water
 semantics bypass this render acceleration. The release probe for seed 1000
@@ -192,6 +211,20 @@ holes, invalid pages, or NaNs. The overall fixed performance gate still failed:
 a 110.06 ms District transition remained, while the recorded terrain work was
 0.004 ms and rail-mesh build reached 89.99 ms in that segment. That remaining
 non-terrain spike is tracked separately rather than attributed to V4 sampling.
+
+The 97-by-97 overview mesh now appends the authored main-river centerline as a
+physical-width water ribbon at City and Metropolitan zoom. Its elevation is
+resolved against the coarse overview surface so it cannot disappear beneath a
+triangle spanning the narrow channel; adjacent spline quads overlap slightly
+to close turn cracks. The minimum screen-readable widths are 90 m at City and
+160 m at Metropolitan, not kilometre-scale grid cells. The final production
+capture in `build/terrain-v4-complete-capture-release/` records five distinct
+zoom-band images and all 14 expected measurement segments with zero terrain
+holes, invalid pages, or NaNs. Renderer correctness, capture metadata, resource
+plateau, and the active rail-runtime probe pass. The legacy fixed 60 fps gate
+still fails on a District transition: rail-mesh build reaches about 179 ms,
+while terrain-cache work peaks at about 5.7 ms. The final `web-ui-release`
+build passes all 45 CTest cases.
 
 ## Scenery targets
 
@@ -212,10 +245,10 @@ shoreline and mountain LOD needed for those forms to remain readable close up.
 
 ## Deferred stages
 
-- V4B2 adds keyed neighboring macro regions and exact portal/seam contracts.
+- V4B3 streams authored macro rings beyond the current 3-by-3 atlas.
 - V4C local drainage remains a follow-up; authored standing-water authority is
   complete, while tributary flow and edit-driven reconnection still use D8.
-- V4D addresses terrain rendering and overview LOD independently.
+- V4D2 adds bank geometry, tributary overview ribbons, and water animation.
 - V4E consumes moisture, slope, elevation, and river distance for materials and
   vegetation.
 - V4F integrates road/rail grading and a visual new-game seed preview. Preset

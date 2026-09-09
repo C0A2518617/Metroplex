@@ -10850,6 +10850,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool benchmark_overview_updated = false;
         std::unordered_set<std::string> benchmark_screenshots;
         double benchmark_frame_scenario_time = -1.0;
+        double benchmark_camera_start_seconds = -1.0;
         double benchmark_overview_ms = 0.0;
         double benchmark_ui_build_ms = 0.0;
         std::optional<std::filesystem::path> benchmark_capture_path;
@@ -13253,12 +13254,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 benchmark_water_hydrology_executed = false;
                 const double benchmark_elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - benchmark_started_at).count();
                 renderer.set_animation_time(benchmark_elapsed);
-                benchmark_frame_scenario_time = benchmark_game_started ? benchmark_elapsed - benchmark_game_start_seconds : -1.0;
+                benchmark_frame_scenario_time = benchmark_game_started && benchmark_camera_start_seconds >= 0.0 ?
+                    benchmark_elapsed - benchmark_camera_start_seconds : -1.0;
                 if (render_benchmark && !benchmark_game_started && benchmark_elapsed >= 3.0) {
                     start_new_game();
                     benchmark_game_started = true;
-                    benchmark_game_start_seconds = benchmark_elapsed;
-                    benchmark_world_authority_ready = benchmark_elapsed;
+                    // World creation can perform synchronous validation and
+                    // derived-cache setup. Start the camera scenario after
+                    // that work completes so a slow generator cannot skip the
+                    // Close warmup/capture bands and manufacture a correctness
+                    // failure unrelated to rendering.
+                    benchmark_game_start_seconds = std::chrono::duration<double>(
+                        std::chrono::steady_clock::now() - benchmark_started_at).count();
+                    benchmark_world_authority_ready = benchmark_game_start_seconds;
                     core::log(core::LogLevel::Info, "Render benchmark: automated New Game started");
                 }
                 camera.screen_ray(window.mouse_x(), window.mouse_y(), window.width(), window.height(),
@@ -14499,8 +14507,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     perf_terrain_changed_samples += edit.changed_samples;
                     refresh_after_terrain_edit(edit);
                 }
-                if (render_benchmark && benchmark_game_started) {
-                    const double scenario_time = benchmark_elapsed - benchmark_game_start_seconds;
+                if (render_benchmark && benchmark_game_started && benchmark_frame_scenario_time >= 0.0) {
+                    const double scenario_time = benchmark_frame_scenario_time;
                     constexpr std::array<double, 5> heights{16.0, 400.0, 2000.0, 10000.0, 30000.0};
                     if (scenario_time < benchmark_camera_warmup_seconds) {
                         // Traverse the exact Close corridor in both directions using
@@ -20755,9 +20763,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (render_benchmark && benchmark_game_started) {
                     const auto rendered_residency = terrain_heightfield.residency_metrics();
-                    if (benchmark_frame_scenario_time >= 0.0 && benchmark_first_valid_ground_frame < 0.0 && rendered_residency.resident_pages != 0U &&
+                    if (benchmark_first_valid_ground_frame < 0.0 && rendered_residency.resident_pages != 0U &&
                         terrain_heightfield.sample_height(camera.center_x, camera.center_y)) {
-                        benchmark_first_valid_ground_frame = benchmark_game_start_seconds + benchmark_frame_scenario_time;
+                        benchmark_first_valid_ground_frame = std::chrono::duration<double>(
+                            std::chrono::steady_clock::now() - benchmark_started_at).count();
+                        benchmark_camera_start_seconds = benchmark_first_valid_ground_frame;
                     }
                     const double capture_time = benchmark_frame_scenario_time;
                     if (capture_time >= benchmark_camera_warmup_seconds &&
@@ -20774,7 +20784,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto key_matches = [&band_name, &phase](const RenderBenchmarkSegment& value) { return value.band == band_name && value.phase == phase; };
                         auto iterator = std::find_if(render_benchmark_segments.begin(), render_benchmark_segments.end(), key_matches);
                         if (iterator == render_benchmark_segments.end()) {
-                            render_benchmark_segments.push_back({band_name, phase, benchmark_game_start_seconds + capture_time, benchmark_game_start_seconds + capture_time, 0U, 0U, false, {}});
+                            render_benchmark_segments.push_back({band_name, phase, benchmark_camera_start_seconds + capture_time, benchmark_camera_start_seconds + capture_time, 0U, 0U, false, {}});
                             iterator = std::prev(render_benchmark_segments.end());
                         }
                         const auto& frame_metrics = renderer.frame_metrics();
@@ -20809,9 +20819,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         std::size_t pending_pages = 0U;
                         { std::scoped_lock lock(terrain_generation_mutex); pending_pages = terrain_pages_in_flight.size(); }
                         const auto& residency_metrics = terrain_heightfield.residency_metrics();
-                        if (benchmark_first_valid_ground_frame < 0.0 && invalid_pages == 0U && nan_detections == 0U && residency_metrics.resident_pages != 0U && terrain_heightfield.sample_height(camera.center_x, camera.center_y)) benchmark_first_valid_ground_frame = benchmark_game_start_seconds + capture_time;
                         if (invalid_pages == 0U && nan_detections == 0U && pending_pages == 0U) ++benchmark_steady_frames; else benchmark_steady_frames = 0U;
-                        if (benchmark_steady_ready < 0.0 && benchmark_steady_frames >= 30U) benchmark_steady_ready = benchmark_game_start_seconds + capture_time;
+                        if (benchmark_steady_ready < 0.0 && benchmark_steady_frames >= 30U) benchmark_steady_ready = benchmark_camera_start_seconds + capture_time;
                         const auto lod_switch = (benchmark_last_lod_switches != 0U && benchmark_last_lod_switches != zoom_tile_size + zoom_visual_step) ? 1U : 0U;
                         benchmark_last_lod_switches = zoom_tile_size + zoom_visual_step;
                         // Treat the renderer's capture state as authoritative:
@@ -20834,7 +20843,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 std::chrono::steady_clock::now() - frame_time).count());
                         if (capture_frame) {
                             render_benchmark_captures.push_back({
-                                benchmark_game_start_seconds + capture_time,
+                                benchmark_camera_start_seconds + capture_time,
                                 measured_frame_seconds * 1000.0,
                                 band_name,
                                 phase,
@@ -20851,7 +20860,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         if (measure_this_frame) {
                             RenderBenchmarkSample sample{};
-                            sample.elapsed_seconds = benchmark_game_start_seconds + capture_time;
+                            sample.elapsed_seconds = benchmark_camera_start_seconds + capture_time;
                             sample.frame_ms = measured_frame_seconds * 1000.0;
                             sample.fps = 1.0 / measured_frame_seconds;
                             sample.cpu_ms = frame_metrics.cpu_submission_ms; sample.gpu_ms = frame_metrics.gpu_frame_ms; sample.simulation_ms = last_simulation_ms;

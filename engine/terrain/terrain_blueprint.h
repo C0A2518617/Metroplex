@@ -195,6 +195,9 @@ struct TerrainBoundaryPortal {
 };
 
 struct TerrainBoundaryContract {
+    TerrainMacroCoord owner{};
+    TerrainMacroBoundaryKey key{};
+    std::uint64_t contract_seed = 0;
     TerrainMacroEdge edge = TerrainMacroEdge::West;
     std::vector<TerrainBoundaryPortal> river_portals;
     std::vector<TerrainBoundaryPortal> valley_portals;
@@ -218,6 +221,10 @@ struct TerrainBlueprintConfig {
     std::uint64_t seed = 0x4D4554524F504C58ULL;
     TerrainBlueprintPreset preset = TerrainBlueprintPreset::RiverTerrace;
     double macro_region_size = 16'384.0;
+    // Number of neighboring macro rings authored together around the primary
+    // start region. Radius 1 produces a continuous 3x3 playable atlas while
+    // retaining 16,384 m as the stable addressing unit.
+    std::uint32_t macro_region_radius = 1U;
 };
 
 struct TerrainBlueprintSample {

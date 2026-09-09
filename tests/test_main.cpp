@@ -11317,6 +11317,37 @@ void metro_view_tests() {
     CHECK(valley_overview_resident.water_cells == valley_overview_procedural.water_cells);
     CHECK(valley_overview_resident.terrain_visual == valley_overview_procedural.terrain_visual);
 
+    terrain::TerrainConfig blueprint_overview_config = rolling;
+    blueprint_overview_config.fixture = terrain::TerrainFixture::RiverValley;
+    blueprint_overview_config.generator_version = terrain::terrain_generator_blueprint_version;
+    terrain::TerrainHeightfield blueprint_overview_field(blueprint_overview_config);
+    const auto blueprint_city_overview = build_metro_overview(
+        blueprint_overview_field, nullptr, nullptr, MetroZoomBand::City);
+    CHECK(blueprint_city_overview.authored_river_segments > 100U);
+    CHECK(blueprint_city_overview.terrain.vertices.size() ==
+        blueprint_city_overview.core_vertex_count +
+        blueprint_city_overview.horizon_skirt_vertex_count +
+        blueprint_city_overview.authored_river_segments * 4U);
+    CHECK(blueprint_city_overview.terrain.indices.size() ==
+        blueprint_city_overview.core_index_count +
+        blueprint_city_overview.horizon_skirt_index_count +
+        blueprint_city_overview.authored_river_segments * 6U);
+    const auto river_vertex_begin = blueprint_city_overview.core_vertex_count +
+        blueprint_city_overview.horizon_skirt_vertex_count;
+    bool ribbon_is_authored_water = false;
+    for (std::size_t index = river_vertex_begin;
+         index < blueprint_city_overview.terrain_visual.size(); ++index) {
+        bool wet = false;
+        terrain::WaterBodyType body = terrain::WaterBodyType::Lake;
+        float proximity = 0.0F;
+        float curvature = 0.0F;
+        terrain::unpack_terrain_visual(blueprint_city_overview.terrain_visual[index],
+            wet, body, proximity, curvature);
+        ribbon_is_authored_water = ribbon_is_authored_water ||
+            (wet && body == terrain::WaterBodyType::River);
+    }
+    CHECK(ribbon_is_authored_water);
+
     transport::RoadNetworkSource roads;
     CHECK(roads.add_node({1U, {0.0, 0.0}, {}}));
     CHECK(roads.add_node({2U, {4000.0, 0.0}, {}}));

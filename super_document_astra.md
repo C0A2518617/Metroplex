@@ -1757,3 +1757,15 @@ V4のstanding waterは旧 `water_level=0` 判定を使わず、Blueprintのchann
 同時に、V4のspline／landform正本samplingをLODごとに大量再計算していた箇所へ、primary macro専用の不変32 m height latticeを追加した。局所高低差0.5 m以下の滑らかなcellだけを補間し、それ以上の川岸・段丘崖・ridge shoulderは正本へfallbackする。編集済みpage、canonical inspection API、水・land-cover semanticは従来のauthorityを維持する。release probeはpage seam 0、canonical inspection差0に加え、生成pageと正本の最大差0.55 m以下をhard gateとする。seed 1000は33×33 page **0.361 ms/枚**（前回1.11〜1.19 ms）、生成page最大差0.504 mでhard pass。製品DX12の5 zoom帯再計測 `build/terrain-v4-cache-benchmark-final/` はterrain cache最大が **132.63 msから39.39 ms**へ低下し、terrain hole 0、invalid page 0、NaN 0だった。
 
 固定performance gate自体はまだ失敗。District transitionのframe最大110.06 msに対し同segmentのterrain cache最大は0.004 ms、rail mesh build最大は89.99 msだったため、残る大frameはTerrain V4 samplerとは分けて追跡する。今回の境界addressingは3×3 neighbor生成の前提までで、隣接regionの山・谷・川・ridge生成はまだ接続していない。意味設計済み範囲も中央16,384 mのままであり、3×3完成とは扱わない。
+
+## 2026-09-09 Terrain V4B2 3×3 authored atlas完成
+
+河岸段丘プリセットを中央1 macroから半径1の **3×3 macro atlas（49,152 m四方）**へ拡張した。正本は引き続きseedから決定論的に生成する `TerrainBlueprint` で、保存形式にはBlueprintを複製せずgenerator version、fixture、seed、編集済みpageだけを保持する。中央regionの既存river／ridge／terrace control pointとsaltはradius 0版と同一で、New World開始地点を再抽選しない。全体はmountain mass 12、連続ridge 2、main valley 1、tributary valley 12、main river 1、両岸2段のterraceで構成する。
+
+macro境界ではmain river splineと縦横grid lineの交点を厳密に求める。隣接ownerは同一のcanonical boundary key、seed、feature ID、位置、水位、幅を持ち、edgeとinlet／outletだけが反転する。内部境界の全pair、負座標addressing、隣接terrain pageの高さ完全一致を単体テストで検査した。3×3外は最後のriver endpointを無限延長せずauthored semanticを終了し、境界高さから決定論的なrolling reliefへ連続blendする。将来のV4B3はouter contractから追加ringをstreamする。
+
+City／Metropolitanの97×97 overviewにはmain riverの専用water ribbonを追加した。実幅を基準としつつ画面可読幅はCity 90 m、Metropolitan 160 mを下限とする。粗いterrain triangleの補間面より上へ解決して埋没を防ぎ、segmentを小さくoverlapして曲線継ぎ目を閉じる。詳細zoomの既存water pathとは重複実装せず、City以上だけで使用する。
+
+検証: `build/terrain-v4-complete-atlas-final/` の16 seed全てhard pass。24,576 m half-extent／128² sampleで8%以下の乾地84.1〜87.3%、relief 285.8〜370.8 m。`terrain_blueprint_heightfield` seed 1000はpage seam 0、canonical inspection差0、生成page最大差0.5043 m、0.772 ms/pageでhard pass。最終DX12 capture `build/terrain-v4-complete-capture-release/` は5 zoom帯、14計測segment、terrain hole 0、invalid page 0、NaN 0、rail runtime検証成功、renderer correctness成功、resource plateau成功。固定performance gateだけはDistrict切替のrail mesh build最大約179 msにより失敗しており、Terrain V4完成判定とは分離する（同captureのterrain cache最大は約5.7 ms）。benchmarkはworld構築中の同期処理でClose帯を飛ばさないよう、最初の有効地表frameからcamera timelineを開始する。必須 `web-ui-release` 全target build成功、CTest **45/45成功**。
+
+関連ファイル: `engine/terrain/terrain_blueprint.*`、`engine/terrain/terrain_heightfield.*`、`engine/graphics/metro_view.*`、`engine/app/main.cpp`、`tests/terrain_blueprint_tests.cpp`、`tests/test_main.cpp`、`docs/TERRAIN_BLUEPRINT_V4.md`。残る制約は、3×3外のauthored ring streaming、tributaryの遠景ribbon、河岸専用geometry／water animation、land-cover別material、道路・鉄道造成費とseed visual previewである。

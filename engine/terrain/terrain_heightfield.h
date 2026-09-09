@@ -99,6 +99,13 @@ struct TerrainSuggestedStart {
     double elevation = 0.0;
 };
 
+struct TerrainAuthoredRiverPoint {
+    double world_x = 0.0;
+    double world_z = 0.0;
+    double water_surface = 0.0;
+    double width = 0.0;
+};
+
 struct TerrainResidencyMetrics {
     std::size_t resident_pages = 0;
     std::size_t pages_created = 0;
@@ -152,6 +159,7 @@ public:
     [[nodiscard]] TerrainAuthoredSurfaceSample sample_authored_surface(
         double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainSuggestedStart suggested_start() const noexcept;
+    [[nodiscard]] std::vector<TerrainAuthoredRiverPoint> authored_river_centerline() const;
     [[nodiscard]] TerrainPageCoord page_coord(double world_x, double world_z) const noexcept;
     [[nodiscard]] const TerrainPage* find_page(TerrainPageCoord coord) const noexcept;
     [[nodiscard]] std::span<const TerrainPage* const> resident_pages() const noexcept { return page_views_; }

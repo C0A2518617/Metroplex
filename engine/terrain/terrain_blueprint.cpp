@@ -327,13 +327,6 @@ std::size_t self_intersections(const std::vector<TerrainSplinePoint>& spline) no
     return intersections;
 }
 
-TerrainMacroEdge nearest_edge(TerrainPoint point) noexcept {
-    if (std::abs(point.x) >= std::abs(point.z)) {
-        return point.x < 0.0 ? TerrainMacroEdge::West : TerrainMacroEdge::East;
-    }
-    return point.z < 0.0 ? TerrainMacroEdge::North : TerrainMacroEdge::South;
-}
-
 std::vector<TerrainPoint> ellipse_polygon(TerrainPoint center, double major_radius,
     double minor_radius, double rotation) {
     constexpr std::size_t points = 16U;
@@ -468,6 +461,9 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
         config.macro_region_size > 65'536.0) {
         throw std::invalid_argument("terrain blueprint macro region size must be in [8192, 65536]");
     }
+    if (config.macro_region_radius > 2U) {
+        throw std::invalid_argument("terrain blueprint macro region radius must be in [0, 2]");
+    }
 
     TerrainBlueprint result{};
     result.config_ = config;
@@ -496,62 +492,95 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
     TerrainRiver river{};
     river.id = feature_id(config.seed, river_kind, 0U);
     river.strahler_order = 4U;
-    constexpr std::size_t river_points = 15U;
-    const double river_span = half * 1.35;
+    const std::int32_t atlas_width = static_cast<std::int32_t>(config.macro_region_radius * 2U + 1U);
+    const double base_river_span = half * 1.35;
+    const std::int32_t river_half_steps = 7 * atlas_width;
+    const std::size_t river_points = static_cast<std::size_t>(river_half_steps * 2 + 1);
+    const double river_span = base_river_span * static_cast<double>(atlas_width);
     std::vector<TerrainSplinePoint> river_controls;
+    std::vector<std::uint64_t> river_ordinals;
     river_controls.reserve(river_points);
+    river_ordinals.reserve(river_points);
     for (std::size_t index = 0U; index < river_points; ++index) {
-        const double t = static_cast<double>(index) / static_cast<double>(river_points - 1U);
-        const double longitudinal = -river_span + river_span * 2.0 * t;
-        const double normal = meander(longitudinal, 100U + static_cast<std::uint64_t>(index));
-        const double width = 58.0 + unit(config.seed, 200U + static_cast<std::uint64_t>(index)) * 42.0;
+        const auto step = static_cast<std::int32_t>(index) - river_half_steps;
+        const double longitudinal = static_cast<double>(step) * (base_river_span / 7.0);
+        const std::uint64_t ordinal = step >= -7 && step <= 7 ?
+            static_cast<std::uint64_t>(step + 7) :
+            100U + static_cast<std::uint64_t>(step < 0 ? -step * 2 : step * 2 + 1);
+        river_ordinals.push_back(ordinal);
+        const double normal = meander(longitudinal, 100U + ordinal);
+        const double width = 58.0 + unit(config.seed, 200U + ordinal) * 42.0;
         river_controls.push_back({from_local(longitudinal, normal, cosine, sine), longitudinal,
             start_water - longitudinal * river_grade, width});
         append_profile(river.bed_depth, longitudinal,
-            2.8 + unit(config.seed, 300U + static_cast<std::uint64_t>(index)) * 2.6);
+            2.8 + unit(config.seed, 300U + ordinal) * 2.6);
         append_profile(river.floodplain_half_width, longitudinal,
-            360.0 + unit(config.seed, 400U + static_cast<std::uint64_t>(index)) * 190.0);
+            360.0 + unit(config.seed, 400U + ordinal) * 190.0);
     }
+    for (std::int32_t macro = -static_cast<std::int32_t>(config.macro_region_radius);
+         macro <= static_cast<std::int32_t>(config.macro_region_radius); ++macro) {
+        for (std::int32_t side_index = -1; side_index <= 1; side_index += 2) {
+            const double side = static_cast<double>(side_index);
+            for (std::size_t index = 0U; index < 2U; ++index) {
+                const std::uint64_t central_ordinal =
+                    static_cast<std::uint64_t>((side_index + 1) * 2) + index;
+                const std::uint64_t ordinal = macro == 0 ? central_ordinal :
+                    100U + static_cast<std::uint64_t>(macro + 2) * 16U + central_ordinal;
+                const double longitudinal = static_cast<double>(macro) * config.macro_region_size +
+                    (index == 0U ? -3'700.0 : 3'600.0) +
+                    signed_unit(config.seed, 500U + ordinal) * 850.0;
+                const double normal = side *
+                    (4'100.0 + unit(config.seed, 520U + ordinal) * 1'050.0);
+                TerrainMountainMass mountain{};
+                mountain.id = feature_id(config.seed, mountain_kind, ordinal);
+                mountain.center = from_local(longitudinal, normal, cosine, sine);
+                mountain.major_radius = 2'500.0 +
+                    unit(config.seed, 540U + ordinal) * 1'200.0;
+                mountain.minor_radius = 1'650.0 +
+                    unit(config.seed, 560U + ordinal) * 750.0;
+                mountain.rotation = angle +
+                    signed_unit(config.seed, 580U + ordinal) * 0.55;
+                mountain.summit_height = 175.0 +
+                    unit(config.seed, 600U + ordinal) * 105.0;
+                mountain.shoulder_height = 70.0 +
+                    unit(config.seed, 620U + ordinal) * 45.0;
+                mountain.ruggedness = 0.35 +
+                    unit(config.seed, 640U + ordinal) * 0.45;
+                result.mountains_.push_back(mountain);
+            }
+        }
+    }
+
     for (std::int32_t side_index = -1; side_index <= 1; side_index += 2) {
         const double side = static_cast<double>(side_index);
-        for (std::size_t index = 0U; index < 2U; ++index) {
-            const std::uint64_t ordinal = static_cast<std::uint64_t>((side_index + 1) * 2) + index;
-            const double longitudinal = (index == 0U ? -3'700.0 : 3'600.0) +
-                signed_unit(config.seed, 500U + ordinal) * 850.0;
-            const double normal = side * (4'100.0 + unit(config.seed, 520U + ordinal) * 1'050.0);
-            TerrainMountainMass mountain{};
-            mountain.id = feature_id(config.seed, mountain_kind, ordinal);
-            mountain.center = from_local(longitudinal, normal, cosine, sine);
-            mountain.major_radius = 2'500.0 + unit(config.seed, 540U + ordinal) * 1'200.0;
-            mountain.minor_radius = 1'650.0 + unit(config.seed, 560U + ordinal) * 750.0;
-            mountain.rotation = angle + signed_unit(config.seed, 580U + ordinal) * 0.55;
-            mountain.summit_height = 175.0 + unit(config.seed, 600U + ordinal) * 105.0;
-            mountain.shoulder_height = 70.0 + unit(config.seed, 620U + ordinal) * 45.0;
-            mountain.ruggedness = 0.35 + unit(config.seed, 640U + ordinal) * 0.45;
-            result.mountains_.push_back(mountain);
-        }
-
         TerrainRidge ridge{};
         const std::uint64_t ridge_index = side_index < 0 ? 0U : 1U;
         ridge.id = feature_id(config.seed, ridge_kind, ridge_index);
-        constexpr std::size_t ridge_points = 9U;
-        const std::size_t saddle_index = 3U + static_cast<std::size_t>(unit(config.seed, 700U + ridge_index) * 3.0);
+        const std::int32_t ridge_half_steps = 4 * atlas_width;
+        const std::size_t ridge_points = static_cast<std::size_t>(ridge_half_steps * 2 + 1);
+        const std::int32_t central_saddle_step = -1 +
+            static_cast<std::int32_t>(unit(config.seed, 700U + ridge_index) * 3.0);
         std::vector<TerrainSplinePoint> ridge_controls;
         ridge_controls.reserve(ridge_points);
         for (std::size_t index = 0U; index < ridge_points; ++index) {
-            const double t = static_cast<double>(index) / static_cast<double>(ridge_points - 1U);
-            const double longitudinal = -river_span + river_span * 2.0 * t;
+            const auto step = static_cast<std::int32_t>(index) - ridge_half_steps;
+            const double longitudinal = static_cast<double>(step) * (base_river_span / 4.0);
+            const std::uint64_t ordinal = step >= -4 && step <= 4 ?
+                static_cast<std::uint64_t>(step + 4) :
+                100U + static_cast<std::uint64_t>(step < 0 ? -step * 2 : step * 2 + 1);
+            const std::uint64_t ridge_salt = ordinal <= 8U ?
+                ridge_index * 20U + ordinal : ridge_index * 200U + ordinal;
             const double normal = side * (3'150.0 +
                 480.0 * std::sin(longitudinal / 2'600.0 + phase_b + side) +
-                signed_unit(config.seed, 720U + ridge_index * 20U + static_cast<std::uint64_t>(index)) * 190.0);
+                signed_unit(config.seed, 720U + ridge_salt) * 190.0);
             double relative_height = 112.0 +
-                unit(config.seed, 760U + ridge_index * 20U + static_cast<std::uint64_t>(index)) * 75.0;
-            if (index == saddle_index) relative_height -= 58.0;
+                unit(config.seed, 760U + ridge_salt) * 75.0;
+            if (step == central_saddle_step) relative_height -= 58.0;
             const double water = start_water - longitudinal * river_grade;
             ridge_controls.push_back({from_local(longitudinal, normal, cosine, sine), longitudinal,
                 water + relative_height, 820.0 + unit(config.seed,
-                    800U + ridge_index * 20U + static_cast<std::uint64_t>(index)) * 440.0});
-            if (index == saddle_index) {
+                    800U + ridge_salt) * 440.0});
+            if (step == central_saddle_step) {
                 ridge.saddles.push_back({ridge_controls.back().position,
                     ridge_controls.back().elevation, 320.0});
             }
@@ -573,27 +602,32 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
     result.valleys_.push_back(main_valley);
     result.rivers_.push_back(river);
 
-    constexpr std::size_t tributary_count = 4U;
+    const std::size_t tributary_count = static_cast<std::size_t>(atlas_width) * 4U;
     for (std::size_t index = 0U; index < tributary_count; ++index) {
-        const double side = index % 2U == 0U ? -1.0 : 1.0;
-        const double mouth_s = -4'500.0 + static_cast<double>(index) * 3'000.0 +
-            signed_unit(config.seed, 900U + static_cast<std::uint64_t>(index)) * 420.0;
+        const auto macro = static_cast<std::int32_t>(index / 4U) -
+            static_cast<std::int32_t>(config.macro_region_radius);
+        const auto local_index = index % 4U;
+        const std::uint64_t ordinal = macro == 0 ? local_index : 100U + index;
+        const double side = local_index % 2U == 0U ? -1.0 : 1.0;
+        const double mouth_s = static_cast<double>(macro) * config.macro_region_size - 4'500.0 +
+            static_cast<double>(local_index) * 3'000.0 +
+            signed_unit(config.seed, 900U + ordinal) * 420.0;
         const auto mouth = point_at(river.centerline, mouth_s);
         const double source_s = mouth_s + signed_unit(config.seed,
-            920U + static_cast<std::uint64_t>(index)) * 1'100.0;
+            920U + ordinal) * 1'100.0;
         const double source_n = side * (3'250.0 + unit(config.seed,
-            940U + static_cast<std::uint64_t>(index)) * 650.0);
+            940U + ordinal) * 650.0);
         const TerrainPoint source = from_local(source_s, source_n, cosine, sine);
         const TerrainPoint bend_a = from_local((source_s * 2.0 + mouth_s) / 3.0,
-            source_n * 0.70 + signed_unit(config.seed, 960U + static_cast<std::uint64_t>(index)) * 220.0,
+            source_n * 0.70 + signed_unit(config.seed, 960U + ordinal) * 220.0,
             cosine, sine);
         const TerrainPoint bend_b = from_local((source_s + mouth_s * 2.0) / 3.0,
-            source_n * 0.34 + signed_unit(config.seed, 980U + static_cast<std::uint64_t>(index)) * 160.0,
+            source_n * 0.34 + signed_unit(config.seed, 980U + ordinal) * 160.0,
             cosine, sine);
         TerrainValley tributary{};
-        tributary.id = feature_id(config.seed, valley_kind, static_cast<std::uint64_t>(index) + 1U);
+        tributary.id = feature_id(config.seed, valley_kind, ordinal + 1U);
         tributary.outlet_feature_id = main_valley.id;
-        tributary.incision_depth = 35.0 + unit(config.seed, 1'000U + static_cast<std::uint64_t>(index)) * 25.0;
+        tributary.incision_depth = 35.0 + unit(config.seed, 1'000U + ordinal) * 25.0;
         const double source_elevation = start_water - source_s * river_grade + 92.0;
         const std::vector<TerrainSplinePoint> tributary_controls{
             // A headwater begins as a narrow draw and widens toward its
@@ -632,24 +666,27 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
         second.level = 2U;
         for (std::size_t index = 0U; index < river_controls.size(); ++index) {
             const double longitudinal = river_controls[index].longitudinal;
+            const auto ordinal = river_ordinals[index];
+            const auto terrace_salt = ordinal <= 14U ?
+                bank_index * 50U + ordinal : bank_index * 500U + ordinal;
             const double floodplain = profile_value(river.floodplain_half_width, longitudinal, 450.0) +
-                signed_unit(config.seed, 1'100U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 45.0;
+                signed_unit(config.seed, 1'100U + terrace_salt) * 45.0;
             const double first_outer = floodplain + 570.0 +
-                unit(config.seed, 1'180U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 250.0;
+                unit(config.seed, 1'180U + terrace_salt) * 250.0;
             const double second_outer = first_outer + 870.0 +
-                unit(config.seed, 1'260U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 420.0;
+                unit(config.seed, 1'260U + terrace_salt) * 420.0;
             append_profile(first.inner_offset, longitudinal, floodplain);
             append_profile(first.outer_offset, longitudinal, first_outer);
             append_profile(first.elevation_above_river, longitudinal,
-                11.0 + unit(config.seed, 1'340U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 7.0);
+                11.0 + unit(config.seed, 1'340U + terrace_salt) * 7.0);
             append_profile(first.scarp_width, longitudinal,
-                55.0 + unit(config.seed, 1'420U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 45.0);
+                55.0 + unit(config.seed, 1'420U + terrace_salt) * 45.0);
             append_profile(second.inner_offset, longitudinal, first_outer);
             append_profile(second.outer_offset, longitudinal, second_outer);
             append_profile(second.elevation_above_river, longitudinal,
-                31.0 + unit(config.seed, 1'500U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 12.0);
+                31.0 + unit(config.seed, 1'500U + terrace_salt) * 12.0);
             append_profile(second.scarp_width, longitudinal,
-                80.0 + unit(config.seed, 1'580U + bank_index * 50U + static_cast<std::uint64_t>(index)) * 65.0);
+                80.0 + unit(config.seed, 1'580U + terrace_salt) * 65.0);
         }
         result.terraces_.push_back(std::move(first));
         result.terraces_.push_back(std::move(second));
@@ -705,20 +742,90 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
         result.land_cover_.push_back(std::move(cover));
     }
 
-    TerrainBoundaryContract inlet{};
-    inlet.edge = nearest_edge(main_river.centerline.front().position);
-    inlet.river_portals.push_back({main_river.id, main_river.centerline.front().position,
-        main_river.centerline.front().elevation, main_river.centerline.front().width, true});
-    inlet.valley_portals.push_back({main_valley.id, main_river.centerline.front().position,
-        main_river.centerline.front().elevation, main_valley.centerline.front().width, true});
-    result.boundaries_.push_back(std::move(inlet));
-    TerrainBoundaryContract outlet{};
-    outlet.edge = nearest_edge(main_river.centerline.back().position);
-    outlet.river_portals.push_back({main_river.id, main_river.centerline.back().position,
-        main_river.centerline.back().elevation, main_river.centerline.back().width, false});
-    outlet.valley_portals.push_back({main_valley.id, main_river.centerline.back().position,
-        main_river.centerline.back().elevation, main_valley.centerline.back().width, false});
-    result.boundaries_.push_back(std::move(outlet));
+    // Materialize both views of every macro-boundary crossing. Adjacent
+    // regions share the canonical key/seed and portal geometry; only owner,
+    // edge, and inlet direction are mirrored. The current 3x3 atlas is built
+    // together, but these records are the streaming contract for an outer
+    // ring generated later without consulting mutable neighbor state.
+    const auto inside_atlas = [radius = static_cast<std::int32_t>(config.macro_region_radius)](
+        TerrainMacroCoord coord) {
+        return coord.x >= -radius && coord.x <= radius && coord.z >= -radius && coord.z <= radius;
+    };
+    const auto append_contract = [&](TerrainMacroCoord owner, TerrainMacroBoundaryKey key,
+        TerrainMacroEdge edge, const TerrainSplinePoint& portal, bool inlet) {
+        if (!inside_atlas(owner)) return;
+        const auto duplicate = std::find_if(result.boundaries_.begin(), result.boundaries_.end(),
+            [&](const TerrainBoundaryContract& existing) {
+                return existing.owner == owner && existing.key == key && existing.edge == edge;
+            });
+        if (duplicate != result.boundaries_.end()) return;
+        TerrainBoundaryContract contract{};
+        contract.owner = owner;
+        contract.key = key;
+        contract.contract_seed = terrain_macro_boundary_seed(config.seed, key);
+        contract.edge = edge;
+        contract.river_portals.push_back({main_river.id, portal.position,
+            portal.elevation, portal.width, inlet});
+        contract.valley_portals.push_back({main_valley.id, portal.position,
+            portal.elevation, portal.width, inlet});
+        result.boundaries_.push_back(std::move(contract));
+    };
+    const auto record_crossing = [&](const TerrainSplinePoint& first,
+        const TerrainSplinePoint& second, TerrainMacroBoundaryAxis axis,
+        std::int32_t line, double coordinate) {
+        const double delta = axis == TerrainMacroBoundaryAxis::Vertical ?
+            second.position.x - first.position.x : second.position.z - first.position.z;
+        if (std::abs(delta) <= 1.0e-12) return;
+        const double first_coordinate = axis == TerrainMacroBoundaryAxis::Vertical ?
+            first.position.x : first.position.z;
+        const double t = (coordinate - first_coordinate) / delta;
+        if (!(t > 1.0e-9 && t <= 1.0)) return;
+        TerrainSplinePoint portal{};
+        portal.position = {
+            first.position.x + (second.position.x - first.position.x) * t,
+            first.position.z + (second.position.z - first.position.z) * t};
+        portal.longitudinal = first.longitudinal +
+            (second.longitudinal - first.longitudinal) * t;
+        portal.elevation = first.elevation + (second.elevation - first.elevation) * t;
+        portal.width = first.width + (second.width - first.width) * t;
+        const double epsilon = 1.0e-5;
+        const TerrainPoint before{
+            portal.position.x - (second.position.x - first.position.x) * epsilon,
+            portal.position.z - (second.position.z - first.position.z) * epsilon};
+        const TerrainPoint after{
+            portal.position.x + (second.position.x - first.position.x) * epsilon,
+            portal.position.z + (second.position.z - first.position.z) * epsilon};
+        const auto before_owner = terrain_macro_coord(before.x, before.z, config.macro_region_size);
+        const auto after_owner = terrain_macro_coord(after.x, after.z, config.macro_region_size);
+        const TerrainMacroBoundaryKey key{axis, line,
+            axis == TerrainMacroBoundaryAxis::Vertical ? before_owner.z : before_owner.x};
+        const TerrainMacroEdge before_edge = axis == TerrainMacroBoundaryAxis::Vertical ?
+            (delta > 0.0 ? TerrainMacroEdge::East : TerrainMacroEdge::West) :
+            (delta > 0.0 ? TerrainMacroEdge::South : TerrainMacroEdge::North);
+        append_contract(before_owner, key, before_edge, portal, false);
+        append_contract(after_owner, key, opposite_terrain_macro_edge(before_edge), portal, true);
+    };
+    for (std::size_t index = 1U; index < main_river.centerline.size(); ++index) {
+        const auto& first = main_river.centerline[index - 1U];
+        const auto& second = main_river.centerline[index];
+        for (const auto axis : {TerrainMacroBoundaryAxis::Vertical,
+                 TerrainMacroBoundaryAxis::Horizontal}) {
+            const double a = axis == TerrainMacroBoundaryAxis::Vertical ?
+                first.position.x : first.position.z;
+            const double b = axis == TerrainMacroBoundaryAxis::Vertical ?
+                second.position.x : second.position.z;
+            const double low = std::min(a, b);
+            const double high = std::max(a, b);
+            const auto first_line = static_cast<std::int32_t>(
+                std::ceil(low / config.macro_region_size + 0.5));
+            const auto last_line = static_cast<std::int32_t>(
+                std::floor(high / config.macro_region_size + 0.5));
+            for (std::int32_t line = first_line; line <= last_line; ++line) {
+                record_crossing(first, second, axis, line,
+                    (static_cast<double>(line) - 0.5) * config.macro_region_size);
+            }
+        }
+    }
 
     result.rebuild_sampling_indices();
 
@@ -794,9 +901,13 @@ bool TerrainBlueprint::validate(std::string* error) const {
     if (plain == plains_.end() || plain->boundary.size() < 6U || plain->access_points.size() < 2U) {
         return fail("start site does not reference an accessible buildable plain");
     }
-    if (boundaries_.size() < 2U || boundaries_.front().river_portals.empty() ||
-        boundaries_.back().river_portals.empty() || !boundaries_.front().river_portals.front().inlet ||
-        boundaries_.back().river_portals.front().inlet) {
+    const bool has_inlet = std::any_of(boundaries_.begin(), boundaries_.end(), [](const auto& boundary) {
+        return !boundary.river_portals.empty() && boundary.river_portals.front().inlet;
+    });
+    const bool has_outlet = std::any_of(boundaries_.begin(), boundaries_.end(), [](const auto& boundary) {
+        return !boundary.river_portals.empty() && !boundary.river_portals.front().inlet;
+    });
+    if (boundaries_.size() < 2U || !has_inlet || !has_outlet) {
         return fail("river boundary contracts are incomplete");
     }
     return true;
@@ -941,6 +1052,7 @@ std::uint64_t TerrainBlueprint::state_hash() const noexcept {
     hash = combine(hash, config_.blueprint_version);
     hash = combine(hash, static_cast<std::uint64_t>(config_.preset));
     hash_double(hash, config_.macro_region_size);
+    hash = combine(hash, config_.macro_region_radius);
     hash_point(hash, start_site_.center);
     hash_double(hash, start_site_.elevation);
     hash_double(hash, start_site_.river_distance);
@@ -994,6 +1106,12 @@ std::uint64_t TerrainBlueprint::state_hash() const noexcept {
         for (const auto point : plain.access_points) hash_point(hash, point);
     }
     for (const auto& boundary : boundaries_) {
+        hash = combine(hash, static_cast<std::uint32_t>(boundary.owner.x));
+        hash = combine(hash, static_cast<std::uint32_t>(boundary.owner.z));
+        hash = combine(hash, static_cast<std::uint64_t>(boundary.key.axis));
+        hash = combine(hash, static_cast<std::uint32_t>(boundary.key.line));
+        hash = combine(hash, static_cast<std::uint32_t>(boundary.key.segment));
+        hash = combine(hash, boundary.contract_seed);
         hash = combine(hash, static_cast<std::uint64_t>(boundary.edge));
         for (const auto& portal : boundary.river_portals) {
             hash = combine(hash, portal.feature_id);

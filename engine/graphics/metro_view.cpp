@@ -73,6 +73,34 @@ void append_ribbon(RoadRenderMesh& mesh, double x0, double z0, double y0, double
     mesh.structural_values.insert(mesh.structural_values.end(), 4U, traffic);
 }
 
+void append_water_ribbon(TerrainRenderMesh& mesh, std::vector<std::uint8_t>& visual,
+    double x0, double z0, double y0, double width0,
+    double x1, double z1, double y1, double width1) {
+    const double dx = x1 - x0;
+    const double dz = z1 - z0;
+    const double length = std::hypot(dx, dz);
+    if (!(length > 1.0e-6) || !(width0 > 0.0) || !(width1 > 0.0)) return;
+    const double normal_x = -dz / length;
+    const double normal_z = dx / length;
+    const double half0 = width0 * 0.5;
+    const double half1 = width1 * 0.5;
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    constexpr float layer = 0.08F;
+    mesh.vertices.push_back({{static_cast<float>(x0 - normal_x * half0),
+        static_cast<float>(y0) + layer, static_cast<float>(z0 - normal_z * half0)}, {0.0F, 1.0F, 0.0F}});
+    mesh.vertices.push_back({{static_cast<float>(x0 + normal_x * half0),
+        static_cast<float>(y0) + layer, static_cast<float>(z0 + normal_z * half0)}, {0.0F, 1.0F, 0.0F}});
+    mesh.vertices.push_back({{static_cast<float>(x1 + normal_x * half1),
+        static_cast<float>(y1) + layer, static_cast<float>(z1 + normal_z * half1)}, {0.0F, 1.0F, 0.0F}});
+    mesh.vertices.push_back({{static_cast<float>(x1 - normal_x * half1),
+        static_cast<float>(y1) + layer, static_cast<float>(z1 - normal_z * half1)}, {0.0F, 1.0F, 0.0F}});
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 3U,
+        base + 1U, base + 2U, base + 3U});
+    const auto water_visual = terrain::pack_terrain_visual(
+        true, terrain::WaterBodyType::River, 0.0F, 0.5F);
+    visual.insert(visual.end(), 4U, water_visual);
+}
+
 void append_marker(RoadRenderMesh& mesh, double x, double z, double y, double half_size,
     std::uint8_t traffic, double layer_offset) {
     if (!std::isfinite(x) || !std::isfinite(z) || !(half_size > 0.0)) return;
@@ -619,6 +647,84 @@ MetroOverviewMesh build_metro_overview(
     result.horizon_skirt_vertex_count = result.terrain.vertices.size() - skirt_vertex_begin;
     result.horizon_skirt_index_count = result.terrain.indices.size() - skirt_index_begin;
 
+    // The 97x97 overview grid cannot reliably hit a physical 40-100 m river.
+    // Add the canonical V4 centerline as a water-material ribbon. This keeps
+    // the authored course and downstream elevation instead of widening coarse
+    // grid cells into kilometre-scale blocks.
+    if (config.generator_version == terrain::terrain_generator_blueprint_version &&
+        band >= MetroZoomBand::City) {
+        const auto river = heightfield.authored_river_centerline();
+        const double minimum_width = band >= MetroZoomBand::Metropolitan ? 160.0 :
+            band >= MetroZoomBand::City ? 90.0 : 0.0;
+        const auto overview_surface_height = [&](double world_x, double world_z) {
+            const double gx = std::clamp((world_x - origin_x) / spacing, 0.0,
+                static_cast<double>(cells));
+            const double gz = std::clamp((world_z - origin_z) / spacing, 0.0,
+                static_cast<double>(cells));
+            const auto x0 = static_cast<std::uint32_t>(std::floor(gx));
+            const auto z0 = static_cast<std::uint32_t>(std::floor(gz));
+            const auto x1 = std::min(x0 + 1U, cells);
+            const auto z1 = std::min(z0 + 1U, cells);
+            const double tx = gx - static_cast<double>(x0);
+            const double tz = gz - static_cast<double>(z0);
+            const auto at = [&](std::uint32_t x, std::uint32_t z) {
+                return static_cast<double>(heights[static_cast<std::size_t>(z) *
+                    result.resolution + x]);
+            };
+            const double north = at(x0, z0) + (at(x1, z0) - at(x0, z0)) * tx;
+            const double south = at(x0, z1) + (at(x1, z1) - at(x0, z1)) * tx;
+            return north + (south - north) * tz - metro_overview_depth_separation_m;
+        };
+        for (std::size_t index = 1U; index < river.size(); ++index) {
+            const auto& first = river[index - 1U];
+            const auto& second = river[index];
+            double first_t = 0.0;
+            double last_t = 1.0;
+            if (!clip_segment_to_bounds(first.world_x, first.world_z,
+                second.world_x, second.world_z, result.bounds, first_t, last_t)) continue;
+            const auto interpolate = [](double a, double b, double t) { return a + (b - a) * t; };
+            const double x0 = interpolate(first.world_x, second.world_x, first_t);
+            const double z0 = interpolate(first.world_z, second.world_z, first_t);
+            const double x1 = interpolate(first.world_x, second.world_x, last_t);
+            const double z1 = interpolate(first.world_z, second.world_z, last_t);
+            const double width0 = std::max(minimum_width,
+                interpolate(first.width, second.width, first_t));
+            const double width1 = std::max(minimum_width,
+                interpolate(first.width, second.width, last_t));
+            const double segment_x = x1 - x0;
+            const double segment_z = z1 - z0;
+            const double segment_length = std::hypot(segment_x, segment_z);
+            if (!(segment_length > 1.0e-6)) continue;
+            const auto visible_water_height = [&](double x, double z, double water_height,
+                double width) {
+                const double half_width = width * 0.5;
+                const double overview_height = std::max({
+                    overview_surface_height(x, z),
+                    overview_surface_height(x - half_width, z),
+                    overview_surface_height(x + half_width, z),
+                    overview_surface_height(x, z - half_width),
+                    overview_surface_height(x, z + half_width)});
+                return std::max(water_height, overview_height + 0.12);
+            };
+            // Each spline segment has its own normal. A small longitudinal
+            // overlap closes the otherwise visible triangular crack between
+            // adjacent quads without replacing the physical-width river with
+            // a coarse grid cell.
+            const double overlap = std::min({width0 * 0.12, width1 * 0.12,
+                segment_length * 0.12});
+            const double tangent_x = segment_x / segment_length;
+            const double tangent_z = segment_z / segment_length;
+            append_water_ribbon(result.terrain, result.terrain_visual,
+                x0 - tangent_x * overlap, z0 - tangent_z * overlap,
+                visible_water_height(x0, z0,
+                    interpolate(first.water_surface, second.water_surface, first_t), width0), width0,
+                x1 + tangent_x * overlap, z1 + tangent_z * overlap,
+                visible_water_height(x1, z1,
+                    interpolate(first.water_surface, second.water_surface, last_t), width1), width1);
+            ++result.authored_river_segments;
+        }
+    }
+
     const auto width_class = metro_overview_width_class(band);
     // These are minimum screen-readable widths, not kilometre-wide map
     // symbols. They stay close enough to physical infrastructure scale to read
@@ -769,6 +875,8 @@ MetroOverviewMesh build_metro_overview(
     result.content_hash = mix_u64(result.content_hash,
         static_cast<std::uint64_t>(std::llround(result.horizon_skirt_depth * 1000.0)));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.water_cells));
+    result.content_hash = mix_u64(result.content_hash,
+        static_cast<std::uint64_t>(result.authored_river_segments));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.urban_cells));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.major_road_segments));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.rail_edges));

@@ -4,6 +4,7 @@
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/water_geography.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -37,15 +38,16 @@ void deterministic_feature_tests() {
     CHECK(first.state_hash() == repeat.state_hash());
     CHECK(first.state_hash() != TerrainBlueprint::generate({1U, 1'001U,
         TerrainBlueprintPreset::RiverTerrace, 16'384.0}).state_hash());
-    CHECK(first.mountains().size() == 4U);
+    CHECK(first.mountains().size() == 12U);
     CHECK(first.ridges().size() == 2U);
-    CHECK(first.valleys().size() == 5U);
+    CHECK(first.valleys().size() == 13U);
     CHECK(first.rivers().size() == 1U);
     CHECK(first.terraces().size() == 4U);
     CHECK(first.basins().size() == 1U);
     CHECK(first.plains().size() == 1U);
-    CHECK(first.boundaries().size() == 2U);
+    CHECK(first.boundaries().size() >= 6U);
     CHECK(first.coastlines().empty());
+    CHECK(first.config().macro_region_radius == 1U);
 
     std::unordered_set<TerrainFeatureId> ids;
     for (const auto& mountain : first.mountains()) CHECK(ids.insert(mountain.id).second);
@@ -68,6 +70,68 @@ void deterministic_feature_tests() {
     CHECK(!start.water);
     CHECK(start.landform == TerrainLandform::Terrace);
     CHECK(std::isfinite(start.design_height));
+
+    auto primary_only_config = config;
+    primary_only_config.macro_region_radius = 0U;
+    const auto primary_only = TerrainBlueprint::generate(primary_only_config);
+    // Extending the authored atlas must not re-roll the established start
+    // region. Catmull-Rom segments, profile salts and central features retain
+    // their original control points.
+    for (const auto point : {TerrainPoint{-4'000.0, -2'000.0}, TerrainPoint{0.0, 0.0},
+             TerrainPoint{3'500.0, 2'800.0}}) {
+        CHECK(std::abs(first.sample_preview(point.x, point.z).design_height -
+            primary_only.sample_preview(point.x, point.z).design_height) < 1.0e-9);
+    }
+    const auto& expanded_river = first.rivers().front();
+    CHECK(expanded_river.centerline.front().longitudinal < -30'000.0);
+    CHECK(expanded_river.centerline.back().longitudinal > 30'000.0);
+    const auto& outer_channel = expanded_river.centerline[expanded_river.centerline.size() - 8U];
+    CHECK(first.sample_preview(outer_channel.position.x, outer_channel.position.z).water);
+
+    std::size_t paired_internal_contracts = 0U;
+    for (const auto& boundary : first.boundaries()) {
+        CHECK(boundary.contract_seed == terrain_macro_boundary_seed(config.seed, boundary.key));
+        CHECK(boundary.river_portals.size() == 1U);
+        CHECK(boundary.valley_portals.size() == 1U);
+        if (boundary.river_portals.empty()) continue;
+        const auto& portal = boundary.river_portals.front();
+        const double boundary_coordinate =
+            (static_cast<double>(boundary.key.line) - 0.5) * config.macro_region_size;
+        if (boundary.key.axis == TerrainMacroBoundaryAxis::Vertical) {
+            CHECK(std::abs(portal.position.x - boundary_coordinate) < 1.0e-8);
+        } else {
+            CHECK(std::abs(portal.position.z - boundary_coordinate) < 1.0e-8);
+        }
+
+        const auto pair = std::find_if(first.boundaries().begin(), first.boundaries().end(),
+            [&](const TerrainBoundaryContract& candidate) {
+                return candidate.key == boundary.key && candidate.owner != boundary.owner;
+            });
+        if (pair == first.boundaries().end()) continue;
+        ++paired_internal_contracts;
+        CHECK(pair->contract_seed == boundary.contract_seed);
+        CHECK(pair->edge == opposite_terrain_macro_edge(boundary.edge));
+        CHECK(pair->river_portals.size() == 1U);
+        if (pair->river_portals.empty()) continue;
+        const auto& paired_portal = pair->river_portals.front();
+        CHECK(paired_portal.feature_id == portal.feature_id);
+        CHECK(paired_portal.position.x == portal.position.x);
+        CHECK(paired_portal.position.z == portal.position.z);
+        CHECK(paired_portal.elevation == portal.elevation);
+        CHECK(paired_portal.width == portal.width);
+        CHECK(paired_portal.inlet != portal.inlet);
+        if (boundary.key.axis == TerrainMacroBoundaryAxis::Vertical) {
+            CHECK(std::abs(pair->owner.x - boundary.owner.x) == 1);
+            CHECK(pair->owner.z == boundary.owner.z);
+        } else {
+            CHECK(std::abs(pair->owner.z - boundary.owner.z) == 1);
+            CHECK(pair->owner.x == boundary.owner.x);
+        }
+    }
+    // Each internal crossing is represented once for either neighboring
+    // owner, so the count is deliberately even.
+    CHECK(paired_internal_contracts >= 4U);
+    CHECK(paired_internal_contracts % 2U == 0U);
 }
 
 void diagnostic_tests() {
@@ -223,6 +287,19 @@ void heightfield_v4_tests() {
     CHECK(classified.type == WaterBodyType::River);
     CHECK(std::abs(static_cast<double>(classified.surface_level) -
         (river_surface.water_surface + 0.02)) < 0.001);
+
+    const double authored_half = blueprint.config().macro_region_size *
+        (static_cast<double>(blueprint.config().macro_region_radius) + 0.5);
+    const double authored_east_world = authored_half - blueprint.start_site().center.x;
+    const auto boundary_surface = field.sample_authored_surface(authored_east_world, 0.0);
+    const auto outside_surface = field.sample_authored_surface(authored_east_world + 1.0, 0.0);
+    CHECK(boundary_surface.available);
+    CHECK(!outside_surface.available);
+    const float boundary_height = field.sample_generated_height(authored_east_world, 0.0);
+    const float outside_height = field.sample_generated_height(authored_east_world + 1.0, 0.0);
+    CHECK(std::isfinite(boundary_height));
+    CHECK(std::isfinite(outside_height));
+    CHECK(std::abs(outside_height - boundary_height) < 0.1F);
 
     const auto river_page = field.page_coord(river_x, river_z);
     for (std::int32_t z = river_page.z - 1; z <= river_page.z + 1; ++z) {
