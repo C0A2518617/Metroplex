@@ -1490,7 +1490,7 @@ P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エ
 
 ### 2026-09-08 入力状態の可視化・パフォーマンス表示を完了
 
-マウスとキーボードの操作結果を画面上で確認できるようにし、入力最適化後に残っていたpointer cancelの回帰も修正した。カメラはQ/Eの水平回転、R/Fの上下回転、右ドラッグのorbitを維持する。公共施設・インフラ施設・駅・車庫の配置中はRで90度回転し、建設ステータスへ現在角度と「R / 中ドラッグ」を表示する。Web UIの回転ボタンは有効な配置対象だけを回し、そのframeでpreview meshを更新する。
+マウスとキーボードの操作結果を画面上で確認できるようにし、入力最適化後に残っていたpointer cancelの回帰も修正した。この時点ではカメラのQ/E水平回転、R/F上下回転、右ドラッグorbitを維持していた（右ドラッグは翌日のユーザー指定により地面平行移動へ変更。後述）。公共施設・インフラ施設・駅・車庫の配置中はRで90度回転し、建設ステータスへ現在角度と「R / 中ドラッグ」を表示する。Web UIの回転ボタンは有効な配置対象だけを回し、そのframeでpreview meshを更新する。
 
 | 優先度 | 作業 | 工数実績 | 期待インパクト | 関連ファイル | 完了条件／結果 |
 |---|---|---:|---|---|---|
@@ -1707,3 +1707,11 @@ utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。
 実機で3段階確認後に「すべてのデータを削除しています…」から進まない問題を調査。`AppData/Local/Metroplex/saves` は都市ディレクトリ1,120件、都市関連ファイル4,585件、旧manual／quick／autosave一式が残っており、削除は開始されていなかった。ログの `Web UI rejected message` から、`engine/ui/web_message_contract.cpp` の許可schemaへ `deleteAllSaves` と直前実装の `deleteSave` を追加していなかったことを特定した。
 
 引数なしの `deleteAllSaves` と文字列ID必須の `deleteSave` だけを許可し、余計なfield付き全削除、IDなし個別削除は拒否する回帰検査を `tests/web_message_contract_tests.cpp` とWeb UI契約テストへ追加。調査・検証中に実ユーザーのセーブは変更していない。
+
+## 2026-09-09 右ドラッグ移動と配置中ボタンドラッグ
+
+ユーザー指定に合わせ、右ドラッグをカメラのyaw/pitch回転から地面平行移動へ変更した。移動量は現在yawのright/forward基底とcamera height、設定のpan倍率を使うため、WASD・従来中ドラッグと同じ方向・感度体系になる。短い右クリックは従来どおり取消で、実移動を伴う右ドラッグは取消へ化けない。カメラ回転はQ/E、R/F、Z/Xを維持する。
+
+同時に、WebViewの `PointerEvent.button` がpointer-move時に押下中でも `-1` になる仕様を見落としていた問題を修正。`workplace/runtime.js` はpointer-downでcaptureしたbutton（右=2、中=1）をmove packetへ載せ、未押下hoverだけ0を送る。従来はvalidation範囲0〜2に反してmoveが拒否されていたため、右ドラッグも中ドラッグもnativeへdeltaが届かなかった。中ボタンドラッグは、公共施設・utility・駅・車庫の配置中にpointer位置を地面上で更新しながら横移動量でpreviewを連続回転する既存処理へ正しく到達する。配置中でなければ従来の地面平行移動も残す。
+
+関連ファイルは `workplace/runtime.js`、`engine/platform/windows/win32_window.*`（既存注入経路）、`engine/app/main.cpp`、`engine/ui/tutorial.cpp`、`workplace/localization.js`、各操作文書、`tests/test_main.cpp`、`tests/web_message_contract_tests.cpp`、Web UI契約テスト。回帰検査は右／中ボタン注入delta、move message、active button保持、右ドラッグpan接続、配置3系統の連続回転接続を対象とする。

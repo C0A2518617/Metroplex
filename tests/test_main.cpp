@@ -106,6 +106,7 @@
 
 #ifdef _WIN32
 #include <Windows.h>
+#include "engine/platform/windows/win32_window.h"
 #endif
 
 namespace {
@@ -550,6 +551,30 @@ void job_tests() {
     CHECK(invalid_batch_rejected);
     jobs.wait_idle();
     CHECK(counter == 64);
+}
+
+void windows_pointer_injection_tests() {
+#ifdef _WIN32
+    metroplex::platform::windows::Win32Window window;
+    std::int32_t delta_x = 0;
+    std::int32_t delta_y = 0;
+    window.inject_mouse_button(2U, true, 100, 100);
+    window.inject_mouse_move(124, 82);
+    CHECK(window.mouse_x() == 124 && window.mouse_y() == 82);
+    CHECK(window.consume_right_drag(delta_x, delta_y));
+    CHECK(delta_x == 24 && delta_y == -18);
+    CHECK(!window.consume_right_drag(delta_x, delta_y));
+    window.inject_mouse_button(2U, false, 124, 82);
+    CHECK(!window.consume_right_click());
+
+    window.inject_mouse_button(1U, true, 300, 240);
+    window.inject_mouse_move(281, 267);
+    CHECK(window.mouse_x() == 281 && window.mouse_y() == 267);
+    CHECK(window.consume_middle_drag(delta_x, delta_y));
+    CHECK(delta_x == -19 && delta_y == 27);
+    window.inject_mouse_cancel(1U, 281, 267);
+    CHECK(!window.consume_middle_drag(delta_x, delta_y));
+#endif
 }
 
 void chunk_world_tests() {
@@ -12017,6 +12042,7 @@ void shipping_demo_save_tests() {
 
 int main() {
     math_tests();
+    windows_pointer_injection_tests();
     representative_road_activity_tests();
     utility_tests();
     asset_tests();

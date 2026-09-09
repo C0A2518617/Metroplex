@@ -4,7 +4,7 @@
 
 ### Implemented
 
-- Normal play now uses a 42-degree perspective orbit camera from Close through Metropolitan. WASD and middle-drag pan in the yaw basis, the wheel zooms continuously, Q/E rotates horizontally, and right-drag changes yaw/pitch. Orthographic projection remains an explicit map/debug path.
+- Normal play now uses a 42-degree perspective orbit camera from Close through Metropolitan. WASD and right-drag pan in the yaw basis, the wheel zooms continuously, and Q/E rotates horizontally. During building/facility/station placement, middle-drag continuously rotates the preview while its ground position follows the pointer. Orthographic projection remains an explicit map/debug path.
 - Camera target and eye collision follow the same read-only render surface: resident terrain, then stored edited terrain outside render residency, then the procedural bilinear surface. A bounded iterative eye-ground constraint preserves clearance even when changing orbit distance moves the eye over a ridge. Camera rendering does not change authoritative simulation or save state.
 - The four corner rays define the current ground footprint. Detailed Terrain, the snapped 97 x 97 Overview Terrain core, and its downward horizon curtain form an ordered coverage chain; the overview remains available while detailed LOD pages stream or swap.
 - Detailed and overview terrain share world-space material inputs. In overlap bands the overview uses a no-depth-write pipeline, preventing coarse triangles from occluding detailed terrain. District-to-Metropolitan fog unifies terrain, water, roads, rails, buildings, urban density, and hubs into the blue-gray horizon.

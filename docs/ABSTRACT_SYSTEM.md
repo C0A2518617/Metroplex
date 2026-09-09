@@ -46,7 +46,7 @@ Metroplex は **広域都市シミュレーション**。個人エージェン�
 | `TerrainPageCoord` | 高さ場のページ。チャンク座標とは別空間 |
 | 道路ページ / 建物ページ | 描画用。シミュレーション ID を参照するだけ |
 | 道路プロファイル | Local Street / Collector / Arterial / HighCapacity(Highway)。車線幅 3 m、床高 3.2 m |
-| カメラ | 通常画面は連続Perspective orbit、Map/debug用にOrthographicを分離。Close / Block / District / City / Metropolitan。頂点は camera-relative XZ |
+| カメラ | 通常画面は連続Perspective orbit、右ドラッグで地面平行移動、Map/debug用にOrthographicを分離。Close / Block / District / City / Metropolitan。頂点は camera-relative XZ |
 
 Terrain preset: `Flat`, `Rolling`, `Ridge` (mountainous), `Coastal`, `RiverValley`。
 
@@ -375,7 +375,7 @@ Municipality 0 = 域外。域内 OD は regional flow、片端 0 は external。
 
 速度: 0キーで停止、1～9キーで1× / 2× / 10× / 20× / 30× / 40× / 50× / 75× / 100×。`SetSimulationSpeedCommand`。
 
-カメラ: WASD 移動、ホイールズーム、Q/E水平回転、R/F上下回転、右ドラッグ軌道、中ドラッグパン。公共施設・インフラ施設・駅・車庫の配置中はRが90度回転になり、配置ステータスへ角度を表示する。Settings: pan/zoom 倍率、edge scroll、VSync、Graphics Low/Medium/High（視覚 LOD のみ。高さ場 residency は変えない）、任意のFPS/CPU/GPU/SIM表示。
+カメラ: WASD／右ドラッグ移動、ホイールズーム、Q/E水平回転、R/F上下回転。公共施設・インフラ施設・駅・車庫の配置中はRが90度回転、中ドラッグが移動しながらの連続回転になり、配置ステータスへ角度を表示する。Settings: pan/zoom 倍率、edge scroll、VSync、Graphics Low/Medium/High（視覚 LOD のみ。高さ場 residency は変えない）、任意のFPS/CPU/GPU/SIM表示。
 
 Inspect: Building, Parcel, Road, RailTrack, Station, Depot, Service, Utility, Civic, Municipality。generation 付き参照。Why = problem / cause / action。
 

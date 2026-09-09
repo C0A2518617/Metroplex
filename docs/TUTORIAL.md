@@ -12,7 +12,7 @@ The tutorial is an observer and presentation layer, not simulation authority. Co
 
 | Step | Player action that completes it |
 |---|---|
-| Camera | Pan with WASD or middle-drag **and** zoom with the mouse wheel. Q/E rotates horizontally; right-drag, R/F, and Z/X provide additional camera rotation. |
+| Camera | Pan with WASD or right-drag **and** zoom with the mouse wheel. Q/E, R/F, and Z/X rotate the camera. Middle-drag continuously rotates an active building placement while moving it over the ground. |
 | Road | Follow the Local Street guidance and successfully build a road using the normal two-click road tool. Preview and cancel do not count. |
 | Zoning | Successfully apply Residential zoning beside a road. Zoning is permission; it does not immediately create development. |
 | Electricity | Build a power plant and power line, then run the simulation until the authoritative network confirms that an enabled, positive-capacity plant is connected to an enabled line. |

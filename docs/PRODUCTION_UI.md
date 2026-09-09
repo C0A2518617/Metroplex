@@ -28,7 +28,7 @@ The layout is anchored and resolution-independent. It is validated at 1280×720,
 
 ## Input ownership
 
-Pointer hit-testing is topmost-layer first. Press captures a widget until release; a captured gesture cannot leak into the world. The router reports hover, press, click, double-click, drag, wheel, focus, modifiers, and cancellation. Escape and an un-dragged right click cancel the current tool, clear its preview and pending nodes/stops, close management UI, and return to City. Right drag remains camera rotation.
+Pointer hit-testing is topmost-layer first. Press captures a widget until release; a captured gesture cannot leak into the world. The router reports hover, press, click, double-click, drag, wheel, focus, modifiers, and cancellation. Escape and an un-dragged right click cancel the current tool, clear its preview and pending nodes/stops, close management UI, and return to City. Right-drag pans the camera; middle-drag continuously rotates an active building/facility/station placement while the pointer keeps moving over the ground.
 
 The explicit tool states are None, Road, Rail, Station, Depot, Zone, Utility, Civic, Demolish, Inspect, and DataView. Switching tools clears pending geometry, selected construction endpoints, previews, and stale world selection. UI clicks are removed from the world-click stream before construction or selection runs.
 

@@ -404,8 +404,9 @@
     '待機中':'Idle', '準備完了':'Ready', '新規建物を押してください。':'Press New Building first.',
 
     'カメラ操作':'Camera Controls',
-    'WASDまたは中ボタンドラッグで移動し、ホイールでズームしてください。Q/Eはカメラの水平回転です。':'Pan with WASD or middle-drag, then zoom with the mouse wheel. Q/E rotates the camera horizontally.',
-    'WASDを押すか、マウスの中ボタンを押したまま動かします。':'Press WASD or hold the middle mouse button and drag.',
+    'WASDまたは右ドラッグで移動し、ホイールでズームしてください。Q/Eはカメラの水平回転です。':'Pan with WASD or right-drag, then zoom with the mouse wheel. Q/E rotates the camera horizontally.',
+    'WASDを押すか、マウスの右ボタンを押したまま動かします。':'Press WASD or hold the right mouse button and drag.',
+    'ホイールを回してズームを変更します。配置中は中ボタンドラッグで建物を自由回転できます。':'Use the wheel to zoom. While placing a building, middle-drag freely rotates it.',
     'ホイールを回してズームを変更します。Q/Eを押すとカメラが水平回転します。':'Scroll the wheel to zoom. Press Q/E to rotate the camera horizontally.',
     '道路を建設':'Build a Road', '道路メニューで一般道路を選び、始点と終点をクリックしてください。':'Open Roads, choose a local road, then click its start and end points.',
     '下部の建設メニューから道路を選びます。':'Choose Roads from the construction menu below.',

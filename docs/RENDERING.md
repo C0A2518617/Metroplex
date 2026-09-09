@@ -184,8 +184,10 @@ Terrain-dependent road IDs are marked through the terrain-page reverse index. `R
 The normal camera is a perspective orbit camera with target
 `(center_x, target_height, center_y)`, `yaw`, `pitch`, and `distance`. A bounded
 42-degree vertical field of view avoids close-range wide-angle distortion.
-WASD pans in the current yaw basis, middle-drag pans along the ground, Q/E and
-the wheel change orbit distance continuously, and right-drag changes yaw/pitch.
+WASD and right-drag pan in the current yaw basis. Q/E rotates horizontally,
+R/F changes pitch, and the wheel changes orbit distance continuously. During
+building/facility/station placement, middle-drag rotates the preview while its
+ground position continues to follow the pointer.
 Pitch is clamped to `0.12..0.85` radians and yaw wraps continuously. The target
 height follows the read-only render surface smoothly: resident height, then a
 stored edited height outside residency, then procedural bilinear height. Eye

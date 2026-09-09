@@ -9317,7 +9317,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         visual_civic.set_road_network(&routing);
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
-        core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; grid uses corner/width/depth clicks; O one-way; G grade; C cycles geometry; [ raises and ] lowers road elevation; B +6m overpass; T tunnel profile; N terrain profile; / select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Display: F11 toggles fullscreen. Mouse wheel zoom; hold WASD to smoothly pan; hold Q/E to rotate; hold R/F to change view angle; right-drag orbit; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: Shift+F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: +/- raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
+        core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; grid uses corner/width/depth clicks; O one-way; G grade; C cycles geometry; [ raises and ] lowers road elevation; B +6m overpass; T tunnel profile; N terrain profile; / select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Display: F11 toggles fullscreen. Mouse wheel zoom; hold WASD or right-drag to smoothly pan; hold Q/E to rotate; hold R/F to change view angle; middle-drag rotates an active building placement; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: Shift+F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: +/- raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
         if (save_self_test) {
             if (const auto source = argument_value(L"--save-self-test-source="); !source.empty()) {
@@ -14168,6 +14168,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 camera_velocity_z += (target_velocity_z - camera_velocity_z) * camera_response;
                 camera.center_x += camera_velocity_x * frame_delta;
                 camera.center_y += camera_velocity_z * frame_delta;
+                const auto pan_camera_from_drag = [&](std::int32_t drag_x,
+                                                       std::int32_t drag_y) {
+                    const double drag_scale = camera.world_height * 0.0025 * pan_multiplier;
+                    camera.center_x -= right_x * static_cast<double>(drag_x) * drag_scale +
+                        forward_x * static_cast<double>(-drag_y) * drag_scale;
+                    camera.center_y -= right_z * static_cast<double>(drag_x) * drag_scale +
+                        forward_z * static_cast<double>(-drag_y) * drag_scale;
+                    camera_velocity_x = 0.0;
+                    camera_velocity_z = 0.0;
+                    if (game_active) (void)game_session.record_action(
+                        game::TutorialAction::CameraPan, utility_tick);
+                };
                 std::int32_t middle_x = 0; std::int32_t middle_y = 0;
                 if (window.consume_middle_drag(middle_x, middle_y)) {
                     if (civic_placement_mode || utility_facility_mode ||
@@ -14192,15 +14204,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 std::numbers::pi_v<double> * 2.0);
                         preview_upload_required = true;
                     } else {
-                        const double drag_scale = camera.world_height * 0.0025 * pan_multiplier;
-                        camera.center_x -= right_x * static_cast<double>(middle_x) * drag_scale +
-                            forward_x * static_cast<double>(-middle_y) * drag_scale;
-                        camera.center_y -= right_z * static_cast<double>(middle_x) * drag_scale +
-                            forward_z * static_cast<double>(-middle_y) * drag_scale;
-                        camera_velocity_x = 0.0;
-                        camera_velocity_z = 0.0;
-                        if (game_active) (void)game_session.record_action(
-                            game::TutorialAction::CameraPan, utility_tick);
+                        pan_camera_from_drag(middle_x, middle_y);
                     }
                 }
                 const bool rotatable_placement = civic_placement_mode || utility_facility_mode ||
@@ -14235,10 +14239,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('X')) { camera.yaw += 0.18; if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick); }
                 std::int32_t drag_x = 0; std::int32_t drag_y = 0;
                 if (window.consume_right_drag(drag_x, drag_y)) {
-                    camera.yaw += static_cast<double>(drag_x) * 0.008;
-                    camera.pitch = std::clamp(camera.pitch + static_cast<double>(drag_y) * 0.008,
-                        graphics::road_camera_minimum_pitch, graphics::road_camera_maximum_pitch);
-                    if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick);
+                    pan_camera_from_drag(drag_x, drag_y);
                 }
                 if (window.consume_right_click()) {
                     // Rail construction keeps its context panel open. A right

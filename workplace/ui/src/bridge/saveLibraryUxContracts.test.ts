@@ -11,6 +11,7 @@ describe("save library and pointer performance contracts", () => {
   const styles = readFileSync(resolve(workplaceRoot, "styles/legacy.css"), "utf8");
   const nativeContract = readFileSync(resolve(
     workplaceRoot, "../engine/ui/web_message_contract.cpp"), "utf8");
+  const nativeApp = readFileSync(resolve(workplaceRoot, "../engine/app/main.cpp"), "utf8");
 
   it("offers save search, kind filtering, and useful sort orders", () => {
     expect(html).toContain('id="loadFilter"');
@@ -64,5 +65,15 @@ describe("save library and pointer performance contracts", () => {
     expect(legacy).toContain("requestAnimationFrame(paintMetroplexCursor)");
     expect(styles).toContain("translate3d(var(--cursor-x),var(--cursor-y),0)");
     expect(styles).toContain("will-change:transform");
+  });
+
+  it("preserves the active drag button and maps right-drag to camera pan", () => {
+    expect(runtime).toContain(
+      "worldPointer?.id === event.pointerId ? worldPointer.button : 0");
+    expect(runtime).not.toContain("pendingWorldPointerMove = { button:event.button");
+    expect(nativeApp).toContain("pan_camera_from_drag(drag_x, drag_y)");
+    expect(nativeApp).toContain("utility_facility_rotation + delta");
+    expect(nativeApp).toContain("rail_placement_rotation + delta");
+    expect(nativeApp).toContain("civic_placement_rotation + delta");
   });
 });

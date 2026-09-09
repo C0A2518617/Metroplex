@@ -354,6 +354,10 @@ add_executable(metroplex_web_message_contract_tests
 target_link_libraries(metroplex_web_message_contract_tests PRIVATE metroplex_engine)
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
+if(WIN32)
+    target_sources(metroplex_tests PRIVATE engine/platform/windows/win32_window.cpp)
+    target_link_libraries(metroplex_tests PRIVATE imm32)
+endif()
 
 add_executable(metroplex_core_simulation_tests tests/core_simulation_tests.cpp)
 target_link_libraries(metroplex_core_simulation_tests PRIVATE metroplex_engine)

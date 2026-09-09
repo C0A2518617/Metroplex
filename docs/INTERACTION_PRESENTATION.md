@@ -17,8 +17,9 @@ This document tracks Interaction / Presentation work. After GPU instancing, the 
 
 - Settings persist `pan_speed`, `zoom_speed`, `edge_scroll`, and `vsync`.
 - WASD pan and wheel zoom honor those multipliers. Q/E rotates the camera horizontally.
-- Middle-mouse drag pans. Optional edge scroll is off by default.
-- Right-drag still orbits (yaw/pitch).
+- Outside placement mode, middle-mouse drag retains the legacy pan fallback. Optional edge scroll is off by default.
+- Right-drag pans the camera in its yaw-aligned ground plane.
+- During building/facility/station placement, middle-drag moves the pointer and continuously rotates the preview.
 - Normal play uses a 42-degree perspective projection. The target follows terrain smoothly and the eye maintains terrain clearance; orthographic projection remains an explicit legacy map/debug path.
 
 ### Validation

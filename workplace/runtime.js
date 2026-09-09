@@ -1350,7 +1350,12 @@
     // Pointer movement may target a transparent HUD/React child inside the
     // frame. It is still the authoritative world cursor position; only clicks
     // need strict world-surface hit testing.
-    pendingWorldPointerMove = { button:event.button, ...coordinates(event) };
+    // PointerEvent.button is -1 for move events, including while a button is
+    // held. Preserve the button captured on pointerdown so native validation
+    // accepts the move and routes it to the correct drag gesture. Plain hover
+    // uses the harmless primary-button protocol value.
+    const activeButton = worldPointer?.id === event.pointerId ? worldPointer.button : 0;
+    pendingWorldPointerMove = { button:activeButton, ...coordinates(event) };
     if (!worldPointerMoveFrame)
       worldPointerMoveFrame = requestAnimationFrame(flushWorldPointerMove);
   });
