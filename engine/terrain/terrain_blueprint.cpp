@@ -1041,6 +1041,21 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         if (valley_weight > 0.42 && result.landform != TerrainLandform::River) {
             result.land_cover = TerrainLandCover::RiparianForest;
         }
+        const double stream_width = std::clamp(nearest.width * 0.10, 6.0, 18.0) *
+            smoothstep(0.38, 0.56, nearest.longitudinal);
+        if (stream_width > 0.05 && nearest.absolute_distance <= stream_width * 0.5) {
+            const double normalized = nearest.absolute_distance / (stream_width * 0.5);
+            const double tributary_water = nearest.elevation - 2.9;
+            result.water_surface = tributary_water;
+            result.signed_river_distance = nearest.signed_distance;
+            result.moisture = 1.0;
+            result.water = true;
+            result.landform = TerrainLandform::River;
+            result.land_cover = TerrainLandCover::Water;
+            result.design_height = tributary_water - 1.15 *
+                (1.0 - normalized * normalized);
+            return result;
+        }
     }
 
     result.design_height = height;

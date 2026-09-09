@@ -584,16 +584,36 @@ TerrainSuggestedStart TerrainHeightfield::suggested_start() const noexcept {
 }
 
 std::vector<TerrainAuthoredRiverPoint> TerrainHeightfield::authored_river_centerline() const {
-    std::vector<TerrainAuthoredRiverPoint> result;
+    const auto waterways = authored_waterways();
+    return waterways.empty() ? std::vector<TerrainAuthoredRiverPoint>{} : waterways.front().centerline;
+}
+
+std::vector<TerrainAuthoredWaterway> TerrainHeightfield::authored_waterways() const {
+    std::vector<TerrainAuthoredWaterway> result;
     if (blueprint_ == nullptr || blueprint_->rivers().empty()) return result;
     const auto& origin = blueprint_->start_site().center;
-    const auto& centerline = blueprint_->rivers().front().centerline;
-    result.reserve(centerline.size());
-    for (const auto& point : centerline) {
-        if (!std::isfinite(point.position.x) || !std::isfinite(point.position.z) ||
-            !std::isfinite(point.elevation) || !std::isfinite(point.width) || point.width <= 0.0) continue;
-        result.push_back({point.position.x - origin.x, point.position.z - origin.z,
-            point.elevation, point.width});
+    const auto append = [&](const std::vector<TerrainSplinePoint>& source,
+        bool main_channel, double elevation_offset, double width_scale) {
+        TerrainAuthoredWaterway waterway{};
+        waterway.main_channel = main_channel;
+        waterway.centerline.reserve(source.size());
+        for (const auto& point : source) {
+            if (!std::isfinite(point.position.x) || !std::isfinite(point.position.z) ||
+                !std::isfinite(point.elevation) || !std::isfinite(point.width)) continue;
+            double width = point.width * width_scale;
+            if (!main_channel) {
+                width = std::clamp(width, 6.0, 18.0) *
+                    smoothstep(0.38, 0.56, point.longitudinal);
+            }
+            if (width <= 0.05) continue;
+            waterway.centerline.push_back({point.position.x - origin.x,
+                point.position.z - origin.z, point.elevation + elevation_offset, width});
+        }
+        if (waterway.centerline.size() >= 2U) result.push_back(std::move(waterway));
+    };
+    append(blueprint_->rivers().front().centerline, true, 0.0, 1.0);
+    for (std::size_t index = 1U; index < blueprint_->valleys().size(); ++index) {
+        append(blueprint_->valleys()[index].centerline, false, -2.9, 0.10);
     }
     return result;
 }

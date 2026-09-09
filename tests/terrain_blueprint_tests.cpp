@@ -292,6 +292,21 @@ void heightfield_v4_tests() {
     CHECK(std::abs(static_cast<double>(classified.surface_level) -
         (river_surface.water_surface + 0.02)) < 0.001);
 
+    const auto& tributary = blueprint.valleys()[1U];
+    const auto& tributary_point = tributary.centerline[tributary.centerline.size() / 2U];
+    const auto tributary_surface = field.sample_authored_surface(
+        tributary_point.position.x - blueprint.start_site().center.x,
+        tributary_point.position.z - blueprint.start_site().center.z);
+    CHECK(tributary_surface.available);
+    CHECK(tributary_surface.water);
+    CHECK(tributary_surface.landform == TerrainLandform::River);
+    CHECK(tributary_surface.water_surface > tributary_surface.terrain_height);
+    const auto waterways = field.authored_waterways();
+    CHECK(waterways.size() == blueprint.valleys().size());
+    CHECK(waterways.front().main_channel);
+    CHECK(std::all_of(std::next(waterways.begin()), waterways.end(),
+        [](const TerrainAuthoredWaterway& value) { return !value.main_channel; }));
+
     const double authored_half = blueprint.config().macro_region_size *
         (static_cast<double>(blueprint.config().macro_region_radius) + 0.5);
     const double authored_east_world = authored_half - blueprint.start_site().center.x;

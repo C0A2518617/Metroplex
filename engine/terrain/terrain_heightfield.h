@@ -110,6 +110,11 @@ struct TerrainAuthoredRiverPoint {
     double width = 0.0;
 };
 
+struct TerrainAuthoredWaterway {
+    std::vector<TerrainAuthoredRiverPoint> centerline;
+    bool main_channel = false;
+};
+
 struct TerrainResidencyMetrics {
     std::size_t resident_pages = 0;
     std::size_t pages_created = 0;
@@ -164,6 +169,7 @@ public:
         double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainSuggestedStart suggested_start() const noexcept;
     [[nodiscard]] std::vector<TerrainAuthoredRiverPoint> authored_river_centerline() const;
+    [[nodiscard]] std::vector<TerrainAuthoredWaterway> authored_waterways() const;
     [[nodiscard]] TerrainPageCoord page_coord(double world_x, double world_z) const noexcept;
     [[nodiscard]] const TerrainPage* find_page(TerrainPageCoord coord) const noexcept;
     [[nodiscard]] std::span<const TerrainPage* const> resident_pages() const noexcept { return page_views_; }

@@ -167,9 +167,10 @@ Remaining work is deliberately kept in separate stages:
   contract. Outside the current 49,152 m square, the physical heightfield blends
   continuously into deterministic rolling relief, but authored river and
   land-cover semantics intentionally stop at the atlas boundary;
-- V4D2: richer shoreline banks, tributary ribbons, and water animation. The
-  main river already has a spline/ribbon City and Metropolitan LOD rather than
-  kilometre-wide wet overview cells;
+- V4D3: engineered-bank and shoreline geometry such as levees, revetments,
+  flood-control terraces, and edit-driven channel reconnection. Authored main
+  and tributary water, continuous far ribbons, and detailed animation are now
+  connected;
 - V4F: road/rail grading plus an interactive seed preview before creation.
 
 ## V4B2 3-by-3 atlas, exact boundary contracts, and river overview LOD
@@ -211,12 +212,11 @@ a 110.06 ms District transition remained, while the recorded terrain work was
 0.004 ms and rail-mesh build reached 89.99 ms in that segment. That remaining
 non-terrain spike is tracked separately rather than attributed to V4 sampling.
 
-The 97-by-97 overview mesh now appends the authored main-river centerline as a
-physical-width water ribbon at City and Metropolitan zoom. Its elevation is
-resolved against the coarse overview surface so it cannot disappear beneath a
-triangle spanning the narrow channel; adjacent spline quads overlap slightly
-to close turn cracks. The minimum screen-readable widths are 90 m at City and
-160 m at Metropolitan, not kilometre-scale grid cells. The final production
+The first 97-by-97 overview implementation appended the authored main-river
+centerline as a physical-width ribbon at City and Metropolitan zoom. V4D2 below
+supersedes its independent quads with a shared-vertex strip and adds tributary
+channels. The main-river minimum screen-readable widths remain 90 m at City and
+160 m at Metropolitan, not kilometre-scale grid cells. The V4B2 production
 capture in `build/terrain-v4-complete-capture-release/` records five distinct
 zoom-band images and all 14 expected measurement segments with zero terrain
 holes, invalid pages, or NaNs. Renderer correctness, capture metadata, resource
@@ -263,6 +263,44 @@ performance gate still fails independently: City transition reaches 185.738 ms
 and District rail mesh build reaches 153.00 ms. Required `web-ui-release` all-
 target build and shader compilation succeed, and all 45 CTest cases pass.
 
+## V4D2 authored tributary hydrology and continuous water LOD
+
+The 12 tributary valleys now carry real downstream channel semantics instead of
+decorative blue lines. Each valley remains a dry wooded headwater for its first
+38 percent, transitions into a channel through 56 percent, and then joins the
+main river. Physical water width is ten percent of the valley width, clamped to
+6-18 m. The surface follows the descending valley profile 2.9 m below its
+centerline and the authored bed is 1.15 m below that surface. `water`,
+`TerrainLandform::River`, `TerrainLandCover::Water`, moisture, signed bank
+distance, and water surface are emitted together by the Blueprint sampler, so
+buildability, vegetation rejection, `WaterGeographySnapshot`, and detailed
+water pages all see the same channel.
+
+`TerrainHeightfield::authored_waterways` exposes the main river and tributaries
+as one immutable runtime view regenerated from the saved seed; it does not add
+a second save payload or procedural model. City and Metropolitan overview
+geometry resamples each clipped spline at no more than 120 m and 220 m per
+segment respectively and builds a shared-vertex triangle strip. This removes
+the turn cracks and distant dashed gaps caused by independent quads. The main
+river retains 90/160 m map-readable minimum width. Tributaries use a restrained
+24 m City minimum and their physical 6-18 m width at Metropolitan scale, so
+they read near the city without becoming map-spanning spokes. An overview-only
+48/96 m depth clearance keeps the water above the coarse bilinear relief under
+the deep far-camera projection; detailed water stays at its authored elevation.
+
+No parallel near-water renderer was added. Resident tributaries enter the
+existing river-water pass (`traffic == 23`), including time-driven directional
+ripples, normal response, reflection, turbidity, and day/night lighting already
+implemented in `shaders/basic.hlsl`. The roadless DX12 inspection is stored in
+`build/terrain-v4-waterways-depth-acceptance/`; the normal product workload is
+in `build/terrain-v4-waterways-product-final/`. The latter records five zoom
+screenshots and 14 measured segments with renderer correctness pass, resource
+plateau pass, terrain holes 0, invalid pages 0, NaNs 0, and terrain-cache work
+at most 6.342 ms. The separate fixed performance gate still fails on the
+District zoom transition (173.80 ms p99, 189.089 ms maximum). Required
+`web-ui-release` all-target build and shader packaging pass, as do all 45 CTest
+cases.
+
 ## Scenery targets
 
 The river-terrace preset is the first playable-landform target, not the full
@@ -283,8 +321,10 @@ shoreline and mountain LOD needed for those forms to remain readable close up.
 ## Deferred stages
 
 - V4B3 streams authored macro rings beyond the current 3-by-3 atlas.
-- V4C local drainage remains a follow-up; authored standing-water authority is
-  complete, while tributary flow and edit-driven reconnection still use D8.
-- V4D2 adds bank geometry, tributary overview ribbons, and water animation.
+- V4C local drainage remains a follow-up; authored main and tributary standing-
+  water authority is complete, while rainfall flow and edit-driven reconnection
+  still use D8.
+- V4D3 adds engineered banks, levees, revetments, and richer shoreline geometry;
+  tributary overview ribbons and existing detailed water animation are connected.
 - V4F integrates road/rail grading and a visual new-game seed preview. Preset
   selection and world creation are already connected.

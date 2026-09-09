@@ -1781,3 +1781,15 @@ City／Metropolitanの97×97 overviewにはmain riverの専用water ribbonを追
 関連ファイルは `engine/terrain/terrain_heightfield.*`、`engine/terrain/terrain_material.*`、`engine/graphics/terrain_render.cpp`、`engine/graphics/metro_view.cpp`、`engine/graphics/terrain_vegetation.*`、`shaders/terrain.hlsl`、`tests/test_main.cpp`、`tests/terrain_blueprint_tests.cpp`、`docs/TERRAIN_BLUEPRINT_V4.md`。roadless材質確認は `build/terrain-v4-land-cover-capture-final/`、通常製品経路の最終DX12検証は `build/terrain-v4-land-cover-product-final/`。後者は5 zoom帯、14 segment、terrain hole 0、invalid page 0、NaN 0、renderer correctness成功、resource plateau成功、terrain cache最大6.1341 ms。固定performance gateだけはCity transition最大185.738 ms、District rail mesh build最大153.00 msで失敗しており、V4Eの材質処理とは分けて残す。必須 `web-ui-release` 全targetとshader compile成功、CTest **45/45成功**。
 
 残る制約: 3×3外のauthored ring streaming、tributaryの遠景water ribbon、河岸専用geometry／water animation、道路・鉄道の造成費・勾配統合、New Worldのseed visual previewは未実装。遠景植生は個別樹木ではなく土地被覆材質で表現し、個別tree clusterは既存の道路周辺2.4 km上限に従う。季節、積雪、樹種別mesh、林業simulationは本段階の対象外。
+
+## 2026-09-09 Terrain V4D2 支流hydrology・連続water LOD
+
+3×3 Blueprintが持つ12本の支谷へ、装飾線ではない正式な水路semanticを追加した。各支谷の上流38%は乾いた樹林性の谷として残し、38〜56%で水幅を滑らかに立ち上げ、下流で本流へ合流する。実水幅は谷幅の10%を6〜18 mへ制限し、水面は支谷縦断面より2.9 m低く、河床は水面より1.15 m低い。同じsampling結果から `water`、River landform、Water land-cover、moisture、岸までの符号付き距離、水面標高を返すため、`WaterGeographySnapshot`、詳細water mesh、建築可否、植生除外が一致する。saveへ河川shapeを複製せず、seedから再生成する `TerrainBlueprint` を引き続き正本とする。
+
+`TerrainHeightfield::authored_waterways()` は本流と支流を一つのruntime viewとして公開する。City／Metropolitanの97×97 overviewでは、従来の独立quad列を共有頂点の連続triangle stripへ置き換え、clipped splineをそれぞれ最大120 m／220 m間隔で再sampleした。本流の画面可読幅は90 m／160 mを維持し、支流はCityだけ24 m下限、Metropolitanでは実幅を使う。遠景深度で水面が粗いterrain補間面へ埋没しないようoverviewだけ48 m／96 mのclearanceを持たせ、詳細waterの物理標高は変更しない。これにより本流の破線状欠けを解消し、支流を最遠景で過大な放射線にしない。
+
+近景水面の別rendererは追加していない。支流は既存のriver water pass（`traffic == 23`）へ入り、`shaders/basic.hlsl` に既存の時間駆動ripples、流向normal、reflection、turbidity、昼夜lightingをそのまま使う。関連ファイルは `engine/terrain/terrain_blueprint.cpp`、`engine/terrain/terrain_heightfield.*`、`engine/graphics/metro_view.*`、`tests/terrain_blueprint_tests.cpp`、`tests/test_main.cpp`、`docs/TERRAIN_BLUEPRINT_V4.md`。
+
+目視検証は道路なしの `build/terrain-v4-waterways-depth-acceptance/` と通常製品構成の `build/terrain-v4-waterways-product-final/`。後者は5 zoom screenshot、14計測segment、renderer correctness成功、resource plateau成功、terrain hole 0、invalid page 0、NaN 0、terrain cache最大6.342 ms。固定performance gateだけはDistrict zoom transitionのp99 173.80 ms／最大189.089 msで失敗しており、河川geometryとは別の既知性能課題として残す。必須 `web-ui-release` 全target・shader packaging成功、CTest **45/45成功**。
+
+残る制約: 3×3外のauthored ring streaming、雨水による局所flowとterrain edit後の水路再接続、護岸・堤防・水門などの専用geometry、道路・鉄道の造成費／勾配統合、New Worldのseed visual previewは未実装。水流simulationや洪水simulationは今回のstanding-water統合には含めない。

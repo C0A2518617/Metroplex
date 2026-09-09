@@ -11334,10 +11334,15 @@ void metro_view_tests() {
     const auto blueprint_city_overview = build_metro_overview(
         blueprint_overview_field, nullptr, nullptr, MetroZoomBand::City);
     CHECK(blueprint_city_overview.authored_river_segments > 100U);
-    CHECK(blueprint_city_overview.terrain.vertices.size() ==
-        blueprint_city_overview.core_vertex_count +
-        blueprint_city_overview.horizon_skirt_vertex_count +
-        blueprint_city_overview.authored_river_segments * 4U);
+    CHECK(blueprint_city_overview.authored_tributary_segments > 0U);
+    CHECK(blueprint_city_overview.authored_river_segments >
+        blueprint_city_overview.authored_tributary_segments);
+    const auto authored_water_vertex_count = blueprint_city_overview.terrain.vertices.size() -
+        blueprint_city_overview.core_vertex_count -
+        blueprint_city_overview.horizon_skirt_vertex_count;
+    CHECK(authored_water_vertex_count >=
+        (blueprint_city_overview.authored_river_segments + 1U) * 2U);
+    CHECK(authored_water_vertex_count <= blueprint_city_overview.authored_river_segments * 4U);
     CHECK(blueprint_city_overview.terrain.indices.size() ==
         blueprint_city_overview.core_index_count +
         blueprint_city_overview.horizon_skirt_index_count +

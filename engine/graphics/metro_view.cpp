@@ -73,32 +73,53 @@ void append_ribbon(RoadRenderMesh& mesh, double x0, double z0, double y0, double
     mesh.structural_values.insert(mesh.structural_values.end(), 4U, traffic);
 }
 
-void append_water_ribbon(TerrainRenderMesh& mesh, std::vector<std::uint8_t>& visual,
-    double x0, double z0, double y0, double width0,
-    double x1, double z1, double y1, double width1) {
-    const double dx = x1 - x0;
-    const double dz = z1 - z0;
-    const double length = std::hypot(dx, dz);
-    if (!(length > 1.0e-6) || !(width0 > 0.0) || !(width1 > 0.0)) return;
-    const double normal_x = -dz / length;
-    const double normal_z = dx / length;
-    const double half0 = width0 * 0.5;
-    const double half1 = width1 * 0.5;
+struct OverviewWaterRibbonPoint {
+    double x = 0.0;
+    double z = 0.0;
+    double y = 0.0;
+    double width = 0.0;
+};
+
+std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t>& visual,
+    std::span<const OverviewWaterRibbonPoint> points) {
+    if (points.size() < 2U) return 0U;
+    for (std::size_t index = 0U; index < points.size(); ++index) {
+        const auto& point = points[index];
+        const auto& previous = points[index == 0U ? index : index - 1U];
+        const auto& next = points[index + 1U < points.size() ? index + 1U : index];
+        if (!std::isfinite(point.x) || !std::isfinite(point.z) || !std::isfinite(point.y) ||
+            !(point.width > 0.0) ||
+            std::hypot(next.x - previous.x, next.z - previous.z) <= 1.0e-6) return 0U;
+    }
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     constexpr float layer = 0.08F;
-    mesh.vertices.push_back({{static_cast<float>(x0 - normal_x * half0),
-        static_cast<float>(y0) + layer, static_cast<float>(z0 - normal_z * half0)}, {0.0F, 1.0F, 0.0F}});
-    mesh.vertices.push_back({{static_cast<float>(x0 + normal_x * half0),
-        static_cast<float>(y0) + layer, static_cast<float>(z0 + normal_z * half0)}, {0.0F, 1.0F, 0.0F}});
-    mesh.vertices.push_back({{static_cast<float>(x1 + normal_x * half1),
-        static_cast<float>(y1) + layer, static_cast<float>(z1 + normal_z * half1)}, {0.0F, 1.0F, 0.0F}});
-    mesh.vertices.push_back({{static_cast<float>(x1 - normal_x * half1),
-        static_cast<float>(y1) + layer, static_cast<float>(z1 - normal_z * half1)}, {0.0F, 1.0F, 0.0F}});
-    mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 3U,
-        base + 1U, base + 2U, base + 3U});
     const auto water_visual = terrain::pack_terrain_visual(
         true, terrain::WaterBodyType::River, 0.0F, 0.5F);
-    visual.insert(visual.end(), 4U, water_visual);
+    for (std::size_t index = 0U; index < points.size(); ++index) {
+        const auto& point = points[index];
+        const auto& previous = points[index == 0U ? index : index - 1U];
+        const auto& next = points[index + 1U < points.size() ? index + 1U : index];
+        const double tangent_x = next.x - previous.x;
+        const double tangent_z = next.z - previous.z;
+        const double length = std::hypot(tangent_x, tangent_z);
+        const double normal_x = -tangent_z / length;
+        const double normal_z = tangent_x / length;
+        const double half_width = point.width * 0.5;
+        const float y = static_cast<float>(point.y) + layer;
+        mesh.vertices.push_back({{static_cast<float>(point.x - normal_x * half_width), y,
+            static_cast<float>(point.z - normal_z * half_width)}, {0.0F, 1.0F, 0.0F}});
+        mesh.vertices.push_back({{static_cast<float>(point.x + normal_x * half_width), y,
+            static_cast<float>(point.z + normal_z * half_width)}, {0.0F, 1.0F, 0.0F}});
+        visual.push_back(water_visual);
+        visual.push_back(water_visual);
+    }
+    for (std::uint32_t index = 0U; index + 1U < points.size(); ++index) {
+        const auto first = base + index * 2U;
+        const auto second = first + 2U;
+        mesh.indices.insert(mesh.indices.end(), {first, first + 1U, second,
+            first + 1U, second + 1U, second});
+    }
+    return points.size() - 1U;
 }
 
 void append_marker(RoadRenderMesh& mesh, double x, double z, double y, double half_size,
@@ -658,9 +679,7 @@ MetroOverviewMesh build_metro_overview(
     // grid cells into kilometre-scale blocks.
     if (config.generator_version == terrain::terrain_generator_blueprint_version &&
         band >= MetroZoomBand::City) {
-        const auto river = heightfield.authored_river_centerline();
-        const double minimum_width = band >= MetroZoomBand::Metropolitan ? 160.0 :
-            band >= MetroZoomBand::City ? 90.0 : 0.0;
+        const auto waterways = heightfield.authored_waterways();
         const auto overview_surface_height = [&](double world_x, double world_z) {
             const double gx = std::clamp((world_x - origin_x) / spacing, 0.0,
                 static_cast<double>(cells));
@@ -680,53 +699,88 @@ MetroOverviewMesh build_metro_overview(
             const double south = at(x0, z1) + (at(x1, z1) - at(x0, z1)) * tx;
             return north + (south - north) * tz - metro_overview_depth_separation_m;
         };
-        for (std::size_t index = 1U; index < river.size(); ++index) {
-            const auto& first = river[index - 1U];
-            const auto& second = river[index];
-            double first_t = 0.0;
-            double last_t = 1.0;
-            if (!clip_segment_to_bounds(first.world_x, first.world_z,
-                second.world_x, second.world_z, result.bounds, first_t, last_t)) continue;
-            const auto interpolate = [](double a, double b, double t) { return a + (b - a) * t; };
-            const double x0 = interpolate(first.world_x, second.world_x, first_t);
-            const double z0 = interpolate(first.world_z, second.world_z, first_t);
-            const double x1 = interpolate(first.world_x, second.world_x, last_t);
-            const double z1 = interpolate(first.world_z, second.world_z, last_t);
-            const double width0 = std::max(minimum_width,
-                interpolate(first.width, second.width, first_t));
-            const double width1 = std::max(minimum_width,
-                interpolate(first.width, second.width, last_t));
-            const double segment_x = x1 - x0;
-            const double segment_z = z1 - z0;
-            const double segment_length = std::hypot(segment_x, segment_z);
-            if (!(segment_length > 1.0e-6)) continue;
-            const auto visible_water_height = [&](double x, double z, double water_height,
-                double width) {
-                const double half_width = width * 0.5;
-                const double overview_height = std::max({
-                    overview_surface_height(x, z),
-                    overview_surface_height(x - half_width, z),
-                    overview_surface_height(x + half_width, z),
-                    overview_surface_height(x, z - half_width),
-                    overview_surface_height(x, z + half_width)});
-                return std::max(water_height, overview_height + 0.12);
+        const auto visible_water_height = [&](double x, double z, double water_height,
+            double width) {
+            const double half_width = width * 0.5;
+            const double overview_height = std::max({
+                overview_surface_height(x, z),
+                overview_surface_height(x - half_width, z),
+                overview_surface_height(x + half_width, z),
+                overview_surface_height(x, z - half_width),
+                overview_surface_height(x, z + half_width)});
+            // Sub-metre separation collapses in the far camera depth range and
+            // presents as broken blue dashes. This affects only the Overview
+            // representation; detailed water retains its authored elevation.
+            // City and Metropolitan use a very deep projection range. Keep the
+            // map-scale water layer one coarse relief step above the terrain so
+            // it cannot disappear behind the bilinear surface between samples.
+            // This lift is never used by the detailed water representation.
+            const double depth_clearance = band >= MetroZoomBand::Metropolitan ? 96.0 : 48.0;
+            return std::max(water_height, overview_height + depth_clearance);
+        };
+        const auto interpolate = [](double a, double b, double t) {
+            return a + (b - a) * t;
+        };
+        for (const auto& waterway : waterways) {
+            const auto& river = waterway.centerline;
+            const double minimum_width = waterway.main_channel ?
+                (band >= MetroZoomBand::Metropolitan ? 160.0 : 90.0) :
+                (band >= MetroZoomBand::Metropolitan ? 0.0 : 24.0);
+            const double maximum_segment_length = band >= MetroZoomBand::Metropolitan ?
+                220.0 : 120.0;
+            std::vector<OverviewWaterRibbonPoint> strip;
+            const auto flush_strip = [&] {
+                const auto segments = append_water_strip(result.terrain, result.terrain_visual, strip);
+                result.authored_river_segments += segments;
+                if (!waterway.main_channel) result.authored_tributary_segments += segments;
+                strip.clear();
             };
-            // Each spline segment has its own normal. A small longitudinal
-            // overlap closes the otherwise visible triangular crack between
-            // adjacent quads without replacing the physical-width river with
-            // a coarse grid cell.
-            const double overlap = std::min({width0 * 0.12, width1 * 0.12,
-                segment_length * 0.12});
-            const double tangent_x = segment_x / segment_length;
-            const double tangent_z = segment_z / segment_length;
-            append_water_ribbon(result.terrain, result.terrain_visual,
-                x0 - tangent_x * overlap, z0 - tangent_z * overlap,
-                visible_water_height(x0, z0,
-                    interpolate(first.water_surface, second.water_surface, first_t), width0), width0,
-                x1 + tangent_x * overlap, z1 + tangent_z * overlap,
-                visible_water_height(x1, z1,
-                    interpolate(first.water_surface, second.water_surface, last_t), width1), width1);
-            ++result.authored_river_segments;
+            for (std::size_t index = 1U; index < river.size(); ++index) {
+                const auto& first = river[index - 1U];
+                const auto& second = river[index];
+                double first_t = 0.0;
+                double last_t = 1.0;
+                if (!clip_segment_to_bounds(first.world_x, first.world_z,
+                    second.world_x, second.world_z, result.bounds, first_t, last_t)) {
+                    flush_strip();
+                    continue;
+                }
+                const double x0 = interpolate(first.world_x, second.world_x, first_t);
+                const double z0 = interpolate(first.world_z, second.world_z, first_t);
+                const double x1 = interpolate(first.world_x, second.world_x, last_t);
+                const double z1 = interpolate(first.world_z, second.world_z, last_t);
+                const double width0 = std::max(minimum_width,
+                    interpolate(first.width, second.width, first_t));
+                const double width1 = std::max(minimum_width,
+                    interpolate(first.width, second.width, last_t));
+                const double segment_x = x1 - x0;
+                const double segment_z = z1 - z0;
+                const double segment_length = std::hypot(segment_x, segment_z);
+                if (!(segment_length > 1.0e-6)) continue;
+                const auto subdivisions = std::max(1U, static_cast<std::uint32_t>(
+                    std::ceil(segment_length / maximum_segment_length)));
+                const auto append_sample = [&](double local) {
+                    const double x = interpolate(x0, x1, local);
+                    const double z = interpolate(z0, z1, local);
+                    const double width = interpolate(width0, width1, local);
+                    const double source_t = interpolate(first_t, last_t, local);
+                    const double water_height = interpolate(first.water_surface,
+                        second.water_surface, source_t);
+                    if (!strip.empty() &&
+                        std::hypot(strip.back().x - x, strip.back().z - z) < 1.0e-4) return;
+                    strip.push_back({x, z, visible_water_height(x, z, water_height, width), width});
+                };
+                const bool continues = !strip.empty() &&
+                    std::hypot(strip.back().x - x0, strip.back().z - z0) < 1.0e-3;
+                if (!continues) {
+                    flush_strip();
+                    append_sample(0.0);
+                }
+                for (std::uint32_t subdivision = 1U; subdivision <= subdivisions; ++subdivision) {
+                    append_sample(static_cast<double>(subdivision) / subdivisions);
+                }
+            }
+            flush_strip();
         }
     }
 
@@ -882,6 +936,8 @@ MetroOverviewMesh build_metro_overview(
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.water_cells));
     result.content_hash = mix_u64(result.content_hash,
         static_cast<std::uint64_t>(result.authored_river_segments));
+    result.content_hash = mix_u64(result.content_hash,
+        static_cast<std::uint64_t>(result.authored_tributary_segments));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.urban_cells));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.major_road_segments));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.rail_edges));
