@@ -59,6 +59,7 @@
 #include "engine/rail/rail_vertical_alignment.h"
 #include "engine/terrain/terrain_footprint.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/terrain_world_preview.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/road_construction.h"
 #include "engine/terrain/hydrology.h"
@@ -3007,6 +3008,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             } else if (pending_terrain_config.water_level <= -99.0) {
                 pending_terrain_config.water_level = 0.0;
             }
+        };
+        struct PendingTerrainPreviewCache {
+            terrain::TerrainFixture fixture = terrain::TerrainFixture::Rolling;
+            std::uint64_t seed = 0U;
+            std::uint32_t generator_version = 0U;
+            double water_level = 0.0;
+            bool initialized = false;
+            std::optional<terrain::TerrainWorldPreview> preview;
+        } pending_terrain_preview_cache;
+        const auto pending_terrain_preview = [&]() -> const terrain::TerrainWorldPreview* {
+            const bool changed = !pending_terrain_preview_cache.initialized ||
+                pending_terrain_preview_cache.fixture != pending_terrain_config.fixture ||
+                pending_terrain_preview_cache.seed != pending_terrain_config.seed ||
+                pending_terrain_preview_cache.generator_version !=
+                    pending_terrain_config.generator_version ||
+                pending_terrain_preview_cache.water_level != pending_terrain_config.water_level;
+            if (changed) {
+                pending_terrain_preview_cache.fixture = pending_terrain_config.fixture;
+                pending_terrain_preview_cache.seed = pending_terrain_config.seed;
+                pending_terrain_preview_cache.generator_version =
+                    pending_terrain_config.generator_version;
+                pending_terrain_preview_cache.water_level = pending_terrain_config.water_level;
+                pending_terrain_preview_cache.initialized = true;
+                try {
+                    pending_terrain_preview_cache.preview =
+                        terrain::build_terrain_world_preview(pending_terrain_config);
+                } catch (const std::exception& error) {
+                    pending_terrain_preview_cache.preview.reset();
+                    core::log_format(core::LogLevel::Warning,
+                        "Could not build New World terrain preview: {}", error.what());
+                }
+            }
+            return pending_terrain_preview_cache.preview ?
+                &*pending_terrain_preview_cache.preview : nullptr;
         };
         const auto refresh_terrain_visual = [&](double world_height, std::uint32_t max_rebuilds) {
             terrain_visual_refreshed_this_frame = true;
@@ -17455,6 +17490,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (web_ui_enabled && web_ui.ready() && web_ui.visible() &&
                     (last_web_ui_snapshot == std::chrono::steady_clock::time_point::min() ||
                     std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.10)) {
+                    const auto* new_world_terrain_preview =
+                        player_ui.screen == ui::UiScreen::NewGameSetup ?
+                            pending_terrain_preview() : nullptr;
                     std::ostringstream snapshot;
                     const auto clock = forced_time_of_day ? graphics::simulation_time_at_hour(*forced_time_of_day) :
                         graphics::simulation_time_at_hour(static_cast<float>(solar_clock.hour));
@@ -18720,6 +18758,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             pending_terrain_config.generator_version) << "\""
                         << ",\"terrainGenerator\":" << pending_terrain_config.generator_version
                         << ",\"seed\":" << pending_terrain_config.seed
+                        << ",\"seedText\":\"" << pending_terrain_config.seed << "\"";
+                    if (new_world_terrain_preview != nullptr) {
+                        snapshot << ",\"preview\":{\"revision\":\""
+                            << std::format("{:016x}", new_world_terrain_preview->state_hash) << "\""
+                            << ",\"width\":" << new_world_terrain_preview->width
+                            << ",\"height\":" << new_world_terrain_preview->height
+                            << ",\"cells\":\"" << new_world_terrain_preview->encoded_cells << "\""
+                            << ",\"startU\":" << new_world_terrain_preview->start_u
+                            << ",\"startV\":" << new_world_terrain_preview->start_v
+                            << ",\"waterFraction\":" << new_world_terrain_preview->water_fraction
+                            << ",\"buildableFraction\":" << new_world_terrain_preview->buildable_fraction
+                            << ",\"challengingFraction\":" << new_world_terrain_preview->challenging_fraction
+                            << ",\"steepFraction\":" << new_world_terrain_preview->steep_fraction
+                            << ",\"relief\":" << new_world_terrain_preview->relief
+                            << '}';
+                    }
+                    snapshot
                         << ",\"difficulty\":\"" <<
                             (pending_game_difficulty == game::Difficulty::Easy ? "Easy" :
                                 pending_game_difficulty == game::Difficulty::Hard ? "Hard" : "Normal") << "\""

@@ -1,6 +1,7 @@
 #include "engine/terrain/terrain_blueprint.h"
 #include "engine/terrain/terrain_blueprint_diagnostics.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/terrain_world_preview.h"
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/water_geography.h"
 
@@ -213,6 +214,52 @@ void compatibility_boundary_tests() {
     }
 }
 
+void world_preview_tests() {
+    using namespace metroplex::terrain;
+    TerrainConfig config{};
+    config.fixture = TerrainFixture::RiverValley;
+    config.seed = 1'000U;
+    config.generator_version = terrain_generator_blueprint_version;
+    const auto preview = build_terrain_world_preview(config);
+    const auto repeated = build_terrain_world_preview(config);
+    CHECK(preview.width == 96U);
+    CHECK(preview.height == 54U);
+    CHECK(preview.encoded_cells.size() ==
+        static_cast<std::size_t>(preview.width) * preview.height);
+    CHECK(preview.state_hash == repeated.state_hash);
+    CHECK(preview.encoded_cells == repeated.encoded_cells);
+    CHECK(preview.start_u >= 0.0 && preview.start_u <= 1.0);
+    CHECK(preview.start_v >= 0.0 && preview.start_v <= 1.0);
+    CHECK(preview.relief > 40.0);
+    CHECK(preview.water_fraction > 0.0);
+    CHECK(preview.buildable_fraction > 0.0);
+    CHECK(std::abs(preview.water_fraction + preview.buildable_fraction +
+        preview.challenging_fraction + preview.steep_fraction - 1.0) < 1.0e-9);
+    CHECK(preview.encoded_cells.find_first_not_of(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") ==
+        std::string::npos);
+
+    config.seed = 1'001U;
+    const auto another_seed = build_terrain_world_preview(config);
+    CHECK(another_seed.state_hash != preview.state_hash);
+    CHECK(another_seed.encoded_cells != preview.encoded_cells);
+
+    TerrainConfig rolling{};
+    rolling.fixture = TerrainFixture::Rolling;
+    rolling.seed = 1'000U;
+    const auto legacy_preview = build_terrain_world_preview(rolling);
+    CHECK(legacy_preview.encoded_cells.size() == 96U * 54U);
+    CHECK(legacy_preview.relief > 0.0);
+
+    bool rejected = false;
+    try {
+        [[maybe_unused]] const auto invalid = build_terrain_world_preview(config, 8U, 8U);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    CHECK(rejected);
+}
+
 void heightfield_v4_tests() {
     using namespace metroplex::terrain;
     TerrainConfig config{};
@@ -352,6 +399,7 @@ int main() {
     diagnostic_tests();
     macro_addressing_tests();
     compatibility_boundary_tests();
+    world_preview_tests();
     heightfield_v4_tests();
     if (failures == 0) std::cout << "metroplex_terrain_blueprint_tests: all checks passed\n";
     else std::cout << "metroplex_terrain_blueprint_tests: " << failures << " failure(s)\n";

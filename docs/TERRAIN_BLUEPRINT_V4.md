@@ -5,6 +5,9 @@ blueprint prototype and V4B1 exposes that surface through an explicit heightfiel
 version. The first playable integration now makes the river-terrace preset the
 recommended selection in New World, gives its authored river authority over
 standing water, and starts the camera and simulation on its validated terrace.
+New World also renders a deterministic seed map before creation so the river,
+land-cover bands, relief, and validated start site can be compared without
+creating disposable cities.
 The default `TerrainConfig` remains V3 so old fixtures, tests, command-line
 captures, and saved terrain do not silently change generator.
 
@@ -147,8 +150,9 @@ edited pages; the Blueprint and acceleration indices are regenerated.
 
 Acceptance evidence from `web-ui-release` is stored in local build artifacts:
 
-- `build/terrain-v4-new-world-ui.png` — shipped New World WebView showing the
-  V4 preset and automatic river profile;
+- `build/terrain-v4-new-world-preview-final.png` — shipped New World WebView
+  showing the seed-derived terrain map, exact 64-bit seed, start site,
+  buildable/steep ratios, relief, V4 preset, and automatic river profile;
 - `build/terrain-v4-new-world-capture-final/` — five production DX12 zoom-band
   captures and benchmark JSON; geometry correctness passed with zero terrain
   holes, invalid pages, or NaN detections. The fixed performance gate returned
@@ -171,7 +175,9 @@ Remaining work is deliberately kept in separate stages:
   flood-control terraces, and edit-driven channel reconnection. Authored main
   and tributary water, continuous far ribbons, and detailed animation are now
   connected;
-- V4F: road/rail grading plus an interactive seed preview before creation.
+- additional semantic presets and their preview palettes. V4F is connected:
+  roads and rails already consume the active heightfield and New World now has
+  an interactive seed preview.
 
 ## V4B2 3-by-3 atlas, exact boundary contracts, and river overview LOD
 
@@ -301,6 +307,41 @@ District zoom transition (173.80 ms p99, 189.089 ms maximum). Required
 `web-ui-release` all-target build and shader packaging pass, as do all 45 CTest
 cases.
 
+## V4F construction terrain contract and interactive seed preview
+
+No V4-only road or rail implementation was added. The existing production road
+preview already calls `evaluate_road_construction` through
+`engine/transport/road_preview.cpp`; it samples the active
+`TerrainHeightfield`, reports mean/maximum grade and cut/fill, classifies
+surface earthwork, bridge, tunnel, and intervention candidates, and rejects
+grades above the configured limit. `RailNetwork::validate_track` likewise uses
+the same heightfield and `WaterGeographySnapshot` for real endpoint elevation,
+maximum grade, terrain clearance, water crossing, and automatic bridge mode.
+Because V4 is an ordinary versioned `TerrainHeightfield`, both construction
+paths use its river terraces without a duplicate procedural terrain model.
+
+`build_terrain_world_preview` now provides one compact deterministic map for
+all New World presets. V4 samples the canonical `TerrainBlueprint` directly;
+legacy presets use their existing overview-height function. The default 96 by
+54 map encodes eight semantic cover classes and eight elevation shades in one
+URL-safe character per cell. The thin physical river is widened only as a
+cartographic symbol so it cannot disappear between preview samples; generated
+terrain, water membership, saves, and construction tests are unchanged. The
+validated Blueprint start site is overlaid separately. The native UI snapshot
+also sends the seed as decimal text, avoiding JavaScript precision loss for
+64-bit seeds, plus buildable, challenging, steep, water, and relief metrics.
+
+The preview is cached by fixture, generator version, seed, and legacy water
+level, so the Blueprint is rebuilt only when the player changes generation
+inputs. Reroll and preset arrows therefore update the map without starting a
+world or creating a save. Unit tests pin repeatability, seed variation,
+alphabet/size validity, ratios, legacy compatibility, and rejected dimensions.
+The product WebView capture is
+`build/terrain-v4-new-world-preview-final.png`; it shows the complete two-column
+setup at 1920 by 1080 without hiding the creation controls. Required
+`web-ui-release` build, all 45 CTest cases, the 69-test Web UI suite, JavaScript
+syntax/type checks, and packaged Web UI verification pass.
+
 ## Scenery targets
 
 The river-terrace preset is the first playable-landform target, not the full
@@ -326,5 +367,7 @@ shoreline and mountain LOD needed for those forms to remain readable close up.
   still use D8.
 - V4D3 adds engineered banks, levees, revetments, and richer shoreline geometry;
   tributary overview ribbons and existing detailed water animation are connected.
-- V4F integrates road/rail grading and a visual new-game seed preview. Preset
-  selection and world creation are already connected.
+- V4F is complete for the current presets: road and rail construction share the
+  versioned terrain/water authority, and New World previews seed geography
+  before creation. Future construction work belongs to richer engineered
+  structures and earthwork simulation rather than a second V4 grading path.

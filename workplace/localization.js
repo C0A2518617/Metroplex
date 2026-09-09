@@ -356,6 +356,8 @@
     '空の土地からすべてを建設します。':'Build everything from empty land.',
     '小さな道路、住宅ゾーン、電力・上水・下水と2か所の駅前候補を含みます。通常の資金・経済・解放条件で鉄道を目指します。':'Includes a small road, residential zones, power, water, sewage, and two station-site candidates. Reach rail under the normal economy and unlock rules.',
     '地形プリセット':'Terrain Preset', 'ワールドシード':'World Seed',
+    '生成予定の地形プレビュー':'Generated terrain preview',
+    '地形を解析中…':'Analyzing terrain…', '開始地点':'Starting location',
     '再生成':'Reroll', '水位':'Water Level',
     '空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。':'Starts a blank city. Roads, public services, and zones are not carried over.',
     '都市を作成':'Create City', '表示・操作・保存':'Display, Controls & Saves',

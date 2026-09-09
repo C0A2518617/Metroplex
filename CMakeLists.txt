@@ -83,6 +83,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/terrain/terrain_heightfield.cpp
     engine/terrain/terrain_blueprint.cpp
     engine/terrain/terrain_blueprint_diagnostics.cpp
+    engine/terrain/terrain_world_preview.cpp
     engine/terrain/terrain_footprint.cpp
     engine/terrain/terrain_edit.cpp
     engine/terrain/road_elevation.cpp

@@ -204,6 +204,59 @@ document.addEventListener('metroplex:localechange', () => {
   if (!deleteAllSavesConfirm.hidden && resetConfirmationStage >= 0)
     renderResetConfirmation();
 });
+const terrainPreviewAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const terrainPreviewPalette = [
+  [39, 102, 142],  // water
+  [73, 113, 91],   // wetland
+  [174, 163, 112], // open land
+  [101, 146, 80],  // grassland
+  [48, 107, 67],   // riparian forest
+  [35, 81, 51],    // forest
+  [91, 109, 69],   // sparse forest
+  [129, 118, 103]  // exposed rock
+];
+function paintTerrainSeedPreview(preview) {
+  const canvas = document.getElementById('newWorldTerrainPreview');
+  const summary = document.getElementById('newWorldTerrainPreviewSummary');
+  if (!canvas || !summary) return;
+  const width = Number(preview?.width || 0);
+  const height = Number(preview?.height || 0);
+  const cells = String(preview?.cells || '');
+  const valid = width >= 1 && height >= 1 && cells.length === width * height;
+  summary.textContent = valid
+    ? uiString(
+      `建設しやすい土地 ${Math.round(Number(preview.buildableFraction || 0) * 100)}% ・ 急傾斜 ${Math.round(Number(preview.steepFraction || 0) * 100)}% ・ 高低差 ${Math.round(Number(preview.relief || 0))} m`,
+      `Buildable ${Math.round(Number(preview.buildableFraction || 0) * 100)}% · Steep ${Math.round(Number(preview.steepFraction || 0) * 100)}% · Relief ${Math.round(Number(preview.relief || 0))} m`)
+    : uiString('地形を解析中…', 'Analyzing terrain…');
+  if (!valid || canvas.dataset.revision === String(preview.revision || '')) return;
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', {alpha:false});
+  if (!context) return;
+  const pixels = context.createImageData(width, height);
+  for (let cell = 0; cell < cells.length; ++cell) {
+    const encoded = terrainPreviewAlphabet.indexOf(cells[cell]);
+    const cover = encoded >= 0 ? Math.floor(encoded / 8) : 2;
+    const shade = encoded >= 0 ? encoded & 7 : 3;
+    const factor = 0.57 + shade * 0.085;
+    const base = terrainPreviewPalette[cover] || terrainPreviewPalette[2];
+    const offset = cell * 4;
+    pixels.data[offset] = Math.min(255, Math.round(base[0] * factor));
+    pixels.data[offset + 1] = Math.min(255, Math.round(base[1] * factor));
+    pixels.data[offset + 2] = Math.min(255, Math.round(base[2] * factor));
+    pixels.data[offset + 3] = 255;
+  }
+  context.putImageData(pixels, 0, 0);
+  const markerX = Math.max(1, Math.min(width - 2,
+    Math.round(Number(preview.startU ?? 0.5) * (width - 1))));
+  const markerY = Math.max(1, Math.min(height - 2,
+    Math.round(Number(preview.startV ?? 0.5) * (height - 1))));
+  context.fillStyle = '#fff3ae';
+  context.fillRect(markerX - 1, markerY - 1, 3, 3);
+  context.fillStyle = '#e79d24';
+  context.fillRect(markerX, markerY, 1, 1);
+  canvas.dataset.revision = String(preview.revision || '');
+}
 window.applySystemScreens = state => {
   const newWorld = state?.newWorld || {};
   const settings = state?.settings || {};
@@ -245,7 +298,8 @@ window.applySystemScreens = state => {
     }
   }
   document.getElementById('newWorldTerrain').textContent = newWorld.terrain || '—';
-  document.getElementById('newWorldSeed').textContent = String(newWorld.seed ?? '—');
+  document.getElementById('newWorldSeed').textContent = String(newWorld.seedText ?? newWorld.seed ?? '—');
+  paintTerrainSeedPreview(newWorld.preview);
   document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
     button.classList.toggle('selected', button.dataset.newGameDifficulty === (newWorld.difficulty || 'Normal')));
   document.querySelectorAll('[data-new-game-preset]').forEach(button =>

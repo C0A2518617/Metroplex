@@ -259,6 +259,7 @@ def main() -> int:
                   "Web pause settings are not routed to the authoritative Web settings screen")
     check.require(all(token in ui_source for token in (
                       'id="newWorldLayer"', 'id="systemSettingsLayer"',
+                      'id="newWorldTerrainPreview"',
                       'id="demoEndingLayer"', 'window.applySystemScreens',
                       'data-system-control="NewGameConfirm"',
                       'data-system-control="SettingsBack"',

@@ -931,18 +931,26 @@
     </div>
   </section>
   <section class="system-layer" id="newWorldLayer" hidden role="dialog" aria-modal="true" aria-label="新しい都市">
-    <div class="system-window">
+    <div class="system-window new-world-window">
       <div class="system-window-head"><span>Metroplex — New World</span><span>新しい都市</span></div>
       <div class="system-window-body">
         <div class="system-kicker" id="newWorldKicker">都市生成設定 / WORLD GENERATION</div>
-        <div class="system-row"><span class="system-label">地形プリセット</span><div class="system-controls"><button class="system-btn" data-system-control="NewGameTerrainPrev">◀</button><strong class="system-value" id="newWorldTerrain">—</strong><button class="system-btn" data-system-control="NewGameTerrainNext">▶</button></div></div>
-        <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
-        <div class="system-row"><span class="system-label">難易度</span><div class="system-controls"><button class="system-btn" data-new-game-difficulty="Easy">Easy</button><button class="system-btn" data-new-game-difficulty="Normal">Normal</button><button class="system-btn" data-new-game-difficulty="Hard">Hard</button></div></div>
-        <div class="system-row"><span class="system-label">開始プラン</span><div class="system-controls"><button class="system-btn" data-new-game-preset="Empty">空の都市</button><button class="system-btn" data-new-game-preset="RailReady">鉄道準備型</button></div></div>
-        <div class="system-note" id="newWorldPresetNote">空の土地からすべてを建設します。</div>
-        <div class="system-row"><span class="system-label">水位</span><div class="system-controls"><button class="system-btn" id="newWorldWaterDown" data-system-control="NewGameWaterDown">−</button><strong class="system-value" id="newWorldWater">—</strong><button class="system-btn" id="newWorldWaterUp" data-system-control="NewGameWaterUp">＋</button></div></div>
-        <div class="system-note" id="newWorldNote">空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。</div>
-        <div class="system-actions"><button class="system-btn" data-system-control="NewGameCancel">キャンセル</button><button class="system-btn primary" data-system-control="NewGameConfirm">都市を作成</button></div>
+        <div class="new-world-layout">
+          <div class="terrain-seed-preview" id="newWorldTerrainPreviewPanel">
+            <canvas id="newWorldTerrainPreview" width="96" height="54" role="img" aria-label="生成予定の地形プレビュー"></canvas>
+            <div class="terrain-seed-preview-caption"><strong id="newWorldTerrainPreviewSummary">地形を解析中…</strong><span><i class="terrain-start-key"></i>開始地点</span></div>
+          </div>
+          <div class="new-world-controls">
+            <div class="system-row"><span class="system-label">地形プリセット</span><div class="system-controls"><button class="system-btn" data-system-control="NewGameTerrainPrev">◀</button><strong class="system-value" id="newWorldTerrain">—</strong><button class="system-btn" data-system-control="NewGameTerrainNext">▶</button></div></div>
+            <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
+            <div class="system-row"><span class="system-label">難易度</span><div class="system-controls"><button class="system-btn" data-new-game-difficulty="Easy">Easy</button><button class="system-btn" data-new-game-difficulty="Normal">Normal</button><button class="system-btn" data-new-game-difficulty="Hard">Hard</button></div></div>
+            <div class="system-row"><span class="system-label">開始プラン</span><div class="system-controls"><button class="system-btn" data-new-game-preset="Empty">空の都市</button><button class="system-btn" data-new-game-preset="RailReady">鉄道準備型</button></div></div>
+            <div class="system-note" id="newWorldPresetNote">空の土地からすべてを建設します。</div>
+            <div class="system-row"><span class="system-label">水位</span><div class="system-controls"><button class="system-btn" id="newWorldWaterDown" data-system-control="NewGameWaterDown">−</button><strong class="system-value" id="newWorldWater">—</strong><button class="system-btn" id="newWorldWaterUp" data-system-control="NewGameWaterUp">＋</button></div></div>
+            <div class="system-note" id="newWorldNote">空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。</div>
+            <div class="system-actions"><button class="system-btn" data-system-control="NewGameCancel">キャンセル</button><button class="system-btn primary" data-system-control="NewGameConfirm">都市を作成</button></div>
+          </div>
+        </div>
       </div>
     </div>
   </section>

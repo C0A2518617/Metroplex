@@ -1793,3 +1793,13 @@ City／Metropolitanの97×97 overviewにはmain riverの専用water ribbonを追
 目視検証は道路なしの `build/terrain-v4-waterways-depth-acceptance/` と通常製品構成の `build/terrain-v4-waterways-product-final/`。後者は5 zoom screenshot、14計測segment、renderer correctness成功、resource plateau成功、terrain hole 0、invalid page 0、NaN 0、terrain cache最大6.342 ms。固定performance gateだけはDistrict zoom transitionのp99 173.80 ms／最大189.089 msで失敗しており、河川geometryとは別の既知性能課題として残す。必須 `web-ui-release` 全target・shader packaging成功、CTest **45/45成功**。
 
 残る制約: 3×3外のauthored ring streaming、雨水による局所flowとterrain edit後の水路再接続、護岸・堤防・水門などの専用geometry、道路・鉄道の造成費／勾配統合、New Worldのseed visual previewは未実装。水流simulationや洪水simulationは今回のstanding-water統合には含めない。
+
+## 2026-09-09 Terrain V4F 建設地形契約・New World seed preview
+
+道路・線路の造成経路を再調査した結果、V4専用の重複実装は不要だった。道路previewは既に `engine/transport/road_preview.cpp` から `engine/terrain/road_construction.*` を呼び、active `TerrainHeightfield` の実標高で平均／最大勾配、切土、盛土、surface／earthwork／橋候補／トンネル候補／介入必須を判定し、上限超過を建設前に拒否する。線路も `RailNetwork::validate_track` が同じheightfieldと `WaterGeographySnapshot` を使い、始終点の実標高、最大勾配、地形clearance、水面横断、自動bridge modeをpreviewと確定建設で共有する。V4は通常のversioned heightfieldとしてこの経路へ入るため、別のprocedural造成やsave payloadは追加していない。
+
+不足していた新規都市のseed比較として `engine/terrain/terrain_world_preview.*` を追加した。96×54セルに8種の土地被覆と8段の標高を1文字で符号化し、V4は保存正本と同じ `TerrainBlueprint`、旧presetは既存overview heightを参照する。細い物理河川はpreview上だけ最低1セル幅の地図記号にし、実terrain／water判定／建設／saveは変更しない。検証済み開始地点、建設しやすい土地率、急傾斜率、高低差を表示し、64-bit seedはJavaScriptの整数丸めを避けるdecimal文字列で渡す。fixture、generator version、seed、水位が同じ間はnative側cacheを再利用し、再生成またはpreset変更時だけ更新する。
+
+Web UIは地形地図と全設定を左右2列に整理し、1920×1080の製品WebViewで作成ボタンまでスクロールなしに表示した。関連ファイルは `engine/terrain/terrain_world_preview.*`、`engine/app/main.cpp`、`workplace/final.html`、`workplace/legacy/app.js`、`workplace/styles/legacy.css`、`workplace/localization.js`、`tests/terrain_blueprint_tests.cpp`、`scripts/verify_web_ui.py`、`docs/TERRAIN_BLUEPRINT_V4.md`。目視証拠は `build/terrain-v4-new-world-preview-final.png`。同一seed再現、別seed差分、開始点・川の可視性、legacy preset、比率合計、不正寸法拒否を回帰検査へ追加した。
+
+最終検証は必須 `web-ui-release` 全target build、CTest **45/45成功**、TypeScript／JavaScript構文検査とVitest **69/69成功**、packaged Web UI検査（semantic icon 73件）成功。残る地形課題は3×3外のauthored ring、雨水flow／terrain edit後の水路再接続、護岸・堤防・水門、MountainBasin／CoastalDelta／SnowyMountainBasin等の追加presetである。既存道路の橋・トンネルは候補判定と構造profileを持つが、より詳細な土工simulationや施工演出は今後の別段階とする。
