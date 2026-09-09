@@ -2762,7 +2762,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         terrain_config.fixture = render_benchmark ? terrain::TerrainFixture::RiverValley :
             flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
         if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
-        else if (arguments.find(L"--terrain=river-terrace") != std::wstring::npos) {
+        else if (arguments.find(L"--terrain=mountain-basin") != std::wstring::npos) {
+            terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+            terrain_config.generator_version = terrain::terrain_generator_blueprint_version;
+            terrain_config.blueprint_preset = terrain::TerrainBlueprintPreset::MountainBasin;
+        } else if (arguments.find(L"--terrain=river-terrace") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
             terrain_config.generator_version = terrain::terrain_generator_blueprint_version;
         } else if (arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
@@ -2982,27 +2986,48 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return std::format("{:016x}{:016x}", new_game_seed(), new_game_seed());
         };
         const auto terrain_fixture_name = [](terrain::TerrainFixture fixture,
-            std::uint32_t generator_version = terrain::terrain_generator_current_version) -> std::string_view {
+            std::uint32_t generator_version = terrain::terrain_generator_current_version,
+            terrain::TerrainBlueprintPreset blueprint_preset =
+                terrain::TerrainBlueprintPreset::RiverTerrace) -> std::string_view {
             switch (fixture) {
             case terrain::TerrainFixture::Flat: return "Flat";
             case terrain::TerrainFixture::Rolling: return "Rolling";
             case terrain::TerrainFixture::Ridge: return "Ridge";
             case terrain::TerrainFixture::Coastal: return "Coastal";
             case terrain::TerrainFixture::RiverValley:
-                return generator_version == terrain::terrain_generator_blueprint_version ?
-                    "河岸段丘（日本） / River Terrace V4" : "River Valley";
+                if (generator_version != terrain::terrain_generator_blueprint_version) {
+                    return "River Valley";
+                }
+                return blueprint_preset == terrain::TerrainBlueprintPreset::MountainBasin ?
+                    "山間盆地（日本） / Mountain Basin V4" :
+                    "河岸段丘（日本） / River Terrace V4";
             }
             return "Rolling";
         };
         const auto cycle_pending_terrain_fixture = [&](int direction) {
-            constexpr int fixture_count = 5;
-            auto value = static_cast<int>(pending_terrain_config.fixture);
-            value = (value + direction + fixture_count) % fixture_count;
-            pending_terrain_config.fixture = static_cast<terrain::TerrainFixture>(value);
-            pending_terrain_config.generator_version =
-                pending_terrain_config.fixture == terrain::TerrainFixture::RiverValley ?
-                    terrain::terrain_generator_blueprint_version :
+            constexpr int preset_count = 6;
+            int value = static_cast<int>(pending_terrain_config.fixture);
+            if (pending_terrain_config.fixture == terrain::TerrainFixture::RiverValley) {
+                value = pending_terrain_config.generator_version ==
+                        terrain::terrain_generator_blueprint_version &&
+                    pending_terrain_config.blueprint_preset ==
+                        terrain::TerrainBlueprintPreset::MountainBasin ? 5 : 4;
+            }
+            value = (value + direction + preset_count) % preset_count;
+            if (value <= static_cast<int>(terrain::TerrainFixture::Coastal)) {
+                pending_terrain_config.fixture = static_cast<terrain::TerrainFixture>(value);
+                pending_terrain_config.generator_version =
                     terrain::terrain_generator_current_version;
+                pending_terrain_config.blueprint_preset =
+                    terrain::TerrainBlueprintPreset::RiverTerrace;
+            } else {
+                pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+                pending_terrain_config.generator_version =
+                    terrain::terrain_generator_blueprint_version;
+                pending_terrain_config.blueprint_preset = value == 5 ?
+                    terrain::TerrainBlueprintPreset::MountainBasin :
+                    terrain::TerrainBlueprintPreset::RiverTerrace;
+            }
             if (pending_terrain_config.fixture == terrain::TerrainFixture::Flat) {
                 pending_terrain_config.water_level = -100.0;
             } else if (pending_terrain_config.water_level <= -99.0) {
@@ -3013,6 +3038,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             terrain::TerrainFixture fixture = terrain::TerrainFixture::Rolling;
             std::uint64_t seed = 0U;
             std::uint32_t generator_version = 0U;
+            terrain::TerrainBlueprintPreset blueprint_preset =
+                terrain::TerrainBlueprintPreset::RiverTerrace;
             double water_level = 0.0;
             bool initialized = false;
             std::optional<terrain::TerrainWorldPreview> preview;
@@ -3023,12 +3050,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 pending_terrain_preview_cache.seed != pending_terrain_config.seed ||
                 pending_terrain_preview_cache.generator_version !=
                     pending_terrain_config.generator_version ||
+                pending_terrain_preview_cache.blueprint_preset !=
+                    pending_terrain_config.blueprint_preset ||
                 pending_terrain_preview_cache.water_level != pending_terrain_config.water_level;
             if (changed) {
                 pending_terrain_preview_cache.fixture = pending_terrain_config.fixture;
                 pending_terrain_preview_cache.seed = pending_terrain_config.seed;
                 pending_terrain_preview_cache.generator_version =
                     pending_terrain_config.generator_version;
+                pending_terrain_preview_cache.blueprint_preset =
+                    pending_terrain_config.blueprint_preset;
                 pending_terrain_preview_cache.water_level = pending_terrain_config.water_level;
                 pending_terrain_preview_cache.initialized = true;
                 try {
@@ -4223,6 +4254,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
             pending_terrain_config.generator_version =
                 terrain::terrain_generator_blueprint_version;
+            pending_terrain_config.blueprint_preset =
+                arguments.find(L"--terrain=mountain-basin") != std::wstring::npos ?
+                    terrain::TerrainBlueprintPreset::MountainBasin :
+                    terrain::TerrainBlueprintPreset::RiverTerrace;
             pending_terrain_config.water_level = 0.0;
             player_ui.screen = ui::UiScreen::NewGameSetup;
             player_ui.tool = ui::PlayerTool::Select;
@@ -8966,6 +9001,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                 pending_terrain_config.generator_version =
                     terrain::terrain_generator_blueprint_version;
+                pending_terrain_config.blueprint_preset =
+                    terrain::TerrainBlueprintPreset::RiverTerrace;
                 pending_terrain_config.water_level = 0.0;
                 pending_terrain_config.seed = new_game_seed();
                 player_ui.screen = ui::UiScreen::NewGameSetup;
@@ -10521,7 +10558,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 << "\",\"vendor_id\":" << renderer.adapter_vendor_id()
                 << ",\"device_id\":" << renderer.adapter_device_id()
                 << ",\"dedicated_video_memory_bytes\":" << renderer.adapter_dedicated_video_memory() << "},\n"
-                << "  \"correctness_failed\": " << (correctness_failed ? "true" : "false") << ",\n  \"performance_failed\": " << (performance_failed ? "true" : "false") << ",\n  \"resource_plateau_failed\": " << (resource_plateau_failed ? "true" : "false") << ",\n  \"startup_seconds\": " << std::chrono::duration<double>(benchmark_started_at - benchmark_started_at).count() << ",\n  \"new_game_start_seconds\": " << benchmark_game_start_seconds << ",\n  \"world_authority_ready_seconds\": " << benchmark_world_authority_ready << ",\n  \"first_valid_ground_frame_seconds\": " << benchmark_first_valid_ground_frame << ",\n  \"steady_ready_seconds\": " << benchmark_steady_ready << ",\n  \"terrain_fixture\": \"" << terrain_fixture_name(terrain_heightfield.config().fixture) << "\",\n  \"seed\": " << terrain_config.seed
+                << "  \"correctness_failed\": " << (correctness_failed ? "true" : "false") << ",\n  \"performance_failed\": " << (performance_failed ? "true" : "false") << ",\n  \"resource_plateau_failed\": " << (resource_plateau_failed ? "true" : "false") << ",\n  \"startup_seconds\": " << std::chrono::duration<double>(benchmark_started_at - benchmark_started_at).count() << ",\n  \"new_game_start_seconds\": " << benchmark_game_start_seconds << ",\n  \"world_authority_ready_seconds\": " << benchmark_world_authority_ready << ",\n  \"first_valid_ground_frame_seconds\": " << benchmark_first_valid_ground_frame << ",\n  \"steady_ready_seconds\": " << benchmark_steady_ready << ",\n  \"terrain_fixture\": \"" << terrain_fixture_name(terrain_heightfield.config().fixture, terrain_heightfield.config().generator_version, terrain_heightfield.config().blueprint_preset) << "\",\n  \"seed\": " << terrain_config.seed
                 << ",\n  \"frame_budget_contract\": {\"target_fps\":60,\"legacy_p99_frame_time_budget_ms\":16.67,\"legacy_zoom_transition_max_frame_time_budget_ms\":33.3,\"observed_max_frame_time_ms\":" << measured_frame_max_ms
                 << ",\"measured_frame_count\":" << measured_frame_count
                 << ",\"capture_frame_count_excluded\":" << render_benchmark_captures.size()
@@ -11689,6 +11726,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                     pending_terrain_config.generator_version =
                         terrain::terrain_generator_blueprint_version;
+                    pending_terrain_config.blueprint_preset =
+                        terrain::TerrainBlueprintPreset::RiverTerrace;
                     pending_terrain_config.water_level = 0.0;
                     pending_terrain_config.seed = new_game_seed();
                     player_ui.screen = ui::UiScreen::NewGameSetup;
@@ -18755,8 +18794,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     snapshot << ",\"newWorld\":{\"active\":"
                         << (player_ui.screen == ui::UiScreen::NewGameSetup ? "true" : "false")
                         << ",\"terrain\":\"" << terrain_fixture_name(pending_terrain_config.fixture,
-                            pending_terrain_config.generator_version) << "\""
+                            pending_terrain_config.generator_version,
+                            pending_terrain_config.blueprint_preset) << "\""
                         << ",\"terrainGenerator\":" << pending_terrain_config.generator_version
+                        << ",\"blueprintPreset\":\"" <<
+                            (pending_terrain_config.blueprint_preset ==
+                                terrain::TerrainBlueprintPreset::MountainBasin ?
+                                "MountainBasin" : "RiverTerrace") << "\""
                         << ",\"seed\":" << pending_terrain_config.seed
                         << ",\"seedText\":\"" << pending_terrain_config.seed << "\"";
                     if (new_world_terrain_preview != nullptr) {
@@ -19372,7 +19416,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 } else if (player_ui.screen == ui::UiScreen::NewGameSetup) {
                     management_title = "NEW GAME / TERRAIN GENERATION";
                     management_row("Terrain preset", std::string{terrain_fixture_name(
-                        pending_terrain_config.fixture, pending_terrain_config.generator_version)});
+                        pending_terrain_config.fixture, pending_terrain_config.generator_version,
+                        pending_terrain_config.blueprint_preset)});
                     management_row("Seed", std::to_string(pending_terrain_config.seed));
                     if (pending_terrain_config.generator_version ==
                         terrain::terrain_generator_blueprint_version)

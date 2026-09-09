@@ -456,7 +456,10 @@ std::uint64_t terrain_macro_boundary_seed(std::uint64_t world_seed,
 
 TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
     if (config.blueprint_version != 1U) throw std::invalid_argument("unsupported terrain blueprint version");
-    if (config.preset != TerrainBlueprintPreset::RiverTerrace) throw std::invalid_argument("unsupported terrain blueprint preset");
+    if (config.preset != TerrainBlueprintPreset::RiverTerrace &&
+        config.preset != TerrainBlueprintPreset::MountainBasin) {
+        throw std::invalid_argument("unsupported terrain blueprint preset");
+    }
     if (!std::isfinite(config.macro_region_size) || config.macro_region_size < 8'192.0 ||
         config.macro_region_size > 65'536.0) {
         throw std::invalid_argument("terrain blueprint macro region size must be in [8192, 65536]");
@@ -467,6 +470,7 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
 
     TerrainBlueprint result{};
     result.config_ = config;
+    const bool mountain_basin = config.preset == TerrainBlueprintPreset::MountainBasin;
     const double half = config.macro_region_size * 0.5;
     const double angle = signed_unit(config.seed, 1U) * 0.45;
     const double cosine = std::cos(angle);
@@ -529,23 +533,29 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
                 const double longitudinal = static_cast<double>(macro) * config.macro_region_size +
                     (index == 0U ? -3'700.0 : 3'600.0) +
                     signed_unit(config.seed, 500U + ordinal) * 850.0;
-                const double normal = side *
-                    (4'100.0 + unit(config.seed, 520U + ordinal) * 1'050.0);
+                const double normal = side * (mountain_basin ?
+                    (5'600.0 + unit(config.seed, 520U + ordinal) * 850.0) :
+                    (4'100.0 + unit(config.seed, 520U + ordinal) * 1'050.0));
                 TerrainMountainMass mountain{};
                 mountain.id = feature_id(config.seed, mountain_kind, ordinal);
                 mountain.center = from_local(longitudinal, normal, cosine, sine);
-                mountain.major_radius = 2'500.0 +
-                    unit(config.seed, 540U + ordinal) * 1'200.0;
-                mountain.minor_radius = 1'650.0 +
-                    unit(config.seed, 560U + ordinal) * 750.0;
+                mountain.major_radius = mountain_basin ?
+                    4'100.0 + unit(config.seed, 540U + ordinal) * 1'500.0 :
+                    2'500.0 + unit(config.seed, 540U + ordinal) * 1'200.0;
+                mountain.minor_radius = mountain_basin ?
+                    2'000.0 + unit(config.seed, 560U + ordinal) * 550.0 :
+                    1'650.0 + unit(config.seed, 560U + ordinal) * 750.0;
                 mountain.rotation = angle +
                     signed_unit(config.seed, 580U + ordinal) * 0.55;
-                mountain.summit_height = 175.0 +
-                    unit(config.seed, 600U + ordinal) * 105.0;
-                mountain.shoulder_height = 70.0 +
-                    unit(config.seed, 620U + ordinal) * 45.0;
-                mountain.ruggedness = 0.35 +
-                    unit(config.seed, 640U + ordinal) * 0.45;
+                mountain.summit_height = mountain_basin ?
+                    650.0 + unit(config.seed, 600U + ordinal) * 400.0 :
+                    175.0 + unit(config.seed, 600U + ordinal) * 105.0;
+                mountain.shoulder_height = mountain_basin ?
+                    180.0 + unit(config.seed, 620U + ordinal) * 120.0 :
+                    70.0 + unit(config.seed, 620U + ordinal) * 45.0;
+                mountain.ruggedness = mountain_basin ?
+                    0.65 + unit(config.seed, 640U + ordinal) * 0.55 :
+                    0.35 + unit(config.seed, 640U + ordinal) * 0.45;
                 result.mountains_.push_back(mountain);
             }
         }
@@ -570,16 +580,19 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
                 100U + static_cast<std::uint64_t>(step < 0 ? -step * 2 : step * 2 + 1);
             const std::uint64_t ridge_salt = ordinal <= 8U ?
                 ridge_index * 20U + ordinal : ridge_index * 200U + ordinal;
-            const double normal = side * (3'150.0 +
+            const double normal = side * ((mountain_basin ? 4'350.0 : 3'150.0) +
                 480.0 * std::sin(longitudinal / 2'600.0 + phase_b + side) +
                 signed_unit(config.seed, 720U + ridge_salt) * 190.0);
-            double relative_height = 112.0 +
-                unit(config.seed, 760U + ridge_salt) * 75.0;
-            if (step == central_saddle_step) relative_height -= 58.0;
+            double relative_height = mountain_basin ?
+                330.0 + unit(config.seed, 760U + ridge_salt) * 220.0 :
+                112.0 + unit(config.seed, 760U + ridge_salt) * 75.0;
+            if (step == central_saddle_step) relative_height -=
+                mountain_basin ? 145.0 : 58.0;
             const double water = start_water - longitudinal * river_grade;
             ridge_controls.push_back({from_local(longitudinal, normal, cosine, sine), longitudinal,
-                water + relative_height, 820.0 + unit(config.seed,
-                    800U + ridge_salt) * 440.0});
+                water + relative_height, (mountain_basin ? 1'050.0 : 820.0) +
+                    unit(config.seed, 800U + ridge_salt) *
+                        (mountain_basin ? 520.0 : 440.0)});
             if (step == central_saddle_step) {
                 ridge.saddles.push_back({ridge_controls.back().position,
                     ridge_controls.back().elevation, 320.0});
@@ -646,8 +659,8 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
     basin.id = feature_id(config.seed, basin_kind, 0U);
     basin.outlet_river_id = river.id;
     basin.center = point_at(river.centerline, 0.0).position;
-    basin.major_radius = 5'600.0;
-    basin.minor_radius = 2'450.0;
+    basin.major_radius = mountain_basin ? 7'200.0 : 5'600.0;
+    basin.minor_radius = mountain_basin ? 3'450.0 : 2'450.0;
     basin.floor_elevation = start_water + 2.5;
     result.basins_.push_back(basin);
 
@@ -858,7 +871,10 @@ bool TerrainBlueprint::validate(std::string* error) const {
         return false;
     };
     if (config_.blueprint_version != 1U) return fail("unsupported blueprint version");
-    if (config_.preset != TerrainBlueprintPreset::RiverTerrace) return fail("unsupported blueprint preset");
+    if (config_.preset != TerrainBlueprintPreset::RiverTerrace &&
+        config_.preset != TerrainBlueprintPreset::MountainBasin) {
+        return fail("unsupported blueprint preset");
+    }
     if (!std::isfinite(config_.macro_region_size) || config_.macro_region_size < 8'192.0) {
         return fail("invalid macro region size");
     }

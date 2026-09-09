@@ -1802,4 +1802,14 @@ City／Metropolitanの97×97 overviewにはmain riverの専用water ribbonを追
 
 Web UIは地形地図と全設定を左右2列に整理し、1920×1080の製品WebViewで作成ボタンまでスクロールなしに表示した。関連ファイルは `engine/terrain/terrain_world_preview.*`、`engine/app/main.cpp`、`workplace/final.html`、`workplace/legacy/app.js`、`workplace/styles/legacy.css`、`workplace/localization.js`、`tests/terrain_blueprint_tests.cpp`、`scripts/verify_web_ui.py`、`docs/TERRAIN_BLUEPRINT_V4.md`。目視証拠は `build/terrain-v4-new-world-preview-final.png`。同一seed再現、別seed差分、開始点・川の可視性、legacy preset、比率合計、不正寸法拒否を回帰検査へ追加した。
 
-最終検証は必須 `web-ui-release` 全target build、CTest **45/45成功**、TypeScript／JavaScript構文検査とVitest **69/69成功**、packaged Web UI検査（semantic icon 73件）成功。残る地形課題は3×3外のauthored ring、雨水flow／terrain edit後の水路再接続、護岸・堤防・水門、MountainBasin／CoastalDelta／SnowyMountainBasin等の追加presetである。既存道路の橋・トンネルは候補判定と構造profileを持つが、より詳細な土工simulationや施工演出は今後の別段階とする。
+最終検証は必須 `web-ui-release` 全target build、CTest **45/45成功**、TypeScript／JavaScript構文検査とVitest **69/69成功**、packaged Web UI検査（semantic icon 73件）成功。残る地形課題は3×3外のauthored ring、雨水flow／terrain edit後の水路再接続、護岸・堤防・水門、LakesideBasin／CoastalDelta／SnowyMountainBasin等の追加presetである。既存道路の橋・トンネルは候補判定と構造profileを持つが、より詳細な土工simulationや施工演出は今後の別段階とする。
+
+## 2026-09-09 Terrain V4 Mountain Basin playable preset
+
+河岸段丘V4と同じ意味地形・水系・土地被覆・植生・造成・保存経路を使う第2の正式presetとして `MountainBasin` を追加した。Perlin振幅を一律に増やす方式ではない。中央の本流、12支流、氾濫原、両岸段丘、安全な開始敷地は維持し、谷の法線方向5.6〜6.45 kmに主山塊、外周にridgeを配置する。山頂は650〜1,050 m、ridgeは330〜550 mで、プレイヤーが都市を作る盆地床を侵食せず、City／Metropolitan遠景に山地の囲みを作る。既存heightfield／water／rendererを再利用し、二重procedural実装は追加していない。
+
+New Worldは6地形を循環でき、`山間盆地（日本） / Mountain Basin V4` の正確な64-bit seed地図、開始地点、建設適地、急傾斜、高低差を作成前に表示する。CLIの `--terrain=mountain-basin` と16-seed benchmark presetも追加した。`TerrainConfig` 末尾の `blueprint_preset` をterrain section version 3へ保存し、旧version 1／2は `RiverTerrace` として復元する。V4以外とMountainBasinの不正な組合せは拒否する。
+
+16 seed・49,152 m全幅の診断は全seed hard pass、建設可能乾地60.72〜64.87%、relief 903.53〜1,057.62 m。実DX12製品経路は5 zoom帯・14 segmentを撮影し、terrain hole 0、invalid page 0、NaN 0、renderer correctness成功、resource plateau成功。固定V3 performance gateのみterrain cache transition最大65.662 ms／frame最大66.545 msで失敗したため、正しさとは分離した既知性能課題として残す。証拠は `build/terrain-v4-mountain-basin-atlas/`、`build/terrain-v4-mountain-basin-new-world-final.png`、`build/terrain-v4-mountain-basin-product/`。
+
+関連ファイル: `engine/terrain/terrain_blueprint.*`、`engine/terrain/terrain_heightfield.*`、`engine/terrain/terrain_world_preview.cpp`、`engine/persistence/world_save.cpp`、`engine/app/main.cpp`、`tools/benchmark/terrain_blueprint_report.cpp`、`workplace/legacy/app.js`、`tests/terrain_blueprint_tests.cpp`、`tests/test_main.cpp`、`scripts/verify_web_ui.py`、`docs/TERRAIN_BLUEPRINT_V4.md`。残る制約は3×3外のauthored ring、盆地中央湖、海岸／デルタ／島、積雪／季節、外縁blendの遠景品質、固定performance gate超過である。

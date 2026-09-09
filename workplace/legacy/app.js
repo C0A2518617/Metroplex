@@ -309,6 +309,7 @@ window.applySystemScreens = state => {
     ? '小さな道路、住宅ゾーン、電力・上水・下水と2か所の駅前候補を含みます。通常の資金・経済・解放条件で鉄道を目指します。'
     : '空の土地からすべてを建設します。';
   const authoredRiverTerrace = Number(newWorld.terrainGenerator || 0) === 4;
+  const mountainBasin = newWorld.blueprintPreset === 'MountainBasin';
   document.getElementById('newWorldWater').textContent = authoredRiverTerrace
     ? uiString('自動（河川勾配）', 'Automatic river profile')
     : newWorld.waterEnabled ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : uiString('無効', 'Disabled');
@@ -323,8 +324,11 @@ window.applySystemScreens = state => {
     ? (english ? `Creates a new city for “${tutorialCourse}”. Progress is saved with the city.` :
       `「${tutorialCourse}」を開始する新しい都市です。進行状況は都市と一緒に保存されます。`)
     : authoredRiverTerrace
-      ? uiString('川・氾濫原・段丘・丘陵を地理設計図から生成し、安全な段丘面から開始します。',
-        'Generates a river, floodplain, terraces and hills from a geographic blueprint, starting on a safe terrace.')
+      ? mountainBasin
+        ? uiString('川と安全な段丘面を残し、その外周を600〜1,000 m級の山地で囲む山間盆地です。',
+          'A mountain basin with a river and safe terrace floor enclosed by 600–1,000 m mountain ranges.')
+        : uiString('川・氾濫原・段丘・丘陵を地理設計図から生成し、安全な段丘面から開始します。',
+          'Generates a river, floodplain, terraces and hills from a geographic blueprint, starting on a safe terrace.')
       : localized('空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。');
   document.getElementById('systemLanguage').value = window.MetroplexI18n?.locale || 'ja-JP';
   applyUiDensity(document.body.dataset.uiDensity);

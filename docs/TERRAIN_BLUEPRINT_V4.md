@@ -8,15 +8,17 @@ standing water, and starts the camera and simulation on its validated terrace.
 New World also renders a deterministic seed map before creation so the river,
 land-cover bands, relief, and validated start site can be compared without
 creating disposable cities.
+The same semantic pipeline now also exposes **Mountain Basin V4**, which keeps
+the buildable river terrace and surrounds it with 600–1,000 m mountain ranges.
 The default `TerrainConfig` remains V3 so old fixtures, tests, command-line
 captures, and saved terrain do not silently change generator.
 
 ## V4A river-terrace prototype
 
 The blueprint is deterministic derived data built from `seed`, `preset`, and
-`blueprint_version`. It is not serialized. Edited terrain pages remain the only
-per-save terrain payload, so introducing the blueprint does not increase save
-size.
+`blueprint_version`. Its generated features are not serialized. Saves retain
+only the compact generator configuration, including the one-byte preset tag,
+plus edited terrain pages; they do not duplicate generated geometry.
 
 The river-terrace prototype generates the following semantic features before a
 preview surface is evaluated:
@@ -145,8 +147,8 @@ The production water pipeline now checks Blueprint semantics in resident water
 geography, detailed water mesh fallback, metropolitan overview classification,
 vegetation exclusion, and buildability diagnostics. Edited ground remains
 authoritative: filling a river cell above its authored water surface makes the
-sample dry. Save/load continues to serialize the seed, generator version, and
-edited pages; the Blueprint and acceleration indices are regenerated.
+sample dry. Save/load serializes the seed, generator version, semantic preset,
+and edited pages; the Blueprint and acceleration indices are regenerated.
 
 Acceptance evidence from `web-ui-release` is stored in local build artifacts:
 
@@ -175,9 +177,9 @@ Remaining work is deliberately kept in separate stages:
   flood-control terraces, and edit-driven channel reconnection. Authored main
   and tributary water, continuous far ribbons, and detailed animation are now
   connected;
-- additional semantic presets and their preview palettes. V4F is connected:
-  roads and rails already consume the active heightfield and New World now has
-  an interactive seed preview.
+- additional semantic presets beyond River Terrace and Mountain Basin, with
+  their preview palettes. V4F is connected: roads and rails already consume the
+  active heightfield and New World has an interactive seed preview.
 
 ## V4B2 3-by-3 atlas, exact boundary contracts, and river overview LOD
 
@@ -342,14 +344,43 @@ setup at 1920 by 1080 without hiding the creation controls. Required
 `web-ui-release` build, all 45 CTest cases, the 69-test Web UI suite, JavaScript
 syntax/type checks, and packaged Web UI verification pass.
 
+## Mountain Basin semantic preset
+
+`MountainBasin` is the second playable V4 preset. It deliberately reuses the
+same authored river, tributaries, floodplain, terraces, start-site validation,
+water authority, materials, vegetation, construction grading, and save path as
+River Terrace. Only the enclosing mountain masses, ridges, basin envelope, and
+ruggedness parameters differ; there is no duplicate heightfield or procedural
+renderer.
+
+The 3-by-3 authored atlas places the principal mountain centres 5.6–6.45 km
+normal to the valley, raises their summits to 650–1,050 m, and adds 330–550 m
+ridges outside the playable basin floor. This preserves the river-side opening
+and the verified terrace start instead of turning the whole map into amplified
+noise. New World now cycles through six choices and previews the exact seed for
+both V4 presets. `TerrainConfig::blueprint_preset` is persisted in terrain
+section version 3; older section versions default to River Terrace.
+
+The full 49,152 m, 16-seed diagnostic batch passed its hard gate. Buildable dry
+land ranged from 60.72% to 64.87%, while relief ranged from 903.53 m to
+1,057.62 m. The product DX12 run captured all five zoom bands with 14 measured
+segments, zero terrain holes, zero invalid pages, zero NaNs, renderer
+correctness passing, and resource plateau passing. Its fixed V3 performance
+gate remained red because a terrain-cache transition reached 65.662 ms and one
+frame reached 66.545 ms; this is recorded as a remaining performance issue, not
+a geometry-correctness failure.
+
+Evidence is stored in `build/terrain-v4-mountain-basin-atlas/`,
+`build/terrain-v4-mountain-basin-new-world-final.png`, and
+`build/terrain-v4-mountain-basin-product/`.
+
 ## Scenery targets
 
-The river-terrace preset is the first playable-landform target, not the full
-visual range. The requested broad mountain/lake/coastal references require
-additional semantic presets after it is stable:
+River Terrace and Mountain Basin are now playable, but they are not the full
+visual range. The requested lake/coastal/snow references require additional
+semantic presets:
 
-1. `MountainBasin` and `LakesideBasin` for a buildable urban basin enclosed by
-   600–1,500 m background mountain masses;
+1. `LakesideBasin` for a buildable urban basin around a substantial lake;
 2. `CoastalDelta` and `IslandEstuary` for bays, islands, deltas, multiple river
    mouths, ports, and bridges; and
 3. `SnowyMountainBasin`, paired with a separate season/snow material and

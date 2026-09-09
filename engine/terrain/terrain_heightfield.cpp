@@ -104,8 +104,14 @@ double sample_page_height(const TerrainPage& page, double page_extent, double wo
 }
 
 bool is_supported_terrain_config(const TerrainConfig& config) noexcept {
+    const bool valid_blueprint_preset = config.blueprint_preset >=
+        TerrainBlueprintPreset::RiverTerrace && config.blueprint_preset <=
+        TerrainBlueprintPreset::MountainBasin;
     return config.generator_version >= terrain_generator_legacy_version &&
         config.generator_version <= terrain_generator_max_supported_version &&
+        valid_blueprint_preset &&
+        (config.generator_version == terrain_generator_blueprint_version ||
+            config.blueprint_preset == TerrainBlueprintPreset::RiverTerrace) &&
         (config.generator_version != terrain_generator_blueprint_version ||
             config.fixture == TerrainFixture::RiverValley);
 }
@@ -114,7 +120,7 @@ std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& con
     if (config.generator_version != terrain_generator_blueprint_version) return {};
     TerrainBlueprintConfig blueprint_config{};
     blueprint_config.seed = config.seed;
-    blueprint_config.preset = TerrainBlueprintPreset::RiverTerrace;
+    blueprint_config.preset = config.blueprint_preset;
     return std::make_shared<const TerrainBlueprint>(TerrainBlueprint::generate(blueprint_config));
 }
 
@@ -163,17 +169,21 @@ float clamp_blueprint_height(const TerrainBlueprint& blueprint, double world_x,
 const TerrainBlueprint* cached_blueprint(const TerrainConfig& config) noexcept {
     struct Cache {
         std::uint64_t seed = 0U;
+        TerrainBlueprintPreset preset = TerrainBlueprintPreset::RiverTerrace;
         std::optional<TerrainBlueprint> blueprint;
     };
     thread_local Cache cache{};
     if (config.generator_version != terrain_generator_blueprint_version ||
         config.fixture != TerrainFixture::RiverValley) return nullptr;
-    if (!cache.blueprint.has_value() || cache.seed != config.seed) {
+    if (!cache.blueprint.has_value() || cache.seed != config.seed ||
+        cache.preset != config.blueprint_preset) {
         try {
             TerrainBlueprintConfig blueprint_config{};
             blueprint_config.seed = config.seed;
+            blueprint_config.preset = config.blueprint_preset;
             cache.blueprint = TerrainBlueprint::generate(blueprint_config);
             cache.seed = config.seed;
+            cache.preset = config.blueprint_preset;
         } catch (...) {
             cache.blueprint.reset();
             return nullptr;
@@ -979,6 +989,9 @@ std::uint64_t TerrainHeightfield::hash_pages(bool edited_only) const noexcept {
     hash = mix(hash, std::bit_cast<std::uint64_t>(config_.frequency));
     hash = mix(hash, std::bit_cast<std::uint64_t>(config_.water_level));
     hash = mix(hash, config_.generator_version);
+    if (config_.generator_version == terrain_generator_blueprint_version) {
+        hash = mix(hash, static_cast<std::uint64_t>(config_.blueprint_preset));
+    }
     std::vector<const TerrainPage*> pages;
     pages.reserve(pages_.size() + stored_pages_.size());
     for (const auto& [coord, page] : pages_) { (void)coord; if (!edited_only || page.edited) pages.push_back(&page); }

@@ -61,6 +61,7 @@ TerrainWorldPreview build_terrain_world_preview(const TerrainConfig& config,
     if (blueprint_enabled) {
         TerrainBlueprintConfig blueprint_config{};
         blueprint_config.seed = config.seed;
+        blueprint_config.preset = config.blueprint_preset;
         blueprint = TerrainBlueprint::generate(blueprint_config);
     }
 
@@ -155,6 +156,8 @@ TerrainWorldPreview build_terrain_world_preview(const TerrainConfig& config,
     result.state_hash = mix(0x5445525250524556ULL, config.seed);
     result.state_hash = mix(result.state_hash, static_cast<std::uint64_t>(config.fixture));
     result.state_hash = mix(result.state_hash, config.generator_version);
+    result.state_hash = mix(result.state_hash,
+        static_cast<std::uint64_t>(config.blueprint_preset));
     result.state_hash = mix(result.state_hash, width);
     result.state_hash = mix(result.state_hash, height);
     for (const char value : result.encoded_cells) {

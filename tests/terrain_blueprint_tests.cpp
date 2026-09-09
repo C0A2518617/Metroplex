@@ -72,6 +72,20 @@ void deterministic_feature_tests() {
     CHECK(start.landform == TerrainLandform::Terrace);
     CHECK(std::isfinite(start.design_height));
 
+    auto mountain_config = config;
+    mountain_config.preset = TerrainBlueprintPreset::MountainBasin;
+    const auto mountain = TerrainBlueprint::generate(mountain_config);
+    CHECK(mountain.validate(&error));
+    CHECK(error.empty());
+    CHECK(mountain.state_hash() != first.state_hash());
+    CHECK(mountain.mountains().size() == first.mountains().size());
+    CHECK(std::all_of(mountain.mountains().begin(), mountain.mountains().end(),
+        [](const TerrainMountainMass& value) { return value.summit_height >= 650.0; }));
+    const auto mountain_start = mountain.sample_preview(
+        mountain.start_site().center.x, mountain.start_site().center.z);
+    CHECK(!mountain_start.water);
+    CHECK(mountain_start.landform == TerrainLandform::Terrace);
+
     auto primary_only_config = config;
     primary_only_config.macro_region_radius = 0U;
     const auto primary_only = TerrainBlueprint::generate(primary_only_config);
@@ -244,6 +258,22 @@ void world_preview_tests() {
     CHECK(another_seed.state_hash != preview.state_hash);
     CHECK(another_seed.encoded_cells != preview.encoded_cells);
 
+    config.blueprint_preset = TerrainBlueprintPreset::MountainBasin;
+    const auto mountain_basin = build_terrain_world_preview(config);
+    CHECK(mountain_basin.relief > 600.0);
+    CHECK(mountain_basin.encoded_cells != another_seed.encoded_cells);
+    CHECK(mountain_basin.state_hash != another_seed.state_hash);
+    TerrainHeightfield mountain_field(config);
+    CHECK(mountain_field.config().blueprint_preset ==
+        TerrainBlueprintPreset::MountainBasin);
+    const auto mountain_blueprint = TerrainBlueprint::generate({1U, config.seed,
+        TerrainBlueprintPreset::MountainBasin, 16'384.0});
+    const auto& mountain_peak = mountain_blueprint.mountains().front();
+    CHECK(mountain_field.sample_generated_height(
+        mountain_peak.center.x - mountain_blueprint.start_site().center.x,
+        mountain_peak.center.z - mountain_blueprint.start_site().center.z) > 500.0F);
+    CHECK(mountain_field.suggested_start().available);
+
     TerrainConfig rolling{};
     rolling.fixture = TerrainFixture::Rolling;
     rolling.seed = 1'000U;
@@ -254,6 +284,17 @@ void world_preview_tests() {
     bool rejected = false;
     try {
         [[maybe_unused]] const auto invalid = build_terrain_world_preview(config, 8U, 8U);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    CHECK(rejected);
+
+    rejected = false;
+    try {
+        auto invalid = config;
+        invalid.generator_version = terrain_generator_legacy_version;
+        invalid.blueprint_preset = TerrainBlueprintPreset::MountainBasin;
+        [[maybe_unused]] TerrainHeightfield unsupported(invalid);
     } catch (const std::invalid_argument&) {
         rejected = true;
     }

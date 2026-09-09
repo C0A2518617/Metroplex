@@ -9386,7 +9386,7 @@ void persistence_tests() {
     const auto terrain_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Terrain;
     });
-    CHECK(terrain_section != save_report.sections.end() && terrain_section->version == 2U);
+    CHECK(terrain_section != save_report.sections.end() && terrain_section->version == 3U);
     const auto zoning_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Zoning;
     });
@@ -9440,6 +9440,7 @@ void persistence_tests() {
     blueprint_config.fixture = terrain::TerrainFixture::RiverValley;
     blueprint_config.seed = 0x5445525241434534ULL;
     blueprint_config.generator_version = terrain::terrain_generator_blueprint_version;
+    blueprint_config.blueprint_preset = terrain::TerrainBlueprintPreset::MountainBasin;
     terrain::TerrainHeightfield blueprint_terrain(blueprint_config);
     blueprint_state.terrain = blueprint_terrain.capture_persistent_state();
     CHECK(persistence::save_world(blueprint_path, blueprint_state, nullptr, &error));
@@ -9448,6 +9449,8 @@ void persistence_tests() {
     CHECK(blueprint_loaded.terrain.config.fixture == terrain::TerrainFixture::RiverValley);
     CHECK(blueprint_loaded.terrain.config.generator_version ==
         terrain::terrain_generator_blueprint_version);
+    CHECK(blueprint_loaded.terrain.config.blueprint_preset ==
+        terrain::TerrainBlueprintPreset::MountainBasin);
     terrain::TerrainHeightfield blueprint_restored;
     std::string blueprint_restore_error;
     CHECK(blueprint_restored.restore_persistent_state(

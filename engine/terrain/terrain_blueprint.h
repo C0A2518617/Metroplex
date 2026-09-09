@@ -11,6 +11,7 @@ using TerrainFeatureId = std::uint64_t;
 
 enum class TerrainBlueprintPreset : std::uint8_t {
     RiverTerrace,
+    MountainBasin,
 };
 
 enum class TerrainMacroEdge : std::uint8_t {

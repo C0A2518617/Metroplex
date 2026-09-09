@@ -46,6 +46,7 @@ struct TerrainConfig {
     double frequency = 0.08;
     double water_level = 0.0;
     std::uint32_t generator_version = terrain_generator_current_version;
+    TerrainBlueprintPreset blueprint_preset = TerrainBlueprintPreset::RiverTerrace;
 };
 
 struct TerrainPage {
