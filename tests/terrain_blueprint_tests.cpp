@@ -86,6 +86,22 @@ void deterministic_feature_tests() {
     CHECK(!mountain_start.water);
     CHECK(mountain_start.landform == TerrainLandform::Terrace);
 
+    auto lakeside_config = config;
+    lakeside_config.preset = TerrainBlueprintPreset::LakesideBasin;
+    const auto lakeside = TerrainBlueprint::generate(lakeside_config);
+    CHECK(lakeside.validate(&error));
+    CHECK(error.empty());
+    CHECK(lakeside.state_hash() != mountain.state_hash());
+    CHECK(lakeside.lakes().size() == 1U);
+    const auto lake_center = lakeside.sample_preview(
+        lakeside.lakes().front().center.x, lakeside.lakes().front().center.z);
+    CHECK(lake_center.water);
+    CHECK(lake_center.water_kind == TerrainWaterKind::Lake);
+    CHECK(lake_center.landform == TerrainLandform::Lake);
+    CHECK(lake_center.water_surface > lake_center.design_height);
+    CHECK(first.lakes().empty());
+    CHECK(mountain.lakes().empty());
+
     auto primary_only_config = config;
     primary_only_config.macro_region_radius = 0U;
     const auto primary_only = TerrainBlueprint::generate(primary_only_config);
@@ -274,6 +290,13 @@ void world_preview_tests() {
         mountain_peak.center.z - mountain_blueprint.start_site().center.z) > 500.0F);
     CHECK(mountain_field.suggested_start().available);
 
+    config.blueprint_preset = TerrainBlueprintPreset::LakesideBasin;
+    const auto lakeside_basin = build_terrain_world_preview(config);
+    CHECK(lakeside_basin.relief > 600.0);
+    CHECK(lakeside_basin.water_fraction > mountain_basin.water_fraction);
+    CHECK(lakeside_basin.encoded_cells != mountain_basin.encoded_cells);
+    CHECK(lakeside_basin.state_hash != mountain_basin.state_hash);
+
     TerrainConfig rolling{};
     rolling.fixture = TerrainFixture::Rolling;
     rolling.seed = 1'000U;
@@ -369,6 +392,7 @@ void heightfield_v4_tests() {
     const auto river_surface = field.sample_authored_surface(river_x, river_z);
     CHECK(river_surface.available);
     CHECK(river_surface.water);
+    CHECK(river_surface.water_kind == TerrainWaterKind::River);
     CHECK(river_surface.water_surface > river_surface.terrain_height);
     CHECK(river_surface.landform == TerrainLandform::River);
     CHECK(river_surface.land_cover == TerrainLandCover::Water);
@@ -387,6 +411,7 @@ void heightfield_v4_tests() {
         tributary_point.position.z - blueprint.start_site().center.z);
     CHECK(tributary_surface.available);
     CHECK(tributary_surface.water);
+    CHECK(tributary_surface.water_kind == TerrainWaterKind::River);
     CHECK(tributary_surface.landform == TerrainLandform::River);
     CHECK(tributary_surface.water_surface > tributary_surface.terrain_height);
     const auto waterways = field.authored_waterways();
@@ -421,6 +446,35 @@ void heightfield_v4_tests() {
     CHECK(water.metrics().river_cells > 0U);
     CHECK(water.metrics().lake_cells == 0U);
     CHECK(water.metrics().ocean_cells == 0U);
+
+    auto lakeside_config = config;
+    lakeside_config.blueprint_preset = TerrainBlueprintPreset::LakesideBasin;
+    TerrainHeightfield lakeside_field(lakeside_config);
+    const auto lakeside_blueprint = TerrainBlueprint::generate({1U, config.seed,
+        TerrainBlueprintPreset::LakesideBasin, 16'384.0});
+    const auto& lake = lakeside_blueprint.lakes().front();
+    const double lake_x = lake.center.x - lakeside_blueprint.start_site().center.x;
+    const double lake_z = lake.center.z - lakeside_blueprint.start_site().center.z;
+    const auto lake_surface = lakeside_field.sample_authored_surface(lake_x, lake_z);
+    CHECK(lake_surface.available);
+    CHECK(lake_surface.water);
+    CHECK(lake_surface.water_kind == TerrainWaterKind::Lake);
+    CHECK(lake_surface.landform == TerrainLandform::Lake);
+    const auto classified_lake = classify_water_sample(lakeside_field, lake_x, lake_z,
+        lakeside_field.sample_render_height(lake_x, lake_z), 0U,
+        std::numeric_limits<std::uint64_t>::max(), 0);
+    CHECK(classified_lake.water);
+    CHECK(classified_lake.type == WaterBodyType::Lake);
+    const auto lake_page = lakeside_field.page_coord(lake_x, lake_z);
+    for (std::int32_t z = lake_page.z - 1; z <= lake_page.z + 1; ++z) {
+        for (std::int32_t x = lake_page.x - 1; x <= lake_page.x + 1; ++x) {
+            lakeside_field.ensure_resident({x, z});
+        }
+    }
+    const auto lake_hydrology = HydrologySnapshot::build(lakeside_field);
+    const auto lake_water = WaterGeographySnapshot::build(lakeside_field, lake_hydrology);
+    CHECK(lake_water.validate());
+    CHECK(lake_water.metrics().lake_cells > 0U);
 
     bool rejected = false;
     try {

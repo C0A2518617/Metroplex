@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <unordered_set>
@@ -106,7 +107,7 @@ double sample_page_height(const TerrainPage& page, double page_extent, double wo
 bool is_supported_terrain_config(const TerrainConfig& config) noexcept {
     const bool valid_blueprint_preset = config.blueprint_preset >=
         TerrainBlueprintPreset::RiverTerrace && config.blueprint_preset <=
-        TerrainBlueprintPreset::MountainBasin;
+        TerrainBlueprintPreset::LakesideBasin;
     return config.generator_version >= terrain_generator_legacy_version &&
         config.generator_version <= terrain_generator_max_supported_version &&
         valid_blueprint_preset &&
@@ -259,6 +260,44 @@ private:
     std::vector<float> heights_;
 };
 
+namespace {
+struct SharedBlueprintResources {
+    std::shared_ptr<const TerrainBlueprint> blueprint;
+    std::shared_ptr<const TerrainBlueprintHeightCache> height_cache;
+};
+
+SharedBlueprintResources shared_blueprint_resources(const TerrainConfig& config) {
+    if (config.generator_version != terrain_generator_blueprint_version ||
+        config.fixture != TerrainFixture::RiverValley) return {};
+    struct Entry {
+        std::uint64_t seed = 0U;
+        TerrainBlueprintPreset preset = TerrainBlueprintPreset::RiverTerrace;
+        std::weak_ptr<const TerrainBlueprint> blueprint;
+        std::weak_ptr<const TerrainBlueprintHeightCache> height_cache;
+    };
+    static std::mutex mutex;
+    static std::vector<Entry> entries;
+    std::scoped_lock lock(mutex);
+    for (auto iterator = entries.begin(); iterator != entries.end();) {
+        auto blueprint = iterator->blueprint.lock();
+        auto height_cache = iterator->height_cache.lock();
+        if (!blueprint || !height_cache) {
+            iterator = entries.erase(iterator);
+            continue;
+        }
+        if (iterator->seed == config.seed && iterator->preset == config.blueprint_preset) {
+            return {std::move(blueprint), std::move(height_cache)};
+        }
+        ++iterator;
+    }
+    auto blueprint = build_blueprint(config);
+    if (!blueprint) return {};
+    auto height_cache = std::make_shared<const TerrainBlueprintHeightCache>(*blueprint);
+    entries.push_back({config.seed, config.blueprint_preset, blueprint, height_cache});
+    return {std::move(blueprint), std::move(height_cache)};
+}
+}
+
 std::size_t TerrainPageCoordHash::operator()(TerrainPageCoord coord) const noexcept {
     std::uint64_t value = (static_cast<std::uint64_t>(static_cast<std::uint32_t>(coord.x)) << 32U) ^
         static_cast<std::uint32_t>(coord.z);
@@ -294,10 +333,9 @@ TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
         throw std::invalid_argument("invalid terrain heightfield configuration");
     page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
     if (!std::isfinite(page_extent_) || page_extent_ <= 0.0) throw std::invalid_argument("terrain page extent is not representable");
-    blueprint_ = build_blueprint(config_);
-    if (blueprint_ != nullptr) {
-        blueprint_height_cache_ = std::make_shared<const TerrainBlueprintHeightCache>(*blueprint_);
-    }
+    auto resources = shared_blueprint_resources(config_);
+    blueprint_ = std::move(resources.blueprint);
+    blueprint_height_cache_ = std::move(resources.height_cache);
 }
 
 TerrainPersistentState TerrainHeightfield::capture_persistent_state() const {
@@ -320,18 +358,15 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
     if (state.config.resolution < 2U || state.config.resolution > 4097U || !std::isfinite(state.config.sample_spacing) || state.config.sample_spacing <= 0.0 ||
         !std::isfinite(state.config.amplitude) || !std::isfinite(state.config.frequency) || state.config.frequency < 0.0 || !std::isfinite(state.config.water_level) ||
         !is_supported_terrain_config(state.config)) return fail("invalid terrain configuration");
-    std::shared_ptr<const TerrainBlueprint> restored_blueprint;
+    SharedBlueprintResources restored_resources;
     try {
-        restored_blueprint = build_blueprint(state.config);
+        restored_resources = shared_blueprint_resources(state.config);
     } catch (const std::exception&) {
         return fail("invalid terrain blueprint configuration");
     }
     config_ = state.config;
-    blueprint_ = std::move(restored_blueprint);
-    blueprint_height_cache_.reset();
-    if (blueprint_ != nullptr) {
-        blueprint_height_cache_ = std::make_shared<const TerrainBlueprintHeightCache>(*blueprint_);
-    }
+    blueprint_ = std::move(restored_resources.blueprint);
+    blueprint_height_cache_ = std::move(restored_resources.height_cache);
     page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
     pages_.clear();
     stored_pages_.clear();
@@ -581,8 +616,39 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     if (!blueprint_contains_authored_point(*blueprint_, canonical_x, canonical_z)) return {};
     const auto sample = blueprint_->sample_preview(canonical_x, canonical_z);
     if (!std::isfinite(sample.design_height) || !std::isfinite(sample.water_surface)) return {};
-    return {true, sample.water, sample.design_height, sample.water_surface,
+    return {true, sample.water, sample.water_kind, sample.design_height, sample.water_surface,
         sample.moisture, sample.landform, sample.land_cover};
+}
+
+TerrainOverviewSurfaceSample TerrainHeightfield::sample_overview_surface(
+    double world_x, double world_z) const noexcept {
+    TerrainOverviewSurfaceSample result{};
+    result.authored = sample_authored_surface(world_x, world_z);
+    const auto resident = sample_height(world_x, world_z);
+    if (resident.status == TerrainSampleStatus::InvalidCoordinate) return result;
+    if (resident.status == TerrainSampleStatus::Resident && std::isfinite(resident.height)) {
+        result.height = static_cast<float>(resident.height);
+        return result;
+    }
+    const auto coord = page_coord(world_x, world_z);
+    if (const auto stored = stored_pages_.find(coord);
+        stored != stored_pages_.end() && stored->second.edited && page_is_sampleable(stored->second)) {
+        const auto height = sample_page_height(stored->second, page_extent_, world_x, world_z);
+        if (std::isfinite(height)) {
+            result.height = static_cast<float>(height);
+            return result;
+        }
+    }
+    if (result.authored.available && std::isfinite(result.authored.terrain_height)) {
+        result.height = static_cast<float>(result.authored.terrain_height);
+        return result;
+    }
+    if (blueprint_ != nullptr) {
+        result.height = clamp_blueprint_height(*blueprint_, world_x, world_z);
+        return result;
+    }
+    result.height = sample_render_height(world_x, world_z);
+    return result;
 }
 
 TerrainSuggestedStart TerrainHeightfield::suggested_start() const noexcept {
@@ -624,6 +690,24 @@ std::vector<TerrainAuthoredWaterway> TerrainHeightfield::authored_waterways() co
     append(blueprint_->rivers().front().centerline, true, 0.0, 1.0);
     for (std::size_t index = 1U; index < blueprint_->valleys().size(); ++index) {
         append(blueprint_->valleys()[index].centerline, false, -2.9, 0.10);
+    }
+    return result;
+}
+
+std::vector<TerrainAuthoredLake> TerrainHeightfield::authored_lakes() const {
+    std::vector<TerrainAuthoredLake> result;
+    if (blueprint_ == nullptr) return result;
+    const auto& origin = blueprint_->start_site().center;
+    result.reserve(blueprint_->lakes().size());
+    for (const auto& lake : blueprint_->lakes()) {
+        if (!std::isfinite(lake.center.x) || !std::isfinite(lake.center.z) ||
+            !std::isfinite(lake.major_radius) || !std::isfinite(lake.minor_radius) ||
+            !std::isfinite(lake.major_axis.x) || !std::isfinite(lake.major_axis.z) ||
+            !std::isfinite(lake.water_surface) ||
+            lake.major_radius <= 0.0 || lake.minor_radius <= 0.0) continue;
+        result.push_back({lake.center.x - origin.x, lake.center.z - origin.z,
+            lake.major_radius, lake.minor_radius,
+            std::atan2(lake.major_axis.z, lake.major_axis.x), lake.water_surface});
     }
     return result;
 }

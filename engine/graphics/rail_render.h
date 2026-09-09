@@ -70,7 +70,8 @@ struct CentralStationSpatialLayout {
     const rail::RailNetwork& network, double visual_time_seconds = 0.0,
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadRenderBounds* render_bounds = nullptr,
-    const transport::RoadNetworkSource* roads = nullptr);
+    const transport::RoadNetworkSource* roads = nullptr,
+    CorridorRenderLod lod = CorridorRenderLod::Near);
 
 // Moving service trains are deliberately separate from build_rail_mesh(). The
 // supplied runtime is the same fixed-tick authority used for platform entry,

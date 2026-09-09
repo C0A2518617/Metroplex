@@ -268,7 +268,7 @@ def main() -> int:
                   all(token in native_app for token in (
                       'web_ui_screen_name(player_ui.screen)',
                       r'\"newWorld\"', r'\"settings\"', r'\"demoEnding\"',
-                      'MountainBasin',
+                      'MountainBasin', 'LakesideBasin',
                       'native_player_ui_visible = !web_ui_enabled',
                       'renderer.set_player_ui_mesh({})')) and
                   'set_visible(false)' not in native_app,

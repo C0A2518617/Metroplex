@@ -47,6 +47,8 @@ struct TerrainConfig {
     double water_level = 0.0;
     std::uint32_t generator_version = terrain_generator_current_version;
     TerrainBlueprintPreset blueprint_preset = TerrainBlueprintPreset::RiverTerrace;
+
+    friend bool operator==(const TerrainConfig&, const TerrainConfig&) = default;
 };
 
 struct TerrainPage {
@@ -90,11 +92,17 @@ struct TerrainGradientSample {
 struct TerrainAuthoredSurfaceSample {
     bool available = false;
     bool water = false;
+    TerrainWaterKind water_kind = TerrainWaterKind::None;
     double terrain_height = 0.0;
     double water_surface = 0.0;
     double moisture = 0.0;
     TerrainLandform landform = TerrainLandform::Floodplain;
     TerrainLandCover land_cover = TerrainLandCover::OpenLand;
+};
+
+struct TerrainOverviewSurfaceSample {
+    float height = 0.0F;
+    TerrainAuthoredSurfaceSample authored{};
 };
 
 struct TerrainSuggestedStart {
@@ -114,6 +122,15 @@ struct TerrainAuthoredRiverPoint {
 struct TerrainAuthoredWaterway {
     std::vector<TerrainAuthoredRiverPoint> centerline;
     bool main_channel = false;
+};
+
+struct TerrainAuthoredLake {
+    double world_x = 0.0;
+    double world_z = 0.0;
+    double major_radius = 0.0;
+    double minor_radius = 0.0;
+    double rotation = 0.0;
+    double water_surface = 0.0;
 };
 
 struct TerrainResidencyMetrics {
@@ -168,9 +185,15 @@ public:
     [[nodiscard]] TerrainGradientSample sample_gradient(double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainAuthoredSurfaceSample sample_authored_surface(
         double world_x, double world_z) const noexcept;
+    // Map-scale rendering needs height and semantic cover for the same point.
+    // This combines both queries, preserves resident/stored edits, and avoids
+    // four repeated canonical V4 samples for a bilinear one-pixel result.
+    [[nodiscard]] TerrainOverviewSurfaceSample sample_overview_surface(
+        double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainSuggestedStart suggested_start() const noexcept;
     [[nodiscard]] std::vector<TerrainAuthoredRiverPoint> authored_river_centerline() const;
     [[nodiscard]] std::vector<TerrainAuthoredWaterway> authored_waterways() const;
+    [[nodiscard]] std::vector<TerrainAuthoredLake> authored_lakes() const;
     [[nodiscard]] TerrainPageCoord page_coord(double world_x, double world_z) const noexcept;
     [[nodiscard]] const TerrainPage* find_page(TerrainPageCoord coord) const noexcept;
     [[nodiscard]] std::span<const TerrainPage* const> resident_pages() const noexcept { return page_views_; }

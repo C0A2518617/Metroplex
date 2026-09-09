@@ -310,6 +310,7 @@ window.applySystemScreens = state => {
     : '空の土地からすべてを建設します。';
   const authoredRiverTerrace = Number(newWorld.terrainGenerator || 0) === 4;
   const mountainBasin = newWorld.blueprintPreset === 'MountainBasin';
+  const lakesideBasin = newWorld.blueprintPreset === 'LakesideBasin';
   document.getElementById('newWorldWater').textContent = authoredRiverTerrace
     ? uiString('自動（河川勾配）', 'Automatic river profile')
     : newWorld.waterEnabled ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : uiString('無効', 'Disabled');
@@ -324,7 +325,10 @@ window.applySystemScreens = state => {
     ? (english ? `Creates a new city for “${tutorialCourse}”. Progress is saved with the city.` :
       `「${tutorialCourse}」を開始する新しい都市です。進行状況は都市と一緒に保存されます。`)
     : authoredRiverTerrace
-      ? mountainBasin
+      ? lakesideBasin
+        ? uiString('山地に囲まれた盆地を川が貫き、下流側に広い湖畔と湿地を持つ地形です。',
+          'A mountain basin crossed by a river, with a broad downstream lake and wetlands.')
+        : mountainBasin
         ? uiString('川と安全な段丘面を残し、その外周を600〜1,000 m級の山地で囲む山間盆地です。',
           'A mountain basin with a river and safe terrace floor enclosed by 600–1,000 m mountain ranges.')
         : uiString('川・氾濫原・段丘・丘陵を地理設計図から生成し、安全な段丘面から開始します。',

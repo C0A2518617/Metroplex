@@ -104,13 +104,19 @@ struct TerrainGridSampleHash {
 struct TerrainRenderSampleMemo {
     TerrainRenderSampleMemo(const terrain::TerrainHeightfield& source,
         const terrain::HydrologySnapshot* hydrology_snapshot,
-        const terrain::WaterGeographySnapshot* water_snapshot, bool memoize)
-        : heightfield(source), hydrology(hydrology_snapshot), water(water_snapshot), enabled(memoize) {}
+        const terrain::WaterGeographySnapshot* water_snapshot, std::uint32_t render_step)
+        : heightfield(source), hydrology(hydrology_snapshot), water(water_snapshot),
+          enabled(render_step <= 2U), shoreline_search_radius(render_step <= 2U ? 4 : 0) {}
 
     const terrain::TerrainHeightfield& heightfield;
     const terrain::HydrologySnapshot* hydrology = nullptr;
     const terrain::WaterGeographySnapshot* water = nullptr;
     bool enabled = false;
+    // Four one-metre rings make detailed banks readable. At coarser LODs the
+    // vertices are already 4-8 m apart, so probing 81 canonical Blueprint
+    // samples per vertex is invisible at that scale and can cost hundreds of
+    // milliseconds while streamed tiles are assembled.
+    int shoreline_search_radius = 0;
     std::unordered_map<TerrainGridSample, float, TerrainGridSampleHash> heights;
     std::unordered_map<TerrainGridSample, terrain::WaterClassification, TerrainGridSampleHash> water_samples;
 
@@ -147,7 +153,7 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     const auto w = memo.height(gx - 1, gz);
     const auto e = memo.height(gx + 1, gz);
     const float curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 1.5F + 0.5F, 0.0F, 1.0F);
-    constexpr int search_radius = 4;
+    const int search_radius = memo.shoreline_search_radius;
     int water_distance = search_radius + 1;
     terrain::WaterBodyType water_type = terrain::WaterBodyType::Lake;
     for (int radius = 0; radius <= search_radius; ++radius) {
@@ -412,7 +418,7 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
         });
     // The dense Close mesh reuses most samples dozens of times. Coarser LODs
     // touch too few vertices per source page to amortize hash-table insertion.
-    TerrainRenderSampleMemo sample_memo(heightfield, hydrology, water, render_step <= 2U);
+    TerrainRenderSampleMemo sample_memo(heightfield, hydrology, water, render_step);
     // A streamed tile is only drawable when every source page it covers is
     // resident. Publishing a partial tile is dangerous when the overview
     // mesh is clipped to detailed bounds: the mesh may contain one quadrant

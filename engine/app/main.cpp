@@ -2762,7 +2762,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         terrain_config.fixture = render_benchmark ? terrain::TerrainFixture::RiverValley :
             flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
         if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
-        else if (arguments.find(L"--terrain=mountain-basin") != std::wstring::npos) {
+        else if (arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos) {
+            terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+            terrain_config.generator_version = terrain::terrain_generator_blueprint_version;
+            terrain_config.blueprint_preset = terrain::TerrainBlueprintPreset::LakesideBasin;
+        } else if (arguments.find(L"--terrain=mountain-basin") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
             terrain_config.generator_version = terrain::terrain_generator_blueprint_version;
             terrain_config.blueprint_preset = terrain::TerrainBlueprintPreset::MountainBasin;
@@ -2797,6 +2801,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         benchmark_focus_z = z;
                     }
                 }
+            }
+        } else if (visual_scene == L"terrain-showcase" &&
+            terrain_config.generator_version == terrain::terrain_generator_blueprint_version &&
+            terrain_config.blueprint_preset == terrain::TerrainBlueprintPreset::LakesideBasin) {
+            // A Lakeside showcase must inspect the authored shore rather than
+            // the safe start terrace several kilometres upstream. Runtime
+            // coordinates already include the Blueprint start-site offset.
+            const auto lakes = terrain_heightfield.authored_lakes();
+            if (!lakes.empty()) {
+                const auto& lake = lakes.front();
+                // Aim across the minor-axis shoreline: centring a multi-
+                // kilometre lake makes Close/Block captures an uninformative
+                // full-screen sheet of water.
+                constexpr double shoreline_focus = 0.92;
+                benchmark_focus_x = lake.world_x - std::sin(lake.rotation) *
+                    lake.minor_radius * shoreline_focus;
+                benchmark_focus_z = lake.world_z + std::cos(lake.rotation) *
+                    lake.minor_radius * shoreline_focus;
             }
         }
         struct CompletedTerrainPage {
@@ -2954,6 +2976,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> water_stream_pending;
         std::uint64_t cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
         std::uint64_t cached_rail_road_topology = 0;
+        std::optional<graphics::CorridorRenderLod> cached_rail_render_lod;
         std::uint64_t cached_rail_static_slice_revision =
             std::numeric_limits<std::uint64_t>::max();
         std::uint64_t cached_rail_train_visual_revision =
@@ -2998,6 +3021,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (generator_version != terrain::terrain_generator_blueprint_version) {
                     return "River Valley";
                 }
+                if (blueprint_preset == terrain::TerrainBlueprintPreset::LakesideBasin) {
+                    return "湖畔盆地（日本） / Lakeside Basin V4";
+                }
                 return blueprint_preset == terrain::TerrainBlueprintPreset::MountainBasin ?
                     "山間盆地（日本） / Mountain Basin V4" :
                     "河岸段丘（日本） / River Terrace V4";
@@ -3005,13 +3031,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return "Rolling";
         };
         const auto cycle_pending_terrain_fixture = [&](int direction) {
-            constexpr int preset_count = 6;
+            constexpr int preset_count = 7;
             int value = static_cast<int>(pending_terrain_config.fixture);
             if (pending_terrain_config.fixture == terrain::TerrainFixture::RiverValley) {
-                value = pending_terrain_config.generator_version ==
-                        terrain::terrain_generator_blueprint_version &&
-                    pending_terrain_config.blueprint_preset ==
-                        terrain::TerrainBlueprintPreset::MountainBasin ? 5 : 4;
+                if (pending_terrain_config.generator_version ==
+                    terrain::terrain_generator_blueprint_version) {
+                    value = pending_terrain_config.blueprint_preset ==
+                            terrain::TerrainBlueprintPreset::LakesideBasin ? 6 :
+                        pending_terrain_config.blueprint_preset ==
+                            terrain::TerrainBlueprintPreset::MountainBasin ? 5 : 4;
+                }
             }
             value = (value + direction + preset_count) % preset_count;
             if (value <= static_cast<int>(terrain::TerrainFixture::Coastal)) {
@@ -3024,9 +3053,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                 pending_terrain_config.generator_version =
                     terrain::terrain_generator_blueprint_version;
-                pending_terrain_config.blueprint_preset = value == 5 ?
-                    terrain::TerrainBlueprintPreset::MountainBasin :
-                    terrain::TerrainBlueprintPreset::RiverTerrace;
+                pending_terrain_config.blueprint_preset = value == 6 ?
+                    terrain::TerrainBlueprintPreset::LakesideBasin : value == 5 ?
+                        terrain::TerrainBlueprintPreset::MountainBasin :
+                        terrain::TerrainBlueprintPreset::RiverTerrace;
             }
             if (pending_terrain_config.fixture == terrain::TerrainFixture::Flat) {
                 pending_terrain_config.water_level = -100.0;
@@ -4255,6 +4285,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             pending_terrain_config.generator_version =
                 terrain::terrain_generator_blueprint_version;
             pending_terrain_config.blueprint_preset =
+                arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos ?
+                    terrain::TerrainBlueprintPreset::LakesideBasin :
                 arguments.find(L"--terrain=mountain-basin") != std::wstring::npos ?
                     terrain::TerrainBlueprintPreset::MountainBasin :
                     terrain::TerrainBlueprintPreset::RiverTerrace;
@@ -6709,6 +6741,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             metro_overview_hash = 0U;
             ++metro_edit_generation;
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+            cached_rail_render_lod.reset();
             cached_rail_static_slice_revision = std::numeric_limits<std::uint64_t>::max();
             cached_rail_train_visual_revision = std::numeric_limits<std::uint64_t>::max();
             cached_rail_service_visual_tick = std::numeric_limits<std::uint64_t>::max();
@@ -7270,6 +7303,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             (void)power_loop.update(utility_tick, true);
             (void)rebuild_authored_buildings();
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+            cached_rail_render_lod.reset();
             cached_rail_static_slice_revision = std::numeric_limits<std::uint64_t>::max();
             cached_rail_train_visual_revision = std::numeric_limits<std::uint64_t>::max();
             pending_utility_node = 0U;
@@ -8611,6 +8645,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             road_cache.mark_all_dirty(road_source);
             water_stream_pending.clear();
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+            cached_rail_render_lod.reset();
             cached_rail_static_slice_revision = std::numeric_limits<std::uint64_t>::max();
             cached_rail_train_visual_revision = std::numeric_limits<std::uint64_t>::max();
             cached_rail_service_visual_tick = std::numeric_limits<std::uint64_t>::max();
@@ -10923,6 +10958,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::unordered_set<std::string> benchmark_screenshots;
         double benchmark_frame_scenario_time = -1.0;
         double benchmark_camera_start_seconds = -1.0;
+        double benchmark_scenario_pause_seconds = 0.0;
         double benchmark_overview_ms = 0.0;
         double benchmark_ui_build_ms = 0.0;
         std::optional<std::filesystem::path> benchmark_capture_path;
@@ -13329,7 +13365,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const double benchmark_elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - benchmark_started_at).count();
                 renderer.set_animation_time(benchmark_elapsed);
                 benchmark_frame_scenario_time = benchmark_game_started && benchmark_camera_start_seconds >= 0.0 ?
-                    benchmark_elapsed - benchmark_camera_start_seconds : -1.0;
+                    benchmark_elapsed - benchmark_camera_start_seconds -
+                        benchmark_scenario_pause_seconds : -1.0;
                 if (render_benchmark && !benchmark_game_started && benchmark_elapsed >= 3.0) {
                     start_new_game();
                     benchmark_game_started = true;
@@ -14710,8 +14747,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         terrain_generation_jobs.submit_named("terrain page generation", [
                             generation_config, coord, request_epoch,
                             &terrain_generation_mutex, &completed_terrain_pages] {
-                            terrain::TerrainHeightfield generator(generation_config);
-                            auto page = generator.generate_page_copy(coord);
+                            // A V4 generator owns an immutable macro-height cache. Rebuilding
+                            // that cache for every 33x33 streaming page leaves the worker queue
+                            // permanently saturated even after the camera stops. Keep one
+                            // generator per terrain worker and replace it only when New World or
+                            // Load changes the exact versioned generator configuration.
+                            thread_local std::optional<terrain::TerrainConfig> worker_config;
+                            thread_local std::unique_ptr<terrain::TerrainHeightfield> worker_generator;
+                            if (!worker_config.has_value() || *worker_config != generation_config) {
+                                worker_generator = std::make_unique<terrain::TerrainHeightfield>(generation_config);
+                                worker_config = generation_config;
+                            }
+                            auto page = worker_generator->generate_page_copy(coord);
                             std::scoped_lock lock(terrain_generation_mutex);
                             completed_terrain_pages.push_back({request_epoch, std::move(page)});
                         });
@@ -14726,7 +14773,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     // A zoom LOD change invalidates every terrain tile. Rebuilding
                     // the new tile layout as one batch prevents the old layout
                     // from being discarded while the new layout is incomplete.
-                    refresh_terrain_visual(camera.world_height, lod_changed ? 0U : (camera_busy ? 4U : 8U));
+                    refresh_terrain_visual(camera.world_height, lod_changed ? 0U : (camera_busy ? 2U : 4U));
                     if (terrain_cache.metrics().pages_created != 0U || terrain_cache.metrics().pages_destroyed != 0U ||
                         terrain_cache.metrics().gpu_upload_bytes != 0U) terrain_upload_required = true;
                     if (graphics::metro_draw_detailed_water(zoom_band)) {
@@ -15328,6 +15375,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             push_infrastructure_history(std::move(history_before));
                             geometry_dirty = true;
                             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+                            cached_rail_render_lod.reset();
                             (void)utility_loop.update(utility_tick, true);
                             (void)power_loop.update(utility_tick, true);
                             audio_bridge.command_succeeded(audio::PlayerAudioAction::Demolition,
@@ -16661,6 +16709,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         fixed_simulation_tick_seconds, 0.0, 1.0);
                 const auto rail_zoom_band = graphics::metro_zoom_band(camera.world_height,
                     static_cast<double>(window.width()) / std::max(1U, window.height()));
+                const auto rail_render_lod = graphics::corridor_render_lod_for_camera(
+                    camera.world_height);
                 // Detailed rail is one upload/draw today, so build only the
                 // stable near-field rectangle rather than feeding regional
                 // topology to the rasterizer and relying on viewport clipping.
@@ -16738,6 +16788,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     rail_render_bounds.maximum_y != cached_rail_render_bounds.maximum_y;
                 const bool rail_network_changed = cached_rail_render_hash != rail_network.state_hash() ||
                     cached_rail_road_topology != road_source.topology_version();
+                const bool rail_lod_changed = !cached_rail_render_lod.has_value() ||
+                    *cached_rail_render_lod != rail_render_lod;
                 const bool rail_static_slice_revision_changed =
                     cached_rail_static_slice_revision !=
                         rail_vertical_slice.static_visual_revision();
@@ -16823,7 +16875,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const bool draw_local_rail = graphics::metro_draw_local_roads(rail_zoom_band);
                 if (draw_local_rail &&
                     (rail_network_changed || rail_bounds_changed ||
-                        rail_static_slice_revision_changed)) {
+                        rail_static_slice_revision_changed || rail_lod_changed)) {
                     frame_rail_mesh_rebuilt = true;
                     frame_rail_mesh_rebuild_network_changed = rail_network_changed;
                     frame_rail_mesh_rebuild_bounds_changed = rail_bounds_changed;
@@ -16831,7 +16883,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto rail_mesh_build_started = std::chrono::steady_clock::now();
                     auto rail_mesh = graphics::build_rail_mesh(
                         rail_network, static_cast<double>(utility_tick) * 0.05,
-                        &terrain_heightfield, &rail_render_bounds,&road_source);
+                        &terrain_heightfield, &rail_render_bounds, &road_source,
+                        rail_render_lod);
                     frame_rail_mesh_build_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_mesh_build_started).count();
                     app::RailVerticalSliceMeshMetrics slice_metrics;
@@ -16857,6 +16910,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         std::chrono::steady_clock::now() - rail_mesh_set_started).count();
                     cached_rail_render_hash = rail_network.state_hash();
                     cached_rail_road_topology = road_source.topology_version();
+                    cached_rail_render_lod = rail_render_lod;
                     cached_rail_render_bounds = rail_render_bounds;
                     cached_rail_static_slice_revision =
                         rail_vertical_slice.static_visual_revision();
@@ -18799,6 +18853,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"terrainGenerator\":" << pending_terrain_config.generator_version
                         << ",\"blueprintPreset\":\"" <<
                             (pending_terrain_config.blueprint_preset ==
+                                terrain::TerrainBlueprintPreset::LakesideBasin ?
+                                "LakesideBasin" :
+                            pending_terrain_config.blueprint_preset ==
                                 terrain::TerrainBlueprintPreset::MountainBasin ?
                                 "MountainBasin" : "RiverTerrace") << "\""
                         << ",\"seed\":" << pending_terrain_config.seed
@@ -20942,6 +20999,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             std::chrono::duration<double>(
                                 std::chrono::steady_clock::now() - frame_time).count());
                         if (capture_frame) {
+                            // Screenshot readback and BMP I/O are deliberately
+                            // excluded from frame statistics. Pause the scripted
+                            // camera clock as well, otherwise a slow first write
+                            // can skip an entire zoom-transition segment and turn
+                            // an otherwise valid run into a correctness failure.
+                            benchmark_scenario_pause_seconds += measured_frame_seconds;
                             render_benchmark_captures.push_back({
                                 benchmark_camera_start_seconds + capture_time,
                                 measured_frame_seconds * 1000.0,

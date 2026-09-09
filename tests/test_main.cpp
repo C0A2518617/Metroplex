@@ -9457,6 +9457,22 @@ void persistence_tests() {
         blueprint_loaded.terrain, &blueprint_restore_error));
     CHECK(blueprint_restore_error.empty());
     CHECK(blueprint_restored.suggested_start().available);
+    // The newest preset is encoded by terrain section v3 rather than silently
+    // falling back to River Terrace when a Lakeside world is reopened.
+    blueprint_config.blueprint_preset = terrain::TerrainBlueprintPreset::LakesideBasin;
+    terrain::TerrainHeightfield lakeside_terrain(blueprint_config);
+    blueprint_state.terrain = lakeside_terrain.capture_persistent_state();
+    CHECK(persistence::save_world(blueprint_path, blueprint_state, nullptr, &error));
+    persistence::WorldSaveState lakeside_loaded{};
+    CHECK(persistence::load_world(blueprint_path, lakeside_loaded, nullptr, &error));
+    CHECK(lakeside_loaded.terrain.config.blueprint_preset ==
+        terrain::TerrainBlueprintPreset::LakesideBasin);
+    terrain::TerrainHeightfield lakeside_restored;
+    CHECK(lakeside_restored.restore_persistent_state(
+        lakeside_loaded.terrain, &blueprint_restore_error));
+    CHECK(lakeside_restored.config().blueprint_preset ==
+        terrain::TerrainBlueprintPreset::LakesideBasin);
+    CHECK(lakeside_restored.authored_lakes().size() == 1U);
     CHECK(loaded.zoning.designations.size() == 1U);
     CHECK(loaded.has_parcel_buildings &&
         loaded.parcel_buildings.dirty_chunks.size() == world.chunks().size());
@@ -10411,6 +10427,15 @@ void rail_tests() {
     const auto surface_mesh = graphics::build_rail_mesh(surface_network, 0.0, &rolling_terrain);
     CHECK(surface_mesh.vertices.size() > 8U);
     CHECK(surface_mesh.structural_values.size() == surface_mesh.vertices.size());
+    const auto far_surface_mesh = graphics::build_rail_mesh(surface_network, 0.0,
+        &rolling_terrain, nullptr, nullptr, graphics::CorridorRenderLod::Far);
+    CHECK(!far_surface_mesh.indices.empty());
+    CHECK(far_surface_mesh.vertices.size() < surface_mesh.vertices.size());
+    CHECK(far_surface_mesh.structural_values.size() == far_surface_mesh.vertices.size());
+    CHECK(std::all_of(far_surface_mesh.structural_values.begin(),
+        far_surface_mesh.structural_values.end(), [](std::uint32_t value) {
+            return (value & 0xFFU) == graphics::rail_track_visual_code;
+        }));
     // The ballast ribbon remains terrain-following; sleepers and rails are
     // additional detail layers and therefore no longer have a fixed 8-vertex
     // interval stride.
@@ -11374,6 +11399,47 @@ void metro_view_tests() {
         }
     }
     CHECK(authored_covers.size() >= 4U);
+
+    auto lakeside_overview_config = blueprint_overview_config;
+    lakeside_overview_config.blueprint_preset =
+        terrain::TerrainBlueprintPreset::LakesideBasin;
+    terrain::TerrainHeightfield lakeside_overview_field(lakeside_overview_config);
+    const auto lakeside_city_overview = build_metro_overview(
+        lakeside_overview_field, nullptr, nullptr, MetroZoomBand::City);
+    CHECK(lakeside_city_overview.authored_lake_triangles == 64U);
+    CHECK(lakeside_city_overview.terrain.indices.size() ==
+        lakeside_city_overview.core_index_count +
+        lakeside_city_overview.horizon_skirt_index_count +
+        lakeside_city_overview.authored_river_segments * 6U +
+        lakeside_city_overview.authored_lake_triangles * 3U);
+    bool lake_disc_is_authored_water = false;
+    const auto lakeside_water_vertex_begin = lakeside_city_overview.core_vertex_count +
+        lakeside_city_overview.horizon_skirt_vertex_count;
+    for (std::size_t index = lakeside_water_vertex_begin;
+         index < lakeside_city_overview.terrain_visual.size(); ++index) {
+        bool wet = false;
+        terrain::WaterBodyType body = terrain::WaterBodyType::River;
+        float proximity = 0.0F;
+        float curvature = 0.0F;
+        terrain::unpack_terrain_visual(lakeside_city_overview.terrain_visual[index],
+            wet, body, proximity, curvature);
+        lake_disc_is_authored_water = lake_disc_is_authored_water ||
+            (wet && body == terrain::WaterBodyType::Lake);
+    }
+    CHECK(lake_disc_is_authored_water);
+    CHECK(lakeside_city_overview.terrain.indices.size() >= 3U);
+    const auto lake_index_offset = lakeside_city_overview.terrain.indices.size() - 3U;
+    const auto& lake_a = lakeside_city_overview.terrain.vertices[
+        lakeside_city_overview.terrain.indices[lake_index_offset]].position;
+    const auto& lake_b = lakeside_city_overview.terrain.vertices[
+        lakeside_city_overview.terrain.indices[lake_index_offset + 1U]].position;
+    const auto& lake_c = lakeside_city_overview.terrain.vertices[
+        lakeside_city_overview.terrain.indices[lake_index_offset + 2U]].position;
+    const float lake_winding_y =
+        (lake_b[2] - lake_a[2]) * (lake_c[0] - lake_a[0]) -
+        (lake_b[0] - lake_a[0]) * (lake_c[2] - lake_a[2]);
+    CHECK(lake_winding_y > 0.0F);
+
     transport::RoadNetworkSource vegetation_roads;
     graphics::TerrainVegetationMetrics vegetation_metrics{};
     const auto vegetation = graphics::build_terrain_vegetation_mesh(

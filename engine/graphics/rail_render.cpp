@@ -256,7 +256,8 @@ void sleeper(RoadRenderMesh& mesh, const RailPathSample& first, const RailPathSa
 
 std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::RailNode& from,
     const rail::RailNode& to, const terrain::TerrainHeightfield* terrain,
-    const RoadRenderBounds* render_bounds, double formation_track_offset) {
+    const RoadRenderBounds* render_bounds, double formation_track_offset,
+    CorridorRenderLod lod = CorridorRenderLod::Near) {
     double first_t = 0.0;
     double last_t = 1.0;
     if (!clip_edge_to_bounds(from, to, render_bounds, first_t, last_t)) return {};
@@ -266,10 +267,23 @@ std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::Ra
         edge.elevation_mode == rail::RailElevationMode::Surface;
     std::size_t segment_count = 1U;
     if (follows_surface) {
-        const double requested_segments = std::ceil(length / rail_surface_probe_spacing_m);
-        segment_count = requested_segments >= static_cast<double>(maximum_rail_surface_segments) ?
-            maximum_rail_surface_segments : static_cast<std::size_t>(requested_segments);
-        segment_count = std::clamp<std::size_t>(segment_count, 1U, maximum_rail_surface_segments);
+        if (lod == CorridorRenderLod::Far) {
+            // At district scale a dense 20 cm vertical-profile probe is far
+            // below a pixel, yet it used to resample every metre of an 8 km
+            // corridor before the result was decimated. Preserve the
+            // authoritative alignment and broad terrain profile with bounded
+            // 64 m probes; close LOD retains the centimetre-safe profile.
+            constexpr double far_surface_probe_spacing_m = 64.0;
+            constexpr std::size_t maximum_far_surface_segments = 64U;
+            segment_count = std::clamp<std::size_t>(
+                static_cast<std::size_t>(std::ceil(length / far_surface_probe_spacing_m)),
+                1U, maximum_far_surface_segments);
+        } else {
+            const double requested_segments = std::ceil(length / rail_surface_probe_spacing_m);
+            segment_count = requested_segments >= static_cast<double>(maximum_rail_surface_segments) ?
+                maximum_rail_surface_segments : static_cast<std::size_t>(requested_segments);
+            segment_count = std::clamp<std::size_t>(segment_count, 1U, maximum_rail_surface_segments);
+        }
     }
     std::vector<RailPathSample> points;
     points.reserve(segment_count + 1U);
@@ -293,7 +307,7 @@ std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::Ra
         if (!finite_position(x, z, elevation)) return {};
         points.push_back({x, z, elevation});
     }
-    if (!follows_surface || points.size() <= 2U) return points;
+    if (!follows_surface || points.size() <= 2U || lod == CorridorRenderLod::Far) return points;
 
     // Vertical-profile RDP: never let the simplified ballast line pass more
     // than 2 cm below a probed formation, while allowing a modest engineered
@@ -549,7 +563,7 @@ CentralStationSpatialLayout central_station_spatial_layout(
 
 RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_time_seconds,
     const terrain::TerrainHeightfield* terrain, const RoadRenderBounds* render_bounds,
-    const transport::RoadNetworkSource* roads) {
+    const transport::RoadNetworkSource* roads, CorridorRenderLod lod) {
     // Kept in the signature for compatibility.  All time-varying service
     // geometry is emitted by build_rail_service_train_visuals() below so this
     // result remains safe to cache across train poses.
@@ -583,8 +597,32 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             edge.station_internal || edge.elevation_mode == rail::RailElevationMode::Underground) continue;
         const bool legacy_double = legacy_double_track_centerline(network, edge);
         const auto path = edge_path(edge, *from, *to, terrain, render_bounds,
-            legacy_double ? rail::rail_standard_station_track_offset : 0.0);
+            legacy_double ? rail::rail_standard_station_track_offset : 0.0, lod);
         if (path.size() < 2U) continue;
+        if (lod == CorridorRenderLod::Far) {
+            // District scale still needs the authored alignment, bridges and
+            // curves, but sleepers, fences, catenary furniture and station
+            // fittings are sub-pixel. A decimated ballast/rail ribbon keeps
+            // the route legible without manufacturing hundreds of thousands
+            // of close-detail prisms during one zoom transition.
+            constexpr std::size_t far_path_stride = 8U;
+            for (std::size_t first_index = 0U; first_index + 1U < path.size();) {
+                const auto second_index = std::min(
+                    first_index + far_path_stride, path.size() - 1U);
+                const auto& first = path[first_index];
+                const auto& second = path[second_index];
+                if (std::hypot(second.x - first.x, second.z - first.z) > 1.0e-6) {
+                    quad(mesh, first.x, first.z, first.elevation,
+                        second.x, second.z, second.elevation, 1.28,
+                        ballast_color, rail_track_visual_code);
+                    quad(mesh, first.x, first.z, first.elevation + 0.08,
+                        second.x, second.z, second.elevation + 0.08, 0.76,
+                        rail_color, rail_track_visual_code);
+                }
+                first_index = second_index;
+            }
+            continue;
+        }
         for (std::size_t index = 1U; index < path.size(); ++index) {
             const auto& first = path[index - 1U];
             const auto& second = path[index];
@@ -672,6 +710,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             }
         }
     }
+
+    if (lod == CorridorRenderLod::Far) return mesh;
 
     // Fences belong to the railway perimeter, never between a parallel pair.
     // Query the road spatial index for crossing openings instead of placing

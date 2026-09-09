@@ -124,6 +124,7 @@ struct MetroOverviewMesh {
     std::size_t water_cells = 0;
     std::size_t authored_river_segments = 0;
     std::size_t authored_tributary_segments = 0;
+    std::size_t authored_lake_triangles = 0;
     std::size_t urban_cells = 0;
     std::size_t major_road_segments = 0;
     std::size_t rail_edges = 0;

@@ -15,6 +15,7 @@ constexpr std::uint64_t ridge_kind = 0x5249444745000000ULL;
 constexpr std::uint64_t valley_kind = 0x56414C4C45590000ULL;
 constexpr std::uint64_t river_kind = 0x5249564552000000ULL;
 constexpr std::uint64_t basin_kind = 0x424153494E000000ULL;
+constexpr std::uint64_t lake_kind = 0x4C414B4500000000ULL;
 constexpr std::uint64_t terrace_kind = 0x5445525241434500ULL;
 constexpr std::uint64_t plain_kind = 0x504C41494E000000ULL;
 constexpr std::uint64_t cover_kind = 0x434F564552000000ULL;
@@ -457,7 +458,8 @@ std::uint64_t terrain_macro_boundary_seed(std::uint64_t world_seed,
 TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
     if (config.blueprint_version != 1U) throw std::invalid_argument("unsupported terrain blueprint version");
     if (config.preset != TerrainBlueprintPreset::RiverTerrace &&
-        config.preset != TerrainBlueprintPreset::MountainBasin) {
+        config.preset != TerrainBlueprintPreset::MountainBasin &&
+        config.preset != TerrainBlueprintPreset::LakesideBasin) {
         throw std::invalid_argument("unsupported terrain blueprint preset");
     }
     if (!std::isfinite(config.macro_region_size) || config.macro_region_size < 8'192.0 ||
@@ -470,7 +472,8 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
 
     TerrainBlueprint result{};
     result.config_ = config;
-    const bool mountain_basin = config.preset == TerrainBlueprintPreset::MountainBasin;
+    const bool lakeside_basin = config.preset == TerrainBlueprintPreset::LakesideBasin;
+    const bool high_mountain_basin = config.preset != TerrainBlueprintPreset::RiverTerrace;
     const double half = config.macro_region_size * 0.5;
     const double angle = signed_unit(config.seed, 1U) * 0.45;
     const double cosine = std::cos(angle);
@@ -481,6 +484,20 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
     const double phase_b = unit(config.seed, 5U) * 2.0 * std::numbers::pi;
     const double river_grade = 0.0007 + unit(config.seed, 6U) * 0.0006;
     const double start_water = 34.0 + signed_unit(config.seed, 7U) * 6.0;
+    const double lake_center_longitudinal = 4'100.0 +
+        signed_unit(config.seed, 8U) * 350.0;
+    const double lake_major_radius = 2'650.0 + unit(config.seed, 9U) * 550.0;
+    const double lake_minor_radius = 1'050.0 + unit(config.seed, 10U) * 300.0;
+    const double lake_begin = lake_center_longitudinal - lake_major_radius;
+    const double lake_end = lake_center_longitudinal + lake_major_radius;
+    const auto river_elevation = [&](double longitudinal) {
+        if (!lakeside_basin || longitudinal <= lake_begin) {
+            return start_water - longitudinal * river_grade;
+        }
+        const double lake_surface = start_water - lake_begin * river_grade;
+        if (longitudinal <= lake_end) return lake_surface;
+        return lake_surface - (longitudinal - lake_end) * river_grade;
+    };
     const auto meander = [&](double longitudinal, std::uint64_t salt) {
         const double raw = 360.0 * std::sin(longitudinal / 2'900.0 + phase_a) +
             155.0 * std::sin(longitudinal / 1'270.0 + phase_b) +
@@ -515,7 +532,7 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
         const double normal = meander(longitudinal, 100U + ordinal);
         const double width = 58.0 + unit(config.seed, 200U + ordinal) * 42.0;
         river_controls.push_back({from_local(longitudinal, normal, cosine, sine), longitudinal,
-            start_water - longitudinal * river_grade, width});
+            river_elevation(longitudinal), width});
         append_profile(river.bed_depth, longitudinal,
             2.8 + unit(config.seed, 300U + ordinal) * 2.6);
         append_profile(river.floodplain_half_width, longitudinal,
@@ -533,27 +550,27 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
                 const double longitudinal = static_cast<double>(macro) * config.macro_region_size +
                     (index == 0U ? -3'700.0 : 3'600.0) +
                     signed_unit(config.seed, 500U + ordinal) * 850.0;
-                const double normal = side * (mountain_basin ?
+                const double normal = side * (high_mountain_basin ?
                     (5'600.0 + unit(config.seed, 520U + ordinal) * 850.0) :
                     (4'100.0 + unit(config.seed, 520U + ordinal) * 1'050.0));
                 TerrainMountainMass mountain{};
                 mountain.id = feature_id(config.seed, mountain_kind, ordinal);
                 mountain.center = from_local(longitudinal, normal, cosine, sine);
-                mountain.major_radius = mountain_basin ?
+                mountain.major_radius = high_mountain_basin ?
                     4'100.0 + unit(config.seed, 540U + ordinal) * 1'500.0 :
                     2'500.0 + unit(config.seed, 540U + ordinal) * 1'200.0;
-                mountain.minor_radius = mountain_basin ?
+                mountain.minor_radius = high_mountain_basin ?
                     2'000.0 + unit(config.seed, 560U + ordinal) * 550.0 :
                     1'650.0 + unit(config.seed, 560U + ordinal) * 750.0;
                 mountain.rotation = angle +
                     signed_unit(config.seed, 580U + ordinal) * 0.55;
-                mountain.summit_height = mountain_basin ?
+                mountain.summit_height = high_mountain_basin ?
                     650.0 + unit(config.seed, 600U + ordinal) * 400.0 :
                     175.0 + unit(config.seed, 600U + ordinal) * 105.0;
-                mountain.shoulder_height = mountain_basin ?
+                mountain.shoulder_height = high_mountain_basin ?
                     180.0 + unit(config.seed, 620U + ordinal) * 120.0 :
                     70.0 + unit(config.seed, 620U + ordinal) * 45.0;
-                mountain.ruggedness = mountain_basin ?
+                mountain.ruggedness = high_mountain_basin ?
                     0.65 + unit(config.seed, 640U + ordinal) * 0.55 :
                     0.35 + unit(config.seed, 640U + ordinal) * 0.45;
                 result.mountains_.push_back(mountain);
@@ -580,19 +597,19 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
                 100U + static_cast<std::uint64_t>(step < 0 ? -step * 2 : step * 2 + 1);
             const std::uint64_t ridge_salt = ordinal <= 8U ?
                 ridge_index * 20U + ordinal : ridge_index * 200U + ordinal;
-            const double normal = side * ((mountain_basin ? 4'350.0 : 3'150.0) +
+            const double normal = side * ((high_mountain_basin ? 4'350.0 : 3'150.0) +
                 480.0 * std::sin(longitudinal / 2'600.0 + phase_b + side) +
                 signed_unit(config.seed, 720U + ridge_salt) * 190.0);
-            double relative_height = mountain_basin ?
+            double relative_height = high_mountain_basin ?
                 330.0 + unit(config.seed, 760U + ridge_salt) * 220.0 :
                 112.0 + unit(config.seed, 760U + ridge_salt) * 75.0;
             if (step == central_saddle_step) relative_height -=
-                mountain_basin ? 145.0 : 58.0;
-            const double water = start_water - longitudinal * river_grade;
+                high_mountain_basin ? 145.0 : 58.0;
+            const double water = river_elevation(longitudinal);
             ridge_controls.push_back({from_local(longitudinal, normal, cosine, sine), longitudinal,
-                water + relative_height, (mountain_basin ? 1'050.0 : 820.0) +
+                water + relative_height, (high_mountain_basin ? 1'050.0 : 820.0) +
                     unit(config.seed, 800U + ridge_salt) *
-                        (mountain_basin ? 520.0 : 440.0)});
+                        (high_mountain_basin ? 520.0 : 440.0)});
             if (step == central_saddle_step) {
                 ridge.saddles.push_back({ridge_controls.back().position,
                     ridge_controls.back().elevation, 320.0});
@@ -614,6 +631,20 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
     river.valley_id = main_valley.id;
     result.valleys_.push_back(main_valley);
     result.rivers_.push_back(river);
+
+    if (lakeside_basin) {
+        TerrainLake lake{};
+        lake.id = feature_id(config.seed, lake_kind, 0U);
+        lake.river_id = river.id;
+        lake.center = point_at(river.centerline, lake_center_longitudinal).position;
+        lake.major_radius = lake_major_radius;
+        lake.minor_radius = lake_minor_radius;
+        lake.major_axis = {cosine, sine};
+        lake.water_surface = river_elevation(lake_center_longitudinal);
+        lake.maximum_depth = 9.0 + unit(config.seed, 11U) * 7.0;
+        lake.shoreline_width = 140.0 + unit(config.seed, 12U) * 90.0;
+        result.lakes_.push_back(lake);
+    }
 
     const std::size_t tributary_count = static_cast<std::size_t>(atlas_width) * 4U;
     for (std::size_t index = 0U; index < tributary_count; ++index) {
@@ -659,8 +690,8 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
     basin.id = feature_id(config.seed, basin_kind, 0U);
     basin.outlet_river_id = river.id;
     basin.center = point_at(river.centerline, 0.0).position;
-    basin.major_radius = mountain_basin ? 7'200.0 : 5'600.0;
-    basin.minor_radius = mountain_basin ? 3'450.0 : 2'450.0;
+    basin.major_radius = high_mountain_basin ? 7'200.0 : 5'600.0;
+    basin.minor_radius = high_mountain_basin ? 3'450.0 : 2'450.0;
     basin.floor_elevation = start_water + 2.5;
     result.basins_.push_back(basin);
 
@@ -872,7 +903,8 @@ bool TerrainBlueprint::validate(std::string* error) const {
     };
     if (config_.blueprint_version != 1U) return fail("unsupported blueprint version");
     if (config_.preset != TerrainBlueprintPreset::RiverTerrace &&
-        config_.preset != TerrainBlueprintPreset::MountainBasin) {
+        config_.preset != TerrainBlueprintPreset::MountainBasin &&
+        config_.preset != TerrainBlueprintPreset::LakesideBasin) {
         return fail("unsupported blueprint preset");
     }
     if (!std::isfinite(config_.macro_region_size) || config_.macro_region_size < 8'192.0) {
@@ -888,9 +920,27 @@ bool TerrainBlueprint::validate(std::string* error) const {
         if (river.centerline[index].longitudinal <= river.centerline[index - 1U].longitudinal) {
             return fail("river longitudinal coordinate is not increasing");
         }
-        if (river.centerline[index].elevation >= river.centerline[index - 1U].elevation) {
+        const bool climbs = config_.preset == TerrainBlueprintPreset::LakesideBasin ?
+            river.centerline[index].elevation > river.centerline[index - 1U].elevation + 1.0e-6 :
+            river.centerline[index].elevation >= river.centerline[index - 1U].elevation;
+        if (climbs) {
             return fail("river does not descend downstream");
         }
+    }
+    if (config_.preset == TerrainBlueprintPreset::LakesideBasin) {
+        if (lakes_.size() != 1U) return fail("lakeside basin is missing its lake");
+        const auto& lake = lakes_.front();
+        if (lake.river_id != river.id || !finite_point(lake.center) ||
+            !std::isfinite(lake.major_radius) || !std::isfinite(lake.minor_radius) ||
+            !finite_point(lake.major_axis) || !std::isfinite(lake.water_surface) ||
+            !std::isfinite(lake.maximum_depth) || !std::isfinite(lake.shoreline_width) ||
+            lake.major_radius < 1'500.0 || lake.minor_radius < 600.0 ||
+            std::abs(length(lake.major_axis) - 1.0) > 1.0e-6 ||
+            lake.maximum_depth < 2.0 || lake.shoreline_width < 20.0) {
+            return fail("invalid lakeside basin lake");
+        }
+    } else if (!lakes_.empty()) {
+        return fail("non-lakeside preset contains a lake");
     }
     if (self_intersections(river.centerline) != 0U) return fail("river centerline self-intersects");
     for (const auto& ridge : ridges_) {
@@ -960,16 +1010,50 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
     const double macro_noise = value_noise(config_.seed ^ 0xA17F92C3ULL, world_x, world_z, 430.0);
     const double broad_noise = value_noise(config_.seed ^ 0xB42D19E5ULL, world_x, world_z, 1'350.0);
 
+    const TerrainLake* nearby_lake = nullptr;
+    double lake_q_squared = std::numeric_limits<double>::infinity();
+    for (const auto& lake : lakes_) {
+        const TerrainPoint delta = subtract(point, lake.center);
+        const double local_x = delta.x * lake.major_axis.x +
+            delta.z * lake.major_axis.z;
+        const double local_z = -delta.x * lake.major_axis.z +
+            delta.z * lake.major_axis.x;
+        const double nx = local_x / lake.major_radius;
+        const double nz = local_z / lake.minor_radius;
+        const double q_squared = nx * nx + nz * nz;
+        if (q_squared < lake_q_squared) {
+            nearby_lake = &lake;
+            lake_q_squared = q_squared;
+        }
+    }
+    const double lake_q = nearby_lake != nullptr &&
+        lake_q_squared <= std::pow(1.0 + nearby_lake->shoreline_width /
+            nearby_lake->minor_radius, 2.0) ? std::sqrt(lake_q_squared) :
+            std::numeric_limits<double>::infinity();
+
     result.water_surface = water;
     result.signed_river_distance = signed_distance;
     result.moisture = std::clamp(std::exp(-absolute_distance / 720.0) * 0.78 + 0.12 +
         broad_noise * 0.08, 0.0, 1.0);
 
     double height = water + 2.4 + macro_noise * 0.35;
+    if (nearby_lake != nullptr && lake_q <= 1.0) {
+        const double depth_weight = std::pow(std::max(0.0, 1.0 - lake_q), 1.25);
+        result.water_surface = nearby_lake->water_surface;
+        result.moisture = 1.0;
+        result.water = true;
+        result.water_kind = TerrainWaterKind::Lake;
+        result.landform = TerrainLandform::Lake;
+        result.land_cover = TerrainLandCover::Water;
+        result.design_height = nearby_lake->water_surface - 0.65 -
+            nearby_lake->maximum_depth * depth_weight;
+        return result;
+    }
     if (absolute_distance <= channel_half) {
         const double normalized = channel_half <= 1.0e-9 ? 0.0 : absolute_distance / channel_half;
         height = water - bed_depth * (1.0 - normalized * normalized);
         result.water = true;
+        result.water_kind = TerrainWaterKind::River;
         result.landform = TerrainLandform::River;
         result.land_cover = TerrainLandCover::Water;
         result.design_height = height;
@@ -1003,6 +1087,21 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         height += second_height + foothill_distance * 0.021 + broad_noise * 3.0 + macro_noise * 1.4;
         result.landform = TerrainLandform::Foothill;
         result.land_cover = TerrainLandCover::SparseForest;
+    }
+
+    if (nearby_lake != nullptr && lake_q > 1.0) {
+        const double shore_distance = (lake_q - 1.0) * nearby_lake->minor_radius;
+        if (shore_distance < nearby_lake->shoreline_width) {
+            const double shore_t = smoothstep(0.0, nearby_lake->shoreline_width,
+                shore_distance);
+            const double shore_height = nearby_lake->water_surface + 0.65 +
+                shore_t * 4.2 + macro_noise * 0.18;
+            height = std::min(height, shore_height);
+            result.moisture = std::max(result.moisture, 0.92 - shore_t * 0.34);
+            result.landform = TerrainLandform::Floodplain;
+            result.land_cover = shore_t < 0.48 ? TerrainLandCover::Wetland :
+                TerrainLandCover::OpenLand;
+        }
     }
 
     double mountain_target = -std::numeric_limits<double>::infinity();
@@ -1066,6 +1165,7 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
             result.signed_river_distance = nearest.signed_distance;
             result.moisture = 1.0;
             result.water = true;
+            result.water_kind = TerrainWaterKind::River;
             result.landform = TerrainLandform::River;
             result.land_cover = TerrainLandCover::Water;
             result.design_height = tributary_water - 1.15 *
@@ -1120,6 +1220,17 @@ std::uint64_t TerrainBlueprint::state_hash() const noexcept {
         hash_profile(hash, river.bed_depth);
         hash_profile(hash, river.floodplain_half_width);
         hash = combine(hash, river.strahler_order);
+    }
+    for (const auto& lake : lakes_) {
+        hash = combine(hash, lake.id);
+        hash = combine(hash, lake.river_id);
+        hash_point(hash, lake.center);
+        hash_double(hash, lake.major_radius);
+        hash_double(hash, lake.minor_radius);
+        hash_point(hash, lake.major_axis);
+        hash_double(hash, lake.water_surface);
+        hash_double(hash, lake.maximum_depth);
+        hash_double(hash, lake.shoreline_width);
     }
     for (const auto& terrace : terraces_) {
         hash = combine(hash, terrace.id);

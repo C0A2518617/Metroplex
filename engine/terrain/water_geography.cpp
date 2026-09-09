@@ -88,7 +88,8 @@ WaterClassification classify_water_sample(
     }
     if (!authored.water || !std::isfinite(height) ||
         static_cast<double>(height) > authored.water_surface + 0.25) return {};
-    return {true, WaterBodyType::River,
+    return {true, authored.water_kind == TerrainWaterKind::Lake ?
+        WaterBodyType::Lake : WaterBodyType::River,
         static_cast<float>(authored.water_surface + 0.02)};
 }
 

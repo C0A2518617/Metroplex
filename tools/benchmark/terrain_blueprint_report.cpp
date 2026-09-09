@@ -235,7 +235,8 @@ body{font-family:system-ui,sans-serif;background:#141b1e;color:#e8eeee;margin:24
 img{width:100%;image-rendering:auto;background:#182023}.metrics{font:13px ui-monospace,monospace;line-height:1.55;margin-top:8px}
 .legend{display:flex;gap:16px;flex-wrap:wrap;color:#bdd0d5;font-size:13px;margin:12px 0 20px}
 </style></head><body>)HTML";
-    output << "<h1>Terrain Blueprint V4A — River Terrace</h1><div class=\"meta\">" <<
+    output << "<h1>Terrain Blueprint V4A — " << report.options.preset <<
+        "</h1><div class=\"meta\">" <<
         report.seeds.size() << " seeds · " << report.options.extent << " m · " <<
         report.options.map_resolution << " samples per panel · hard checks: " <<
         (report.hard_pass ? "PASS" : "FAIL") << "</div>\n";
@@ -265,10 +266,12 @@ TerrainBlueprintBatchReport run_terrain_blueprint_batch(const TerrainBlueprintBa
     }
     const bool mountain_basin = options.preset == "mountain-basin" ||
         options.preset == "mountain_basin";
-    if (!mountain_basin && options.preset != "river-terrace" &&
+    const bool lakeside_basin = options.preset == "lakeside-basin" ||
+        options.preset == "lakeside_basin";
+    if (!mountain_basin && !lakeside_basin && options.preset != "river-terrace" &&
         options.preset != "river_terrace") {
         throw std::invalid_argument(
-            "terrain blueprint preset must be river-terrace or mountain-basin");
+            "terrain blueprint preset must be river-terrace, mountain-basin, or lakeside-basin");
     }
     std::error_code error;
     std::filesystem::create_directories(options.output_directory, error);
@@ -286,8 +289,9 @@ TerrainBlueprintBatchReport run_terrain_blueprint_batch(const TerrainBlueprintBa
         seed_report.seed = options.first_seed + index;
         terrain::TerrainBlueprintConfig config{};
         config.seed = seed_report.seed;
-        config.preset = mountain_basin ? terrain::TerrainBlueprintPreset::MountainBasin :
-            terrain::TerrainBlueprintPreset::RiverTerrace;
+        config.preset = lakeside_basin ? terrain::TerrainBlueprintPreset::LakesideBasin :
+            mountain_basin ? terrain::TerrainBlueprintPreset::MountainBasin :
+                terrain::TerrainBlueprintPreset::RiverTerrace;
         const auto generation_start = std::chrono::steady_clock::now();
         const auto blueprint = terrain::TerrainBlueprint::generate(config);
         seed_report.generation_ms = std::chrono::duration<double, std::milli>(

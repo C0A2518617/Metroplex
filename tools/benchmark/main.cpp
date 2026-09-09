@@ -5074,7 +5074,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark road_edit 100000 --pattern sequential|many|intersection-heavy|long|curve [--operations N] [--crossings 1..1000] [--seed N] [--json]\n"
                      "       metroplex_benchmark road_mesh 100000 --pattern straight|curve-heavy|churn [--operations 1..10000] [--json]\n"
                      "       metroplex_benchmark terrain 1000000 --fixture flat|rolling|ridge|mountainous|coastal|river-valley [--seed N] [--json]\n"
-                     "       metroplex_benchmark terrain_blueprint 16 --preset <river-terrace|mountain-basin> --seed 1000 --extent 8192 --map-resolution 256 --output build/terrain-blueprint-audit [--json]\n"
+                     "       metroplex_benchmark terrain_blueprint 16 --preset <river-terrace|mountain-basin|lakeside-basin> --seed 1000 --extent 8192 --map-resolution 256 --output build/terrain-blueprint-audit [--json]\n"
                      "       metroplex_benchmark terrain_blueprint_heightfield 100000 --seed 1000 [--json]\n"
                      "       metroplex_benchmark terrain_edit 100000 [--json]\n"
                      "       metroplex_benchmark structures 100000 [--json]\n"

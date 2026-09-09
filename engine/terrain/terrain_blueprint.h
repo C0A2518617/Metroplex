@@ -12,6 +12,7 @@ using TerrainFeatureId = std::uint64_t;
 enum class TerrainBlueprintPreset : std::uint8_t {
     RiverTerrace,
     MountainBasin,
+    LakesideBasin,
 };
 
 enum class TerrainMacroEdge : std::uint8_t {
@@ -59,12 +60,19 @@ enum class TerrainRiverBank : std::int8_t {
 
 enum class TerrainLandform : std::uint8_t {
     River,
+    Lake,
     Floodplain,
     Terrace,
     TerraceScarp,
     Foothill,
     Ridge,
     Mountain,
+};
+
+enum class TerrainWaterKind : std::uint8_t {
+    None,
+    River,
+    Lake,
 };
 
 enum class TerrainLandCover : std::uint8_t {
@@ -142,6 +150,18 @@ struct TerrainBasin {
     double major_radius = 0.0;
     double minor_radius = 0.0;
     double floor_elevation = 0.0;
+};
+
+struct TerrainLake {
+    TerrainFeatureId id = 0;
+    TerrainFeatureId river_id = 0;
+    TerrainPoint center{};
+    double major_radius = 0.0;
+    double minor_radius = 0.0;
+    TerrainPoint major_axis{1.0, 0.0};
+    double water_surface = 0.0;
+    double maximum_depth = 0.0;
+    double shoreline_width = 0.0;
 };
 
 struct TerrainTerrace {
@@ -234,6 +254,7 @@ struct TerrainBlueprintSample {
     double signed_river_distance = 0.0;
     double moisture = 0.0;
     bool water = false;
+    TerrainWaterKind water_kind = TerrainWaterKind::None;
     TerrainLandform landform = TerrainLandform::Floodplain;
     TerrainLandCover land_cover = TerrainLandCover::OpenLand;
 };
@@ -253,6 +274,7 @@ public:
     [[nodiscard]] const std::vector<TerrainValley>& valleys() const noexcept { return valleys_; }
     [[nodiscard]] const std::vector<TerrainRiver>& rivers() const noexcept { return rivers_; }
     [[nodiscard]] const std::vector<TerrainBasin>& basins() const noexcept { return basins_; }
+    [[nodiscard]] const std::vector<TerrainLake>& lakes() const noexcept { return lakes_; }
     [[nodiscard]] const std::vector<TerrainTerrace>& terraces() const noexcept { return terraces_; }
     [[nodiscard]] const std::vector<TerrainCoastline>& coastlines() const noexcept { return coastlines_; }
     [[nodiscard]] const std::vector<TerrainBuildablePlain>& plains() const noexcept { return plains_; }
@@ -269,6 +291,7 @@ private:
     std::vector<TerrainValley> valleys_;
     std::vector<TerrainRiver> rivers_;
     std::vector<TerrainBasin> basins_;
+    std::vector<TerrainLake> lakes_;
     std::vector<TerrainTerrace> terraces_;
     std::vector<TerrainCoastline> coastlines_;
     std::vector<TerrainBuildablePlain> plains_;

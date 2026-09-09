@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <numbers>
 #include <vector>
 
 namespace metroplex::graphics {
@@ -120,6 +121,45 @@ std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t
             first + 1U, second + 1U, second});
     }
     return points.size() - 1U;
+}
+
+std::size_t append_lake_disc(TerrainRenderMesh& mesh, std::vector<std::uint8_t>& visual,
+    const terrain::TerrainAuthoredLake& lake, double draw_height,
+    std::uint32_t segment_count) {
+    if (!std::isfinite(lake.world_x) || !std::isfinite(lake.world_z) ||
+        !std::isfinite(lake.major_radius) || !std::isfinite(lake.minor_radius) ||
+        !std::isfinite(lake.rotation) || !std::isfinite(draw_height) ||
+        lake.major_radius <= 0.0 || lake.minor_radius <= 0.0 || segment_count < 12U) return 0U;
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    const float y = static_cast<float>(draw_height + 0.12);
+    const auto water_visual = terrain::pack_terrain_visual(
+        true, terrain::WaterBodyType::Lake, 0.0F, 0.5F);
+    mesh.vertices.push_back({{static_cast<float>(lake.world_x), y,
+        static_cast<float>(lake.world_z)}, {0.0F, 1.0F, 0.0F}});
+    visual.push_back(water_visual);
+    const double cosine = std::cos(lake.rotation);
+    const double sine = std::sin(lake.rotation);
+    for (std::uint32_t segment = 0U; segment < segment_count; ++segment) {
+        const double angle = std::numbers::pi * 2.0 *
+            static_cast<double>(segment) / static_cast<double>(segment_count);
+        const double local_x = std::cos(angle) * lake.major_radius;
+        const double local_z = std::sin(angle) * lake.minor_radius;
+        const double x = lake.world_x + local_x * cosine - local_z * sine;
+        const double z = lake.world_z + local_x * sine + local_z * cosine;
+        mesh.vertices.push_back({{static_cast<float>(x), y, static_cast<float>(z)},
+            {0.0F, 1.0F, 0.0F}});
+        visual.push_back(water_visual);
+    }
+    for (std::uint32_t segment = 0U; segment < segment_count; ++segment) {
+        const auto first = base + 1U + segment;
+        const auto second = base + 1U + (segment + 1U) % segment_count;
+        // X/Z angles advance counter-clockwise when viewed from above. D3D's
+        // terrain pass expects the opposite index order for an upward-facing
+        // triangle; the previous order made the map-scale lake disappear
+        // under back-face culling even though its metrics were non-zero.
+        mesh.indices.insert(mesh.indices.end(), {base, second, first});
+    }
+    return segment_count;
 }
 
 void append_marker(RoadRenderMesh& mesh, double x, double z, double y, double half_size,
@@ -500,14 +540,17 @@ MetroOverviewMesh build_metro_overview(
     result.terrain.indices.reserve(core_indices + skirt_segments * 12U);
 
     std::vector<float> heights(static_cast<std::size_t>(result.resolution) * result.resolution);
+    std::vector<terrain::TerrainAuthoredSurfaceSample> authored_samples(heights.size());
     const auto& config = heightfield.config();
     const double water_level = config.water_level;
     for (std::uint32_t z = 0; z < result.resolution; ++z) {
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
             const double world_x = origin_x + static_cast<double>(x) * spacing;
             const double world_z = origin_z + static_cast<double>(z) * spacing;
-            heights[static_cast<std::size_t>(z) * result.resolution + x] =
-                heightfield.sample_render_height(world_x, world_z);
+            const auto index = static_cast<std::size_t>(z) * result.resolution + x;
+            const auto surface = heightfield.sample_overview_surface(world_x, world_z);
+            heights[index] = surface.height;
+            authored_samples[index] = surface.authored;
         }
     }
 
@@ -519,9 +562,7 @@ MetroOverviewMesh build_metro_overview(
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
             const auto index = static_cast<std::size_t>(z) * result.resolution + x;
             flow_order.push_back(static_cast<std::uint32_t>(index));
-            const double world_x = origin_x + static_cast<double>(x) * spacing;
-            const double world_z = origin_z + static_cast<double>(z) * spacing;
-            const auto authored = heightfield.sample_authored_surface(world_x, world_z);
+            const auto& authored = authored_samples[index];
             if ((authored.available && authored.water) ||
                 (!authored.available && terrain::terrain_has_standing_water(config.fixture) &&
                     heights[index] <= static_cast<float>(water_level))) continue;
@@ -572,8 +613,17 @@ MetroOverviewMesh build_metro_overview(
             const double world_z = origin_z + static_cast<double>(z) * spacing;
             const auto height = heights[index];
             const auto gx = static_cast<std::int64_t>(std::floor(world_x / sample_spacing));
-            auto classified = terrain::classify_water_sample(heightfield, world_x, world_z, height,
-                accumulation[index], stream_threshold, gx);
+            const auto& authored = authored_samples[index];
+            auto classified = authored.available ? terrain::WaterClassification{} :
+                terrain::classify_water_sample(config.fixture, config.water_level, height,
+                    accumulation[index], stream_threshold, gx);
+            if (authored.available && authored.water &&
+                static_cast<double>(height) <= authored.water_surface + 0.25) {
+                classified = {true,
+                    authored.water_kind == terrain::TerrainWaterKind::Lake ?
+                        terrain::WaterBodyType::Lake : terrain::WaterBodyType::River,
+                    static_cast<float>(authored.water_surface + 0.02)};
+            }
             if (water != nullptr) {
                 const auto sampled = water->sample(world_x, world_z, sample_spacing);
                 if (sampled.status == terrain::WaterSampleStatus::Water) {
@@ -586,6 +636,16 @@ MetroOverviewMesh build_metro_overview(
                     // the Overview material beneath a detailed page identical
                     // at river/lake boundaries instead of exposing a dark page
                     // rectangle during LOD replacement.
+                    classified = {};
+                }
+            }
+            if (config.generator_version == terrain::terrain_generator_blueprint_version &&
+                band >= MetroZoomBand::City) {
+                if (authored.available && authored.water &&
+                    authored.water_kind == terrain::TerrainWaterKind::Lake) {
+                    // A dedicated smooth lake disc is appended below. Leaving
+                    // the 97x97 classification active produces kilometre-scale
+                    // rectangular shore steps around that disc.
                     classified = {};
                 }
             }
@@ -635,7 +695,6 @@ MetroOverviewMesh build_metro_overview(
                 visual = terrain::pack_terrain_visual(true, classified.type, 0.0F, curvature);
                 ++result.water_cells;
             } else {
-                const auto authored = heightfield.sample_authored_surface(world_x, world_z);
                 if (authored.available && !authored.water) {
                     visual = terrain::pack_terrain_visual_land_cover(authored.land_cover, curvature);
                 }
@@ -762,6 +821,12 @@ MetroOverviewMesh build_metro_overview(
                 const auto append_sample = [&](double local) {
                     const double x = interpolate(x0, x1, local);
                     const double z = interpolate(z0, z1, local);
+                    const auto authored = heightfield.sample_authored_surface(x, z);
+                    if (authored.available && authored.water &&
+                        authored.water_kind == terrain::TerrainWaterKind::Lake) {
+                        flush_strip();
+                        return;
+                    }
                     const double width = interpolate(width0, width1, local);
                     const double source_t = interpolate(first_t, last_t, local);
                     const double water_height = interpolate(first.water_surface,
@@ -781,6 +846,31 @@ MetroOverviewMesh build_metro_overview(
                 }
             }
             flush_strip();
+        }
+        const auto lakes = heightfield.authored_lakes();
+        for (const auto& lake : lakes) {
+            if (lake.world_x + lake.major_radius < result.bounds.minimum_x ||
+                lake.world_x - lake.major_radius > result.bounds.maximum_x ||
+                lake.world_z + lake.major_radius < result.bounds.minimum_y ||
+                lake.world_z - lake.major_radius > result.bounds.maximum_y) continue;
+            const auto segments = band >= MetroZoomBand::Metropolitan ? 48U : 64U;
+            const double cosine = std::cos(lake.rotation);
+            const double sine = std::sin(lake.rotation);
+            const double depth_clearance = band >= MetroZoomBand::Metropolitan ? 96.0 : 48.0;
+            double draw_height = lake.water_surface;
+            constexpr std::uint32_t height_samples = 32U;
+            for (std::uint32_t sample = 0U; sample < height_samples; ++sample) {
+                const double angle = std::numbers::pi * 2.0 *
+                    static_cast<double>(sample) / static_cast<double>(height_samples);
+                const double local_x = std::cos(angle) * lake.major_radius;
+                const double local_z = std::sin(angle) * lake.minor_radius;
+                const double x = lake.world_x + local_x * cosine - local_z * sine;
+                const double z = lake.world_z + local_x * sine + local_z * cosine;
+                draw_height = std::max(draw_height,
+                    overview_surface_height(x, z) + depth_clearance);
+            }
+            result.authored_lake_triangles += append_lake_disc(result.terrain,
+                result.terrain_visual, lake, draw_height, segments);
         }
     }
 
@@ -938,6 +1028,8 @@ MetroOverviewMesh build_metro_overview(
         static_cast<std::uint64_t>(result.authored_river_segments));
     result.content_hash = mix_u64(result.content_hash,
         static_cast<std::uint64_t>(result.authored_tributary_segments));
+    result.content_hash = mix_u64(result.content_hash,
+        static_cast<std::uint64_t>(result.authored_lake_triangles));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.urban_cells));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.major_road_segments));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.rail_edges));

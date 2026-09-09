@@ -8,8 +8,10 @@ standing water, and starts the camera and simulation on its validated terrace.
 New World also renders a deterministic seed map before creation so the river,
 land-cover bands, relief, and validated start site can be compared without
 creating disposable cities.
-The same semantic pipeline now also exposes **Mountain Basin V4**, which keeps
-the buildable river terrace and surrounds it with 600–1,000 m mountain ranges.
+The same semantic pipeline now also exposes **Mountain Basin V4** and
+**Lakeside Basin V4**. Both keep the buildable river terrace and surround it
+with 600–1,000 m mountain ranges; Lakeside adds an authored downstream lake and
+wet shoreline instead of classifying a low height-map patch after generation.
 The default `TerrainConfig` remains V3 so old fixtures, tests, command-line
 captures, and saved terrain do not silently change generator.
 
@@ -374,16 +376,53 @@ Evidence is stored in `build/terrain-v4-mountain-basin-atlas/`,
 `build/terrain-v4-mountain-basin-new-world-final.png`, and
 `build/terrain-v4-mountain-basin-product/`.
 
+## Lakeside Basin semantic preset
+
+`LakesideBasin` is the third playable V4 preset and the seventh New World
+terrain choice. It reuses Mountain Basin's watershed, river, tributaries,
+terraces, start validation, land cover, construction contract, renderer, and
+compact save path. Its one `TerrainLake` belongs to the main river and records
+a deterministic centre, oriented major axis, 2.65–3.20 km major radius,
+1.05–1.35 km minor radius, 9–16 m maximum depth, 140–230 m shoreline band, and
+one water surface elevation. The river profile is level while crossing the lake
+and resumes its downstream grade after the outlet.
+
+Lake membership is explicit `TerrainWaterKind::Lake` and
+`TerrainLandform::Lake`; it reaches resident height pages,
+`WaterGeographySnapshot`, water materials, vegetation exclusion, construction,
+the seed preview, and save/load through the same semantic API as the river.
+City and Metropolitan use a 64/48-triangle oriented lake disc and suppress the
+coarse 97-by-97 rectangular water classification beneath it, so the shore stays
+curved instead of becoming kilometre-scale blocks. Detailed zoom still uses the
+ordinary resident water path. Saves retain only preset/seed/version and edited
+terrain pages; lake geometry is regenerated and its preset tag round-trips in
+terrain section version 3.
+
+The full 49,152 m, 16-seed audit passed every hard gate. Buildable dry land
+ranged from 59.06% to 62.90%, water from 1.81% to 2.22%, and relief from
+907.85 m to 1,059.93 m; every start site had a roadable escape. The final
+product run in `build/terrain-v4-lakeside-basin-product-final4/` captured all
+five zoom bands and 14 segments with terrain holes 0, invalid pages 0, NaNs 0,
+renderer correctness passing, resource plateau passing, and the performance
+gate passing. Maximum observed frame time was 25.88 ms; the District transition
+fell to 8.79 ms after Far rail LOD stopped building sleepers, fences, stations,
+and metre-scale terrain profiles for an 8 km view. Terrain-cache work stayed at
+or below 13.57 ms. The seed atlas is in
+`build/terrain-v4-lakeside-basin-atlas-final/`, and the New World UI evidence is
+`build/terrain-v4-lakeside-basin-new-world.png`. The dedicated shoreline and
+map-LOD inspection is in `build/terrain-v4-lakeside-basin-showcase-final3/`;
+this visual check caught and fixed an upward-face winding error that metric-only
+triangle counts could not detect.
+
 ## Scenery targets
 
-River Terrace and Mountain Basin are now playable, but they are not the full
-visual range. The requested lake/coastal/snow references require additional
-semantic presets:
+River Terrace, Mountain Basin, and Lakeside Basin are now playable, but they are
+not the full visual range. The requested coastal/snow references require
+additional semantic presets:
 
-1. `LakesideBasin` for a buildable urban basin around a substantial lake;
-2. `CoastalDelta` and `IslandEstuary` for bays, islands, deltas, multiple river
+1. `CoastalDelta` and `IslandEstuary` for bays, islands, deltas, multiple river
    mouths, ports, and bridges; and
-3. `SnowyMountainBasin`, paired with a separate season/snow material and
+2. `SnowyMountainBasin`, paired with a separate season/snow material and
    atmosphere stage.
 
 The intended scale split is 100–300 m playable terraces and hills plus a

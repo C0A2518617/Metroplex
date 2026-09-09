@@ -120,7 +120,8 @@ TerrainBlueprintRaster rasterize_terrain_blueprint(const TerrainBlueprint& bluep
     for (const auto& river : blueprint.rivers()) {
         result.diagnostics.river_self_intersections += river_self_intersections(river);
         for (std::size_t index = 1U; index < river.centerline.size(); ++index) {
-            if (river.centerline[index].elevation >= river.centerline[index - 1U].elevation) {
+            if (river.centerline[index].elevation >
+                river.centerline[index - 1U].elevation + 1.0e-6) {
                 ++result.diagnostics.river_uphill_segments;
             }
         }
