@@ -25,6 +25,7 @@ public:
         bool fullscreen = false);
     void destroy() noexcept;
     [[nodiscard]] bool pump_messages();
+    void set_message_diagnostics_enabled(bool enabled) noexcept { message_diagnostics_enabled_ = enabled; }
     void show(int command = SW_SHOW);
     // Return false from the callback to keep the window open. This lets the
     // application finish or cancel a save before WM_CLOSE destroys the window.
@@ -89,6 +90,7 @@ private:
     WINDOWPLACEMENT windowed_placement_{sizeof(WINDOWPLACEMENT)};
     LONG_PTR windowed_style_ = WS_OVERLAPPEDWINDOW;
     bool fullscreen_ = false;
+    bool message_diagnostics_enabled_ = false;
 };
 
 } // namespace metroplex::platform::windows

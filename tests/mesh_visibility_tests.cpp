@@ -1,4 +1,6 @@
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/photo_effects.h"
+#include <limits>
 #include <iostream>
 
 int main() {
@@ -135,5 +137,80 @@ int main() {
     positions.update(strips);
     if (strips.ranges[1].first != unaffected) return 14;
     strips = {}; positions.update(strips);
-    std::cout << "mesh visibility passed\n";
+    camera = RoadCamera{};
+    camera.world_height=30; camera.pitch=1.4; camera.allow_horizon=true;
+    const auto landscape=camera_root_constants(camera,16.0/9.0);
+    const auto normal=camera_root_constants(camera,16.0/9.0,true);
+    camera.high_resolution=true;
+    const auto extended=camera_root_constants(camera,16.0/9.0,true);
+    if (camera_root_constants(camera,16.0/9.0)!=landscape) return 23;
+    // Forward building beyond the old near-camera 1km clip must be retained;
+    // the back of the camera and horizontal field of view remain culled.
+    bool gained=false;
+    for(int z=-3500;z<=3500;z+=100) {
+        const auto b=box(-5,0,static_cast<float>(z),10);
+        gained |= !mesh_range_visible(b,normal) && mesh_range_visible(b,extended);
+    }
+    if (!gained || camera.detail_distance_scale()!=4.0) return 15;
+    camera.high_resolution=false;
+    if (camera_root_constants(camera,16.0/9.0,true)!=normal) return 16;
+    std::cout << "mesh visibility and Hi-Res passed\n";
+    camera=RoadCamera{};
+    camera.world_height=100; camera.pitch=1.15; camera.allow_horizon=true;
+    const std::array<double,3> focus{0,0,0};
+    const auto photo=photo_focus_parameters(camera,focus,true);
+    if (photo[0]<=0 || photo[1]!=1 || photo[2]!=1 ||
+        photo_focus_parameters(camera,focus,false)!=std::array<float,3>{}) return 17;
+    // Moving a subject sideways in the focal plane does not change view depth.
+    const auto sideways=photo_focus_parameters(camera,{30,0,0},true);
+    if (std::abs(sideways[0]-photo[0])>.001F) return 18;
+    if (photo_focus_parameters(camera,{std::numeric_limits<double>::quiet_NaN(),0,0},true)!=std::array<float,3>{}) return 19;
+    camera.projection=CameraProjection::Orthographic;
+    if (photo_focus_parameters(camera,focus,true)!=std::array<float,3>{}) return 20;
+    // Frozen pre-optimization reference; prepared planes must make exactly
+    // the same decision for both color and depth-unclipped shadow passes.
+    const auto reference_visible = [](const MeshVisibilityRange& bounds,
+        const std::array<float,20>& c, bool depth) {
+        for (int plane=0;plane<(depth?6:4);++plane) {
+            const int row=plane/2; const double sign=plane%2==0?1.0:-1.0;
+            std::array<double,4> e{};
+            for(int axis=0;axis<4;++axis) e[axis]=(plane==4?0.0:c[12+axis])+sign*c[row*4+axis];
+            double maximum=e[3];
+            for(int axis=0;axis<3;++axis) {
+                double value=e[axis]>=0?bounds.maximum[axis]:bounds.minimum[axis];
+                if(axis==0)value-=c[16]; if(axis==2)value-=c[17];
+                maximum+=value*e[axis];
+            }
+            const double margin=.1*(std::abs(e[0])+std::abs(e[1])+std::abs(e[2]))+1e-5;
+            if(std::isfinite(maximum)&&maximum < -margin)return false;
+        }
+        return true;
+    };
+    for(int view=0;view<48;++view) {
+        camera.projection=view%2?CameraProjection::Perspective:CameraProjection::Orthographic;
+        camera.center_x=3840; camera.center_y=3072;
+        camera.world_height=20+view*30; camera.pitch=.3+(view%10)*.12;
+        camera.yaw=view*.3; camera.allow_horizon=true;
+        auto constants=camera_root_constants(camera,16.0/9.0);
+        // Include jittered color transforms used by the high-quality path.
+        for(int axis=0;axis<4;++axis) constants[axis]+=.0007F*constants[12+axis];
+        for(bool depth:{false,true}) {
+            const MeshVisibilityFrustum prepared(constants,depth);
+            for(int i=0;i<2000;++i) {
+                const auto bounds=box(float((i*97)%12000-2000),float((i*17)%1000-100),
+                    float((i*151)%10000-2000),float(i%120+1));
+                if(prepared.visible(bounds)!=reference_visible(bounds,constants,depth))return 21;
+            }
+        }
+    }
+    RoadRenderMesh elevated;
+    for(const auto position:std::array<std::array<float,3>,4>{{{-20,-40,60},{100,80,0},{0,200,-100},{500,0,40}}}) {
+        RoadRenderVertex vertex{}; std::copy(position.begin(),position.end(),vertex.position);
+        elevated.vertices.push_back(vertex);
+    }
+    const auto bounds=mesh_vertex_bounds(elevated.vertices);
+    if(bounds.minimum!=std::array<float,3>{-20,-40,-100}||bounds.maximum!=std::array<float,3>{500,200,60})return 22;
+    elevated.vertices.front().position[1]=std::numeric_limits<float>::quiet_NaN();
+    if(!mesh_range_visible(mesh_vertex_bounds(elevated.vertices),identity))return 23;
+    std::cout << "prepared frustum equivalence: 192000 bounds passed\n";
 }

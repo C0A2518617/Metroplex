@@ -15,18 +15,18 @@ struct TutorialText {
 };
 
 constexpr std::array<TutorialText, 13> texts{{
-    {"カメラ操作", "WASDまたは右ドラッグで移動し、ホイールでズームしてください。Q/Eはカメラの水平回転です。",
-        "WASDを押すか、マウスの右ボタンを押したまま動かします。", "ホイールを回してズームを変更します。配置中は中ボタンドラッグで建物を自由回転できます。", TutorialHighlightTarget::None},
+    {"カメラ操作", "WASDまたは中ドラッグで移動し、ホイールでズームしてください。Q/Eはカメラの水平回転です。",
+        "WASDを押すか、マウスの中ボタンを押したまま動かします。", "ホイールを回してズームを変更します。配置中は右ボタンドラッグで建物を自由回転できます。", TutorialHighlightTarget::None},
     {"道路を建設", "道路メニューで一般道路を選び、始点と終点をクリックしてください。",
         "下部の建設メニューから道路を選びます。", "一般道路を選んで2地点をクリックします。プレビューや取消だけでは完了しません。", TutorialHighlightTarget::RoadMenu},
     {"住宅ゾーンを指定", "ゾーニングを開き、道路沿いを住宅ゾーンに指定してください。",
         "ゾーニングを開いて住宅を選びます。", "ゾーンは建設を許可します。実際の着工時期は需要・道路・インフラで決まります。", TutorialHighlightTarget::ZoningMenu},
-    {"電力を接続", "生活インフラで発電所を道路沿いに建設してください。",
-        "生活インフラを開き、発電所を選びます。", "施設は道路接続が必要です。発電所の接続点から送電線を延ばします。", TutorialHighlightTarget::ElectricityTool},
-    {"上水を接続", "生活インフラで浄水場を道路沿いに建設してください。",
-        "生活インフラを開き、浄水場を選びます。", "施設の接続点から住宅地へ水道管を延ばします。", TutorialHighlightTarget::WaterTool},
-    {"下水を接続", "生活インフラで下水処理場を道路沿いに建設してください。",
-        "生活インフラを開き、下水処理場を選びます。", "上水とは別に、処理場の接続点から下水管を延ばします。", TutorialHighlightTarget::SewageTool},
+    {"電力を接続", "電力ビューで住宅地への供給を確認してください。",
+        "新規都市は最初の道路に容量限定の外部供給が接続されます。", "地区内は地上道路が自動配電。離れた地区は送電線で接続し、容量不足なら発電所を増設します。旧セーブは従来の接続方式です。", TutorialHighlightTarget::ElectricityTool},
+    {"上水を接続", "上水ビューで住宅地への供給を確認してください。",
+        "外部契約があれば最初から浄水場を建てる必要はありません。", "離れた地区には水道管の両端を道路脇に配置。需要が増えたら道路沿いに浄水場を建設します。", TutorialHighlightTarget::WaterTool},
+    {"下水を接続", "下水ビューで住宅地の処理状況を確認してください。",
+        "外部契約の処理容量にも上限があります。", "下水は上水と別の幹線です。容量不足なら下水処理場を道路沿いに増設します。", TutorialHighlightTarget::SewageTool},
     {"最初の住民", "時間を進め、住宅の着工・完成と最初の住民の入居を待ってください。",
         "右下の1倍または10倍を選ぶと時間が進みます。", "建設が始まらない場合は道路沿いの住宅ゾーンと3種類のインフラ接続を確認します。", TutorialHighlightTarget::SimulationControls},
     {"都市を調査", "調査ツールを選び、建物・道路・施設・インフラのいずれかを選択してください。",
@@ -107,7 +107,12 @@ TutorialSnapshot build_tutorial_snapshot(const game::TutorialState& state,
     const auto step_count = static_cast<float>(snapshot.step_count);
     snapshot.progress = state.current == game::TutorialStepId::Complete ? 1.0F :
         std::clamp((static_cast<float>(index) + step_fraction(state)) / step_count, 0.0F, 1.0F);
-    if (state.current == game::TutorialStepId::Electricity) {
+    if (context.road_distribution && (state.current == game::TutorialStepId::Electricity ||
+        state.current == game::TutorialStepId::Water || state.current == game::TutorialStepId::Sewage)) {
+        snapshot.instruction = text.instruction;
+        snapshot.hint = text.hint_two;
+        snapshot.waiting_for_simulation = true;
+    } else if (state.current == game::TutorialStepId::Electricity) {
         if (state.substep == 1U) snapshot.instruction = "発電所の接続点から住宅地へ送電線を延ばしてください。";
         else if (state.substep == 2U) {
             snapshot.instruction = "発電所と送電線を同じ電力網へ接続し、時間を進めて接続を確認してください。";

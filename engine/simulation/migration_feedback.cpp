@@ -229,7 +229,11 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     }
 
     std::uint64_t candidate_pairs = 0;
+    // Flows are emitted in origin order. Index those ranges so churn diagnostics
+    // inspect only reverse-origin candidates, not every pair of city-wide flows.
+    std::vector<std::size_t> flow_begin_by_origin(world.chunks().size() + 1U);
     for (std::size_t origin = 0; origin < world.chunks().size(); ++origin) {
+        flow_begin_by_origin[origin] = last_flows_.size();
         if (outbound_remaining[origin] == 0) continue;
         const auto origin_coord = world.chunks()[origin].coord();
         std::vector<Candidate> candidates;
@@ -295,6 +299,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
         }
     }
 
+    flow_begin_by_origin.back() = last_flows_.size();
     const auto generation_end = std::chrono::steady_clock::now();
     last_metrics_.generation_ms = std::chrono::duration<double, std::milli>(generation_end - generation_start).count();
     last_metrics_.updated = true;
@@ -327,7 +332,9 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     last_metrics_.realized_population = result.applied_population;
     last_metrics_.population_conserved = result.valid && result.population_before == result.population_after;
     for (std::size_t left = 0; left < last_flows_.size(); ++left) {
-        for (std::size_t right = left + 1; right < last_flows_.size(); ++right) {
+        const auto reverse_origin = last_flows_[left].destination_index;
+        for (std::size_t right = std::max(left + 1U, flow_begin_by_origin[reverse_origin]);
+             right < flow_begin_by_origin[reverse_origin + 1U]; ++right) {
             if (last_flows_[left].origin_index == last_flows_[right].destination_index &&
                 last_flows_[left].destination_index == last_flows_[right].origin_index) {
                 last_metrics_.bidirectional_churn += std::min(last_flows_[left].population, last_flows_[right].population);
@@ -346,7 +353,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     // current population. Once completed housing provides real spare capacity,
     // admit one small starter household into the most attractive eligible chunk.
     bool admitted_starter_household = false;
-    if (housing_constraint_active && world.total_population() == 0U &&
+    if (external_access_ && housing_constraint_active && world.total_population() == 0U &&
         config_.external_in_migration_rate > 0.0) {
         std::size_t destination = states_.size();
         for (std::size_t index = 0; index < states_.size(); ++index) {
@@ -372,7 +379,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     // first resident, even when it contained completed vacant homes. Compute a
     // single market budget from the whole city, then allocate it to the most
     // attractive chunks that still have housing room.
-    if (!admitted_starter_household && !states_.empty() &&
+    if (external_access_ && !admitted_starter_household && !states_.empty() &&
         config_.external_in_migration_rate > 0.0) {
         std::vector<std::size_t> destinations(states_.size());
         std::iota(destinations.begin(), destinations.end(), 0U);
@@ -493,10 +500,14 @@ bool MigrationAttractivenessSystem::restore_persistent_state(const MigrationAttr
         if (error != nullptr) *error = message;
         return false;
     };
-    const auto count = states_.size();
-    if (state.states.size() != count || state.last_destination_desired.size() != count ||
+    // Restore the incoming city's shape, not the previously loaded city's.
+    const auto count = state.states.size();
+    if (state.last_destination_desired.size() != count ||
         state.last_destination_realized.size() != count || state.last_destination_housing_blocked.size() != count ||
         state.residential_inputs.size() != count) return fail("migration state size mismatch");
+    for (const auto& flow : state.last_flows)
+        if (flow.origin_index >= count || flow.destination_index >= count)
+            return fail("invalid migration flow index");
     for (const auto& value : state.states) if (!std::isfinite(value.raw_attractiveness) || !std::isfinite(value.smoothed_attractiveness)) return fail("invalid migration state");
     config_ = state.config;
     states_ = state.states;

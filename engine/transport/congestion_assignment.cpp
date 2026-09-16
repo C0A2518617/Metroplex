@@ -298,9 +298,9 @@ void AggregateCongestionAssignment::assign(
         for (std::size_t route_index = 0; route_index < assignment.route_hashes().size() && route_index < free_flow_routes.size(); ++route_index) {
             if (assignment.route_hashes()[route_index] == free_flow_routes[route_index]) continue;
             ++iteration_metrics.rerouted_od_pairs;
-            const auto quantity = route_index < passenger.size() ? passenger[route_index].quantity : freight[route_index - passenger.size()].quantity;
+            const auto quantity = assignment.route_quantity(route_index);
             iteration_metrics.rerouted_volume += quantity;
-            if (route_index < passenger.size()) {
+            if (!assignment.route_is_freight(route_index)) {
                 ++metrics_.rerouted_passenger_pairs;
                 metrics_.rerouted_passenger_volume += quantity;
             } else {

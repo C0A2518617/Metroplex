@@ -33,7 +33,10 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return assets_.size(); }
 
 private:
+    void rebuild_revision_index();
     std::vector<PublishedBuildingAsset> assets_;
+    // Indices (not pointers) preserve lookup validity when the catalog is copied.
+    std::vector<std::size_t> revision_index_;
 };
 
 [[nodiscard]] std::vector<PublishedBuildingAsset> make_builtin_growable_buildings();

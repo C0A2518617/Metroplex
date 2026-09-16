@@ -217,7 +217,8 @@ void compatibility_boundary_tests() {
     // New World explicitly selects V4 without mutating this compatibility
     // boundary.
     CHECK(terrain_generator_current_version == 3U);
-    CHECK(terrain_generator_max_supported_version == 4U);
+    CHECK(terrain_generator_max_supported_version == terrain_generator_hachiyo_version);
+    CHECK(terrain_generator_blueprint_version == 4U); // Existing V4 saves stay frozen.
     TerrainConfig config{};
     CHECK(config.generator_version == 3U);
 

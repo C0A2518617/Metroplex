@@ -12,9 +12,19 @@ class ElementStub {
   dataset: Record<string, string> = {};
   attributes: Record<string, string> = {};
   style: Record<string, string> = {};
-  classList = { add() {}, remove() {}, toggle() {} };
+  classList = { add() {}, remove() {}, toggle() {}, contains() { return false; } };
+  contains() { return false; }
+  querySelectorAll() { return []; }
+  get firstElementChild() { return this.children[0] ?? this.querySelector(':first-child'); }
+  getBoundingClientRect() { return {left:0,top:0,width:1920,height:1080}; }
   append(...children: ElementStub[]) { this.children.push(...children); }
+  prepend(...children: ElementStub[]) { this.children.unshift(...children); }
   appendChild(child: ElementStub) { this.children.push(child); }
+  private queried = new Map<string, ElementStub>();
+  querySelector(selector: string) {
+    if (!this.queried.has(selector)) this.queried.set(selector, new ElementStub());
+    return this.queried.get(selector)!;
+  }
   replaceChildren() { this.children = []; }
   setAttribute(name: string, value: string) { this.attributes[name] = value; }
   addEventListener() {}
@@ -23,11 +33,15 @@ class ElementStub {
 function renderStatuses(statuses: Record<string, unknown>[], locale = "ja-JP") {
   const tray = new ElementStub();
   const frame = new ElementStub();
+  const nodes = new Map<string, ElementStub>([["frame",frame],["topStatus",tray]]);
   let listener: ((event: { data: Record<string, unknown> }) => void) | undefined;
   const document = {
     documentElement: new ElementStub(), head: new ElementStub(), body: new ElementStub(),
     createElement: () => new ElementStub(),
-    getElementById: (id: string) => id === "frame" ? frame : id === "topStatus" ? tray : null,
+    getElementById: (id: string) => {
+      if (!nodes.has(id)) nodes.set(id,new ElementStub());
+      return nodes.get(id)!;
+    },
     querySelector: () => null, querySelectorAll: () => [], addEventListener() {},
   };
   const window = {
@@ -41,7 +55,7 @@ function renderStatuses(statuses: Record<string, unknown>[], locale = "ja-JP") {
   // event. The stub only supplies the two DOM surfaces relevant to this HUD.
   runInNewContext(runtimeSource, {
     document, window, location: { search: "?native=1" }, URLSearchParams,
-    setTimeout() {}, CustomEvent: class {},
+    setTimeout() {}, performance:{now:()=>0}, CustomEvent: class {},
   });
   if (!listener) throw new Error("The native snapshot listener was not installed");
   listener({ data: { type: "snapshot", cityStatus: statuses } });

@@ -13,6 +13,10 @@ enum class LogLevel { Trace, Info, Warning, Error, Fatal };
 struct LogRetentionPolicy {
     std::uintmax_t maximum_file_bytes = 4U * 1024U * 1024U;
     std::uint32_t retained_generations = 3U;
+    // Windows: routine lines are immediately written to the OS, but only
+    // Warning/Error/Fatal and shutdown force storage synchronization. Opt in
+    // to the former per-line durability for diagnostic comparisons.
+    bool flush_every_message = false;
 };
 
 void initialize_logging(const std::filesystem::path& log_path = "logs/metroplex.log",

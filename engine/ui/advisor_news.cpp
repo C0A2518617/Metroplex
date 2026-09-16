@@ -413,6 +413,7 @@ AdvisorSnapshot AdvisorSystem::evaluate(std::uint64_t tick, const AdvisorInputs&
         message.navigation_target = issue.navigation_target;
         message.related_entity = issue.related_entity;
         message.updated_tick = tick;
+        message.facts = inputs.facts;
     }
     constexpr std::uint8_t resolution_grace_evaluations = 2U;
     for (auto& [key, state] : states_) if (state.active && !observed.contains(key)) {
@@ -440,6 +441,7 @@ NewsFeed::NewsFeed(std::size_t history_limit, std::uint64_t lifetime_ticks)
 void NewsFeed::publish(std::uint64_t tick, NewsCategory category, NotificationSeverity importance,
     std::string key, std::string headline, std::string summary) {
     history_.push_back({next_id_++, category, std::move(headline), std::move(summary), importance, std::move(key), {}, tick, tick + lifetime_ticks_});
+    history_.back().facts = current_facts_;
     if (history_.size() > history_limit_) history_.erase(history_.begin(), history_.begin() + static_cast<std::ptrdiff_t>(history_.size() - history_limit_));
 }
 
@@ -450,6 +452,26 @@ void NewsFeed::threshold(std::uint64_t tick, std::string key, double previous, d
 }
 
 NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
+    current_facts_ = inputs.facts;
+    const auto fact = [&](std::string key,double value) {
+        if(std::isfinite(value) && std::none_of(current_facts_.begin(),current_facts_.end(),[&](const auto& f){return f.first==key;}))
+            current_facts_.emplace_back(std::move(key),value);
+    };
+    fact("population",static_cast<double>(inputs.population)); fact("employed",inputs.employment);
+    fact("industrial",inputs.industrial_activity); fact("commercial",inputs.commercial_activity);
+    fact("roadVC",inputs.maximum_road_volume_capacity); fact("railServices",static_cast<double>(inputs.rail_service_count));
+    fact("railTrips",inputs.rail_ridership); fact("railUnmet",inputs.rail_unmet_demand);
+    fact("utilityService",inputs.minimum_utility_service); fact("fiscalStress",inputs.fiscal_stress);
+    fact("development",inputs.development_activity); fact("vacancy",inputs.vacancy);
+    fact("commute",inputs.commuting_burden); fact("healthcare",inputs.healthcare_capacity); fact("education",inputs.education_capacity);
+    if(inputs.journal_enabled) {
+        fact("cash",inputs.cash); fact("debt",inputs.debt); fact("monthlyBalance",inputs.last_month_balance);
+        fact("fiscalPeriod",static_cast<double>(inputs.fiscal_period)); fact("feeRevenue",inputs.fee_revenue);
+        fact("supportExpense",inputs.support_expense); fact("avoidedVisits",inputs.avoided_visits);
+        fact("borrowing",inputs.borrowed_this_period);
+    }
+    if (inputs.journal_enabled) journal(tick, inputs);
+    if (inputs.city_desk_enabled) city_desk(tick, inputs);
     if (!initialized_) {
         previous_ = inputs;
         previous_.active_events = {};
@@ -486,6 +508,8 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
         initialized_ = true;
         snapshot_.tick = tick;
         snapshot_.items.clear();
+        for (auto it=history_.rbegin(); it!=history_.rend(); ++it)
+            if (it->expires_tick>tick) snapshot_.items.push_back(*it);
         return snapshot_;
     }
     threshold(tick, "milestone.population.1000", static_cast<double>(previous_.population), static_cast<double>(inputs.population), 1'000.0,
@@ -655,6 +679,110 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
     snapshot_.items.clear();
     for (auto iterator = history_.rbegin(); iterator != history_.rend(); ++iterator) if (iterator->expires_tick > tick) snapshot_.items.push_back(*iterator);
     return snapshot_;
+}
+
+void NewsFeed::publish_report(std::uint64_t tick, std::string key, NewsCategory category,
+    std::string title, std::string body, std::string title_ja, std::string body_ja) {
+    // Slider drags are one developing story, not twenty breaking headlines.
+    auto existing=std::find_if(history_.rbegin(),history_.rend(),[&](const auto& item) {
+        return key=="journal.policy" && item.related_issue_key==key &&
+            tick>=item.created_tick && tick-item.created_tick<=20U;
+    });
+    if (existing!=history_.rend()) {
+        existing->headline=std::move(title); existing->summary=std::move(body);
+        existing->headline_ja=std::move(title_ja); existing->summary_ja=std::move(body_ja);
+        existing->expires_tick=tick+lifetime_ticks_;
+        existing->facts=current_facts_;
+        return;
+    }
+    publish(tick,category,NotificationSeverity::Info,std::move(key),std::move(title),std::move(body));
+    history_.back().headline_ja=std::move(title_ja);
+    history_.back().summary_ja=std::move(body_ja);
+}
+
+void NewsFeed::journal(std::uint64_t tick, const NewsInputs& in) {
+    const auto number=[](double value, int decimals=0) {
+        std::ostringstream out; out << std::fixed << std::setprecision(decimals) << value;
+        auto text=out.str(); const auto dot=text.find('.');
+        auto end=dot==std::string::npos?text.size():dot;
+        const std::size_t start=!text.empty() && text[0]=='-'?1U:0U;
+        while (end>start+3U) {end-=3U;text.insert(end,",");}
+        return text;
+    };
+    const auto rates=[&](const auto& values, double scale, int decimals) {
+        std::string result;
+        for (const auto value:values) {if (!result.empty()) result+=" / ";result+=number(value*scale,decimals);}
+        return result;
+    };
+    const auto policy_text=[&](bool ja) {
+        return (ja ? "税率（住宅／商業／工業／オフィス、%）: " : "Tax targets (residential/commercial/industrial/office, %): ")+
+            rates(in.target_taxes,100,1)+
+            (ja ? "。公共予算（消防／警察／医療／教育、%）: " : ". Service funding targets (fire/police/health/education, %): ")+rates(in.target_funding,100,0)+
+            (ja ? "。医療費負担（低／中／高所得、%）: " : ". Healthcare fee targets (low/middle/high income, %): ")+rates(in.target_fees,100,0)+
+            (ja ? "。一人あたり月額給付（同順、$）: " : ". Monthly support per resident (same order, $): ")+rates(in.target_support,1,1)+
+            (ja ? "。これは設定目標です。実効値への反映には時間がかかります。決裁印の方が、現場より足が速いようです。" :
+                ". These are targets; effective rates take time to catch up. The paperwork has a head start on the real world.");
+    };
+    const auto changed=[](const auto& a,const auto& b) {
+        for (std::size_t i=0;i<a.size();++i) if (std::abs(a[i]-b[i])>.000001) return true;
+        return false;
+    };
+    const bool pending=changed(in.target_taxes,in.effective_taxes)||changed(in.target_funding,in.effective_funding)||
+        changed(in.target_fees,in.effective_fees)||changed(in.target_support,in.effective_support);
+    if (!journal_initialized_) {
+        publish_report(tick,"journal.welcome",NewsCategory::General,
+            "Hello, city. We brought a notebook.",
+            "Population: "+number(static_cast<double>(in.population))+". Employment: "+number(in.employment)+
+            ". Cash: $"+number(in.cash)+". Busiest road volume/capacity: "+number(in.maximum_road_volume_capacity*100,1)+
+            "%. This is our opening snapshot, not today's growth. Even the press office cannot take credit for everything.",
+            "こんにちは、街のみなさん。市政取材、始めます。",
+            "人口 "+number(static_cast<double>(in.population))+"人、就業者 "+number(in.employment)+
+            "人。手元資金 $"+number(in.cash)+"、最大道路混雑率（交通量／容量） "+number(in.maximum_road_volume_capacity*100,1)+
+            "%です。これは取材開始時点の概況で、今日の増加分ではありません。さすがの広報課も、全部を今日の実績にはできません。" );
+        journal_initialized_=true;
+    } else {
+        const auto& prev=journal_previous_;
+        if (changed(in.target_taxes,prev.target_taxes)||changed(in.target_funding,prev.target_funding)||
+            changed(in.target_fees,prev.target_fees)||changed(in.target_support,prev.target_support)) {
+            publish_report(tick,"journal.policy",NewsCategory::Finance,
+                "New policy, fresh paperwork",policy_text(false),"方針変更。市役所のプリンターが働き始めました。",policy_text(true));
+        }
+        if (in.fiscal_period>prev.fiscal_period) {
+            publish_report(tick,"journal.month."+std::to_string(in.fiscal_period),NewsCategory::Economy,
+                "City desk: the monthly numbers are in",
+                "Accounting period "+std::to_string(in.fiscal_period)+" has opened. Last month's recurring balance: $"+number(in.last_month_balance)+
+                ". Current population: "+number(static_cast<double>(in.population))+". Cash: $"+number(in.cash)+
+                ". Debt: $"+number(in.debt)+". "+(in.last_month_balance>=0?"A surplus is welcome. It is not a magic road-repair crew.":"The ledger is in the red. Redecorating the spreadsheet will not fix it."),
+                "月次市政だより。数字は今日も正直です。",
+                "会計期 "+std::to_string(in.fiscal_period)+"が始まりました。前月の経常収支は $"+number(in.last_month_balance)+
+                "。現在の人口は "+number(static_cast<double>(in.population))+"人、手元資金 $"+number(in.cash)+
+                "、債務残高 $"+number(in.debt)+"です。"+(in.last_month_balance>=0?"黒字は何より。でも帳簿だけでは道路の穴は埋まりません。":"赤字です。表計算の文字色を変えても、残念ながら解決しません。"));
+        }
+        if (in.fiscal_period==prev.fiscal_period && in.borrowed_this_period>prev.borrowed_this_period+.01) {
+            const auto amount=number(in.borrowed_this_period-prev.borrowed_this_period);
+            publish_report(tick,"journal.borrowing",NewsCategory::Finance,
+                "Borrowing recorded. Future budgets have been informed.",
+                "$"+amount+" of borrowing was recorded. Outstanding debt: $"+number(in.debt)+
+                ". Borrowing adds cash, not recurring revenue. Future budgets would like that distinction on the record.",
+                "借入を計上。未来の予算にも連絡しておきます。",
+                "$"+amount+"の借入を計上しました。債務残高は $"+number(in.debt)+
+                "。資金は増えますが、経常収入が増えたわけではありません。未来の予算担当者からも『そこは忘れないで』とのことです。" );
+        }
+        if (policy_pending_ && !pending) {
+            publish_report(tick,"journal.policy.applied",NewsCategory::Civic,
+                "Policy settings have reached the street",
+                "Effective rates now match the targets. Current model estimates per month: healthcare fee revenue $"+number(in.fee_revenue)+
+                ", household support $"+number(in.support_expense)+", deferred visits "+number(in.avoided_visits,1)+
+                ". These are current estimates, not proof that this policy alone caused the outcome. Even a good headline needs that footnote.",
+                "新しい設定、現場に届きました。",
+                "実効値が設定目標に追いつきました。現在の月あたりモデル推計は、医療費収入 $"+number(in.fee_revenue)+
+                "、家計給付 $"+number(in.support_expense)+"、受診控え "+number(in.avoided_visits,1)+
+                "件です。これは現時点の推計で、この政策だけの効果を証明する数字ではありません。見出しにも、たまには脚注が必要です。" );
+        }
+    }
+    policy_pending_=pending;
+    journal_previous_=in;
+    journal_previous_.active_events={};
 }
 
 } // namespace metroplex::ui

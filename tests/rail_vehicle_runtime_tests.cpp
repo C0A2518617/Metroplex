@@ -131,6 +131,10 @@ int main() {
     CHECK(runtime.bound_service_count() == 1U && runtime.states().size() == 2U &&
         runtime.poses().size() == 2U);
     CHECK(runtime.states().front().status == RailVehicleStatus::Dwelling);
+    CHECK(nearly_equal(runtime.visual_route_metres(0),0));
+    CHECK(nearly_equal(runtime.visual_route_metres(runtime.states().size()),0));
+    CHECK(nearly_equal(runtime.visual_dwell_seconds(linear.network,runtime.states().size()),
+        runtime.config().station_dwell_seconds));
     CHECK(runtime.poses().front().valid && runtime.poses().front().dwelling &&
         runtime.poses().front().station_id == linear.first_station);
     CHECK(runtime.poses().front().next_station_id == linear.middle_station &&
@@ -555,6 +559,11 @@ int main() {
         }
     }
     CHECK(scheduled_reversed);
+    const auto& scheduled_service=timed.network.services().front();
+    const auto expected_dwell=scheduled.config().station_dwell_seconds+
+        std::max(0.0,60.0*scheduled_service.assigned_trainsets/scheduled_service.frequency_per_hour-
+            scheduled_service.cycle_time_minutes)*30.0;
+    CHECK(nearly_equal(scheduled.visual_dwell_seconds(timed.network,0),expected_dwell));
     CHECK(std::abs(scheduled_seconds - 3600.0 / timed.network.services().front().frequency_per_hour) < 0.2);
     const auto first_frequency = timed.network.services().front().frequency_per_hour;
     CHECK(first_frequency > 0);

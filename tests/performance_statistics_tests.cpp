@@ -19,5 +19,30 @@ int main() {
     if (std::abs(simulation_time_budget(0, .8, 1, .05, 64) - .8) > 1e-9) return 6;
     if (std::abs(simulation_time_budget(0, .8, 100, .05, 64) - 3.2) > 1e-9) return 7;
     if (simulation_time_budget(1, .8, 0, .05, 64) != 0) return 8;
+    metroplex::app::SimulationSpeedMeter meter;
+    meter.update(0, 0, 100, .05);
+    if (meter.ready()) return 9;
+    meter.update(1, 768, 100, .05);
+    if (!meter.ready() || std::abs(meter.effective()-38.4)>1e-9 ||
+        std::abs(meter.percent()-38.4)>1e-9) return 10;
+    meter.update(1.5, 1000, 1, .05); // speed change discards old x100 window
+    if (meter.ready()) return 11;
+    meter.update(2.5, 1020, 1, .05);
+    if (meter.effective()!=1 || meter.percent()!=100) return 12;
+    meter.update(5, 1020, 1, .05); // stalled wall time is not clamped away
+    if (meter.effective()!=0 || !meter.ready()) return 13;
+    meter.update(5.1, 1020, 0, .05);
+    if (!meter.ready() || meter.effective()!=0 || meter.percent()!=0) return 14;
+    meter.update(10, 1020, 10, .05);
+    if (meter.ready()) return 15;
+    meter.update(11, 1120, 10, .05);
+    if (meter.effective()!=5 || meter.percent()!=50) return 16;
+    meter.update(12, 10, 10, .05); // rollback / new world
+    if (meter.ready()) return 17;
+    meter.reset(); // forward-time save loads are explicitly reset, too
+    meter.update(13, 100000, 10, .05);
+    if (meter.ready()) return 18;
+    meter.update(14, 100240, 10, .05); // honest catch-up, no artificial 100% cap
+    if (meter.effective()!=12 || meter.percent()!=120) return 19;
     return 0;
 }

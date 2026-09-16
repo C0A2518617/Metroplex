@@ -168,6 +168,9 @@ public:
     [[nodiscard]] bool validate(std::string* error = nullptr) const;
     [[nodiscard]] bool validate_spatial_index(std::string* error = nullptr) const;
     [[nodiscard]] std::uint64_t state_hash() const;
+    // Process-local cache identity, not serialized or included in deterministic hashes.
+    // Changes on mutation, assignment, restore and rollback, even when saved versions repeat.
+    [[nodiscard]] std::uint64_t change_stamp() const noexcept { return change_stamp_; }
     [[nodiscard]] std::span<const RoadSourceNode> nodes() const noexcept { return nodes_; }
     [[nodiscard]] std::span<const RoadSourceSegment> segments() const noexcept { return segments_; }
     [[nodiscard]] const RoadSourceNode* find_node(RoadSourceNodeId node_id) const noexcept;
@@ -198,6 +201,8 @@ public:
 
 private:
     friend class RoadSourceEditTransaction;
+    static std::uint64_t next_change_stamp() noexcept;
+    void mark_changed() noexcept { change_stamp_ = next_change_stamp(); }
     using NodeIndexMap = std::unordered_map<RoadSourceNodeId, std::size_t>;
     using SegmentIndexMap = std::unordered_map<RoadSegmentId, std::size_t>;
     using SpatialIndex = std::unordered_map<RoadSpatialBucket, std::vector<RoadSegmentId>, RoadSpatialBucketHash>;
@@ -229,6 +234,7 @@ private:
     RoadSegmentId next_segment_id_ = 1;
     RoadSpatialIndexUpdateMetrics spatial_update_metrics_{};
     RoadSourceEditTransaction* active_transaction_ = nullptr;
+    std::uint64_t change_stamp_ = next_change_stamp();
 };
 
 class RoadSourceEditTransaction {

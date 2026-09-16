@@ -42,7 +42,9 @@ AudioEvent make_audio_event(AudioEventType type, std::uint64_t source_tick) noex
         event.category = AudioCategory::UI; break;
     case AudioEventType::RoadBuilt: case AudioEventType::RailBuilt: case AudioEventType::CivicBuilt:
     case AudioEventType::UtilityBuilt: case AudioEventType::Demolition:
-        event.category = AudioCategory::Construction; event.spatial = true; break;
+        // These are operation confirmations, audible even from an aerial view.
+        // World traffic ambience retains its separate spatial emitters.
+        event.category = AudioCategory::Construction; event.spatial = false; break;
     case AudioEventType::RailServiceCreated: case AudioEventType::TrainPass:
         event.category = AudioCategory::Transport; event.spatial = type == AudioEventType::TrainPass; break;
     default: event.category = AudioCategory::Notification; break;
@@ -204,7 +206,7 @@ void AudioPresentationBridge::command_succeeded(PlayerAudioAction action, std::u
     case PlayerAudioAction::Demolition: type = AudioEventType::Demolition; break;
     case PlayerAudioAction::Other: return;
     }
-    auto event = make_audio_event(type, tick); event.world_position = position; event.spatial = position.has_value(); system_.emit(std::move(event));
+    auto event = make_audio_event(type, tick); event.world_position = position; system_.emit(std::move(event));
 }
 
 void AudioPresentationBridge::update_notifications(std::span<const AudioNotification> notifications, std::uint64_t tick) {
@@ -293,8 +295,8 @@ bool register_shipped_audio_assets(AudioRuntime& runtime,
     // suitable source remain valid silent clips until purpose-built audio is supplied.
     constexpr std::array<const char*, 21U> event_files{
         "sfx/click.wav", "sfx/error.wav", nullptr, nullptr,
-        nullptr, "sfx/train_eruption.wav", nullptr, nullptr,
-        nullptr, nullptr, "sfx/warning.wav", "sfx/error.wav",
+        "sfx/construction.wav", "sfx/construction.wav", "sfx/construction.wav", "sfx/construction.wav",
+        "sfx/demolition.wav", nullptr, "sfx/warning.wav", "sfx/error.wav",
         "sfx/warning.wav", "sfx/train_eruption.wav", "sfx/train_klaxon.wav",
         "sfx/warning.wav", "sfx/error.wav", nullptr, nullptr, nullptr, nullptr,
     };
@@ -314,9 +316,7 @@ bool register_shipped_audio_assets(AudioRuntime& runtime,
         if (std::filesystem::is_regular_file(path)) {
             if (!runtime.register_clip({value, "shipped_audio_" + std::to_string(value), path,
                     category, 1.0F, 1.0F, false,
-                    type == AudioEventType::RoadBuilt || type == AudioEventType::RailBuilt ||
-                        type == AudioEventType::CivicBuilt || type == AudioEventType::UtilityBuilt ||
-                        type == AudioEventType::Demolition || type == AudioEventType::TrainPass,
+                    type == AudioEventType::TrainPass,
                     128U}, error)) return false;
         } else {
             complete = false;

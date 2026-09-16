@@ -2,6 +2,7 @@
 
 #include "engine/building/parcel_building.h"
 #include "engine/graphics/road_render.h"
+#include "engine/world/placed_props.h"
 
 #include <array>
 #include <cstddef>
@@ -12,7 +13,13 @@
 
 namespace metroplex::graphics {
 
-// Partial parcel ground patches are rendered in the authored-building batch.
+// Reuses the parcel-life material/primitive vocabulary, but places exactly
+// one user-selected object at a ground-contacting pivot (local +Z is front).
+[[nodiscard]] RoadRenderMesh build_placed_prop_mesh(const world::PlacedProp& prop,
+    float ground_y, bool preview = false, bool valid = true);
+
+// Parcel ground surfaces and their detail patches are rendered in the
+// authored-building batch.
 // The high marker distinguishes them from alpha-test metadata while the low
 // seven bits carry the one-based building texture-array slice.
 inline constexpr std::uint32_t parcel_life_ground_material_marker = 1U << 30U;
@@ -65,20 +72,28 @@ enum class ParcelLifePropFamily : std::uint8_t {
     Tree,
     Shrub,
     AirConditioner,
+    SideCycleCourt,
 };
 
 inline constexpr std::size_t ParcelLifePropFamilyCount =
-    static_cast<std::size_t>(ParcelLifePropFamily::AirConditioner) + 1U;
+    static_cast<std::size_t>(ParcelLifePropFamily::SideCycleCourt) + 1U;
 
 // Mixed-use parcels can reach the largest combination: 27 logical instances.
 // Summing every declared near-LOD reservation in that path requires at most
-// 1,766 vertices and 8,358 indices, including the bicycle-parking label.
+// 2,230 vertices and 10,422 indices, including the bicycle-parking label and
+// the two full-lot urban surfaces carried by its ground-detail families.
 // Keeping these production limits beside
 // the prop contract prevents a caller from retaining an obsolete pre-detail
 // cap and silently dropping already-selected street-life props.
-inline constexpr std::size_t ParcelLifeProductionMaxVertices = 1'766U;
-inline constexpr std::size_t ParcelLifeProductionMaxIndices = 8'358U;
-inline constexpr std::size_t ParcelLifeProductionMaxProps = 27U;
+// Conservative allowance also covers the strengthened block-wall joints and
+// both fence families (even though industrial/residential selection is exclusive).
+// Residential surfaces add three quads for the apron, side access and rear strip.
+// A side cycle court adds at most 240 vertices/1104 indices as one reserved
+// group; later furniture and vehicles must avoid its complete footprint.
+// Business surface zoning adds six flush quads, no extra props or draw calls.
+inline constexpr std::size_t ParcelLifeProductionMaxVertices = 2'506U;
+inline constexpr std::size_t ParcelLifeProductionMaxIndices = 11'580U;
+inline constexpr std::size_t ParcelLifeProductionMaxProps = 28U;
 
 struct ParcelLifeDressingBudget {
     // Zero means no additions are allowed.  The defaults are intentionally

@@ -86,6 +86,9 @@ struct ParcelRecord {
     std::array<double, BuildingUseCount> development_pressure{};
     double terrain_suitability = 1.0;
     double water_exclusion = 0.0;
+    // Zoning is a ceiling, not a promise of immediate high-rise demand.
+    // Unzoned/legacy parcels keep their former unrestricted behavior.
+    DevelopmentDensity maximum_density = DevelopmentDensity::High;
 };
 
 struct BuildingEntity {
@@ -137,6 +140,7 @@ struct ParcelFormationInput {
         double road_access = 1.0;
         double terrain_suitability = 1.0;
         double water_exclusion = 0.0;
+        DevelopmentDensity maximum_density = DevelopmentDensity::High;
     };
     std::vector<Candidate> candidates;
 };
@@ -230,6 +234,11 @@ struct CompletedJobCapacity {
     double office = 0.0;
 };
 
+struct CompletedBuildingCapacities {
+    std::vector<std::uint64_t> residential;
+    std::vector<CompletedJobCapacity> jobs;
+};
+
 struct MunicipalityBuildingAggregate {
     regional::MunicipalityId municipality = 0;
     std::array<double, BuildingUseCount> floor_area{};
@@ -296,6 +305,25 @@ struct BuildingCreationRequest {
 
 class ParcelBuildingSystem {
 public:
+    void set_road_utility_access(std::unordered_map<std::uint64_t, std::uint8_t> access, bool enabled) {
+        road_utility_access_ = std::move(access); road_utility_access_enabled_ = enabled;
+    }
+    std::uint8_t road_utility_access(std::uint64_t road) const noexcept {
+        if (!road_utility_access_enabled_) return 7;
+        const auto found = road_utility_access_.find(road);
+        return found == road_utility_access_.end() ? 0 : found->second;
+    }
+    void set_road_utility_rates(std::unordered_map<std::uint64_t,std::array<double,3>> rates) { road_utility_rates_=std::move(rates); }
+    std::array<double,3> road_utility_service(std::uint64_t road, const std::array<double,5>& fallback) const noexcept {
+        return road_utility_service(road,std::array<double,3>{fallback[0],fallback[1],fallback[2]});
+    }
+    std::array<double,3> road_utility_service(std::uint64_t road, std::array<double,3> fallback) const noexcept {
+        if (!road_utility_access_enabled_) return fallback;
+        if (const auto found=road_utility_rates_.find(road); found!=road_utility_rates_.end()) fallback=found->second;
+        const auto mask=road_utility_access(road);
+        for (unsigned i=0;i<3;++i) if (!(mask & (1U<<i))) fallback[i]=0;
+        return fallback;
+    }
     bool rename(BuildingReference reference, const std::string& name);
     [[nodiscard]] std::string custom_name(BuildingReference reference) const;
     explicit ParcelBuildingSystem(std::size_t chunk_count, ParcelBuildingConfig config = {});
@@ -316,6 +344,7 @@ public:
         std::uint64_t tick);
     void set_growable_asset_catalog(const assets::GrowableBuildingCatalog* catalog) noexcept;
     [[nodiscard]] const BuildingAssetBinding* asset_binding(BuildingId building_id) const noexcept;
+    [[nodiscard]] std::span<const BuildingAssetBinding> asset_bindings() const noexcept { return asset_bindings_; }
     [[nodiscard]] bool authored_asset_available(BuildingId building_id) const noexcept;
 
     [[nodiscard]] const ParcelRecord* find(ParcelReference reference) const noexcept;
@@ -336,9 +365,15 @@ public:
     [[nodiscard]] std::span<const ParcelRecord> parcels_for_chunk(std::uint32_t chunk_index) const noexcept;
     [[nodiscard]] std::vector<std::uint64_t> completed_residential_capacity_by_chunk() const;
     [[nodiscard]] std::vector<CompletedJobCapacity> completed_job_capacity_by_chunk() const;
+    // Both projections in one building-order traversal. Abandoned housing still
+    // counts, whereas abandoned employment does not, matching the separate APIs.
+    [[nodiscard]] CompletedBuildingCapacities completed_capacities_by_chunk() const;
     [[nodiscard]] ParcelDevelopmentEvaluation evaluate_development(
         ParcelReference parcel, const ParcelDevelopmentInput& input) const noexcept;
     [[nodiscard]] const ParcelBuildingMetrics& metrics() const noexcept { return metrics_; }
+    // Transient timings, never serialized or hashed. Reset even on a skipped tick.
+    // Parcel evaluation, building evaluation, aggregates, metrics, hash, validation.
+    [[nodiscard]] const std::array<double, 6>& tick_profile_ms() const noexcept { return tick_profile_ms_; }
     [[nodiscard]] std::span<const ChunkBuildingAggregate> chunk_aggregates() const noexcept { return chunk_aggregates_; }
     [[nodiscard]] std::span<const MunicipalityBuildingAggregate> municipality_aggregates() const noexcept { return municipality_aggregates_; }
     [[nodiscard]] std::size_t chunk_count() const noexcept { return dirty_chunks_.size(); }
@@ -347,6 +382,10 @@ public:
     bool restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error = nullptr);
 
 private:
+    // Derived topology input, rebuilt from saved roads/networks after loading.
+    std::unordered_map<std::uint64_t, std::uint8_t> road_utility_access_;
+    bool road_utility_access_enabled_ = false;
+    std::unordered_map<std::uint64_t,std::array<double,3>> road_utility_rates_;
     [[nodiscard]] std::vector<ParcelRecord> form_chunk(std::uint32_t chunk_index,
         const ParcelFormationInput& input) const;
     void rebuild_chunk_index();
@@ -372,7 +411,11 @@ private:
     std::vector<std::uint32_t> parcel_begin_by_chunk_;
     std::vector<std::uint32_t> parcel_count_by_chunk_;
     std::unordered_map<ParcelId, std::size_t> parcel_index_by_id_;
+    // Dense IDs remain common even after chunk-order sorting. Bounded by the
+    // live parcel count; sparse imported IDs retain the existing hash index.
+    std::vector<std::uint32_t> dense_parcel_index_;
     ParcelBuildingMetrics metrics_{};
+    std::array<double, 6> tick_profile_ms_{};
     ParcelId next_parcel_id_ = 1;
     BuildingId next_building_id_ = 1;
     std::vector<ChunkBuildingAggregate> chunk_aggregates_;

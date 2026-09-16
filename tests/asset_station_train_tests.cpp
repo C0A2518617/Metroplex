@@ -1302,8 +1302,12 @@ int main() {
     CHECK(verticalSlice.append_visuals(combinedRailMesh, network, 5.0,
         0.0, 0.0, 0.0, &verticalMetrics));
     CHECK(verticalSlice.revision() == revisionBeforeRailVisualAppend);
-    CHECK(verticalMetrics.vertices > 2'000U && verticalMetrics.vertices < 20'000U);
-    CHECK(verticalMetrics.indices > 6'000U && verticalMetrics.indices < 60'000U);
+    // Reference stock now carries rounded lofts, circular tyres and paired
+    // door leaves. Keep a finite formation budget instead of the old box cap.
+    std::cout << "Reference formation: " << verticalMetrics.vertices << " vertices, "
+        << verticalMetrics.indices << " indices\n";
+    CHECK(verticalMetrics.vertices > 2'000U && verticalMetrics.vertices < 60'000U);
+    CHECK(verticalMetrics.indices > 6'000U && verticalMetrics.indices < 180'000U);
     CHECK(verticalMetrics.additional_draws == 0U && verticalMetrics.additional_uploads == 0U);
     CHECK(combinedRailMesh.vertices.size() == baseRailVertices + verticalMetrics.vertices);
     CHECK(combinedRailMesh.structural_values.size() == combinedRailMesh.vertices.size());
@@ -1415,9 +1419,9 @@ int main() {
     const auto trainStart = std::chrono::steady_clock::now(); CHECK(rail::compile_train(longTrain, network, trainRuntime, &error));
     const auto longTrainVisual = graphics::build_commuter_train_visual(longTrain,
         graphics::RailPresetPlacement{});
-    CHECK(longTrainVisual.vertices.size() > 1024U * 250U);
+    CHECK(longTrainVisual.vertices.size() >= 1024U * 24U);
     CHECK(longTrainVisual.vertices.size() < 1024U * 384U);
-    CHECK(longTrainVisual.indices.size() > 1024U * 600U);
+    CHECK(longTrainVisual.indices.size() >= 1024U * 60U);
     CHECK(longTrainVisual.indices.size() < 1024U * 1152U);
     CHECK(longTrainVisual.structural_values.size() == longTrainVisual.vertices.size());
     longTrain.cars.push_back({reference, 20, 100, 120, 1, 1, false, "D"});

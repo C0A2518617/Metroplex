@@ -297,6 +297,7 @@ PowerServiceMetrics PowerNetwork::solve() {
     for (const auto& generator : generators_) if (generator.enabled) {
         metrics_.available_generation += generator.capacity;
         supplies.push_back({generator.id, generator.node, generator.capacity});
+        metrics_.generator_dispatch.push_back({generator.id, generator.capacity, 0.0});
         const auto node = node_index.find(generator.node);
         if (node != node_index.end()) metrics_.islands[island_index[island_for_node[node->second]]].available_generation += generator.capacity;
     }
@@ -309,7 +310,8 @@ PowerServiceMetrics PowerNetwork::solve() {
     }
     std::vector<double> delivered(demands_.size(), 0.0);
     std::vector<double> line_flow(lines_.size(), 0.0);
-    const auto dispatched = allocate(nodes_, lines_, supplies, sinks, [&](std::size_t, std::size_t sink, const auto& path, double flow) {
+    const auto dispatched = allocate(nodes_, lines_, supplies, sinks, [&](std::size_t source, std::size_t sink, const auto& path, double flow) {
+        metrics_.generator_dispatch[source].dispatched += flow;
         delivered[sink] += flow; for (const auto line : path) line_flow[line] += flow;
     });
     metrics_.dispatched_generation = dispatched; metrics_.delivered = dispatched;
@@ -335,7 +337,7 @@ PowerServiceMetrics PowerNetwork::solve() {
     for (const auto& island : metrics_.islands) { metrics_.state_hash = mix(metrics_.state_hash, island.id); metrics_.state_hash = mix(metrics_.state_hash, double_bits(island.delivered)); metrics_.state_hash = mix(metrics_.state_hash, double_bits(island.unserved)); }
     for (const auto& demand : metrics_.demand_services) { metrics_.state_hash = mix(metrics_.state_hash, demand.id); metrics_.state_hash = mix(metrics_.state_hash, double_bits(demand.delivered)); metrics_.state_hash = mix(metrics_.state_hash, demand.island_id); }
     metrics_.solve_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    metrics_.memory_bytes = memory_bytes();
+    metrics_.memory_bytes = memory_bytes() + metrics_.generator_dispatch.capacity() * sizeof(PowerServiceMetrics::GeneratorDispatch);
     return metrics_;
 }
 
@@ -370,6 +372,8 @@ void PopulationPowerLoop::solve(std::uint64_t tick, std::uint64_t population_has
     const auto start = std::chrono::steady_clock::now();
     const auto demand_start = std::chrono::steady_clock::now();
     services_.clear(); services_.reserve(world_.chunks().size()); power_.clear_demands();
+    std::unordered_map<std::uint64_t, std::size_t> service_index;
+    std::uint64_t routed_id = 1;
     const bool first_solve = metrics_.solve_count == 0;
     for (std::size_t index = 0; index < world_.chunks().size(); ++index) {
         const auto& chunk = world_.chunks()[index]; const auto id = chunk_power_node_id(chunk.coord());
@@ -380,17 +384,41 @@ void PopulationPowerLoop::solve(std::uint64_t tick, std::uint64_t population_has
         const auto services = std::max(0.0, services_employment - office_employment) * config_.services_per_employment + office_employment * config_.office_per_employment;
         const auto manufacturing = economy_ == nullptr ? 0.0 : std::max(0.0, economy_->chunk_at(index).sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment) * config_.manufacturing_per_employment;
         const auto residential = population * config_.residential_per_person; const auto demand = residential + services + manufacturing;
-        power_.add_demand({id, id, chunk.aggregate().population, residential, services, manufacturing, demand});
+        if (distribution_.empty()) {
+            power_.add_demand({id, id, chunk.aggregate().population, residential, services, manufacturing, demand});
+            service_index.emplace(id,index);
+        } else {
+            const auto fallback = std::array{utilities::DemandDestination{id}};
+            const auto destinations = index < distribution_.size() && !distribution_[index].empty() ?
+                std::span<const utilities::DemandDestination>(distribution_[index]) : std::span<const utilities::DemandDestination>(fallback);
+            auto remaining_population = chunk.aggregate().population;
+            for (std::size_t n=0;n<destinations.size();++n) {
+                const auto& destination=destinations[n];
+                const auto people=n+1==destinations.size() ? remaining_population :
+                    std::min(remaining_population,static_cast<std::uint64_t>(population*destination.share[0]));
+                remaining_population-=people;
+                const auto r=residential*destination.share[0], s=services*destination.share[1], m=manufacturing*destination.share[2];
+                power_.add_demand({routed_id,destination.node,people,r,s,m,r+s+m});
+                service_index.emplace(routed_id++,index);
+            }
+        }
         services_.push_back({chunk.coord(), chunk.aggregate().population, residential, services, manufacturing, demand, 0.0, demand, 1.0, 0, PowerServiceCategory::Powered});
     }
     metrics_.demand_derivation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - demand_start).count();
     const auto result = power_.solve(); metrics_.power_solve_ms = result.solve_ms;
-    std::unordered_map<std::uint64_t, std::size_t> service_index; service_index.reserve(services_.size());
-    for (std::size_t index = 0; index < services_.size(); ++index) service_index.emplace(chunk_power_node_id(services_[index].chunk), index);
     for (const auto& demand : result.demand_services) {
         const auto found = service_index.find(demand.id); if (found == service_index.end()) continue;
-        auto& service = services_[found->second]; service.delivered = std::clamp(demand.delivered, 0.0, service.demand); service.unserved = std::max(0.0, service.demand - service.delivered); service.service_ratio = service.demand > 0.0 ? std::clamp(service.delivered / service.demand, 0.0, 1.0) : 1.0; service.island_id = demand.island_id; service.category = demand.category;
+        auto& service = services_[found->second]; service.delivered += std::clamp(demand.delivered, 0.0, demand.demand);
+        service.island_id = demand.island_id;
     }
+    for (auto& service : services_) {
+        service.delivered=std::min(service.delivered,service.demand);
+        service.unserved=std::max(0.0,service.demand-service.delivered);
+        service.service_ratio=service.demand>0 ? service.delivered/service.demand : 1.0;
+        service.category=service.service_ratio>=1.0-1e-9 ? PowerServiceCategory::Powered :
+            service.service_ratio>1e-9 ? PowerServiceCategory::PartiallyServed : PowerServiceCategory::Unpowered;
+    }
+    distribution_dirty_=false;
     metrics_.full_solve_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); ++metrics_.solve_count; metrics_.last_solve_tick = tick; metrics_.service_state_age = 0; metrics_.demand_generation = population_hash; metrics_.power_solve_generation = power_.network_generation();
     metrics_.state_hash = 0x504F575F53544154ULL;
     for (const auto& service : services_) { metrics_.state_hash = mix(metrics_.state_hash, chunk_power_node_id(service.chunk)); metrics_.state_hash = mix(metrics_.state_hash, double_bits(service.delivered)); metrics_.state_hash = mix(metrics_.state_hash, double_bits(service.unserved)); metrics_.state_hash = mix(metrics_.state_hash, service.island_id); }
@@ -399,7 +427,7 @@ void PopulationPowerLoop::solve(std::uint64_t tick, std::uint64_t population_has
 
 bool PopulationPowerLoop::update(std::uint64_t tick, bool force) {
     const auto current_hash = demand_hash(); const bool demand_changed = current_hash != last_demand_hash_; const bool network_changed = power_.network_generation() != last_power_network_generation_; const bool due = metrics_.solve_count == 0 || tick >= metrics_.last_solve_tick + config_.solve_period_ticks;
-    if (!force && !demand_changed && !network_changed && !due) { metrics_.service_state_age = tick >= metrics_.last_solve_tick ? tick - metrics_.last_solve_tick : 0; metrics_.max_service_state_age = std::max(metrics_.max_service_state_age, metrics_.service_state_age); return false; }
+    if (!force && !distribution_dirty_ && !demand_changed && !network_changed && !due) { metrics_.service_state_age = tick >= metrics_.last_solve_tick ? tick - metrics_.last_solve_tick : 0; metrics_.max_service_state_age = std::max(metrics_.max_service_state_age, metrics_.service_state_age); return false; }
     solve(tick, current_hash); return true;
 }
 

@@ -117,6 +117,13 @@ struct TransportDemandPersistentState {
     bool has_update_tick = false;
 };
 
+struct AsyncTransportMetrics {
+    std::uint64_t submitted = 0, completed = 0, discarded = 0, coalesced = 0;
+    std::uint64_t input_tick = 0, published_tick = 0, max_age_ticks = 0;
+    double snapshot_ms = 0.0, solve_ms = 0.0, publish_ms = 0.0;
+    bool pending = false;
+};
+
 class AggregateTransportDemand {
 public:
     explicit AggregateTransportDemand(std::size_t chunk_count, TransportDemandConfig config = {});
@@ -125,9 +132,28 @@ public:
     [[nodiscard]] std::span<const TransportChunkState> chunks() const noexcept { return chunks_; }
     [[nodiscard]] std::span<const PassengerODFlow> last_commute_od() const noexcept { return last_commute_od_; }
     [[nodiscard]] const TransportDemandMetrics& metrics() const noexcept { return metrics_; }
-    [[nodiscard]] const CongestionMetrics& congestion_metrics() const noexcept {
-        return congestion_assignment_.metrics();
+    // Async publication is a one-tick pulse; consumers still have the last
+    // committed result between pulses. Retain synchronous availability behavior.
+    [[nodiscard]] bool feedback_available() const noexcept {
+        return metrics_.updated || (async_enabled_ && has_update_tick_);
     }
+    [[nodiscard]] const CongestionMetrics& congestion_metrics() const noexcept {
+        return async_congestion_valid_ ? async_congestion_metrics_ : congestion_assignment_.metrics();
+    }
+    // Runtime-only execution policy. Saves contain only the last published
+    // authoritative result. Owner polls at simulation boundaries; never waits.
+    void set_async_enabled(bool enabled, std::uint32_t publication_delay_ticks = 1U);
+    [[nodiscard]] std::uint32_t async_publication_delay_ticks() const noexcept {
+        return async_publication_delay_ticks_;
+    }
+    [[nodiscard]] bool async_enabled() const noexcept { return async_enabled_; }
+    [[nodiscard]] const AsyncTransportMetrics& async_metrics() const noexcept { return async_metrics_; }
+    // Publish at input tick + the fixed runtime delay, never on worker timing.
+    // The owner can advance through that overlap window using committed rates.
+    // Only a missed deadline yields simulation work, not rendering or input.
+    [[nodiscard]] bool can_advance_async(std::uint64_t tick) const;
+    bool poll_async(RoadNetwork& network, std::uint64_t tick);
+    void invalidate_async();
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] TransportDemandPersistentState capture_persistent_state() const;
@@ -154,6 +180,18 @@ public:
 public:
     void set_rail_shares(std::span<const double> shares) { rail_shares_.assign(shares.begin(), shares.end()); }
 private:
+    struct AsyncState;
+    std::shared_ptr<AsyncState> async_state_;
+    AsyncTransportMetrics async_metrics_{};
+    CongestionMetrics async_congestion_metrics_{};
+    bool async_enabled_ = false;
+    std::uint32_t async_publication_delay_ticks_ = 1U;
+    bool async_congestion_valid_ = false;
+    bool async_refresh_required_ = false;
+    void enqueue_async(std::uint64_t tick, const world::ChunkWorld& world,
+        const economy::AggregateEconomy& economy, const RoadNetwork& network,
+        const ChunkAccessMapping& mapping, std::span<const FreightODFlow> freight);
+    void launch_async();
     std::vector<double> rail_shares_;
     struct AccessibilityTreeWorkspace {
         RoadNodeId node = 0U;

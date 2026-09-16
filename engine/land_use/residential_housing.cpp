@@ -150,12 +150,26 @@ void ResidentialHousingSystem::set_market_inputs(std::span<const HousingMarketIn
 
 bool ResidentialHousingSystem::set_residential_capacity(std::size_t chunk_index, std::uint64_t capacity) {
     if (chunk_index >= states_.size()) return false;
+    assign_residential_capacity(chunk_index, capacity);
+    refresh_receiving_capacity();
+    return true;
+}
+
+bool ResidentialHousingSystem::set_residential_capacities(std::span<const std::uint64_t> capacities) {
+    if (capacities.size() != states_.size()) return false;
+    for (std::size_t index = 0; index < capacities.size(); ++index) {
+        assign_residential_capacity(index, capacities[index]);
+    }
+    refresh_receiving_capacity();
+    return true;
+}
+
+void ResidentialHousingSystem::assign_residential_capacity(
+    std::size_t chunk_index, std::uint64_t capacity) noexcept {
     auto& state = states_[chunk_index];
     state.residential_capacity = std::min(capacity, state.max_developable_capacity);
     state.residential_capacity = std::max(state.residential_capacity, state.occupied_units);
     refresh_chunk(chunk_index);
-    refresh_receiving_capacity();
-    return true;
 }
 
 bool ResidentialHousingSystem::set_density_class(std::size_t chunk_index, DensityClass density) {

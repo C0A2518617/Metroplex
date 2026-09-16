@@ -339,6 +339,11 @@ window.applySystemScreens = state => {
   document.querySelectorAll('[data-setting-graphics]').forEach(button =>
     button.classList.toggle('selected', button.dataset.settingGraphics === settings.graphics));
   const fullscreen = Boolean(settings.fullscreen);
+  const filmLens = document.getElementById('settingsCinematicLens');
+  if (filmLens) {
+    filmLens.classList.toggle('selected', Boolean(settings.cinematicLens));
+    filmLens.setAttribute('aria-pressed', String(Boolean(settings.cinematicLens)));
+  }
   const fullscreenButton = document.getElementById('settingsFullscreen');
   fullscreenButton.textContent = fullscreen ? localized('フルスクリーン') : localized('ウィンドウ');
   fullscreenButton.classList.toggle('selected', fullscreen);
@@ -2097,6 +2102,7 @@ document.querySelectorAll('.feed-filter').forEach(btn => {
   btn.onclick = () => {
     document.querySelectorAll('.feed-filter').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
+    if (window.refreshCityFeed) { window.refreshCityFeed(); return; }
     const tier = btn.dataset.tier;
     document.querySelectorAll('.feed-item').forEach(item => {
       item.hidden = tier !== 'all' && item.dataset.tier !== tier;
@@ -2114,6 +2120,8 @@ const statsChartLabel = document.getElementById('statsChartLabel');
 const chartTip = document.getElementById('chartTip');
 const chartLegend = document.getElementById('chartLegend');
 const statsPeriod = document.getElementById('statsPeriod');
+const statsTransform = document.getElementById('statsTransform');
+const chartTransformNote = document.getElementById('chartTransformNote');
 const statsScaleLabel = document.getElementById('statsScaleLabel');
 const chartCompare = document.getElementById('chartCompare');
 const chartEmpty = document.getElementById('chartEmpty');
@@ -2228,7 +2236,142 @@ const policyOutcomeSeries = {
   outcomeFireService:  { name:'消防サービス', color:'#ffb16c', values:[] },
   outcomePoliceService:{ name:'警察サービス', color:'#8ddfff', values:[] }
 };
+// Utility quantities share an axis only with compatible units.
+let utilityManagement=null;
+let utilityReportRequested=false;
+function requestUtilityReport(enabled) {
+  if(utilityReportRequested===enabled)return;
+  utilityReportRequested=enabled;
+  if(enabled)utilityManagement=null;
+  globalThis.window?.chrome?.webview?.postMessage({type:'utilityReport',enabled});
+}
+window.applyUtilityManagement=value=>{
+  if(value)utilityManagement=value;
+  const report=document.getElementById('utilityManagementReport');
+  if(report && !report.hidden)renderUtilityManagement();
+};
+function renderUtilityManagement() {
+  const report=document.getElementById('utilityManagementReport');if(!report)return;
+  if(!utilityManagement){report.textContent=uiText('診断を取得中…');report.utilityMarkup=null;return;}
+  const state=utilityManagement, en=uiLocale().startsWith('en');
+  const text=(ja,english)=>en?english:ja;
+  const number=v=>Number(v||0).toLocaleString(uiLocale(),{maximumFractionDigits:1});
+  const kinds=[text('電力','Power'),text('上水','Water'),text('下水','Sewage')];
+  const costs=[...kinds,text('ごみ','Waste'),text('公園・広場','Parks'),text('外部契約','Import contract')];
+  const safeId=id=>Number.isSafeInteger(Number(id)) && Number(id)>0 ? Number(id):0;
+  const markup='<h3>'+text('設備と地区の現在診断','Current equipment and district diagnostics')+'</h3>'+
+    '<p>'+text('地区は不足量順、施設は登録順で最大128件。旧方式の都市では地区診断は利用できません。','Up to 128 districts ordered by shortfall and 128 registered facilities. District diagnostics require road-distribution cities.')+'</p>'+
+    '<h4>'+text('現在設備の維持費（月額）','Current monthly equipment costs')+'</h4>'+
+    '<p>'+costs.map((label,i)=>label+': $'+number(state.costs?.[i])).join(' / ')+'</p>'+
+    '<p>'+text('直近会計のインフラ総費用（共通配給費を含む）','Last accounted utility total (includes common distribution costs)')+': $'+number(state.accountedTotal)+'</p>'+
+    '<h4>'+text('地区別の供給 → クリックで問題箇所へ','District supply → click to locate')+' ('+number(state.districtCount)+')</h4>'+
+    (state.districtMode?'<table><thead><tr><th>ID</th>'+kinds.map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+
+    (state.districts||[]).map(d=>'<tr><td>'+safeId(d.id)+'</td>'+kinds.map((_,k)=>{
+      const demand=Number(d.demand?.[k])||0, supplied=Number(d.supplied?.[k])||0;
+      const deficit=demand-supplied>1e-6, connected=(Number(d.access)&(1<<k))!==0;
+      const reason=!connected?text('未接続','Disconnected'):deficit?text('供給不足：幹線容量・供給元を確認','Shortfall: check trunk capacity / sources'):text('供給可','Supplied');
+      return '<td><button data-utility-target="district" data-id="'+safeId(d.id)+'" data-network="'+k+'" class="'+(deficit||!connected?'shortage':'')+'">'+number(supplied)+' / '+number(demand)+'<br>'+reason+'</button></td>';
+    }).join('')+'</tr>').join('')+'</tbody></table>':'<p>'+text('旧方式：全市グラフと施設一覧をご利用ください。','Legacy network: use citywide charts and the facility list.')+'</p>')+
+    '<h4>'+text('施設一覧','Facilities')+' ('+number(state.facilityCount)+')</h4><table><thead><tr><th>'+text('施設','Facility')+'</th><th>'+text('設備能力（上水は取水）','Equipment capacity (water: intake)')+'</th><th>'+text('実発電','Dispatched power')+'</th><th>$/'+text('月','month')+'</th></tr></thead><tbody>'+
+    (state.facilities||[]).map(f=>'<tr><td><button data-utility-target="facility" data-id="'+safeId(f.id)+'" data-network="'+Number(f.kind)+'">'+escapeHtml(uiText(f.name))+' #'+safeId(f.id)+'</button></td><td>'+number(f.capacity)+'</td><td>'+(f.kind===0||f.kind===3?number(f.generation):'—')+'</td><td>'+number(f.monthlyCost)+'</td></tr>').join('')+'</tbody></table>';
+  // Preserve keyboard focus and click targets while identical snapshots arrive.
+  if(report.utilityMarkup===markup)return;
+  report.utilityMarkup=markup;
+  report.innerHTML=markup;
+  report.querySelectorAll('[data-utility-target]').forEach(button=>button.onclick=()=>{
+    const id=safeId(button.dataset.id);if(!id)return;
+    closeModal();
+    globalThis.window?.chrome?.webview?.postMessage({type:'focusUtility',target:button.dataset.utilityTarget,id,network:Number(button.dataset.network)});
+  });
+}
+const utilityChartGroups = {
+  powerSources:{label:'自前発電・外部受電',unit:'電力単位',series:{
+    powerLocalCapacity:{name:'自前の発電能力',color:'#50d47b',values:[]},
+    powerImportCapacity:{name:'外部契約の供給能力',color:'#ffe18a',values:[]},
+    powerLocalGeneration:{name:'自前の実発電量',color:'#37c7ff',values:[]},
+    powerImported:{name:'外部からの実受電量',color:'#c984ff',values:[]}
+  }},
+  utilityCosts:{label:'インフラ費用',unit:'$',series:{
+    powerOperatingCost:{name:'電力設備・送電線',color:'#50d47b',values:[]},
+    waterOperatingCost:{name:'上水設備・管路',color:'#ffe18a',values:[]},
+    sewageOperatingCost:{name:'下水設備・管路',color:'#37c7ff',values:[]},
+    wasteOperatingCost:{name:'ごみ施設',color:'#c984ff',values:[]},
+    utilityParkCost:{name:'公園・広場',color:'#ffb16c',values:[]},
+    utilityImportCost:{name:'外部供給の契約料',color:'#ff667a',values:[]},
+    utilityBilledCost:{name:'直近会計のインフラ総費用',color:'#eaf4fb',values:[]}
+  }},
+  power: {
+    label:'電力需給', unit:'電力単位', series:{
+      powerCapacity: { name:'供給可能な発電能力（外部含む）', color:'#50d47b', values:[] },
+      powerGeneration: { name:'実発電・受電量', color:'#c984ff', values:[] },
+      powerConsumption: { name:'電力消費（到達分）', color:'#37c7ff', values:[] },
+      powerDemand: { name:'電力需要', color:'#ffe18a', values:[] },
+      powerShortage: { name:'電力不足', color:'#ff667a', values:[] },
+      powerUnused: { name:'未使用の発電能力', color:'#ffb16c', values:[] }
+    }
+  },
+  powerDemandMix: {
+    label:'電力需要の内訳', unit:'電力単位', series:{
+      powerResidentialDemand: { name:'住宅の電力需要', color:'#50d47b', values:[] },
+      powerServicesDemand: { name:'商業・オフィスの電力需要', color:'#c984ff', values:[] },
+      powerIndustrialDemand: { name:'工業の電力需要', color:'#37c7ff', values:[] }
+    }
+  },
+  water: {
+    label:'上水需給', unit:'水量単位', series:{
+      waterCapacity: { name:'給水可能量', color:'#50d47b', values:[] },
+      waterConsumption: { name:'水消費（到達分）', color:'#c984ff', values:[] },
+      waterDemand: { name:'水需要', color:'#37c7ff', values:[] },
+      waterShortage: { name:'給水不足', color:'#ffe18a', values:[] },
+      waterSourceCapacity: { name:'取水能力', color:'#ff667a', values:[] },
+      waterTreatmentCapacity: { name:'浄水能力', color:'#ffb16c', values:[] }
+    }
+  },
+  sewage: {
+    label:'下水処理', unit:'水量単位', series:{
+      sewageGenerated: { name:'下水発生量', color:'#50d47b', values:[] },
+      sewageCollected: { name:'下水回収量', color:'#c984ff', values:[] },
+      sewageTreated: { name:'下水処理量', color:'#37c7ff', values:[] },
+      sewageUnhandled: { name:'未処理の下水（未回収含む）', color:'#ffe18a', values:[] },
+      sewageCollectionCapacity: { name:'下水回収能力', color:'#ff667a', values:[] },
+      sewageTreatmentCapacity: { name:'下水処理能力', color:'#ffb16c', values:[] }
+    }
+  },
+  waste: {
+    label:'ごみ処理', unit:'人相当', series:{
+      wasteGenerated: { name:'ごみ発生量（人口換算）', color:'#50d47b', values:[] },
+      wasteCapacity: { name:'ごみ処理能力', color:'#c984ff', values:[] },
+      wasteProcessed: { name:'処理できるごみ量', color:'#37c7ff', values:[] },
+      wasteUnprocessed: { name:'ごみ処理不足', color:'#ffe18a', values:[] },
+      wasteLandfillCapacity: { name:'埋立施設の処理能力', color:'#ff667a', values:[] },
+      wasteIncineratorCapacity: { name:'焼却施設の処理能力', color:'#ffb16c', values:[] }
+    }
+  },
+  utilityService: {
+    label:'インフラ充足率', unit:'%', series:{
+      powerServiceRate: { name:'電力充足率', color:'#50d47b', values:[] },
+      waterServiceRate: { name:'上水充足率', color:'#c984ff', values:[] },
+      sewageServiceRate: { name:'下水処理率', color:'#37c7ff', values:[] },
+      wasteServiceRate: { name:'ごみ処理充足率', color:'#ffe18a', values:[] }
+    }
+  },
+  utilityLoad: {
+    label:'送電線・水道管の負荷', unit:'%', series:{
+      powerLineLoad: { name:'最大送電線使用率', color:'#50d47b', values:[] },
+      waterPipeLoad: { name:'最大水道管使用率', color:'#c984ff', values:[] }
+    }
+  },
+  utilityAffected: {
+    label:'供給不足の影響人口', unit:'人', series:{
+      powerUnservedPopulation: { name:'電力不足の影響人口', color:'#50d47b', values:[] },
+      waterUnservedPopulation: { name:'給水不足の影響人口', color:'#c984ff', values:[] }
+    }
+  }
+};
 const chartData = {
+  utilityReport:{label:'インフラ診断',unit:''},
+  ...Object.fromEntries(Object.entries(utilityChartGroups).map(([key, group]) =>
+    [key, { label:group.label, unit:group.unit }])),
   pop:     { label:'人口構成', unit:'人' },
   labour:  { label:'労働市場', unit:'人' },
   unemployment: { label:'失業率', unit:'%', color:'#ff5a65', values:[0,0], name:'失業率' },
@@ -2278,6 +2421,8 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
   constructionSeries.constructionStartsMonthly.values = monthlyFlow(history.constructionStartsTotal);
   constructionSeries.constructionCompletionsMonthly.values = monthlyFlow(history.constructionCompletionsTotal);
   constructionSeries.buildingsUnderConstruction.values = nonnegativeHistory(history.buildingsUnderConstruction);
+  Object.values(utilityChartGroups).forEach(group =>
+    Object.keys(group.series).forEach(key => group.series[key].values = nonnegativeHistory(history[key])));
   const pressureLength = Math.max(2, demandSeries.demandResidential.values.length);
   demandSeries.developmentThreshold.values = Array(pressureLength).fill(44);
   Object.keys(financeFlowSeries).forEach(key => financeFlowSeries[key].values = normalized(history[key]));
@@ -2335,9 +2480,65 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
   if (modalLayer?.classList.contains('open') && active?.dataset.chart) drawChart(active.dataset.chart);
 };
 
+// BEGIN CHART TRANSFORM MODEL
+// Transform copies of the complete, dated history before cropping the viewport.
+function chartMonthOrdinal(date) {
+  const match = /^(\d+)\/(\d{2})$/.exec(String(date));
+  return match && Number(match[2]) >= 1 && Number(match[2]) <= 12
+    ? Number(match[1]) * 12 + Number(match[2]) - 1 : null;
+}
+function transformChartValues(values, months, mode) {
+  const offset = months.length - values.length;
+  const raw = months.map((_, i) => Number.isFinite(values[i - offset]) ? values[i - offset] : null);
+  if (mode === 'level') return raw;
+  const ordinals = months.map(chartMonthOrdinal);
+  const prior = new Map();
+  return raw.map((value, i) => {
+    const month = ordinals[i];
+    const previous = month === null ? undefined : prior.get(month - (mode === 'yoy' ? 12 : 1));
+    if (month !== null) prior.set(month, i);
+    const base = previous === undefined ? null : raw[previous];
+    // Signed balances and zero denominators have no conventional growth rate.
+    if (!Number.isFinite(value) || value < 0 || !Number.isFinite(base) || base <= 0) return null;
+    const rate = mode === 'annualized'
+      ? Math.expm1(12 * Math.log(value / base)) * 100
+      : (value / base - 1) * 100;
+    return Number.isFinite(rate) ? rate : null;
+  });
+}
+// Capacity trend is a scenario, not a solver forecast. Exclude the incomplete
+// current month and require three consecutive recorded completed months.
+function forecastUtilityCapacity(values, months, capacity) {
+  if(!Number.isFinite(capacity)||capacity<0||values.length<1)return {state:'unknown'};
+  const current=values.at(-1);
+  if(!Number.isFinite(current)||current<0)return {state:'unknown'};
+  if(current>capacity)return {state:'shortage'};
+  if(values.length<4||months.length<values.length)return {state:'unknown'};
+  const dates=months.slice(-values.length), end=values.length-2, start=end-2;
+  for(let i=start;i<values.length;++i) {
+    if(!Number.isFinite(values[i])||values[i]<0||chartMonthOrdinal(dates[i])===null)return {state:'unknown'};
+    if(i>start&&chartMonthOrdinal(dates[i])-chartMonthOrdinal(dates[i-1])!==1)return {state:'unknown'};
+  }
+  const growth=(values[end]-values[start])/2;
+  if(growth<=0)return {state:'stable'};
+  return {state:'growing',months:Math.max(0,Math.ceil((capacity-current)/growth)),growth};
+}
+function chartFiniteRuns(values) {
+  const runs = [];
+  let run = [];
+  values.forEach((value, index) => {
+    if (Number.isFinite(value)) run.push([index, value]);
+    else if (run.length) { runs.push(run); run = []; }
+  });
+  if (run.length) runs.push(run);
+  return runs;
+}
+// END CHART TRANSFORM MODEL
+
 let chartView = null;
 
 function axisLabel(v, unit) {
+  if (unit === 'growth%') return (v > 0 ? '+' : '') + v.toLocaleString(uiLocale(), {maximumSignificantDigits:3}) + '%';
   if (unit === '%') return Math.round(v) + '%';
   if (unit === 'index') return String(Math.round(v));
   if (unit === '°C') return Math.round(v) + '°';
@@ -2359,6 +2560,9 @@ function formatPercent(v) {
   return (Math.abs(v - rounded) >= 0.049 ? v.toFixed(1) : String(rounded)) + '%';
 }
 function formatVal(v, unit, locale = uiLocale()) {
+  if (!Number.isFinite(v)) return '—';
+  if (unit === 'growth%') return (v > 0 ? '+' : '') + v.toLocaleString(locale,
+    Math.abs(v) > 0 && Math.abs(v) < 0.01 ? {maximumSignificantDigits:3} : {minimumFractionDigits:2, maximumFractionDigits:3}) + '%';
   if (unit === '%') return formatPercent(v);
   if (unit === 'index') return String(Math.round(v));
   if (unit === '°C') return Math.round(v) + '°C';
@@ -2366,6 +2570,8 @@ function formatVal(v, unit, locale = uiLocale()) {
   return Math.round(v).toLocaleString(locale);
 }
 function formatDelta(current, baseline, unit, locale = uiLocale()) {
+  if (!Number.isFinite(current) || !Number.isFinite(baseline)) return '—';
+  if (unit === 'growth%') unit = '%';
   const delta = current - baseline;
   const japanese = isJapaneseLocale(locale);
   if (Math.abs(delta) < 1.0e-9) {
@@ -2413,7 +2619,7 @@ function formatPolicyAnnotation(annotation, locale = uiLocale()) {
     : `${annotation.labelEn} changed from ${before} to ${after}`;
 }
 function niceTicks(min, max, count) {
-  const span = Math.max(max - min, 1);
+  const span = Math.max(max - min, 1e-6);
   const raw = span / count;
   const mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const err = raw / mag;
@@ -2434,6 +2640,9 @@ function selectedStatsSeries(container, source) {
     .filter(Boolean);
 }
 function seriesFor(key) {
+  if (utilityChartGroups[key])
+    return selectedStatsSeries('#' + key + 'Subs', utilityChartGroups[key].series)
+      .map(series => ({ ...series, unit:utilityChartGroups[key].unit }));
   if (key === 'pop') {
     const selected = currentPopSeries();
     return selected.map(s => ({ ...s, unit:'人' }));
@@ -2469,26 +2678,78 @@ function seriesFor(key) {
 }
 
 function drawChart(key) {
+  const report=document.getElementById('utilityManagementReport');
+  const reporting=key==='utilityReport';
+  if(report)report.hidden=!reporting;
+  statsChart.hidden=reporting;
+  statsScaleLabel.hidden=chartCompare.hidden=reporting;
+  if(statsPeriod)statsPeriod.disabled=reporting;
+  if(statsTransform)statsTransform.disabled=reporting;
+  chartEmpty.hidden=true;
+  requestUtilityReport(reporting);
+  if(reporting) {
+    renderUtilityManagement();
+    chartSummary.innerHTML=chartLegend.innerHTML=chartAnnotations.innerHTML='';
+    statsChartLabel.textContent=uiText('インフラ診断');
+    chartTransformNote.hidden=true;
+    const note=document.getElementById('utilityChartNote');if(note)note.hidden=true;
+    chartView=null;return;
+  }
+  const utilityNote = document.getElementById('utilityChartNote');
+  if (utilityNote) {
+    utilityNote.hidden = !utilityChartGroups[key];
+    utilityNote.textContent = uiText(key === 'waste'
+      ? 'ごみは人口換算の処理能力モデルです。処理量は能力から算出し、収集車の実績・埋立残量・累積ごみ量を表すものではありません。'
+      : '月ごとの時点値です（月間合計ではありません）。電力・水量はゲーム内単位で、MW・m³ではありません。発電能力と実発電・受電量には外部供給を含みます。');
+    if(key==='utilityCosts')utilityNote.textContent=uiText('設備費は現在設備の月額、総費用は直近会計です。総費用には共通配給費も含むため、設備費の合計とは異なります。');
+    const demandKey={power:'powerDemand',water:'waterDemand',sewage:'sewageGenerated',waste:'wasteGenerated'}[key];
+    const capacityKey={power:'powerCapacity',water:'waterCapacity',sewage:'sewageTreatmentCapacity',waste:'wasteCapacity'}[key];
+    if(demandKey) {
+      const group=utilityChartGroups[key].series;
+      const capacity=key==='sewage'?Math.min(group.sewageCollectionCapacity.values.at(-1),group[capacityKey].values.at(-1)):group[capacityKey].values.at(-1);
+      const forecast=forecastUtilityCapacity(group[demandKey].values,chartMonths,capacity);
+      const en=uiLocale().startsWith('en');
+      const forecastText=forecast.state==='shortage'?(en?'Demand already exceeds capacity.':'現在、需要が能力を超えています。'):
+        forecast.state==='growing'?(en?'Capacity reached in about '+forecast.months+' months at this trend.':'この増加ペースでは約'+forecast.months+'か月後に能力へ到達。'):
+        forecast.state==='stable'?(en?'No increasing demand trend.':'直近の需要は増加傾向ではありません。'):
+        (en?'Forecast needs 3 completed months of recorded demand.':'予測には記録済みの完了月が3か月必要です。');
+      utilityNote.textContent+=' '+forecastText+' '+(en?'Constant-capacity trend only; network bottlenecks are not predicted.':'能力一定の傾向試算です。断線・幹線の制約は予測に含みません。');
+    }
+  }
   const requestedSeries = seriesFor(key);
   const sourceSeries = requestedSeries.filter(series => series.values.length > 0);
+  const mode = statsTransform?.value || 'level';
+  const growth = mode !== 'level';
+  const modeName = statsTransform?.options[statsTransform.selectedIndex]?.text || '';
+  chartTransformNote.hidden = !growth;
+  chartTransformNote.textContent = (mode === 'annualized'
+    ? uiText('前月比を12か月複利換算。予測でも前年同月比でもありません。')
+    : mode === 'yoy' ? uiText('前年の同じ月との増減率。13か月以上の履歴が必要です。')
+    : uiText('前月の値に対する増減率。指標の規模を揃えて比較できます。')) + ' ' +
+    uiText('比較元が0以下・当月が負・履歴不足の場合は「—」。元が％の指標も相対変化率です。');
   const requestedPeriod = Number(statsPeriod?.value ?? 12);
   const availableCount = sourceSeries.length > 0
-    ? Math.min(chartMonths.length, ...sourceSeries.map(series => series.values.length))
+    ? Math.min(chartMonths.length, Math.max(...sourceSeries.map(series => series.values.length)))
     : 0;
   const visibleCount = requestedPeriod > 0 ? Math.min(requestedPeriod, availableCount) : availableCount;
-  const series = sourceSeries.map(item => ({ ...item, values:item.values.slice(-visibleCount) }));
-  const visibleMonths = chartMonths.slice(-visibleCount);
+  const series = sourceSeries.map(item => ({ ...item, originalUnit:item.unit,
+    rawValues:visibleCount ? transformChartValues(item.values, chartMonths, 'level').slice(-visibleCount) : [],
+    unit:growth ? 'growth%' : item.unit,
+    values:visibleCount ? transformChartValues(item.values, chartMonths, mode).slice(-visibleCount) : [] }));
+  const visibleMonths = visibleCount ? chartMonths.slice(-visibleCount) : [];
+  const all = series.flatMap(s => s.values).filter(Number.isFinite);
   const regionSel = document.getElementById('statsRegion');
   const regionName = regionSel?.tagName === 'SELECT'
     ? regionSel.options[regionSel.selectedIndex].text
     : (regionSel?.textContent || '全市');
   const periodName = statsPeriod?.options[statsPeriod.selectedIndex]?.text ?? '直近12か月';
-  statsChartLabel.textContent = uiText(chartData[key].label) + ' · ' + periodName + ' · ' + regionName;
+  statsChartLabel.textContent = uiText(chartData[key].label) + ' · ' + modeName + ' · ' + periodName + ' · ' + regionName;
   chartLegend.innerHTML = (sourceSeries.length ? sourceSeries : requestedSeries)
     .map(s => `<span><i style="background:${s.color}"></i>${uiText(s.name)}</span>`).join('');
   statsChart.querySelectorAll('svg').forEach(s => s.remove());
-  if (availableCount === 0) {
+  if (all.length === 0) {
     chartEmpty.hidden = false;
+    chartEmpty.textContent = growth ? uiText('成長率を計算できる履歴がありません。表示期間・比較元の値を確認してください。') : uiText('月が進むと履歴を表示します');
     chartSummary.innerHTML = '';
     chartAnnotations.innerHTML = '';
     statsScaleLabel.textContent = uiText('履歴なし');
@@ -2502,7 +2763,6 @@ function drawChart(key) {
   }
   chartEmpty.hidden = true;
   const unit = series[0].unit;
-  const all = series.flatMap(s => s.values);
   let min = Math.min(...all);
   let max = Math.max(...all);
   let ticks;
@@ -2519,7 +2779,11 @@ function drawChart(key) {
       ticks = [0, 25, 50, 75, 100];
     }
   } else {
-    const pad = (max - min) * 0.12 || 1;
+    if (growth) {
+      min = Math.min(0, min); max = Math.max(0, max);
+      if (min === 0 && max === 0) { min = -0.01; max = 0.01; }
+    }
+    const pad = (max - min) * 0.12 || (growth ? 0.01 : 1);
     min = min < 0 ? min - pad : Math.max(0, min - pad);
     max = max > 0 ? max + pad : 0;
     ticks = niceTicks(min, max, 4);
@@ -2543,14 +2807,15 @@ function drawChart(key) {
     return `<text x="${xAt(i)}" y="${h - 12}" text-anchor="middle" fill="#9fb0c2" font-size="10">${m.slice(2)}</text>`;
   }).join('');
   const lines = series.map(s => {
-    const pts = s.values.map((v, i) => `${xAt(i)},${yAt(v)}`).join(' ');
     const fillBase = min <= 0 && max >= 0 ? yAt(0) : y1;
-    const fill = series.length === 1
-      ? `<polygon points="${xAt(0)},${fillBase} ${pts} ${xAt(n-1)},${fillBase}" fill="${s.color}" opacity=".16"></polygon>`
-      : '';
-    const singlePoint = n === 1
-      ? `<circle cx="${xAt(0)}" cy="${yAt(s.values[0])}" r="3.5" fill="${s.color}"></circle>` : '';
-    return `${fill}<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"></polyline>${singlePoint}`;
+    return chartFiniteRuns(s.values).map(run => {
+      const pts = run.map(([i,v]) => `${xAt(i)},${yAt(v)}`).join(' ');
+      const fill = series.length === 1 && run.length > 1
+        ? `<polygon points="${xAt(run[0][0])},${fillBase} ${pts} ${xAt(run.at(-1)[0])},${fillBase}" fill="${s.color}" opacity=".16"></polygon>` : '';
+      const singlePoint = run.length === 1
+        ? `<circle cx="${xAt(run[0][0])}" cy="${yAt(run[0][1])}" r="3.5" fill="${s.color}"></circle>` : '';
+      return `${fill}<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"></polyline>${singlePoint}`;
+    }).join('');
   }).join('');
   const visibleAnnotations = policyAnnotations.filter(annotation => visibleMonths.includes(annotation.month));
   const annotationMonths = [...new Set(visibleAnnotations.map(annotation => annotation.month))];
@@ -2580,7 +2845,7 @@ function drawChart(key) {
   </svg>`);
   if (tipEl && tipEl.parentNode !== statsChart) statsChart.appendChild(tipEl);
   chartLegend.innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${uiText(s.name)}</span>`).join('');
-  statsScaleLabel.textContent = `${uiText('表示範囲')} ${axisLabel(min, unit)}–${axisLabel(max, unit)}`;
+  statsScaleLabel.textContent = `${uiText('表示範囲')} ${axisLabel(min, unit)}–${axisLabel(max, unit)} · ${uiText(unit)}`;
   chartCompare.classList.toggle('active', chartComparisonMonth != null);
   chartCompare.textContent = chartComparisonMonth == null
     ? uiText('グラフ上の月をクリックして比較')
@@ -2590,10 +2855,11 @@ function drawChart(key) {
   const referenceIndex = comparisonIndex >= 0 ? comparisonIndex : (n > 1 ? n - 2 : -1);
   chartSummary.innerHTML = series.map(s => {
     const latest = s.values[n - 1];
-    const comparison = referenceIndex >= 0
+    const comparison = referenceIndex >= 0 && Number.isFinite(latest) && Number.isFinite(s.values[referenceIndex])
       ? `<div class="d">${formatComparisonDetail(latest, s.values[referenceIndex], unit,
           comparisonIndex >= 0 ? visibleMonths[comparisonIndex] : '')}</div>` : '';
-    return `<div class="chart-summary-item" style="--series-color:${s.color}"><div class="k">${uiText(s.name)}</div><div class="v">${formatVal(latest, unit)}</div>${comparison}</div>`;
+    const original = growth ? `<div class="d">${uiText('元の値')} ${formatVal(s.rawValues[n - 1], s.originalUnit)}</div>` : '';
+    return `<div class="chart-summary-item" style="--series-color:${s.color}"><div class="k">${uiText(s.name)}</div><div class="v">${formatVal(latest, unit)}</div>${original}${comparison}</div>`;
   }).join('');
   chartAnnotations.innerHTML = visibleAnnotations.slice(-4).map(annotation =>
     `<span>${annotation.month} · ${formatPolicyAnnotation(annotation)}</span>`).join('');
@@ -2625,6 +2891,9 @@ statsChart.addEventListener('mousemove', e => {
   series.forEach((s, si) => {
     const dot = document.getElementById('chartDot' + si);
     if (!dot) return;
+    const valid = Number.isFinite(s.values[i]);
+    dot.setAttribute('visibility', valid ? 'visible' : 'hidden');
+    if (!valid) return;
     dot.setAttribute('cx', x);
     dot.setAttribute('cy', yAt(s.values[i]));
   });
@@ -2634,6 +2903,7 @@ statsChart.addEventListener('mousemove', e => {
   if (series.length > 1) {
     let best = Infinity;
     series.forEach((s, si) => {
+      if (!Number.isFinite(s.values[i])) return;
       const dy = Math.abs(p.y - yAt(s.values[i]));
       if (dy < best) { best = dy; nearest = si; }
     });
@@ -2648,10 +2918,11 @@ statsChart.addEventListener('mousemove', e => {
       : `${date} (compared with ${months[comparisonIndex]})`)
     : date;
   const tooltipRows = series.map((s, si) => {
-    const comparison = comparisonIndex >= 0
+    const comparison = comparisonIndex >= 0 && Number.isFinite(s.values[i]) && Number.isFinite(s.values[comparisonIndex])
       ? `<span class="tip-delta">${formatTooltipComparison(
           s.values[i], s.values[comparisonIndex], unit)}</span>` : '';
-    return `<div class="tip-row${si === nearest ? ' hot' : ''}"${si === nearest ? ` style="color:${s.color}"` : ''}>${uiText(s.name)} ${formatVal(s.values[i], unit)}${comparison}</div>`;
+    const original = unit === 'growth%' ? `<span class="tip-delta">${uiText('元の値')} ${formatVal(s.rawValues[i], s.originalUnit)}</span>` : '';
+    return `<div class="tip-row${si === nearest ? ' hot' : ''}"${si === nearest ? ` style="color:${s.color}"` : ''}>${uiText(s.name)} ${formatVal(s.values[i], unit)}${original}${comparison}</div>`;
   }).join('');
   const annotationRows = annotations.filter(annotation => annotation.month === date)
     .map(annotation => `<div class="tip-row" style="color:#ffb347">${formatPolicyAnnotation(annotation)}</div>`).join('');
@@ -2714,6 +2985,7 @@ function openModal(key) {
   if (key === 'demand') renderDemand();
 }
 function closeModal() {
+  requestUtilityReport(false);
   const closingBudget = document.querySelector('[data-win="budget"].open') !== null;
   modalLayer.classList.remove('open');
   document.querySelectorAll('.modal-window').forEach(w => w.classList.remove('open'));
@@ -3360,6 +3632,7 @@ function filterAdvisors() {
   document.getElementById('advEmpty').classList.toggle('show', shown === 0);
 }
 window.applyChallengeSnapshot = challenges => {
+  const localized = value => window.MetroplexI18n?.text(value) || value;
   const list = document.getElementById('challengeList');
   const state = document.getElementById('challengeState');
   if (!list || !state) return;
@@ -3400,6 +3673,11 @@ document.querySelectorAll('.adv-act').forEach(btn => {
 });
 
 statsPeriod.onchange = () => {
+  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+  if (active) drawChart(active.dataset.chart);
+};
+statsTransform.onchange = () => {
+  hideChartTip();
   const active = document.querySelector('[data-nav="stats"] .side-tab.active');
   if (active) drawChart(active.dataset.chart);
 };
@@ -3551,6 +3829,8 @@ window.applyDemandSnapshot = snapshot => {
     const previous = values.length > 1 ? values[values.length - 2] : current;
     const delta = current - previous;
     const causes = [];
+    if (Array.isArray(snapshot.availablePlots) && snapshot.availablePlots[index] === 0 && current > 0)
+      causes.push('需要はありますが、この用途の未建設区画がありません。道路沿いのゾーン追加を検討してください。');
     if (Number(snapshot.infrastructureShortage) > 0.25)
       causes.push('電力・上下水・交通などのインフラ不足が開発を抑えています。');
     if (Number(snapshot.zoningMismatch) > 0.25)

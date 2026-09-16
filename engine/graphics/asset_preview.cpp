@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <fstream>
@@ -132,7 +133,26 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const auto* material=material_index<document.materials.size()?&document.materials[material_index]:nullptr;
     const auto encoded=material_index<texture_slots.size()?texture_slots[material_index]:0U;
     const auto flags=material_flags(material,encoded);
-    const auto asset_flags=asset_material_flags(material);
+    auto asset_flags=asset_material_flags(material);
+    if (encoded >= 15U && encoded <= 22U) {
+        // Window quads reset UVs to zero. Give each authored opening a stable
+        // identity instead of synchronizing every room on the same facade.
+        // Bits 2..7 are reserved here only for authored window materials;
+        // alpha mode (0..1) and cutoff (8..15) remain untouched.
+        Point center{};
+        for (const auto& p : local) {
+            center.x += p.x * .25F;
+            center.y += p.y * .25F;
+            center.z += p.z * .25F;
+        }
+        std::uint32_t seed = 2166136261U;
+        for (const auto coordinate : {center.x, center.y, center.z}) {
+            seed ^= std::bit_cast<std::uint32_t>(coordinate);
+            seed *= 16777619U;
+            seed ^= seed >> 16U;
+        }
+        asset_flags |= (seed & 63U) << 2U;
+    }
     std::array<std::array<float,2>,4> uv{{{0,repeat_v},{repeat_u,repeat_v},{repeat_u,0},{0,0}}};
     // The runtime frontage basis reads +X right-to-left from outside +Z.
     // Photographic repeats hid that convention; lettering must face readers.
@@ -173,6 +193,25 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         {{object.dimensions[0],object.dimensions[2]}},{{object.dimensions[0],object.dimensions[2]}}
     }};
     for (std::size_t face=0;face<faces.size();++face) {
+        if (limits.compact_facade_panels || limits.facade_detail_only) {
+            const int axis = object.dimensions[0] <= .20F ? 0 :
+                object.dimensions[2] <= .20F ? 2 : -1;
+            if (axis >= 0) {
+                const std::size_t positive = axis == 0 ? 3U : 0U;
+                const std::size_t negative = axis == 0 ? 2U : 1U;
+                const auto face_distance = [&](std::size_t side) {
+                    Point middle{};
+                    for (const auto& corner : faces[side]) {
+                        const auto point = object_point(corner, object, offset);
+                        middle.x += point.x * .25F; middle.z += point.z * .25F;
+                    }
+                    return middle.x * middle.x + middle.z * middle.z;
+                };
+                const auto outward = face_distance(positive) >= face_distance(negative) ?
+                    positive : negative;
+                if (limits.facade_detail_only ? face == outward : face != outward) continue;
+            } else if (limits.facade_detail_only) continue;
+        }
         std::array<Point,4> transformed{};
         for (std::size_t corner=0;corner<4U;++corner)
             transformed[corner]=object_point(faces[face][corner],object,offset);
@@ -251,6 +290,7 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     std::string* error) {
     for (const auto& object:document.objects) {
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
+        if (limits.facade_detail_only && object.kind != assets::AssetObjectKind::Box) continue;
         for (std::uint32_t ix=0;ix<object.array_count[0];++ix)
             for (std::uint32_t iy=0;iy<object.array_count[1];++iy)
                 for (std::uint32_t iz=0;iz<object.array_count[2];++iz) {
@@ -392,9 +432,9 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
     std::vector<std::uint32_t> texture_slots;
     if (!resolve_texture_slots(asset_root,document,texture_slots,error)) return false;
     RoadRenderMesh generated;
-    if (!document.mesh_path.empty() && !append_obj(asset_root,document,texture_slots,generated,error,limits)) return false;
+    if (!limits.facade_detail_only && !document.mesh_path.empty() && !append_obj(asset_root,document,texture_slots,generated,error,limits)) return false;
     if (!append_objects(generated,document,texture_slots,limits,error)) return false;
-    if (generated.vertices.empty() || generated.indices.empty()) { fail(error,"asset has no drawable geometry"); return false; }
+    if (!limits.facade_detail_only && (generated.vertices.empty() || generated.indices.empty())) { fail(error,"asset has no drawable geometry"); return false; }
     output=std::move(generated);
     if (error != nullptr) error->clear();
     return true;

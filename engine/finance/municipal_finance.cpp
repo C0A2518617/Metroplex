@@ -456,7 +456,16 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     for (const auto value : revenue_.categories) revenue_.total += value;
     expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Roads)] = roads.segments().size() * config_.road_maintenance_per_segment;
     for (const auto& segment : roads.segments()) expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Roads)] += nonnegative(segment.capacity) * config_.road_maintenance_per_capacity;
-    expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Utilities)] = tax_bases_.size() * config_.utility_cost_per_chunk +
+    // Unbuilt map area is not municipal infrastructure. Physical pipes and
+    // facilities have their own explicit operating cost below.
+    std::size_t developed_chunks = 0;
+    for (std::size_t i = 0; i < tax_bases_.size(); ++i) {
+        const auto& land = land_use.chunks()[i];
+        if (world.chunks()[i].aggregate().population > 0 || housing.chunks()[i].residential_capacity > 0 ||
+            land.commercial.floor_space > 0 || land.industrial.floor_space > 0 || land.office.floor_space > 0)
+            ++developed_chunks;
+    }
+    expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Utilities)] = developed_chunks * config_.utility_cost_per_chunk +
         static_cast<double>(total_population) * config_.utility_cost_per_person + utility_operating_cost_;
     expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Other)] +=
         config_.other_operating_cost + carried_unpaid_obligations + rail_costs_;
@@ -659,7 +668,6 @@ MunicipalFinancePersistentState MunicipalFinanceSystem::capture_persistent_state
 
 bool MunicipalFinanceSystem::restore_persistent_state(const MunicipalFinancePersistentState& state, std::string* error) {
     const auto fail = [error](const char* message) { if (error) *error = message; return false; };
-    if (state.tax_bases.size() != tax_bases_.size()) return fail("finance chunk count mismatch");
     config_ = state.config; tax_bases_ = state.tax_bases; revenue_ = state.revenue; expenditure_ = state.expenditure; metrics_ = state.metrics;
     cash_balance_ = state.cash_balance; reserve_balance_ = state.reserve_balance; outstanding_debt_ = state.outstanding_debt; interest_rate_ = state.interest_rate; fiscal_surplus_deficit_ = state.fiscal_surplus_deficit; fiscal_stress_index_ = state.fiscal_stress_index; pending_capital_expenditure_ = state.pending_capital_expenditure; tax_rates_ = state.tax_rates; civic_funding_ = state.civic_funding; effective_tax_rates_ = state.effective_tax_rates; effective_civic_funding_ = state.effective_civic_funding; smoothed_tax_burden_ = state.smoothed_tax_burden; fiscal_period_ = state.fiscal_period; fiscal_year_ = state.fiscal_year; last_update_tick_ = state.last_update_tick; has_update_tick_ = state.has_update_tick; utility_operating_cost_ = state.utility_operating_cost; policy_period_ = state.policy_period; has_policy_period_ = state.has_policy_period; bonds_ = state.bonds; next_bond_id_ = state.next_bond_id; healthcare_user_fee_rates_ = state.healthcare_user_fee_rates; household_support_per_resident_ = state.household_support_per_resident; effective_healthcare_user_fee_rates_ = state.effective_healthcare_user_fee_rates; effective_household_support_per_resident_ = state.effective_household_support_per_resident; citizen_policy_ = state.citizen_policy; current_cash_flow_ = state.current_cash_flow; previous_cash_flow_ = state.previous_cash_flow; next_cash_transaction_id_ = state.next_cash_transaction_id;
     if (current_cash_flow_.fiscal_period == 0U) {

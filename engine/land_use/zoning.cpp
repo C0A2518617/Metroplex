@@ -6,6 +6,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <map>
 
 namespace metroplex::land_use {
 namespace {
@@ -259,31 +260,52 @@ void ZoningSystem::refresh_chunk(std::size_t chunk_index) {
     std::sort(z_breaks.begin(), z_breaks.end());
     z_breaks.erase(std::unique(z_breaks.begin(), z_breaks.end()), z_breaks.end());
     const auto chunk_area = config_.chunk_world_size * config_.chunk_world_size;
-    for (std::size_t x = 0; x + 1U < x_breaks.size(); ++x) for (std::size_t z = 0; z + 1U < z_breaks.size(); ++z) {
-        const auto width = x_breaks[x + 1U] - x_breaks[x];
-        const auto depth = z_breaks[z + 1U] - z_breaks[z];
-        if (width <= 0.0 || depth <= 0.0) continue;
-        const auto sample_x = (x_breaks[x] + x_breaks[x + 1U]) * 0.5;
-        const auto sample_z = (z_breaks[z] + z_breaks[z + 1U]) * 0.5;
-        const ZoningDesignation* best = nullptr;
-        for (const auto* designation : intersecting) {
-            if (!zoning_rect_contains(designation->area, sample_x, sample_z)) continue;
-            if (best == nullptr || designation->priority > best->priority ||
-                (designation->priority == best->priority && designation->id > best->id)) best = designation;
+    std::vector<double> z_centers;
+    for (std::size_t z = 0; z+1 < z_breaks.size(); ++z)
+        z_centers.push_back((z_breaks[z]+z_breaks[z+1])*0.5);
+    std::vector<const ZoningDesignation*> winners(z_centers.size());
+    std::vector<ZoningRect> sweep_bounds;
+    sweep_bounds.reserve(intersecting.size());
+    for (const auto* designation : intersecting) sweep_bounds.push_back(zoning_rect_bounds(designation->area));
+    for (std::size_t x = 0; x + 1U < x_breaks.size(); ++x) {
+        std::fill(winners.begin(), winners.end(), nullptr);
+        const auto sample_x = (x_breaks[x]+x_breaks[x+1])*0.5;
+        // Exact coordinate-compressed sweep. Assign each rectangle only to
+        // covered intervals, instead of re-scanning all rectangles at every
+        // X/Z intersection. No raster approximation or priority rule change.
+        for (std::size_t i = 0; i < intersecting.size(); ++i) {
+            const auto* designation = intersecting[i];
+            const auto& area = designation->area;
+            const auto& bounds = sweep_bounds[i];
+            if (sample_x < bounds.minimum_x-1e-7 || sample_x > bounds.maximum_x+1e-7) continue;
+            auto begin = std::lower_bound(z_centers.begin(), z_centers.end(), bounds.minimum_z-1e-7);
+            const auto end = std::upper_bound(z_centers.begin(), z_centers.end(), bounds.maximum_z+1e-7);
+            for (; begin != end; ++begin) {
+                if (!zoning_rect_contains(area, sample_x, *begin)) continue;
+                auto*& winner = winners[static_cast<std::size_t>(begin-z_centers.begin())];
+                if (winner == nullptr || designation->priority > winner->priority ||
+                    (designation->priority == winner->priority && designation->id > winner->id)) winner = designation;
+            }
         }
-        const auto fraction = width * depth / chunk_area;
-        const auto selected = best == nullptr ? ZoningMapping{} : mapping(best->type);
-        if (best == nullptr) {
-            policy.unrestricted_fraction += fraction;
-            for (auto& value : policy.allowed_fraction) value += fraction;
-        } else {
-            if (selected.explicit_designation) policy.designated_fraction += fraction;
-            if (selected.no_development) policy.no_development_fraction += fraction;
-            if (selected.civic_reservation) policy.civic_reservation_fraction += fraction;
-            if (!selected.explicit_designation) policy.unrestricted_fraction += fraction;
-            for (std::size_t component = 0; component < LandUseComponentCount; ++component) {
-                if ((selected.allowed_mask & static_cast<std::uint8_t>(1U << component)) != 0U) policy.allowed_fraction[component] += fraction;
-                policy.preferred_shares[component] += fraction * selected.preferred[component];
+        for (std::size_t z = 0; z + 1U < z_breaks.size(); ++z) {
+            const auto width = x_breaks[x + 1U] - x_breaks[x];
+            const auto depth = z_breaks[z + 1U] - z_breaks[z];
+            if (width <= 0.0 || depth <= 0.0) continue;
+            const auto* best = winners[z];
+            const auto fraction = width * depth / chunk_area;
+            const auto selected = best == nullptr ? ZoningMapping{} : mapping(best->type);
+            if (best == nullptr) {
+                policy.unrestricted_fraction += fraction;
+                for (auto& value : policy.allowed_fraction) value += fraction;
+            } else {
+                if (selected.explicit_designation) policy.designated_fraction += fraction;
+                if (selected.no_development) policy.no_development_fraction += fraction;
+                if (selected.civic_reservation) policy.civic_reservation_fraction += fraction;
+                if (!selected.explicit_designation) policy.unrestricted_fraction += fraction;
+                for (std::size_t component = 0; component < LandUseComponentCount; ++component) {
+                    if ((selected.allowed_mask & static_cast<std::uint8_t>(1U << component)) != 0U) policy.allowed_fraction[component] += fraction;
+                    policy.preferred_shares[component] += fraction * selected.preferred[component];
+                }
             }
         }
     }
@@ -346,41 +368,68 @@ std::vector<std::uint64_t> ZoningSystem::paint_rectangles(
     std::span<const ZoningRect> areas, ZoningDesignationType type, std::int32_t priority) {
     std::vector<std::uint64_t> ids;
     std::vector<std::size_t> affected;
+    // Build a batch-local index once, not two complete city scans per cell.
+    // Neighbour buckets retain same_area's tolerance at positive/negative edges.
+    using Key = std::pair<double, double>;
+    const auto key = [](double x, double z) { return Key{std::floor(x/8), std::floor(z/8)}; };
+    std::map<Key, std::vector<std::size_t>> index;
+    for (std::size_t i = 0; i < designations_.size(); ++i)
+        index[key(designations_[i].area.minimum_x, designations_[i].area.minimum_z)].push_back(i);
+    std::vector<bool> removed(designations_.size(), false);
+    std::uint64_t changes = 0;
     ids.reserve(areas.size());
     for (auto area : areas) {
         area = normalized_rect(area);
         if (area.minimum_x >= area.maximum_x || area.minimum_z >= area.maximum_z) continue;
-        const auto existing = std::find_if(designations_.begin(), designations_.end(),
-            [&](const auto& designation) { return same_area(designation.area, area); });
-        if (existing == designations_.end()) {
+        std::vector<std::size_t> matches;
+        const auto minimum = key(area.minimum_x-1e-7, area.minimum_z-1e-7);
+        const auto maximum = key(area.minimum_x+1e-7, area.minimum_z+1e-7);
+        std::array<Key,4> keys{{minimum, {minimum.first,maximum.second},
+            {maximum.first,minimum.second}, maximum}};
+        std::sort(keys.begin(), keys.end());
+        const auto keys_end = std::unique(keys.begin(), keys.end());
+        for (auto cell = keys.begin(); cell != keys_end; ++cell) {
+                const auto bucket = index.find(*cell);
+                if (bucket == index.end()) continue;
+                for (const auto i : bucket->second)
+                    if (!removed[i] && same_area(designations_[i].area, area)) matches.push_back(i);
+        }
+        std::sort(matches.begin(), matches.end());
+        if (matches.empty()) {
             const auto id = splitmix64(config_.seed ^ next_serial_++);
+            index[key(area.minimum_x, area.minimum_z)].push_back(designations_.size());
             designations_.push_back({id, area, type, priority});
+            removed.push_back(false);
+            ++changes;
             ids.push_back(id);
             const auto area_chunks = affected_chunks(area);
             affected.insert(affected.end(), area_chunks.begin(), area_chunks.end());
             continue;
         }
 
-        const auto id = existing->id;
-        const bool changed = existing->type != type || existing->priority != priority;
-        existing->area = area;
-        existing->type = type;
-        existing->priority = priority;
+        auto& existing = designations_[matches.front()];
+        const auto id = existing.id;
+        const bool changed = existing.type != type || existing.priority != priority;
+        // Keep identical geometry stable (including tolerance-equal repeats).
+        existing.type = type;
+        existing.priority = priority;
         // Collapse exact legacy layers while this cell is being repainted.
-        const auto duplicate_begin = std::remove_if(std::next(existing), designations_.end(),
-            [&](const auto& designation) { return same_area(designation.area, area); });
-        const bool collapsed_duplicates = duplicate_begin != designations_.end();
-        designations_.erase(duplicate_begin, designations_.end());
+        const bool collapsed_duplicates = matches.size() > 1;
+        for (std::size_t i = 1; i < matches.size(); ++i) removed[matches[i]] = true;
         ids.push_back(id);
         if (changed || collapsed_duplicates) {
+            ++changes;
             const auto area_chunks = affected_chunks(area);
             affected.insert(affected.end(), area_chunks.begin(), area_chunks.end());
         }
     }
+    std::size_t position = 0;
+    std::erase_if(designations_, [&](const auto&) { return removed[position++]; });
     std::sort(affected.begin(), affected.end());
     affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
     if (!affected.empty()) refresh_chunks(affected);
     else last_edit_metrics_ = {};
+    last_edit_metrics_.changed_designations = changes;
     return ids;
 }
 
@@ -412,19 +461,33 @@ bool ZoningSystem::remove(std::uint64_t id) {
 }
 
 bool ZoningSystem::remove_at(double x, double z) {
+    const std::array points{ZoningPoint{x,z}};
+    return remove_at_points(points);
+}
+
+bool ZoningSystem::remove_at_points(std::span<const ZoningPoint> points) {
     std::vector<std::size_t> affected;
+    const auto before = designations_.size();
+    std::multimap<double, double> by_x;
+    for (const auto point : points) by_x.emplace(point.x, point.z);
     const auto remove_begin = std::remove_if(designations_.begin(), designations_.end(),
         [&](const auto& designation) {
-            if (!zoning_rect_contains(designation.area, x, z)) return false;
+            const auto bounds = zoning_rect_bounds(designation.area);
+            bool hit = false;
+            for (auto p = by_x.lower_bound(bounds.minimum_x-1e-7); p != by_x.end() && p->first <= bounds.maximum_x+1e-7; ++p)
+                if (p->second >= bounds.minimum_z-1e-7 && p->second <= bounds.maximum_z+1e-7 &&
+                    zoning_rect_contains(designation.area, p->first, p->second)) { hit = true; break; }
+            if (!hit) return false;
             const auto area_chunks = affected_chunks(designation.area);
             affected.insert(affected.end(), area_chunks.begin(), area_chunks.end());
             return true;
         });
-    if (remove_begin == designations_.end()) return false;
+    if (remove_begin == designations_.end()) { last_edit_metrics_ = {}; return false; }
     designations_.erase(remove_begin, designations_.end());
     std::sort(affected.begin(), affected.end());
     affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
     refresh_chunks(affected);
+    last_edit_metrics_.changed_designations = before - designations_.size();
     return true;
 }
 

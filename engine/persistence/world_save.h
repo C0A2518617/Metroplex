@@ -17,12 +17,14 @@
 #include "engine/finance/municipal_finance.h"
 #include "engine/water/water_utility.h"
 #include "engine/world/chunk_world.h"
+#include "engine/world/placed_props.h"
 #include "engine/building/building_development.h"
 #include "engine/building/parcel_building.h"
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/corridor/corridor_save.h"
 #include "engine/ui/data_visualization.h"
+#include "engine/utilities/road_distribution.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -32,7 +34,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 20;
+inline constexpr std::uint32_t SaveFormatVersion = 23;
 inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 14;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
@@ -60,6 +62,9 @@ enum class SaveSectionId : std::uint32_t {
     ParcelBuildings = 20,
     Chronology = 21,
     UtilityFacilities = 22,
+    PlacedProps = 23,
+    PlacedAssets = 24,
+    RoadDistribution = 25,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -148,6 +153,13 @@ struct UtilityFacilityPersistentState {
 };
 
 struct WorldSaveState {
+    std::vector<world::PlacedProp> placed_props;
+    struct PlacedAsset {
+        assets::AssetRevision revision{};
+        double x = 0, z = 0;
+    };
+    std::vector<PlacedAsset> placed_assets;
+    utilities::RoadDistributionState road_distribution;
     std::uint64_t simulation_tick = 0;
     std::uint32_t asset_schema_version = 1;
     std::uint32_t projection_version = 1;

@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<rect x="0" y="0" width="256" height="256" fill="#13232e"/>
+<polyline points="16,14 16,242" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,16 242,16" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="40,14 40,242" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,40 242,40" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="64,14 64,242" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,64 242,64" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="88,14 88,242" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,88 242,88" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="112,14 112,242" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,112 242,112" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="136,14 136,242" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,136 242,136" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="160,14 160,242" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,160 242,160" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="184,14 184,242" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,184 242,184" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="208,14 208,242" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,208 242,208" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="232,14 232,242" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,232 242,232" fill="none" stroke="#254551" stroke-width="0.5" stroke-linejoin="round"/>
+<polyline points="14,42 14,14 242,14 242,42" fill="none" stroke="#edc77a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="14,214 14,242 242,242 242,214" fill="none" stroke="#edc77a" stroke-width="2" stroke-linejoin="round"/>
+<text x="128" y="32" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#edc77a">METROPLEX</text>
+<rect x="54.0" y="57.099999999999994" width="19.66666666666667" height="99.9" fill="#edc77a"/>
+<rect x="60" y="65" width="3" height="4" fill="#13232e"/>
+<rect x="70" y="65" width="3" height="4" fill="#13232e"/>
+<rect x="60" y="77" width="3" height="4" fill="#13232e"/>
+<rect x="70" y="77" width="3" height="4" fill="#13232e"/>
+<rect x="60" y="89" width="3" height="4" fill="#13232e"/>
+<rect x="70" y="89" width="3" height="4" fill="#13232e"/>
+<rect x="60" y="101" width="3" height="4" fill="#13232e"/>
+<rect x="70" y="101" width="3" height="4" fill="#13232e"/>
+<rect x="60" y="113" width="3" height="4" fill="#13232e"/>
+<rect x="70" y="113" width="3" height="4" fill="#13232e"/>
+<rect x="60" y="125" width="3" height="4" fill="#13232e"/>
+<rect x="70" y="125" width="3" height="4" fill="#13232e"/>
+<rect x="60" y="137" width="3" height="4" fill="#13232e"/>
+<rect x="70" y="137" width="3" height="4" fill="#13232e"/>
+<rect x="60" y="149" width="3" height="4" fill="#13232e"/>
+<rect x="70" y="149" width="3" height="4" fill="#13232e"/>
+<rect x="78.66666666666667" y="90.39999999999999" width="19.66666666666667" height="66.60000000000001" fill="#edc77a"/>
+<rect x="84" y="98" width="3" height="4" fill="#13232e"/>
+<rect x="94" y="98" width="3" height="4" fill="#13232e"/>
+<rect x="84" y="110" width="3" height="4" fill="#13232e"/>
+<rect x="94" y="110" width="3" height="4" fill="#13232e"/>
+<rect x="84" y="122" width="3" height="4" fill="#13232e"/>
+<rect x="94" y="122" width="3" height="4" fill="#13232e"/>
+<rect x="84" y="134" width="3" height="4" fill="#13232e"/>
+<rect x="94" y="134" width="3" height="4" fill="#13232e"/>
+<rect x="84" y="146" width="3" height="4" fill="#13232e"/>
+<rect x="94" y="146" width="3" height="4" fill="#13232e"/>
+<rect x="103.33333333333334" y="76.52499999999999" width="19.666666666666657" height="80.47500000000001" fill="#edc77a"/>
+<rect x="109" y="84" width="3" height="4" fill="#13232e"/>
+<rect x="119" y="84" width="3" height="4" fill="#13232e"/>
+<rect x="109" y="96" width="3" height="4" fill="#13232e"/>
+<rect x="119" y="96" width="3" height="4" fill="#13232e"/>
+<rect x="109" y="108" width="3" height="4" fill="#13232e"/>
+<rect x="119" y="108" width="3" height="4" fill="#13232e"/>
+<rect x="109" y="120" width="3" height="4" fill="#13232e"/>
+<rect x="119" y="120" width="3" height="4" fill="#13232e"/>
+<rect x="109" y="132" width="3" height="4" fill="#13232e"/>
+<rect x="119" y="132" width="3" height="4" fill="#13232e"/>
+<rect x="109" y="144" width="3" height="4" fill="#13232e"/>
+<rect x="119" y="144" width="3" height="4" fill="#13232e"/>
+<rect x="128.0" y="108.9" width="19.666666666666657" height="48.099999999999994" fill="#edc77a"/>
+<rect x="134" y="116" width="3" height="4" fill="#13232e"/>
+<rect x="144" y="116" width="3" height="4" fill="#13232e"/>
+<rect x="134" y="128" width="3" height="4" fill="#13232e"/>
+<rect x="144" y="128" width="3" height="4" fill="#13232e"/>
+<rect x="134" y="140" width="3" height="4" fill="#13232e"/>
+<rect x="144" y="140" width="3" height="4" fill="#13232e"/>
+<rect x="152.66666666666669" y="111.675" width="19.666666666666657" height="45.325" fill="#edc77a"/>
+<rect x="158" y="119" width="3" height="4" fill="#13232e"/>
+<rect x="168" y="119" width="3" height="4" fill="#13232e"/>
+<rect x="158" y="131" width="3" height="4" fill="#13232e"/>
+<rect x="168" y="131" width="3" height="4" fill="#13232e"/>
+<rect x="158" y="143" width="3" height="4" fill="#13232e"/>
+<rect x="168" y="143" width="3" height="4" fill="#13232e"/>
+<rect x="177.33333333333334" y="83.925" width="19.666666666666657" height="73.075" fill="#edc77a"/>
+<rect x="183" y="91" width="3" height="4" fill="#13232e"/>
+<rect x="193" y="91" width="3" height="4" fill="#13232e"/>
+<rect x="183" y="103" width="3" height="4" fill="#13232e"/>
+<rect x="193" y="103" width="3" height="4" fill="#13232e"/>
+<rect x="183" y="115" width="3" height="4" fill="#13232e"/>
+<rect x="193" y="115" width="3" height="4" fill="#13232e"/>
+<rect x="183" y="127" width="3" height="4" fill="#13232e"/>
+<rect x="193" y="127" width="3" height="4" fill="#13232e"/>
+<rect x="183" y="139" width="3" height="4" fill="#13232e"/>
+<rect x="193" y="139" width="3" height="4" fill="#13232e"/>
+<rect x="183" y="151" width="3" height="4" fill="#13232e"/>
+<rect x="193" y="151" width="3" height="4" fill="#13232e"/>
+<polyline points="45,162 211,162" fill="none" stroke="#eff9fc" stroke-width="3" stroke-linejoin="round"/>
+<text x="128" y="197" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI, sans-serif" font-size="32" font-weight="700" fill="#eff9fc">10M</text>
+<text x="128" y="226" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI, sans-serif" font-size="10" font-weight="700" fill="#edc77a">ACHIEVEMENT</text>
+</svg>

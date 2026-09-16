@@ -1,0 +1,98 @@
+# ゲームデザイン（現行実装）
+
+プレイヤーは市長としてインフラと土地利用を置き、集約シミュレーションが人口・経済・交通・財政を進める。個別市民・個別車のエージェントシミュレーションではない。鉄道車両だけは権威あるランタイム物体。道路上の車・歩行者はリンク流量からの **表示サンプル**（`engine/graphics/road_activity.h`）。
+
+「計画」と書いた箇所以外は現行実装。バス・路面電車・空港の建設ツールは無い。
+
+## モード・進行
+
+`engine/game/game_session.h` — `GameSession`。
+
+- モード: `Standard` / `Sandbox` / `Demo`（Demo は実時間 1 時間 = 72,000 tick で終了）
+- 難易度: `Easy` / `Normal` / `Hard`。`difficulty_config_for`。Normal 開始資金 $500,000。Easy 650k / Hard 400k。製品はこれを `MunicipalFinanceConfig.initial_cash` にコピーする（ヘッダ既定 10000 は New Game 資金ではない）
+- 暦: シミュレーション 20 Hz（`realtime_simulation_ticks_per_second`）。都市月 = 2400 tick = x1 で 120 秒。開始年 1950
+- 表示用太陽時計はシミュレーション速度から独立（1 日 = 実時間 120 分。一時停止で止まる）
+- マイルストーン（順次）: Settlement → Town → City → RegionalCenter → Metropolis。人口・歳入・サービス・鉄道 ridership 等の組み合わせ
+- 初期アンロック: 生活道路、住居/商業、基本電気・上水・下水。Settlement で Collector/Arterial/工業/公共/鉄道。Town で Highway/RapidRail/`AdvancedUtilities`/`AdvancedCivic`/`RegionalTools`。**トレイに高度公共・地域協定の別カタログは無い。** Sandbox は全解放
+- 目標（City 到達後、一部は 3 ヶ月持続）: 人口 5000、雇用 2500、サービス被覆 0.80、鉄道 ridership 500、混雑 V/C≤0.70、健全財政
+- 失敗: 現金<0 または未払い支出かつ stress>0.80、過大債務かつ stress>0.90、開発後に人口 0。空の New Game は Healthy。Critical は一度自動一時停止。Sandbox は失敗しない
+- チュートリアル: `TutorialCourse::FirstCity`（12 ステップ）。鉄道は各駅停車 1 系統まで
+- イベント（実際にスポーンする）: 高失業→Regional Recession、好況→Industrial Boom、被覆不足→Utility Incident、混雑→Major Road Disruption、鉄道 ridership 高＋低混雑→Trade Opportunity。列挙にあっても **Rail Disruption / Migration Surge 等はスポーンしない**。Sandbox ではオフ
+
+`RegionalSystem` は `main.cpp` で tick されない。Municipalities 画面は区画の自治体集計（通常 1 タイル）。
+
+## 操作ツール
+
+`PlayerTool`: Select, Road, Rail, Zoning, Utility, Civic, Demolition, Inspect, Props。`BuildCategory` が対応（`engine/ui/player_ui.h`）。地形ブラシは同列挙に無く、Web が `terrainTool` を送り `TerrainToolMode`（Raise/Lower/Level/Smooth/Slope）と undo を `main.cpp` / `terrain_edit.h` が処理する。
+
+カメラ: 地形追従オービット。WASD / 右ドラッグ、ホイール、Q/E、R/F。道路建設中 `[`/`]` で目標標高 ±1 m。勾配上限 20%。`V` で運行中列車の前面視点（補間表示。権威ポーズは鉄道ランタイム）。
+
+設定: `%LOCALAPPDATA%\Metroplex\settings.ini`。既定 60 FPS キャップ（ベンチマークは除外）。`GraphicsPreset`: Low / Medium / High / Cinematic。`F11` ボーダレス。
+
+## 道路
+
+権威: `engine/transport/road_network_source.h`（安定 ID のソースセグメント）→ CSR `RoadNetwork`。回廊定義 `engine/corridor/`。組み込み `BuiltInCorridorPreset`: LocalStreet, Collector, Arterial, Highway, JapaneseOneLane, Japanese2/4/6/8Lane, Japanese2LaneMarked。
+
+建設: `RoadToolMode` Straight / Curve / Freeform / Grid。`engine/transport/road_tool.h`、プレビュー `road_preview`。標高は地形の派生（水平トポロジが権威）。Highway / 立体交差は **沿道ゾーニング格子を作らない**。
+
+交通需要: 製品ループは `AggregateTransportDemand` + `congestion_assignment`。個体車は作らない。表示上限: 車両 320、歩行者 192（`RoadActivityConfig`）。`TravelMode` に Bus/Tram があっても `ActiveTravelModeCount = 2`（道路私有・鉄道）。`MultimodalTransportSystem` は製品 tick に入らない。
+
+バス系統の建設・運行 UI は無い。
+
+## 区画・建物
+
+ゾーニング: トレイは住居/商業/工業/オフィス/混合/消去。密度 Low/Medium/High は成長の **天井**（`zoning_density` → `ParcelRecord::maximum_density`）。Inspect が上限を表示する。sim の `Civic` / `NoDevelopment` / `Unrestricted` はペイント項目ではない。矩形は回転可。ペイントはセル上書き。沿道格子のみ（`zoning_placement.h`、Brush / Marquee / Fill、既定 4 セル・1〜7）。公共・施設・鉄道フットプリントは除外。Highway / 立体交差は沿道格子を作らない。
+
+成長の権威は `ParcelBuildingSystem`（プレイヤーは棟を直接置かない）。許可は最大 2 件/tick。建設 400/800/1500 tick。`starter_bootstrap` は空都市の最初の住居/混合だけ地価・需要閾値を緩和（接道とユーティリティは必須）。
+
+`BuildingDevelopmentSystem` はセーブされるが **`main.cpp` で tick されない**。製品は `property_development_rate = 0` のため `GeneralizedLandUse` は C/I/O を建てない。チャンク開発レイヤを現行プレイと混同しない。
+
+建物用途: `BuildingUse` R/C/I/Mixed/Office。密度は天井。カタログ 58 件（`growable_buildings.cpp`）。不足時フォールバック。ランドマーク/ワンダーカタログは無い。
+
+プレイヤー設置: 公共 4 種とユーティリティ施設。Props は装飾のみ（上限 2000、sim 効果なし）。
+
+Workshop / プレイヤー公開カタログは未実装。
+
+## ユーティリティ
+
+製品ループの権威は **線網**: `PowerNetwork` / `WaterNetwork` / `SewageNetwork`（`engine/power/`、`engine/water/`）。プレイヤーは電線・上下水管と施設を置く。島が繋がらないと余力は届かない。沿道分配 `road_distribution.h`。開発ハードゲートは概ね service ≳ 0.35。
+
+`utilities::UtilitySystem`（半径施設・Telecom 含む）はコア試験用。**`main.cpp` は構築しない。** 通信のプレイヤーツールは無い。廃棄物容量は住民相当。公園/広場はコマンド上ユーティリティだが kWh ではない。
+
+プレイヤー施設 `UtilityFacilityKind`: WaterPlant, SewagePlant, OilPowerPlant, Landfill, WasteIncinerator, PocketPark, StationPlaza, MegaSolar, WindTurbine, LargeWindTurbine。例の石炭/原子力はこの列挙に無い。
+
+## 公共サービス
+
+`CivicServiceType`: Fire, Police, Healthcare, Education。トレイは Standard のみ（`Major` は描画スケール用）。到達は道路コスト、予算は出力。成果 `civic_outcomes.h` が経済修飾へ入る。政策は即時ターゲット、世帯・企業は都市月で半分ずつ近づく。
+
+## 経済・住宅・地価・財政
+
+- 経済: `engine/economy/aggregate_economy.h`。世帯 3 階級、企業業種、セクター Food/Manufacturing/Services。チャンク集約
+- 住宅: `engine/land_use/residential_housing.h`
+- 一般土地利用: `PropertyMarketState` は更新されるが建物は出さない（上記 rate=0）。圧力は区画需要へ
+- 地価: `land_value.h`（品質スコアと別の市場局面）
+- 移住: `migration_feedback.h`。外部は貨物ゲートウェイ接続が必要。住宅容量が上限
+- 貨物: 製品は `AggregateGoodsFlow`。`LogisticsSystem`（Port/Airport 列挙）はコア試験用で **製品 tick に無い**
+- 財政: `engine/finance/municipal_finance.h`。用途別税率 4 + 所得税・消費税。消防/警察/医療/教育予算。市債・手数料。政策は即時ターゲット、実効は月次
+
+統計は月次最大 2400 サンプル。グラフは Web UI。現行セーブは都市全体スコープ。
+
+## 鉄道
+
+`engine/rail/`。軌道・駅・車庫・系統。建設駅は LocalThreeCar と CentralTenCar（`LegacyCompact` は旧セーブ専用）。UI の運行は Local / Rapid。型の Express / Freight は建設トレイに出さない。既定運賃 $2.50。
+
+車両は固定 0.05s ステップ、180 m ブロック、編成長と 25 m クリアランス。駅停車は物理ホームに 0.05 m クランプ。ルートが編成に対し短すぎると拒否。縦断は `rail_vertical_alignment.h`（始終点高さの smoothstep サンプリング。地下は対象外）。
+
+## UI・情報
+
+本番 HUD は WebView2（`workplace/final.html`）。ネイティブ UI は WebView2 失敗時のフォールバック。言語 JA/EN。
+
+画面 `UiScreen`: City, Statistics, Finance, Municipalities, RailServices, Notifications, Settings, Credits, MainMenu, PauseMenu, ExitMenu, DemoEnding, NewGameSetup。
+
+オーバーレイ `OverlayKind`: 開発・交通・鉄道・上下水電力・公共・経済・貨物・環境。敷地問題は画面空間マーカー（`building_problems.h`、最大 32、道路/電力/上水/下水/経営）。Inspect: `engine/ui/inspection.cpp`。Advisor / City Feed: `advisor_news.h`、`city_news_desk.h`。通知 `notification_center.h`。
+
+New Game は地形プリセットを選ぶ（`RiverTerrace` / `MountainBasin` / `LakesideBasin`）。複数シードの自由探索マップではない。
+
+環境暴露（空気・騒音・水質インデックス）: `engine/environment/environment.h`。物理濃度ではない。
+
+Asset Builder は通常 HUD に出さない。`metroplex.exe --asset-builder`。

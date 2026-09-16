@@ -65,6 +65,7 @@ METROPLEX_UI_ICON(InfoViewServices, "tabler/outline/building-community.svg", "Se
 METROPLEX_UI_ICON(InfoViewTransit, "tabler/outline/route.svg", "Transit view")
 METROPLEX_UI_ICON(InfoViewDemand, "tabler/outline/chart-arrows-vertical.svg", "Demand view")
 METROPLEX_UI_ICON(Overview, "tabler/outline/layout-dashboard.svg", "Overview")
+METROPLEX_UI_ICON(CityCenter, "tabler/outline/home.svg", "Return to city center")
 METROPLEX_UI_ICON(StatusInfoViews, "tabler/outline/info-circle.svg", "Status and information views")
 METROPLEX_UI_ICON(Tiles, "tabler/outline/squares.svg", "Tiles")
 METROPLEX_UI_ICON(Transport, "tabler/outline/train.svg", "Transport")

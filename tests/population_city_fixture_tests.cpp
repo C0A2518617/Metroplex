@@ -108,12 +108,12 @@ std::optional<RoadLocalSample> nearest_road_sample(const RoadNetworkSource& road
 
 double road_half_width(metroplex::transport::RoadProfile profile) noexcept {
     switch (profile) {
-    case metroplex::transport::RoadProfile::Local: return 3.75;
+    case metroplex::transport::RoadProfile::Local: return 3.25;
     case metroplex::transport::RoadProfile::Collector: return 5.0;
     case metroplex::transport::RoadProfile::Arterial: return 9.60;
     case metroplex::transport::RoadProfile::HighCapacity: return 9.50;
     }
-    return 3.75;
+    return 3.25;
 }
 
 RoadGeometryPoint front_direction(const ParcelFootprint& footprint) noexcept {
@@ -350,6 +350,475 @@ int main() {
             preserved_50k.chunk_count == 4U) != 0)
         return 60;
     const auto regional_config = population_city_config_for_target(200'000U);
+    {
+        const auto config100 = population_city_config_for_target(100'000U);
+        const auto city100 = make_population_city_blueprint(config100);
+        const auto repeat100 = make_population_city_blueprint(config100);
+        auto ungrouped_config = config100;
+        ungrouped_config.enable_neighbourhood_massing = false;
+        const auto ungrouped = make_population_city_blueprint(ungrouped_config);
+        if (ungrouped.parcels.size() != city100.parcels.size() ||
+            ungrouped.roads.state_hash() != city100.roads.state_hash()) return 88;
+        std::size_t low_quarter_changes = 0U, shallow_station_shops = 0U;
+        const double belt_width = config100.blocks_x * config100.block_spacing;
+        const double belt_depth = config100.blocks_z * config100.block_spacing;
+        const double belt_x = belt_width * .5;
+        const double belt_z = test_rail_corridor_z_at(config100, belt_width, belt_depth, belt_x);
+        const double belt_angle = std::atan2(
+            test_rail_corridor_z_at(config100, belt_width, belt_depth, belt_x+1.0) -
+                test_rail_corridor_z_at(config100, belt_width, belt_depth, belt_x-1.0), 2.0);
+        std::size_t belt_changes=0U, northern_shoulders=0U, retained_anchors=0U;
+        for (std::size_t i = 0; i < city100.parcels.size(); ++i) {
+            const auto& p = city100.parcels[i];
+            const auto& old = ungrouped.parcels[i];
+            const auto& f = p.formation.footprint;
+            const auto& o = old.formation.footprint;
+            if (f.center_x != o.center_x || f.center_z != o.center_z ||
+                f.width != o.width || f.depth != o.depth || f.rotation != o.rotation ||
+                p.open_space != old.open_space || p.buildable != old.buildable ||
+                p.planned_floor_count != repeat100.parcels[i].planned_floor_count) return 88;
+            if (p.planned_floor_count != old.planned_floor_count) {
+                if (!p.buildable || p.planned_floor_count < 2U || p.planned_floor_count > 3U ||
+                    old.planned_floor_count < 4U || old.planned_floor_count >= 10U ||
+                    (p.formation.land_use != metroplex::building::BuildingUse::Commercial &&
+                        p.formation.land_use != metroplex::building::BuildingUse::Office)) return 88;
+                ++low_quarter_changes;
+            }
+            if (old.buildable && old.planned_floor_count >= 10U) {
+                if (p.planned_floor_count != old.planned_floor_count) return 94;
+                ++retained_anchors;
+            }
+            const bool business = p.formation.land_use == metroplex::building::BuildingUse::Commercial ||
+                p.formation.land_use == metroplex::building::BuildingUse::Office;
+            if (p.buildable && business && old.planned_floor_count >= 4U && old.planned_floor_count < 10U) {
+                const double dx=f.center_x-belt_x, dz=f.center_z-belt_z;
+                const double along=dx*std::cos(belt_angle)+dz*std::sin(belt_angle);
+                const double lateral=-dx*std::sin(belt_angle)+dz*std::cos(belt_angle);
+                // Interior margin avoids a test depending on a tangent-rounding boundary.
+                if (std::abs(along)<149.0 && lateral>17.0 && lateral<104.0) {
+                    if (p.planned_floor_count>3U) {
+                        std::cerr << "Station shopping belt retained an isolated mid-rise: "
+                            << f.center_x << ',' << f.center_z << " floors=" << p.planned_floor_count
+                            << " infill=" << p.street_infill << '\n';
+                        return 94;
+                    }
+                    ++belt_changes;
+                }
+                const double peak=std::pow((f.center_x/belt_width-.50)/.10,2.0)+
+                    std::pow((f.center_z/belt_depth-.46)/.10,2.0);
+                if (peak<.95 && lateral<0.0) {
+                    if (p.planned_floor_count!=old.planned_floor_count) return 94;
+                    ++northern_shoulders;
+                }
+            }
+            if (p.street_infill && f.depth < 9.0) {
+                if (f.depth > 6.8 || p.planned_floor_count > 3U ||
+                    std::hypot(f.center_x - config100.blocks_x * config100.block_spacing * .5,
+                        f.center_z - config100.blocks_z * config100.block_spacing * .5) > 180.0)
+                    return 89;
+                ++shallow_station_shops;
+            }
+        }
+        if (low_quarter_changes < 20U || low_quarter_changes > 250U ||
+            shallow_station_shops < 10U || shallow_station_shops > 80U) return 89;
+        if (belt_changes<12U || northern_shoulders<4U || retained_anchors!=8U) {
+            std::cerr << "Station hierarchy: low belt=" << belt_changes << " shoulders="
+                << northern_shoulders << " anchors=" << retained_anchors << '\n';
+            return 94;
+        }
+        std::cout << "Station hierarchy: low belt=" << belt_changes << " shoulders="
+            << northern_shoulders << " anchors=" << retained_anchors << '\n';
+        std::cout << "100K grouped low-rise plots=" << low_quarter_changes
+            << " shallow station infill=" << shallow_station_shops << '\n';
+        // Regression: the previous 500K-index production cap silently dropped
+        // ALL landscape and parcel dressing, although the 50K mesh test passed.
+        metroplex::terrain::TerrainConfig city_ground_config{};
+        city_ground_config.fixture=metroplex::terrain::TerrainFixture::Flat;
+        metroplex::terrain::TerrainHeightfield city_ground(city_ground_config);
+        const auto rail100 = make_population_city_rail_fixture(city100, city_ground);
+        const auto& central100 = rail100.stations.at(1);
+        const auto station_spec = metroplex::rail::rail_station_layout_spec(central100.layout);
+        if (central100.layout != metroplex::rail::RailStationLayout::CorridorThreeCar ||
+            station_spec.platform_length < 3.0 * 20.0 || station_spec.tracks != 2U)
+            return 92;
+        for (std::uint32_t track = 0; track < 2U; ++track) {
+            const double offset = metroplex::rail::rail_station_track_offset(central100.layout, track);
+            const double platform = metroplex::rail::rail_station_platform_offset(central100.layout, track);
+            if (std::abs(std::abs(offset) - metroplex::rail::rail_standard_station_track_offset) > 1e-9 ||
+                std::abs(platform - offset) -
+                    metroplex::rail::rail_station_platform_half_width(central100.layout) < 1.49)
+                return 92;
+        }
+        const ParcelFootprint platform_site{central100.x, central100.z,
+            station_spec.half_track_length * 2.0, 12.2, central100.heading_radians};
+        for (const auto& p : city100.parcels) {
+            if (p.buildable && footprints_overlap(platform_site, p.formation.footprint)) {
+                std::cerr << "Three-car platform overlaps building at "
+                    << p.formation.footprint.center_x << ',' << p.formation.footprint.center_z << '\n';
+                return 92;
+            }
+        }
+        for (const auto& road : city100.roads.segments()) {
+            if (road_intersects_expanded_footprint(city100.roads, road,
+                    platform_site, road_half_width(road.profile) + .05)) {
+                std::cerr << "Three-car platform overlaps road " << road.id << '\n';
+                return 92;
+            }
+        }
+        metroplex::rail::RailNetwork network100;
+        std::string station_error;
+        if (!network100.restore_persistent_state(rail100, &station_error) ||
+            !network100.validate_invariants() ||
+            make_population_city_rail_service_plan(city100, network100,
+                PopulationCityRailServicePattern::RegionalThrough).route.empty()) return 92;
+        const metroplex::graphics::RoadRenderBounds station_bounds{
+            central100.x - 45.0, central100.z - 45.0,
+            central100.x + 45.0, central100.z + 45.0};
+        // Check emitted geometry at the city-view LOD, not only the enum:
+        // both side-platform roofs must survive the stairwell cutout.
+        for (const auto lod : {metroplex::graphics::CorridorRenderLod::Near,
+                metroplex::graphics::CorridorRenderLod::Medium,
+                metroplex::graphics::CorridorRenderLod::Far}) {
+        const auto station_mesh = metroplex::graphics::build_rail_mesh(network100,
+            0.0, &city_ground, &station_bounds, &city100.roads,
+            lod);
+        std::array<bool, 4> canopy_ends{};
+        for (const auto& v : station_mesh.vertices) {
+            if (v.color[0] != .22F || v.color[1] != .29F || v.color[2] != .31F ||
+                v.position[1] < 3.2F || v.position[1] > 4.1F) continue;
+            const double dx=v.position[0]-central100.x, dz=v.position[2]-central100.z;
+            const double along=dx*std::cos(central100.heading_radians)+dz*std::sin(central100.heading_radians);
+            const double lateral=-dx*std::sin(central100.heading_radians)+dz*std::cos(central100.heading_radians);
+            if (std::abs(along) > 20.0 && std::abs(lateral) > 3.0 && std::abs(lateral) < 6.0)
+                canopy_ends[(along > 0.0 ? 2U : 0U) + (lateral > 0.0 ? 1U : 0U)] = true;
+        }
+        if (!std::all_of(canopy_ends.begin(), canopy_ends.end(), [](bool v) { return v; })) {
+            std::cerr << "Three-car station canopy is missing at city LOD\n";
+            std::cerr << "LOD=" << static_cast<int>(lod) << '\n';
+            return 93;
+        }
+        }
+        const auto city_budget=population_city_landscape_budget(config100.target_population);
+        const auto city_landscape=build_population_city_landscape_mesh(city100,&city_ground,
+            false,city_budget.vertices,city_budget.indices);
+        if (city_landscape.metrics.truncated || city_landscape.mesh.vertices.empty() ||
+            city_landscape.mesh.indices.size()>=city_budget.indices*9/10 ||
+            city_landscape.metrics.rail_boundary_fence_spans==0U) {
+            std::cerr << "100K production landscape missing/headroom exhausted: vertices="
+                << city_landscape.mesh.vertices.size() << " indices="
+                << city_landscape.mesh.indices.size() << " truncated="
+                << city_landscape.metrics.truncated << '\n';
+            return 86;
+        }
+        std::cout << "100K production landscape: vertices=" << city_landscape.mesh.vertices.size()
+            << " indices=" << city_landscape.mesh.indices.size() << '\n';
+        for (const auto& v : city_landscape.mesh.vertices) {
+            if (v.color[0] != .16F || v.color[1] != .20F || v.color[2] != .18F) continue;
+            const double dx=v.position[0]-central100.x, dz=v.position[2]-central100.z;
+            const double along=dx*std::cos(central100.heading_radians)+dz*std::sin(central100.heading_radians);
+            const double lateral=-dx*std::sin(central100.heading_radians)+dz*std::cos(central100.heading_radians);
+            if (std::abs(along) < 32.5 && std::abs(lateral) < 6.0) {
+                std::cerr << "Corridor fence cuts through extended station platform\n";
+                return 93;
+            }
+        }
+        const auto forecourt = std::find_if(city100.parcels.begin(), city100.parcels.end(),
+            [](const auto& p) { return p.district == CityDistrict::StationFront &&
+                p.open_space == OpenSpaceType::Park && std::abs(p.renewal_priority - .07) < 1e-6; });
+        if (forecourt == city100.parcels.end()) return 87;
+        const auto& court = forecourt->formation.footprint;
+        std::size_t shelter_left = 0U, shelter_right = 0U;
+        for (const auto& v : city_landscape.mesh.vertices) {
+            if (v.color[0] != .19F || v.color[1] != .275F || v.color[2] != .315F) continue;
+            const double dx = v.position[0] - court.center_x;
+            const double dz = v.position[2] - court.center_z;
+            const double lx = dx * std::cos(court.rotation) + dz * std::sin(court.rotation);
+            const double lz = -dx * std::sin(court.rotation) + dz * std::cos(court.rotation);
+            if (std::abs(lx) < 1.8 || std::abs(lx) > court.width * .5 ||
+                std::abs(lz) > court.depth * .5 || v.position[1] < 2.8F || v.position[1] > 3.3F) {
+                std::cerr << "Station shelter obstructs access or escapes forecourt\n";
+                return 87;
+            }
+            if (lx < 0.0) ++shelter_left; else ++shelter_right;
+        }
+        if (shelter_left < 8U || shelter_right < 8U) return 87;
+        const double market_station_x=config100.blocks_x*config100.block_spacing*.5;
+        const double market_station_z=test_rail_corridor_z_at(config100,
+            config100.blocks_x*config100.block_spacing,config100.blocks_z*config100.block_spacing,
+            market_station_x);
+        const double tangent_sample=std::max(.5,config100.block_spacing*.04);
+        const double market_heading=std::atan2(test_rail_corridor_z_at(config100,
+            config100.blocks_x*config100.block_spacing,config100.blocks_z*config100.block_spacing,
+            market_station_x+tangent_sample)-test_rail_corridor_z_at(config100,
+            config100.blocks_x*config100.block_spacing,config100.blocks_z*config100.block_spacing,
+            market_station_x-tangent_sample),2.0*tangent_sample);
+        const auto market_layout=metroplex::graphics::central_station_spatial_layout(
+            market_station_x,market_station_z,market_heading,1.0,1.15);
+        std::array<std::size_t,3> edge_areas{};
+        std::size_t edge_pockets=0U;
+        for (const auto& p:city100.parcels) {
+            if (!p.station_edge_pocket) continue;
+            ++edge_pockets;
+            const auto& f=p.formation.footprint;
+            const double dx=f.center_x-market_station_x,dz=f.center_z-market_station_z;
+            const double u=dx*std::cos(market_heading)+dz*std::sin(market_heading);
+            const double v=-dx*std::sin(market_heading)+dz*std::cos(market_heading);
+            if (u>30 && u<110 && v>5 && v<30) ++edge_areas[0];
+            if (u< -35 && u> -130 && v>5 && v<30) ++edge_areas[1];
+            if (u< -30 && u> -90 && v< -20 && v> -38) ++edge_areas[2];
+            if (p.buildable || p.open_space!=OpenSpaceType::Greenway ||
+                f.width<3.0 || f.depth<3.0 ||
+                footprints_overlap(f,market_layout.hall) ||
+                footprints_overlap(f,market_layout.street_plaza) ||
+                footprints_overlap(f,market_layout.opposite_landing) ||
+                footprints_overlap(f,court)) return 94;
+            for (const auto& other:city100.parcels) {
+                if (&p==&other || other.open_space==OpenSpaceType::RailCorridor) continue;
+                if (footprints_overlap(f,other.formation.footprint)) {
+                    std::cerr << "Station edge pocket overlaps an occupied parcel\n";
+                    return 94;
+                }
+            }
+            for (const auto& road:city100.roads.segments())
+                if (road_intersects_expanded_footprint(city100.roads,road,f,
+                        road_half_width(road.profile)+.05)) return 94;
+            // Check the entire rotated footprint against the curved railway,
+            // not only its centre or a presumed straight rail axis.
+            for (double fx : {-.5,0.0,.5}) for (double fz : {-.5,0.0,.5}) {
+                const double px=f.center_x+std::cos(f.rotation)*f.width*fx-
+                    std::sin(f.rotation)*f.depth*fz;
+                const double pz=f.center_z+std::sin(f.rotation)*f.width*fx+
+                    std::cos(f.rotation)*f.depth*fz;
+                if (std::abs(pz-test_rail_corridor_z_at(config100,
+                        config100.blocks_x*config100.block_spacing,
+                        config100.blocks_z*config100.block_spacing,px))<6.75) return 94;
+            }
+        }
+        std::cout << "Station edge pockets=" << edge_pockets << " target areas="
+            << edge_areas[0] << ',' << edge_areas[1] << ',' << edge_areas[2] << '\n';
+        if (edge_pockets>40U || std::any_of(edge_areas.begin(),edge_areas.end(),
+                [](auto count) {return count==0U;})) return 94;
+        // The small road-side pockets must no longer be five identical trees.
+        // Inspect emitted geometry, not merely different random seed values.
+        double minimum_micro_top=100.0,maximum_micro_top=0.0;
+        std::size_t micro_pockets=0U;
+        for (const auto& p:city100.parcels) {
+            const auto& f=p.formation.footprint;
+            if (!p.station_edge_pocket || f.width>=5.0) continue;
+            ++micro_pockets;
+            double top=0.0;
+            for (const auto& vertex:city_landscape.mesh.vertices) {
+                const double dx=vertex.position[0]-f.center_x,dz=vertex.position[2]-f.center_z;
+                const double lx=dx*std::cos(f.rotation)+dz*std::sin(f.rotation);
+                const double lz=-dx*std::sin(f.rotation)+dz*std::cos(f.rotation);
+                if (std::abs(lx)<=f.width*.5 && std::abs(lz)<=f.depth*.5)
+                    top=std::max(top,static_cast<double>(vertex.position[1]));
+            }
+            minimum_micro_top=std::min(minimum_micro_top,top);
+            maximum_micro_top=std::max(maximum_micro_top,top);
+        }
+        if (micro_pockets<3U || maximum_micro_top-minimum_micro_top<.7) {
+            std::cerr << "Station planting repeated a uniform silhouette: "
+                << minimum_micro_top << ".." << maximum_micro_top << '\n';
+            return 95;
+        }
+        std::size_t market_shops=0U,market_walks=0U,left_shops=0U,right_shops=0U;
+        std::size_t extended_market_shops=0U;
+        for (const auto& p:city100.parcels) {
+            if (!p.station_market) continue;
+            const auto& f=p.formation.footprint;
+            if (p.buildable) {
+                ++market_shops;
+                const double u=(f.center_x-market_station_x)*std::cos(market_heading)+
+                    (f.center_z-market_station_z)*std::sin(market_heading);
+                if (u<0) ++left_shops; else ++right_shops;
+                if (f.depth>9.0) ++extended_market_shops;
+                // Extra density grows away from the plaza. The public-facing
+                // edge must remain exactly where its connected apron begins.
+                if (std::abs(std::abs(u)-f.depth*.5-13.5)>1e-6 ||
+                    f.depth<8.2-1e-6 || f.depth>10.2+1e-6) {
+                    std::cerr << "Station shop moved its public edge: u=" << u
+                        << " depth=" << f.depth << '\n';
+                    return 90;
+                }
+                if (p.formation.land_use!=metroplex::building::BuildingUse::Commercial ||
+                    p.planned_floor_count<2U || p.planned_floor_count>3U ||
+                    !city100.roads.find_segment(p.formation.road_id) ||
+                    footprints_overlap(f,court) || footprints_overlap(f,market_layout.street_plaza) ||
+                    footprints_overlap(f,market_layout.hall)) return 90;
+            } else {
+                ++market_walks;
+                auto joint=f; joint.width+=.12; joint.depth+=.12;
+                if (f.depth<3.0 || (!footprints_overlap(joint,court) &&
+                    !footprints_overlap(joint,market_layout.street_plaza))) return 90;
+                for (const auto& other:city100.parcels)
+                    if (other.buildable && footprints_overlap(f,other.formation.footprint)) return 90;
+            }
+        }
+        std::cout << "Station market: shops=" << market_shops << " walks=" << market_walks << '\n';
+        if (extended_market_shops==0U) {
+            std::cerr << "Station market backland infill produced no denser plots\n";
+            return 90;
+        }
+        if (market_shops<3U || market_shops>6U || market_walks!=market_shops ||
+            left_shops==0U || right_shops==0U) return 90;
+        auto baseline_config=config100;
+        baseline_config.enable_street_infill=false;
+        const auto baseline100=make_population_city_blueprint(baseline_config);
+        if (city100.metrics.street_infill_parcels<20U ||
+            city100.metrics.street_infill_parcels>240U ||
+            city100.metrics.street_infill_area<1200.0 ||
+            city100.metrics.buildable_parcels!=baseline100.metrics.buildable_parcels+
+                city100.metrics.street_infill_parcels ||
+            city100.roads.state_hash()!=baseline100.roads.state_hash() ||
+            city100.metrics.high_rise_parcels!=baseline100.metrics.high_rise_parcels ||
+            city100.metrics.street_infill_area!=repeat100.metrics.street_infill_area) {
+            std::cerr << "100K infill failed density/boundedness/stability: count="
+                << city100.metrics.street_infill_parcels << " area="
+                << city100.metrics.street_infill_area << '\n';
+            return 81;
+        }
+        // Filling the gaps must not remove a pre-existing public space or
+        // reassign an established plot. Geometry remains authoritative.
+        std::size_t existing_index=0U;
+        for (std::size_t i=0U;i<city100.parcels.size();++i) {
+            const auto& parcel=city100.parcels[i];
+            const auto& repeated=repeat100.parcels[i];
+            const auto& f=parcel.formation.footprint;
+            const auto& r=repeated.formation.footprint;
+            if (f.center_x!=r.center_x || f.center_z!=r.center_z ||
+                f.width!=r.width || f.depth!=r.depth || f.rotation!=r.rotation ||
+                parcel.formation.road_id!=repeated.formation.road_id)
+                return 82;
+            if (parcel.station_edge_pocket!=repeated.station_edge_pocket) return 82;
+            // Decorative pockets fill only the space left by the chosen
+            // baseline/infill layout; they must not alter existing addresses.
+            if (parcel.station_edge_pocket) continue;
+            if (parcel.street_infill) {
+                if (!parcel.buildable || parcel.planned_floor_count<2U ||
+                    parcel.planned_floor_count>5U || f.width<6.6 || f.width>7.4 ||
+                    f.depth<6.2 || f.depth>11.0 || parcel.formation.road_id==0U)
+                    return 83;
+            } else {
+                while (existing_index<baseline100.parcels.size() &&
+                    baseline100.parcels[existing_index].station_edge_pocket) ++existing_index;
+                if (existing_index>=baseline100.parcels.size()) return 84;
+                const auto& original=baseline100.parcels[existing_index++];
+                const auto& o=original.formation.footprint;
+                if (f.center_x!=o.center_x || f.center_z!=o.center_z ||
+                    f.width!=o.width || f.depth!=o.depth || f.rotation!=o.rotation ||
+                    parcel.open_space!=original.open_space || parcel.buildable!=original.buildable)
+                    return 84;
+            }
+        }
+        while (existing_index<baseline100.parcels.size() &&
+            baseline100.parcels[existing_index].station_edge_pocket) ++existing_index;
+        if (existing_index!=baseline100.parcels.size()) return 84;
+        std::cout << "100K street infill: plots=" << city100.metrics.street_infill_parcels
+            << " area=" << city100.metrics.street_infill_area << "m2\n";
+        auto skyline_config=config100;
+        skyline_config.enable_station_skyline=true;
+        const auto skyline=make_population_city_blueprint(skyline_config);
+        std::string skyline_error;
+        if (!validate_population_city_blueprint(skyline,&skyline_error) ||
+            skyline.metrics.buildable_parcels<1400U ||
+            skyline.roads.state_hash()!=city100.roads.state_hash() ||
+            skyline.metrics.high_rise_parcels<=city100.metrics.high_rise_parcels+10U ||
+            skyline.metrics.high_rise_parcels>200U) {
+            std::cerr << "Station skyline invalid: " << skyline_error << " highrise=" << skyline.metrics.high_rise_parcels << '\n';
+            return 91;
+        }
+        // High-rises use genuinely consolidated lots; protected station shops
+        // and their aprons retain exact geometry instead of being swallowed.
+        for (const auto& before:city100.parcels) {
+            if (!before.station_market) continue;
+            const auto& a=before.formation.footprint;
+            if (std::none_of(skyline.parcels.begin(),skyline.parcels.end(),[&](const auto& after) {
+                const auto& b=after.formation.footprint;
+                return after.station_market && a.center_x==b.center_x && a.center_z==b.center_z &&
+                    a.width==b.width && a.depth==b.depth && a.rotation==b.rotation &&
+                    before.planned_floor_count==after.planned_floor_count && before.buildable==after.buildable;
+            })) return 92;
+        }
+        const auto skyline_repeat=make_population_city_blueprint(skyline_config);
+        if (skyline_repeat.metrics.high_rise_parcels!=skyline.metrics.high_rise_parcels ||
+            skyline_repeat.parcels.size()!=skyline.parcels.size()) return 93;
+        for (std::size_t i=0;i<skyline.parcels.size();++i)
+            if (skyline.parcels[i].planned_floor_count!=skyline_repeat.parcels[i].planned_floor_count ||
+                skyline.parcels[i].formation.footprint.center_x!=skyline_repeat.parcels[i].formation.footprint.center_x ||
+                skyline.parcels[i].formation.footprint.center_z!=skyline_repeat.parcels[i].formation.footprint.center_z) return 94;
+        std::cout << "Station skyline: highrise=" << skyline.metrics.high_rise_parcels << '\n';
+        std::string error;
+        if (config100.blocks_x * config100.blocks_z <=
+                preserved_50k.blocks_x * preserved_50k.blocks_z ||
+            !validate_population_city_blueprint(city100, &error) ||
+            city100.roads.state_hash() != repeat100.roads.state_hash() ||
+            city100.metrics.buildable_parcels < 1580U ||
+            // The 100K skyline now has a mid-rise majority and fewer landmarks.
+            city100.metrics.high_rise_parcels < 6U ||
+            city100.metrics.high_rise_parcels > 20U ||
+            city100.metrics.buildable_parcels != repeat100.metrics.buildable_parcels ||
+            city100.metrics.high_rise_parcels != repeat100.metrics.high_rise_parcels ||
+            std::count_if(city100.metrics.parcels_by_district.begin(),
+                city100.metrics.parcels_by_district.end(),
+                [](auto count) { return count > 0; }) != CityDistrictCount) {
+            std::cerr << "100K city failed scale/determinism/spatial gates: " << error
+                << " buildings=" << city100.metrics.buildable_parcels
+                << " highrise=" << city100.metrics.high_rise_parcels
+                << " roads=" << city100.roads.segments().size() << '\n';
+            return 80;
+        }
+        std::cout << "100K Tamagawa: buildings=" << city100.metrics.buildable_parcels
+            << " highrise=" << city100.metrics.high_rise_parcels
+            << " roads=" << city100.roads.segments().size() << '\n';
+        if (city100.parcels.size() != repeat100.parcels.size()) return 81;
+        for (std::size_t i = 0; i < city100.parcels.size(); ++i) {
+            const auto& a = city100.parcels[i].formation.footprint;
+            const auto& b = repeat100.parcels[i].formation.footprint;
+            if (a.center_x != b.center_x || a.center_z != b.center_z ||
+                a.width != b.width || a.depth != b.depth || a.rotation != b.rotation) return 82;
+            if (city100.parcels[i].buildable && city100.parcels[i].planned_floor_count >= 10U) {
+                const double px = a.center_x / (config100.blocks_x * config100.block_spacing);
+                const double pz = a.center_z / (config100.blocks_z * config100.block_spacing);
+                const double central = std::pow((px - .50) / .13, 2.0) +
+                    std::pow((pz - .46) / .13, 2.0);
+                const double east = std::pow((px - .76) / .09, 2.0) +
+                    std::pow((pz - .60) / .11, 2.0);
+                if (std::min(central, east) > 1.0) {
+                    std::cerr << "100K skyline landmark escaped its cluster\n";
+                    return 83;
+                }
+            }
+        }
+        if (city100.metrics.station_aligned_frontage_parcels < 12U) {
+            std::cerr << "100K station avenue lost its continuous frontage\n";
+            return 84;
+        }
+        // Rail-side urbanisation must change actual land use, not merely
+        // recolour the former eight-span lawn. Keep central station access,
+        // put ordinary road-connected shops on the outer approach instead.
+        std::size_t rail_edge_shops = 0U, retained_transition_spans = 0U;
+        for (const auto& parcel : city100.parcels) {
+            if (parcel.open_space == OpenSpaceType::Greenway &&
+                parcel.renewal_priority >= .071 - 1e-6 &&
+                parcel.renewal_priority <= .073 + 1e-6) ++retained_transition_spans;
+            if (!parcel.buildable || std::abs(parcel.renewal_priority - .63) > 1e-6) continue;
+            ++rail_edge_shops;
+            if (parcel.formation.land_use != metroplex::building::BuildingUse::Commercial ||
+                parcel.formation.road_id == 0U || parcel.planned_floor_count != 2U ||
+                parcel.formation.footprint.width * parcel.formation.footprint.depth < 40.0 ||
+                parcel.initial_capacity_weight <= 0.0) return 85;
+        }
+        if (rail_edge_shops < 8U || retained_transition_spans > 4U ||
+            city100.metrics.station_transition_plazas < 2U ||
+            city100.metrics.station_transition_mobility_courts < 2U) {
+            std::cerr << "100K rail edge reverted to a continuous greenway: shops="
+                << rail_edge_shops << " transition=" << retained_transition_spans << '\n';
+            return 85;
+        }
+        std::cout << "100K rail edge: shops=" << rail_edge_shops
+            << " retained station spans=" << retained_transition_spans << '\n';
+    }
     if (check(regional_config.target_population == 200'000U &&
             regional_config.blocks_x == 32U && regional_config.blocks_z == 32U &&
             regional_config.chunk_count == 9U) != 0)
@@ -450,6 +919,123 @@ int main() {
                 megacity.roads.segments().size() << '\n';
             return 69;
         }
+    }
+    {
+        const auto shinkyo=make_population_city_blueprint(shinkyo_city_config());
+        std::string shinkyo_error;
+        if (!validate_population_city_blueprint(shinkyo,&shinkyo_error)) {
+            std::cerr << "Shinkyo geometry invalid: " << shinkyo_error << '\n'; return 96;
+        }
+        const auto settlement=make_city_settlement(shinkyo);
+        const auto columns=population_city_region_columns(shinkyo.config);
+        if(columns!=12U) return 100;
+        const double width=shinkyo.config.blocks_x*shinkyo.config.block_spacing;
+        const double depth=shinkyo.config.blocks_z*shinkyo.config.block_spacing;
+        std::vector<unsigned> geographic_homes(shinkyo.config.chunk_count);
+        double housing_units=0,occupied_units=0,job_capacity=0;
+        for(std::size_t i=0;i<shinkyo.parcels.size();++i) {
+            const auto& p=shinkyo.parcels[i];const auto& f=p.formation.footprint;
+            const auto x=static_cast<unsigned>(std::clamp(f.center_x/width,0.0,.999999)*columns);
+            const auto z=static_cast<unsigned>(std::clamp(f.center_z/depth,0.0,.999999)*8);
+            if(p.chunk_index!=z*columns+x) return 100;
+            if(!p.buildable)continue;
+            if(p.formation.land_use==metroplex::building::BuildingUse::Residential) {
+                ++geographic_homes[p.chunk_index];
+                housing_units+=std::ceil(settlement.parcels[i].capacity/3.0);
+                occupied_units+=settlement.parcels[i].occupied/3.0;
+            } else job_capacity+=settlement.parcels[i].capacity;
+        }
+        const double vacancy=1.0-occupied_units/housing_units;
+        if(vacancy<.04||vacancy>.17||job_capacity<settlement.residents*.40||
+            job_capacity>settlement.residents*.52) return 100;
+        std::cout << "Shinkyo settlement: housing units=" << housing_units << " vacancy=" << vacancy
+            << " job capacity=" << job_capacity << '\n';
+        auto unshaped_config=shinkyo_city_config();
+        unshaped_config.enable_metropolis_hierarchy=false;
+        const auto unshaped=make_population_city_blueprint(unshaped_config);
+        if (unshaped.parcels.size()!=shinkyo.parcels.size()) return 99;
+        std::size_t tall=0, anchors=0, outer_count=0, outer_tall=0;
+        double outer_floors=0, core_floors=0; std::size_t core_count=0;
+        std::vector<std::array<double,2>> landmark_positions;
+        constexpr double core_x=2560.0*.61;
+        const double core_z=2304.0*(.30+.61*.40)+std::sin(.61*std::numbers::pi)*32.0*.42+145.0;
+        for (std::size_t i=0;i<shinkyo.parcels.size();++i) {
+            const auto& p=shinkyo.parcels[i]; const auto& f=p.formation.footprint;
+            const auto& before=unshaped.parcels[i].formation.footprint;
+            if (f.center_x!=before.center_x || f.center_z!=before.center_z ||
+                f.width!=before.width || f.depth!=before.depth || p.buildable!=unshaped.parcels[i].buildable) return 99;
+            if (!p.buildable) continue;
+            if (p.planned_floor_count>=16) ++tall;
+            if (p.planned_floor_count>56) {
+                ++anchors;
+                if (f.width<13 || f.depth<10 || f.center_x<1300 || f.center_x>1900) return 99;
+                for (const auto& other:landmark_positions)
+                    if (std::hypot(f.center_x-other[0],f.center_z-other[1])<65) return 99;
+                landmark_positions.push_back({f.center_x,f.center_z});
+            }
+            // Sample a geographic region, not only buildings already known
+            // to be tall: a flattened core must make this regression fail.
+            if (std::hypot((f.center_x-core_x)/260.0,(f.center_z-core_z)/185.0)<.75) {
+                core_floors+=p.planned_floor_count; ++core_count;
+                if (!p.station_market && !p.street_infill && f.width>=13 && f.depth>=10 &&
+                    p.formation.land_use!=metroplex::building::BuildingUse::Industrial &&
+                    p.planned_floor_count<30) return 99;
+            }
+            if (f.center_x<350 || f.center_x>2300 || f.center_z<350 || f.center_z>2100) {
+                ++outer_count;outer_floors+=p.planned_floor_count;
+                if (p.planned_floor_count>=10) ++outer_tall;
+            }
+        }
+        std::cout << "Shinkyo hierarchy: landmarks=" << anchors << " tall=" << tall
+            << " outer_high=" << outer_tall << " outer_mean=" << outer_floors/std::max<std::size_t>(1,outer_count)
+            << " core_mean=" << core_floors/std::max<std::size_t>(1,core_count) << '\n';
+        if (anchors!=3 || tall<25 || tall>500 || core_count<5 || outer_count<100 ||
+            outer_tall>outer_count/25 || outer_floors/outer_count>6.0 ||
+            core_floors/core_count<3.0*outer_floors/outer_count) return 99;
+        const auto repeated=make_city_settlement(shinkyo);
+        std::uint64_t residents=0,jobs=0;
+        for (std::size_t i=0;i<settlement.parcels.size();++i) {
+            const auto& entry=settlement.parcels[i];
+            if (entry.occupied>entry.capacity || entry.capacity!=repeated.parcels[i].capacity ||
+                entry.occupied!=repeated.parcels[i].occupied) return 97;
+            if (!shinkyo.parcels[i].buildable) {if(entry.capacity!=0) return 97;continue;}
+            if (entry.capacity==entry.occupied) return 97; // real vacancies, not full-capacity staging
+            if (shinkyo.parcels[i].formation.land_use==metroplex::building::BuildingUse::Residential)
+                residents+=entry.occupied;
+            else jobs+=entry.occupied;
+        }
+        if (residents!=settlement.residents || jobs!=settlement.jobs ||
+            residents<=10'000'000U || residents>=11'000'000U || residents%1000U==0U ||
+            jobs%1000U==0U || shinkyo.metrics.buildable_parcels<8'000U ||
+            shinkyo.config.seed==population_city_config_for_target(100'000U).seed) return 97;
+        std::cout << "Shinkyo: residents=" << residents << " jobs=" << jobs
+            << " buildings=" << shinkyo.metrics.buildable_parcels << '\n';
+        auto serviced = shinkyo;
+        const auto sites = reserve_city_civic_sites(serviced);
+        std::vector<bool> used(serviced.parcels.size(), false);
+        std::vector<std::array<unsigned,4>> district_services(shinkyo.config.chunk_count);
+        constexpr std::array widths{18.0,16.0,22.0,24.0};
+        constexpr std::array depths{14.0,14.0,20.0,18.0};
+        for (const auto& site : sites) {
+            if (site.parcel_index >= serviced.parcels.size() || site.service >= 4U ||
+                site.chunk_index >= district_services.size() || used[site.parcel_index]) return 98;
+            used[site.parcel_index] = true;
+            const auto& p = serviced.parcels[site.parcel_index];
+            const double dx=p.formation.footprint.center_x/(width/columns)-(site.chunk_index%columns+.5);
+            const double dz=p.formation.footprint.center_z/(depth/8)-(site.chunk_index/columns+.5);
+            if(dx*dx+dz*dz>4.0)return 100;
+            if (p.buildable || !p.civic_site || p.formation.footprint.width < widths[site.service]+.4 ||
+                p.formation.footprint.depth < depths[site.service]+.4) return 98;
+            ++district_services[site.chunk_index][site.service];
+        }
+        for (const auto& services : district_services)
+            for (const auto count : services) if (count != 1U) return 98;
+        if (make_city_settlement(serviced).residents != residents ||
+            !validate_population_city_blueprint(serviced,&shinkyo_error)) return 98;
+        auto repeated_sites_city = shinkyo;
+        const auto repeated_sites = reserve_city_civic_sites(repeated_sites_city);
+        for (std::size_t i=0; i<sites.size(); ++i)
+            if (sites[i].parcel_index != repeated_sites[i].parcel_index) return 98;
     }
     const PopulationCityConfig config{};
     const auto first = make_population_city_blueprint(config);
@@ -1077,6 +1663,21 @@ int main() {
     if (check(ordinary_housing > 0U && lowrise_housing * 4U >= ordinary_housing * 3U) != 0) return 19;
     const auto landscape = build_population_city_landscape_mesh(first);
     const auto landscape_repeat = build_population_city_landscape_mesh(second);
+    // Public-space detail must be real geometry, not anonymous flat patches.
+    std::size_t swing_vertices = 0U, car_glass_vertices = 0U, sand_vertices = 0U;
+    for (const auto& v : landscape.mesh.vertices) {
+        if (v.color[0] == .23F && v.color[1] == .40F && v.color[2] == .43F) {
+            ++swing_vertices;
+            if (!std::isfinite(v.position[1]) || v.position[1] < .07F || v.position[1] > 2.50F) return 83;
+        }
+        if (v.color[0] == .13F && v.color[1] == .22F && v.color[2] == .27F) ++car_glass_vertices;
+        if (v.color[0] == .61F && v.color[1] == .51F && v.color[2] == .34F) ++sand_vertices;
+    }
+    if (swing_vertices < 24U || car_glass_vertices < 8U || sand_vertices < 4U) {
+        std::cerr << "public-space geometry missing: " << swing_vertices << ','
+            << car_glass_vertices << ',' << sand_vertices << '\n';
+        return 84;
+    }
     std::cerr << "[residential landscape metrics] courts=" <<
         landscape.metrics.shared_residential_courts <<
         " court_cells=" << landscape.metrics.shared_residential_court_cells <<
@@ -1173,6 +1774,58 @@ int main() {
         first, nullptr, false);
     const auto landscape_without_track_visuals_repeat =
         build_population_city_landscape_mesh(second, nullptr, false);
+    // Inspect emitted geometry, not just a constant or a span counter. The
+    // supplemental fence has its own unique tint and stands on y=0.04 here.
+    double boundary_top=0.0;
+    std::size_t boundary_mesh_vertices=0;
+    const double boundary_city_width=first.config.blocks_x*first.config.block_spacing;
+    const auto boundary_crossings=population_city_rail_crossings(first,nullptr);
+    for (const auto& v:landscape_without_track_visuals.mesh.vertices) {
+        if (std::abs(v.color[0]-.16F)>1e-5F || std::abs(v.color[1]-.20F)>1e-5F ||
+            std::abs(v.color[2]-.18F)>1e-5F) continue;
+        boundary_top=std::max(boundary_top,static_cast<double>(v.position[1]));
+        if (v.position[1]>.6F && v.position[1]<1.8F) ++boundary_mesh_vertices;
+        for (const auto& crossing:boundary_crossings)
+            if (check(std::abs(v.position[0]-crossing.x)>8.8)!=0) return 36;
+        for (const double fraction:{.18,.50,.82})
+            if (check(std::abs(v.position[0]-boundary_city_width*fraction)>14.8)!=0) return 36;
+    }
+    if (check(std::abs(boundary_top-2.04)<.01)!=0 ||
+        check(boundary_mesh_vertices>0)!=0 ||
+        check(!landscape_without_track_visuals.metrics.truncated)!=0) return 36;
+    // A protected strip behind a real narrow house is clear of the building,
+    // but must clip its extended rear pad. Do not rely on incidental overlaps
+    // occurring in a particular generated city's current road cross-section.
+    {
+        auto clipping_fixture = first;
+        const auto house = std::find_if(first.parcels.begin(), first.parcels.end(),
+            [](const auto& parcel) {
+                return parcel.buildable &&
+                    parcel.formation.land_use == metroplex::building::BuildingUse::Residential &&
+                    parcel.formation.footprint.depth < 12.0 &&
+                    parcel.formation.footprint.width >= 4.0;
+            });
+        if (house == first.parcels.end()) return 85;
+        auto protected_strip = *house;
+        protected_strip.buildable = false;
+        protected_strip.open_space = OpenSpaceType::Greenway;
+        protected_strip.renewal_priority = .071;
+        auto& strip = protected_strip.formation.footprint;
+        const auto front = front_direction(strip);
+        const auto rear_distance = strip.depth * .5 + 1.0;
+        strip.center_x -= front.x * rear_distance;
+        strip.center_z -= front.y * rear_distance;
+        strip.width = 2.0;
+        strip.depth = .5;
+        clipping_fixture.parcels.push_back(protected_strip);
+        const auto clipped = build_population_city_landscape_mesh(clipping_fixture, nullptr);
+        if (clipped.metrics.truncated ||
+            clipped.metrics.station_adjacent_lot_surfaces_clipped <=
+                landscape.metrics.station_adjacent_lot_surfaces_clipped) {
+            std::cerr << "protected rear strip did not clip the expanded property pad\n";
+            return 86;
+        }
+    }
     const auto single_industrial_blocks = count_single_industrial_blocks(first);
     const auto multi_buildable_central_blocks =
         count_multi_buildable_central_blocks(first);
@@ -1233,7 +1886,7 @@ int main() {
          check(landscape.metrics.station_public_realm_protected_blocks >= 4U) != 0 ||
          check(landscape.metrics.station_public_realm_protected_blocks ==
              landscape_repeat.metrics.station_public_realm_protected_blocks) != 0 ||
-         check(landscape.metrics.station_adjacent_lot_surfaces_clipped > 0U) != 0 ||
+         // Clipping is exercised explicitly above; a valid seed may need none.
          check(landscape.metrics.station_adjacent_lot_surfaces_clipped ==
              landscape_repeat.metrics.station_adjacent_lot_surfaces_clipped) != 0 ||
          check(landscape.metrics.central_property_candidate_blocks > 0U) != 0 ||
@@ -1343,6 +1996,9 @@ int main() {
              landscape.metrics.central_frontage_bands) != 0 ||
          check(landscape.metrics.central_frontage_entries ==
              landscape_repeat.metrics.central_frontage_entries) != 0 ||
+         check(landscape.metrics.residential_service_yards > 0U) != 0 ||
+         check(landscape.metrics.residential_service_yards ==
+             landscape_repeat.metrics.residential_service_yards) != 0 ||
          check(landscape.metrics.dressed_paved_backlots > 0U) != 0 ||
          check(landscape.metrics.dressed_paved_backlots ==
              landscape_repeat.metrics.dressed_paved_backlots) != 0 ||

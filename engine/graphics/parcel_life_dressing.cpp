@@ -488,10 +488,9 @@ void append_plane_geometry(RoadRenderMesh& mesh, const building::ParcelRecord& p
         base, base + 2U, base + 3U});
 }
 
-// A partial ground patch is a single flat, slightly raised trapezoid.  Using
-// four vertices keeps it cheap while the unequal frontage/back widths provide
-// driveway and yard silhouettes that do not look like another full green
-// rectangle.  The small lift avoids z-fighting with the terrain surface.
+// A ground patch is a single flat, slightly raised trapezoid. Using four
+// vertices keeps both the full-lot urban base and its smaller driveway/yard
+// detail cheap. The small lift avoids z-fighting with the terrain surface.
 void append_ground_patch_geometry(RoadRenderMesh& mesh,
     const building::ParcelRecord& parcel, float center_x, float base_y,
     float center_z, float frontage_width, float back_width, float depth,
@@ -700,6 +699,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     // every existing logical prop gets the building-clearance gate. Ground
     // treatments use fits_inside_parcel explicitly: paving may continue below
     // a structure, while raised detail and street furniture may not.
+    std::optional<building::ParcelFootprint> cycle_court_occupancy;
     const auto fits = [&](const building::ParcelRecord& candidate_parcel,
         float center_x, float center_z, float object_width,
         float object_depth, float heading = 0.0F) noexcept {
@@ -707,7 +707,10 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 object_width, object_depth, heading) &&
             footprint_clears_building(candidate_parcel, building_occupancy,
                 context.building_clearance, center_x, center_z,
-                object_width, object_depth, heading);
+                object_width, object_depth, heading) &&
+            (!cycle_court_occupancy || footprint_clears_building(
+                candidate_parcel, *cycle_court_occupancy, 0.12F,
+                center_x, center_z, object_width, object_depth, heading));
     };
     // Each logical prop is translated as one rigid object to the terrain
     // sampled beneath its geometry centroid. This prevents wheels/posts from
@@ -828,7 +831,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                     parcel_life_ground_gravel_01_texture :
                     parcel_life_ground_gravel_02_texture;
             case ParcelLifePropFamily::ResidentialDriveway:
-                return parcel_life_ground_compacted_earth_texture;
+                return parcel_life_ground_concrete_texture;
             case ParcelLifePropFamily::PavedForecourt:
                 // Shops tend toward patched asphalt; offices and the less
                 // weathered half of mixed-use frontages receive concrete.
@@ -842,23 +845,116 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
             default: return 0U;
             }
         }();
+        std::uint32_t lot_texture = parcel_life_ground_concrete_texture;
+        Color lot_color = yard_concrete;
+        if (family == ParcelLifePropFamily::ResidentialGravel ||
+            family == ParcelLifePropFamily::ResidentialDriveway) {
+            const auto surface = unit_random(seed, 509U);
+            lot_texture = surface < 0.34F ? parcel_life_ground_concrete_texture :
+                surface < 0.68F ? parcel_life_ground_gravel_01_texture :
+                    parcel_life_ground_gravel_02_texture;
+            lot_color = surface < 0.34F ? yard_concrete : gravel;
+        } else if (family == ParcelLifePropFamily::IndustrialYard) {
+            lot_texture = unit_random(seed, 549U) < 0.42F ?
+                parcel_life_ground_asphalt_texture : parcel_life_ground_gravel_02_texture;
+            lot_color = lot_texture == parcel_life_ground_asphalt_texture ? asphalt : gravel;
+        } else if (family == ParcelLifePropFamily::PavedForecourt &&
+            unit_random(seed, 529U) < 0.46F) {
+            lot_texture = parcel_life_ground_asphalt_texture;
+            lot_color = asphalt;
+        }
+        const bool residential_ground = family == ParcelLifePropFamily::ResidentialGravel ||
+            family == ParcelLifePropFamily::ResidentialDriveway;
+        const bool business_ground = family == ParcelLifePropFamily::PavedForecourt;
         const auto detail_boxes = family == ParcelLifePropFamily::IndustrialYard ?
             4U : 3U;
         return try_prop(mesh, parcel, budget, metrics, family,
-            4U + detail_boxes * 8U, 6U + detail_boxes * 36U, [&] {
+            8U + detail_boxes * 8U + (residential_ground ? 12U : 0U) + (business_ground ? 24U : 0U),
+            12U + detail_boxes * 36U + (residential_ground ? 18U : 0U) + (business_ground ? 36U : 0U), [&] {
+            const auto mark_ground_material = [&](std::size_t first,
+                std::uint32_t texture, const Color& surface_color) {
+                for (auto index = first; index < mesh.vertices.size(); ++index) {
+                    mesh.vertices[index].road_flags = material_for(surface_color);
+                    mesh.vertices[index].asset_material =
+                        parcel_life_ground_material_marker |
+                        parcel_life_ground_patch_uv_marker | texture;
+                }
+            };
+
+            // Dense Japanese urban parcels are normally hardscaped even in
+            // the narrow side and rear clearances. Cover the complete lot with
+            // varied concrete/gravel/asphalt before adding the smaller access
+            // treatment, so terrain grass cannot read as a suburban lawn.
+            const auto lot_inset = std::min(0.10F,
+                std::max(0.01F, std::min(width, depth) * 0.015F));
+            const auto lot_width = std::max(0.10F, width - lot_inset * 2.0F);
+            const auto lot_depth = std::max(0.10F, depth - lot_inset * 2.0F);
+            const auto lot_first_vertex = mesh.vertices.size();
+            append_ground_patch_geometry(mesh, parcel, 0.0F, ground_y - 0.010F,
+                0.0F, lot_width, lot_width, lot_depth, 0.0F, lot_color);
+            mark_ground_material(lot_first_vertex, lot_texture, lot_color);
+
+            if (business_ground) {
+                // Continuous street threshold, rear service strip, side access,
+                // and flush drains define uses without placing obstacles over
+                // entrances. These patches stay within the rotated property.
+                const auto band = [&](float sx, float sz, float sw, float sd,
+                    std::uint32_t texture, const Color& tint) {
+                    const auto first = mesh.vertices.size();
+                    append_ground_patch_geometry(mesh, parcel, sx, ground_y - .003F,
+                        sz, sw, sw, sd, 0.0F, tint);
+                    mark_ground_material(first, texture, tint);
+                };
+                const float apron = std::min(2.2F, lot_depth * .22F);
+                const float rear = std::min(2.6F, lot_depth * .24F);
+                const float access = std::min(1.2F, lot_width * .18F);
+                const Color drain{.19F,.22F,.22F,1.0F};
+                band(0,(lot_depth-apron)*.5F,lot_width,apron,
+                    parcel_life_ground_concrete_texture,concrete);
+                band(0,-(lot_depth-rear)*.5F,lot_width,rear,
+                    parcel_life_ground_asphalt_texture,asphalt);
+                band((lot_width-access)*.5F,(rear-apron)*.5F,access,
+                    lot_depth-apron-rear,parcel_life_ground_concrete_texture,yard_concrete);
+                band(-(lot_width-.12F)*.5F,0,.12F,lot_depth,
+                    parcel_life_ground_concrete_texture,drain);
+                band(0,(lot_depth-apron)*.5F-.5F*apron-.08F,lot_width,.12F,
+                    parcel_life_ground_concrete_texture,drain);
+                band(0,-(lot_depth-rear)*.5F+.5F*rear+.06F,lot_width,.08F,
+                    parcel_life_ground_concrete_texture,concrete);
+            }
+
+            if (residential_ground) {
+                // Divide the site into a street access apron, a narrow service
+                // path and a quiet rear gravel band. Flat surfaces may pass
+                // under the authored footprint; no raised object crosses a door.
+                const auto surface = [&](float sx, float sz, float sw, float sd,
+                    std::uint32_t texture, const Color& tint) {
+                    const auto first = mesh.vertices.size();
+                    append_ground_patch_geometry(mesh, parcel, sx, ground_y - .004F,
+                        sz, sw, sw, sd, 0.0F, tint);
+                    mark_ground_material(first, texture, tint);
+                };
+                const float apron_depth = std::min(3.2F, lot_depth * .25F);
+                const float rear_depth = std::min(1.6F, lot_depth * .17F);
+                const float path_width = std::min(.95F, lot_width * .16F);
+                surface(0, (lot_depth - apron_depth) * .5F, lot_width, apron_depth,
+                    parcel_life_ground_concrete_texture, yard_concrete);
+                surface(-(lot_width - path_width) * .5F,
+                    (rear_depth - apron_depth) * .5F, path_width,
+                    lot_depth - apron_depth - rear_depth,
+                    parcel_life_ground_concrete_texture, concrete);
+                surface(0, -(lot_depth - rear_depth) * .5F, lot_width, rear_depth,
+                    parcel_life_ground_gravel_02_texture, gravel);
+            }
+
             const auto first_vertex = mesh.vertices.size();
             append_ground_patch_geometry(mesh, parcel, x, ground_y, z,
                 frontage_width, back_width, patch_depth, heading, color);
             if (encoded_texture != 0U) {
-                for (auto index = first_vertex; index < mesh.vertices.size(); ++index) {
-                    // Preserve the authored material marker and physical
-                    // roughness so the shared basic shader applies sun/moon
-                    // light and directional shadows to the textured patch.
-                    mesh.vertices[index].road_flags = material_for(color);
-                    mesh.vertices[index].asset_material =
-                        parcel_life_ground_material_marker |
-                        parcel_life_ground_patch_uv_marker | encoded_texture;
-                }
+                // Preserve the authored material marker and physical
+                // roughness so the shared basic shader applies sun/moon light
+                // and directional shadows to the textured patch.
+                mark_ground_material(first_vertex, encoded_texture, color);
             }
 
             const float c = std::cos(heading);
@@ -985,6 +1081,53 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     const auto office = building.land_use == building::BuildingUse::Office;
     const auto mixed = building.land_use == building::BuildingUse::Mixed;
 
+    // Use a genuinely clear side strip, not the entrance apron. The grouped
+    // parking bay reserves its space before other props are selected. Failure
+    // to fit or a small budget leaves the original usable lot untouched.
+    if ((commercial || office || mixed || (residential &&
+            building.development_level != building::DevelopmentDensity::Low)) &&
+        selected(seed, 701U, density * .72F)) {
+        const float court_x=(unit_random(seed,702U)<.5F ? -1.0F : 1.0F)*(width*.5F-1.02F);
+        const float court_z=depth>=4.4F ?
+            std::clamp(-depth*.12F,-depth*.5F+2.15F,depth*.5F-2.15F) : 0.0F;
+        if (depth>=4.4F && width>=4.5F && fits(parcel,court_x,court_z,1.92F,4.12F)) {
+            if (try_prop(mesh,parcel,budget,metrics,ParcelLifePropFamily::SideCycleCourt,
+                    240U,1104U,[&] {
+                append_box_geometry(mesh,parcel,court_x,ground_y,court_z,
+                    1.90F,.035F,4.10F,0,concrete);
+                // Rear railing and short return define ownership; the front
+                // 1.3 m remains open for manoeuvring bicycles from the street.
+                for (float dx : {-.87F,0.0F,.87F})
+                    append_box_geometry(mesh,parcel,court_x+dx,ground_y+.035F,court_z-1.95F,
+                        .06F,.95F,.06F,0,galvanized);
+                for (float h : {.42F,.91F})
+                    append_box_geometry(mesh,parcel,court_x,ground_y+h,court_z-1.95F,
+                        1.80F,.055F,.055F,0,galvanized);
+                for (float dx : {-.50F,.50F}) {
+                    const float bx=court_x+dx;
+                    for (float dz : {-1.28F,-.18F})
+                        append_wheel_geometry(mesh,parcel,bx,ground_y+.04F,court_z+dz,
+                            .29F,.055F,static_cast<float>(pi*.5),rubber);
+                    append_box_geometry(mesh,parcel,bx,ground_y+.51F,court_z-.73F,
+                        .06F,.06F,1.08F,0,blue);
+                    append_box_geometry(mesh,parcel,bx,ground_y+.53F,court_z-.93F,
+                        .055F,.37F,.055F,0,metal);
+                    append_box_geometry(mesh,parcel,bx,ground_y+.87F,court_z-.93F,
+                        .20F,.055F,.28F,0,charcoal);
+                    append_box_geometry(mesh,parcel,bx,ground_y+.51F,court_z-.23F,
+                        .055F,.52F,.055F,0,galvanized);
+                    append_box_geometry(mesh,parcel,bx,ground_y+1.0F,court_z-.23F,
+                        .46F,.055F,.055F,0,galvanized);
+                }
+                return true;
+            })) {
+                const auto center=world_point(parcel,court_x,court_z);
+                cycle_court_occupancy=building::ParcelFootprint{
+                    center.x,center.z,1.92,4.12,parcel.footprint.rotation};
+            }
+        }
+    }
+
     // Vegetation is clustered at the quiet/rear edge instead of being
     // sprinkled on every frontage.  The three silhouettes and two muted
     // greens make adjacent parcels feel planted without a costly foliage
@@ -1016,52 +1159,70 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     }
 
     if ((residential || mixed) && selected(seed, 11U, density * 0.94F)) {
-        const auto segment = std::clamp(width * (0.46F + unit_random(seed, 12U) * 0.28F), 1.2F, 5.0F);
-        const auto x = frontage_x(14U);
+        // Keep the middle/left frontage open for entry and driveway access;
+        // a boundary is not a random obstacle across the front of the house.
+        const auto segment = std::min(5.0F, (width - 2.0F) * .5F - .24F);
+        const auto x = width * .5F - .18F - segment * .5F;
         const auto z = front_center(0.20F);
         const auto wall_height = 0.75F + unit_random(seed, 15U) * 0.25F;
-        if (fits(parcel, x, z, segment + 0.20F, 0.20F)) {
+        if (segment >= 1.2F && fits(parcel, x, z, segment + 0.20F, 0.20F)) {
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::BlockWall,
-                40U, 180U, [&] {
+                272U, 1'224U, [&] {
                     append_box_geometry(mesh, parcel, x, ground_y, z,
                         segment, 0.13F, 0.20F, 0.0F, concrete);
                     append_box_geometry(mesh, parcel, x, ground_y + 0.12F, z,
-                        segment - 0.10F, wall_height - 0.12F, 0.13F, 0.0F, cream);
+                        segment - 0.10F, wall_height - 0.12F, 0.13F, 0.0F, yard_concrete);
                     append_box_geometry(mesh, parcel, x, ground_y + wall_height,
                         z, segment + 0.08F, 0.08F, 0.18F, 0.0F, concrete);
                     for (const float side : {-1.0F,1.0F})
                         append_box_geometry(mesh, parcel,
                             x + side * segment * 0.48F, ground_y, z,
                             0.19F, wall_height + 0.13F, 0.20F, 0.0F, concrete);
+                    // Recess-colored staggered mortar courses on the street
+                    // face; caps/posts remain actual supporting geometry.
+                    const Color mortar{.30F, .32F, .30F, 1.0F};
+                    const float course_height = (wall_height - .12F) / 3.0F;
+                    for (unsigned row = 0; row < 3; ++row) {
+                        if (row > 0) append_box_geometry(mesh, parcel, x,
+                            ground_y + .12F + row * course_height, z + .070F,
+                            segment - .18F, .012F, .008F, 0.0F, mortar);
+                        for (float along = -segment * .5F + .30F + (row % 2) * .30F;
+                            along < segment * .5F - .16F; along += .60F) {
+                            append_box_geometry(mesh, parcel, x + along,
+                                ground_y + .12F + row * course_height, z + .070F,
+                                .012F, course_height, .008F, 0.0F, mortar);
+                        }
+                    }
                     return true;
                 });
         }
     }
     if ((residential || mixed) && selected(seed, 21U, density * 0.72F)) {
-        const auto segment = std::clamp(width * 0.35F, 1.4F, 4.4F);
-        const auto x = frontage_x(22U);
-        const auto z = front_center(0.045F);
-        // One prop is a short fence run; three posts plus two thin rails make
-        // a recognizable mesh fence without making every lot a solid wall.
+        const auto segment = std::clamp(depth * .50F, 1.4F, 4.4F);
+        const auto x = (unit_random(seed, 22U) < .5F ? -1.0F : 1.0F) * (width * .5F - .20F);
+        const auto z = back_z + .25F + segment * .5F;
+        const auto heading = static_cast<float>(pi * .5);
+        // A galvanized welded grid on the side/rear boundary, with a low
+        // concrete footing. Never stretch it across the entrance/parking bay.
         const auto posts = 3U;
-        if (fits(parcel, x, z, segment, 0.05F)) {
+        if (fits(parcel, x, z, segment, 0.18F, heading)) {
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::MeshFence,
-                56U, 252U, [&] {
+                152U, 684U, [&] {
+                    const auto piece = [&](float along, float y, float w, float h, float d, const Color& color) {
+                        append_box_geometry(mesh, parcel, x, ground_y + y, z + along,
+                            w, h, d, heading, color);
+                    };
+                    piece(0, 0, segment, .22F, .18F, concrete);
                     for (std::uint32_t post = 0U; post < posts; ++post) {
-                        const auto px = x - segment * 0.5F + 0.08F +
+                        const auto along = -segment * 0.5F + 0.08F +
                             (segment - 0.16F) * static_cast<float>(post) * 0.5F;
-                        append_box_geometry(mesh, parcel, px, ground_y, z, 0.07F, 1.35F, 0.07F, 0.0F, fence);
+                        piece(along, .20F, .065F, 1.10F, .065F, fence);
                     }
-                    append_box_geometry(mesh, parcel, x, ground_y + 0.95F, z, segment, 0.055F, 0.03F, 0.0F, fence);
-                    append_box_geometry(mesh, parcel, x, ground_y + 0.34F, z,
-                        segment, 0.045F, 0.03F, 0.0F, fence);
-                    append_profile_beam_geometry(mesh, parcel, x, z,
-                        -segment * 0.46F, ground_y + 0.36F,
-                        0.0F, ground_y + 0.93F, 0.035F, 0.025F, 0.0F, galvanized);
-                    append_profile_beam_geometry(mesh, parcel, x, z,
-                        0.0F, ground_y + 0.93F,
-                        segment * 0.46F, ground_y + 0.36F,
-                        0.035F, 0.025F, 0.0F, galvanized);
+                    for (float y : {.32F, .76F, 1.20F})
+                        piece(0, y, segment - .08F, .026F, .025F, galvanized);
+                    for (unsigned picket = 0; picket < 12; ++picket)
+                        piece(-segment * .5F + .13F + (segment - .26F) * picket / 11.0F,
+                            .32F, .018F, .90F, .022F, galvanized);
                     return true;
                 });
         }
@@ -1466,10 +1627,15 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     if (industrial && selected(seed, 231U, density * 0.95F)) {
         const auto segment = std::clamp(width * 0.65F, 2.0F, 7.0F);
         const auto x = signed_random(seed, 232U) * width * 0.12F;
-        const auto z = back_center(0.05F);
-        if (fits(parcel, x, z, segment, 0.05F)) {
+        const auto z = back_center(0.08F);
+        if (fits(parcel, x, z, segment, 0.08F)) {
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::YardFence,
-                72U, 324U, [&] {
+                200U, 900U, [&] {
+                    for (unsigned picket = 0; picket < 16; ++picket) {
+                        append_box_geometry(mesh, parcel,
+                            x - segment * .5F + .12F + (segment - .24F) * picket / 15.0F,
+                            ground_y + .20F, z, .022F, 1.08F, .025F, 0.0F, galvanized);
+                    }
                     for (std::uint32_t post = 0U; post < 4U; ++post) {
                         const float post_x = x - segment * 0.5F + 0.08F +
                             (segment - 0.16F) * static_cast<float>(post) / 3.0F;
@@ -1569,11 +1735,10 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         }
     }
 
-    // Break up the otherwise uniform grass around buildings with partial,
-    // use-aware ground surfaces.  These sit only at the street/front or rear
-    // edge of the buildable parcel, never as a full-lot decal.  All dimensions
-    // are sampled from the lot and seed so adjacent parcels do not form a
-    // procedural carpet.
+    // Each use-aware access/yard detail also owns a varied full-lot urban base.
+    // This removes implausible terrain grass between dense buildings while the
+    // smaller street/rear patch keeps adjacent parcels from reading as one
+    // procedural slab.
     if (residential || mixed) {
         const auto width_cap = std::max(0.45F, width * 0.78F);
         const auto patch_width = std::min(width_cap,
@@ -1582,14 +1747,14 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         const auto patch_depth = std::min(depth_cap,
             std::max(0.80F, depth * (0.12F + unit_random(seed, 503U) * 0.14F)));
         const auto x = signed_random(seed, 504U) * width * 0.16F;
-        const auto heading = signed_random(seed, 505U) * 0.14F;
+        const auto heading = 0.0F; // Access paving follows the property boundary.
         const auto z = front_center(patch_depth);
         if (unit_random(seed, 506U) < 0.58F)
             ground_patch(ParcelLifePropFamily::ResidentialGravel, x, z,
                 patch_width, patch_width * 0.76F, patch_depth, heading, gravel);
         else
             ground_patch(ParcelLifePropFamily::ResidentialDriveway, x, z,
-                patch_width, patch_width * 0.84F, patch_depth, heading, dirt);
+                patch_width, patch_width * 0.84F, patch_depth, heading, yard_concrete);
     }
     if (commercial || office || mixed) {
         const auto width_cap = std::max(0.55F, width * 0.86F);
@@ -1599,7 +1764,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         const auto patch_depth = std::min(depth_cap,
             std::max(1.00F, depth * (0.18F + unit_random(seed, 523U) * 0.16F)));
         const auto x = signed_random(seed, 524U) * width * 0.08F;
-        const auto heading = signed_random(seed, 525U) * 0.10F;
+        const auto heading = 0.0F; // Forecourts align with the street/property.
         ground_patch(ParcelLifePropFamily::PavedForecourt, x,
             front_center(patch_depth), patch_width, patch_width * 0.92F,
             patch_depth, heading, asphalt);
@@ -1764,6 +1929,85 @@ const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
 
 void ParcelLifeDressingCache::end_update() {
     std::erase_if(entries_, [&](const auto& pair) { return pair.second.generation != generation_; });
+}
+
+RoadRenderMesh build_placed_prop_mesh(const world::PlacedProp& prop,
+    float ground_y, bool preview, bool valid) {
+    RoadRenderMesh mesh;
+    if (!world::valid_prop(prop) || !std::isfinite(ground_y)) return mesh;
+    building::ParcelRecord parcel{};
+    parcel.footprint.center_x = prop.x;
+    parcel.footprint.center_z = prop.z;
+    parcel.footprint.rotation = prop.rotation;
+    const auto box = [&](float x, float y, float z, float w, float h, float d, const Color& color) {
+        append_box_geometry(mesh, parcel, x, ground_y + y, z, w, h, d, 0, color);
+    };
+    const auto crown = [&](float x, float y, float z, float radius, float h, const Color& color) {
+        append_frustum_geometry(mesh, parcel, x, ground_y+y, z, radius*.65F, radius, h*.45F, 0, color);
+        append_frustum_geometry(mesh, parcel, x, ground_y+y+h*.45F, z, radius, radius*.18F, h*.55F, 0, color);
+    };
+    switch (prop.kind) {
+    case world::PropKind::VendingMachine:
+        box(0,0,0,1.05F,1.85F,.75F,red);
+        box(-.1F,.67F,.383F,.72F,1.0F,.035F,light_panel);
+        for (int row=0;row<3;++row) for(int col=0;col<5;++col) {
+            box(-.38F+col*.14F,.82F+row*.26F,.414F,.09F,.17F,.025F,
+                col%3==0 ? blue : col%3==1 ? cream : green);
+            box(-.38F+col*.14F,.77F+row*.26F,.418F,.07F,.025F,.022F,white);
+        }
+        box(.4F,1.12F,.39F,.1F,.22F,.025F,charcoal);
+        box(-.07F,.24F,.394F,.7F,.19F,.04F,charcoal);
+        box(-.07F,.22F,.422F,.7F,.035F,.035F,metal);
+        for (float x : {-.39F,.39F}) box(x,0,0,.15F,.07F,.65F,charcoal);
+        break;
+    case world::PropKind::Tree:
+        box(0,0,0,1.4F,.10F,1.4F,concrete);
+        box(0,.1F,0,1.2F,.025F,1.2F,dirt);
+        append_cylinder_geometry(mesh,parcel,0,ground_y,0,.13F,2.7F,0,wood);
+        crown(0,1.8F,0,1.3F,2.4F,foliage_mid);
+        crown(-.65F,1.65F,.25F,.85F,1.7F,foliage_deep);
+        crown(.6F,2.15F,-.25F,.8F,1.8F,foliage_light);
+        break;
+    case world::PropKind::Bench:
+        for(float x : {-.65F,.65F}) {
+            box(x,0,0,.085F,.48F,.5F,fence);
+            box(x,.4F,-.24F,.07F,.5F,.065F,fence);
+            box(x,.61F,0,.06F,.055F,.58F,fence);
+        }
+        for(int slat=0;slat<4;++slat) box(0,.44F,-.2F+slat*.13F,1.8F,.055F,.105F,wood);
+        for(int slat=0;slat<3;++slat) box(0,.59F+slat*.12F,-.255F,1.8F,.085F,.055F,wood);
+        break;
+    case world::PropKind::RecyclingBins:
+        for(int bin=0;bin<3;++bin) {
+            const float x=(bin-1)*.48F;
+            const Color lid=bin==0 ? blue : bin==1 ? yellow : green;
+            box(x,0,0,.43F,.88F,.46F,galvanized);
+            box(x,.88F,0,.46F,.075F,.49F,lid);
+            box(x,.67F,.24F,.25F,.12F,.022F,charcoal);
+            box(x,.37F,.243F,.22F,.18F,.02F,white);
+            box(x,.42F,.26F,.10F,.07F,.02F,lid);
+        }
+        break;
+    case world::PropKind::FlowerBed:
+        box(0,0,0,2.4F,.25F,1.2F,concrete);
+        box(0,.25F,0,2.2F,.035F,1.0F,dirt);
+        for(int row=0;row<3;++row) for(int col=0;col<7;++col) {
+            const float x=-.93F+col*.31F,z=-.32F+row*.32F;
+            crown(x,.28F,z,.16F,.2F,foliage_mid);
+            append_cylinder_geometry(mesh,parcel,x,ground_y+.45F,z,.075F,.055F,0,
+                (col+row)%3==0 ? Color{.86F,.32F,.49F,1} : (col+row)%3==1 ? cream : yellow);
+        }
+        break;
+    }
+    // Unlike the city uploader, the independent prop batch retains these
+    // bytes verbatim. 254 preserves authored colours in the shared shader.
+    mesh.structural_values.assign(mesh.vertices.size(), 254U);
+    if (preview) for (auto& vertex : mesh.vertices) {
+        vertex.color[0] = vertex.color[0]*.45F + (valid ? .06F : .55F);
+        vertex.color[1] = vertex.color[1]*.45F + (valid ? .40F : .03F);
+        vertex.color[2] = vertex.color[2]*.45F + (valid ? .48F : .03F);
+    }
+    return mesh;
 }
 
 } // namespace metroplex::graphics

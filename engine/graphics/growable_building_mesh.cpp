@@ -1,24 +1,48 @@
 #include "engine/graphics/growable_building_mesh.h"
 
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/industrial_smoke.h"
+#include "engine/graphics/japanese_signs.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/residential_buildings.h"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <numbers>
 #include <unordered_map>
 
 namespace metroplex::graphics {
+
+IndustrialActivityVisualProfile industrial_activity_visual_profile(
+    const building::BuildingEntity& building) noexcept {
+    if (!(building.industrial_capacity > 0.0) ||
+        !std::isfinite(building.industrial_capacity) ||
+        !(building.industrial_occupancy > 0.0) ||
+        !std::isfinite(building.industrial_occupancy)) return {};
+    const auto ratio = std::clamp(building.industrial_occupancy /
+        building.industrial_capacity, 0.0, 1.0);
+    const auto band = ratio < 0.12 ? 0U : ratio < 0.42 ? 1U :
+        ratio < 0.76 ? 2U : 3U;
+    if (band == 0U) return {};
+    const auto phase = static_cast<std::uint8_t>(
+        (building.variation_seed == 0U ? building.id : building.variation_seed) % 3U);
+    return {static_cast<std::uint8_t>(band),
+        static_cast<std::uint8_t>(std::min(3U, band + (phase == 2U ? 1U : 0U))),
+        band >= 1U};
+}
+
 namespace {
 
 // The 10M megaregion is still an aggregate simulation, but carries roughly
 // 2.5 times the physical authored lots of the 1M fixture. Keep a hard ceiling
 // while allowing its camera-visible districts to survive static assembly.
-constexpr std::size_t maximum_vertices = 5'000'000U;
-constexpr std::size_t maximum_indices = 15'000'000U;
+// Bounded headroom for the eight-city fixture. Ordinary cities retain their
+// existing body budget below; this is not an unlimited allocation policy.
+constexpr std::size_t maximum_vertices = 24'000'000U;
+constexpr std::size_t maximum_indices = 72'000'000U;
 constexpr std::uint64_t revision_offset = 1469598103934665603ULL;
 
 std::uint64_t mix_revision(std::uint64_t hash, std::uint64_t value) noexcept {
@@ -79,14 +103,14 @@ std::array<float, 3U> building_material_tint(
         {1.08F, 1.04F, 0.98F}, {0.88F, 0.94F, 1.03F},
         {0.86F, 0.80F, 0.73F}, {1.03F, 1.07F, 1.08F}}};
     constexpr std::array<std::array<float, 3U>, 4U> commercial{{
-        {1.025F, 0.995F, 0.955F}, {0.945F, 0.985F, 1.045F},
-        {1.010F, 0.965F, 0.925F}, {0.950F, 0.990F, 1.015F}}};
+        {1.045F, 1.005F, 0.935F}, {0.780F, 0.850F, 0.955F},
+        {0.795F, 0.655F, 0.535F}, {0.970F, 1.000F, 1.025F}}};
     constexpr std::array<std::array<float, 3U>, 4U> industrial{{
         {0.940F, 0.985F, 1.025F}, {0.945F, 1.005F, 0.950F},
         {1.025F, 0.985F, 0.925F}, {0.980F, 0.980F, 0.965F}}};
     constexpr std::array<std::array<float, 3U>, 4U> office{{
-        {0.940F, 0.980F, 1.050F}, {1.015F, 0.990F, 0.955F},
-        {0.955F, 0.995F, 1.020F}, {1.015F, 0.965F, 0.930F}}};
+        {0.725F, 0.815F, 0.945F}, {1.040F, 1.005F, 0.955F},
+        {0.780F, 0.825F, 0.875F}, {0.925F, 0.795F, 0.680F}}};
     const auto& palette = use == assets::GrowableBuildingUse::Residential ? residential :
         use == assets::GrowableBuildingUse::Commercial ? commercial :
         use == assets::GrowableBuildingUse::Industrial ? industrial : office;
@@ -128,6 +152,8 @@ struct ConstructionMeshKeyHash {
 struct MeshTemplateCache {
     std::filesystem::path asset_root;
     std::unordered_map<assets::AssetRevision, RoadRenderMesh, RevisionHash> authored;
+    std::unordered_map<assets::AssetRevision, RoadRenderMesh, RevisionHash> compact;
+    std::unordered_map<assets::AssetRevision, RoadRenderMesh, RevisionHash> detail;
     std::unordered_map<ConstructionMeshKey, RoadRenderMesh,
         ConstructionMeshKeyHash> construction;
 };
@@ -178,9 +204,17 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
         {"Concrete", "concrete001", 0.02F, 0.92F, 0.0F, {0.48F,0.50F,0.52F,1.0F}, 2.0F},
         {"Structure", "totan", 0.12F, 0.62F, 0.0F, {0.34F,0.38F,0.42F,1.0F}, 3.0F},
         {"Safety", "", 0.03F, 0.82F, 0.0F, {0.96F,0.48F,0.08F,1.0F}, 4.0F},
+        {"Scaffold", "", 0.16F, 0.58F, 0.0F, {0.48F,0.56F,0.58F,1.0F}, 3.0F},
+        {"Enclosure", "concrete001", 0.04F, 0.86F, 0.0F, {0.68F,0.70F,0.68F,1.0F}, 3.0F},
     };
     const auto progress = std::clamp(static_cast<float>(step) /
         static_cast<float>(construction_steps), 0.08F, 1.0F);
+    // Four semantic phases remain legible even when simulation updates skip
+    // several of the 16 cache steps: ground works, structural frame, envelope,
+    // and fit-out. Temporary geometry is owned by this proxy and disappears as
+    // soon as the authoritative lifecycle becomes Active.
+    const auto phase = std::min<std::uint8_t>(3U,
+        static_cast<std::uint8_t>(step * 4U / (construction_steps + 1U)));
     float full_height = 3.0F;
     for (const auto& object : source.objects)
         full_height = std::max(full_height, object.position[1] + object.dimensions[1] * 0.5F);
@@ -188,11 +222,12 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
     foundation.id = 1U;
     foundation.name = "Foundation";
     foundation.position = {0.0F, 0.15F, 0.0F};
-    foundation.dimensions = {source.growable.footprint_width, 0.3F,
-        source.growable.footprint_depth};
+    foundation.dimensions = {source.growable.footprint_width * 1.04F, 0.3F,
+        source.growable.footprint_depth * 1.04F};
     foundation.face_materials.fill(0U);
     proxy.objects.push_back(foundation);
-    const auto built_height = std::max(0.5F, full_height * progress);
+    const auto built_height = phase == 0U ? std::min(1.1F, full_height * 0.10F) :
+        std::max(1.2F, full_height * progress);
     const auto frame_width = std::max(0.8F, source.growable.footprint_width * 0.82F);
     const auto frame_depth = std::max(0.8F, source.growable.footprint_depth * 0.82F);
     const auto column_width = std::clamp(std::min(frame_width, frame_depth) * 0.055F,
@@ -211,6 +246,28 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
     };
     const auto half_x = frame_width * 0.5F - column_width * 0.5F;
     const auto half_z = frame_depth * 0.5F - column_width * 0.5F;
+    const auto site_half_x = source.growable.footprint_width * 0.54F;
+    const auto site_half_z = source.growable.footprint_depth * 0.54F;
+    // A compact Japanese-style temporary perimeter gives the construction
+    // footprint a readable boundary without paving the complete parcel.
+    add_box("Site fence front", {0.0F, 0.78F, site_half_z},
+        {site_half_x * 2.0F, 1.55F, 0.08F}, 2U);
+    add_box("Site fence back", {0.0F, 0.78F, -site_half_z},
+        {site_half_x * 2.0F, 1.55F, 0.08F}, 2U);
+    add_box("Site fence left", {-site_half_x, 0.78F, 0.0F},
+        {0.08F, 1.55F, site_half_z * 2.0F}, 2U);
+    add_box("Site fence right", {site_half_x, 0.78F, 0.0F},
+        {0.08F, 1.55F, site_half_z * 2.0F}, 2U);
+
+    if (phase == 0U) {
+        // Rebar starters and a lowered central pad distinguish ground works
+        // from a miniature completed building.
+        for (const auto x : {-half_x, half_x}) {
+            for (const auto z : {-half_z, half_z})
+                add_box("Rebar starter", {x, 0.34F, z},
+                    {0.10F, 0.68F, 0.10F}, 1U);
+        }
+    }
     for (const auto x : {-half_x, half_x}) {
         for (const auto z : {-half_z, half_z}) {
             add_box("Steel column", {x, built_height * 0.5F + 0.3F, z},
@@ -218,21 +275,59 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
         }
     }
     constexpr float floor_height = 3.0F;
-    for (float floor_y = 0.45F; floor_y <= built_height + 0.01F;
-        floor_y += floor_height) {
+    const auto slab_count = std::clamp(static_cast<unsigned>(
+        std::ceil(built_height / floor_height)), 1U, 6U);
+    for (unsigned floor = 0U; floor < slab_count; ++floor) {
+        const auto floor_y = slab_count == 1U ? 0.45F :
+            0.45F + (built_height - 0.45F) * static_cast<float>(floor) /
+                static_cast<float>(slab_count - 1U);
         add_box("Floor slab", {0.0F, floor_y + 0.3F, 0.0F},
             {frame_width, 0.16F, frame_depth}, 0U);
     }
-    // The orange top beams make the temporary mesh unmistakably a live
-    // construction state instead of a completed building left underneath.
-    add_box("Safety beam front", {0.0F, built_height + 0.3F, half_z},
-        {frame_width, 0.13F, column_width}, 2U);
-    add_box("Safety beam back", {0.0F, built_height + 0.3F, -half_z},
-        {frame_width, 0.13F, column_width}, 2U);
-    add_box("Safety beam left", {-half_x, built_height + 0.3F, 0.0F},
-        {column_width, 0.13F, frame_depth}, 2U);
-    add_box("Safety beam right", {half_x, built_height + 0.3F, 0.0F},
-        {column_width, 0.13F, frame_depth}, 2U);
+    if (phase <= 1U) {
+        // Orange top beams make the structural phase unmistakable.
+        add_box("Safety beam front", {0.0F, built_height + 0.3F, half_z},
+            {frame_width, 0.13F, column_width}, 2U);
+        add_box("Safety beam back", {0.0F, built_height + 0.3F, -half_z},
+            {frame_width, 0.13F, column_width}, 2U);
+        add_box("Safety beam left", {-half_x, built_height + 0.3F, 0.0F},
+            {column_width, 0.13F, frame_depth}, 2U);
+        add_box("Safety beam right", {half_x, built_height + 0.3F, 0.0F},
+            {column_width, 0.13F, frame_depth}, 2U);
+    } else {
+        const auto enclosure_height = built_height * (phase == 2U ? 0.58F : 0.92F);
+        add_box("Envelope front", {0.0F, enclosure_height * 0.5F + 0.3F, half_z},
+            {frame_width, enclosure_height, 0.12F}, 4U);
+        add_box("Envelope back", {0.0F, enclosure_height * 0.5F + 0.3F, -half_z},
+            {frame_width, enclosure_height, 0.12F}, 4U);
+        add_box("Envelope left", {-half_x, enclosure_height * 0.5F + 0.3F, 0.0F},
+            {0.12F, enclosure_height, frame_depth}, 4U);
+        add_box("Envelope right", {half_x, enclosure_height * 0.5F + 0.3F, 0.0F},
+            {0.12F, enclosure_height, frame_depth}, 4U);
+        // Four corner scaffold masts are enough to read as temporary works at
+        // street distance without becoming a dense moire cage at Block LOD.
+        for (const auto x : {-site_half_x, site_half_x}) {
+            for (const auto z : {-site_half_z, site_half_z})
+                add_box("Scaffold mast", {x, built_height * 0.5F + 0.2F, z},
+                    {0.08F, built_height, 0.08F}, 3U);
+        }
+    }
+
+    const bool crane_site = phase < 3U &&
+        (full_height >= 14.0F || frame_width * frame_depth >= 120.0F);
+    if (crane_site) {
+        const auto mast_height = std::max(8.0F, built_height + 3.0F);
+        const auto crane_x = site_half_x * 0.72F;
+        const auto crane_z = -site_half_z * 0.72F;
+        add_box("Tower crane mast", {crane_x, mast_height * 0.5F, crane_z},
+            {0.24F, mast_height, 0.24F}, 2U);
+        add_box("Tower crane jib", {crane_x - frame_width * 0.18F,
+            mast_height, crane_z}, {frame_width * 1.25F, 0.20F, 0.20F}, 2U);
+        add_box("Tower crane counterweight", {crane_x + frame_width * 0.42F,
+            mast_height - 0.18F, crane_z}, {0.75F, 0.58F, 0.58F}, 0U);
+        add_box("Tower crane hook", {crane_x - frame_width * 0.42F,
+            mast_height - 1.45F, crane_z}, {0.07F, 2.8F, 0.07F}, 1U);
+    }
     return proxy;
 }
 
@@ -252,7 +347,14 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
         (window_use_code(use) << window_use_shift) |
         (lighting_pattern << window_pattern_shift);
     const auto tint = building_material_tint(parcel, variation.hash, use);
-    destination.vertices.reserve(destination.vertices.size() + source.vertices.size());
+    const auto required_vertices = destination.vertices.size() + source.vertices.size();
+    if (required_vertices > destination.vertices.capacity()) {
+        // Exact-size reserve on every building repeatedly copies the entire
+        // accumulated city. Grow geometrically while retaining the hard cap.
+        destination.vertices.reserve(std::min(maximum_vertices,
+            std::max(required_vertices, destination.vertices.capacity() +
+                destination.vertices.capacity() / 2U)));
+    }
     for (auto vertex : source.vertices) {
         const auto x = vertex.position[0] * scale;
         const auto z = vertex.position[2] * scale;
@@ -275,7 +377,12 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
         }
         destination.vertices.push_back(vertex);
     }
-    destination.indices.reserve(destination.indices.size() + source.indices.size());
+    const auto required_indices = destination.indices.size() + source.indices.size();
+    if (required_indices > destination.indices.capacity()) {
+        destination.indices.reserve(std::min(maximum_indices,
+            std::max(required_indices, destination.indices.capacity() +
+                destination.indices.capacity() / 2U)));
+    }
     for (const auto index : source.indices) destination.indices.push_back(base + index);
     return true;
 }
@@ -423,6 +530,8 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
     const auto seed = building.variation_seed == 0U ? building.id : building.variation_seed;
     const auto use = document.growable.use;
     const auto visual_variation = building_visual_variation(seed, use);
+    const auto industrial_activity = use == assets::GrowableBuildingUse::Industrial ?
+        industrial_activity_visual_profile(building) : IndustrialActivityVisualProfile{};
     const auto industrial_profile = use == assets::GrowableBuildingUse::Industrial ?
         industrial_district_profile(parcel, visual_variation.hash) : 0U;
     const auto parcel_width = static_cast<float>(parcel.footprint.width);
@@ -587,13 +696,54 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
         authored_roof = std::max(authored_roof,
             object.position[1] + object.dimensions[1] * 0.5F);
     }
+    const auto roof_height = authored_roof * scale * visual_variation.height_factor;
+    const auto roof_y = ground_height + roof_height + 0.02F;
+
+    // Operating factories expose a bounded, occupancy-driven activity layer.
+    // Immutable emitters feed a dedicated translucent pass. Never represent
+    // smoke as solid cylinders or rebuild the complete city for its animation.
+    // Work lights are emissive only at night through the authored shader path.
+    if (use == assets::GrowableBuildingUse::Industrial &&
+        industrial_activity.band != 0U) {
+        const auto active_stack_x = -building_width * 0.12F;
+        const auto active_stack_z = -building_depth * 0.17F;
+        if (add_cylinder(active_stack_x, roof_y, active_stack_z,
+                0.13F, 0.78F, 6U,
+                std::array<float, 4>{0.31F,0.33F,0.33F,1.0F},
+                authored_material_flags(0.24F, 0.48F)) &&
+            phase2_metrics != nullptr)
+            ++phase2_metrics->industrial_stack_props;
+        const auto cs=static_cast<float>(std::cos(parcel.footprint.rotation));
+        const auto sn=static_cast<float>(std::sin(parcel.footprint.rotation));
+        if(mesh.vertices.size()+48U<=maximum_vertices && mesh.indices.size()+72U<=maximum_indices) {
+            append_industrial_smoke(mesh,
+                static_cast<float>(parcel.footprint.center_x)+cs*active_stack_x-sn*active_stack_z,
+                roof_y+.78F,
+                static_cast<float>(parcel.footprint.center_z)+sn*active_stack_x+cs*active_stack_z,
+                static_cast<std::uint32_t>(seed),industrial_activity.plume_count);
+            if(phase2_metrics) phase2_metrics->industrial_exhaust_props+=industrial_activity.plume_count;
+        }
+        if (industrial_activity.yard_lights) {
+            const std::array<float, 4> work_light{1.00F,0.74F,0.42F,1.0F};
+            const auto work_light_material = authored_material_flags(
+                0.12F, 0.34F, 0.72F);
+            for (const auto x : {-building_width * 0.28F,
+                                 building_width * 0.28F}) {
+                if (add_box(x, ground_height + 2.45F,
+                        building_depth * 0.5F + 0.30F,
+                        0.34F, 0.20F, 0.08F, work_light,
+                        work_light_material) && phase2_metrics != nullptr)
+                    ++phase2_metrics->industrial_activity_light_props;
+            }
+        }
+    }
+
     // These catalogue models own their roof supports, sashes and services.
     // Generic lot-envelope equipment/mullions would float beside setback wings.
     if (std::any_of(document.objects.begin(), document.objects.end(),
         [](const auto& object) { return object.name == "Urban roof service plinth" ||
-            object.name == "Factory rear service door"; })) return;
-    const auto roof_height = authored_roof * scale * visual_variation.height_factor;
-    const auto roof_y = ground_height + roof_height + 0.02F;
+            object.name == "Factory rear service door" ||
+            object.name == "Reference terrace deck"; })) return;
     float roof_min_x = std::numeric_limits<float>::max();
     float roof_max_x = std::numeric_limits<float>::lowest();
     float roof_min_z = std::numeric_limits<float>::max();
@@ -816,6 +966,25 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             }
         }
     } else if (use == assets::GrowableBuildingUse::Commercial) {
+        // Street-facing display furniture stays inside the spare frontage;
+        // dense zero-setback shops must not acquire props across the road.
+        const float frontage=(parcel_depth-building_depth)*.5F;
+        if (frontage > .85F && building_width > 3.5F) {
+            const float z=building_depth*.5F+std::min(frontage*.5F,.65F);
+            const std::array<float,4> timber{.28F,.18F,.105F,1};
+            const std::array<float,4> frame{.14F,.17F,.16F,1};
+            const std::array<float,4> goods{.58F,.28F,.12F,1};
+            add_box(-building_width*.27F,ground_height+.08F,z,
+                .72F,.62F,.42F,timber,authored_material_flags(.03F,.84F));
+            add_box(-building_width*.27F,ground_height+.70F,z,
+                .66F,.14F,.36F,goods,authored_material_flags(.02F,.90F));
+            add_box(building_width*.29F,ground_height+.10F,z,
+                .40F,.90F,.12F,frame,authored_material_flags(.08F,.68F));
+            const std::array<float,4> chalk{.76F,.73F,.60F,1};
+            for (unsigned line=0;line<3;++line)
+                add_box(building_width*.29F,ground_height+.43F+line*.13F,z+.066F,
+                    .24F,.025F,.01F,chalk,authored_material_flags(.01F,.92F));
+        }
         // Shops expose their mechanical clutter to the rear/service alley.
         if (prop_chance(visual_variation.hash, 0xAC020001ULL, 50000U)) {
             const auto count = 2U + static_cast<std::uint32_t>(
@@ -853,10 +1022,30 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             const auto sign_y = ground_height +
                 (density == assets::GrowableBuildingDensity::High ? 3.95F : 3.35F);
             const std::array<float, 4> sign_band{0.62F,0.47F,0.30F,1.0F};
-            count_sign(add_box(0.0F, sign_y,
+            const auto sign_appended = add_box(0.0F, sign_y,
                 building_depth * 0.5F + 0.27F,
                 building_width * 0.70F, 0.24F, 0.08F, sign_band,
-                authored_material_flags(0.06F, 0.70F)));
+                authored_material_flags(0.06F, 0.70F));
+            count_sign(sign_appended);
+            if (sign_appended && mesh.vertices.size() + 4U <= maximum_vertices &&
+                mesh.indices.size() + 6U <= maximum_indices) {
+                const auto local_z = building_depth * 0.5F + 0.316F;
+                const auto sine = std::sin(parcel.footprint.rotation);
+                const auto cosine = std::cos(parcel.footprint.rotation);
+                const auto world_x = parcel.footprint.center_x - local_z * sine;
+                const auto world_z = parcel.footprint.center_z + local_z * cosine;
+                const auto district_x = static_cast<std::int64_t>(std::floor(
+                    parcel.footprint.center_x / 64.0));
+                const auto district_z = static_cast<std::int64_t>(std::floor(
+                    parcel.footprint.center_z / 64.0));
+                append_japanese_sign_face(mesh, world_x, sign_y + 0.015F,
+                    world_z, building_width * 0.62F, 0.21F,
+                    parcel.footprint.rotation,
+                    select_japanese_sign_texture(JapaneseSignRole::Storefront,
+                        district_x, district_z, building.id));
+                if (phase2_metrics != nullptr)
+                    ++phase2_metrics->localized_sign_props;
+            }
         }
     } else if (use == assets::GrowableBuildingUse::Industrial) {
         const auto count_loading_yard = [&](bool appended) {
@@ -1101,18 +1290,78 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
 
 } // namespace
 
+struct GrowableRevisionCache::State {
+    struct Entry { std::array<double, 5> footprint; BuildingGroundingSample grounding; };
+    std::unordered_map<building::BuildingId, Entry> entries;
+    // References to unordered_map elements survive rehash. Clear the matching
+    // slot before eviction; this is only a lookup shortcut, not a second cache.
+    std::array<Entry*, 32768U> dense_entries{};
+    std::deque<building::BuildingId> order;
+    std::uint64_t terrain_hash = 0U;
+    bool has_terrain = false, valid = false;
+};
+GrowableRevisionCache::GrowableRevisionCache() : state_(std::make_unique<State>()) {}
+GrowableRevisionCache::~GrowableRevisionCache() = default;
+std::size_t GrowableRevisionCache::size() const noexcept { return state_->entries.size(); }
+void GrowableRevisionCache::prepare(const terrain::TerrainHeightfield* terrain) {
+    const auto hash = terrain != nullptr ? terrain->render_content_hash() : 0U;
+    if (!state_->valid || state_->has_terrain != (terrain != nullptr) || state_->terrain_hash != hash) {
+        state_->entries.clear();
+        state_->dense_entries.fill(nullptr);
+        state_->order.clear();
+        state_->terrain_hash = hash;
+        state_->has_terrain = terrain != nullptr;
+        state_->valid = true;
+    }
+}
+BuildingGroundingSample GrowableRevisionCache::sample(const terrain::TerrainHeightfield* terrain,
+    building::BuildingId id, const building::ParcelFootprint& footprint) {
+    const std::array key{footprint.center_x, footprint.center_z, footprint.rotation,
+        footprint.width, footprint.depth};
+    auto* entry = id < state_->dense_entries.size() ?
+        state_->dense_entries[static_cast<std::size_t>(id)] : nullptr;
+    if (entry == nullptr) {
+        const auto found = state_->entries.find(id);
+        if (found != state_->entries.end()) entry = &found->second;
+    }
+    if (entry != nullptr && entry->footprint == key) return entry->grounding;
+    const auto sample = sample_building_grounding(terrain, key[0], key[1], key[2], key[3], key[4]);
+    if (entry != nullptr) *entry = {key, sample};
+    else {
+        if (state_->entries.size() >= 32768U) {
+            const auto expired = state_->order.front();
+            if (expired < state_->dense_entries.size())
+                state_->dense_entries[static_cast<std::size_t>(expired)] = nullptr;
+            state_->entries.erase(expired);
+            state_->order.pop_front();
+        }
+        const auto [inserted, unused] = state_->entries.emplace(id, State::Entry{key, sample});
+        if (id < state_->dense_entries.size())
+            state_->dense_entries[static_cast<std::size_t>(id)] = &inserted->second;
+        state_->order.push_back(id);
+    }
+    return sample;
+}
+
 static std::uint64_t building_mesh_revision(
     const building::ParcelBuildingSystem& system,
     const terrain::TerrainHeightfield* terrain,
-    std::uint64_t tick) {
+    std::uint64_t tick, GrowableRevisionCache* cache) {
+    if (cache != nullptr) cache->prepare(terrain);
     auto hash = revision_offset;
     hash = mix_revision(hash, 0x4255494C44564155ULL); // visual variation v5
+    const auto bindings = system.asset_bindings();
+    std::size_t binding_index = 0;
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
         const auto* parcel = system.find(building.parcel);
         if (parcel == nullptr) continue;
-        const auto* binding = system.asset_binding(building.id);
-        if (binding == nullptr) continue;
+        // Buildings and bindings are both ordered by building id. Merge once
+        // instead of binary-searching the binding array for every city building.
+        while (binding_index < bindings.size() && bindings[binding_index].building_id < building.id)
+            ++binding_index;
+        if (binding_index == bindings.size() || bindings[binding_index].building_id != building.id) continue;
+        const auto* binding = &bindings[binding_index];
         hash = mix_revision(hash, building.id);
         hash = mix_revision(hash, building.floor_count);
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.width));
@@ -1124,7 +1373,7 @@ static std::uint64_t building_mesh_revision(
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.center_z));
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.rotation));
         hash = mix_revision(hash, building.variation_seed);
-        const auto grounding = sample_building_grounding(terrain,
+        const auto grounding = cache != nullptr ? cache->sample(terrain, building.id, parcel->footprint) : sample_building_grounding(terrain,
             parcel->footprint.center_x, parcel->footprint.center_z,
             parcel->footprint.rotation, parcel->footprint.width,
             parcel->footprint.depth);
@@ -1151,14 +1400,14 @@ std::uint64_t growable_building_mesh_revision(const building::ParcelBuildingSyst
 }
 
 std::uint64_t growable_building_body_revision(const building::ParcelBuildingSystem& system,
-    const terrain::TerrainHeightfield* terrain, std::uint64_t tick) {
-    return building_mesh_revision(system, terrain, tick);
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick, GrowableRevisionCache* cache) {
+    return building_mesh_revision(system, terrain, tick, cache);
 }
 
 GrowableBuildingRevisions growable_building_revisions(const building::ParcelBuildingSystem& system,
-    const terrain::TerrainHeightfield* terrain, std::uint64_t tick) {
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick, GrowableRevisionCache* cache) {
     GrowableBuildingRevisions result;
-    result.body = building_mesh_revision(system, terrain, tick);
+    result.body = building_mesh_revision(system, terrain, tick, cache);
     result.scene = result.body;
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
@@ -1168,10 +1417,29 @@ GrowableBuildingRevisions growable_building_revisions(const building::ParcelBuil
     return result;
 }
 
+static GrowableRevisionCache& fitted_grounding_cache(const terrain::TerrainHeightfield* terrain) {
+    thread_local GrowableRevisionCache cache;
+    cache.prepare(terrain);
+    return cache;
+}
+
 bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     const assets::GrowableBuildingCatalog& catalog, const std::filesystem::path& asset_root,
     const terrain::TerrainHeightfield* terrain, std::uint64_t tick, RoadRenderMesh& output,
-    GrowableBuildingMeshMetrics* output_metrics, std::string* error) {
+    GrowableBuildingMeshMetrics* output_metrics, std::string* error, GrowableDetailFocus detail_focus,
+    GrowableMeshLayer layer, const RoadRenderBounds* region) {
+    // Construction changes geometry, not terrain. Retain fitted footprint
+    // samples across batches; each worker owns its own cache.
+    auto& fitted_grounding=fitted_grounding_cache(terrain);
+    struct TransformedBody { std::uint64_t revision=0; RoadRenderMesh mesh; };
+    struct BodyCache {
+        std::filesystem::path root;
+        std::unordered_map<building::BuildingId,TransformedBody> entries;
+        std::size_t bytes=0;
+    };
+    thread_local BodyCache body_cache;
+    constexpr std::size_t cache_limit=64U*1024U*1024U;
+    if(body_cache.root!=asset_root) {body_cache.entries.clear();body_cache.bytes=0;body_cache.root=asset_root;}
     GrowableBuildingMeshMetrics metrics;
     RoadRenderMesh generated;
     // Appending one authored template per building used to reserve exactly the
@@ -1180,7 +1448,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     // buildings plus their bounded industrial lot dressing stay below these
     // conservative template estimates; hard limits still protect unusually
     // large imported assets.
-    const auto building_count = system.buildings().size();
+    const auto building_count = region ? std::min<std::size_t>(64U, system.buildings().size()) : system.buildings().size();
     metrics.rendered_building_ids.reserve(building_count);
     generated.vertices.reserve(std::min(maximum_vertices,
         building_count > maximum_vertices / 320U ? maximum_vertices :
@@ -1189,6 +1457,14 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         building_count > maximum_indices / 1024U ? maximum_indices :
             building_count * 1024U));
     auto& templates = mesh_template_cache(asset_root);
+    struct DressingRequest {
+        const building::BuildingEntity* building;
+        const building::ParcelRecord* parcel;
+        const assets::AssetDocument* document;
+        float scale, ground, foundation;
+    };
+    std::vector<DressingRequest> dressing_requests;
+    dressing_requests.reserve(building_count);
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
         const auto* binding = system.asset_binding(building.id);
@@ -1196,6 +1472,14 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         const auto* document = catalog.resolve(binding->revision);
         const auto* parcel = system.find(building.parcel);
         if (document == nullptr || parcel == nullptr) { ++metrics.missing_revisions; continue; }
+        if (region && (parcel->footprint.center_x < region->minimum_x ||
+            parcel->footprint.center_x >= region->maximum_x ||
+            parcel->footprint.center_z < region->minimum_y ||
+            parcel->footprint.center_z >= region->maximum_y)) continue;
+        const bool compact = layer == GrowableMeshLayer::CompactBase ||
+            (layer == GrowableMeshLayer::Combined && detail_focus.enabled && std::hypot(
+            parcel->footprint.center_x - detail_focus.x,
+            parcel->footprint.center_z - detail_focus.z) > detail_focus.radius);
         RoadRenderMesh mesh;
         if (building.lifecycle == building::BuildingLifecycleState::UnderConstruction) {
             const ConstructionMeshKey key{binding->revision,
@@ -1209,11 +1493,18 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 mesh = found->second;
             }
             ++metrics.construction_proxies;
+            // The construction proxy is already complete in the base layer.
+            if (layer == GrowableMeshLayer::NearDetails) mesh = {};
         } else {
-            const auto found = templates.authored.find(binding->revision);
-            if (found == templates.authored.end()) {
-                if (!build_asset_preview_mesh(asset_root, *document, mesh, error)) return false;
-                templates.authored.emplace(binding->revision, mesh);
+            auto& cache = layer == GrowableMeshLayer::NearDetails ? templates.detail :
+                (compact ? templates.compact : templates.authored);
+            const auto found = cache.find(binding->revision);
+            if (found == cache.end()) {
+                AssetPreviewLimits limits;
+                limits.compact_facade_panels = compact;
+                limits.facade_detail_only = layer == GrowableMeshLayer::NearDetails;
+                if (!build_asset_preview_mesh(asset_root, *document, mesh, error, limits)) return false;
+                cache.emplace(binding->revision, mesh);
             } else mesh = found->second;
         }
         // Built-in authored geometry can improve between executable versions
@@ -1227,11 +1518,10 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 std::max(0.01F, document->growable.footprint_depth));
         const auto effective_scale = std::max(0.05F,
             std::min(binding->scale, parcel_fit_scale));
-        const auto grounding = sample_building_grounding(terrain,
-            parcel->footprint.center_x, parcel->footprint.center_z,
-            parcel->footprint.rotation,
-            static_cast<double>(document->growable.footprint_width) * effective_scale,
-            static_cast<double>(document->growable.footprint_depth) * effective_scale);
+        auto fitted_footprint = parcel->footprint;
+        fitted_footprint.width = static_cast<double>(document->growable.footprint_width) * effective_scale;
+        fitted_footprint.depth = static_cast<double>(document->growable.footprint_depth) * effective_scale;
+        const auto grounding = fitted_grounding.sample(terrain, building.id, fitted_footprint);
         float authored_height = 3.0F;
         for (const auto& object : document->objects)
             authored_height = std::max(authored_height,
@@ -1252,19 +1542,63 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         // but let the saved floor count drive a bounded vertical-only scale.
         // Existing cities never reach this threshold, so their silhouettes and
         // deterministic captures remain unchanged.
-        const auto vertical_scale = building.floor_count >= 40U ?
-            std::min(1.70F, 1.15F +
-                static_cast<float>(building.floor_count - 40U) * 0.035F) : 1.0F;
-        if (!append_transformed(generated, mesh, *parcel, effective_scale, ground,
-                visual_seed, document->growable.use, vertical_scale)) {
+        const auto vertical_scale = growable_skyline_vertical_scale(building.floor_count);
+        const auto vertex_budget = detail_focus.enabled ?
+            (building_count >= 16'000U ? maximum_vertices : 12'000'000U) : 5'000'000U;
+        const auto append_body=[&]() {
+            if(layer!=GrowableMeshLayer::CompactBase || system.buildings().size()>2048U)
+                return append_transformed(generated,mesh,*parcel,effective_scale,ground,visual_seed,document->growable.use,vertical_scale);
+            auto revision=revision_offset;
+            for(const auto word:binding->revision.id.words) revision=mix_revision(revision,word);
+            revision=mix_revision(revision,binding->revision.revision);
+            revision=mix_revision(revision,visual_seed);
+            revision=mix_revision(revision,static_cast<unsigned>(document->growable.use));
+            for(const double value:{parcel->footprint.center_x,parcel->footprint.center_z,parcel->footprint.rotation,
+                static_cast<double>(effective_scale),static_cast<double>(ground),static_cast<double>(vertical_scale)})
+                revision=mix_revision(revision,std::bit_cast<std::uint64_t>(value));
+            revision=mix_revision(revision,building.lifecycle==building::BuildingLifecycleState::UnderConstruction ?
+                1U+construction_step(building,tick):0U);
+            auto found=body_cache.entries.find(building.id);
+            if(found==body_cache.entries.end() || found->second.revision!=revision) {
+                RoadRenderMesh transformed;
+                if(!append_transformed(transformed,mesh,*parcel,effective_scale,ground,visual_seed,document->growable.use,vertical_scale))return false;
+                const auto bytes=transformed.vertices.size()*sizeof(RoadRenderVertex)+transformed.indices.size()*sizeof(std::uint32_t);
+                if(bytes>cache_limit)return append_transformed(generated,mesh,*parcel,effective_scale,ground,visual_seed,document->growable.use,vertical_scale);
+                if(found!=body_cache.entries.end()) body_cache.bytes-=found->second.mesh.vertices.size()*sizeof(RoadRenderVertex)+found->second.mesh.indices.size()*sizeof(std::uint32_t);
+                if(body_cache.bytes+bytes>cache_limit) {body_cache.entries.clear();body_cache.bytes=0;}
+                body_cache.entries[building.id]={revision,std::move(transformed)};
+                body_cache.bytes+=bytes;found=body_cache.entries.find(building.id);
+            }
+            const auto& cached=found->second.mesh;
+            if(generated.vertices.size()+cached.vertices.size()>maximum_vertices || generated.indices.size()+cached.indices.size()>maximum_indices)return false;
+            const auto base=static_cast<std::uint32_t>(generated.vertices.size());
+            generated.vertices.insert(generated.vertices.end(),cached.vertices.begin(),cached.vertices.end());
+            for(const auto index:cached.indices)generated.indices.push_back(base+index);
+            return true;
+        };
+        if (generated.vertices.size() + mesh.vertices.size() > vertex_budget || !append_body()) {
             ++metrics.skipped_limits;
             continue;
         }
-        append_lot_dressing(generated, *parcel, *document, effective_scale, ground,
-            grounding.foundation_depth, building, &metrics.dressed_props, &metrics);
+        if (layer == GrowableMeshLayer::CompactBase) {
+            // All optional near geometry lives in independently resident tiles.
+        } else if (!detail_focus.enabled && layer == GrowableMeshLayer::Combined) {
+            append_lot_dressing(generated, *parcel, *document, effective_scale,
+                ground, grounding.foundation_depth, building, &metrics.dressed_props, &metrics);
+        } else if (!compact) dressing_requests.push_back({&building, parcel, document,
+            effective_scale, ground, grounding.foundation_depth});
+        if (compact) ++metrics.compact_buildings;
         metrics.rendered_building_ids.push_back(building.id);
         ++metrics.authored_buildings;
     }
+    // Required city silhouettes precede optional roof/lot details. Previously
+    // the first few districts consumed the budget with accessories and left
+    // later districts completely empty despite valid authored bindings.
+    metrics.body_vertices = generated.vertices.size();
+    for (const auto& request : dressing_requests)
+        append_lot_dressing(generated, *request.parcel, *request.document,
+            request.scale, request.ground, request.foundation, *request.building,
+            &metrics.dressed_props, &metrics);
     output = std::move(generated);
     if (output_metrics != nullptr) *output_metrics = metrics;
     if (error != nullptr) error->clear();
@@ -1280,9 +1614,13 @@ bool build_growable_building_data_overlay_mesh(
     std::span<const BuildingDataOverlayChunk> chunk_colors,
     std::optional<building::BuildingUse> use_override,
     RoadRenderMesh& output,
-    std::string* error) {
+    std::string* error,
+    const std::unordered_map<std::uint64_t, BuildingDataOverlayColor>* road_colors,
+    const RoadRenderBounds* region) {
+    auto& overlay_grounding=fitted_grounding_cache(terrain);
     RoadRenderMesh generated;
-    const auto building_count = system.buildings().size();
+    // Region-limited info views must not reserve memory for the whole metropolis.
+    const auto building_count = region ? std::min<std::size_t>(system.buildings().size(),1024U) : system.buildings().size();
     generated.vertices.reserve(std::min(maximum_vertices,
         building_count > maximum_vertices / 240U ? maximum_vertices :
             building_count * 240U));
@@ -1296,6 +1634,8 @@ bool build_growable_building_data_overlay_mesh(
         const auto* parcel = system.find(building.parcel);
         if (binding == nullptr || parcel == nullptr ||
             parcel->chunk_index >= chunk_colors.size()) continue;
+        if (region && (parcel->footprint.center_x < region->minimum_x || parcel->footprint.center_x > region->maximum_x ||
+            parcel->footprint.center_z < region->minimum_y || parcel->footprint.center_z > region->maximum_y)) continue;
         const auto* document = catalog.resolve(binding->revision);
         if (document == nullptr) continue;
 
@@ -1310,10 +1650,14 @@ bool build_growable_building_data_overlay_mesh(
                 templates.construction.emplace(key, body);
             } else body = found->second;
         } else {
-            const auto found = templates.authored.find(binding->revision);
-            if (found == templates.authored.end()) {
-                if (!build_asset_preview_mesh(asset_root, *document, body, error)) return false;
-                templates.authored.emplace(binding->revision, body);
+            // Info views need building silhouettes, not individual window
+            // mullions, facade seams and accessories duplicated in the overlay.
+            const auto found = templates.compact.find(binding->revision);
+            if (found == templates.compact.end()) {
+                AssetPreviewLimits limits;
+                limits.compact_facade_panels = true;
+                if (!build_asset_preview_mesh(asset_root, *document, body, error, limits)) return false;
+                templates.compact.emplace(binding->revision, body);
             } else body = found->second;
         }
 
@@ -1324,11 +1668,10 @@ bool build_growable_building_data_overlay_mesh(
                 std::max(0.01F, document->growable.footprint_depth));
         const auto effective_scale = std::max(0.05F,
             std::min(binding->scale, parcel_fit_scale));
-        const auto grounding = sample_building_grounding(terrain,
-            parcel->footprint.center_x, parcel->footprint.center_z,
-            parcel->footprint.rotation,
-            static_cast<double>(document->growable.footprint_width) * effective_scale,
-            static_cast<double>(document->growable.footprint_depth) * effective_scale);
+        auto fitted_footprint = parcel->footprint;
+        fitted_footprint.width = static_cast<double>(document->growable.footprint_width) * effective_scale;
+        fitted_footprint.depth = static_cast<double>(document->growable.footprint_depth) * effective_scale;
+        const auto grounding = overlay_grounding.sample(terrain, building.id, fitted_footprint);
         float authored_height = 3.0F;
         for (const auto& object : document->objects)
             authored_height = std::max(authored_height,
@@ -1338,13 +1681,15 @@ bool build_growable_building_data_overlay_mesh(
         if (!grounding.valid || grounding.footprint_slope > 0.30 ||
             grounding.foundation_depth > maximum_foundation) continue;
 
-        const auto vertical_scale = building.floor_count >= 40U ?
-            std::min(1.70F, 1.15F +
-                static_cast<float>(building.floor_count - 40U) * 0.035F) : 1.0F;
+        const auto vertical_scale = growable_skyline_vertical_scale(building.floor_count);
         const auto use = use_override.value_or(parcel->land_use);
         const auto use_index = std::min<std::size_t>(
             static_cast<std::size_t>(use), building::BuildingUseCount - 1U);
-        const auto& color = chunk_colors[parcel->chunk_index][use_index];
+        auto color = chunk_colors[parcel->chunk_index][use_index];
+        if (road_colors) {
+            const auto found = road_colors->find(parcel->road_id);
+            color = found != road_colors->end() ? found->second : BuildingDataOverlayColor{.87F,.12F,.16F,1.F};
+        }
         const auto visual_seed = building.variation_seed == 0U ?
             building.id : building.variation_seed;
         if (!append_transformed(generated, body, *parcel, effective_scale,
@@ -1364,7 +1709,7 @@ bool build_growable_building_gallery_range_mesh(
     std::size_t maximum_buildings, std::size_t requested_columns,
     bool align_to_capture_camera, RoadRenderMesh& output,
     GrowableBuildingGalleryLayout* output_layout, std::string* error,
-    bool repeated_street = false) {
+    bool repeated_street = false, bool operating_industrial = false) {
     double spacing_x = 18.0;
     double spacing_z = 18.0;
     const auto assets = catalog.assets();
@@ -1441,6 +1786,10 @@ bool build_growable_building_gallery_range_mesh(
         // even though normal simulation already used a consistent seed.
         gallery_building.variation_seed = gallery_seed;
         gallery_building.lifecycle = building::BuildingLifecycleState::Active;
+        if(operating_industrial && asset.document.growable.use==assets::GrowableBuildingUse::Industrial) {
+            gallery_building.industrial_capacity=100;
+            gallery_building.industrial_occupancy=80;
+        }
         append_lot_dressing(generated, parcel, asset.document, 1.0F, 0.0F,
             0.18F, gallery_building);
         const auto half_width = static_cast<double>(parcel.footprint.width) * 0.5;
@@ -1478,9 +1827,9 @@ bool build_growable_building_gallery_page_mesh(
     const assets::GrowableBuildingCatalog& catalog,
     const std::filesystem::path& asset_root, std::size_t first_asset,
     std::size_t maximum_buildings, RoadRenderMesh& output,
-    GrowableBuildingGalleryLayout* output_layout, std::string* error) {
+    GrowableBuildingGalleryLayout* output_layout, std::string* error, bool operating_industrial) {
     return build_growable_building_gallery_range_mesh(catalog, asset_root,
-        first_asset, maximum_buildings, 6U, true, output, output_layout, error);
+        first_asset, maximum_buildings, 6U, true, output, output_layout, error,false,operating_industrial);
 }
 
 bool build_growable_building_street_mesh(

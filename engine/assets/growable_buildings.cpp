@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include "engine/assets/urban_building_details.h"
+#include "engine/assets/product_building_details.h"
 
 namespace metroplex::assets {
 namespace {
@@ -24,7 +25,7 @@ struct SeedDefinition {
     std::uint8_t detail;
 };
 
-constexpr std::array<SeedDefinition, 43> definitions{{
+constexpr std::array<SeedDefinition, 58> definitions{{
     {"Maple Detached", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 4.0F, 6.0F, 5.0F, "wall_mortar_light_01", "tile-roof", {0.92F,0.82F,0.70F,1}, 0},
     {"Cedar Cottage", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 4.5F, 6.5F, 5.5F, "wall_siding_lap_white_01", "roof_metal_faded_corrugated_01", {0.82F,0.88F,0.80F,1}, 1},
     {"Canal Row House", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 5.0F, 7.0F, 6.0F, "wall_siding_masonry_white_01", "tile-roof", {0.84F,0.72F,0.62F,1}, 2},
@@ -87,13 +88,36 @@ constexpr std::array<SeedDefinition, 43> definitions{{
     {"Alley Court Flats", GrowableBuildingUse::Residential, GrowableBuildingDensity::Medium, 2, 6.2F, 8.2F, 14.5F, "window04_light", "roof_waterproof_concrete_01", {0.82F,0.76F,0.70F,1}, 0},
     {"Terrace Exchange", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Medium, 2, 6.5F, 8.0F, 15.0F, "window03_dark", "roof_waterproof_concrete_01", {0.74F,0.70F,0.62F,1}, 0},
     {"Split Atrium Offices", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 6.2F, 8.0F, 17.0F, "window01_dark", "roof_waterproof_concrete_01", {0.64F,0.72F,0.78F,1}, 0},
+    // Append only: existing published IDs and saved bindings remain stable.
+    {"Roof Terrace House", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 5.4F, 7.0F, 5.4F, "wall_mortar_light_01", "roof_waterproof_concrete_01", {0.87F,0.86F,0.80F,1}, 0},
+    {"Two Tone Townhouse", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 4.6F, 7.4F, 6.6F, "wall_siding_lap_white_01", "roof_metal_folded_factory_01", {0.89F,0.88F,0.83F,1}, 1},
+    // Append-only IDs. Plain street walls counterbalance the existing stepped
+    // landmarks: not every ordinary tenant building needs a sculpted crown.
+    {"Ekimae Tenant Building", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 11.0F, 10.0F, 26.0F, "wall_microtile_warm_02", "roof_waterproof_concrete_01", {.78F,.77F,.71F,1}, 4},
+    {"Shopping Street Block", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 16.0F, 10.0F, 20.0F, "wall_mortar_light_01", "roof_waterproof_concrete_01", {.81F,.77F,.68F,1}, 5},
+    {"Station Side Offices", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 11.0F, 10.0F, 34.0F, "wall_mortar_light_01", "roof_waterproof_concrete_01", {.72F,.78F,.80F,1}, 4},
+    {"Business Street Slab", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 16.0F, 10.0F, 24.0F, "wall_concrete_stained_01", "roof_waterproof_concrete_01", {.78F,.80F,.76F,1}, 5},
+    // Ordinary centre-city street walls: human-scale masses, not miniature towers.
+    {"Shotengai Terrace", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Medium, 2, 7.2F, 8.5F, 11.5F, "wall_microtile_warm_02", "roof_waterproof_concrete_01", {.82F,.79F,.70F,1}, 4},
+    {"Corner Clinic Shops", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Medium, 2, 8.0F, 9.0F, 15.0F, "wall_mortar_light_01", "roof_waterproof_concrete_01", {.76F,.80F,.78F,1}, 5},
+    {"Local Business House", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 6.8F, 8.5F, 13.0F, "wall_mortar_light_01", "roof_waterproof_concrete_01", {.80F,.80F,.75F,1}, 4},
+    {"Rail Side Studio", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 8.0F, 9.0F, 17.5F, "wall_concrete_stained_01", "roof_waterproof_concrete_01", {.69F,.76F,.79F,1}, 5},
+    // Broad street walls fit shallow lots without stretching a narrow tower.
+    {"Civic Terrace Block", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Medium, 2, 14.0F, 10.0F, 15.0F, "wall_microtile_warm_02", "roof_waterproof_concrete_01", {.76F,.66F,.52F,1}, 4},
+    {"Canal Office Block", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 14.0F, 10.0F, 18.0F, "wall_mortar_light_01", "roof_waterproof_concrete_01", {.67F,.76F,.77F,1}, 4},
+    {"Neighbourhood Court Block", GrowableBuildingUse::Residential, GrowableBuildingDensity::Medium, 2, 14.0F, 10.0F, 16.0F, "wall_mortar_light_01", "roof_waterproof_concrete_01", {.79F,.73F,.64F,1}, 4},
+    {"Shopping Street Hall", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Low, 1, 12.0F, 9.0F, 7.0F, "wall_microtile_warm_02", "roof_waterproof_concrete_01", {.74F,.65F,.53F,1}, 2},
+    {"Neighbourhood Clinic", GrowableBuildingUse::Office, GrowableBuildingDensity::Low, 1, 12.0F, 9.0F, 7.8F, "wall_mortar_light_01", "roof_waterproof_concrete_01", {.78F,.81F,.78F,1}, 1},
 }};
 
 // Six narrow-lot Japanese homes retain their catalog IDs and selection sizes.
 // Roof shells use the existing document OBJ path; fittings remain array-backed
 // Asset Builder primitives. No second copy of the published kawara house.
 AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t index) {
-    const std::size_t style = index < 3U ? index : index - 33U;
+    const bool roof_terrace = index == 43U;
+    const bool two_tone = index == 44U;
+    const std::size_t style = roof_terrace ? 4U : two_tone ? 5U :
+        index < 3U ? index : index - 33U;
     constexpr std::array<const char*, 6> roofs{
         "maple", "cedar", "canal", "machiya", "compact", "narrow"};
     constexpr std::array<float, 6> eaves{3.10F, 3.50F, 4.90F, 5.30F, 4.65F, 5.30F};
@@ -184,6 +208,16 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
     };
     if (!row) front_window(machiya ? "Ground-floor storefront" : "Living room window",
         w*.22F,1.42F,w*(machiya ? .54F : .39F),1.08F,front);
+    if (style <= 1U) {
+        // Older single-storey houses get visible rain-shutter storage and a
+        // low timber window hood, not the same bare facade as the newer homes.
+        box("Cottage rain shutter pocket",{w*.43F,1.42F,front+.10F},
+            {w*.16F,1.22F,.15F},3);
+        box("Cottage window hood",{w*.22F,2.08F,front+.19F},
+            {w*.53F,.08F,.36F},0);
+        box("Cottage shutter slats",{w*.43F,.94F,front+.18F},
+            {w*.145F,.035F,.018F},6,{1,9,1},{0,.12F,0});
+    }
     if (two_storey) {
         front_window("Upper front left",-w*.25F,eave-1.02F,w*.32F,1.10F,front);
         front_window("Upper front right",w*.25F,eave-1.02F,w*.32F,1.10F,front);
@@ -223,13 +257,85 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
     }
     if (style == 5U) box("Narrow house vertical accent",{w*.41F,eave*.5F,front+.03F},
         {.23F,eave,.05F},3);
+    // A Japanese narrow lot has a deliberate boundary, not an unbroken lawn.
+    // Stay inside the declared envelope and leave the entrance side open.
+    box("House side boundary wall",{d.width*.5F-.09F,.42F,0},
+        {.12F,.72F,d.depth-.12F},2);
+    box("House boundary coping",{d.width*.5F-.09F,.80F,0},
+        {.17F,.06F,d.depth-.12F},4);
+    if (style % 2U == 0U) {
+        // Narrow houses already own their complete site boundary, so outside
+        // parcel dressing cannot safely add a fence here. Attach the grid to
+        // the authored wall instead of overlapping the house clearance box.
+        const float side = d.width * .5F - .09F;
+        const float run = d.depth - .36F;
+        box("House boundary fence posts", {side, 1.12F, -run * .5F},
+            {.065F,.66F,.065F},6,{1,1,3},{0,0,run*.5F});
+        box("House boundary fence rails", {side, .87F, 0},
+            {.035F,.03F,run},6,{1,2,1},{0,.52F,0});
+        box("House boundary fence pickets", {side, 1.13F, -run * .5F + .10F},
+            {.025F,.52F,.025F},6,{1,1,18},{0,0,(run-.20F)/17.0F});
+    }
+    box("House front garden wall",{w*.24F,.43F,d.depth*.5F-.10F},
+        {w*.43F,.70F,.13F},2);
+    box("House front garden coping",{w*.24F,.81F,d.depth*.5F-.10F},
+        {w*.45F,.06F,.18F},4);
+    // Aerials and rainwater pipes supply fine silhouettes without textures.
+    box("House downpipe",{-w*.5F-.045F,eave*.5F,back+.08F},
+        {.065F,eave,.065F},6);
+    if (style%2==0) {
+        box("House TV mast",{w*.23F,eave+rises[style]+.52F,-depth*.20F},
+            {.045F,1.05F,.045F},6);
+        box("House TV aerial boom",{w*.23F,eave+rises[style]+.99F,-depth*.20F},
+            {.045F,.045F,.88F},6);
+        box("House TV aerial elements",{w*.23F,eave+rises[style]+1.01F,-depth*.20F-.34F},
+            {.62F,.028F,.028F},6,{1,1,4},{0,0,.22F});
+    }
+    if (roof_terrace) {
+        // Reuse the narrow-lot fittings, but replace the pitched shell with a
+        // usable-looking roof terrace. All new geometry remains inside the
+        // original growable envelope; no extra lot clearance is assumed.
+        std::erase_if(doc.objects, [](const auto& o) {
+            return o.kind == AssetObjectKind::ImportedMesh ||
+                o.name == "Residential roof ridge or high-edge cap" ||
+                o.name.starts_with("House TV");
+        });
+        // Re-number after erasure before box() allocates the next object ID.
+        for (std::size_t i = 0; i < doc.objects.size(); ++i)
+            doc.objects[i].id = static_cast<std::uint32_t>(i + 1U);
+        doc.mesh_path.clear();
+        doc.materials[0].texture = "roof_waterproof_concrete_01";
+        doc.materials[0].base_color = {.70F,.71F,.69F,1};
+        box("Roof terrace slab",{0,eave+.06F,-.25F},{w+.12F,.12F,depth+.12F},0);
+        box("Roof terrace side parapets",{-w*.5F,eave+.36F,-.25F},
+            {.12F,.48F,depth+.12F},1,{2,1,1},{w,0,0});
+        box("Roof terrace end parapets",{0,eave+.36F,back},
+            {w-.12F,.48F,.12F},1,{1,1,2},{0,0,depth});
+        box("Roof terrace timber deck",{0,eave+.14F,-.25F},
+            {w*.72F,.04F,depth*.67F},3);
+        box("Roof terrace access hatch",{-w*.26F,eave+.20F,back+.70F},
+            {.75F,.16F,1.10F},6);
+    }
+    if (two_tone) {
+        // Inset dark lower cladding leaves window surrounds and the entrance
+        // proud of the skin instead of painting over the glazing.
+        doc.materials[2].base_color = {.39F,.42F,.43F,1};
+        box("Two tone lower front cladding",{0,1.37F,front+.008F},
+            {w,2.18F,.012F},2);
+        box("Two tone lower side cladding",{-w*.5F-.008F,1.37F,-.25F},
+            {.012F,2.18F,depth},2,{2,1,1},{w+.016F,0,0});
+        box("Two tone storey band",{0,2.51F,front+.04F},{w,.07F,.08F},6);
+    }
     return doc;
 }
 
 AssetDocument make_document(const SeedDefinition& definition, std::size_t index) {
     if (definition.use == GrowableBuildingUse::Residential &&
-        definition.density == GrowableBuildingDensity::Low)
-        return make_low_residential_document(definition, index);
+        definition.density == GrowableBuildingDensity::Low) {
+        auto home=make_low_residential_document(definition,index);
+        detail_product_building(home);
+        return home;
+    }
     AssetDocument document;
     document.id = make_test_asset_uuid(0x47524F5741424C45ULL + index);
     document.name = definition.name;
@@ -326,9 +432,14 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                 std::array<float, 4>{0.80F, 0.77F, 0.71F, 1.0F};
             break;
         case GrowableBuildingUse::Commercial:
-            upper_tint = index % 2U == 0U ?
-                std::array<float, 4>{0.79F, 0.72F, 0.64F, 1.0F} :
-                std::array<float, 4>{0.72F, 0.76F, 0.70F, 1.0F};
+            // Brick is an accent family, not the default colour of every shop
+            // tower. Limestone, warm tile and light mortar hold a calmer street.
+            switch (index % 4U) {
+            case 0U: upper_tint={.78F,.74F,.66F,1}; break;
+            case 1U: upper_tint={.74F,.71F,.65F,1}; break;
+            case 2U: upper_tint={.62F,.49F,.41F,1}; break;
+            default: upper_tint={.70F,.72F,.69F,1}; break;
+            }
             break;
         case GrowableBuildingUse::Office:
             upper_tint = index % 2U == 0U ?
@@ -576,7 +687,16 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         break;
     }
     case GrowableBuildingUse::Commercial:
-        if (definition.density == GrowableBuildingDensity::Low) {
+        if (definition.detail >= 4U ||
+            (definition.density == GrowableBuildingDensity::Medium && definition.detail == 2U)) {
+            add_box("Retail podium", {0,1.65F,0},
+                {definition.width,3.3F,definition.depth},5U,5U,1U,2U);
+            add_box("Commercial upper floors", {0,(definition.height+3.3F)*.5F,-.22F},
+                {definition.width*.94F,definition.height-3.3F,definition.depth*.94F},5U,5U,1U,2U);
+            add_frontage("Continuous shopfront",.92F,2.5F,.22F);
+            add_canopy(.94F,2.85F,.72F);
+            add_roof_equipment();
+        } else if (definition.density == GrowableBuildingDensity::Low) {
             add_box("Shop block", {0.0F, definition.height * 0.5F, 0.0F},
                 {definition.width, definition.height, definition.depth}, 5U, 5U, 1U, 2U);
             add_frontage("Shopfront", 0.90F, std::min(2.8F, definition.height * 0.58F), 0.24F);
@@ -777,7 +897,18 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         break;
     }
     case GrowableBuildingUse::Office:
-        if (definition.density == GrowableBuildingDensity::Low) {
+        if (definition.detail >= 4U ||
+            (definition.density == GrowableBuildingDensity::Medium && definition.detail >= 2U)) {
+            // Ordinary offices use a continuous street wall. Reserve paired
+            // or sculpted silhouettes for the remaining accent families.
+            add_box("Office podium", {0,1.9F,0},
+                {definition.width,3.8F,definition.depth},5U,5U,1U,2U);
+            add_box("Office tower", {0,(definition.height+3.8F)*.5F,-.20F},
+                {definition.width*.94F,definition.height-3.8F,definition.depth*.94F},5U,5U,1U,2U);
+            add_frontage("Office lobby",.48F,2.9F,.22F);
+            add_canopy(.54F,3.05F,.80F);
+            add_roof_equipment();
+        } else if (definition.density == GrowableBuildingDensity::Low) {
             add_box("Office block", {0.0F, definition.height * 0.5F, 0.0F},
                 {definition.width, definition.height, definition.depth}, 5U, 5U, 1U, 2U);
             add_frontage("Office lobby", 0.64F, 2.9F, 0.22F);
@@ -898,9 +1029,15 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             {definition.width, definition.height, definition.depth}, 0U, 0U, 1U, 2U);
         break;
     }
+    if (definition.detail >= 4U) {
+        document.materials[5].base_color = definition.tint;
+        document.materials[5].texture = definition.facade;
+        document.materials[5].texture_scale_m = 2.0F;
+    }
     if (structured_urban || low_business || index == 21U)
         detail_urban_building(document,index);
     if (index >= 15U && index <= 21U) detail_industrial_building(document);
+    detail_product_building(document);
     document.preview.camera = "orbit:32,24,32";
     return document;
 }
@@ -926,6 +1063,7 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
 
 void GrowableBuildingCatalog::reset_to_builtins() {
     assets_ = make_builtin_growable_buildings();
+    rebuild_revision_index();
 }
 
 void GrowableBuildingCatalog::append(const PublishedAssetCatalog& catalog) {
@@ -938,6 +1076,20 @@ void GrowableBuildingCatalog::append(const PublishedAssetCatalog& catalog) {
         if (existing == assets_.end()) assets_.push_back({revision, *document});
         else existing->document = *document;
     }
+    rebuild_revision_index();
+}
+
+static bool revision_less(const AssetRevision& left, const AssetRevision& right) noexcept {
+    if (left.id.words != right.id.words) return left.id.words < right.id.words;
+    return left.revision < right.revision;
+}
+
+void GrowableBuildingCatalog::rebuild_revision_index() {
+    revision_index_.resize(assets_.size());
+    for (std::size_t i = 0; i < assets_.size(); ++i) revision_index_[i] = i;
+    std::stable_sort(revision_index_.begin(), revision_index_.end(), [&](auto left, auto right) {
+        return revision_less(assets_[left].revision, assets_[right].revision);
+    });
 }
 
 std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
@@ -960,20 +1112,67 @@ std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
         candidates.push_back({&asset, scale});
     }
     if (candidates.empty()) return {};
+    if ((density == GrowableBuildingDensity::Medium ||
+            (density == GrowableBuildingDensity::Low &&
+                (use == GrowableBuildingUse::Commercial || use == GrowableBuildingUse::Office))) &&
+        site_width > site_depth * 1.10F) {
+        const auto occupied_area = [](const Candidate& c) {
+            const auto& g = c.asset->document.growable;
+            return g.footprint_width * g.footprint_depth * c.scale * c.scale;
+        };
+        float best_area = 0.0F;
+        for (const auto& candidate : candidates)
+            best_area = std::max(best_area, occupied_area(candidate));
+        // Keep variation among similarly fitting assets, not a narrow plan
+        // leaving half a broad urban lot empty. Existing bindings stay saved.
+        candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+            [&](const Candidate& c) { return occupied_area(c) < best_area * .78F; }),
+            candidates.end());
+    }
     std::sort(candidates.begin(), candidates.end(), [](const auto& left, const auto& right) {
         if (left.asset->revision.id.words != right.asset->revision.id.words)
             return left.asset->revision.id.words < right.asset->revision.id.words;
         return left.asset->revision.revision < right.asset->revision.revision;
     });
-    const auto& selected = candidates[static_cast<std::size_t>(mix64(variation_seed) % candidates.size())];
+    // Most ordinary mid-rise frontages should read as a continuous street
+    // wall. Keep sculpted/paired/stepped families available as accents instead
+    // of giving every silhouette equal visual prominence. Existing bindings
+    // remain authoritative; only newly selected assets use these weights.
+    const auto street_weight = [density](const Candidate& candidate) -> std::size_t {
+        if (density != GrowableBuildingDensity::Medium) return 1U;
+        const auto& objects=candidate.asset->document.objects;
+        const auto has=[&objects](const char* name) {
+            return std::any_of(objects.begin(),objects.end(),[name](const auto& object) {
+                return object.name==name;
+            });
+        };
+        const bool calm_commercial=has("Continuous shopfront") &&
+            !has("Commercial medium upper setback") &&
+            !has("Commercial rounded corner core") && !has("Commercial medium side wing");
+        const bool calm_office=has("Office tower") && !has("Office crown") &&
+            !has("Office medium paired wing") && !has("Office service spine");
+        return calm_commercial || calm_office ? 4U : 1U;
+    };
+    std::size_t total_weight=0U;
+    for (const auto& candidate:candidates) total_weight+=street_weight(candidate);
+    auto ticket=static_cast<std::size_t>(mix64(variation_seed)%total_weight);
+    const Candidate* selected_candidate=&candidates.back();
+    for (const auto& candidate:candidates) {
+        const auto weight=street_weight(candidate);
+        if (ticket<weight) { selected_candidate=&candidate; break; }
+        ticket-=weight;
+    }
+    const auto& selected=*selected_candidate;
     return GrowableBuildingSelection{selected.asset->revision, selected.scale};
 }
 
 const AssetDocument* GrowableBuildingCatalog::resolve(const AssetRevision& revision) const noexcept {
-    const auto found = std::find_if(assets_.begin(), assets_.end(), [&](const auto& item) {
-        return item.revision == revision;
+    const auto found = std::lower_bound(revision_index_.begin(), revision_index_.end(), revision,
+        [&](std::size_t index, const AssetRevision& key) {
+        return revision_less(assets_[index].revision, key);
     });
-    return found == assets_.end() ? nullptr : &found->document;
+    return found == revision_index_.end() || assets_[*found].revision != revision ?
+        nullptr : &assets_[*found].document;
 }
 
 } // namespace metroplex::assets

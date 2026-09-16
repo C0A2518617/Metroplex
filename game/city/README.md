@@ -1,3 +1,3 @@
 # City
 
-Reserved for game-specific city rules built on top of the engine.
+`game/` はコンパイルされない。セッション・マイルストーンは `engine/game/game_session.h`。

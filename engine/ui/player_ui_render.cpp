@@ -440,7 +440,7 @@ void draw_hover_tooltip(Canvas& canvas, const PlayerUiLayout& layout, float scal
 }
 
 [[nodiscard]] bool is_corner_control(UiControlId id) noexcept {
-    return id == UiControlId::ToggleDataPanel || id == UiControlId::Overview ||
+    return id == UiControlId::ToggleDataPanel || id == UiControlId::Overview || id == UiControlId::CityCenter ||
         id == UiControlId::QuickSave || id == UiControlId::OpenMenu;
 }
 
@@ -460,7 +460,7 @@ void draw_hover_tooltip(Canvas& canvas, const PlayerUiLayout& layout, float scal
 }
 
 [[nodiscard]] bool is_data_control(UiControlId id) noexcept {
-    return id >= UiControlId::DataDevelopment && id <= UiControlId::DataEconomy;
+    return (id >= UiControlId::DataDevelopment && id <= UiControlId::DataEconomy) || is_environment_view(id);
 }
 
 [[nodiscard]] bool is_context_control(UiControlId id) noexcept {
@@ -991,14 +991,16 @@ void draw_perf(Canvas& canvas,
     const PlayerUiPresentation& presentation, float scale) {
     if (!presentation.perf.visible) return;
     const UiRect perf{
-        canvas.width - 184.0F * scale, 61.0F * scale,
-        172.0F * scale, 24.0F * scale};
+        canvas.width - 264.0F * scale, 61.0F * scale,
+        252.0F * scale, 24.0F * scale};
     surface(canvas, perf,
         {hud[0], hud[1], hud[2], 0.58F},
         8.0F * scale, scale, line_soft, false);
     const auto summary = presentation.perf.fps > 0.0 ?
-        std::format("{:.0f} FPS  CPU {:.1f}  GPU {:.1f}",
+        std::format("{:.0f} FPS  {}  CPU {:.1f}  GPU {:.1f}",
             presentation.perf.fps,
+            presentation.perf.speed_ready ? std::format("x{:.1f}({:.0f}%)",
+                presentation.perf.effective_speed,presentation.perf.speed_percent) : "x--(--%)",
             presentation.perf.cpu_ms,
             presentation.perf.gpu_ms) :
         std::string{"FPS --"};

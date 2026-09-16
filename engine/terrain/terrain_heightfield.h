@@ -30,8 +30,9 @@ enum class TerrainSampleStatus : std::uint8_t { Resident, NotResident, InvalidCo
 inline constexpr std::uint32_t terrain_generator_legacy_version = 1U;
 inline constexpr std::uint32_t terrain_generator_current_version = 3U;
 inline constexpr std::uint32_t terrain_generator_blueprint_version = 4U;
+inline constexpr std::uint32_t terrain_generator_hachiyo_version = 5U;
 inline constexpr std::uint32_t terrain_generator_max_supported_version =
-    terrain_generator_blueprint_version;
+    terrain_generator_hachiyo_version;
 
 [[nodiscard]] inline bool terrain_has_standing_water(TerrainFixture fixture) noexcept {
     return fixture == TerrainFixture::Coastal || fixture == TerrainFixture::RiverValley;

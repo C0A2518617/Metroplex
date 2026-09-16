@@ -104,7 +104,7 @@ struct MobilityMetrics {
 
 class AggregateMobilityDemand {
 public:
-    explicit AggregateMobilityDemand(MobilityConfig config = {});
+    explicit AggregateMobilityDemand(MobilityConfig config = {}, std::uint32_t region_columns = 0);
 
     [[nodiscard]] const MobilityConfig& config() const noexcept { return config_; }
     [[nodiscard]] const PassengerOD& passenger_od() const noexcept { return passenger_; }
@@ -121,6 +121,7 @@ public:
         const MobilityShock& shock = {});
 
 private:
+    [[nodiscard]] world::ChunkCoord region_coordinate(const world::ChunkWorld& world, ChunkIndex index) const noexcept;
     [[nodiscard]] bool shock_active(const MobilityShock& shock, std::uint64_t tick) const noexcept;
     [[nodiscard]] double shock_multiplier(
         const MobilityShock& shock,
@@ -143,6 +144,7 @@ private:
     void recompute_metrics(const world::ChunkWorld& world);
 
     MobilityConfig config_{};
+    std::uint32_t region_columns_ = 0;
     PassengerOD passenger_{};
     FreightOD freight_{};
     MobilityMetrics metrics_{};

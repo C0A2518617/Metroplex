@@ -168,36 +168,74 @@ public:
     }
 };
 
-inline bool mesh_range_visible(const MeshVisibilityRange& bounds,
-    const std::array<float, 20>& camera, bool clip_depth = true) noexcept {
+inline MeshVisibilityRange mesh_vertex_bounds(std::span<const RoadRenderVertex> vertices) noexcept {
+    MeshVisibilityRange result;
+    result.minimum.fill(std::numeric_limits<float>::infinity());
+    result.maximum.fill(-std::numeric_limits<float>::infinity());
+    for (const auto& vertex : vertices) for (std::size_t axis = 0; axis < 3; ++axis) {
+        // Unknown geometry must remain visible, rather than producing a tight
+        // finite box which silently excludes a non-finite coordinate.
+        if (!std::isfinite(vertex.position[axis])) {
+            result.minimum.fill(-std::numeric_limits<float>::infinity());
+            result.maximum.fill(std::numeric_limits<float>::infinity());
+            return result;
+        }
+        result.minimum[axis] = std::min(result.minimum[axis], vertex.position[axis]);
+        result.maximum[axis] = std::max(result.maximum[axis], vertex.position[axis]);
+    }
+    return result;
+}
+
+// Extract the same planes once per camera/pass, not six times for every page
+// and authored tile. Keep camera-relative subtraction and arithmetic order.
+class MeshVisibilityFrustum {
+    std::array<std::array<double, 4>, 6> equations_{};
+    std::array<double, 6> margins_{};
+    std::array<double, 3> origin_{};
+    int plane_count_ = 6;
+public:
+    explicit MeshVisibilityFrustum(const std::array<float, 20>& camera,
+        bool clip_depth = true) noexcept : origin_{camera[16], 0.0, camera[17]},
+        plane_count_(clip_depth ? 6 : 4) {
     // Same camera-relative XZ and row-major clip transform as basic.hlsl.
     // Reject only when the entire box is outside a single clip plane.
-    for (int plane = 0; plane < (clip_depth ? 6 : 4); ++plane) {
+    for (int plane = 0; plane < plane_count_; ++plane) {
         const int row = plane / 2;
         const double sign = plane % 2 == 0 ? 1.0 : -1.0;
-        std::array<double, 4> equation{};
+        auto& equation = equations_[plane];
         for (int axis = 0; axis < 4; ++axis)
             equation[axis] = (plane == 4 ? 0.0 : camera[12 + axis]) + sign * camera[row * 4 + axis];
+        margins_[plane] = 0.1 * (std::abs(equation[0]) + std::abs(equation[1]) + std::abs(equation[2])) + 1e-5;
+    }
+    }
+    [[nodiscard]] bool visible(const MeshVisibilityRange& bounds) const noexcept {
+    for (int plane = 0; plane < plane_count_; ++plane) {
+        const auto& equation = equations_[plane];
         double maximum = equation[3];
         for (int axis = 0; axis < 3; ++axis) {
             double value = equation[axis] >= 0 ? bounds.maximum[axis] : bounds.minimum[axis];
-            if (axis == 0) value -= camera[16];
-            if (axis == 2) value -= camera[17];
+            if (axis != 1) value -= origin_[axis];
             maximum += value * equation[axis];
         }
         // A small world-space expansion protects edge geometry from roundoff.
-        const double margin = 0.1 * (std::abs(equation[0]) + std::abs(equation[1]) + std::abs(equation[2])) + 1e-5;
-        if (std::isfinite(maximum) && maximum < -margin) return false;
+        if (std::isfinite(maximum) && maximum < -margins_[plane]) return false;
     }
     return true;
+    }
+};
+
+inline bool mesh_range_visible(const MeshVisibilityRange& bounds,
+    const std::array<float, 20>& camera, bool clip_depth = true) noexcept {
+    return MeshVisibilityFrustum(camera, clip_depth).visible(bounds);
 }
 
 template<class Draw>
 void draw_visible_mesh_ranges(const std::vector<MeshVisibilityRange>& ranges,
     const std::array<float, 20>& camera, bool clip_depth, Draw draw, bool cull = true) {
     std::uint32_t first = 0, count = 0;
+    const MeshVisibilityFrustum frustum(camera, clip_depth);
     for (const auto& range : ranges) {
-        if (!cull || mesh_range_visible(range, camera, clip_depth)) {
+        if (!cull || frustum.visible(range)) {
             if (count != 0 && first + count != range.first) { draw(first, count); count = 0; }
             if (count == 0) first = range.first;
             count += range.count;

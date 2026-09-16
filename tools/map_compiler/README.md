@@ -1,3 +1,3 @@
 # Map compiler
 
-Reserved for future `.mmap` conversion. The generic runtime asset container is implemented by `metroplex_asset_compiler`.
+Reserved for future `.mmap` conversion. Runtime assets: `metroplex_asset_compiler` and `docs/03_CONTENT_VISUAL.md`.

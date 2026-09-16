@@ -1,3 +1,3 @@
 # Data views
 
-Reserved for read-only projections used by tools and UI.
+`game/` はコンパイルされない。オーバーレイは `engine/ui/player_ui.h` の `OverlayKind`。

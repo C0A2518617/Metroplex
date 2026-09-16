@@ -118,6 +118,10 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
     const bool residential = use == GrowableBuildingUse::Residential;
     const bool commercial = use == GrowableBuildingUse::Commercial;
     const bool low = doc.growable.density == GrowableBuildingDensity::Low;
+    // Calm mid-rise elevations are read as colour masses in the city portrait.
+    // Reserve the busy photographed openings for residential/landmark families.
+    const bool street_block = (variant >= 45U && variant <= 52U) ||
+        (!residential && !industrial && doc.growable.density == GrowableBuildingDensity::Medium);
     const float w = doc.growable.footprint_width, d = doc.growable.footprint_depth;
     const auto box = [&](std::string name, std::array<float,3> p,
         std::array<float,3> size, std::uint16_t mat,
@@ -131,9 +135,15 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
     };
     doc.growable.theme = "japan";
     doc.materials.push_back({"Sash and equipment", "", .22F,.52F,0.0F,
-        {.64F,.67F,.66F,1},1.0F});
+        {.42F,.46F,.47F,1},1.0F});
     doc.materials[6] = {"Daytime glazing","window01_dark",.18F,.35F,.65F,
         {.78F,.84F,.88F,1},1.2F};
+    if (street_block) {
+        // Quiet, blue-grey office ribbon panes contrast with the legacy
+        // individually photographed windows. No emissive wall-sized texture.
+        doc.materials[6] = {"Daytime glazing","",.32F,.28F,.16F,
+            {.30F,.42F,.48F,1},1.2F};
+    }
     if (industrial) {
         // Automated Plant: wall-sized interior photographs are not windows.
         doc.materials[0] = {"Facade","wall_corrugated_zinc_bluegrey_02",
@@ -207,11 +217,12 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
         for (int face=0;face<4;++face) {
             const bool side=face>=2; const float sign=face%2==0 ? 1.0F : -1.0F;
             const float span=mass.dimensions[side ? 2 : 0];
-            const auto cols=static_cast<std::uint32_t>(std::max(1.0F,std::floor(span/(residential ? (side ? 4.8F : 3.0F) : 2.1F))));
+            const bool ribbon=street_block && !side;
+            const auto cols=static_cast<std::uint32_t>(std::max(1.0F,std::floor(span/(residential ? (side ? 4.8F : 3.0F) : ribbon ? 3.2F : 2.1F))));
             const float spacing=span/static_cast<float>(cols);
             const bool balcony_opening=residential && face==0;
             const float opening_height=balcony_opening ? std::min(2.1F,pitch-.45F) : wh;
-            const float ww=std::min(balcony_opening ? 2.5F : residential && side ? .75F : 1.65F,spacing-.50F);
+            const float ww=ribbon ? spacing-.22F : std::min(balcony_opening ? 2.5F : residential && side ? .75F : 1.65F,spacing-.50F);
             const float along=-span*.5F+spacing*.5F;
             std::array<float,3> p=mass.position;
             p[1]=start+opening_height*.5F;
@@ -304,6 +315,56 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
         {.12F,2.8F,.18F},7,{bays+1,1,1},{spacing,0,0});
     box("Street frontage transom",{0,2.55F,front+.18F},{frontage,.12F,.16F},7);
     box("Street frontage sill",{0,.22F,front+.18F},{frontage,.16F,.18F},2);
+    if (commercial && !low) {
+        // Separate tenants at human scale, with an entrance and contrasting
+        // sign/awning for each bay. All fittings attach to the real +Z wall.
+        const auto sign_material=static_cast<std::uint16_t>(doc.materials.size());
+        doc.materials.push_back({"Tenant identification","sign_shop",0,.70F,.12F,
+            {.92F,.90F,.80F,1},1});
+        const auto awning_material=static_cast<std::uint16_t>(doc.materials.size());
+        constexpr std::array<std::array<float,4>,4> awning_colors{{
+            {.20F,.34F,.30F,1},{.46F,.23F,.19F,1},
+            {.24F,.32F,.43F,1},{.53F,.46F,.32F,1}}};
+        doc.materials.push_back({"Tenant canvas","",0,.93F,0,
+            awning_colors[variant%4U],1});
+        const auto shutter_material=static_cast<std::uint16_t>(doc.materials.size());
+        doc.materials.push_back({"Tenant shutter","",.12F,.72F,0,
+            {.44F,.46F,.44F,1},1});
+        const auto tenants=static_cast<std::uint32_t>(std::clamp(std::floor(w/4.0F),2.0F,4.0F));
+        const float tenant_pitch=w*.90F/static_cast<float>(tenants);
+        // Keep the named entrance canopy, but use it for the first tenant.
+        for (auto& o:doc.objects) if (o.name=="Entrance canopy") {
+            o.position={-w*.45F+tenant_pitch*.5F,2.90F,front+.42F};
+            o.dimensions={tenant_pitch-.14F,.13F,.82F};
+            o.face_materials.fill(4U);
+        }
+        for (std::uint32_t tenant=0;tenant<tenants;++tenant) {
+            const float x=-w*.45F+tenant_pitch*(static_cast<float>(tenant)+.5F);
+            box("Tenant sign backing",{x,3.12F,front+.21F},
+                {tenant_pitch-.24F,.38F,.12F},awning_material);
+            box("Tenant sign face",{x,3.12F,front+.278F},
+                {tenant_pitch-.42F,.27F,.018F},sign_material);
+            if (tenant>0) {
+                box("Tenant awning",{x,2.88F,front+.43F},
+                    {tenant_pitch-.16F,.12F,.84F},awning_material);
+                box("Tenant awning valance",{x,2.77F,front+.84F},
+                    {tenant_pitch-.16F,.17F,.035F},awning_material);
+            }
+            const bool shutter=(variant%3U==0U && tenant+1U==tenants);
+            if (shutter) {
+                box("Tenant closed shutter",{x,1.36F,front+.30F},
+                    {tenant_pitch-.30F,2.22F,.06F},shutter_material);
+                box("Tenant shutter seams",{x,.36F,front+.337F},
+                    {tenant_pitch-.32F,.025F,.014F},7,{1,12,1},{0,.17F,0});
+            } else {
+                const float door_x=x-tenant_pitch*.22F;
+                box("Tenant door jambs",{door_x-.38F,1.30F,front+.31F},
+                    {.065F,2.20F,.065F},7,{2,1,1},{.76F,0,0});
+                box("Tenant door handle",{door_x+.25F,1.18F,front+.37F},
+                    {.035F,.36F,.055F},7);
+            }
+        }
+    }
     box("Ground side window frames",{-w*.5F-.035F,1.55F,d*.22F},
         {.10F,1.6F,1.8F},7,{2,1,1},{w+.07F,0,0});
     box("Ground side window glazing",{-w*.5F-.10F,1.55F,d*.22F},
@@ -336,6 +397,35 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
         box("Urban roof service louvers",{roof->position[0],top+.32F,roof->position[2]+rd*.5F+.015F},
             {rw*.8F,.035F,.03F},4,{1,5,1},{0,.10F,0});
         if (!low) {
+            // A compact service cluster leaves readable roof space between
+            // access, plant and parapets instead of repeating a single HVAC box.
+            const float sx = roof->dimensions[0];
+            const float sz = roof->dimensions[2];
+            const float cx = roof->position[0];
+            const float cz = roof->position[2];
+            if (sx > 5.0F && sz > 5.0F) {
+                const float ax = cx - sx * .28F;
+                const float az = cz - sz * .25F;
+                box("Roof stair access house",{ax,top+.95F,az},{1.35F,1.90F,1.65F},2);
+                box("Roof access cap",{ax,top+1.95F,az},{1.48F,.12F,1.78F},7);
+                box("Roof access steel door",{ax,top+.84F,az+.837F},{.72F,1.65F,.035F},7);
+                box("Roof plant connecting duct",{cx,top+.24F,cz-sz*.18F},
+                    {sx*.46F,.28F,.32F},7);
+                box("Roof duct supports",{cx-sx*.18F,top+.08F,cz-sz*.18F},
+                    {.16F,.16F,.45F},2,{3,1,1},{sx*.18F,0,0});
+                box("Roof exhaust stems",{cx+sx*.29F,top+.45F,cz-sz*.23F},
+                    {.22F,.90F,.22F},7,{1,1,2},{0,0,sz*.24F});
+                box("Roof exhaust rain caps",{cx+sx*.29F,top+.92F,cz-sz*.23F},
+                    {.38F,.08F,.38F},7,{1,1,2},{0,0,sz*.24F});
+                if (variant % 3 == 0) {
+                    box("Roof water tank legs",{cx+sx*.24F-.40F,top+.25F,cz+sz*.24F-.32F},
+                        {.10F,.50F,.10F},7,{2,1,2},{.80F,0,.64F});
+                    box("Roof water tank",{cx+sx*.24F,top+.93F,cz+sz*.24F},
+                        {1.05F,.95F,.90F},2);
+                    box("Roof water tank lid",{cx+sx*.24F,top+1.43F,cz+sz*.24F},
+                        {1.12F,.08F,.97F},7);
+                }
+            }
             box("Urban roof coping front rear",{roof->position[0],top+.10F,
                 roof->position[2]-roof->dimensions[2]*.5F+.06F},
                 {roof->dimensions[0],.20F,.12F},7,{1,1,2},{0,0,roof->dimensions[2]-.12F});
@@ -345,6 +435,35 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
         }
     }
     if (low && commercial) {
+        // Low shop roofs and all four elevations dominate the station portrait.
+        // Distinct, quiet material families avoid a row of identical brown boxes;
+        // the shop front remains attached to its real +Z entrance.
+        constexpr std::array<std::array<float,4>,4> shop_walls{{
+            {.84F,.80F,.68F,1}, {.63F,.73F,.71F,1},
+            {.73F,.59F,.49F,1}, {.76F,.78F,.73F,1}}};
+        constexpr std::array<std::array<float,4>,4> shop_canvas{{
+            {.24F,.38F,.31F,1}, {.42F,.23F,.18F,1},
+            {.22F,.31F,.43F,1}, {.44F,.37F,.25F,1}}};
+        const auto shop_variant=variant%4U;
+        doc.materials[5].texture=shop_variant==2U ? "wall_microtile_warm_02" : "wall_mortar_light_01";
+        doc.materials[5].base_color=shop_walls[shop_variant];
+        doc.materials[0]=doc.materials[5]; doc.materials[0].name="Facade";
+        doc.materials[4].texture="";
+        doc.materials[4].base_color=shop_canvas[shop_variant];
+        box("Shop canvas awning",{0,2.96F,front+.44F},{w*.88F,.12F,.88F},4);
+        box("Shop canvas valance",{0,2.81F,front+.875F},{w*.88F,.24F,.035F},4);
+        // Rear upper openings matter in an orbiting camera: no fake shopfront
+        // or door leading into the neighbouring lot. Keep ground service access.
+        const auto rear_bays=static_cast<std::uint32_t>(w>=7.0F ? 3U:2U);
+        const float rear_pitch=w*.50F/static_cast<float>(rear_bays-1U);
+        box("Shop rear window frames",{-w*.25F,4.02F,-d*.5F-.045F},
+            {.82F,.96F,.09F},7,{rear_bays,1,1},{rear_pitch,0,0});
+        box("Shop rear window glazing",{-w*.25F,4.02F,-d*.5F-.10F},
+            {.67F,.80F,.025F},6,{rear_bays,1,1},{rear_pitch,0,0});
+        box("Shop rear service door",{w*.28F,1.02F,-d*.5F-.045F},
+            {.78F,2.04F,.08F},7);
+        box("Shop rear service canopy",{w*.28F,2.22F,-d*.5F-.27F},
+            {1.08F,.10F,.54F},1);
         box("Shop sign backing",{0,3.35F,front+.09F},{w*.80F,.45F,.13F},4);
         doc.materials.push_back({"Shop identification","sign_shop",0,.85F,0,{1,1,1,1},1});
         doc.objects.back().face_materials[0]=static_cast<std::uint16_t>(doc.materials.size()-1);

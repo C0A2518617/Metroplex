@@ -1,0 +1,31 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { propCatalog, sendPropSettings } from "./index";
+
+describe("Props and Hi-Res toolbar contract", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("sends row/single settings with spacing and alignment to native placement", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
+    sendPropSettings(true, 4.5, true);
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "propSettings", mode: "Row", spacing: 4.5, align: true,
+    }));
+    sendPropSettings(false, 4.5, false);
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "propSettings", mode: "Single", spacing: 4.5, align: false,
+    }));
+  });
+  it("offers five placeable kinds and a separate removal tool", () => {
+    expect(propCatalog.map(item => item[0])).toEqual([
+      "VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Remove",
+    ]);
+  });
+  it("puts Props after Transport and Hi-Res after City Center", () => {
+    const html = readFileSync(new URL("../../../../final.html", import.meta.url), "utf8");
+    expect(html.indexOf('data-tool="props"')).toBeGreaterThan(html.indexOf('data-tool="transit"'));
+    expect(html.indexOf('data-tool="props"')).toBeLessThan(html.indexOf('data-tool="demolish"'));
+    expect(html.indexOf('id="hiResBtn"')).toBeGreaterThan(html.indexOf('id="cityCenterBtn"'));
+    expect(html).toContain('id="hiResBtn" aria-label="Hi-Res" aria-pressed="false"');
+  });
+});

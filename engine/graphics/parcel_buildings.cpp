@@ -1,8 +1,10 @@
 #include "engine/graphics/parcel_buildings.h"
+#include "engine/graphics/growable_building_mesh.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <unordered_set>
 
 namespace metroplex::graphics {
 namespace {
@@ -76,13 +78,36 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
     const BuildingAssetCatalog& assets,
     std::uint64_t tick,
     ParcelBuildingProjectionMetrics* output_metrics,
-    const terrain::TerrainHeightfield* terrain) {
+    const terrain::TerrainHeightfield* terrain,
+    const std::vector<building::BuildingId>* rendered_authored,
+    GrowableRevisionCache* grounding_cache) {
+    if (grounding_cache) grounding_cache->prepare(terrain);
+    std::unordered_set<building::BuildingId> emitted;
+    const bool ordered_ids = rendered_authored &&
+        std::is_sorted(rendered_authored->begin(), rendered_authored->end()) &&
+        std::is_sorted(system.buildings().begin(), system.buildings().end(),
+            [](const auto& a, const auto& b) { return a.id < b.id; });
+    if (rendered_authored && !ordered_ids)
+        emitted.insert(rendered_authored->begin(), rendered_authored->end());
+    std::size_t emitted_index = 0;
     ParcelBuildingProjectionMetrics metrics{}; metrics.simulation_buildings = system.buildings().size(); std::vector<BuildingVisualPage> pages(system.chunk_count());
     const auto chunk_size = system.config().chunk_world_size;
     for (std::size_t chunk = 0; chunk < pages.size(); ++chunk) { auto& page = pages[chunk]; page.chunk_index = static_cast<std::uint32_t>(chunk); page.coord = {static_cast<std::int32_t>(chunk % 1024U), static_cast<std::int32_t>(chunk / 1024U)}; page.resident = true; page.minimum_x = static_cast<double>(page.coord.x) * chunk_size; page.minimum_z = static_cast<double>(page.coord.y) * chunk_size; page.maximum_x = page.minimum_x + chunk_size; page.maximum_z = page.minimum_z + chunk_size; }
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) { ++metrics.skipped_demolished; continue; }
-        if (system.authored_asset_available(building.id)) { ++metrics.authored_buildings; continue; }
+        // A valid binding is not proof that its body survived the mesh budget.
+        // Keep a fallback for every omitted body instead of exposing empty lots.
+        bool body_emitted = rendered_authored == nullptr;
+        if (ordered_ids) {
+            while (emitted_index < rendered_authored->size() &&
+                (*rendered_authored)[emitted_index] < building.id) ++emitted_index;
+            body_emitted = emitted_index < rendered_authored->size() &&
+                (*rendered_authored)[emitted_index] == building.id;
+        } else if (rendered_authored) body_emitted = emitted.contains(building.id);
+        if (body_emitted && system.authored_asset_available(building.id)) {
+            ++metrics.authored_buildings;
+            continue;
+        }
         const auto* parcel = system.find(building.parcel);
         const auto* asset = compatible_fallback_asset(assets, building);
         if (parcel == nullptr || asset == nullptr || parcel->chunk_index >= pages.size()) { ++metrics.skipped_missing_asset; continue; }
@@ -106,7 +131,17 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
         const auto fit_x = static_cast<float>(parcel->footprint.width) / std::max(0.01F, asset->footprint_width);
         const auto fit_z = static_cast<float>(parcel->footprint.depth) / std::max(0.01F, asset->footprint_depth);
         instance.scale = std::clamp(std::min(fit_x, fit_z) * 0.86F, 0.35F, 1.0F);
-        const auto grounding = sample_building_grounding(terrain, parcel->footprint.center_x,
+        // Cache only the terrain query, keyed by the *fitted* footprint, not
+        // simulation state. Age, condition, capacity and every visual field
+        // above/below still refresh normally, including terrain rejection.
+        const building::ParcelFootprint fitted_footprint{
+            parcel->footprint.center_x, parcel->footprint.center_z,
+            static_cast<double>(asset->footprint_width) * instance.scale,
+            static_cast<double>(asset->footprint_depth) * instance.scale,
+            parcel->footprint.rotation};
+        const auto grounding = grounding_cache ?
+            grounding_cache->sample(terrain, building.id, fitted_footprint) :
+            sample_building_grounding(terrain, parcel->footprint.center_x,
             parcel->footprint.center_z, parcel->footprint.rotation,
             static_cast<double>(asset->footprint_width) * instance.scale,
             static_cast<double>(asset->footprint_depth) * instance.scale);

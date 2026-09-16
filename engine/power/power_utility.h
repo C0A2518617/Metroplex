@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/utilities/demand_distribution.h"
 
 #include "engine/economy/aggregate_economy.h"
 #include "engine/world/chunk_world.h"
@@ -74,6 +75,8 @@ struct PowerIslandMetrics {
 };
 
 struct PowerServiceMetrics {
+    struct GeneratorDispatch { std::uint64_t id = 0; double capacity = 0.0; double dispatched = 0.0; };
+    std::vector<GeneratorDispatch> generator_dispatch;
     double total_demand = 0.0;
     double available_generation = 0.0;
     double dispatched_generation = 0.0;
@@ -188,6 +191,10 @@ struct PopulationPowerPersistentState {
 
 class PopulationPowerLoop {
 public:
+    void set_distribution(utilities::DemandDistribution distribution, bool invalidate = true) {
+        if (distribution_ != distribution) { distribution_ = std::move(distribution); distribution_dirty_ = invalidate; }
+        else if (!invalidate) distribution_dirty_=false;
+    }
     PopulationPowerLoop(world::ChunkWorld& world, PowerNetwork& power,
         const economy::AggregateEconomy* economy = nullptr, PowerDemandConfig config = {});
 
@@ -214,6 +221,8 @@ private:
     PowerDemandMetrics metrics_{};
     std::uint64_t last_demand_hash_ = 0;
     std::uint64_t last_power_network_generation_ = 0;
+    utilities::DemandDistribution distribution_;
+    bool distribution_dirty_ = false;
 };
 
 } // namespace metroplex::power

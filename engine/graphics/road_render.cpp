@@ -310,7 +310,7 @@ void append_vertical_disc(RoadRenderMesh& mesh, double center_x, double center_y
 void append_vertical_cylinder(RoadRenderMesh& mesh, double center_x, double base_y,
     double center_z, double radius, double height, std::uint32_t profile_code,
     std::uint32_t special_flag, corridor::CorridorElementType element_type,
-    std::uint32_t sides = 8U) {
+    std::uint32_t sides = 8U, double top_radius_ratio = 1.0) {
     if (radius <= epsilon || height <= epsilon) return;
     sides = std::clamp(sides, 6U, 12U);
     const auto flags = static_cast<std::uint32_t>(RoadRenderCorridorBand) | special_flag |
@@ -318,8 +318,9 @@ void append_vertical_cylinder(RoadRenderMesh& mesh, double center_x, double base
         (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) << road_render_surface_shift);
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     const auto append_vertex = [&](double y, double angle) {
-        RoadRenderVertex vertex{{static_cast<float>(center_x + std::cos(angle) * radius),
-            static_cast<float>(y), static_cast<float>(center_z + std::sin(angle) * radius)},
+        const double ring_radius = radius * (y > base_y ? top_radius_ratio : 1.0);
+        RoadRenderVertex vertex{{static_cast<float>(center_x + std::cos(angle) * ring_radius),
+            static_cast<float>(y), static_cast<float>(center_z + std::sin(angle) * ring_radius)},
             {0.48F, 0.50F, 0.50F, 1.0F}};
         vertex.road_profile = profile_code;
         vertex.road_flags = flags;
@@ -893,6 +894,114 @@ void clip_road_pedestrian_surfaces(RoadRenderMesh& mesh,
     mesh.indices = std::move(indices);
 }
 
+bool road_utility_span_is_clear(const RoadUtilityPoleAnchor& first,
+    const RoadUtilityPoleAnchor& last) {
+    if (first.road_corridor.empty() || last.road_corridor.empty()) return false;
+    const double sign = first.normal.x*last.normal.x + first.normal.y*last.normal.y < 0 ? -1.0 : 1.0;
+    // Clip the centre and both outer conductors to the road strips, then check
+    // interval coverage analytically (sampling can miss narrow lot crossings).
+    for (double offset : {-0.72, 0.0, 0.72}) {
+        const transport::RoadGeometryPoint a{first.position.x + first.normal.x*offset*first.scale,
+            first.position.y + first.normal.y*offset*first.scale};
+        const transport::RoadGeometryPoint b{last.position.x + last.normal.x*offset*last.scale*sign,
+            last.position.y + last.normal.y*offset*last.scale*sign};
+        std::vector<std::pair<double, double>> intervals;
+        const auto clip = [&](const auto& strips) {
+            for (const auto& quad : strips) {
+                double winding = 0;
+                for (unsigned i = 0; i < 4; ++i)
+                    winding += quad[i].x*quad[(i+1)%4].y - quad[i].y*quad[(i+1)%4].x;
+                if (std::abs(winding) < 1e-9) continue;
+                const double orientation = winding > 0 ? 1 : -1;
+                double lo = 0, hi = 1;
+                for (unsigned i = 0; i < 4 && lo <= hi; ++i) {
+                    const auto p = quad[i], q = quad[(i+1)%4];
+                    const auto side = [&](auto v) {
+                        return orientation*((q.x-p.x)*(v.y-p.y)-(q.y-p.y)*(v.x-p.x));
+                    };
+                    const double start = side(a), delta = side(b)-start;
+                    if (std::abs(delta) < 1e-12) { if (start < -1e-8) hi = -1; }
+                    else if (delta > 0) lo = std::max(lo, (-1e-8-start)/delta);
+                    else hi = std::min(hi, (-1e-8-start)/delta);
+                }
+                if (lo <= hi) intervals.emplace_back(lo, hi);
+            }
+        };
+        clip(first.road_corridor); clip(last.road_corridor);
+        std::sort(intervals.begin(), intervals.end());
+        double covered = 0;
+        for (const auto [lo, hi] : intervals) {
+            if (lo > covered + 1e-8) break;
+            covered = std::max(covered, hi);
+        }
+        if (covered < 1-1e-8) return false;
+    }
+    return true;
+}
+
+void append_road_junction_wires(RoadRenderMesh& mesh,
+    std::span<const RoadUtilityPoleAnchor> anchors) {
+    if (anchors.size() < 2U) return;
+    // A small deterministic spanning tree joins supported anchors, without
+    // drawing every possible pair over a multi-arm junction.
+    std::vector<bool> joined(anchors.size(), false);
+    joined.front() = true;
+    for (std::size_t edge = 1; edge < anchors.size(); ++edge) {
+        std::size_t a = anchors.size(), b = anchors.size();
+        double nearest = 80.0;
+        for (std::size_t i = 0; i < anchors.size(); ++i) if (joined[i])
+            for (std::size_t j = 0; j < anchors.size(); ++j) if (!joined[j]) {
+                if (anchors[i].node_id != anchors[j].node_id ||
+                    std::abs(anchors[i].height - anchors[j].height) > 6.0) continue;
+                const double length = std::hypot(anchors[i].position.x - anchors[j].position.x,
+                    anchors[i].position.y - anchors[j].position.y);
+                if (length < nearest && road_utility_span_is_clear(anchors[i], anchors[j])) {
+                    nearest = length; a = i; b = j;
+                }
+            }
+        if (b == anchors.size()) {
+            // Keep other safe components connected even if the first component
+            // cannot reach them without cutting across a block.
+            const auto next = std::find(joined.begin(), joined.end(), false);
+            if (next == joined.end()) break;
+            *next = true;
+            continue;
+        }
+        joined[b] = true;
+        if (nearest < 0.5) continue;
+        ++mesh.utility_wire_span_count;
+        const auto& first = anchors[a]; const auto& last = anchors[b];
+        const double scale = std::min(first.scale, last.scale);
+        const double normal_sign = first.normal.x*last.normal.x + first.normal.y*last.normal.y < 0 ? -1.0 : 1.0;
+        for (double offset : {-0.68, 0.0, 0.68, -0.36, 0.36}) {
+            const bool communication = std::abs(offset) == .36;
+            const double drop = communication ? scale * 1.4 : 0.0;
+            const transport::RoadGeometryPoint start{first.position.x + first.normal.x*offset*first.scale,
+                first.position.y + first.normal.y*offset*first.scale};
+            const transport::RoadGeometryPoint end{last.position.x + last.normal.x*offset*last.scale*normal_sign,
+                last.position.y + last.normal.y*offset*last.scale*normal_sign};
+            auto previous = start;
+            double previous_y = first.height - drop;
+            for (unsigned step = 1; step <= 12; ++step) {
+                const double t = static_cast<double>(step)/12, s = 1-t;
+                const transport::RoadGeometryPoint point{s*start.x+t*end.x, s*start.y+t*end.y};
+                const double y = s*first.height+t*last.height-drop - std::min(1.1, nearest*.018)*4*t*s;
+                const auto first_vertex = mesh.vertices.size();
+                append_structural_sloped_slab(mesh, previous, point, previous_y, y,
+                    scale*.022, scale*.044, 0U);
+                for (auto index = first_vertex; index < mesh.vertices.size(); ++index) {
+                    auto& vertex = mesh.vertices[index];
+                    vertex.color[0] = .085F; vertex.color[1] = .095F;
+                    vertex.color[2] = .11F; vertex.color[3] = 1.0F;
+                    vertex.road_flags = RoadRenderCorridorBand | RoadRenderRoadsideProp |
+                        (road_render_colored_furniture_element << road_render_element_shift);
+                }
+                previous = point; previous_y = y;
+            }
+        }
+    }
+}
+
 RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment, const transport::RoadSegmentTrafficStats* traffic,
     const terrain::TerrainHeightfield* terrain_heightfield, const corridor::RuntimeCorridorType* runtime_override,
@@ -1207,21 +1316,20 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         }
     }
 
-    // Degree-one nodes are true road ends, not junction mouths. Give them a
-    // shallow bullnose: a full half-circle turns repeated railway-side street
-    // endings into conspicuous grey bulbs at city scale, while a shallow cap
-    // still avoids a visibly cut rectangular sheet.
+    // Degree-one nodes receive a rounded carriageway and an annular sidewalk,
+    // not an elevated concrete fan covering the asphalt. Keep the silhouette
+    // identical across LODs to avoid angular tips popping while zooming.
     const auto append_surface_cap = [&](transport::RoadGeometryPoint center,
         transport::RoadGeometryPoint outward, double logical_elevation,
         double left_radius, double right_radius, double render_offset,
-        corridor::CorridorElementType element_type, corridor::CorridorSurface surface) {
+        corridor::CorridorElementType element_type, corridor::CorridorSurface surface,
+        double inner_left = 0.0, double inner_right = 0.0) {
         const auto tangent_length = std::hypot(outward.x, outward.y);
         if (tangent_length <= epsilon || left_radius <= epsilon || right_radius <= epsilon) return;
         outward.x /= tangent_length;
         outward.y /= tangent_length;
         const transport::RoadGeometryPoint normal{-outward.y, outward.x};
-        const auto sections = lod == CorridorRenderLod::Near ? 16U :
-            (lod == CorridorRenderLod::Medium ? 10U : 6U);
+        const auto sections = 24U;
         const auto flags = static_cast<std::uint32_t>(RoadRenderCorridorBand) |
             (static_cast<std::uint32_t>(element_type) << road_render_element_shift) |
             (static_cast<std::uint32_t>(surface) << road_render_surface_shift);
@@ -1239,21 +1347,49 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             mesh.vertices.push_back(vertex);
             mesh.structural_values.push_back(0U);
         };
-        add_vertex(center.x, center.y, 0.0);
+        const bool ring = inner_left > epsilon && inner_right > epsilon;
+        if (!ring) add_vertex(center.x, center.y, 0.0);
         for (std::uint32_t section = 0U; section <= sections; ++section) {
             const auto theta = -std::numbers::pi * 0.5 + std::numbers::pi *
                 static_cast<double>(section) / static_cast<double>(sections);
             const auto sine = std::sin(theta);
             const auto lateral = sine < 0.0 ? sine * left_radius : sine * right_radius;
             const auto forward_radius = std::clamp(
-                (left_radius + right_radius) * 0.16, 0.32, 1.20);
+                (left_radius + right_radius) * 0.45, 0.32, 6.0);
             add_vertex(center.x + outward.x * std::cos(theta) * forward_radius + normal.x * lateral,
                 center.y + outward.y * std::cos(theta) * forward_radius + normal.y * lateral,
                 lateral);
+            if (ring) {
+                const auto inner_lateral = sine < 0.0 ? sine * inner_left : sine * inner_right;
+                const auto inner_forward = std::clamp((inner_left + inner_right) * 0.45, 0.32, 6.0);
+                add_vertex(center.x + outward.x * std::cos(theta) * inner_forward + normal.x * inner_lateral,
+                    center.y + outward.y * std::cos(theta) * inner_forward + normal.y * inner_lateral,
+                    inner_lateral);
+            }
         }
         for (std::uint32_t section = 0U; section < sections; ++section) {
-            mesh.indices.insert(mesh.indices.end(), {base, base + section + 1U,
-                base + section + 2U});
+            if (ring) {
+                const auto row = base + section * 2U;
+                mesh.indices.insert(mesh.indices.end(), {row, row+1U, row+2U, row+1U, row+3U, row+2U});
+            } else {
+                mesh.indices.insert(mesh.indices.end(), {base, base + section + 1U,
+                    base + section + 2U});
+            }
+        }
+        if (ring) {
+            const auto wall = static_cast<std::uint32_t>(mesh.vertices.size());
+            for (std::uint32_t section = 0; section <= sections; ++section) {
+                auto top = mesh.vertices[base + section*2U + 1U];
+                top.road_flags |= RoadRenderCurbFace;
+                auto bottom = top;
+                bottom.position[1] -= static_cast<float>(render_offset - road_surface_render_offset - 0.004);
+                mesh.vertices.push_back(bottom); mesh.vertices.push_back(top);
+                mesh.structural_values.insert(mesh.structural_values.end(), {0U, 0U});
+            }
+            for (std::uint32_t section = 0; section < sections; ++section) {
+                const auto row = wall + section*2U;
+                mesh.indices.insert(mesh.indices.end(), {row, row+1U, row+2U, row+1U, row+3U, row+2U});
+            }
         }
     };
     const auto append_structural_cap = [&](transport::RoadGeometryPoint center,
@@ -1264,8 +1400,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         outward.x /= tangent_length;
         outward.y /= tangent_length;
         const transport::RoadGeometryPoint normal{-outward.y, outward.x};
-        const auto sections = lod == CorridorRenderLod::Near ? 16U :
-            (lod == CorridorRenderLod::Medium ? 10U : 6U);
+        const auto sections = 24U;
         const auto structural = structural_value(transport::RoadStructuralType::Bridge);
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
         const auto bottom = deck_elevation - deck_depth;
@@ -1278,7 +1413,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             const auto sine = std::sin(theta);
             const auto lateral = sine < 0.0 ? sine * left_radius : sine * right_radius;
             const auto forward_radius = std::clamp(
-                (left_radius + right_radius) * 0.16, 0.32, 1.20);
+                (left_radius + right_radius) * 0.45, 0.32, 6.0);
             const auto x = center.x + outward.x * std::cos(theta) * forward_radius + normal.x * lateral;
             const auto z = center.y + outward.y * std::cos(theta) * forward_radius + normal.y * lateral;
             mesh.vertices.push_back({{static_cast<float>(x), static_cast<float>(bottom),
@@ -1296,7 +1431,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             const auto sine = std::sin(theta);
             const auto lateral = sine < 0.0 ? sine * left_radius : sine * right_radius;
             const auto forward_radius = std::clamp(
-                (left_radius + right_radius) * 0.16, 0.32, 1.20);
+                (left_radius + right_radius) * 0.45, 0.32, 6.0);
             const auto x = center.x + outward.x * std::cos(theta) * forward_radius + normal.x * lateral;
             const auto z = center.y + outward.y * std::cos(theta) * forward_radius + normal.y * lateral;
             for (const auto y : {bottom, deck_elevation}) {
@@ -1339,7 +1474,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             append_surface_cap(center, outward, elevation, cap_left,
                 cap_right, road_surface_render_offset +
                     road_sidewalk_render_height(runtime.total_width),
-                corridor::CorridorElementType::Sidewalk, corridor::CorridorSurface::Concrete);
+                corridor::CorridorElementType::Sidewalk, corridor::CorridorSurface::Concrete,
+                cap_vehicle_left, cap_vehicle_right);
         }
         append_surface_cap(center, outward, elevation,
             cap_vehicle_left > epsilon ? cap_vehicle_left : cap_left,
@@ -1412,6 +1548,54 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             }
         }
 
+        // Flush covered U-drains, inside the carriageway/curb boundary. The
+        // cover and periodic grating are shader detail on a terrain-following
+        // ribbon, not thousands of tiny boxes. Keep crossings and structures
+        // clear; this is urban drainage, separate from cut/fill ditch geometry.
+        if (metre_scale && presentation.road_class <= RoadPresentationClass::Collector &&
+            vehicle_maximum - vehicle_minimum >= 3.0 && furniture_end > furniture_start) {
+            const double step = std::max(1.0, (furniture_end - furniture_start) / 1024.0);
+            for (double start = furniture_start; start < furniture_end - epsilon; start += step) {
+                const double end = std::min(furniture_end, start + step);
+                if (structural_profile.complete &&
+                    (structure_at(structural_profile, start) != transport::RoadStructuralType::Surface ||
+                     structure_at(structural_profile, (start + end) * .5) != transport::RoadStructuralType::Surface ||
+                     structure_at(structural_profile, end) != transport::RoadStructuralType::Surface)) continue;
+                transport::RoadGeometryPoint a{}, b{}, ta{}, tb{};
+                double ya = 0.0, yb = 0.0;
+                if (!sample_render_path(points, elevations, distances, start, a, ta, ya) ||
+                    !sample_render_path(points, elevations, distances, end, b, tb, yb)) continue;
+                for (const bool left : {true, false}) {
+                    const double outer = left ? vehicle_minimum + .015 : vehicle_maximum - .295;
+                    const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+                    for (unsigned endpoint = 0; endpoint < 2; ++endpoint) {
+                        const auto point = endpoint == 0 ? a : b;
+                        const auto tangent = endpoint == 0 ? ta : tb;
+                        for (unsigned edge = 0; edge < 2; ++edge) {
+                            const double offset = outer + edge * .28;
+                            const double x = point.x - tangent.y * offset;
+                            const double z = point.y + tangent.x * offset;
+                            const double y = road_edge_height(terrain_heightfield, segment, x, z,
+                                endpoint == 0 ? ya : yb,
+                                road_surface_render_offset + road_covered_gutter_render_offset);
+                            RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y),
+                                static_cast<float>(z)}, {.43F, .44F, .42F, 1.0F}};
+                            vertex.road_coordinates[0] = static_cast<float>(edge);
+                            vertex.road_coordinates[1] = static_cast<float>(endpoint == 0 ? start : end);
+                            vertex.road_profile = profile_code;
+                            vertex.road_flags = RoadRenderCorridorBand |
+                                (road_render_covered_gutter_element << road_render_element_shift);
+                            mesh.vertices.push_back(vertex);
+                            mesh.structural_values.push_back(0U);
+                        }
+                    }
+                    mesh.indices.insert(mesh.indices.end(), {first, first + 2U, first + 1U,
+                        first + 1U, first + 2U, first + 3U});
+                    ++mesh.covered_gutter_sections;
+                }
+            }
+        }
+
         const auto furniture_base = [&](transport::RoadGeometryPoint point,
             transport::RoadGeometryPoint tangent, double lateral, double elevation,
             double additional_offset = 0.0) {
@@ -1420,6 +1604,69 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             return road_edge_height(terrain_heightfield, segment, x, z, elevation,
                 road_surface_render_offset + additional_offset);
         };
+
+        // Flush street maintenance: restrained, physical-scale details rather
+        // than repeated lane paint. Each vertex follows the actual curved road
+        // and cross-slope; junction clearances and bridges/tunnels stay clear.
+        if (lod == CorridorRenderLod::Near && metre_scale &&
+            presentation.road_class <= RoadPresentationClass::Collector &&
+            vehicle_maximum - vehicle_minimum >= 3.0) {
+            const double phase = roadside_style_hash(segment.id ^ 0x4d414e484f4c45ULL);
+            const double spacing = std::max(32.0, (furniture_end - furniture_start) / 256.0);
+            for (double distance = furniture_start + 5.0 + phase * 9.0;
+                 distance + 3.0 < furniture_end; distance += spacing) {
+                if (structural_profile.complete &&
+                    (structure_at(structural_profile, distance - 2.0) != transport::RoadStructuralType::Surface ||
+                     structure_at(structural_profile, distance) != transport::RoadStructuralType::Surface ||
+                     structure_at(structural_profile, distance + 2.0) != transport::RoadStructuralType::Surface)) continue;
+                const double lateral = (vehicle_minimum + vehicle_maximum) * .5 +
+                    (phase - .5) * (vehicle_maximum - vehicle_minimum) * .30;
+                const auto add = [&](double along, double across, std::uint32_t element) {
+                    transport::RoadGeometryPoint p{}, tangent{};
+                    double elevation = 0;
+                    sample_render_path(points, elevations, distances, distance + along,
+                        p, tangent, elevation);
+                    const double offset = lateral + across;
+                    RoadRenderVertex v{};
+                    v.position[0] = static_cast<float>(p.x - tangent.y * offset);
+                    v.position[2] = static_cast<float>(p.y + tangent.x * offset);
+                    v.position[1] = static_cast<float>(furniture_base(p, tangent, offset,
+                        elevation, element == road_render_manhole_element ? .011 : .004));
+                    v.color[0] = v.color[1] = v.color[2] = .22F; v.color[3] = 1;
+                    // Material UVs are local; unused RG tint carries the
+                    // parent-road lighting coordinates independently.
+                    v.color[0] = static_cast<float>(
+                        ((offset + runtime.left_extent) / runtime.total_width) * 2.0 - 1.0);
+                    v.color[1] = static_cast<float>(distance + along);
+                    v.road_profile = profile_code;
+                    v.road_flags = RoadRenderCorridorBand | (element << road_render_element_shift);
+                    v.road_coordinates[0] = static_cast<float>(across);
+                    v.road_coordinates[1] = static_cast<float>(along);
+                    mesh.vertices.push_back(v); mesh.structural_values.push_back(0);
+                };
+                // Only a subset has a resurfaced rectangle around the cover.
+                if (phase < .42) {
+                    const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+                    add(-1.30, -.60, road_render_asphalt_repair_element);
+                    add(-1.30, .60, road_render_asphalt_repair_element);
+                    add(1.30, -.60, road_render_asphalt_repair_element);
+                    add(1.30, .60, road_render_asphalt_repair_element);
+                    mesh.indices.insert(mesh.indices.end(), {first, first+1U, first+2U,
+                        first+1U, first+3U, first+2U});
+                }
+                const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+                add(0, 0, road_render_manhole_element);
+                constexpr unsigned sides = 16U;
+                for (unsigned i = 0; i < sides; ++i) {
+                    const double angle = i * 2.0 * std::numbers::pi / sides;
+                    add(std::cos(angle) * .32, std::sin(angle) * .32,
+                        road_render_manhole_element);
+                }
+                for (unsigned i = 0; i < sides; ++i)
+                    mesh.indices.insert(mesh.indices.end(), {first,
+                        first + 1U + (i + 1U) % sides, first + 1U + i});
+            }
+        }
 
         // Roadside objects used to be emitted by unrelated passes. A lamp,
         // utility pole, sign, mirror and cabinet could consequently occupy the
@@ -1557,16 +1804,19 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         // that turns a dense block into a picket fence in the city view.
         // Keep a stable subset (and retain full lighting on collectors and
         // above) so two identical source states still render identically.
+        const bool local_utility_selected = presentation.metre_scale &&
+            presentation.road_class == RoadPresentationClass::Local &&
+            roadside_style_hash(static_cast<std::uint64_t>(segment.id) ^ 0x504f574552504f4cULL) < 0.72;
         const bool local_lighting_enabled = presentation.road_class != RoadPresentationClass::Local ||
-            roadside_style_hash(static_cast<std::uint64_t>(segment.id) ^ 0x5554494c49545950ULL) < 0.30;
+            (!local_utility_selected &&
+                roadside_style_hash(static_cast<std::uint64_t>(segment.id) ^ 0x5554494c49545950ULL) < 0.60);
         if (lod != CorridorRenderLod::Far && local_lighting_enabled &&
             furniture_end - furniture_start > scale * 4.0) {
             const bool simplified_lights = lod == CorridorRenderLod::Medium;
             const double spacing = scale *
                 (presentation.road_class == RoadPresentationClass::Expressway ? 38.0 :
                 (presentation.road_class == RoadPresentationClass::Arterial ? 28.0 :
-                (presentation.road_class == RoadPresentationClass::Collector ? 34.0 : 52.0))) *
-                (simplified_lights ? 2.0 : 1.0);
+                (presentation.road_class == RoadPresentationClass::Collector ? 34.0 : 52.0)));
             const double pole_height = scale *
                 (presentation.road_class == RoadPresentationClass::Expressway ? 10.0 :
                 (presentation.road_class == RoadPresentationClass::Local ? 6.5 : 8.0));
@@ -1620,7 +1870,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                         arm_direction_x, arm_direction_z, arm_length * 0.5, pole_width * 0.42,
                         pole_width, profile_code, RoadRenderStreetLight);
                 }
-                const double medium_head_offset = simplified_lights ? arm_length * 0.30 : arm_length;
+                // LOD may simplify hardware, never relocate its light source.
+                const double medium_head_offset = arm_length;
                 append_oriented_box(mesh,
                     pole_position.x + arm_direction_x * medium_head_offset,
                     base_height + pole_height - pole_width * 1.4,
@@ -1687,19 +1938,46 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         // middle of ordinary junction approaches.
 
         // Utility poles are a high-value Japanese residential cue. They are
-        // round, low-poly and only appear on selected local/collector segments;
-        // arterials and expressways remain visually open. Medium keeps a single
-        // cylinder silhouette, while the transformer/cabinet details are Near.
+        // round, low-poly and appear consistently on local/collector segments;
+        // arterials and expressways remain visually open. Medium retains the
+        // supported cable silhouette, using fewer curve segments and fittings.
         const bool utility_candidate = presentation.metre_scale &&
             (presentation.road_class == RoadPresentationClass::Local ||
-                (presentation.road_class == RoadPresentationClass::Collector &&
-                    roadside_style_hash(static_cast<std::uint64_t>(segment.id) ^ 0x504f4c455354594cULL) < 0.34));
-        const double utility_probability = presentation.road_class == RoadPresentationClass::Local ? 0.72 : 0.40;
-        if (utility_candidate && roadside_style_hash(static_cast<std::uint64_t>(segment.id) ^ 0x504f574552504f4cULL) <
-                utility_probability) {
-            const auto spacing = scale * (presentation.road_class == RoadPresentationClass::Local ? 30.0 : 38.0);
+                presentation.road_class == RoadPresentationClass::Collector);
+        if (utility_candidate) {
+            const auto nominal_spacing = scale *
+                (presentation.road_class == RoadPresentationClass::Local ? 30.0 : 38.0);
+            // Short urban blocks need two supported anchors too. Previously
+            // a 32 m street received one pole and therefore no overhead wires.
+            const auto spacing = std::clamp((furniture_end - furniture_start) * 0.48,
+                scale * 10.0, nominal_spacing);
             struct PoleAnchor { transport::RoadGeometryPoint point, normal; double top, distance; };
             std::optional<PoleAnchor> previous_pole;
+            std::vector<std::array<transport::RoadGeometryPoint, 4>> wire_corridor;
+            for (std::size_t i = 1; i < unclipped_points.size(); ++i) {
+                const auto a = unclipped_points[i-1], b = unclipped_points[i];
+                const double length = std::hypot(b.x-a.x, b.y-a.y);
+                if (length < epsilon) continue;
+                const transport::RoadGeometryPoint n{-(b.y-a.y)/length, (b.x-a.x)/length};
+                wire_corridor.push_back({{{a.x-n.x*runtime.left_extent, a.y-n.y*runtime.left_extent},
+                    {b.x-n.x*runtime.left_extent, b.y-n.y*runtime.left_extent},
+                    {b.x+n.x*runtime.right_extent, b.y+n.y*runtime.right_extent},
+                    {a.x+n.x*runtime.right_extent, a.y+n.y*runtime.right_extent}}});
+            }
+            const auto wire_anchor = [&](transport::RoadSourceNodeId node, auto position, auto normal, double height) {
+                return RoadUtilityPoleAnchor{node, position, normal, height, scale, wire_corridor};
+            };
+            const bool near_poles = lod == CorridorRenderLod::Near;
+            const auto paint_hardware = [&](std::size_t first, float r, float g, float b) {
+                for (auto v = first; v < mesh.vertices.size(); ++v) {
+                    auto& vertex = mesh.vertices[v];
+                    vertex.color[0] = r; vertex.color[1] = g; vertex.color[2] = b;
+                    vertex.color[3] = 1.0F;
+                    vertex.road_profile = profile_code;
+                    vertex.road_flags = RoadRenderCorridorBand | RoadRenderRoadsideProp |
+                        (road_render_colored_furniture_element << road_render_element_shift);
+                }
+            };
             std::size_t pole_index = 0U;
             for (double distance = furniture_start + spacing * 0.28;
                 distance < furniture_end - scale * 2.0; distance += spacing, ++pole_index) {
@@ -1708,61 +1986,134 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 if (!sample_render_path(points, elevations, distances, distance, point, tangent, elevation)) continue;
                 if (structural_profile.complete && structure_at(structural_profile, distance) !=
                     transport::RoadStructuralType::Surface) continue;
-                if (!claim_furniture(distance, scale * 4.5)) continue;
-                const bool minimum_side = (segment.id & 1U) == 0U;
+                if (!claim_furniture(distance, scale * 2.5)) continue;
+                // Splitting/reversing a street must not randomly swap its poles
+                // to the opposite sidewalk.
+                const bool minimum_side = tangent.x > epsilon ||
+                    (std::abs(tangent.x) <= epsilon && tangent.y > 0.0);
                 const auto sidewalk_width = minimum_side ? minimum_sidewalk_width : maximum_sidewalk_width;
+                // Keep even the outer insulator/conductor on road-owned land.
+                const auto pole_inset = std::max(sidewalk_width * 0.55, scale * 0.74);
                 const auto lateral = minimum_side ?
-                    -runtime.left_extent + (sidewalk_width > epsilon ? sidewalk_width * 0.55 : scale * 0.34) :
-                    runtime.right_extent - (sidewalk_width > epsilon ? sidewalk_width * 0.55 : scale * 0.34);
+                    -runtime.left_extent + pole_inset : runtime.right_extent - pole_inset;
                 const auto normal = transport::RoadGeometryPoint{-tangent.y, tangent.x};
                 const transport::RoadGeometryPoint position{
                     point.x + normal.x * lateral, point.y + normal.y * lateral};
                 const auto base_height = furniture_base(point, tangent, lateral, elevation,
                     sidewalk_width > epsilon ? road_sidewalk_render_height(runtime.total_width) : 0.0);
-                const auto pole_height = scale * (presentation.road_class == RoadPresentationClass::Local ? 7.0 : 8.5);
+                const auto pole_height = scale * (presentation.road_class == RoadPresentationClass::Local ? 9.2 : 10.2);
+                auto first_hardware = mesh.vertices.size();
                 append_vertical_cylinder(mesh, position.x, base_height, position.y,
-                    scale * 0.105, pole_height, profile_code, RoadRenderRoadsideProp,
-                    corridor::CorridorElementType::Separator, lod == CorridorRenderLod::Near ? 8U : 6U);
+                    scale * 0.17, pole_height, profile_code, RoadRenderRoadsideProp,
+                    corridor::CorridorElementType::Separator, near_poles ? 8U : 6U, 0.60);
+                paint_hardware(first_hardware, .58F, .57F, .53F);
                 ++mesh.utility_pole_count;
-                if (lod != CorridorRenderLod::Near) continue;
-                const double wire_height=base_height+pole_height-scale*.35;
-                append_oriented_box(mesh,position.x,wire_height-scale*.09,position.y,
-                    normal.x,normal.y,scale*.55,scale*.045,scale*.09,profile_code,
+                if (near_poles) {
+                    // Protective sleeve: alternating muted amber and charcoal.
+                    for (unsigned band = 0; band < 4; ++band) {
+                        first_hardware = mesh.vertices.size();
+                        append_vertical_cylinder(mesh, position.x, base_height + scale * (.65 + band * .22),
+                            position.y, scale * .176, scale * .22, profile_code, RoadRenderRoadsideProp,
+                            corridor::CorridorElementType::Separator, 8U);
+                        const bool amber = (band & 1U) == 0;
+                        paint_hardware(first_hardware, amber ? .62F : .12F,
+                            amber ? .43F : .13F, amber ? .12F : .13F);
+                    }
+                }
+                {
+                    const double inward = minimum_side ? 1.0 : -1.0;
+                    append_oriented_box(mesh, position.x + normal.x * inward * scale * .38,
+                        base_height + pole_height * .65, position.y + normal.y * inward * scale * .38,
+                        normal.x, normal.y, scale * .48, scale * .10, scale * .08,
+                        profile_code, RoadRenderStreetLight);
+                    append_oriented_box(mesh, position.x + normal.x * inward * scale * .75,
+                        base_height + pole_height * .65 - scale * .045,
+                        position.y + normal.y * inward * scale * .75,
+                        normal.x, normal.y, scale * .20, scale * .12, scale * .065,
+                        profile_code, RoadRenderStreetLight | RoadRenderLampHead);
+                    ++mesh.streetlight_count;
+                }
+                const double wire_height=base_height+pole_height-scale*.42;
+                if (near_poles) for (const double insulator : {-0.68, 0.0, 0.68}) {
+                    first_hardware = mesh.vertices.size();
+                    append_vertical_cylinder(mesh, position.x + normal.x * insulator * scale,
+                        wire_height - scale * .22, position.y + normal.y * insulator * scale,
+                        scale * .085, scale * .25, profile_code, RoadRenderRoadsideProp,
+                        corridor::CorridorElementType::Separator, 6U);
+                    paint_hardware(first_hardware, .71F, .74F, .69F);
+                }
+                append_oriented_box(mesh,position.x,wire_height-scale*.25,position.y,
+                    normal.x,normal.y,scale*.86,scale*.06,scale*.12,profile_code,
+                    RoadRenderRoadsideProp,corridor::CorridorElementType::Separator);
+                append_oriented_box(mesh,position.x,wire_height-scale*1.85,position.y,
+                    normal.x,normal.y,scale*.54,scale*.055,scale*.10,profile_code,
                     RoadRenderRoadsideProp,corridor::CorridorElementType::Separator);
                 // Only supported, consecutive poles on this side of this road
-                // are connected. No wires across junctions or skipped bridges.
-                if (previous_pole && distance-previous_pole->distance < spacing*1.1) {
-                    for (const double wire : {-0.42,0.0,0.42}) {
+                // are connected here. Junction-owned spans are appended from
+                // actual endpoint anchors by the render caches.
+                if (previous_pole && distance-previous_pole->distance < spacing*1.1 &&
+                    road_utility_span_is_clear(wire_anchor(0, previous_pole->point, previous_pole->normal, previous_pole->top),
+                        wire_anchor(0, position, normal, wire_height))) {
+                    ++mesh.utility_wire_span_count;
+                    const unsigned subdivisions = near_poles ? 8U : 4U;
+                    const double sag = std::clamp((distance - previous_pole->distance) * .022,
+                        scale * .18, scale * .65);
+                    for (const double wire : {-0.68,0.0,0.68,-0.36,0.36}) {
+                        const bool communication = std::abs(wire) == .36;
+                        const double drop = communication ? scale * 1.80 : 0.0;
                         transport::RoadGeometryPoint a{previous_pole->point.x+previous_pole->normal.x*wire*scale,
                             previous_pole->point.y+previous_pole->normal.y*wire*scale};
-                        double ay=previous_pole->top;
-                        for (unsigned part=1;part<=8;++part) {
-                            const double t=static_cast<double>(part)/8.0;
+                        double ay=previous_pole->top-drop;
+                        for (unsigned part=1;part<=subdivisions;++part) {
+                            const double t=static_cast<double>(part)/subdivisions;
                             transport::RoadGeometryPoint b{
                                 (previous_pole->point.x+previous_pole->normal.x*wire*scale)*(1-t)+(position.x+normal.x*wire*scale)*t,
                                 (previous_pole->point.y+previous_pole->normal.y*wire*scale)*(1-t)+(position.y+normal.y*wire*scale)*t};
-                            const double by=previous_pole->top*(1-t)+wire_height*t-scale*.35*4*t*(1-t);
+                            const double by=previous_pole->top*(1-t)+wire_height*t-drop-
+                                sag*(communication ? 1.25 : 1.0)*4*t*(1-t);
                             const auto first_vertex=mesh.vertices.size();
-                            append_structural_sloped_slab(mesh,a,b,ay,by,scale*.014,scale*.028,0U);
-                            for (auto v=first_vertex;v<mesh.vertices.size();++v) {
-                                mesh.vertices[v].color[0]=.10F;mesh.vertices[v].color[1]=.12F;
-                                mesh.vertices[v].color[2]=.115F;mesh.vertices[v].color[3]=1.F;
-                                mesh.vertices[v].road_profile=profile_code;
-                                mesh.vertices[v].road_flags=RoadRenderCorridorBand|RoadRenderRoadsideProp|
-                                    (static_cast<std::uint32_t>(corridor::CorridorElementType::Separator)<<road_render_element_shift);
-                            }
+                            const double radius = scale * (communication ? .023 : .017);
+                            append_structural_sloped_slab(mesh,a,b,ay,by,radius,radius*2,0U);
+                            paint_hardware(first_vertex, .085F, .095F, .11F);
                             a=b;ay=by;
                         }
                     }
                 }
+                if (!previous_pole && distance - distances.front() <= nominal_spacing * 1.5) {
+                    mesh.utility_anchors.push_back(wire_anchor(segment.from_node, position, normal, wire_height));
+                }
+                if (!mesh.utility_anchors.empty() && mesh.utility_anchors.back().node_id == segment.to_node)
+                    mesh.utility_anchors.pop_back();
+                if (distances.back() - distance <= nominal_spacing * 1.5) {
+                    mesh.utility_anchors.push_back(wire_anchor(segment.to_node, position, normal, wire_height));
+                }
                 previous_pole=PoleAnchor{position,normal,wire_height,distance};
+                // Round pole-mounted transformer, saddle and overhanging lid.
                 const auto transformer_position = transport::RoadGeometryPoint{
-                    position.x - tangent.x * scale * 0.10, position.y - tangent.y * scale * 0.10};
-                append_oriented_box(mesh, transformer_position.x, base_height + pole_height * 0.68,
-                    transformer_position.y, tangent.x, tangent.y, scale * 0.27, scale * 0.23,
-                    scale * 0.48, profile_code, RoadRenderRoadsideProp,
-                    corridor::CorridorElementType::ParkingLane);
-                if (roadside_style_hash(static_cast<std::uint64_t>(segment.id) + pole_index * 17U) < 0.18) {
+                    position.x - tangent.x * scale * .39, position.y - tangent.y * scale * .39};
+                const double transformer_y = base_height + pole_height * .73;
+                append_oriented_box(mesh, position.x, transformer_y, position.y,
+                    tangent.x, tangent.y, scale * .62, scale * .09, scale * .10,
+                    profile_code, RoadRenderRoadsideProp, corridor::CorridorElementType::Separator);
+                first_hardware = mesh.vertices.size();
+                append_vertical_cylinder(mesh, transformer_position.x, transformer_y, transformer_position.y,
+                    scale * .24, scale * .67, profile_code, RoadRenderRoadsideProp,
+                    corridor::CorridorElementType::Separator, near_poles ? 10U : 6U);
+                paint_hardware(first_hardware, .49F, .55F, .54F);
+                if (near_poles) {
+                    first_hardware = mesh.vertices.size();
+                    append_vertical_cylinder(mesh, transformer_position.x, transformer_y + scale * .67,
+                        transformer_position.y, scale * .27, scale * .065, profile_code, RoadRenderRoadsideProp,
+                        corridor::CorridorElementType::Separator, 10U);
+                    paint_hardware(first_hardware, .33F, .38F, .38F);
+                    for (double offset : {-.12, .12}) {
+                        append_vertical_cylinder(mesh, transformer_position.x + normal.x * offset * scale,
+                            transformer_y + scale * .73, transformer_position.y + normal.y * offset * scale,
+                            scale * .05, scale * .16, profile_code, RoadRenderRoadsideProp,
+                            corridor::CorridorElementType::Separator, 6U);
+                    }
+                }
+                if (near_poles && roadside_style_hash(static_cast<std::uint64_t>(segment.id) + pole_index * 17U) < 0.18) {
                     const auto cabinet_lateral = lateral + (minimum_side ? scale * 0.45 : -scale * 0.45);
                     const transport::RoadGeometryPoint cabinet_position{
                         point.x + normal.x * cabinet_lateral, point.y + normal.y * cabinet_lateral};
@@ -2212,6 +2563,8 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
         combined_.curve_mirror_count += part.curve_mirror_count;
         combined_.roadside_marking_count += part.roadside_marking_count;
         combined_.utility_pole_count += part.utility_pole_count;
+        combined_.utility_wire_span_count += part.utility_wire_span_count;
+        combined_.covered_gutter_sections += part.covered_gutter_sections;
         combined_.ground_equipment_count += part.ground_equipment_count;
         combined_.cut_slope_sections += part.cut_slope_sections;
         combined_.fill_slope_sections += part.fill_slope_sections;
@@ -2238,6 +2591,14 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
         combined_.traffic_signal_count += part.traffic_signal_count;
         combined_.pedestrian_signal_count += part.pedestrian_signal_count;
         combined_.bollard_count += part.bollard_count;
+        std::vector<RoadUtilityPoleAnchor> anchors;
+        for (const auto& approach : node_cache_.junctions().at(id).approaches) {
+            const auto segment = segment_meshes_.find(approach.segment_id);
+            if (segment != segment_meshes_.end())
+                for (const auto& anchor : segment->second.utility_anchors)
+                    if (anchor.node_id == id) anchors.push_back(anchor);
+        }
+        append_road_junction_wires(combined_, anchors);
     }
     metrics_.segments = segment_meshes_.size();
     metrics_.vertices = combined_.vertices.size();
@@ -2366,6 +2727,8 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
         page.mesh.curve_mirror_count += part.curve_mirror_count;
         page.mesh.roadside_marking_count += part.roadside_marking_count;
         page.mesh.utility_pole_count += part.utility_pole_count;
+        page.mesh.utility_wire_span_count += part.utility_wire_span_count;
+        page.mesh.covered_gutter_sections += part.covered_gutter_sections;
         page.mesh.ground_equipment_count += part.ground_equipment_count;
         page.mesh.cut_slope_sections += part.cut_slope_sections;
         page.mesh.fill_slope_sections += part.fill_slope_sections;
@@ -2388,6 +2751,18 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
         page.mesh.traffic_signal_count += part.traffic_signal_count;
         page.mesh.pedestrian_signal_count += part.pedestrian_signal_count;
         page.mesh.bollard_count += part.bollard_count;
+        std::vector<RoadUtilityPoleAnchor> anchors;
+        for (const auto& approach : junction->approaches) {
+            const auto segment = segment_entries_.find(approach.segment_id);
+            if (segment != segment_entries_.end())
+                for (const auto& anchor : segment->second.mesh.utility_anchors)
+                    if (anchor.node_id == node_id) anchors.push_back(anchor);
+        }
+        const auto before = page.mesh.vertices.size();
+        append_road_junction_wires(page.mesh, anchors);
+        const auto added = page.mesh.vertices.size() - before;
+        page.structural_values.insert(page.structural_values.end(), added, 0U);
+        page.traffic_values.insert(page.traffic_values.end(), added, 0U);
     }
     page.segment_count = entry.segments.size();
     page.junction_count = entry.nodes.size();
@@ -2478,7 +2853,16 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         const auto* runtime = binding == corridor_bindings_.end() ? nullptr : binding->second;
         auto mesh = build_road_segment_mesh(source, *segment, nullptr, terrain_, runtime, detail_level_,
             node_cache_.find_segment_cutbacks(id));
+        const auto previous_entry = segment_entries_.find(id);
+        const bool has_utility_links = !mesh.utility_anchors.empty() ||
+            (previous_entry != segment_entries_.end() && !previous_entry->second.mesh.utility_anchors.empty());
         segment_entries_[id] = {std::move(mesh), page_id};
+        if (has_utility_links) {
+            for (auto endpoint : {segment->from_node, segment->to_node}) {
+                if (const auto owner = node_pages_.find(endpoint); owner != node_pages_.end())
+                    ensure_page(owner->second).dirty = true;
+            }
+        }
         auto& page = ensure_page(page_id);
         page.segments.insert(id);
         page.dirty = true;
@@ -2524,6 +2908,8 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         metrics_.curve_mirror_count += page->mesh.curve_mirror_count;
         metrics_.roadside_marking_count += page->mesh.roadside_marking_count;
         metrics_.utility_pole_count += page->mesh.utility_pole_count;
+        metrics_.utility_wire_span_count += page->mesh.utility_wire_span_count;
+        metrics_.covered_gutter_sections += page->mesh.covered_gutter_sections;
         metrics_.ground_equipment_count += page->mesh.ground_equipment_count;
         metrics_.cut_slope_sections += page->mesh.cut_slope_sections;
         metrics_.fill_slope_sections += page->mesh.fill_slope_sections;
@@ -2562,29 +2948,23 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<cons
         PageEntry* page = nullptr;
         std::pair<std::size_t, std::size_t> range{};
     };
-    const auto mapping_start = std::chrono::steady_clock::now();
-    std::vector<MappedTrafficValue> mapped;
-    mapped.reserve(values.size());
+    // Detect changes before resolving page/vertex maps. Most traffic classes
+    // stay unchanged, especially in the normal (non-overlay) city view. Keep
+    // the input order so repeated segment IDs still apply their final value.
+    const auto detection_start = std::chrono::steady_clock::now();
+    std::vector<std::pair<transport::RoadSegmentId, std::uint8_t>> changed;
+    changed.reserve(values.size());
     for (const auto [segment_id, value] : values) {
+        const auto previous = traffic_classes_.find(segment_id);
+        if (previous != traffic_classes_.end() && previous->second == value) continue;
         const auto segment = segment_entries_.find(segment_id);
         if (segment == segment_entries_.end()) continue;
         auto page = page_entries_.find(segment->second.page);
         if (page == page_entries_.end()) continue;
         const auto range = page->second.vertex_ranges.find(segment_id);
         if (range == page->second.vertex_ranges.end()) continue;
-        mapped.push_back({segment_id, value, segment->second.page, &page->second, range->second});
-    }
-    metrics_.traffic_mapping_ms = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - mapping_start).count();
-
-    const auto detection_start = std::chrono::steady_clock::now();
-    std::vector<MappedTrafficValue> changed;
-    changed.reserve(mapped.size());
-    for (const auto& value : mapped) {
-        const auto previous = traffic_classes_.find(value.segment_id);
-        if (previous != traffic_classes_.end() && previous->second == value.value) continue;
-        traffic_classes_[value.segment_id] = value.value;
-        changed.push_back(value);
+        traffic_classes_[segment_id] = value;
+        changed.emplace_back(segment_id, value);
     }
     metrics_.changed_traffic_segments = changed.size();
     metrics_.traffic_dirty_detection_ms = std::chrono::duration<double, std::milli>(
@@ -2600,10 +2980,21 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<cons
         return metrics_;
     }
 
+    const auto mapping_start = std::chrono::steady_clock::now();
+    std::vector<MappedTrafficValue> mapped;
+    mapped.reserve(changed.size());
+    for (const auto [segment_id, value] : changed) {
+        const auto& segment = segment_entries_.at(segment_id);
+        auto& page = page_entries_.at(segment.page);
+        mapped.push_back({segment_id, value, segment.page, &page,
+            page.vertex_ranges.at(segment_id)});
+    }
+    metrics_.traffic_mapping_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - mapping_start).count();
     const auto packing_start = std::chrono::steady_clock::now();
     std::unordered_set<RoadRenderPageId, RoadRenderPageIdHash> changed_pages;
     changed_pages.reserve(std::min(changed.size(), page_entries_.size()));
-    for (const auto& value : changed) {
+    for (const auto& value : mapped) {
         const auto display_value = selected_ && *selected_ == value.segment_id ?
             std::uint8_t{255U} : traffic_display_value(value.value);
         for (std::size_t index = value.range.first; index < value.range.first + value.range.second; ++index) {
@@ -2713,7 +3104,25 @@ transport::RoadWorldPosition RoadCamera::screen_to_world(double x, double y, std
     return {origin[0] + direction[0] * t, origin[2] + direction[2] * t};
 }
 
-std::array<float, 16> RoadCamera::clip_rows(double aspect) const noexcept {
+double RoadCamera::detail_far_clip_distance() const noexcept {
+    const double safe_distance = effective_camera_distance(*this);
+    const double safe_height = safe_camera_world_height(*this);
+    if (projection == CameraProjection::Perspective) {
+        const double near_plane = std::max(0.1, safe_distance * 0.001);
+        return std::max(near_plane + 1.0,
+            safe_distance + std::max(1024.0, safe_height * 16.0) * detail_distance_scale());
+    }
+    return std::max(-safe_height * 4.0 + 1.0, safe_distance + safe_height * 4.0);
+}
+
+double RoadCamera::far_clip_distance() const noexcept {
+    const double detail = detail_far_clip_distance();
+    // Keep distant relief in the projection while zooming into a street.
+    // This does not enlarge road/vehicle streaming or ground-query bounds.
+    return projection == CameraProjection::Perspective ? std::max(32768.0, detail) : detail;
+}
+
+std::array<float, 16> RoadCamera::clip_rows(double aspect, bool detail_frustum) const noexcept {
     const double safe_aspect = std::isfinite(aspect) && aspect > 0.0 ? aspect : 1.0;
     const double safe_height = safe_camera_world_height(*this);
     const double half_height = safe_height * 0.5;
@@ -2731,8 +3140,7 @@ std::array<float, 16> RoadCamera::clip_rows(double aspect) const noexcept {
         const double y_scale = 1.0 / std::tan(safe_vertical_fov * 0.5);
         const double x_scale = y_scale / safe_aspect;
         const double near_plane = std::max(0.1, safe_distance * 0.001);
-        const double far_plane = std::max(near_plane + 1.0,
-            safe_distance + std::max(1024.0, safe_height * 16.0));
+        const double far_plane = detail_frustum ? detail_far_clip_distance() : far_clip_distance();
         const double depth_scale = far_plane / (far_plane - near_plane);
         const double view_translation = translation(basis.forward) + safe_distance;
         const double depth_translation = view_translation * depth_scale -
@@ -2872,8 +3280,8 @@ std::optional<transport::RoadSegmentId> pick_tunnel_road_segment(
     return result;
 }
 
-std::array<float, 20> camera_root_constants(const RoadCamera& camera, double aspect) noexcept {
-    const auto rows = camera.clip_rows(aspect);
+std::array<float, 20> camera_root_constants(const RoadCamera& camera, double aspect, bool detail_frustum) noexcept {
+    const auto rows = camera.clip_rows(aspect, detail_frustum);
     std::array<float, 20> constants{};
     for (std::size_t index = 0; index < 16; ++index) constants[index] = rows[index];
     constants[16] = static_cast<float>(std::isfinite(camera.center_x) ? camera.center_x : 0.0);
@@ -2891,7 +3299,8 @@ void sanitize_camera(RoadCamera& camera, double minimum_world_height, double max
     camera.yaw = std::isfinite(camera.yaw) ? std::remainder(camera.yaw, 6.2831853071795864769) : 0.0;
     camera.pitch = std::clamp(std::isfinite(camera.pitch) ? camera.pitch : 0.72,
         road_camera_minimum_pitch, camera.allow_horizon ?
-            road_camera_horizon_maximum_pitch : road_camera_maximum_pitch);
+            road_camera_horizon_maximum_pitch :
+                road_camera_maximum_pitch_for_world_height(camera.world_height));
     camera.target_height = std::isfinite(camera.target_height) ? camera.target_height : 0.0;
     if (camera.projection != CameraProjection::Perspective && camera.projection != CameraProjection::Orthographic) {
         camera.projection = CameraProjection::Perspective;
@@ -2905,6 +3314,30 @@ void sanitize_camera(RoadCamera& camera, double minimum_world_height, double max
         camera.distance = std::clamp(std::isfinite(camera.distance) ? camera.distance : camera.world_height,
             minimum_world_height * 1.5, maximum_world_height * 2.0);
     }
+}
+
+void orbit_camera(RoadCamera& camera, double yaw_delta, double pitch_delta) noexcept {
+    camera.allow_horizon = true;
+    camera.yaw = std::remainder((std::isfinite(camera.yaw) ? camera.yaw : 0.0) +
+        (std::isfinite(yaw_delta) ? yaw_delta : 0.0), 6.2831853071795864769);
+    camera.pitch = std::clamp((std::isfinite(camera.pitch) ? camera.pitch : 0.72) +
+        (std::isfinite(pitch_delta) ? pitch_delta : 0.0),
+        road_camera_minimum_pitch, road_camera_horizon_maximum_pitch);
+}
+
+double road_camera_maximum_pitch_for_world_height(double world_height) noexcept {
+    // Low compositions are useful while reading streets and buildings, but at
+    // regional scale their ground footprint grows faster than the bounded
+    // overview surface.  Ease back to the former safe limit only while zooming
+    // through City/Metropolitan scale.
+    constexpr double taper_start = 12'000.0;
+    constexpr double taper_end = 50'000.0;
+    const auto safe_height = std::isfinite(world_height) ? world_height : taper_end;
+    const auto linear = std::clamp((safe_height - taper_start) /
+        (taper_end - taper_start), 0.0, 1.0);
+    const auto eased = linear * linear * (3.0 - 2.0 * linear);
+    return road_camera_maximum_pitch +
+        (road_camera_distant_maximum_pitch - road_camera_maximum_pitch) * eased;
 }
 
 } // namespace metroplex::graphics

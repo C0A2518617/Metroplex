@@ -1,3 +1,3 @@
 # Industry
 
-Reserved for industry aggregates and production chains.
+`game/` はコンパイルされない。経済は `engine/economy/aggregate_economy.h`。貨物の製品経路は `AggregateGoodsFlow`。

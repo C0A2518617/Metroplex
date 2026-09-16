@@ -196,7 +196,16 @@ bool SelectionState::validate(const building::ParcelBuildingSystem& buildings,
 }
 
 InspectionModel inspect_building(const building::BuildingEntity& entity, const building::ParcelRecord* parcel,
-    const building::ParcelDevelopmentInput* environment) {
+    const building::ParcelDevelopmentInput* environment, std::uint8_t utility_access, std::array<double,3> utility_rates) {
+    building::ParcelDevelopmentInput connected_environment{};
+    if (environment && (utility_access != 7 || utility_rates[0]>=0)) {
+        connected_environment = *environment;
+        if (utility_rates[0]>=0) for(unsigned i=0;i<3;++i) connected_environment.utility_service[i]=utility_rates[i];
+        for (unsigned i = 0; i < 3; ++i) if (!(utility_access & (1U << i))) connected_environment.utility_service[i] = 0;
+        connected_environment.utility_capacity=std::min({connected_environment.utility_service[0],
+            connected_environment.utility_service[1],connected_environment.utility_service[2]});
+        environment = &connected_environment;
+    }
     InspectionModel result{{SelectionKind::Building, entity.id, entity.generation},
         "Building " + std::to_string(entity.id), std::string(building_use_name(entity.land_use)), {}, {}, true};
     row(result, "Lifecycle", std::string(lifecycle_name(entity.lifecycle)));
@@ -210,6 +219,12 @@ InspectionModel inspect_building(const building::BuildingEntity& entity, const b
     if (parcel != nullptr) {
         row(result, "Parcel", std::to_string(parcel->id));
         row(result, "Road access", percent(parcel->road_access));
+        row(result, "Zoning density limit", parcel->maximum_density == building::DevelopmentDensity::Low ? "Low" :
+            parcel->maximum_density == building::DevelopmentDensity::Medium ? "Medium" : "High");
+        if (entity.development_level < parcel->maximum_density)
+            result.reasons.push_back({"Higher density is permitted, not guaranteed", "Demand, land value and access determine development", "Improve demand and access, then allow time for redevelopment", NotificationSeverity::Info});
+        if (entity.development_level > parcel->maximum_density)
+            result.reasons.push_back({"Existing building exceeds the new zoning limit", "Repainting does not demolish occupied buildings", "The new density limit applies to future development", NotificationSeverity::Info});
     }
     if (entity.lifecycle == building::BuildingLifecycleState::Declining || entity.lifecycle == building::BuildingLifecycleState::Abandoned) {
         result.reasons.push_back({"Building viability is falling", "Low occupancy or poor condition", "Improve access and services, or allow redevelopment", NotificationSeverity::Warning});
@@ -253,6 +268,8 @@ InspectionModel inspect_parcel(const building::ParcelRecord& parcel) {
     InspectionModel result{{SelectionKind::Parcel, parcel.id, parcel.generation}, "Parcel " + std::to_string(parcel.id),
         std::string(building_use_name(parcel.land_use)), {}, {}, true};
     row(result, "Area", format_precise_number(parcel.area, 1U));
+    row(result, "Zoning density limit", parcel.maximum_density == building::DevelopmentDensity::Low ? "Low" :
+        parcel.maximum_density == building::DevelopmentDensity::Medium ? "Medium" : "High");
     row(result, "Road access", percent(parcel.road_access));
     row(result, "Terrain suitability", percent(parcel.terrain_suitability));
     row(result, "Water exclusion", percent(parcel.water_exclusion));

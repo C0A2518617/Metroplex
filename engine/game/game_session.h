@@ -220,6 +220,8 @@ struct GameSessionPersistentState {
     bool paused_for_critical = false;
     DemoState demo_state = DemoState::NotApplicable;
     bool started = false;
+    bool achievements_eligible = false;
+    std::uint64_t achievements_earned = 0;
 };
 
 class GameSession {
@@ -227,6 +229,9 @@ public:
     explicit GameSession(GameRules rules = {}, StartConfiguration start = {});
 
     void start_new_game();
+    void enable_achievements_for_new_city();
+    [[nodiscard]] std::uint64_t achievements_earned() const noexcept { return achievements_eligible() ? achievements_earned_ : 0; }
+    [[nodiscard]] bool achievements_eligible() const noexcept { return achievements_eligible_ && rules_.mode==GameMode::Standard; }
     void tick(std::uint64_t simulation_tick, const ProgressMetrics& metrics);
     bool record_action(TutorialAction action, std::uint64_t simulation_tick, bool successful = true);
     void skip_tutorial() noexcept;
@@ -236,6 +241,7 @@ public:
     [[nodiscard]] const GameRules& rules() const noexcept { return rules_; }
     [[nodiscard]] const DifficultyConfig& difficulty_config() const noexcept { return difficulty_config_; }
     [[nodiscard]] const GameCalendar& calendar() const noexcept { return calendar_; }
+    [[nodiscard]] double month_progress() const noexcept;
     [[nodiscard]] std::span<const MilestoneState> milestones() const noexcept { return milestones_; }
     [[nodiscard]] std::span<const UnlockId> unlocked() const noexcept { return unlocked_; }
     [[nodiscard]] bool is_unlocked(UnlockId id) const noexcept { return unlock_exists(id); }
@@ -292,6 +298,8 @@ private:
     bool paused_for_critical_ = false;
     DemoState demo_state_ = DemoState::NotApplicable;
     bool started_ = false;
+    bool achievements_eligible_ = false;
+    std::uint64_t achievements_earned_ = 0;
 };
 
 } // namespace metroplex::game

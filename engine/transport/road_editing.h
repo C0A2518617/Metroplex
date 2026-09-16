@@ -35,6 +35,9 @@ struct RoadPlacementRequest {
     double fixed_elevation_end = 0.0;
     bool snap_to_nodes = true;
     bool snap_to_segments = true;
+    // Metric player-construction envelope. Zero preserves low-level/import
+    // geometry operations; the game supplies the selected corridor's width.
+    double construction_width = 0.0;
 };
 
 struct RoadSegmentReplacement {
@@ -53,6 +56,11 @@ struct RoadEditResult {
     std::vector<RoadSegmentId> placed_segments;
     std::vector<RoadSegmentReplacement> replacement_map;
     std::vector<RoadWorldPosition> snapped_points;
+    std::optional<RoadCubicBezier> snapped_curve;
+    // Local, post-edit topology captured before preview rollback. Never a
+    // complete city copy; includes adjacent roads needed to draw junctions.
+    std::vector<RoadSourceNode> preview_nodes;
+    std::vector<RoadSourceSegment> preview_segments;
     std::vector<RoadWorldPosition> intersection_points;
     RoadSourceNodeId snap_node = 0;
     RoadSegmentId snap_segment = 0;

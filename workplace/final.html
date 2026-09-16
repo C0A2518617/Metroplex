@@ -53,11 +53,14 @@
   <div class="corner-left">
     <button class="icon-btn" id="heatBtn"><span class="icon" data-ui-icon="StatusInfoViews" data-ui-icon-size="21"></span><span class="tip">情報ビュー</span></button>
     <button class="icon-btn" id="mapBtn"><span class="icon" data-ui-icon="Overview" data-ui-icon-size="21"></span><span class="tip">都市俯瞰</span></button>
+    <button class="icon-btn" id="cityCenterBtn" aria-label="都市中心へ戻る"><span class="icon" data-ui-icon="CityCenter" data-ui-icon-size="21"></span><span class="tip">都市中心へ戻る</span></button>
+    <button class="icon-btn" id="hiResBtn" aria-label="Hi-Res" aria-pressed="false"><strong style="font-size:15px;letter-spacing:-1px">Hi-Res</strong><span class="tip">前方の詳細描画を4倍に拡張（GPU負荷増）</span></button>
+    <button class="icon-btn" id="photoModeBtn" aria-label="Photo" aria-pressed="false"><strong style="font-size:13px">Photo</strong><span class="tip">カーソルへピント・Shift＋クリックで撮影設定</span></button>
   </div>
 
   <div class="corner-right">
     <div class="performance-hud" id="performanceHud" hidden role="status" aria-label="パフォーマンス">
-      <strong id="performanceFps">— FPS</strong><span id="performanceDetail">CPU — · GPU —</span>
+      <div class="performance-headline"><strong id="performanceFps">— FPS</strong><span id="performanceSimulationSpeed" aria-label="実効シミュレーション速度">x—(—%)</span></div><span id="performanceDetail">CPU — · GPU —</span>
     </div>
     <button class="icon-btn" id="saveBtn"><span class="icon" data-ui-icon="Save" data-ui-icon-size="21"></span><span class="tip">保存</span></button>
     <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
@@ -98,6 +101,9 @@
       <button type="button" class="row" data-view-control="DataSewage"><span class="dot"></span>下水</button>
       <button type="button" class="row" data-view-control="DataCivic"><span class="dot"></span>公共サービス</button>
       <button type="button" class="row" data-view-control="DataEconomy"><span class="dot"></span>経済活動</button>
+      <button type="button" class="row" data-view-control="DataAirPollution"><span class="dot"></span>大気汚染</button>
+      <button type="button" class="row" data-view-control="DataNoise"><span class="dot"></span>騒音</button>
+      <button type="button" class="row" data-view-control="DataWaterPollution"><span class="dot"></span>水質汚染</button>
     </div>
     <div class="info-view-legend" id="infoViewLegend" hidden>
       <div class="info-view-current"><strong id="infoViewTitle"></strong><span id="infoViewUnit"></span></div>
@@ -151,6 +157,7 @@
     <div class="panel-scroll" id="feedList">
       <div class="feed-empty">都市の変化はまだありません</div>
     </div>
+    <button class="feed-item" id="feedArchiveToggle" type="button" aria-pressed="false">記事一覧 · このプレイの記録</button>
   </div>
 
   <div id="routePanel" class="side-panel">
@@ -260,6 +267,7 @@
       <button class="icon-btn tool" data-tool="terrain"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地形編集</span></button>
       <button class="icon-btn tool" data-tool="build"><span class="icon" data-ui-icon="CivicServices" data-ui-icon-size="21"></span><span class="tip">建築・公共施設</span></button>
       <button class="icon-btn tool" data-tool="transit" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">交通</span></button>
+      <button class="icon-btn tool" data-tool="props" aria-label="Props"><span class="icon" data-ui-icon="TreesNature" data-ui-icon-size="21"></span><span class="tip">Props・街の装飾</span></button>
       <button class="icon-btn tool" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
       <span class="tool-group-divider" aria-hidden="true"></span>
       <button class="icon-btn tool" data-tool="budget"><span class="icon" data-ui-icon="Budget" data-ui-icon-size="21"></span><span class="tip">予算</span></button>
@@ -278,6 +286,7 @@
           <button data-speed="10" aria-pressed="false" aria-label="10倍速以上（3〜9キー）" title="10倍速（3キー）／20〜100倍速（4〜9キー）"><span data-ui-icon="FastForward" data-ui-icon-size="16"></span></button>
         </div>
       </div>
+      <div class="month-progress" id="monthProgress" role="progressbar" aria-label="今月の進行" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="month-progress-fill"></div></div>
     </div>
   </div>
 
@@ -566,6 +575,12 @@
           <h2 class="win-title">グラフ</h2>
         </div>
         <div class="win-head-tools">
+          <select class="win-select win-select-head" id="statsTransform" aria-label="グラフの表示方法" title="グラフの表示方法">
+            <option value="level">実数・元の値</option>
+            <option value="mom">前月比成長率</option>
+            <option value="annualized">前月比の年率換算</option>
+            <option value="yoy">前年同月比成長率</option>
+          </select>
           <select class="win-select win-select-head" id="statsPeriod" title="表示期間">
             <option value="12">直近12か月</option>
             <option value="36">直近3年</option>
@@ -630,6 +645,83 @@
             <button class="side-subtab active" data-series="constructionStartsMonthly">月間着工</button>
             <button class="side-subtab active" data-series="constructionCompletionsMonthly">月間完成</button>
             <button class="side-subtab active" data-series="buildingsUnderConstruction">建設中</button>
+          </div>
+          <button class="side-tab" data-chart="utilityReport">インフラ診断・問題箇所へ</button>
+          <button class="side-tab" data-chart="powerSources">自前発電・外部受電</button>
+          <div class="side-sub" id="powerSourcesSubs" data-chart-owner="powerSources">
+            <button class="side-subtab active" data-series="powerLocalCapacity">自前の発電能力</button>
+            <button class="side-subtab active" data-series="powerImportCapacity">外部契約の供給能力</button>
+            <button class="side-subtab active" data-series="powerLocalGeneration">自前の実発電量</button>
+            <button class="side-subtab active" data-series="powerImported">外部からの実受電量</button>
+          </div>
+          <button class="side-tab" data-chart="utilityCosts">インフラ費用</button>
+          <div class="side-sub" id="utilityCostsSubs" data-chart-owner="utilityCosts">
+            <button class="side-subtab active" data-series="powerOperatingCost">電力設備・送電線</button>
+            <button class="side-subtab active" data-series="waterOperatingCost">上水設備・管路</button>
+            <button class="side-subtab active" data-series="sewageOperatingCost">下水設備・管路</button>
+            <button class="side-subtab active" data-series="wasteOperatingCost">ごみ施設</button>
+            <button class="side-subtab" data-series="utilityParkCost">公園・広場</button>
+            <button class="side-subtab" data-series="utilityImportCost">外部供給の契約料</button>
+            <button class="side-subtab" data-series="utilityBilledCost">直近会計のインフラ総費用</button>
+          </div>
+          <button class="side-tab" data-chart="power">電力需給</button>
+          <div class="side-sub" id="powerSubs" data-chart-owner="power">
+            <button class="side-subtab active" data-series="powerCapacity">供給可能な発電能力（外部含む）</button>
+            <button class="side-subtab active" data-series="powerGeneration">実発電・受電量</button>
+            <button class="side-subtab active" data-series="powerConsumption">電力消費（到達分）</button>
+            <button class="side-subtab active" data-series="powerDemand">電力需要</button>
+            <button class="side-subtab" data-series="powerShortage">電力不足</button>
+            <button class="side-subtab" data-series="powerUnused">未使用の発電能力</button>
+          </div>
+          <button class="side-tab" data-chart="powerDemandMix">電力需要の内訳</button>
+          <div class="side-sub" id="powerDemandMixSubs" data-chart-owner="powerDemandMix">
+            <button class="side-subtab active" data-series="powerResidentialDemand">住宅の電力需要</button>
+            <button class="side-subtab active" data-series="powerServicesDemand">商業・オフィスの電力需要</button>
+            <button class="side-subtab active" data-series="powerIndustrialDemand">工業の電力需要</button>
+          </div>
+          <button class="side-tab" data-chart="water">上水需給</button>
+          <div class="side-sub" id="waterSubs" data-chart-owner="water">
+            <button class="side-subtab active" data-series="waterCapacity">給水可能量</button>
+            <button class="side-subtab active" data-series="waterConsumption">水消費（到達分）</button>
+            <button class="side-subtab active" data-series="waterDemand">水需要</button>
+            <button class="side-subtab active" data-series="waterShortage">給水不足</button>
+            <button class="side-subtab" data-series="waterSourceCapacity">取水能力</button>
+            <button class="side-subtab" data-series="waterTreatmentCapacity">浄水能力</button>
+          </div>
+          <button class="side-tab" data-chart="sewage">下水処理</button>
+          <div class="side-sub" id="sewageSubs" data-chart-owner="sewage">
+            <button class="side-subtab active" data-series="sewageGenerated">下水発生量</button>
+            <button class="side-subtab active" data-series="sewageCollected">下水回収量</button>
+            <button class="side-subtab active" data-series="sewageTreated">下水処理量</button>
+            <button class="side-subtab active" data-series="sewageUnhandled">未処理の下水（未回収含む）</button>
+            <button class="side-subtab" data-series="sewageCollectionCapacity">下水回収能力</button>
+            <button class="side-subtab" data-series="sewageTreatmentCapacity">下水処理能力</button>
+          </div>
+          <button class="side-tab" data-chart="waste">ごみ処理</button>
+          <div class="side-sub" id="wasteSubs" data-chart-owner="waste">
+            <button class="side-subtab active" data-series="wasteGenerated">ごみ発生量（人口換算）</button>
+            <button class="side-subtab active" data-series="wasteCapacity">ごみ処理能力</button>
+            <button class="side-subtab active" data-series="wasteProcessed">処理できるごみ量</button>
+            <button class="side-subtab active" data-series="wasteUnprocessed">ごみ処理不足</button>
+            <button class="side-subtab" data-series="wasteLandfillCapacity">埋立施設の処理能力</button>
+            <button class="side-subtab" data-series="wasteIncineratorCapacity">焼却施設の処理能力</button>
+          </div>
+          <button class="side-tab" data-chart="utilityService">インフラ充足率</button>
+          <div class="side-sub" id="utilityServiceSubs" data-chart-owner="utilityService">
+            <button class="side-subtab active" data-series="powerServiceRate">電力充足率</button>
+            <button class="side-subtab active" data-series="waterServiceRate">上水充足率</button>
+            <button class="side-subtab active" data-series="sewageServiceRate">下水処理率</button>
+            <button class="side-subtab active" data-series="wasteServiceRate">ごみ処理充足率</button>
+          </div>
+          <button class="side-tab" data-chart="utilityLoad">送電線・水道管の負荷</button>
+          <div class="side-sub" id="utilityLoadSubs" data-chart-owner="utilityLoad">
+            <button class="side-subtab active" data-series="powerLineLoad">最大送電線使用率</button>
+            <button class="side-subtab active" data-series="waterPipeLoad">最大水道管使用率</button>
+          </div>
+          <button class="side-tab" data-chart="utilityAffected">供給不足の影響人口</button>
+          <div class="side-sub" id="utilityAffectedSubs" data-chart-owner="utilityAffected">
+            <button class="side-subtab active" data-series="powerUnservedPopulation">電力不足の影響人口</button>
+            <button class="side-subtab active" data-series="waterUnservedPopulation">給水不足の影響人口</button>
           </div>
           <button class="side-tab" data-chart="money">資金</button>
           <button class="side-tab" data-chart="financeFlow">歳入・歳出</button>
@@ -710,10 +802,13 @@
         </div>
         <div class="win-right">
           <div class="chart-stage">
+            <section id="utilityManagementReport" class="utility-management-report" hidden></section>
             <div class="chart-box" id="statsChart">
               <div class="chart-empty" id="chartEmpty" hidden>月が進むと履歴を表示します</div>
               <div class="chart-tip" id="chartTip"></div>
             </div>
+            <div class="chart-transform-note" id="chartTransformNote" hidden></div>
+            <div class="chart-transform-note" id="utilityChartNote" hidden></div>
             <div class="chart-summary" id="chartSummary"></div>
             <div class="chart-annotations" id="chartAnnotations"></div>
             <div class="chart-meta">
@@ -962,13 +1057,15 @@
         <div class="system-row"><span class="system-label">表示言語</span><div class="system-controls"><select class="system-select" id="systemLanguage"><option value="ja-JP">日本語</option><option value="en-US">English</option></select></div></div>
         <div class="system-row"><span class="system-label">表示モード</span><div class="system-controls"><button class="system-btn" id="settingsFullscreen" data-system-control="SettingsFullscreen">フルスクリーン —</button><strong class="system-value" id="settingsResolution">—</strong></div></div>
         <div class="system-row"><span class="system-label">UI密度</span><div class="system-controls"><button class="system-btn" data-ui-density="compact">Compact</button><button class="system-btn" data-ui-density="standard">Standard</button><button class="system-btn" data-ui-density="accessible">Accessible</button></div></div>
-        <div class="system-row"><span class="system-label">グラフィック品質</span><div class="system-controls"><button class="system-btn" data-setting-graphics="Low" data-system-control="SettingsGraphicsLow">Low</button><button class="system-btn" data-setting-graphics="Medium" data-system-control="SettingsGraphicsMedium">Medium</button><button class="system-btn" data-setting-graphics="High" data-system-control="SettingsGraphicsHigh">High</button></div></div>
+        <div class="system-row"><span class="system-label">グラフィック品質</span><div class="system-controls"><button class="system-btn" data-setting-graphics="Low" data-system-control="SettingsGraphicsLow">Low</button><button class="system-btn" data-setting-graphics="Medium" data-system-control="SettingsGraphicsMedium">Medium</button><button class="system-btn" data-setting-graphics="High" data-system-control="SettingsGraphicsHigh">High</button><button class="system-btn" data-setting-graphics="Cinematic" data-system-control="SettingsGraphicsCinematic" title="美観優先：材質・反射・間接光・大気。RT/PT/FG不使用。GPU負荷増。">Cinematic</button></div></div>
         <div class="system-row"><span class="system-label">垂直同期 / FPS</span><div class="system-controls"><button class="system-btn" id="settingsVsync" data-system-control="SettingsVsync">VSync —</button><button class="system-btn" data-system-control="SettingsFrameRateDown">−</button><strong class="system-value" id="settingsFrameRate">—</strong><button class="system-btn" data-system-control="SettingsFrameRateUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">パフォーマンス表示</span><div class="system-controls"><button class="system-btn" id="settingsPerformanceOverlay" data-system-control="SettingsPerformanceOverlay" aria-pressed="false">FPS表示 OFF</button><span class="system-hint">FPSとCPU/GPU時間を保存ボタンの左に表示</span></div></div>
+        <div class="system-row"><span class="system-label">フィルム効果</span><div class="system-controls"><button class="system-btn" id="settingsCinematicLens" data-system-control="SettingsCinematicLens" aria-pressed="false" title="Cinematic専用：カメラブラー・微粒子・色収差。被写界深度はPhotoで調整。">Film lens</button></div></div>
         <div class="system-row"><span class="system-label">カメラ移動速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsPanDown">−</button><strong class="system-value" id="settingsPanSpeed">—</strong><button class="system-btn" data-system-control="SettingsPanUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">ズーム速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsZoomDown">−</button><strong class="system-value" id="settingsZoomSpeed">—</strong><button class="system-btn" data-system-control="SettingsZoomUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">操作</span><div class="system-controls"><button class="system-btn" id="settingsEdgeScroll" data-system-control="SettingsEdgeScroll">エッジスクロール —</button><button class="system-btn" id="settingsMute" data-system-control="SettingsMute">音声 —</button></div></div>
         <div class="system-row"><span class="system-label">Master</span><div class="system-controls"><input id="settingsMasterVolume" data-audio-channel="master" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="master">100%</strong></div></div>
+        <div class="system-row"><button id="audioTestButton" type="button">効果音をテスト</button><span id="audioOutputStatus" role="status"></span></div>
         <div class="system-row"><span class="system-label">BGM</span><div class="system-controls"><input id="settingsMusicVolume" data-audio-channel="music" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="music">60%</strong></div></div>
         <div class="system-row"><span class="system-label">SE</span><div class="system-controls"><input id="settingsEffectsVolume" data-audio-channel="effects" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="effects">100%</strong></div></div>
         <div class="system-row"><span class="system-label">Environment</span><div class="system-controls"><input id="settingsAmbientVolume" data-audio-channel="ambient" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="ambient">80%</strong></div></div>
@@ -1053,7 +1150,8 @@
     <aside style="display:grid;align-content:start;gap:7px"><button id="assetBuilderNew">新規建物</button><button id="assetBuilderLoad">最新プロジェクトを開く</button><div id="assetBuilderList" style="display:grid;gap:5px;margin-top:8px"></div></aside>
     <form id="assetBuilderForm" style="display:grid;gap:9px">
       <div class="asset-grid3"><label style="grid-column:span 2">名前 <input name="name"></label><label>アセット種別 <select name="assetType"><option value="0">建物</option><option value="1">駅部品</option><option value="2">小物</option><option value="3">車両</option><option value="4">インフラ</option></select></label></div>
-      <details><summary style="color:#9ddbb8;cursor:pointer">従来OBJの読み込み</summary><label style="margin-top:7px">OBJパス <input name="meshPath" placeholder="models/example.obj"></label></details>
+      <details><summary style="color:#9ddbb8;cursor:pointer">従来OBJの読み込み</summary><label style="margin-top:7px">OBJパス <input name="meshPath" placeholder="models/example.obj"></label><p>実際に読み込める形式はOBJです。GLB / glTF / FBXのインポートは未対応です。</p></details>
+      <p style="color:#b9cbd0;font-size:12px">公開済みアセットの配置は都市セーブに保存されます。装飾用で、人口・雇用・公共サービスは発生しません。別PCでは同じ公開済みアセットも必要です。</p>
       <div class="asset-grid3"><label>配置 X <input name="positionX" type="number" step=".1" value="0"></label><label>配置 Z <input name="positionZ" type="number" step=".1" value="0"></label><label>全体サイズ <input name="size" type="number" min=".001" step=".01" value="1"></label><label>地面オフセット <input name="groundOffset" type="number" step=".01" value="0"></label><label>向き° <input name="orientation" type="number" step="1" value="0"></label></div>
       <fieldset><legend>オブジェクト</legend><div class="asset-actions"><button type="button" data-asset-action="addBox">+ 直方体</button><button type="button" data-asset-action="addPlane">+ 平面</button><button type="button" data-asset-action="addCylinder">+ 円柱</button><button type="button" data-asset-action="duplicateObject">複製</button><button type="button" data-asset-action="deleteObject">削除</button></div><div id="assetObjectList" class="asset-actions"></div>
         <div class="asset-grid3"><label style="grid-column:span 2">オブジェクト名 <input name="objectName"></label><label>形状 <select name="objectKind"><option value="0">直方体</option><option value="1">平面</option><option value="2">円柱</option></select></label></div>

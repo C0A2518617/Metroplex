@@ -51,7 +51,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
     const float status_width = std::min(548.0F * s, static_cast<float>(width) - 240.0F * s);
     layout.top_nav = {(static_cast<float>(width) - status_width) * 0.5F, margin,
         status_width, 52.0F * s};
-    layout.corner_left = {12.0F * s, 11.0F * s, 96.0F * s, 44.0F * s};
+    layout.corner_left = {12.0F * s, 11.0F * s, 147.0F * s, 44.0F * s};
     layout.corner_right = {static_cast<float>(width) - 108.0F * s, 11.0F * s,
         96.0F * s, 44.0F * s};
     layout.left_rail = layout.corner_left;
@@ -92,6 +92,10 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
     add_control(layout, UiControlId::Overview,
         {layout.corner_left.x + corner_button + 7.0F * s, layout.corner_left.y, corner_button, corner_button},
         "M", ui_control_tooltip(UiControlId::Overview), state.overview_active);
+    add_control(layout, UiControlId::CityCenter,
+        {layout.corner_left.x + (corner_button + 7.0F * s) * 2.0F, layout.corner_left.y,
+            corner_button, corner_button},
+        "H", ui_control_tooltip(UiControlId::CityCenter), false);
     add_control(layout, UiControlId::QuickSave,
         {layout.corner_right.x, layout.corner_right.y, corner_button, corner_button}, "S",
         ui_control_tooltip(UiControlId::QuickSave), false);
@@ -150,18 +154,19 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         state.tool == PlayerTool::Inspect);
 
     if (state.data_panel_open) {
-        constexpr std::array<std::pair<UiControlId, std::string_view>, 10> data_views{{
+        constexpr std::array<std::pair<UiControlId, std::string_view>, 13> data_views{{
             {UiControlId::DataDevelopment, "DEVELOPMENT"}, {UiControlId::DataLandValue, "LAND VALUE"},
             {UiControlId::DataTransportation, "TRANSPORT"}, {UiControlId::DataRail, "RAIL RIDERSHIP"},
             {UiControlId::DataFreight, "FREIGHT"}, {UiControlId::DataPower, "ELECTRICITY"},
             {UiControlId::DataWater, "WATER"}, {UiControlId::DataSewage, "SEWAGE"},
-            {UiControlId::DataCivic, "CIVIC SERVICES"}, {UiControlId::DataEconomy, "ECONOMY"}}};
+            {UiControlId::DataCivic, "CIVIC SERVICES"}, {UiControlId::DataEconomy, "ECONOMY"},
+            {UiControlId::DataAirPollution,"AIR POLLUTION"},{UiControlId::DataNoise,"NOISE"},{UiControlId::DataWaterPollution,"WATER POLLUTION"}}};
         float data_y = layout.data_panel.y + 42.0F * s;
         for (const auto [id, label] : data_views) {
             add_control(layout, id, {layout.data_panel.x + 9.0F * s, data_y,
-                layout.data_panel.width - 18.0F * s, 30.0F * s}, label.substr(0U, 1U), label,
+                layout.data_panel.width - 18.0F * s, 24.0F * s}, label.substr(0U, 1U), label,
                 state.category == BuildCategory::Data && state.active_option == id);
-            data_y += 35.0F * s;
+            data_y += 27.0F * s;
         }
     }
     if (state.tutorial_active && state.screen != UiScreen::MainMenu && state.screen != UiScreen::PauseMenu &&
@@ -304,6 +309,8 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         modal_button(UiControlId::SettingsGraphicsLow, 24.0F, 166.0F, "L", "LOW");
         modal_button(UiControlId::SettingsGraphicsMedium, 114.0F, 166.0F, "M", "MEDIUM");
         modal_button(UiControlId::SettingsGraphicsHigh, 204.0F, 166.0F, "H", "HIGH");
+        modal_button(UiControlId::SettingsGraphicsCinematic, 294.0F, 166.0F, "C", "CINEMA");
+        modal_button(UiControlId::SettingsCinematicLens, 294.0F, 220.0F, "L", "FILM LENS");
         modal_button(UiControlId::SettingsPanDown, 24.0F, 220.0F, "-", "PAN");
         modal_button(UiControlId::SettingsPanUp, 114.0F, 220.0F, "+", "PAN");
         modal_button(UiControlId::SettingsZoomDown, 24.0F, 266.0F, "-", "ZOOM");
@@ -415,6 +422,9 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::CaptureOnly: return "CaptureOnly";
     case UiControlId::ToggleDataPanel: return "DataViews";
     case UiControlId::Overview: return "MetroView";
+    case UiControlId::CityCenter: return "CityCenter";
+    case UiControlId::HighResolution: return "HighResolution";
+    case UiControlId::Props: return "Props";
     case UiControlId::QuickSave: return "QuickSave";
     case UiControlId::OpenMenu: return "OpenMenu";
     case UiControlId::CloseContext: return "CloseContext";
@@ -481,6 +491,9 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::DataSewage: return "SewageData";
     case UiControlId::DataCivic: return "CivicData";
     case UiControlId::DataEconomy: return "Economy";
+    case UiControlId::DataAirPollution: return "AirPollution";
+    case UiControlId::DataNoise: return "NoisePollution";
+    case UiControlId::DataWaterPollution: return "WaterPollution";
     case UiControlId::TaxResidentialDown: return "TaxResidentialDown"; case UiControlId::TaxResidentialUp: return "TaxResidentialUp";
     case UiControlId::TaxCommercialDown: return "TaxCommercialDown"; case UiControlId::TaxCommercialUp: return "TaxCommercialUp";
     case UiControlId::TaxIndustrialDown: return "TaxIndustrialDown"; case UiControlId::TaxIndustrialUp: return "TaxIndustrialUp";
@@ -505,6 +518,8 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::SettingsMute: return "SettingsMute"; case UiControlId::SettingsAutosaveDown: return "SettingsAutosaveDown";
     case UiControlId::SettingsAutosaveUp: return "SettingsAutosaveUp"; case UiControlId::SettingsGraphicsLow: return "SettingsGraphicsLow";
     case UiControlId::SettingsGraphicsMedium: return "SettingsGraphicsMedium"; case UiControlId::SettingsGraphicsHigh: return "SettingsGraphicsHigh";
+    case UiControlId::SettingsGraphicsCinematic: return "SettingsGraphicsCinematic";
+    case UiControlId::SettingsCinematicLens: return "SettingsCinematicLens";
     case UiControlId::SettingsPanDown: return "SettingsPanDown"; case UiControlId::SettingsPanUp: return "SettingsPanUp";
     case UiControlId::SettingsZoomDown: return "SettingsZoomDown"; case UiControlId::SettingsZoomUp: return "SettingsZoomUp";
     case UiControlId::SettingsEdgeScroll: return "SettingsEdgeScroll"; case UiControlId::SettingsFullscreen: return "SettingsFullscreen";
@@ -526,6 +541,9 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     switch (control) {
     case UiControlId::ToggleDataPanel: return "Status / Info Views";
     case UiControlId::Overview: return "Overview";
+    case UiControlId::CityCenter: return "Return to City Center";
+    case UiControlId::HighResolution: return "Hi-Res: extend forward detail distance (higher GPU cost)";
+    case UiControlId::Props: return "Place decorative props";
     case UiControlId::QuickSave: return "Save City";
     case UiControlId::OpenMenu: return "Settings";
     case UiControlId::CloseContext: return "Close";
@@ -592,6 +610,9 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     case UiControlId::DataSewage: return "Sewage View";
     case UiControlId::DataCivic: return "Services View";
     case UiControlId::DataEconomy: return "Economy View";
+    case UiControlId::DataAirPollution: return "Air Pollution View";
+    case UiControlId::DataNoise: return "Noise View";
+    case UiControlId::DataWaterPollution: return "Water Pollution View";
     default: return ui_control_name(control);
     }
 }
@@ -602,6 +623,8 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
         return UiIcon::StatusInfoViews;
     case UiControlId::Overview: case UiControlId::CityScreen:
         return UiIcon::Overview;
+    case UiControlId::CityCenter:
+        return UiIcon::CityCenter;
     case UiControlId::QuickSave: case UiControlId::PauseSave: case UiControlId::SettingsSave:
         return UiIcon::Save;
     case UiControlId::MainLoadGame: case UiControlId::PauseLoad:
@@ -669,6 +692,9 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::DataRail: return UiIcon::InfoViewTransit;
     case UiControlId::DataFreight: return UiIcon::Route;
     case UiControlId::DataCivic: return UiIcon::InfoViewServices;
+    case UiControlId::DataAirPollution: return UiIcon::Industrial;
+    case UiControlId::DataNoise: return UiIcon::Roads;
+    case UiControlId::DataWaterPollution: return UiIcon::Water;
     case UiControlId::RailPrevious: case UiControlId::MunicipalityPrevious:
     case UiControlId::SettingsBack: case UiControlId::PauseMainMenu: case UiControlId::ExitCancel:
         return UiIcon::Back;
@@ -832,6 +858,7 @@ std::string_view tool_name(PlayerTool tool) noexcept {
     case PlayerTool::Civic: return "Civic";
     case PlayerTool::Demolition: return "Demolition";
     case PlayerTool::Inspect: return "Inspect";
+    case PlayerTool::Props: return "Props";
     }
     return "Select";
 }
@@ -839,6 +866,7 @@ std::string_view tool_name(PlayerTool tool) noexcept {
 std::string_view overlay_name(OverlayKind overlay) noexcept {
     switch (overlay) {
     case OverlayKind::None: return "None";
+    case OverlayKind::Environment: return "Environment";
     case OverlayKind::LandDevelopment: return "Land/Development";
     case OverlayKind::Transportation: return "Transportation";
     case OverlayKind::Rail: return "Rail";

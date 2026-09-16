@@ -35,6 +35,7 @@ struct TutorialContext {
     bool civic_unlocked = true;
     bool rail_unlocked = true;
     float settlement_progress = 1.0F;
+    bool road_distribution = false;
 };
 
 [[nodiscard]] TutorialSnapshot build_tutorial_snapshot(

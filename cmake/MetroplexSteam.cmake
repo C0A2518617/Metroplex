@@ -1,0 +1,40 @@
+# SDK stays external to the repository. Opt in explicitly; other developers
+# and standalone packages can continue building without Steamworks installed.
+option(METROPLEX_ENABLE_STEAM "Build the optional Steamworks runtime" OFF)
+set(METROPLEX_STEAM_SDK_ROOT "" CACHE PATH "Steamworks SDK directory containing public and redistributable_bin")
+add_library(metroplex_steam STATIC engine/platform/steam/steam_runtime.cpp)
+target_include_directories(metroplex_steam PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+if(METROPLEX_ENABLE_STEAM)
+    if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "Steam integration currently supports Windows x64 only")
+    endif()
+    foreach(required IN ITEMS public/steam/steam_api.h redistributable_bin/win64/steam_api64.lib redistributable_bin/win64/steam_api64.dll)
+        if(NOT EXISTS "${METROPLEX_STEAM_SDK_ROOT}/${required}")
+            message(FATAL_ERROR "Missing Steamworks SDK file: ${METROPLEX_STEAM_SDK_ROOT}/${required}")
+        endif()
+    endforeach()
+    target_compile_definitions(metroplex_steam PRIVATE METROPLEX_STEAM_SDK=1)
+    target_include_directories(metroplex_steam SYSTEM PRIVATE "${METROPLEX_STEAM_SDK_ROOT}/public")
+    target_link_libraries(metroplex_steam PRIVATE "${METROPLEX_STEAM_SDK_ROOT}/redistributable_bin/win64/steam_api64.lib")
+    add_custom_target(metroplex_steam_runtime ALL
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:metroplex>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${METROPLEX_STEAM_SDK_ROOT}/redistributable_bin/win64/steam_api64.dll"
+            "$<TARGET_FILE_DIR:metroplex>/steam_api64.dll")
+    add_dependencies(metroplex_steam metroplex_steam_runtime)
+    # Development working directory only, never executable/package directory.
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/steam-dev/steam_appid.txt" CONTENT "5143900\n")
+    install(FILES "${METROPLEX_STEAM_SDK_ROOT}/redistributable_bin/win64/steam_api64.dll" DESTINATION bin)
+endif()
+add_executable(metroplex_steam_runtime_tests tests/steam_runtime_tests.cpp)
+target_link_libraries(metroplex_steam_runtime_tests PRIVATE metroplex_steam)
+add_executable(metroplex_steam_standalone_tests tests/steam_runtime_tests.cpp engine/platform/steam/steam_runtime.cpp)
+target_include_directories(metroplex_steam_standalone_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(metroplex_steam_standalone_tests PRIVATE METROPLEX_TEST_STEAM_STUB=1)
+if(BUILD_TESTING)
+    add_executable(metroplex_achievement_tests tests/achievement_tests.cpp)
+    target_link_libraries(metroplex_achievement_tests PRIVATE metroplex_engine)
+    add_test(NAME metroplex_achievement_tests COMMAND metroplex_achievement_tests)
+    add_test(NAME metroplex_steam_runtime_tests COMMAND metroplex_steam_runtime_tests)
+    add_test(NAME metroplex_steam_standalone_tests COMMAND metroplex_steam_standalone_tests)
+endif()

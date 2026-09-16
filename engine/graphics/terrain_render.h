@@ -132,6 +132,10 @@ struct WaterRenderMetrics {
 
 class WaterRenderPageCache {
 public:
+    // Camera streaming only. Hachiyo's globally authored water classification
+    // does not consume drainage accumulation; other generators retain it.
+    const WaterRenderMetrics& upsert_streamed(const terrain::TerrainHeightfield& heightfield,
+        terrain::TerrainPageCoord coord, std::span<const terrain::TerrainPageCoord> halo);
     const WaterRenderMetrics& upsert(const terrain::TerrainHeightfield& heightfield,
         terrain::TerrainPageCoord coord, const terrain::HydrologySnapshot& hydrology,
         const terrain::WaterGeographySnapshot* water = nullptr);
@@ -181,7 +185,9 @@ struct CameraTerrainConstraintResult {
 [[nodiscard]] std::uint32_t terrain_zoom_tile_size(double world_height) noexcept;
 [[nodiscard]] std::uint32_t camera_residency_radius(
     double world_height, double page_extent, double aspect,
-    std::uint32_t minimum_radius = 2U, std::uint32_t maximum_radius = 8U) noexcept;
+    std::uint32_t minimum_radius = 2U, std::uint32_t maximum_radius = 8U,
+    double pitch = 0.0,
+    double vertical_fov = road_camera_default_vertical_fov) noexcept;
 
 [[nodiscard]] TerrainPickResult pick_projected_terrain(
     const terrain::TerrainHeightfield& heightfield,

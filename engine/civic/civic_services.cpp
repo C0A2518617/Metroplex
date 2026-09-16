@@ -78,7 +78,13 @@ std::uint64_t CivicServiceSystem::mix(std::uint64_t hash, std::uint64_t value) n
 }
 
 std::size_t CivicServiceSystem::state_bytes() const noexcept {
-    return chunks_.capacity() * sizeof(CivicChunkServiceState) +
+    std::size_t cache_bytes = accessibility_road_values_.capacity() * sizeof(std::uint64_t);
+    if (road_network_snapshot_) cache_bytes += road_network_snapshot_->graph_memory_bytes();
+    for (const auto& service : accessibility_cache_) {
+        cache_bytes += service.capacity() * sizeof(std::vector<Reachability>);
+        for (const auto& chunk : service) cache_bytes += chunk.capacity() * sizeof(Reachability);
+    }
+    return cache_bytes + chunks_.capacity() * sizeof(CivicChunkServiceState) +
         facilities_.capacity() * sizeof(CivicFacility) +
         facility_diagnostics_.capacity() * sizeof(CivicFacilityDiagnostic);
 }
@@ -102,9 +108,30 @@ void CivicServiceSystem::mark_dirty() noexcept {
 
 void CivicServiceSystem::set_road_network(const transport::RoadNetwork* network) noexcept {
     if (road_network_ == network) return;
+    road_network_snapshot_.reset();
+    road_snapshot_source_ = nullptr;
+    accessibility_road_values_valid_ = false;
     road_network_ = network;
     dirty_ = true;
     ++accessibility_generation_;
+}
+
+void CivicServiceSystem::set_road_network_snapshot(const transport::RoadNetwork& network) {
+    // Construct before releasing the old snapshot: network may refer to it.
+    auto snapshot = std::make_shared<const transport::RoadNetwork>(network);
+    // Re-copying the same logical source (especially after restoring a save)
+    // is not an authoritative network attachment event. Preserve generations
+    // and cadence just as the borrowed pointer API does; invalidate derived
+    // reachability even when the replacement has matching revision counters.
+    if (road_snapshot_source_ != &network) {
+        dirty_ = true;
+        ++accessibility_generation_;
+    }
+    road_snapshot_source_ = &network;
+    accessibility_cache_valid_ = false;
+    accessibility_road_values_valid_ = false;
+    road_network_ = snapshot.get();
+    road_network_snapshot_ = std::move(snapshot);
 }
 
 CivicFacilityId CivicServiceSystem::create_facility(
@@ -351,6 +378,89 @@ void CivicServiceSystem::derive_demand() {
     }
 }
 
+std::uint64_t CivicServiceSystem::accessibility_fingerprint() const {
+    auto hash = mix(0x4349564143434553ULL, world_.chunks().size());
+    for (const auto& chunk : world_.chunks()) {
+        hash = mix(hash, static_cast<std::uint64_t>(chunk.coord().x));
+        hash = mix(hash, static_cast<std::uint64_t>(chunk.coord().y));
+    }
+    hash = mix(hash, facilities_.size());
+    for (const auto& facility : facilities_) {
+        hash = mix(hash, facility.id);
+        hash = mix(hash, service_index(facility.service));
+        hash = mix(hash, static_cast<std::uint64_t>(facility.chunk.x));
+        hash = mix(hash, static_cast<std::uint64_t>(facility.chunk.y));
+        hash = mix(hash, facility.enabled);
+    }
+    hash = mix(hash, config_.max_access_labels_per_node);
+    for (const auto value : config_.maximum_travel_cost) hash = mix(hash, double_bits(value));
+    for (const auto value : config_.impedance_scale) hash = mix(hash, double_bits(value));
+    for (const auto value : config_.impedance_exponent) hash = mix(hash, double_bits(value));
+    if (road_network_ == nullptr) return mix(hash, 0U);
+    hash = mix(hash, 1U);
+    hash = mix(hash, road_network_->width());
+    hash = mix(hash, road_network_->height());
+    hash = mix(hash, road_network_->nodes().size());
+    const auto road_prefix = hash;
+    // This object has no mutable alias, unlike the borrowed RoadNetwork API.
+    // A newly published snapshot clears validity even if versions match.
+    if (road_network_snapshot_ && accessibility_cache_enabled_ &&
+        accessibility_road_values_valid_ && accessibility_road_prefix_ == road_prefix)
+        return accessibility_road_fingerprint_;
+    const auto road_edges = road_network_->edges();
+    const auto offsets = road_network_->adjacency_offsets();
+    const auto adjacency = road_network_->adjacency_edges();
+    const auto value_count = road_edges.size() * 4U + offsets.size() + adjacency.size();
+    bool unchanged = accessibility_cache_enabled_ && accessibility_road_values_valid_ &&
+        accessibility_road_prefix_ == road_prefix && accessibility_road_values_.size() == value_count;
+    std::size_t cursor = 0U;
+    if (unchanged) {
+        for (const auto& edge : road_edges) {
+            if (accessibility_road_values_[cursor] != edge.from ||
+                accessibility_road_values_[cursor + 1U] != edge.to ||
+                accessibility_road_values_[cursor + 2U] != static_cast<std::uint64_t>(edge.enabled) ||
+                accessibility_road_values_[cursor + 3U] != double_bits(edge.free_flow_cost)) {
+                unchanged = false;
+                break;
+            }
+            cursor += 4U;
+        }
+    }
+    if (unchanged) {
+        for (const auto value : offsets) {
+            if (accessibility_road_values_[cursor++] != value) { unchanged = false; break; }
+        }
+    }
+    if (unchanged) {
+        for (const auto value : adjacency) {
+            if (accessibility_road_values_[cursor++] != value) { unchanged = false; break; }
+        }
+    }
+    if (unchanged) return accessibility_road_fingerprint_;
+    accessibility_road_values_valid_ = false;
+    accessibility_road_values_.clear();
+    accessibility_road_values_.reserve(value_count);
+    const auto record = [&](std::uint64_t value) {
+        accessibility_road_values_.push_back(value);
+        hash = mix(hash, value);
+    };
+    // RoadNetwork exposes mutable edges; revision counters alone miss direct
+    // edits and same-version replacement. Scan only actual reachability inputs,
+    // never live flow/capacity, before reusing the much costlier label search.
+    for (const auto& edge : road_edges) {
+        record(edge.from);
+        record(edge.to);
+        record(edge.enabled);
+        record(double_bits(edge.free_flow_cost));
+    }
+    for (const auto value : offsets) record(value);
+    for (const auto value : adjacency) record(value);
+    accessibility_road_prefix_ = road_prefix;
+    accessibility_road_fingerprint_ = hash;
+    accessibility_road_values_valid_ = true;
+    return hash;
+}
+
 void CivicServiceSystem::solve_service(
     CivicServiceType service, const std::vector<std::size_t>& service_facilities,
     const std::vector<std::vector<Reachability>>& access) {
@@ -400,7 +510,9 @@ void CivicServiceSystem::solve_service(
         auto& diagnostic = facility_diagnostics_[facility_index];
         if (diagnostic.allocated_capacity > epsilon) diagnostic.mean_travel_cost /=
             std::max(epsilon, diagnostic.allocated_capacity);
-        diagnostic.unused_capacity = std::max(0.0, facilities_[facility_index].capacity * funding_modifier - diagnostic.allocated_capacity);
+        const auto funded_capacity = facilities_[facility_index].enabled ?
+            facilities_[facility_index].capacity * funding_modifier : 0.0;
+        diagnostic.unused_capacity = std::max(0.0, funded_capacity - diagnostic.allocated_capacity);
     }
 }
 
@@ -481,14 +593,22 @@ CivicTickMetrics CivicServiceSystem::update(std::uint64_t tick) {
         by_service[service_index(facilities_[index].service)].push_back(index);
     }
     const auto accessibility_start = std::chrono::steady_clock::now();
-    std::array<std::vector<std::vector<Reachability>>, CivicServiceTypeCount> access;
-    for (std::size_t service = 0; service < CivicServiceTypeCount; ++service) {
-        access[service] = build_accessibility(static_cast<CivicServiceType>(service), by_service[service]);
+    const auto access_fingerprint = accessibility_fingerprint();
+    metrics_.accessibility_cache_hit = accessibility_cache_enabled_ &&
+        accessibility_cache_valid_ && access_fingerprint == accessibility_cache_fingerprint_;
+    if (!metrics_.accessibility_cache_hit) {
+        accessibility_cache_valid_ = false;
+        for (std::size_t service = 0; service < CivicServiceTypeCount; ++service) {
+            accessibility_cache_[service] = build_accessibility(
+                static_cast<CivicServiceType>(service), by_service[service]);
+        }
+        accessibility_cache_fingerprint_ = access_fingerprint;
+        accessibility_cache_valid_ = true;
     }
     metrics_.accessibility_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - accessibility_start).count();
     const auto allocation_start = std::chrono::steady_clock::now();
     for (std::size_t service = 0; service < CivicServiceTypeCount; ++service) {
-        solve_service(static_cast<CivicServiceType>(service), by_service[service], access[service]);
+        solve_service(static_cast<CivicServiceType>(service), by_service[service], accessibility_cache_[service]);
     }
     metrics_.allocation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - allocation_start).count();
     const auto statistics_start = std::chrono::steady_clock::now();
@@ -540,6 +660,10 @@ bool CivicServiceSystem::restore_persistent_state(const CivicPersistentState& st
         if (state.facility_diagnostics[index].id != facility.id ||
             !valid_service(static_cast<std::uint8_t>(state.facility_diagnostics[index].service))) return fail("invalid civic diagnostic");
     }
+    accessibility_cache_valid_ = false;
+    accessibility_cache_ = {};
+    accessibility_road_values_valid_ = false;
+    accessibility_road_values_.clear();
     config_ = state.config;
     facilities_ = state.facilities;
     std::sort(facilities_.begin(), facilities_.end(), [](const auto& left, const auto& right) { return left.id < right.id; });

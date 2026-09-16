@@ -171,7 +171,8 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
         if (water_distance <= search_radius) break;
     }
     const bool near_water = water_distance <= search_radius;
-    const float proximity = near_water ? static_cast<float>(water_distance) / static_cast<float>(search_radius) : 1.0F;
+    const float proximity = near_water ? static_cast<float>(water_distance) /
+        static_cast<float>(std::max(1, search_radius)) : 1.0F;
     if (!near_water) {
         const double spacing = memo.heightfield.config().sample_spacing;
         const auto authored = memo.heightfield.sample_authored_surface(
@@ -354,6 +355,13 @@ std::uint64_t water_page_content(const terrain::TerrainHeightfield& heightfield,
     if (source == nullptr) return 0;
     std::uint64_t hash = 0x5750474552454E44ULL;
     hash = mix_u64(hash, source->version);
+    // Shoreline vertices sample neighboring heights even when hydrology is
+    // unnecessary. Editing a halo page must invalidate this page as well.
+    for (std::int32_t dz = -1; dz <= 1; ++dz) for (std::int32_t dx = -1; dx <= 1; ++dx) {
+        const auto* neighbor = heightfield.find_page({coord.x + dx, coord.z + dz});
+        hash = mix_u64(hash, neighbor != nullptr);
+        if (neighbor) hash = mix_u64(hash, neighbor->version);
+    }
     hash = mix_u64(hash, static_cast<std::uint64_t>(static_cast<std::uint32_t>(coord.x)));
     hash = mix_u64(hash, static_cast<std::uint64_t>(static_cast<std::uint32_t>(coord.z)));
     if (water != nullptr) hash = mix_u64(hash, water->state_hash());
@@ -389,12 +397,35 @@ std::uint32_t terrain_zoom_tile_size(double world_height) noexcept {
 }
 
 std::uint32_t camera_residency_radius(double world_height, double page_extent, double aspect,
-    std::uint32_t minimum_radius, std::uint32_t maximum_radius) noexcept {
+    std::uint32_t minimum_radius, std::uint32_t maximum_radius, double pitch,
+    double vertical_fov) noexcept {
     if (minimum_radius == 0U) minimum_radius = 1U;
     if (maximum_radius < minimum_radius) maximum_radius = minimum_radius;
     if (!std::isfinite(world_height) || !std::isfinite(page_extent) || page_extent <= 0.0 ||
         !std::isfinite(aspect) || aspect <= 0.0) return minimum_radius;
-    const auto view_radius = std::hypot(world_height * 0.5 * aspect, world_height * 0.5);
+    const auto safe_pitch = std::clamp(std::isfinite(pitch) ? pitch : 0.0,
+        road_camera_minimum_pitch, road_camera_maximum_pitch);
+    const auto safe_fov = std::clamp(std::isfinite(vertical_fov) ? vertical_fov :
+        road_camera_default_vertical_fov, 0.17453292519943295, 0.9599310885968813);
+    const auto tan_half_fov = std::tan(safe_fov * 0.5);
+    const auto distance = world_height / (2.0 * tan_half_fov);
+    const auto sin_pitch = std::sin(safe_pitch);
+    const auto cos_pitch = std::cos(safe_pitch);
+    const auto eye_y = cos_pitch * distance;
+    const auto eye_z = -sin_pitch * distance;
+    double view_radius = 0.0;
+    for (const double normalized_x : {-1.0, 1.0}) {
+        for (const double normalized_y : {-1.0, 1.0}) {
+            const auto direction_y = -cos_pitch +
+                sin_pitch * normalized_y * tan_half_fov;
+            if (direction_y >= -1.0e-6) return maximum_radius;
+            const auto ray_distance = -eye_y / direction_y;
+            const auto ground_x = ray_distance * normalized_x * tan_half_fov * aspect;
+            const auto ground_z = eye_z + ray_distance *
+                (sin_pitch + cos_pitch * normalized_y * tan_half_fov);
+            view_radius = std::max(view_radius, std::hypot(ground_x, ground_z));
+        }
+    }
     const auto required = static_cast<std::uint32_t>(std::ceil(view_radius / page_extent)) + 1U;
     return std::clamp(required, minimum_radius, maximum_radius);
 }
@@ -812,6 +843,30 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
 }
 } // namespace
 
+const WaterRenderMetrics& WaterRenderPageCache::upsert_streamed(
+    const terrain::TerrainHeightfield& heightfield, terrain::TerrainPageCoord coord,
+    std::span<const terrain::TerrainPageCoord> halo) {
+    // V5 defines water/dry land at every finite world coordinate. Its water
+    // classifier ignores accumulation, but still checks the current edited
+    // height against the authored surface. Do not extend this shortcut to V4:
+    // outside a blueprint's bounds it falls back to drainage classification.
+    if (heightfield.config().generator_version == terrain::terrain_generator_hachiyo_version)
+        return upsert(heightfield, coord, {});
+    if (heightfield.config().generator_version == terrain::terrain_generator_blueprint_version && !halo.empty()) {
+        // Inside the rectangular authored envelope, classification uses only
+        // authored water + edited terrain height, never drainage accumulation.
+        // Check the entire halo (including shoreline probes); edge/outside
+        // pages must keep the procedural hydrology fallback.
+        const double extent = heightfield.page_extent();
+        bool authored = true;
+        for (const auto page : halo) for (int z=0;z<2;++z) for (int x=0;x<2;++x)
+            authored &= heightfield.sample_authored_surface((page.x+x)*extent,
+                (page.z+z)*extent).available;
+        if (authored) return upsert(heightfield, coord, {});
+    }
+    return upsert(heightfield, coord, terrain::HydrologySnapshot::build(heightfield, halo));
+}
+
 const WaterRenderMetrics& WaterRenderPageCache::upsert(const terrain::TerrainHeightfield& heightfield,
     terrain::TerrainPageCoord coord, const terrain::HydrologySnapshot& hydrology,
     const terrain::WaterGeographySnapshot* water) {
@@ -956,6 +1011,13 @@ CameraTerrainConstraintResult constrain_camera_to_terrain(
 
         const double deficit = clearance - (eye[1] - ground_height);
         if (deficit <= 1.0e-6) break;
+
+        // At the horizon, increasing orbit distance cannot raise the eye.
+        // Lift vertically instead of expanding the zoom every frame.
+        if (camera.allow_horizon && std::cos(camera.pitch) < 0.05) {
+            camera.target_height += deficit;
+            break;
+        }
 
         const double cosine = std::max(0.05, std::cos(camera.pitch));
         const double required_distance = camera.distance + deficit / cosine;

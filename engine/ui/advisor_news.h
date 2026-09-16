@@ -10,6 +10,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace metroplex::ui {
@@ -64,6 +65,8 @@ struct AdvisorMessage {
     std::uint64_t created_tick = 0;
     std::uint64_t updated_tick = 0;
     AdvisorTrend trend = AdvisorTrend::Unknown;
+    // Observation at publication/update, never reconstructed from a later city.
+    std::vector<std::pair<std::string, double>> facts;
 };
 
 struct AdvisorSnapshot {
@@ -72,6 +75,7 @@ struct AdvisorSnapshot {
 };
 
 struct AdvisorInputs {
+    std::vector<std::pair<std::string, double>> facts;
     std::uint64_t population = 0;
     std::array<double, 5> utility_service{1.0, 1.0, 1.0, 1.0, 1.0};
     std::array<double, 5> utility_reliability{1.0, 1.0, 1.0, 1.0, 1.0};
@@ -151,6 +155,7 @@ struct NewsEventState {
 };
 
 struct NewsInputs {
+    std::vector<std::pair<std::string, double>> facts;
     std::uint64_t population = 0;
     double employment = 0.0;
     double industrial_activity = 0.0;
@@ -169,6 +174,17 @@ struct NewsInputs {
     double education_capacity = 1.0;
     std::uint64_t achieved_milestone_mask = 0;
     std::span<const NewsEventState> active_events{};
+    // Authoritative finance observations; disabled for isolated legacy callers.
+    bool journal_enabled = false;
+    bool city_desk_enabled = false;
+    std::uint64_t fiscal_period = 0;
+    double cash = 0.0;
+    double last_month_balance = 0.0;
+    double borrowed_this_period = 0.0;
+    double debt = 0.0;
+    std::array<double,4> target_taxes{}, effective_taxes{}, target_funding{}, effective_funding{};
+    std::array<double,3> target_fees{}, effective_fees{}, target_support{}, effective_support{};
+    double fee_revenue = 0.0, support_expense = 0.0, avoided_visits = 0.0;
 };
 
 struct NewsItem {
@@ -181,6 +197,9 @@ struct NewsItem {
     RelatedEntity related_entity{};
     std::uint64_t created_tick = 0;
     std::uint64_t expires_tick = 0;
+    std::string headline_ja;
+    std::string summary_ja;
+    std::vector<std::pair<std::string, double>> facts;
 };
 
 struct NewsSnapshot {
@@ -196,6 +215,15 @@ public:
     [[nodiscard]] std::span<const NewsItem> history() const noexcept { return history_; }
 
 private:
+    void journal(std::uint64_t tick, const NewsInputs& inputs);
+    void city_desk(std::uint64_t tick, const NewsInputs& inputs);
+    struct DeskObservation { std::uint64_t period; std::vector<std::pair<std::string,double>> facts; };
+    std::vector<DeskObservation> desk_observations_;
+    std::unordered_map<std::string,std::uint64_t> column_periods_;
+    std::size_t column_cursor_ = 0;
+    std::vector<std::pair<std::string, double>> current_facts_;
+    void publish_report(std::uint64_t tick, std::string key, NewsCategory category,
+        std::string title, std::string body, std::string title_ja, std::string body_ja);
     void publish(std::uint64_t tick, NewsCategory category, NotificationSeverity importance,
         std::string key, std::string headline, std::string summary);
     void threshold(std::uint64_t tick, std::string key, double previous, double current, double value,
@@ -204,6 +232,9 @@ private:
     std::uint64_t lifetime_ticks_ = 384;
     NewsItemId next_id_ = 1;
     bool initialized_ = false;
+    bool journal_initialized_ = false;
+    bool policy_pending_ = false;
+    NewsInputs journal_previous_{};
     NewsInputs previous_{};
     std::unordered_set<std::string> one_shot_keys_;
     std::unordered_map<std::uint64_t, std::string> active_events_;

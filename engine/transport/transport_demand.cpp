@@ -95,7 +95,8 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     const auto previous_metrics = metrics_;
     metrics_ = {};
     metrics_.tick = tick_value;
-    if (!config_.enabled || tick_value % config_.update_period != 0U ||
+    if (!config_.enabled || (tick_value % config_.update_period != 0U &&
+            !(async_enabled_ && async_refresh_required_)) ||
         chunks_.size() != world.chunks().size() || economy.chunk_count() != world.chunks().size() ||
         mapping.access_nodes.size() != world.chunks().size()) {
         metrics_ = previous_metrics;
@@ -104,10 +105,19 @@ TransportDemandMetrics AggregateTransportDemand::tick(
         return metrics_;
     }
 
+    if (async_enabled_) {
+        metrics_ = previous_metrics;
+        metrics_.updated = false;
+        enqueue_async(tick_value, world, economy, network, mapping, freight);
+        async_refresh_required_ = false;
+        return metrics_;
+    }
+    async_congestion_valid_ = false;
+
     const auto start = std::chrono::steady_clock::now();
     MobilityConfig mobility_config = config_.mobility;
     mobility_config.refresh_period = 1U;
-    AggregateMobilityDemand demand(mobility_config);
+    AggregateMobilityDemand demand(mobility_config,mapping.region_columns);
     if (!demand.generate(world, economy, tick_value)) return metrics_;
     last_commute_od_.assign(demand.passenger_od().commuting.begin(), demand.passenger_od().commuting.end());
     double road_commuters = 0.0, diverted_commuters = 0.0;
@@ -481,11 +491,12 @@ bool AggregateTransportDemand::restore_persistent_state(const TransportDemandPer
         if (error != nullptr) *error = message;
         return false;
     };
-    if (state.chunks.size() != chunks_.size()) return fail("transport chunk count mismatch");
     for (const auto& flow : state.last_commute_od) {
-        if (flow.origin >= chunks_.size() || flow.destination >= chunks_.size() || flow.origin == flow.destination ||
+        if (flow.origin >= state.chunks.size() || flow.destination >= state.chunks.size() || flow.origin == flow.destination ||
             !std::isfinite(flow.quantity) || flow.quantity <= 0.0) return fail("invalid transport OD flow");
     }
+    invalidate_async();
+    async_congestion_valid_ = false;
     config_ = state.config;
     job_system_ = config_.congestion.threads > 1U ?
         std::make_shared<jobs::JobSystem>(config_.congestion.threads) : nullptr;
@@ -505,7 +516,10 @@ bool AggregateTransportDemand::restore_persistent_state(const TransportDemandPer
 }
 
 void AggregateTransportDemand::apply_economy_feedback(economy::AggregateEconomy& economy) const {
-    if (chunks_.size() != economy.chunk_count() || !metrics_.updated) return;
+    // Async updated is a publication pulse, not validity of the committed
+    // accessibility. Goods feedback blends the same firm input every tick, so
+    // continue feeding committed transport values between publications.
+    if (chunks_.size() != economy.chunk_count() || !feedback_available()) return;
     std::vector<economy::FirmInput> inputs(economy.firm_inputs().begin(), economy.firm_inputs().end());
     if (inputs.size() != chunks_.size()) inputs.assign(chunks_.size(), {});
     for (std::size_t index = 0; index < inputs.size(); ++index) {

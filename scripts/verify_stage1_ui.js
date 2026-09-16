@@ -1,0 +1,59 @@
+// Exercise the production marker UI, including bounded DOM and stale removal.
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const source = fs.readFileSync(path.join(__dirname, '../workplace/runtime.js'), 'utf8');
+const elements = [];
+function element() {
+  const e = {style:{}, attributes:{}, children:[], hidden:false,
+    appendChild(child){this.children.push(child);},
+    setAttribute(k,v){this.attributes[k]=v;},
+    addEventListener(k,fn){this[k]=fn;}, remove(){this.removed=true;}};
+  elements.push(e); return e;
+}
+let clock = 0, hudHidden = false;
+const messages = [];
+const status = element(), testButton = element();
+const context = vm.createContext({Map,Set,Number,performance:{now:()=>clock},
+  document:{body:element(), createElement:element, documentElement:{classList:{contains:()=>hudHidden}},
+    getElementById:id=>id==='audioTestButton'?testButton:status},
+  window:{chrome:{webview:{postMessage:m=>messages.push(m)}}}});
+vm.runInContext(source.slice(source.indexOf('  const problemLayer ='),
+  source.indexOf("  window.chrome.webview.addEventListener('message', event =>", source.indexOf('  const problemLayer ='))), context);
+const update = state => {context.state=state;vm.runInContext('updateBuildingProblems(state)',context);};
+const marker = {id:1,generation:2,x:.5,y:.4,kind:2,count:1,text:'電力不足'};
+const state = {cityActive:true,externalConnected:false,audioReady:true,buildingProblems:[marker]};
+update(state);
+const button = elements.find(e=>e.attributes['aria-label']==='電力不足');
+assert(button && button.hidden);
+clock=1100; update(state); assert.equal(button.hidden,false);
+assert.equal(button.children[0].attributes['data-ui-icon'],'Electricity');
+update({...state,buildingProblems:[{...marker,count:4}]});
+assert(!String(button.textContent || '').includes('×'));
+assert.equal(button.children.length,1);
+button.onclick(); assert.equal(messages[0].type,'focusBuilding'); assert.equal(messages[0].generation,2);
+update({...state,buildingProblems:[]}); assert.equal(button.removed,true);
+update({...state,buildingProblems:Array.from({length:100},(_,i)=>({...marker,id:i+1}))});
+assert.equal(vm.runInContext('problemButtons.size',context),32);
+hudHidden=true; update(state); assert.equal(vm.runInContext('problemLayer.hidden',context),true);
+assert.equal(vm.runInContext('connectionHint.hidden',context),true);
+update({...state,cityActive:false}); assert.equal(vm.runInContext('problemButtons.size',context),0);
+testButton.click(); assert.equal(messages.at(-1).type,'audioTest');
+console.log('Stage 1 marker UI: reveal delay, click identity, removal, DOM limit, HUD hiding, audio test passed');
+context.currentLocale=()=> 'ja';
+const contractUpdateSource=source.slice(source.indexOf('    const utilityView ='),source.indexOf("    const legend = document.getElementById('infoViewLegend')"));
+const updateContract=state=> { context.state=state; vm.runInContext(`(()=>{${contractUpdateSource}})()`,context); };
+hudHidden=false;
+const contractState={cityActive:true,roadDistribution:true,activeDataView:'PowerData',utilityImportEnabled:true,
+  utilityImportReady:true,utilityImportFee:150,utilityImportCapacity:600};
+updateContract(contractState);
+assert.equal(vm.runInContext('utilityContract.hidden',context),false);
+assert(vm.runInContext('utilityContractStatus.textContent',context).includes('$150'));
+assert(vm.runInContext('utilityContractHelp.textContent',context).includes('各600'));
+vm.runInContext('utilityContractToggle.onclick()',context); assert.equal(messages.at(-1).type,'utilityImport'); assert.equal(messages.at(-1).enabled,false);
+updateContract({...contractState,utilityImportEnabled:false});
+vm.runInContext('utilityContractToggle.onclick()',context); assert.equal(messages.at(-1).enabled,true);
+updateContract({...contractState,roadDistribution:false}); assert.equal(vm.runInContext('utilityContract.hidden',context),true);
+hudHidden=true; updateContract(contractState); assert.equal(vm.runInContext('utilityContract.hidden',context),true);
+console.log('Utility contract UI: cost, capacity, suspend/resume messages, legacy and hidden-HUD handling passed');

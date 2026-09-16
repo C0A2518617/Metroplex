@@ -1,3 +1,3 @@
 # Government
 
-Reserved for government and policy simulation.
+`game/` はコンパイルされない。財政は `engine/finance/municipal_finance.h`。

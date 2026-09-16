@@ -501,7 +501,7 @@ RailStationId RailNetwork::add_station(double x, double z, std::string name,
     RailStationLayout layout, double heading_radians) {
     const auto sample = terrain.sample_height(x, z);
     if (!sample || !valid_station_document_revision(document_revision, elevation_mode) ||
-        layout > RailStationLayout::CentralTenCar ||
+        layout > RailStationLayout::CorridorThreeCar ||
         !std::isfinite(heading_radians)) return 0;
     const auto layout_spec = rail_station_layout_spec(layout);
     const RailStationId id = next_station_id_++;
@@ -1640,7 +1640,7 @@ bool RailNetwork::validate_invariants() const noexcept {
     for (const auto& station : stations_) {
         if (station.id == 0U || !std::isfinite(station.x) || !std::isfinite(station.z) ||
             !std::isfinite(station.elevation) || !std::isfinite(station.heading_radians) ||
-            station.layout > RailStationLayout::CentralTenCar ||
+            station.layout > RailStationLayout::CorridorThreeCar ||
             !valid_station_document_revision(station.document_revision,
                 station.elevation_mode)) return false;
         const auto spec = rail_station_layout_spec(station.layout);

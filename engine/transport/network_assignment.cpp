@@ -206,19 +206,28 @@ void AggregateNetworkAssignment::assign(
         if (is_freight) metrics_.freight_volume += quantity;
         else metrics_.passenger_volume += quantity;
     };
+    const auto append_regional_request = [&](std::uint32_t origin,std::uint32_t destination,double quantity,bool freight_request) {
+        if(origin!=destination&&origin<mapping.access_portals.size()&&destination<mapping.access_portals.size()&&
+            !mapping.access_portals[origin].empty()&&!mapping.access_portals[destination].empty()) {
+            const auto& from=mapping.access_portals[origin];const auto& to=mapping.access_portals[destination];
+            const auto count=std::max(from.size(),to.size());
+            for(std::size_t i=0;i<count;++i)
+                append_request(from[i%from.size()],to[(i+origin+destination)%to.size()],quantity/static_cast<double>(count),freight_request);
+        } else append_request(mapping.access_nodes[origin],mapping.access_nodes[destination],quantity,freight_request);
+    };
     for (const auto& flow : passenger) {
         if (flow.origin >= mapping.access_nodes.size() || flow.destination >= mapping.access_nodes.size()) {
             metrics_.stable = false;
             continue;
         }
-        append_request(mapping.access_nodes[flow.origin], mapping.access_nodes[flow.destination], flow.quantity, false);
+        append_regional_request(flow.origin,flow.destination,flow.quantity,false);
     }
     for (const auto& flow : freight) {
         if (flow.origin >= mapping.access_nodes.size() || flow.destination >= mapping.access_nodes.size()) {
             metrics_.stable = false;
             continue;
         }
-        append_request(mapping.access_nodes[flow.origin], mapping.access_nodes[flow.destination], flow.quantity, true);
+        append_regional_request(flow.origin,flow.destination,flow.quantity,true);
     }
 
     route_hashes_.assign(requests.size(), 0);

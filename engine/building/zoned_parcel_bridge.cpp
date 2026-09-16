@@ -16,17 +16,7 @@
 namespace metroplex::building {
 namespace {
 
-struct RoadSample {
-    bool valid = false;
-    transport::RoadSegmentId road_id = 0;
-    double road_x = 0.0;
-    double road_z = 0.0;
-    double tangent_x = 1.0;
-    double tangent_z = 0.0;
-    double along = 0.0;
-    double half_width = 0.0;
-    int side = 1;
-};
+using RoadSample = ZonedParcelRoadSample;
 
 struct FrontageCell {
     RoadSample road{};
@@ -197,7 +187,7 @@ bool intersects_rail_reservation(const rail::RailNetwork& rails,
 std::vector<ParcelFormationInput> build_zoned_parcel_formation(
     const world::ChunkWorld& world, const land_use::ZoningSystem& zoning,
     const transport::RoadNetworkSource& roads, ZonedParcelBridgeConfig config,
-    ZonedParcelBridgeMetrics* output_metrics) {
+    ZonedParcelBridgeMetrics* output_metrics, ZonedParcelBridgeCache* cache) {
     ZonedParcelBridgeMetrics result_metrics{};
     config.chunk_world_size = std::max(1.0, config.chunk_world_size);
     config.frontage_cell_size = std::clamp(config.frontage_cell_size, 0.25, 8.0);
@@ -212,6 +202,14 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
     config.parcel_depth = std::max(config.frontage_cell_size, config.parcel_depth);
     config.road_search_radius = std::max(1.0, config.road_search_radius);
     config.maximum_buildable_slope = std::max(0.01, config.maximum_buildable_slope);
+    if (cache != nullptr) {
+        if (cache->topology != roads.topology_version() || cache->search_radius != config.road_search_radius) {
+            *cache = {};
+            cache->topology = roads.topology_version();
+            cache->search_radius = config.road_search_radius;
+        }
+        ++cache->generation;
+    }
     std::vector<ParcelFormationInput> result(world.chunks().size());
     for (auto& input : result) input.use_explicit_candidates = true;
 
@@ -221,7 +219,21 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
         if (static_cast<std::size_t>(use) >= BuildingUseCount) continue;
         ++result_metrics.zoning_cells;
         const auto center = land_use::zoning_rect_center(designation.area);
-        const auto road = nearest_road(roads, center.x, center.z, config.road_search_radius);
+        RoadSample road;
+        if (cache != nullptr) {
+            auto [entry, inserted] = cache->entries.try_emplace(designation.id);
+            auto& value = entry->second;
+            if (inserted || value.x != center.x || value.z != center.z) {
+                value.x = center.x; value.z = center.z;
+                value.road = nearest_road(roads, center.x, center.z, config.road_search_radius);
+                ++result_metrics.road_queries;
+            } else ++result_metrics.road_cache_hits;
+            value.generation = cache->generation;
+            road = value.road;
+        } else {
+            road = nearest_road(roads, center.x, center.z, config.road_search_radius);
+            ++result_metrics.road_queries;
+        }
         if (!road.valid) {
             ++result_metrics.cells_without_road;
             continue;
@@ -338,6 +350,8 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
                         ++result_metrics.cells_outside_world;
                         continue;
                     }
+                    candidate.maximum_density = cells[run_begin].density <= 1 ? DevelopmentDensity::Low :
+                        cells[run_begin].density == 2 ? DevelopmentDensity::Medium : DevelopmentDensity::High;
                     result[chunk_index].candidates.push_back(candidate);
                     result[chunk_index].road_access = 1.0;
                     result[chunk_index].road_id = candidate.road_id;
@@ -348,6 +362,8 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
             run_begin = run_end;
         }
     }
+    if (cache != nullptr)
+        std::erase_if(cache->entries, [&](const auto& entry) { return entry.second.generation != cache->generation; });
     if (output_metrics != nullptr) *output_metrics = result_metrics;
     return result;
 }

@@ -53,8 +53,10 @@ enum class RailSnapKind : std::uint8_t {
 // Demo 1 exposes two complete, non-editable station products.  LegacyCompact
 // is retained only so pre-v6 saves and low-level fixtures keep their original
 // 21 metre topology; it is never offered by the construction UI.
+// CorridorThreeCar upgrades the fixture's narrow double-track corridor while
+// retaining its running-track centres; it is not a third construction product.
 enum class RailStationLayout : std::uint8_t {
-    LegacyCompact, LocalThreeCar, CentralTenCar
+    LegacyCompact, LocalThreeCar, CentralTenCar, CorridorThreeCar
 };
 
 struct RailStationLayoutSpec {
@@ -75,6 +77,10 @@ struct RailStationLayoutSpec {
         return {2U, 2U, 3U, 65.0, 34.0, 4.4, 75.0, 22.0};
     case RailStationLayout::CentralTenCar:
         return {2U, 4U, 10U, 205.0, 104.0, 4.4, 220.0, 38.0};
+    case RailStationLayout::CorridorThreeCar:
+        // Upgrade an existing 3.1 m centreline corridor without moving its
+        // running tracks. Side platforms leave 1.5 m for the half-car envelope.
+        return {2U, 2U, 3U, 65.0, 34.0, 3.1, 75.0, 28.0};
     case RailStationLayout::LegacyCompact:
     default:
         return {};
@@ -107,6 +113,8 @@ struct RailStationLayoutSpec {
         return platform_index == 0U ? -6.3 : 6.3;
     if (layout == RailStationLayout::LocalThreeCar)
         return platform_index == 0U ? -4.4 : 4.4;
+    if (layout == RailStationLayout::CorridorThreeCar)
+        return platform_index == 0U ? -4.5 : 4.5;
     const double spacing = platform_count == 2U ? 6.4 : 3.0;
     return (static_cast<double>(platform_index) -
         static_cast<double>(platform_count - 1U) * 0.5) * spacing;

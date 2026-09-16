@@ -8,6 +8,8 @@
 
 namespace metroplex::graphics {
 
+class GrowableRevisionCache;
+
 struct ParcelBuildingProjectionMetrics {
     std::uint64_t simulation_buildings = 0;
     std::uint64_t visual_buildings = 0;
@@ -29,6 +31,8 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
     const BuildingAssetCatalog& assets,
     std::uint64_t tick,
     ParcelBuildingProjectionMetrics* metrics,
-    const terrain::TerrainHeightfield* terrain);
+    const terrain::TerrainHeightfield* terrain,
+    const std::vector<building::BuildingId>* rendered_authored = nullptr,
+    GrowableRevisionCache* grounding_cache = nullptr);
 
 } // namespace metroplex::graphics

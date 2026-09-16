@@ -1,0 +1,39 @@
+#pragma once
+#include "engine/graphics/rail_render.h"
+#include <memory>
+#include <optional>
+
+namespace metroplex::graphics {
+
+struct RailMeshResult {
+    RoadRenderMesh mesh;
+    RoadRenderBounds bounds;
+    CorridorRenderLod lod;
+    double build_ms = 0.0;
+};
+
+// One immutable scene snapshot, one job, no unbounded view-request queue.
+// Static geometry has no pose-age deadline. World edits invalidate its epoch;
+// camera movement does not, so traversal cannot starve a nearly finished job.
+class AsyncRailMesh {
+public:
+    AsyncRailMesh();
+    ~AsyncRailMesh();
+    AsyncRailMesh(const AsyncRailMesh&) = delete;
+    AsyncRailMesh& operator=(const AsyncRailMesh&) = delete;
+    bool prepare(const rail::RailNetwork&, const transport::RoadNetworkSource&,
+        const terrain::TerrainHeightfield&);
+    bool request(RoadRenderBounds, CorridorRenderLod);
+    [[nodiscard]] std::optional<RailMeshResult> poll();
+    [[nodiscard]] bool busy() const noexcept;
+    void invalidate(); // Never waits for a worker.
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
+// Keep existing resident coverage if it contains the required view. On a miss,
+// allocate a guard around the *new* view, not an ever-growing union of a pan.
+[[nodiscard]] RoadRenderBounds rail_mesh_coverage_bounds(
+    RoadRenderBounds required, RoadRenderBounds resident, double guard, double snap) noexcept;
+}

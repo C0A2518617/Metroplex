@@ -116,6 +116,8 @@ public:
     [[nodiscard]] MigrationAttractivenessPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const MigrationAttractivenessPersistentState& state, std::string* error = nullptr);
     void set_residential_inputs(std::span<const MigrationResidentialInput> inputs);
+    // Derived from the committed external transport network before each tick.
+    void set_external_access(bool connected) noexcept { external_access_ = connected; }
 
     MigrationTickMetrics tick(
         std::uint64_t tick,
@@ -143,6 +145,7 @@ private:
     std::vector<std::uint64_t> last_destination_housing_blocked_;
     std::vector<MigrationResidentialInput> residential_inputs_;
     bool has_residential_inputs_ = false;
+    bool external_access_ = true;
     MigrationTickMetrics last_metrics_{};
 };
 

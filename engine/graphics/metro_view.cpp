@@ -1,4 +1,5 @@
 #include "engine/graphics/metro_view.h"
+#include "engine/terrain/hachiyo_region.h"
 #include "engine/graphics/rail_render.h"
 
 #include "engine/terrain/hydrology.h"
@@ -249,8 +250,8 @@ double maximum_ground_footprint_span_per_world_height(double aspect) noexcept {
     const double safe_aspect = std::isfinite(aspect) && aspect > 0.0 ? aspect : 1.0;
     const double tan_half_fov = std::tan(road_camera_default_vertical_fov * 0.5);
     const double distance = 1.0 / (2.0 * tan_half_fov);
-    const double sin_pitch = std::sin(road_camera_maximum_pitch);
-    const double cos_pitch = std::cos(road_camera_maximum_pitch);
+    const double sin_pitch = std::sin(road_camera_distant_maximum_pitch);
+    const double cos_pitch = std::cos(road_camera_distant_maximum_pitch);
     std::array<transport::RoadWorldPosition, 4> corners{};
     std::size_t index = 0U;
     for (const double ny : {-1.0, 1.0}) {
@@ -335,8 +336,8 @@ bool metro_draw_detailed_water(MetroZoomBand band) noexcept {
     return band == MetroZoomBand::Close;
 }
 
-bool metro_draw_buildings(MetroZoomBand band) noexcept {
-    return band <= MetroZoomBand::Block;
+bool metro_draw_buildings(MetroZoomBand band, bool overview_covers_view) noexcept {
+    return band <= MetroZoomBand::Block || !overview_covers_view;
 }
 
 bool metro_draw_local_roads(MetroZoomBand band) noexcept {
@@ -346,6 +347,13 @@ bool metro_draw_local_roads(MetroZoomBand band) noexcept {
 bool metro_draw_overview(MetroZoomBand band) noexcept {
     (void)band;
     return true;
+}
+
+bool metro_draw_overview_overlay(MetroZoomBand band) noexcept {
+    // Ground coverage is permanent, but coarse symbolic buildings are not.
+    // A horizon-expanded or retained Metro mesh may contain 70 m-wide boxes;
+    // drawing those over a close camera creates giant blocks behind the city.
+    return !metro_draw_buildings(band);
 }
 
 double metro_overview_extent(MetroZoomBand band) noexcept {
@@ -367,7 +375,7 @@ transport::RoadWorldPosition metro_overview_center(double camera_x, double camer
 }
 
 MetroGroundFootprint metro_camera_ground_footprint(const RoadCamera& camera, std::uint32_t viewport_width,
-    std::uint32_t viewport_height, double target_plane_y) noexcept {
+    std::uint32_t viewport_height, double target_plane_y, bool include_landscape_horizon) noexcept {
     MetroGroundFootprint result;
     if (viewport_width == 0U || viewport_height == 0U || !std::isfinite(target_plane_y)) return result;
     const std::array<std::array<double, 2>, 4> viewport_corners{{
@@ -376,18 +384,56 @@ MetroGroundFootprint metro_camera_ground_footprint(const RoadCamera& camera, std
         {0.0, static_cast<double>(viewport_height)}}};
     RoadRenderBounds bounds{std::numeric_limits<double>::max(), std::numeric_limits<double>::max(),
         std::numeric_limits<double>::lowest(), std::numeric_limits<double>::lowest()};
+    // An infinite ray/plane intersection tends to infinity at the horizon,
+    // then becomes invalid. It must never drive mesh generation or residency.
+    // Clip to finite detail depth, or the landscape projection when requested. With the
+    // orbit camera's zero roll, a clipped corner lies on its vertical far edge.
+    std::array<std::array<double, 3>, 4> far_corners{};
+    std::array<double, 4> far_ray_distances{};
+    const bool perspective = camera.projection == CameraProjection::Perspective;
+    if (perspective) {
+        double center_origin[3]{}, forward[3]{};
+        camera.screen_ray(viewport_width * 0.5, viewport_height * 0.5,
+            viewport_width, viewport_height, center_origin, forward);
+        const double far_depth = include_landscape_horizon ? camera.far_clip_distance() :
+            camera.detail_far_clip_distance();
+        for (std::size_t index = 0; index < viewport_corners.size(); ++index) {
+            double origin[3]{}, direction[3]{};
+            camera.screen_ray(viewport_corners[index][0], viewport_corners[index][1],
+                viewport_width, viewport_height, origin, direction);
+            const double forward_component = direction[0] * forward[0] +
+                direction[1] * forward[1] + direction[2] * forward[2];
+            if (!std::isfinite(forward_component) || forward_component <= 1.0e-9) return result;
+            far_ray_distances[index] = far_depth / forward_component;
+            for (std::size_t axis = 0; axis < 3U; ++axis)
+                far_corners[index][axis] = origin[axis] + direction[axis] * far_ray_distances[index];
+        }
+    }
     for (std::size_t index = 0; index < viewport_corners.size(); ++index) {
         double origin[3]{};
         double direction[3]{};
         camera.screen_ray(viewport_corners[index][0], viewport_corners[index][1], viewport_width, viewport_height,
             origin, direction);
         if (!std::isfinite(origin[0]) || !std::isfinite(origin[1]) || !std::isfinite(origin[2]) ||
-            !std::isfinite(direction[0]) || !std::isfinite(direction[1]) || !std::isfinite(direction[2]) ||
-            std::abs(direction[1]) <= 1.0e-9) return result;
-        const double distance = (target_plane_y - origin[1]) / direction[1];
-        if (!std::isfinite(distance) || distance < 0.0) return result;
-        const double world_x = origin[0] + direction[0] * distance;
-        const double world_z = origin[2] + direction[2] * distance;
+            !std::isfinite(direction[0]) || !std::isfinite(direction[1]) || !std::isfinite(direction[2])) return result;
+        const double distance = std::abs(direction[1]) > 1.0e-9 ?
+            (target_plane_y - origin[1]) / direction[1] : std::numeric_limits<double>::infinity();
+        double world_x = 0.0, world_z = 0.0;
+        if (perspective && (!std::isfinite(distance) || distance < 0.0 ||
+                distance > far_ray_distances[index])) {
+            const auto& first = far_corners[index];
+            const auto& second = far_corners[3U - index];
+            const double dy = second[1] - first[1];
+            if (std::abs(dy) <= 1.0e-9) return result;
+            const double t = (target_plane_y - first[1]) / dy;
+            if (!std::isfinite(t) || t < 0.0 || t > 1.0) return result;
+            world_x = first[0] + (second[0] - first[0]) * t;
+            world_z = first[2] + (second[2] - first[2]) * t;
+        } else {
+            if (!std::isfinite(distance) || distance < 0.0) return result;
+            world_x = origin[0] + direction[0] * distance;
+            world_z = origin[2] + direction[2] * distance;
+        }
         if (!std::isfinite(world_x) || !std::isfinite(world_z)) return result;
         result.corners[index] = {world_x, world_z};
         bounds.minimum_x = std::min(bounds.minimum_x, world_x);
@@ -478,6 +524,48 @@ bool metro_overview_covers_footprint(const RoadRenderBounds& overview_bounds,
         required.maximum_x <= overview_bounds.maximum_x && required.maximum_y <= overview_bounds.maximum_y;
 }
 
+MetroOverviewCoverage metro_overview_coverage(MetroZoomBand minimum_band,
+    const MetroGroundFootprint& footprint, double camera_world_height) noexcept {
+    MetroOverviewCoverage result{};
+    result.band = minimum_band;
+    if (!footprint.valid || !metro_bounds_valid(footprint.bounds)) return result;
+
+    const double safe_world_height = std::isfinite(camera_world_height) && camera_world_height > 0.0 ?
+        camera_world_height : 0.0;
+    const auto first_band = static_cast<unsigned>(minimum_band);
+    const auto last_band = static_cast<unsigned>(MetroZoomBand::Metropolitan);
+    for (auto candidate_index = first_band; candidate_index <= last_band; ++candidate_index) {
+        const auto candidate = static_cast<MetroZoomBand>(candidate_index);
+        const double margin = std::max(
+            metro_overview_extent(candidate) * metro_overview_extent_margin_ratio,
+            safe_world_height * metro_overview_camera_margin_ratio);
+        const auto center = metro_overview_center_for_footprint(footprint, candidate, margin);
+        result = {candidate, center, margin,
+            metro_overview_covers_footprint(metro_overview_bounds(center, candidate), footprint, margin)};
+        if (result.covers) return result;
+    }
+    return result;
+}
+
+MetroOverviewCoverage metro_landscape_coverage(const RoadCamera& camera,
+    std::uint32_t width, std::uint32_t height) noexcept {
+    const auto footprint = metro_camera_ground_footprint(camera, width, height, camera.target_height, true);
+    const double aspect = height > 0U ? static_cast<double>(width) / height : metro_design_aspect;
+    const auto visual_band = metro_zoom_band(camera.world_height, aspect);
+    // A stable geographic grid, not a different mountain mesh at each local
+    // zoom band. Detailed terrain still owns the nearby pixels via stencil.
+    const auto minimum_band = camera.projection == CameraProjection::Perspective ?
+        std::max(visual_band, MetroZoomBand::City) : visual_band;
+    auto coverage = metro_overview_coverage(minimum_band, footprint, camera.world_height);
+    const auto anchored_center = camera.projection == CameraProjection::Perspective ?
+        transport::RoadWorldPosition{std::round(camera.center_x / 1024.0) * 1024.0,
+            std::round(camera.center_y / 1024.0) * 1024.0} :
+        metro_overview_center(camera.center_x, camera.center_y, coverage.band);
+    if (metro_overview_covers_footprint(metro_overview_bounds(anchored_center, coverage.band),
+            footprint, coverage.margin_m)) coverage.center = anchored_center;
+    return coverage;
+}
+
 bool metro_surface_coverage_valid(const MetroSurfaceCoverageState& coverage) noexcept {
     return coverage.detailed_valid || coverage.overview_valid || coverage.fallback_valid;
 }
@@ -524,7 +612,10 @@ MetroOverviewMesh build_metro_overview(
     bool aggregate_overlay,
     std::span<const MetroOverviewStructure> structures) {
     MetroOverviewMesh result;
-    result.resolution = metro_overview_resolution;
+    // Near-city backdrop needs enough samples to preserve physical river
+    // banks. The former 85-170 m cells could miss an entire 60 m channel.
+    result.resolution = heightfield.config().generator_version == terrain::terrain_generator_blueprint_version &&
+        band <= MetroZoomBand::Block ? 257U : metro_overview_resolution;
     result.extent = metro_overview_extent(band);
     const auto cells = result.resolution - 1U;
     const double spacing = result.extent / static_cast<double>(cells);
@@ -542,6 +633,10 @@ MetroOverviewMesh build_metro_overview(
     std::vector<float> heights(static_cast<std::size_t>(result.resolution) * result.resolution);
     std::vector<terrain::TerrainAuthoredSurfaceSample> authored_samples(heights.size());
     const auto& config = heightfield.config();
+    // Stencil now owns the overlap; a lowered near backdrop creates an actual
+    // ledge (and an AO line) at every detailed tile boundary.
+    const float depth_separation = config.generator_version == terrain::terrain_generator_blueprint_version &&
+        band <= MetroZoomBand::Block ? 0.0F : metro_overview_depth_separation_m;
     const double water_level = config.water_level;
     for (std::uint32_t z = 0; z < result.resolution; ++z) {
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
@@ -639,29 +734,13 @@ MetroOverviewMesh build_metro_overview(
                     classified = {};
                 }
             }
-            if (config.generator_version == terrain::terrain_generator_blueprint_version &&
-                band >= MetroZoomBand::City) {
-                if (authored.available && authored.water &&
-                    authored.water_kind == terrain::TerrainWaterKind::Lake) {
-                    // A dedicated smooth lake disc is appended below. Leaving
-                    // the 97x97 classification active produces kilometre-scale
-                    // rectangular shore steps around that disc.
-                    classified = {};
-                }
+            if (config.generator_version == terrain::terrain_generator_blueprint_version) {
+                // Physical ribbons/discs own V4 water at every distance. A wet
+                // coarse vertex must not tint kilometre-wide ground triangles.
+                classified = {};
             }
-            // The overview grid is much coarser than resident hydrology. A
-            // thresholded D8 channel can therefore collapse to one coarse
-            // vertex just outside the snapshot and expose its rectangular
-            // boundary. RiverValley owns an authored lowland corridor, so use
-            // that same continuous height gate for its map-scale water LOD,
-            // independent of render residency or accumulation resolution.
-            if (config.fixture == terrain::TerrainFixture::RiverValley &&
-                config.generator_version != terrain::terrain_generator_blueprint_version) {
-                classified.water = static_cast<double>(height) <= water_level + 2.5;
-                classified.type = terrain::WaterBodyType::River;
-                classified.surface_level = classified.water ?
-                    std::max(static_cast<float>(water_level), height + 0.30F) : 0.0F;
-            }
+            // The shared classifier owns the RiverValley shoreline. Do not
+            // override authoritative dry samples solely at overview distances.
             if (classified.water && !water_body_renderable(config.fixture, classified.type)) classified = {};
             // The overview always remains under detailed terrain as a continuous
             // backdrop. A small vertical separation avoids depth fighting while
@@ -669,7 +748,7 @@ MetroOverviewMesh build_metro_overview(
             // Water is a material classification on this coarse mesh; retaining
             // the underlying terrain height guarantees ground coverage beneath
             // every wet sample even before a detailed water page is GPU-ready.
-            const float draw_height = height - metro_overview_depth_separation_m;
+            const float draw_height = height - depth_separation;
             float nx = 0.0F;
             float ny = 1.0F;
             float nz = 0.0F;
@@ -702,13 +781,199 @@ MetroOverviewMesh build_metro_overview(
             result.terrain_visual.push_back(visual);
         }
     }
+    // Retain the cheap horizon grid, but replace its cells over the finite
+    // Hachiyo region with a bounded 32 m geographic patch. A 131 km overview
+    // otherwise samples the entire city in only a handful of cells, losing
+    // rivers and field/forest patterns. This is generated by the existing LOD
+    // worker; it does not enable distant full-detail buildings.
+    const bool blueprint_patch=config.generator_version==terrain::terrain_generator_blueprint_version &&
+        band>=MetroZoomBand::District;
+    const bool regional_patch=config.generator_version==terrain::terrain_generator_hachiyo_version;
+    const auto snap_cell=[&](double v,double origin,bool upper) {
+        const double cell=(v-origin)/spacing;
+        return static_cast<std::uint32_t>(std::clamp(upper ? std::ceil(cell) : std::floor(cell),0.0,static_cast<double>(cells)));
+    };
+    // The close camera now shares the distant landscape. Preserve its local
+    // 32m surface instead of stretching a kilometre-wide triangle over lots.
+    const auto px0=snap_cell(blueprint_patch ? center.x-4096.0 : -512.0,origin_x,false);
+    const auto pz0=snap_cell(blueprint_patch ? center.y-4096.0 : -512.0,origin_z,false);
+    const auto px1=snap_cell(blueprint_patch ? center.x+4096.0 : terrain::hachiyo_width+512.0,origin_x,true);
+    const auto pz1=snap_cell(blueprint_patch ? center.y+4096.0 : terrain::hachiyo_depth+512.0,origin_z,true);
+    // Refine the geographic water corridor itself, rather than lifting a blue
+    // ribbon above an undersampled valley. A one-cell dry collar permits a
+    // continuous transition to the horizon grid without moving the shoreline.
+    std::vector<bool> geographic_cells(static_cast<std::size_t>(cells)*cells, false);
+    if (config.generator_version==terrain::terrain_generator_blueprint_version) {
+        const auto mark=[&](double x,double z,double radius) {
+            const auto x0=snap_cell(x-radius,origin_x,false),x1=snap_cell(x+radius,origin_x,true);
+            const auto z0=snap_cell(z-radius,origin_z,false),z1=snap_cell(z+radius,origin_z,true);
+            for (auto iz=z0;iz<z1;++iz) for(auto ix=x0;ix<x1;++ix)
+                geographic_cells[static_cast<std::size_t>(iz)*cells+ix]=true;
+        };
+        if (blueprint_patch) mark(center.x,center.y,4096.0);
+        for(const auto& waterway:heightfield.authored_waterways()) {
+            for(std::size_t i=1;i<waterway.centerline.size();++i) {
+                const auto& a=waterway.centerline[i-1];const auto& b=waterway.centerline[i];
+                const auto count=std::max(1U,static_cast<unsigned>(std::ceil(
+                    std::hypot(b.world_x-a.world_x,b.world_z-a.world_z)/(spacing*.5))));
+                for(unsigned j=0;j<=count;++j) {
+                    const double t=static_cast<double>(j)/count;
+                    mark(a.world_x+(b.world_x-a.world_x)*t,a.world_z+(b.world_z-a.world_z)*t,
+                        std::max(a.width,b.width)*.5+spacing);
+                }
+            }
+        }
+        for(const auto& lake:heightfield.authored_lakes())
+            mark(lake.world_x,lake.world_z,std::max(lake.major_radius,lake.minor_radius)+spacing);
+    }
     for (std::uint32_t z = 0; z + 1U < result.resolution; ++z) {
         for (std::uint32_t x = 0; x + 1U < result.resolution; ++x) {
+            if (regional_patch && x>=px0 && x<px1 && z>=pz0 && z<pz1) continue;
+            if (geographic_cells[static_cast<std::size_t>(z)*cells+x]) continue;
             const auto a = z * result.resolution + x;
             const auto b = a + 1U;
             const auto c = a + result.resolution;
             const auto d = c + 1U;
             result.terrain.indices.insert(result.terrain.indices.end(), {a, c, b, b, c, d});
+        }
+    }
+    if (regional_patch && px1>px0 && pz1>pz0) {
+        const double x0=origin_x+px0*spacing,z0=origin_z+pz0*spacing;
+        const double width=(px1-px0)*spacing,depth=(pz1-pz0)*spacing;
+        const auto nx=static_cast<std::uint32_t>(std::ceil(width/32.0));
+        const auto nz=static_cast<std::uint32_t>(std::ceil(depth/32.0));
+        const auto first=static_cast<std::uint32_t>(result.terrain.vertices.size());
+        for (std::uint32_t z=0;z<=nz;++z) for (std::uint32_t x=0;x<=nx;++x) {
+            const double wx=x0+width*x/nx,wz=z0+depth*z/nz;
+            const auto surface=heightfield.sample_overview_surface(wx,wz);
+            const bool wet=surface.authored.water && surface.height<=surface.authored.water_surface+.25;
+            float h=wet ? static_cast<float>(surface.authored.water_surface) : surface.height;
+            const double dx=(heightfield.sample_render_height(wx+16,wz)-heightfield.sample_render_height(wx-16,wz))/32.0;
+            const double dz=(heightfield.sample_render_height(wx,wz+16)-heightfield.sample_render_height(wx,wz-16))/32.0;
+            const double normal=std::sqrt(1.0+dx*dx+dz*dz);
+            result.terrain.vertices.push_back({{static_cast<float>(wx),h-metro_overview_depth_separation_m,static_cast<float>(wz)},
+                {static_cast<float>(-dx/normal),static_cast<float>(1.0/normal),static_cast<float>(-dz/normal)}});
+            result.terrain_visual.push_back(wet ? terrain::pack_terrain_visual(true,terrain::WaterBodyType::River,0.0F,.5F) :
+                terrain::pack_terrain_visual_land_cover(surface.authored.land_cover,.5F));
+        }
+        for (std::uint32_t z=0;z<nz;++z) for (std::uint32_t x=0;x<nx;++x) {
+            const auto a=first+z*(nx+1)+x,b=a+1,c=a+nx+1,d=c+1;
+            result.terrain.indices.insert(result.terrain.indices.end(),{a,c,b,b,c,d});
+        }
+    }
+    const auto refined=[&](int x,int z) {
+        return x>=0 && z>=0 && x<static_cast<int>(cells) && z<static_cast<int>(cells) &&
+            geographic_cells[static_cast<std::size_t>(z)*cells+x];
+    };
+    // Only thin streams need sub-32m terrain. Index their segments per horizon
+    // cell so refinement does not multiply sampling over entire kilometre cells.
+    struct StreamSegment { double ax,az,bx,bz,radius; };
+    std::vector<std::vector<StreamSegment>> narrow_streams(static_cast<std::size_t>(cells)*cells);
+    if(config.generator_version==terrain::terrain_generator_blueprint_version) {
+        for(const auto& waterway:heightfield.authored_waterways()) {
+            if(waterway.main_channel) continue;
+            for(std::size_t i=1;i<waterway.centerline.size();++i) {
+                const auto& a=waterway.centerline[i-1];const auto& b=waterway.centerline[i];
+                const double radius=std::max(a.width,b.width)*.5+48.0;
+                const auto x0=snap_cell(std::min(a.world_x,b.world_x)-radius,origin_x,false);
+                const auto x1=snap_cell(std::max(a.world_x,b.world_x)+radius,origin_x,true);
+                const auto z0=snap_cell(std::min(a.world_z,b.world_z)-radius,origin_z,false);
+                const auto z1=snap_cell(std::max(a.world_z,b.world_z)+radius,origin_z,true);
+                for(auto z=z0;z<z1;++z) for(auto x=x0;x<x1;++x)
+                    narrow_streams[static_cast<std::size_t>(z)*cells+x].push_back(
+                        {a.world_x,a.world_z,b.world_x,b.world_z,radius});
+            }
+        }
+    }
+    const auto divisions=std::max(1U,static_cast<unsigned>(std::ceil(spacing/32.0)));
+    for(unsigned cz=0;cz<cells;++cz) for(unsigned cx=0;cx<cells;++cx) {
+        if(!refined(cx,cz)) continue;
+        const auto first=static_cast<std::uint32_t>(result.terrain.vertices.size());
+        const auto at=[&](unsigned x,unsigned z) {return heights[static_cast<std::size_t>(z)*result.resolution+x];};
+        for(unsigned z=0;z<=divisions;++z) for(unsigned x=0;x<=divisions;++x) {
+            const double tx=static_cast<double>(x)/divisions,tz=static_cast<double>(z)/divisions;
+            const double wx=origin_x+(cx+tx)*spacing,wz=origin_z+(cz+tz)*spacing;
+            const auto surface=heightfield.sample_overview_surface(wx,wz);
+            // Ground stays ground; the canonical ribbons/discs below own water.
+            double h=surface.height;
+            double edge=spacing;
+            if(!refined(static_cast<int>(cx)-1,cz)) edge=std::min(edge,tx*spacing);
+            if(!refined(cx+1,cz)) edge=std::min(edge,(1-tx)*spacing);
+            if(!refined(cx,static_cast<int>(cz)-1)) edge=std::min(edge,tz*spacing);
+            if(!refined(cx,cz+1)) edge=std::min(edge,(1-tz)*spacing);
+            // Match the actual coarse triangle, not a bilinear quad, at seams.
+            const double coarse=tx+tz<=1 ? at(cx,cz)+(at(cx+1,cz)-at(cx,cz))*tx+
+                (at(cx,cz+1)-at(cx,cz))*tz : at(cx+1,cz+1)+
+                (at(cx,cz+1)-at(cx+1,cz+1))*(1-tx)+(at(cx+1,cz)-at(cx+1,cz+1))*(1-tz);
+            const double blend=std::clamp(edge/32.0,0.0,1.0);
+            h=coarse+(h-coarse)*blend;
+            const double dx=(heightfield.sample_render_height(wx+8,wz)-heightfield.sample_render_height(wx-8,wz))/16;
+            const double dz=(heightfield.sample_render_height(wx,wz+8)-heightfield.sample_render_height(wx,wz-8))/16;
+            const double length=std::sqrt(1+dx*dx+dz*dz);
+            result.terrain.vertices.push_back({{static_cast<float>(wx),static_cast<float>(h-depth_separation),static_cast<float>(wz)},
+                {static_cast<float>(-dx/length),static_cast<float>(1/length),static_cast<float>(-dz/length)}});
+            result.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(surface.authored.land_cover,.5F));
+        }
+        const double tile=spacing/divisions;
+        const auto needs_stream_detail=[&](int x,int z) {
+            const double wx=origin_x+cx*spacing+(x+.5)*tile;
+            const double wz=origin_z+cz*spacing+(z+.5)*tile;
+            for(const auto& stream:narrow_streams[static_cast<std::size_t>(cz)*cells+cx]) {
+                const double dx=stream.bx-stream.ax,dz=stream.bz-stream.az;
+                const double t=std::clamp(((wx-stream.ax)*dx+(wz-stream.az)*dz)/
+                    std::max(1.e-9,dx*dx+dz*dz),0.0,1.0);
+                if(std::hypot(wx-stream.ax-dx*t,wz-stream.az-dz*t)<stream.radius) return true;
+            }
+            return false;
+        };
+        for(unsigned z=0;z<divisions;++z) for(unsigned x=0;x<divisions;++x) {
+            const auto a=first+z*(divisions+1)+x,b=a+1,c=a+divisions+1,d=c+1;
+            if(needs_stream_detail(x,z)) {
+                // 6-18m tributaries were hidden between 32m ground samples.
+                // Keep canonical water elevation; resolve the bed instead.
+                const auto n=std::max(1U,static_cast<unsigned>(std::ceil(tile/3.0)));
+                const auto patch=static_cast<std::uint32_t>(result.terrain.vertices.size());
+                const auto va=result.terrain.vertices[a],vb=result.terrain.vertices[b];
+                const auto vc=result.terrain.vertices[c],vd=result.terrain.vertices[d];
+                const bool left=needs_stream_detail(static_cast<int>(x)-1,z);
+                const bool right=needs_stream_detail(x+1,z);
+                const bool top=needs_stream_detail(x,static_cast<int>(z)-1);
+                const bool bottom=needs_stream_detail(x,z+1);
+                for(unsigned iz=0;iz<=n;++iz) for(unsigned ix=0;ix<=n;++ix) {
+                    const double tx=static_cast<double>(ix)/n,tz=static_cast<double>(iz)/n;
+                    const double wx=origin_x+cx*spacing+(x+tx)*tile;
+                    const double wz=origin_z+cz*spacing+(z+tz)*tile;
+                    const auto surface=heightfield.sample_overview_surface(wx,wz);
+                    double h=surface.height-depth_separation;
+                    // Fine/coarse edges must use the exact same linear height.
+                    if(ix==0 && !left) h=va.position[1]+(vc.position[1]-va.position[1])*tz;
+                    if(ix==n && !right) h=vb.position[1]+(vd.position[1]-vb.position[1])*tz;
+                    if(iz==0 && !top) h=va.position[1]+(vb.position[1]-va.position[1])*tx;
+                    if(iz==n && !bottom) h=vc.position[1]+(vd.position[1]-vc.position[1])*tx;
+                    result.terrain.vertices.push_back({{static_cast<float>(wx),static_cast<float>(h),
+                        static_cast<float>(wz)},{0,1,0}});
+                    result.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(surface.authored.land_cover,.5F));
+                }
+                // Compute bank normals from the already sampled patch, without
+                // four additional expensive blueprint evaluations per vertex.
+                for(unsigned iz=0;iz<=n;++iz) for(unsigned ix=0;ix<=n;++ix) {
+                    const auto xl=ix?ix-1:ix,xr=std::min(ix+1,n);
+                    const auto zt=iz?iz-1:iz,zb=std::min(iz+1,n);
+                    const auto h=[&](unsigned xx,unsigned zz) {return result.terrain.vertices[patch+zz*(n+1)+xx].position[1];};
+                    const double dx=(h(xr,iz)-h(xl,iz))/((xr-xl)*tile/n);
+                    const double dz=(h(ix,zb)-h(ix,zt))/((zb-zt)*tile/n);
+                    const double len=std::sqrt(1+dx*dx+dz*dz);
+                    auto& v=result.terrain.vertices[patch+iz*(n+1)+ix];
+                    v.normal[0]=static_cast<float>(-dx/len);v.normal[1]=static_cast<float>(1/len);
+                    v.normal[2]=static_cast<float>(-dz/len);
+                }
+                for(unsigned iz=0;iz<n;++iz) for(unsigned ix=0;ix<n;++ix) {
+                    const auto p=patch+iz*(n+1)+ix,q=p+1,r=p+n+1,s=r+1;
+                    result.terrain.indices.insert(result.terrain.indices.end(),{p,r,q,q,r,s});
+                }
+                continue;
+            }
+            result.terrain.indices.insert(result.terrain.indices.end(),{a,c,b,b,c,d});
         }
     }
     result.core_vertex_count = result.terrain.vertices.size();
@@ -736,57 +1001,15 @@ MetroOverviewMesh build_metro_overview(
     // Add the canonical V4 centerline as a water-material ribbon. This keeps
     // the authored course and downstream elevation instead of widening coarse
     // grid cells into kilometre-scale blocks.
-    if (config.generator_version == terrain::terrain_generator_blueprint_version &&
-        band >= MetroZoomBand::City) {
+    if (config.generator_version == terrain::terrain_generator_blueprint_version) {
         const auto waterways = heightfield.authored_waterways();
-        const auto overview_surface_height = [&](double world_x, double world_z) {
-            const double gx = std::clamp((world_x - origin_x) / spacing, 0.0,
-                static_cast<double>(cells));
-            const double gz = std::clamp((world_z - origin_z) / spacing, 0.0,
-                static_cast<double>(cells));
-            const auto x0 = static_cast<std::uint32_t>(std::floor(gx));
-            const auto z0 = static_cast<std::uint32_t>(std::floor(gz));
-            const auto x1 = std::min(x0 + 1U, cells);
-            const auto z1 = std::min(z0 + 1U, cells);
-            const double tx = gx - static_cast<double>(x0);
-            const double tz = gz - static_cast<double>(z0);
-            const auto at = [&](std::uint32_t x, std::uint32_t z) {
-                return static_cast<double>(heights[static_cast<std::size_t>(z) *
-                    result.resolution + x]);
-            };
-            const double north = at(x0, z0) + (at(x1, z0) - at(x0, z0)) * tx;
-            const double south = at(x0, z1) + (at(x1, z1) - at(x0, z1)) * tx;
-            return north + (south - north) * tz - metro_overview_depth_separation_m;
-        };
-        const auto visible_water_height = [&](double x, double z, double water_height,
-            double width) {
-            const double half_width = width * 0.5;
-            const double overview_height = std::max({
-                overview_surface_height(x, z),
-                overview_surface_height(x - half_width, z),
-                overview_surface_height(x + half_width, z),
-                overview_surface_height(x, z - half_width),
-                overview_surface_height(x, z + half_width)});
-            // Sub-metre separation collapses in the far camera depth range and
-            // presents as broken blue dashes. This affects only the Overview
-            // representation; detailed water retains its authored elevation.
-            // City and Metropolitan use a very deep projection range. Keep the
-            // map-scale water layer one coarse relief step above the terrain so
-            // it cannot disappear behind the bilinear surface between samples.
-            // This lift is never used by the detailed water representation.
-            const double depth_clearance = band >= MetroZoomBand::Metropolitan ? 96.0 : 48.0;
-            return std::max(water_height, overview_height + depth_clearance);
-        };
         const auto interpolate = [](double a, double b, double t) {
             return a + (b - a) * t;
         };
         for (const auto& waterway : waterways) {
             const auto& river = waterway.centerline;
-            const double minimum_width = waterway.main_channel ?
-                (band >= MetroZoomBand::Metropolitan ? 160.0 : 90.0) :
-                (band >= MetroZoomBand::Metropolitan ? 0.0 : 24.0);
-            const double maximum_segment_length = band >= MetroZoomBand::Metropolitan ?
-                220.0 : 120.0;
+            const double minimum_width = 0.0;
+            const double maximum_segment_length = 12.0;
             std::vector<OverviewWaterRibbonPoint> strip;
             const auto flush_strip = [&] {
                 const auto segments = append_water_strip(result.terrain, result.terrain_visual, strip);
@@ -833,7 +1056,7 @@ MetroOverviewMesh build_metro_overview(
                         second.water_surface, source_t);
                     if (!strip.empty() &&
                         std::hypot(strip.back().x - x, strip.back().z - z) < 1.0e-4) return;
-                    strip.push_back({x, z, visible_water_height(x, z, water_height, width), width});
+                    strip.push_back({x, z, water_height + 0.02, width});
                 };
                 const bool continues = !strip.empty() &&
                     std::hypot(strip.back().x - x0, strip.back().z - z0) < 1.0e-3;
@@ -853,22 +1076,8 @@ MetroOverviewMesh build_metro_overview(
                 lake.world_x - lake.major_radius > result.bounds.maximum_x ||
                 lake.world_z + lake.major_radius < result.bounds.minimum_y ||
                 lake.world_z - lake.major_radius > result.bounds.maximum_y) continue;
-            const auto segments = band >= MetroZoomBand::Metropolitan ? 48U : 64U;
-            const double cosine = std::cos(lake.rotation);
-            const double sine = std::sin(lake.rotation);
-            const double depth_clearance = band >= MetroZoomBand::Metropolitan ? 96.0 : 48.0;
-            double draw_height = lake.water_surface;
-            constexpr std::uint32_t height_samples = 32U;
-            for (std::uint32_t sample = 0U; sample < height_samples; ++sample) {
-                const double angle = std::numbers::pi * 2.0 *
-                    static_cast<double>(sample) / static_cast<double>(height_samples);
-                const double local_x = std::cos(angle) * lake.major_radius;
-                const double local_z = std::sin(angle) * lake.minor_radius;
-                const double x = lake.world_x + local_x * cosine - local_z * sine;
-                const double z = lake.world_z + local_x * sine + local_z * cosine;
-                draw_height = std::max(draw_height,
-                    overview_surface_height(x, z) + depth_clearance);
-            }
+            constexpr auto segments = 128U;
+            const double draw_height = lake.water_surface + 0.02;
             result.authored_lake_triangles += append_lake_disc(result.terrain,
                 result.terrain_visual, lake, draw_height, segments);
         }
@@ -1099,6 +1308,55 @@ MetroOverviewMesh build_metro_overview(
         result.content_hash = mix_u64(result.content_hash, structural);
     }
     if (water != nullptr) result.content_hash = mix_u64(result.content_hash, water->state_hash());
+    return result;
+}
+
+MetroOverviewMesh build_metro_ground_fallback(
+    const MetroGroundFootprint& footprint, double plane_y, double margin_m) {
+    MetroOverviewMesh result;
+    if (!footprint.valid || !metro_bounds_valid(footprint.bounds) ||
+        !std::isfinite(plane_y)) return result;
+    const double safe_margin = std::isfinite(margin_m) ? std::max(0.0, margin_m) : 0.0;
+    transport::RoadWorldPosition center{};
+    for (const auto& corner : footprint.corners) {
+        center.x += corner.x * 0.25;
+        center.y += corner.y * 0.25;
+    }
+    result.bounds = {std::numeric_limits<double>::max(), std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::lowest(), std::numeric_limits<double>::lowest()};
+    const float y = static_cast<float>(plane_y);
+    for (const auto& corner : footprint.corners) {
+        const double dx = corner.x - center.x;
+        const double dz = corner.y - center.y;
+        const double length = std::hypot(dx, dz);
+        const double scale = length > 1.0e-9 ? (length + safe_margin) / length : 1.0;
+        const double x = center.x + dx * scale;
+        const double z = center.y + dz * scale;
+        result.terrain.vertices.push_back(
+            {{static_cast<float>(x), y, static_cast<float>(z)}, {0.0F, 1.0F, 0.0F}});
+        result.bounds.minimum_x = std::min(result.bounds.minimum_x, x);
+        result.bounds.minimum_y = std::min(result.bounds.minimum_y, z);
+        result.bounds.maximum_x = std::max(result.bounds.maximum_x, x);
+        result.bounds.maximum_y = std::max(result.bounds.maximum_y, z);
+    }
+    // Footprint corners follow screen order: top-left, top-right,
+    // bottom-right, bottom-left. Preserve their convex perspective shape so
+    // no axis-aligned corner can rotate behind the camera and be clipped.
+    result.terrain.indices = {0U, 1U, 3U, 1U, 2U, 3U};
+    const auto visual = terrain::pack_terrain_visual(false,
+        terrain::WaterBodyType::Lake, 1.0F, 0.5F);
+    result.terrain_visual.assign(4U, visual);
+    result.resolution = 2U;
+    result.extent = std::max(result.bounds.maximum_x - result.bounds.minimum_x,
+        result.bounds.maximum_y - result.bounds.minimum_y);
+    result.core_vertex_count = result.terrain.vertices.size();
+    result.core_index_count = result.terrain.indices.size();
+    result.content_hash = 0x46414C4C4241434BULL;
+    for (const auto& vertex : result.terrain.vertices) {
+        for (const auto component : vertex.position)
+            result.content_hash = mix_u64(result.content_hash,
+                std::bit_cast<std::uint32_t>(component));
+    }
     return result;
 }
 

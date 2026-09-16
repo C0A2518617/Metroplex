@@ -166,6 +166,10 @@ class ChunkWorld {
 public:
     explicit ChunkWorld(WorldConfig config);
 
+    // Read-only job input: exact coordinates/aggregates, with no population
+    // detail materialization and no legacy save repair. Not an authority save.
+    [[nodiscard]] ChunkWorld aggregate_snapshot() const;
+
     [[nodiscard]] const WorldConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::span<Chunk> chunks() noexcept { return chunks_; }
     [[nodiscard]] std::span<const Chunk> chunks() const noexcept { return chunks_; }

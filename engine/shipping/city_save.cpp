@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <fstream>
+#include <memory>
 #include <vector>
 #ifdef _WIN32
 #include <Windows.h>
@@ -59,10 +60,10 @@ bool stage_component(const std::filesystem::path& path, const std::vector<char>&
     return static_cast<bool>(out);
 }
 bool validate_city_file(const std::filesystem::path& path) {
-    CitySaveState checked{};
+    auto checked = std::make_unique<CitySaveState>();
     game::SaveMetadata metadata{};
     std::string validation_error;
-    return load_city(path, checked, &validation_error, &metadata);
+    return load_city(path, *checked, &validation_error, &metadata);
 }
 bool replace_atomic(const std::filesystem::path& temp, const std::filesystem::path& destination, const std::filesystem::path& backup, std::string* error) {
     std::error_code ec; const bool had_destination = std::filesystem::exists(destination, ec); ec.clear();
@@ -210,7 +211,8 @@ bool load_city(const std::filesystem::path& path, CitySaveState& state, std::str
     if (!stage_component(world_path, world_bytes)) return fail(error, "cannot stage city world");
     std::vector<char>().swap(session_bytes);
     std::vector<char>().swap(world_bytes);
-    CitySaveState decoded{};
+    auto decoded_storage = std::make_unique<CitySaveState>();
+    auto& decoded = *decoded_storage;
     game::SaveMetadata decoded_metadata{};
     if (!game::load_game_session(session_path, decoded.session, error, &decoded_metadata)) return false;
     persistence::SaveError world_error{};

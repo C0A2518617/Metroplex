@@ -19,8 +19,12 @@ const char* failure_name(RoadEditFailure failure) noexcept {
 }
 
 RoadSourceSegment make_preview_segment(const RoadPlacementRequest& request) {
+    std::vector<RoadGeometryPoint> interior;
+    if (!request.curve && request.points.size()>2)
+        for (std::size_t i=1;i+1<request.points.size();++i)
+            interior.push_back({request.points[i].x,request.points[i].y});
     return {1U, 1U, 2U, request.profile, request.directionality, request.capacity,
-        request.free_flow_cost, {}, request.grade, request.curve, request.elevation_mode,
+        request.free_flow_cost, std::move(interior), request.grade, request.curve, request.elevation_mode,
         request.fixed_elevation, request.linear_vertical_profile, request.fixed_elevation_end};
 }
 
@@ -41,8 +45,7 @@ RoadPlacementPreview evaluate_road_preview_impl(RoadSource& source,
     if (result.edit.snapped_points.size() >= 2U) {
         result.request.points = result.edit.snapped_points;
         if (result.request.curve.has_value()) {
-            result.request.curve->p0 = {result.edit.snapped_points.front().x, result.edit.snapped_points.front().y};
-            result.request.curve->p3 = {result.edit.snapped_points.back().x, result.edit.snapped_points.back().y};
+            result.request.curve = result.edit.snapped_curve;
         }
     }
 
@@ -52,6 +55,12 @@ RoadPlacementPreview evaluate_road_preview_impl(RoadSource& source,
         const auto dx = to.x - from.x;
         const auto dy = to.y - from.y;
         result.distance = std::hypot(dx, dy);
+        if (!result.edit.snapped_points.empty()) {
+            result.distance=0;
+            for(std::size_t i=1;i<result.edit.snapped_points.size();++i)
+                result.distance+=std::hypot(result.edit.snapped_points[i].x-result.edit.snapped_points[i-1].x,
+                    result.edit.snapped_points[i].y-result.edit.snapped_points[i-1].y);
+        }
         result.angle_degrees = std::atan2(dy, dx) * 180.0 / 3.14159265358979323846;
         if (result.angle_degrees < 0.0) result.angle_degrees += 360.0;
     }
@@ -59,7 +68,7 @@ RoadPlacementPreview evaluate_road_preview_impl(RoadSource& source,
     bool terrain_valid = true;
     bool slope_too_steep = false;
     bool clearance_valid = true;
-    if (terrain != nullptr && result.request.points.size() >= 2U) {
+    if (terrain != nullptr && result.edit.success && result.request.points.size() >= 2U) {
         RoadNetworkSource preview_source;
         preview_source.add_node({1U, result.request.points.front(), {}});
         preview_source.add_node({2U, result.request.points.back(), {}});
@@ -150,6 +159,8 @@ RoadPlacementPreview evaluate_road_preview_impl(RoadSource& source,
             terrain::RoadConstructionClass::RequiresIntervention) ? "SlopeTooSteep" :
             !terrain_valid ? "InvalidGeometry" :
             result.edit.error.empty() ? "InvalidLocation" : failure_name(result.edit.failure);
+        if (!result.edit.success && result.edit.error.starts_with("Road"))
+            result.reason=result.edit.error;
     } else {
         result.reason = "Ready";
     }

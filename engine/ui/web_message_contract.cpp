@@ -200,11 +200,22 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "renameBuilding") return "type id name";
     if (type == "newGameDifficulty" || type == "newGamePreset") return "type value";
     if (type == "audioSettings") return "type channel value";
+    if (type == "audioTest") return "type";
+    if (type == "utilityImport") return "type enabled";
+    if (type == "utilityReport") return "type enabled";
+    if (type == "focusUtility") return "type target id network";
+    if (type == "focusBuilding") return "type id generation";
     if (type == "financeTax") return "type category rate";
     if (type == "financeFunding") return "type service funding";
     if (type == "financeDebt") return "type action amount bondId termYears";
     if (type == "zoneStyle") return "type density";
     if (type == "utilityFacility") return "type kind";
+    if (type == "propTool") return "type kind";
+    if (type == "propSettings") return "type mode spacing align";
+    if (type == "photoMode") return "type enabled";
+    if (type == "photoFocus") return "type u v";
+    if (type == "photoSettings") return "type autofocus depth range blur grade";
+    if (type == "photoTime") return "type minutes running";
     if (type == "zoningDepth") return "type depth";
     if (type == "railTrackConfig") return "type tracks elevation";
     if (type == "roadElevation") return "type height";
@@ -231,6 +242,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
         "sideMaterial topMaterial bottomMaterial segments";
     if (type == "railService") return "type action serviceId name fare stopIndex serviceType";
     if (type == "loadSave" || type == "deleteSave") return "type id";
+    if (type == "focusRoad") return "type segmentId";
     if (type == "control") return "type name";
     if (type == "networkUpgrade") return "type kind enabled";
     if (type == "assist") return "type name";
@@ -298,6 +310,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "newGameDifficulty" || type == "newGamePreset" || type == "zoneStyle" || type == "zoningDepth" ||
             type == "roadElevation" || type == "roadGridSpacing" || type == "speed") return "value";
         if (type == "audioSettings") return "channel value";
+        if (type == "focusBuilding") return "id generation";
         if (type == "financeTax") return "category rate";
         if (type == "financeFunding") return "service funding";
         if (type == "financeDebt" || type == "terrainHistory" ||
@@ -305,6 +318,16 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
             type == "roadBuilder" || type == "assetBuilder" || type == "railService" ||
             type == "railLine") return "action";
         if (type == "utilityFacility") return "kind";
+        if (type == "propTool") return "kind";
+        if (type == "propSettings") return "mode spacing align";
+        if (type == "photoMode") return "enabled";
+        if (type == "utilityImport") return "enabled";
+        if (type == "utilityReport") return "enabled";
+        if (type == "focusUtility") return "target id network";
+        if (type == "focusRoad") return "segmentId";
+        if (type == "photoFocus") return "u v";
+        if (type == "photoSettings") return "autofocus depth range blur grade";
+        if (type == "photoTime") return "minutes running";
         if (type == "railTrackConfig") return "tracks elevation";
         if (type == "terrainTool") return "mode";
         if (type == "terrainSettings") return "radius strength falloff";
@@ -380,6 +403,14 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     }
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
     else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine"});
+    else if (type == "propTool") valid = string_is("kind", {"VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Remove"});
+    else if (type == "propSettings") valid = string_is("mode", {"Single", "Row"}) &&
+        number_is("spacing", .5, 30) && bool_is("align");
+    else if (type == "photoMode") valid = bool_is("enabled");
+    else if (type == "photoFocus") valid = number_is("u",0.0,1.0) && number_is("v",0.0,1.0);
+    else if (type == "photoSettings") valid = bool_is("autofocus") && number_is("depth",1.0,100000.0) &&
+        number_is("range",1.0,2000.0) && number_is("blur",0.0,2.0) && number_is("grade",0.0,1.0);
+    else if (type == "photoTime") valid = number_is("minutes",0.0,1439.0,true) && bool_is("running");
     else if (type == "zoningDepth") valid = number_is("depth", 1.0, 12.0, true);
     else if (type == "railTrackConfig") valid = number_is("tracks", 1.0, 2.0, true) && string_is("elevation", {"Surface", "Elevated", "Underground"});
     else if (type == "roadElevation") valid = number_is("height", -12.0, 30.0);
@@ -407,6 +438,13 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "cityName") valid = string_field("value");
     else if (type == "loadSave" || type == "deleteSave") valid = string_field("id");
     else if (type == "deleteAllSaves") valid = true;
+    else if (type == "focusRoad") valid = number_is("segmentId",1.0,9007199254740991.0,true);
+    else if (type == "audioTest") valid = true;
+    else if (type == "utilityImport") valid = bool_is("enabled");
+    else if (type == "utilityReport") valid = bool_is("enabled");
+    else if (type == "focusUtility") valid = string_is("target", {"district","facility"}) &&
+        number_is("id",1.0,9007199254740991.0,true) && number_is("network",0.0,4.0,true);
+    else if (type == "focusBuilding") valid = number_is("id", 1.0, 9007199254740991.0, true) && number_is("generation", 1.0, 4294967295.0, true);
     else if (type == "control") valid = string_field("name");
     else if (type == "assist") valid = string_is("name", {"Anarchy", "RailSnap", "FacilityPositionSnap", "FacilityAngleSnap", "Snap", "SnapMaster", "スナップ", "SnapNode", "SnapSegment", "Angle", "SnapGuideline", "角度", "SnapOrthogonal", "Length", "SnapLength", "長さ", "SnapGrid", "GridMode", "FreeMode", "Brush", "Marquee", "Fill", "Rotate", "Parallel", "並行", "RoadGrid", "Straight", "Curve", "曲面"});
     else if (type == "speed") valid = number_is("value", 0.0, 10.0, true);

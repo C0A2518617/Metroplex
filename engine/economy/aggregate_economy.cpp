@@ -147,13 +147,13 @@ AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig
 
 void AggregateEconomy::set_job_capacity_inputs(std::span<const JobCapacityInput> inputs) {
     job_capacity_inputs_enabled_ = true;
-    std::fill(job_capacity_inputs_.begin(), job_capacity_inputs_.end(), JobCapacityInput{});
-    for (std::size_t index = 0; index < job_capacity_inputs_.size(); ++index) {
-        job_capacity_inputs_[index].chunk = world_.chunks()[index].coord();
-    }
     if (inputs.size() == job_capacity_inputs_.size()) {
         for (std::size_t index = 0; index < inputs.size(); ++index) job_capacity_inputs_[index] = inputs[index];
     } else {
+        std::fill(job_capacity_inputs_.begin(), job_capacity_inputs_.end(), JobCapacityInput{});
+        for (std::size_t index = 0; index < job_capacity_inputs_.size(); ++index) {
+            job_capacity_inputs_[index].chunk = world_.chunks()[index].coord();
+        }
         for (const auto& input : inputs) {
             for (std::size_t index = 0; index < world_.chunks().size(); ++index) {
                 if (world_.chunks()[index].coord() == input.chunk) {
@@ -547,9 +547,12 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
     const auto total_start = std::chrono::steady_clock::now();
     update_infrastructure_feedback(tick_value, metrics);
     const auto chunk_count = states_.size();
-    std::vector<bool> due(chunk_count, false);
-    std::vector<std::uint64_t> deltas(chunk_count, 1);
-    std::vector<std::uint32_t> substeps(chunk_count, 1);
+    auto& due = tick_due_;
+    auto& deltas = tick_deltas_;
+    auto& substeps = tick_substeps_;
+    due.assign(chunk_count, false);
+    deltas.assign(chunk_count, 1);
+    substeps.assign(chunk_count, 1);
     std::uint32_t maximum_substeps = 1;
     double city_labor = 0.0;
     double city_job_capacity = 0.0;
@@ -740,7 +743,10 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
         metrics.trade_conservation_error = std::max(metrics.trade_conservation_error, trade_metrics.trade_conservation_error);
         if (config_.diagnostic_tick == tick_value + 1U) { capture_stage(EconomyStage::Trade); }
     }
+    const auto household_start = std::chrono::steady_clock::now();
     update_household_and_firm_state(shock);
+    metrics.household_firm_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - household_start).count();
     for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
         if (!due[chunk_index]) continue;
         ++states_[chunk_index].local_update_count;
@@ -1005,6 +1011,13 @@ bool AggregateEconomy::restore_persistent_state(const AggregateEconomyPersistent
     config_ = state.config;
     states_ = state.states;
     last_local_tick_ = state.last_local_tick;
+    // Job slots are derived from completed buildings, not serialized economy
+    // state. A live load can replace the world with a different chunk count;
+    // discard the previous city's inputs before validating the restored state.
+    job_capacity_inputs_.assign(states_.size(), {});
+    for (std::size_t index = 0; index < states_.size(); ++index)
+        job_capacity_inputs_[index].chunk = world_.chunks()[index].coord();
+    job_capacity_inputs_enabled_ = false;
     stage_totals_ = state.stage_totals;
     clamp_stats_ = state.clamp_stats;
     infrastructure_services_ = state.infrastructure_services;

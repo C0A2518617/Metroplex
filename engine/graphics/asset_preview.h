@@ -12,6 +12,11 @@ struct AssetPreviewLimits {
     std::size_t max_input_bytes = 8U * 1024U * 1024U;
     std::size_t max_vertices = 100000;
     std::size_t max_indices = 300000;
+    // Distant city facade: retain the outward face of sub-20cm applied
+    // panels, including its exact material/UVs. Large masses are untouched.
+    bool compact_facade_panels = false;
+    // Exact complement of compact geometry; never repeats its outward faces.
+    bool facade_detail_only = false;
 };
 
 // Builds the complete editable document (procedural objects, arrays, and an

@@ -67,13 +67,18 @@ describe("save library and pointer performance contracts", () => {
     expect(styles).toContain("will-change:transform");
   });
 
-  it("preserves the active drag button and maps right-drag to camera pan", () => {
+  it("preserves drag buttons, maps middle-drag to pan and right-drag to object rotation", () => {
     expect(runtime).toContain(
       "worldPointer?.id === event.pointerId ? worldPointer.button : 0");
     expect(runtime).not.toContain("pendingWorldPointerMove = { button:event.button");
-    expect(nativeApp).toContain("pan_camera_from_drag(drag_x, drag_y)");
-    expect(nativeApp).toContain("utility_facility_rotation + delta");
-    expect(nativeApp).toContain("rail_placement_rotation + delta");
-    expect(nativeApp).toContain("civic_placement_rotation + delta");
+    const middle = nativeApp.slice(nativeApp.indexOf("if (window.consume_middle_drag"), nativeApp.indexOf("if (prop_mode && window.consume_key('R'))"));
+    expect(middle).toContain("pan_camera_from_drag(middle_x, middle_y)");
+    expect(middle).not.toContain("rotation");
+    const right = nativeApp.slice(nativeApp.indexOf("if (window.consume_right_drag"), nativeApp.indexOf("if (window.consume_right_click())"));
+    expect(right).not.toContain("pan_camera_from_drag");
+    expect(right).toContain("prop_rotation");
+    expect(right).toContain("utility_facility_rotation");
+    expect(right).toContain("rail_placement_rotation");
+    expect(right).toContain("civic_placement_rotation");
   });
 });

@@ -1,4 +1,5 @@
 #include "engine/game/game_session.h"
+#include "engine/game/achievement_catalog.h"
 
 #include <algorithm>
 #include <array>
@@ -40,6 +41,7 @@ GameSession::GameSession(GameRules rules, StartConfiguration start)
 }
 
 void GameSession::start_new_game() {
+    achievements_eligible_=false; achievements_earned_=0;
     calendar_ = {0, rules_.start_year, 1}; last_tick_ = 0; event_sequence_ = 1; rng_state_ = rules_.seed;
     active_events_.clear(); event_history_.clear(); unlocked_.clear(); failure_state_ = FailureState::Healthy; failure_ticks_ = 0; paused_for_critical_ = false; demo_state_ = rules_.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable; started_ = true;
     milestones_.assign({{MilestoneId::Settlement}, {MilestoneId::Town}, {MilestoneId::City}, {MilestoneId::RegionalCenter}, {MilestoneId::Metropolis}});
@@ -56,6 +58,10 @@ void GameSession::start_new_game() {
     }
 }
 
+void GameSession::enable_achievements_for_new_city() {
+    if(started_ && last_tick_==0 && calendar_.elapsed_ticks==0 && rules_.mode==GameMode::Standard && start_.starting_cash_override<0)
+        achievements_eligible_=true;
+}
 bool GameSession::set_city_name(std::string name, std::string* error) {
     const auto fail = [error](const char* message) {
         if (error != nullptr) *error = message;
@@ -79,6 +85,11 @@ DifficultyConfig GameSession::difficulty_config_for(Difficulty difficulty) noexc
     case Difficulty::Normal: return {};
     }
     return {};
+}
+
+double GameSession::month_progress() const noexcept {
+    const auto duration = std::max<std::uint32_t>(rules_.ticks_per_month, 1U);
+    return static_cast<double>(calendar_.elapsed_ticks % duration) / duration;
 }
 
 void GameSession::update_calendar(std::uint64_t simulation_tick) {
@@ -250,6 +261,14 @@ void GameSession::tick(std::uint64_t simulation_tick, const ProgressMetrics& met
     if (demo_state_ == DemoState::Ending) { demo_state_ = DemoState::Ended; return; }
     if (started_ && simulation_tick <= last_tick_) return;
     update_calendar(simulation_tick); update_milestones(simulation_tick, metrics); update_objectives(simulation_tick, metrics); update_events(simulation_tick, metrics); update_failure(simulation_tick, metrics); update_tutorial(simulation_tick, metrics); last_tick_ = simulation_tick;
+    if(achievements_eligible()) {
+        for(std::size_t i=0;i<7;++i) if(metrics.population>=achievement_catalog[i].population) achievements_earned_|=1ULL<<i;
+        for(const auto& objective:objectives_) if(objective.completed && objective.required_sustained_ticks>=rules_.ticks_per_month*3ULL && objective.sustained_ticks>=objective.required_sustained_ticks) {
+            if(objective.type==ObjectiveType::ProvideServiceCoverage) achievements_earned_|=1ULL<<7;
+            if(objective.type==ObjectiveType::ReachTransitRidership) achievements_earned_|=1ULL<<8;
+            if(objective.type==ObjectiveType::ReduceCongestion) achievements_earned_|=1ULL<<9;
+        }
+    }
     if (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year) paused_for_critical_ = true;
     if (rules_.mode == GameMode::Demo && ((rules_.maximum_elapsed_ticks != 0U && calendar_.elapsed_ticks >= rules_.maximum_elapsed_ticks) ||
         (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year))) {
@@ -428,6 +447,7 @@ EventModifier GameSession::effective_modifiers() const noexcept {
 
 std::uint64_t GameSession::state_hash() const noexcept {
     std::uint64_t hash = 0xC0DE6A9EULL;
+    hash=mix(hash,achievements_eligible_); hash=mix(hash,achievements_earned_);
     hash = mix(hash, static_cast<std::uint8_t>(rules_.mode)); hash = mix(hash, static_cast<std::uint8_t>(rules_.difficulty)); hash = mix(hash, calendar_.elapsed_ticks); hash = mix(hash, calendar_.year); hash = mix(hash, calendar_.month); hash = mix(hash, static_cast<std::uint8_t>(failure_state_)); hash = mix(hash, failure_ticks_); hash = mix(hash, event_sequence_); hash = mix(hash, static_cast<std::uint8_t>(demo_state_));
     for (const auto& milestone : milestones_) { hash = mix(hash, static_cast<std::uint8_t>(milestone.id)); hash = mix(hash, milestone.completed); hash = mix(hash, milestone.completion_tick); }
     for (const auto unlock : unlocked_) hash = mix(hash, static_cast<std::uint8_t>(unlock));
@@ -437,11 +457,12 @@ std::uint64_t GameSession::state_hash() const noexcept {
 }
 
 GameSessionPersistentState GameSession::capture_persistent_state() const {
-    return {rules_, start_, difficulty_config_, calendar_, last_tick_, event_sequence_, rng_state_, milestones_, unlocked_, active_events_, event_history_, objectives_, tutorial_, failure_state_, failure_ticks_, paused_for_critical_, demo_state_, started_};
+    return {rules_, start_, difficulty_config_, calendar_, last_tick_, event_sequence_, rng_state_, milestones_, unlocked_, active_events_, event_history_, objectives_, tutorial_, failure_state_, failure_ticks_, paused_for_critical_, demo_state_, started_, achievements_eligible_, achievements_earned_};
 }
 
 bool GameSession::valid_state(std::string* error) const {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
+    if((achievements_earned_ & ~achievement_mask)!=0 || (!achievements_eligible_ && achievements_earned_!=0)) return fail("invalid achievement state");
     if (static_cast<std::uint8_t>(rules_.mode) > static_cast<std::uint8_t>(GameMode::Demo) || static_cast<std::uint8_t>(rules_.difficulty) > static_cast<std::uint8_t>(Difficulty::Hard) || static_cast<std::uint8_t>(rules_.tutorial_course) > static_cast<std::uint8_t>(TutorialCourse::FirstCity)) return fail("invalid game mode, difficulty, or tutorial course");
     if (rules_.city_name.empty() || rules_.city_name.size() > 96U ||
         std::any_of(rules_.city_name.begin(), rules_.city_name.end(), [](unsigned char value) {
@@ -469,6 +490,8 @@ bool GameSession::valid_state(std::string* error) const {
 
 bool GameSession::restore_persistent_state(const GameSessionPersistentState& state, std::string* error) {
     auto restored = GameSession{state.rules, state.start}; restored.difficulty_config_ = state.difficulty_config; restored.calendar_ = state.calendar; restored.last_tick_ = state.last_tick; restored.event_sequence_ = state.event_sequence; restored.rng_state_ = state.rng_state; restored.milestones_ = state.milestones; restored.unlocked_ = state.unlocked; restored.active_events_ = state.active_events; restored.event_history_ = state.event_history; restored.objectives_ = state.objectives; restored.tutorial_ = state.tutorial; restored.failure_state_ = state.failure_state; restored.failure_ticks_ = state.failure_ticks; restored.paused_for_critical_ = state.paused_for_critical; restored.demo_state_ = state.demo_state; restored.started_ = state.started;
+    restored.achievements_eligible_=state.achievements_eligible;
+    restored.achievements_earned_=state.achievements_earned;
     if (!restored.valid_state(error)) return false;
     *this = std::move(restored); return true;
 }

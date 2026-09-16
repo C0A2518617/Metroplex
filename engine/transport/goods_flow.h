@@ -172,6 +172,9 @@ public:
 
     // Feeds bounded freight accessibility and logistics cost into the next economy tick.
     void apply_economy_feedback(economy::AggregateEconomy& economy) const;
+    // Refresh display diagnostics when a delayed transport result publishes.
+    // Inventory and shipment accounting remain owned by goods ticks.
+    void refresh_transport_metrics(const AggregateTransportDemand& transport, const RoadNetwork& network);
 
     GoodsFlowMetrics tick(
         std::uint64_t tick,

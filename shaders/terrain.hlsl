@@ -44,12 +44,17 @@ cbuffer SceneLightConstants : register(b3) {
     float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
     float3 sunDirection; float shadowTexelSize;
     float shadowQuality; float daylight; float nightFactor; float lightPadding0;
-    float3 sunColor; float informationViewStrength;
+    float3 sunColor; float informationWeatherPacked;
 };
 
+float informationViewStrengthValue() { return fmod(informationWeatherPacked, 2.0f); }
+float weatherWetness() { return fmod(floor(informationWeatherPacked * 0.5f + 0.0001f),2.0f); }
+bool cinemaEnabled() { return informationWeatherPacked >= 4.0f; }
+#include "cinematic.hlsli"
+
 float3 sceneAmbientColor() {
-    return lerp(float3(0.120f, 0.140f, 0.200f),
-        float3(0.38f, 0.42f, 0.48f), daylight);
+    return lerp(float3(0.120f, 0.135f, 0.170f),
+        float3(0.30f, 0.36f, 0.44f), daylight);
 }
 
 float3 metroFogColor() {
@@ -69,10 +74,11 @@ float shadowFactor(float3 worldPosition, float3 normal) {
     float visibility = 0.0f;
     // Fixed quality kernels preserve tap positions, count and summation order.
     if (shadowQuality > 1.5f) {
+        float filterRadius=cinemaEnabled()?cinemaShadowRadius(directionalShadow,uv,clip.z,shadowTexelSize):1.0f;
         [unroll] for (int y = -2; y <= 2; y += 1) {
             [unroll] for (int x = -2; x <= 2; x += 1) {
                 visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize, clip.z - bias);
+                    uv + float2(x, y) * shadowTexelSize * filterRadius, clip.z - bias);
             }
         }
         visibility /= 25.0f;
@@ -198,6 +204,11 @@ PixelInput main(VertexInput input) {
     relative.xz -= cameraOriginXZ;
     const float4 world = float4(relative, 1.0f);
     output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
+    // This plane is a loading backdrop, not geography. A plane placed relative
+    // to the camera target can lie ABOVE a valley and hide its real river and
+    // terrain indefinitely. Keep its projected footprint but put its depth
+    // behind every real surface, including overview terrain.
+    if (overviewMesh == 2) output.position.z = output.position.w * 0.999998f;
     return output;
 }
 
@@ -220,7 +231,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // becomes visible; the former 500 m start left the H400 benchmark on two
     // distinct material models and outlined the resident footprint. Close
     // remains fully detailed, while the ramp completes before Block.
-    const float representation_unification = smoothstep(96.0f, 320.0f, cameraWorldHeight) *
+    const float representation_unification = (cinemaEnabled() ? 0.0f : 1.0f) * smoothstep(96.0f, 320.0f, cameraWorldHeight) *
         (1.0f - smoothstep(8500.0f, 10000.0f, cameraWorldHeight));
     normal = normalize(lerp(normal, float3(0.0f, 1.0f, 0.0f), representation_unification));
     const float slope_deg = degrees(atan2(length(float2(normal.x, normal.z)), max(normal.y, 0.0f)));
@@ -317,7 +328,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float rock_f = smoothstep(rock_start - slope_filter, rock_full + slope_filter, slope_deg);
     float soil_f = smoothstep(soil_start - slope_filter, soil_full + slope_filter, slope_deg) * (1.0f - rock_f);
     const float highland = smoothstep(6.0f, 18.0f, altitude);
-    rock_f = saturate(rock_f + highland * highland_rock * (0.75f + lod * 0.35f));
+    rock_f = saturate(rock_f + (cinemaEnabled() ? 0.0f : highland * highland_rock * (0.75f + lod * 0.35f)));
     if (authored_cover) rock_f = max(rock_f,
         smoothstep(5.15f, 6.0f, land_cover) * 0.72f);
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
@@ -412,6 +423,31 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color *= (0.78f + material_curvature * 0.22f) * (1.0f - lod * 0.45f) + lod * 0.45f;
     color = saturate(color);
 
+    if (cinemaEnabled()) {
+        // Continuous material variation survives mesh LOD changes. It never
+        // modifies height, shore classification or simulation land cover.
+        float medium=cinemaNoise(input.worldPosition.xz/19.0f+17.0f);
+        float fine=cinemaNoise(input.worldPosition.xz/2.7f);
+        float footprint=max(length(ddx(input.worldPosition.xz)),length(ddy(input.worldPosition.xz)));
+        float fineFade=1.0f-smoothstep(.8f,5.0f,footprint);
+        float3 meadow=cinemaMeadow(input.worldPosition.xz);
+        meadow*=1.0f+(fine-.5f)*.10f*fineFade;
+        // Fully replace the grass component. Retaining 8% of the legacy
+        // vertex land-cover palette exposed each residency rectangle.
+        color=lerp(color,meadow,grass_f);
+        // Physical-scale alluvium, with a damp inner bank and a dry gravel
+        // margin. Uses the authoritative shore classification, not altitude
+        // alone, so a low inland field does not become an imaginary beach.
+        const float gravel=cinemaNoise(input.worldPosition.xz/.24f);
+        const float gravelFade=1-smoothstep(.12f,.65f,footprint);
+        const float3 bank=lerp(float3(.20f,.18f,.14f),float3(.32f,.30f,.24f),fine)*
+            (1+(gravel-.5f)*.22f*gravelFade);
+        color=lerp(color,bank,shore_f*.80f);
+        color*=1.0f-shore_f*smoothstep(.35f,.75f,shore_packed)*.25f;
+        surface_roughness=lerp(surface_roughness,.38f,shore_f*shore_packed);
+        color*=.97f+medium*.06f;
+        normal=cinemaBump(normal,input.worldPosition,fine,.10f*fineFade);
+    }
     const float3 sun = normalize(sunDirection);
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
@@ -428,12 +464,27 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float terrainSpec = pow(saturate(dot(reflect(-sun, normal), normalize(float3(0.0f, 1.0f, 0.0f)))), specular_power);
     const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
         normalize(float3(0.0f, 1.0f, 0.0f)))), 20.0f);
+    const float wetness = weatherWetness();
     float3 lit = saturate(color * lighting +
         terrainSpec * (0.010f + (1.0f - surface_roughness) * 0.075f + highland * 0.012f) * sunColor * daylight +
         moonSpec * (0.012f + highland * 0.016f) * moonColor);
+    if (cinemaEnabled()) {
+        lit=color*cinemaAmbient(normal,daylight,nightFactor,wetness)+
+            cinemaDirect(color,normal,-normalize(cameraRow2.xyz),sun,
+                lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.5f*(1-wetness*.68f)*shadow*daylight+
+            color*moonColor*moonNdotl*.20f;
+    }
     const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
     const bool on_water = water_type != 0 &&
         (shore_packed >= 0.78f || national_lod > 0.0f);
+    if (!on_water && national_lod < 1.0f) {
+        // Damp soil and rock respond most on upward faces. Keep the highlight
+        // broad and bounded so wet terrain reads as wet rather than metallic.
+        const float rainFacing = saturate(normal.y * 0.86f + 0.14f);
+        lit *= 1.0f - wetness * rainFacing * 0.13f;
+        lit += (terrainSpec * sunColor * daylight + moonSpec * moonColor) *
+            wetness * rainFacing * 0.085f;
+    }
     if (on_water) {
         float3 water_col = water_type == 1 ? float3(0.07f, 0.22f, 0.42f) :
             (water_type == 3 ? float3(0.08f, 0.20f, 0.28f) : float3(0.10f, 0.28f, 0.36f));
@@ -459,6 +510,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             coastalShelf * float3(0.004f, 0.014f, 0.016f) +
             coastalShelf * oceanVariation * float3(0.003f, 0.006f, 0.007f);
         lit = lerp(lit, orbitalOcean, national_lod);
+        if (cinemaEnabled() && national_lod < .001f)
+            lit=cinemaWater(input.worldPosition.xz,-normalize(cameraRow2.xyz),
+                sun,sunColor,daylight,nightFactor,clipMaxZ);
     }
     const float national_land_lod = national_lod;
     if (!on_water && national_land_lod > 0.0f) {
@@ -537,22 +591,33 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     } else if (debugMode == 9) {
         debug = float3(curvature, curvature * 0.85f, 0.20f);
     }
-    if (debugMode == 0) {
-        debug = lerp(debug, metroFogColor(), metroDistanceFog(input.worldPosition));
+    if (debugMode == 0 && overviewMesh == 2) {
+        // Camera-following safety ground is visible only where a replaceable
+        // terrain LOD has not arrived yet. Keep it unmistakably terrestrial;
+        // applying full distance fog here recreates the apparent sky hole this
+        // layer exists to cover.
+        const float fallback_variation = 0.90f + far_macro * 0.16f;
+        debug = float3(0.19f, 0.285f, 0.115f) * fallback_variation;
+        if (cinemaEnabled()) debug = lit;
+        const float informationViewStrength = informationViewStrengthValue();
         if (informationViewStrength > 0.001f) {
             const float luminance = dot(debug, float3(0.299f, 0.587f, 0.114f));
-            const float3 backdrop = luminance * float3(0.52f, 0.60f, 0.64f);
+            const float3 backdrop = informationViewStrength > 0.85f ?
+                float3(0.48f,0.47f,0.45f) + luminance * 0.24f : luminance * float3(0.52f, 0.60f, 0.64f);
+            debug = lerp(debug, backdrop,
+                informationViewStrength);
+        }
+    } else if (debugMode == 0) {
+        debug = lerp(debug, metroFogColor(), metroDistanceFog(input.worldPosition));
+        const float informationViewStrength = informationViewStrengthValue();
+        if (informationViewStrength > 0.001f) {
+            const float luminance = dot(debug, float3(0.299f, 0.587f, 0.114f));
+            const float3 backdrop = informationViewStrength > 0.85f ?
+                float3(0.48f,0.47f,0.45f) + luminance * 0.24f : luminance * float3(0.52f, 0.60f, 0.64f);
             debug = lerp(debug, backdrop, informationViewStrength);
         }
     }
-    // Overview is drawn first and remains the authoritative map-scale water
-    // coverage. Fade the resident terrain's water/shore material to that color
-    // as the footprint outgrows Close. The transparent detail pixels still
-    // write their valid terrain depth, so the fallback cannot create holes or
-    // allow roads behind the ground to leak through.
-    float representation_alpha = 1.0f;
-    if (debugMode == 0 && overviewMesh == 0 && water_type != 0) {
-        representation_alpha = 1.0f - representation_unification;
-    }
-    return float4(debug, representation_alpha);
+    // Resident terrain owns colour and depth. Stencil masks the coarse mesh
+    // behind it, so shores must not blend with the low safety plane anymore.
+    return float4(debug, 1.0f);
 }

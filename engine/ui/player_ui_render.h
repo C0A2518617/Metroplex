@@ -49,6 +49,8 @@ struct FramePerfOverlay {
     double cpu_ms = 0.0;
     double gpu_ms = 0.0;
     double simulation_ms = 0.0;
+    double effective_speed = 0.0, speed_percent = 0.0;
+    bool speed_ready = false;
     std::size_t draw_calls = 0;
     std::size_t triangles = 0;
     std::size_t instances = 0;

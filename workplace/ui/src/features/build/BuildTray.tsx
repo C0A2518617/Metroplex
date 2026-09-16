@@ -45,19 +45,19 @@ export function buildItems(category: string, english: boolean, constructionMulti
       summary:english ? "Nearby facilities and buildings connect automatically" :
         "範囲内の供給施設と建物を自動接続",
       upkeep:nativeUpkeep ?? (english ? "$0.35+ / month" : "$0.35+ / 月"),
-      capacity:native?.capacity ?? "250", footprint:native?.footprint ??
+      capacity:native?.capacity ?? "10,000", footprint:native?.footprint ??
         (english ? "20–24m coverage band" : "幅20～24mの供給範囲"),
       condition:native?.condition ?? (english ?
         "Click anywhere to set the start and end" : "任意の始点と終点を順にクリック"),
     };
   });
   if (category === "utilities") return [
-    ["build.power", "石油発電所", "Oil Power Plant", "Power", "40 × 34m", "5000", "250"],
-    ["build.solar", "メガソーラー", "Mega Solar Farm", "MegaSolar", "64 × 52m", "12000", english ? "300 power" : "発電 300"],
-    ["build.wind", "風力発電機", "Wind Turbine", "WindTurbine", "24 × 70m", "8000", english ? "160 power" : "発電 160"],
-    ["build.windLarge", "大型風力発電機", "Large Wind Turbine", "LargeWindTurbine", "72 × 70m", "24000", english ? "600 power" : "発電 600"],
-    ["build.water", "給水塔", "Water Tower", "Water", "26 × 24m", "5000", "250"],
-    ["build.sewage", "下水処理場", "Sewage Treatment", "Sewage", "48 × 44m", "5000", "250"],
+    ["build.power", "石油発電所", "Oil Power Plant", "Power", "40 × 34m", "5000", "2,500"],
+    ["build.solar", "メガソーラー", "Mega Solar Farm", "MegaSolar", "64 × 52m", "12000", english ? "3,000 power" : "発電 3,000"],
+    ["build.wind", "風力発電機", "Wind Turbine", "WindTurbine", "24 × 70m", "8000", english ? "1,600 power" : "発電 1,600"],
+    ["build.windLarge", "大型風力発電機", "Large Wind Turbine", "LargeWindTurbine", "72 × 70m", "24000", english ? "6,000 power" : "発電 6,000"],
+    ["build.water", "給水塔", "Water Tower", "Water", "26 × 24m", "5000", "2,500"],
+    ["build.sewage", "下水処理場", "Sewage Treatment", "Sewage", "48 × 44m", "5000", "2,500"],
   ].map(([id,ja,en,kind,footprint,fallbackPrice,fallbackCapacity]) => {
     const native = nativeCatalog?.find(item => item.id === id);
     const nativeUpkeep = native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月");
@@ -73,10 +73,10 @@ export function buildItems(category: string, english: boolean, constructionMulti
   if (category === "waste") return [
     { id:"build.landfill", label:english ? "Landfill" : "最終処分場", kind:"Landfill" as BuildKind,
       summary:english ? "Low capital cost and large capacity; depresses nearby land value" : "安価で大容量・周辺の生活環境と地価には不利",
-      fallbackPrice:3500, fallbackUpkeep:55, fallbackCapacity:english ? "600 people" : "人口600人分", footprint:"48 × 40m" },
+      fallbackPrice:3500, fallbackUpkeep:55, fallbackCapacity:english ? "3,000 people" : "人口3,000人分", footprint:"48 × 40m" },
     { id:"build.incinerator", label:english ? "Waste-to-Energy Plant" : "ごみ発電施設", kind:"WasteIncinerator" as BuildKind,
       summary:english ? "High throughput and 100 power; costly but smaller local penalty" : "高処理量＋発電100・高維持費だが周辺影響は小さい",
-      fallbackPrice:9500, fallbackUpkeep:180, fallbackCapacity:english ? "1,000 people + 100 power" : "人口1,000人分＋発電100", footprint:"40 × 34m" },
+      fallbackPrice:9500, fallbackUpkeep:180, fallbackCapacity:english ? "10,000 people + 100 power" : "人口10,000人分＋発電100", footprint:"40 × 34m" },
   ].map(item => { const native=nativeCatalog?.find(value=>value.id===item.id); return {
     id:item.id, label:item.label, kind:item.kind, utility:true,
     price:native?.price ?? money(item.fallbackPrice * constructionMultiplier), summary:item.summary,
@@ -129,6 +129,12 @@ export function BuildTray({ close }: FeatureProps) {
     else if (build.utility) sendCommand("utilityFacility", { kind:build.kind });
     else { sendControl("Civic"); sendControl(build.kind); }
   };
+  // The highlighted default must be an actual native selection as well.
+  // Opening the tray previously left the preceding tool/network active.
+  useEffect(() => {
+    const initial = items.find(item => item.id === selectedId) ?? items[0];
+    if (initial) select(initial);
+  }, []);
   const waste = snapshot?.waste;
   const assist = category === "networks" ? <div className="mp-assist-bar">
     <span className="mp-assist-label">{english ? "CONNECT" : "接続"}</span>
@@ -140,11 +146,16 @@ export function BuildTray({ close }: FeatureProps) {
     <button className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })}>⚠ {english ? "Anarchy" : "制約無視"}</button>
     <button className={construction.positionSnapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"FacilityPositionSnap" })}>⌖ {english ? "Position snap" : "位置スナップ"}</button>
     <button className={construction.angleSnapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"FacilityAngleSnap" })}>∠ {english ? "Angle snap" : "角度スナップ"}</button>
-    <button title={english ? "Rotate 90°; hold the middle mouse button and drag for free rotation" : "90°回転・中ボタンを押したままドラッグで自由回転"}
+    <button title={english ? "Rotate 90°; hold the right mouse button and drag for free rotation" : "90°回転・右ボタンを押したままドラッグで自由回転"}
       onClick={() => sendCommand("assist", { name:"Rotate" })}>⟳ {english ? "Rotate" : "回転"}</button>
   </div>;
   return <CompactConstructionTray ariaLabel={english ? "Buildings and services" : "建築・公共施設"} title={english ? "Build" : "建築"}
-    categories={categories} category={category} onCategory={(next) => { setCategory(next); setSelectedId(buildItems(next, english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)[0]?.id ?? ""); setDetailsExpanded(false); }}
+    categories={categories} category={category} onCategory={(next) => {
+      setCategory(next);
+      const first = buildItems(next, english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)[0];
+      if (first) select(first);
+      else { setSelectedId(""); setDetailsExpanded(false); }
+    }}
     items={items} selectedId={selectedId} onSelect={select} close={close} assist={assist} {...text}
     detailsExpanded={detailsExpanded} onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
 }

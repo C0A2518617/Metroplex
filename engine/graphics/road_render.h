@@ -5,6 +5,7 @@
 #include "engine/transport/road_network.h"
 
 namespace metroplex::terrain { class TerrainHeightfield; }
+namespace metroplex::transport { struct RoadEditResult; }
 
 #include <chrono>
 #include <array>
@@ -19,6 +20,8 @@ namespace metroplex::graphics {
 
 struct RoadRenderVertex {
     float position[3]{};
+    // Maintenance elements 16/17 use RG for parent-road lighting coordinates;
+    // their material color is procedural. Other geometry uses ordinary RGBA.
     float color[4]{};
     // Road-only procedural material coordinates. Other users of the shared
     // basic pipeline leave these zeroed and retain their semantic-byte color.
@@ -34,6 +37,9 @@ struct RoadRenderVertex {
 // fully saturated while an information view desaturates the ordinary world.
 // It belongs to the shared basic-pipeline metadata, not RoadRenderFlags.
 inline constexpr std::uint32_t data_overlay_material_marker = 1U << 28U;
+// Untextured countryside foliage stores an octahedral smooth normal in the
+// otherwise-unused road coordinates. This is render-only, never persisted.
+inline constexpr std::uint32_t foliage_normal_material_marker = 1U << 27U;
 
 enum RoadRenderFlags : std::uint32_t {
     RoadRenderJunction = 1U << 0U,
@@ -63,6 +69,11 @@ inline constexpr std::uint32_t road_render_surface_shift = 16U;
 inline constexpr std::uint32_t road_render_retaining_wall_element = 11U;
 inline constexpr std::uint32_t road_render_exposed_earth_element = 12U;
 inline constexpr std::uint32_t road_render_drainage_element = 13U;
+// Renderer-authored furniture palette, independent of road surface tints.
+inline constexpr std::uint32_t road_render_colored_furniture_element = 14U;
+inline constexpr std::uint32_t road_render_covered_gutter_element = 15U;
+inline constexpr std::uint32_t road_render_manhole_element = 16U;
+inline constexpr std::uint32_t road_render_asphalt_repair_element = 17U;
 
 // Road/Terrain height contract:
 // - simulation/elevation profiles own the logical centreline height;
@@ -81,6 +92,8 @@ inline constexpr double road_surface_render_offset = 0.070;
 inline constexpr double road_junction_render_offset = road_surface_render_offset;
 inline constexpr double road_element_boundary_render_offset = 0.003;
 inline constexpr double road_lane_marking_render_offset = 0.006;
+// Flush drainage overlay clears lane paint by 3 mm without a raised obstacle.
+inline constexpr double road_covered_gutter_render_offset = 0.009;
 // Zebra crossings cover a wider junction patch than ordinary lane paint and
 // remain visible farther into the Near camera band. A dedicated separation
 // prevents the patch from depth-fighting the junction floor before its
@@ -96,10 +109,25 @@ inline constexpr double road_shoulder_render_offset = 0.001;
     return corridor_width >= 3.0 ? road_metre_sidewalk_render_offset : road_sidewalk_render_offset;
 }
 
+struct RoadUtilityPoleAnchor {
+    transport::RoadSourceNodeId node_id = 0;
+    transport::RoadGeometryPoint position{}, normal{};
+    double height = 0.0;
+    double scale = 1.0;
+    // Road-owned ground strips. An overhead span must stay inside their union;
+    // proximity to a junction alone does not permit crossing a private lot.
+    std::vector<std::array<transport::RoadGeometryPoint, 4>> road_corridor;
+};
+
+[[nodiscard]] bool road_utility_span_is_clear(const RoadUtilityPoleAnchor& first,
+    const RoadUtilityPoleAnchor& last);
+
 struct RoadRenderMesh {
     std::vector<RoadRenderVertex> vertices;
     std::vector<std::uint32_t> indices;
     std::vector<std::uint8_t> structural_values;
+    // Actual supported endpoints, never guessed from a nominal pole spacing.
+    std::vector<RoadUtilityPoleAnchor> utility_anchors;
     std::size_t bridge_deck_vertices = 0;
     std::size_t pier_count = 0;
     std::size_t cantilever_pier_count = 0;
@@ -113,11 +141,17 @@ struct RoadRenderMesh {
     std::size_t pedestrian_signal_count = 0;
     std::size_t bollard_count = 0;
     std::size_t hydrant_count = 0;
+    std::size_t rail_cut_slope_sections = 0;
+    std::size_t rail_fill_slope_sections = 0;
+    std::size_t rail_retaining_wall_sections = 0;
+    std::size_t rail_drainage_sections = 0;
     // Japanese roadside vocabulary. These counters are render diagnostics;
     // the geometry remains ordinary instancing-friendly road furniture.
     std::size_t curve_mirror_count = 0;
     std::size_t roadside_marking_count = 0;
     std::size_t utility_pole_count = 0;
+    std::size_t utility_wire_span_count = 0;
+    std::size_t covered_gutter_sections = 0;
     std::size_t ground_equipment_count = 0;
     // Close-range evidence that a fixed alignment was cut into or raised
     // above its site. Far LOD deliberately emits none of this geometry.
@@ -152,6 +186,9 @@ enum class BridgePierStyle : std::uint8_t {
     Cantilever,
     Portal,
 };
+
+void append_road_junction_wires(RoadRenderMesh& mesh,
+    std::span<const RoadUtilityPoleAnchor> anchors);
 
 // Shared road/rail-ready support primitive. `tangent` follows the deck,
 // `corridor_half_width` spans outward from its centreline, and `deck_bottom_y`
@@ -389,6 +426,8 @@ struct RoadPagedRenderMetrics {
     std::size_t curve_mirror_count = 0;
     std::size_t roadside_marking_count = 0;
     std::size_t utility_pole_count = 0;
+    std::size_t utility_wire_span_count = 0;
+    std::size_t covered_gutter_sections = 0;
     std::size_t ground_equipment_count = 0;
     std::size_t cut_slope_sections = 0;
     std::size_t fill_slope_sections = 0;
@@ -518,12 +557,17 @@ private:
 enum class CameraProjection : std::uint8_t { Perspective, Orthographic };
 
 inline constexpr double road_camera_default_vertical_fov = 0.7330382858376184; // 42 degrees
-inline constexpr double road_camera_minimum_pitch = 0.12;
-// Keep the upper screen rays safely below the horizon. At the normal maximum
-// metropolitan zoom this also keeps the complete rotated ground footprint,
-// including its recenter margin, inside the 256 km overview surface.
-inline constexpr double road_camera_maximum_pitch = 0.85;
-inline constexpr double road_camera_horizon_maximum_pitch = 1.5533430342749532; // 89 degrees
+// Normal play can move from an almost vertical plan view to a low cityscape
+// composition.  The 58-degree upper limit still keeps both top-corner rays
+// below the ground horizon at the normal maximum 55-degree field of view, so
+// construction picking remains well defined without enabling cab-view rules.
+inline constexpr double road_camera_minimum_pitch = 0.0; // exact top-down
+inline constexpr double road_camera_maximum_pitch = 1.02; // 58.4 degrees
+inline constexpr double road_camera_distant_maximum_pitch = 0.85; // 48.7 degrees
+inline constexpr double road_camera_horizon_maximum_pitch = 1.5707963267948966; // exact horizontal
+
+[[nodiscard]] double road_camera_maximum_pitch_for_world_height(
+    double world_height) noexcept;
 
 struct RoadCamera {
     double center_x = 0.0;
@@ -539,17 +583,27 @@ struct RoadCamera {
     // well behaved. Railway cab view explicitly opts into a near-horizontal
     // perspective and never uses construction picking.
     bool allow_horizon = false;
+    // Extends the forward view frustum without changing simulation residency.
+    bool high_resolution = false;
+    [[nodiscard]] double detail_distance_scale() const noexcept { return high_resolution ? 4.0 : 1.0; }
 
     [[nodiscard]] std::array<double, 3> eye_position() const noexcept;
+    // Detail residency stays zoom dependent; the landscape horizon does not.
+    [[nodiscard]] double detail_far_clip_distance() const noexcept;
+    [[nodiscard]] double far_clip_distance() const noexcept;
     [[nodiscard]] transport::RoadWorldPosition screen_to_world(
         double pixel_x, double pixel_y, std::uint32_t width, std::uint32_t height) const noexcept;
-    [[nodiscard]] std::array<float, 16> clip_rows(double aspect) const noexcept;
+    [[nodiscard]] std::array<float, 16> clip_rows(double aspect, bool detail_frustum = false) const noexcept;
     void screen_ray(double pixel_x, double pixel_y, std::uint32_t width, std::uint32_t height,
         double origin[3], double direction[3]) const noexcept;
 };
 
-[[nodiscard]] std::array<float, 20> camera_root_constants(const RoadCamera& camera, double aspect) noexcept;
+[[nodiscard]] std::array<float, 20> camera_root_constants(const RoadCamera& camera, double aspect,
+    bool detail_frustum = false) noexcept;
 void sanitize_camera(RoadCamera& camera, double minimum_world_height = 2.0, double maximum_world_height = 250000.0) noexcept;
+// Interactive orbit uses the full top-down-to-horizon range at every zoom.
+// Conservative default limits remain available to overview/analysis cameras.
+void orbit_camera(RoadCamera& camera, double yaw_delta, double pitch_delta) noexcept;
 
 [[nodiscard]] RoadRenderMesh road_mesh_to_clip(
     const RoadRenderMesh& world_mesh,
@@ -567,5 +621,12 @@ void sanitize_camera(RoadCamera& camera, double minimum_world_height = 2.0, doub
     const terrain::TerrainHeightfield& terrain,
     transport::RoadWorldPosition position,
     double tolerance);
+
+// Render the authoritative local edit plan, including the new roads' junctions.
+// Existing bindings must be sorted by segment ID (CorridorRuntimeState contract).
+[[nodiscard]] RoadRenderMesh build_road_construction_preview(
+    const transport::RoadEditResult& edit, const terrain::TerrainHeightfield* terrain,
+    const corridor::RuntimeCorridorType* placed_runtime,
+    std::span<const transport::RoadSegmentCorridorBinding> existing_bindings = {});
 
 } // namespace metroplex::graphics

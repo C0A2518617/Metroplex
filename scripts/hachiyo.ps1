@@ -1,0 +1,53 @@
+param(
+    [ValidateSet('Play','Capture')][string]$Mode='Play',
+    [switch]$SkipBuild,
+    [ValidateSet('Downtown','Region','Nishihara','Higashihama','Kitamori','Minato','Haruno','Aoba','Shiramine')]
+    [string]$View='Downtown',
+    [string]$OutputDirectory='out/hachiyo',
+    [string[]]$CameraArguments=@()
+)
+$ErrorActionPreference='Stop'
+$repo=Split-Path $PSScriptRoot -Parent
+if (-not $SkipBuild) {
+    & "$repo/build.bat" build
+    if ($LASTEXITCODE -ne 0) { throw 'web-ui-release build failed' }
+}
+$output=[IO.Path]::GetFullPath((Join-Path $repo $OutputDirectory))
+New-Item -ItemType Directory -Force -Path $output | Out-Null
+$arguments=@('--play-city=hachiyo','--time-of-day=14.5')
+if ($View -eq 'Region') { $arguments+='--region-overview' }
+else {
+    $centers=@('Downtown','Nishihara','Higashihama','Kitamori','Minato','Haruno','Aoba','Shiramine')
+    $arguments+='--region-center='+[array]::IndexOf($centers,$View)
+}
+if ($Mode -eq 'Capture') {
+    # Dedicated test profile: do not write into the player's settings/save library.
+    $arguments+=@("--perf-profile=`"$output/profile`"",'--play-city-capture-view=hero',
+        "--play-city-capture=`"$output/hachiyo.bmp`"", "--play-city-save=`"$output/hachiyo.city`"")
+    if ($CameraArguments.Count -eq 0 -and -not $PSBoundParameters.ContainsKey('View')) {
+        $arguments+='--region-overview'
+    }
+    $arguments+=$CameraArguments
+}
+$previousProfile=$env:LOCALAPPDATA
+try {
+    if ($Mode -eq 'Capture') {
+        $env:LOCALAPPDATA=Join-Path $output 'profile'
+        New-Item -ItemType Directory -Force -Path $env:LOCALAPPDATA | Out-Null
+    }
+    # Play is the user's interactive game; only automated captures stay hidden.
+    $windowStyle=if ($Mode -eq 'Play') { 'Normal' } else { 'Hidden' }
+    $process=Start-Process -FilePath "$repo/build/web-ui-release/bin/metroplex.exe" `
+        -ArgumentList $arguments -WorkingDirectory $repo -WindowStyle $windowStyle -PassThru
+} finally { $env:LOCALAPPDATA=$previousProfile }
+if ($Mode -eq 'Play') { Write-Output "Hachiyo started (PID $($process.Id))."; exit 0 }
+$started=Get-Date
+while (-not $process.WaitForExit(10000)) {
+    Write-Output "Hachiyo capture running (PID $($process.Id))."
+    if (((Get-Date)-$started).TotalSeconds -gt 300) {
+        $process.Kill()
+        throw "Hachiyo capture timed out (owned PID $($process.Id))."
+    }
+}
+if ($process.ExitCode -ne 0) { throw "Hachiyo capture failed: $($process.ExitCode)" }
+Write-Output "Hachiyo capture complete: $output"

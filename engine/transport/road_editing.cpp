@@ -316,8 +316,22 @@ void append_unique(std::vector<RoadSegmentId>& values, std::span<const RoadSegme
 } // namespace
 
 static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRequest& request,
-    const RoadGeometryConfig& config, bool commit) {
+    const RoadGeometryConfig& input_config, bool commit) {
     RoadEditResult result{};
+    auto config = input_config;
+    if (!valid_geometry_config(input_config) || !std::isfinite(request.construction_width) ||
+        request.construction_width < 0.0 || request.construction_width > 1024.0) {
+        result.error = "invalid road construction width";
+        return result;
+    }
+    const bool construction = request.construction_width > 0.0;
+    if (construction) {
+        config.minimum_segment_length = std::max(config.minimum_segment_length,
+            std::max(2.0, request.construction_width * 0.5));
+        config.node_snap_tolerance = std::max(config.node_snap_tolerance, config.minimum_segment_length);
+        config.segment_snap_tolerance = std::max(config.segment_snap_tolerance,
+            std::min(2.0, request.construction_width * 0.2));
+    }
     const auto geometry_start = std::chrono::steady_clock::now();
     if (!valid_geometry_config(config) || request.points.size() < 2U ||
         !valid_profile(request.profile) || !valid_directionality(request.directionality) ||
@@ -342,7 +356,7 @@ static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRe
             return result;
         }
     }
-    if (polyline_length(path) < config.minimum_segment_length) { result.error = "road is shorter than minimum length"; return result; }
+    if (polyline_length(path) < config.minimum_segment_length) { result.error = construction ? "RoadTooShort" : "road is shorter than minimum length"; return result; }
     result.geometry_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - geometry_start).count();
 
     const auto transaction_start = std::chrono::steady_clock::now();
@@ -391,9 +405,46 @@ static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRe
         path[index] = segment.projection.point;
         return true;
     };
-    if (!snap_endpoint(0) || !snap_endpoint(path.size() - 1U)) { result.error = "failed to snap placement endpoint"; return result; }
+    if (!snap_endpoint(0) || !snap_endpoint(path.size() - 1U)) { result.error = construction ? "RoadJunctionTooClose" : "failed to snap placement endpoint"; return result; }
+    auto adjusted_curve = request.curve;
+    if (adjusted_curve) {
+        // Translate the handles with the snapped endpoints, preserving their
+        // tangents. Use this same curve for intersections, preview and commit.
+        adjusted_curve->p1.x += path.front().x - adjusted_curve->p0.x;
+        adjusted_curve->p1.y += path.front().y - adjusted_curve->p0.y;
+        adjusted_curve->p2.x += path.back().x - adjusted_curve->p3.x;
+        adjusted_curve->p2.y += path.back().y - adjusted_curve->p3.y;
+        adjusted_curve->p0 = path.front();
+        adjusted_curve->p3 = path.back();
+        path = tessellate_curve(*adjusted_curve, config);
+    }
+    result.snapped_curve = adjusted_curve;
+    if(construction && path.size()>4096) { result.error="RoadCurveTooComplex"; return result; }
     result.snapped_points.reserve(path.size());
     for (const auto point : path) result.snapped_points.push_back({point.x, point.y});
+    if (polyline_length(path) < config.minimum_segment_length || near(path.front(), path.back(), config.intersection_tolerance)) {
+        result.error = construction ? "RoadTooShort" : "road collapses after snapping";
+        return result;
+    }
+    if (construction) {
+        for (std::size_t i = 1; i < path.size(); ++i) {
+            for (std::size_t j = i + 2; j < path.size(); ++j) {
+                const auto hit = intersect_lines(path[i-1], path[i], path[j-1], path[j], config.intersection_tolerance);
+                if (hit.hit || hit.overlap) { result.error = "RoadSelfIntersection"; return result; }
+            }
+            if (i + 1 >= path.size()) continue;
+            const auto a = std::hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);
+            const auto b = std::hypot(path[i+1].x-path[i].x,path[i+1].y-path[i].y);
+            const auto c = std::hypot(path[i+1].x-path[i-1].x,path[i+1].y-path[i-1].y);
+            const auto turn = std::abs(cross(path[i-1],path[i],path[i+1]));
+            const auto dot = (path[i].x-path[i-1].x)*(path[i+1].x-path[i].x) +
+                (path[i].y-path[i-1].y)*(path[i+1].y-path[i].y);
+            if (a < 1e-8 || b < 1e-8 || dot < -0.99*a*b ||
+                (turn > 1e-8 && a*b*c/(2.0*turn) < request.construction_width*0.75)) {
+                result.error = "RoadCurveTooTight"; return result;
+            }
+        }
+    }
 
     const auto spatial_start = std::chrono::steady_clock::now();
     Point minimum = path.front();
@@ -427,6 +478,13 @@ static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRe
             const auto existing_line = segment_centerline(*segment, {from->position.x, from->position.y}, {to->position.x, to->position.y}, config);
             for (std::size_t existing_piece = 1; existing_piece < existing_line.size(); ++existing_piece) {
                 const auto hit = intersect_lines(piece_start, piece_end, existing_line[existing_piece - 1U], existing_line[existing_piece], config.intersection_tolerance);
+                if (construction && hit.hit &&
+                    (near(hit.point,path.front(),config.intersection_tolerance*10.0) ||
+                     near(hit.point,path.back(),config.intersection_tolerance*10.0)) &&
+                    !near(hit.point,{from->position.x,from->position.y},config.intersection_tolerance*10.0) &&
+                    !near(hit.point,{to->position.x,to->position.y},config.intersection_tolerance*10.0)) {
+                    result.error="RoadUnconnectedOverlap"; return result;
+                }
                 if (hit.overlap) { result.error = "collinear overlap is ambiguous"; return result; }
                 if (hit.hit && !near(hit.point, path.front(), config.intersection_tolerance * 10.0) &&
                     !near(hit.point, path.back(), config.intersection_tolerance * 10.0)) {
@@ -464,7 +522,7 @@ static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRe
         result.mutation_ms += std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - split_start).count();
         result.stable_id_ms += split.stable_id_ms;
-        if (!split.success || split.created_nodes.empty()) { result.error = "failed to split crossing segment"; return result; }
+        if (!split.success || split.created_nodes.empty()) { result.error = construction ? "RoadJunctionTooClose" : "failed to split crossing segment"; return result; }
         result.created_nodes.insert(result.created_nodes.end(), split.created_nodes.begin(), split.created_nodes.end());
         result.created_segments.insert(result.created_segments.end(), split.created_segments.begin(), split.created_segments.end());
         result.replacement_map.insert(result.replacement_map.end(), split.replacement_map.begin(), split.replacement_map.end());
@@ -503,7 +561,7 @@ static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRe
     for (std::size_t mark_index = 1; mark_index < marks.size(); ++mark_index) {
         const auto& start = marks[mark_index - 1U];
         const auto& end = marks[mark_index];
-        if (end.along - start.along < config.minimum_segment_length) { result.error = "placement produced a short segment"; return result; }
+        if (end.along - start.along < config.minimum_segment_length) { result.error = construction ? "RoadJunctionTooClose" : "placement produced a short segment"; return result; }
         const auto is_single_curve = request.curve.has_value() && unique_crossings.empty() && mark_index == 1U;
         std::vector<Point> interior;
         if (!is_single_curve) {
@@ -514,7 +572,7 @@ static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRe
         }
         std::optional<RoadCubicBezier> curve;
         if (is_single_curve) {
-            auto adjusted = *request.curve;
+            auto adjusted = *adjusted_curve;
             adjusted.p0 = {start.point.x, start.point.y};
             adjusted.p3 = {end.point.x, end.point.y};
             curve = adjusted;
@@ -528,6 +586,68 @@ static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRe
     }
     result.mutation_ms += std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - mutation_start).count();
+    if (construction) {
+        // Check only newly placed approaches. Legacy geometry elsewhere cannot
+        // block unrelated construction, and Anarchy cannot bypass these checks.
+        std::unordered_set<RoadSourceNodeId> changed_junctions;
+        for(const auto id:result.placed_segments) if(const auto* segment=staged.find_segment(id)) {
+            changed_junctions.insert(segment->from_node); changed_junctions.insert(segment->to_node);
+        }
+        for (const auto id : result.created_segments) {
+            const auto* placed = staged.find_segment(id);
+            if(!placed) continue; // an earlier split was split again in this edit
+            double required_length = 0.0;
+            for (const auto node_id : {placed->from_node, placed->to_node}) {
+                const auto* node = staged.find_node(node_id);
+                const auto outward = [&](const RoadSourceSegment& segment) {
+                    auto line = segment_centerline(segment, staged.find_node(segment.from_node)->position,
+                        staged.find_node(segment.to_node)->position, config);
+                    if (segment.to_node == node_id) std::reverse(line.begin(), line.end());
+                    const auto dx=line[1].x-line[0].x, dy=line[1].y-line[0].y;
+                    const auto length=std::hypot(dx,dy);
+                    return Point{dx/std::max(length,1e-12),dy/std::max(length,1e-12)};
+                };
+                const auto direction = outward(*placed);
+                double mouth = 0.0;
+                for (const auto other_id : node->connected_segments) {
+                    if (other_id == id) continue;
+                    const auto other = outward(*staged.find_segment(other_id));
+                    const auto cosine = std::clamp(direction.x*other.x+direction.y*other.y,-1.0,1.0);
+                    if (cosine > 0.90630778703665 && changed_junctions.contains(node_id)) {
+                        result.error = "RoadConnectionTooSharp"; return result;
+                    } // 25 degrees
+                    const auto tangent = std::sqrt(std::max(0.0,(1.0-cosine)/std::max(1e-12,1.0+cosine)));
+                    mouth = std::max(mouth,request.construction_width*0.5/std::max(tangent,1e-12));
+                }
+                required_length += mouth;
+            }
+            const auto length = polyline_length(segment_centerline(*placed,
+                staged.find_node(placed->from_node)->position, staged.find_node(placed->to_node)->position, config));
+            if (length + 1e-6 < required_length) { result.error = "RoadJunctionTooClose"; return result; }
+        }
+    }
+    if (!commit) {
+        std::unordered_set<RoadSourceNodeId> node_ids;
+        std::unordered_set<RoadSegmentId> segment_ids;
+        for (const auto id : result.created_segments) if (const auto* segment=staged.find_segment(id)) {
+            node_ids.insert(segment->from_node); node_ids.insert(segment->to_node);
+        }
+        for (const auto id : node_ids) if (const auto* node=staged.find_node(id))
+            segment_ids.insert(node->connected_segments.begin(),node->connected_segments.end());
+        for (const auto id : segment_ids) if (const auto* segment=staged.find_segment(id)) {
+            result.preview_segments.push_back(*segment);
+        }
+        // Include endpoints of the adjacent roads, but do not expand across
+        // the entire city. Only placed-road junctions are rendered in preview.
+        for (const auto& segment : result.preview_segments) {
+            node_ids.insert(segment.from_node); node_ids.insert(segment.to_node);
+        }
+        for (const auto id : node_ids) if (const auto* node=staged.find_node(id)) {
+            result.preview_nodes.push_back({id,node->position,{}});
+        }
+        std::sort(result.preview_nodes.begin(),result.preview_nodes.end(),[](const auto& a,const auto& b){return a.id<b.id;});
+        std::sort(result.preview_segments.begin(),result.preview_segments.end(),[](const auto& a,const auto& b){return a.id<b.id;});
+    }
     const auto validation_start = std::chrono::steady_clock::now();
     if (!transaction.validate_local(&result.error)) return result;
     result.validation_ms = std::chrono::duration<double, std::milli>(
@@ -575,7 +695,7 @@ RoadEditFailure road_edit_failure_from_error(std::string_view error) noexcept {
 RoadEditResult preview_road(const RoadNetworkSource& source, const RoadPlacementRequest& request,
     const RoadGeometryConfig& config) {
     RoadNetworkSource isolated = source;
-    return place_road(isolated, request, config);
+    return edit_road(isolated, request, config, false);
 }
 
 RoadEditResult preview_road(RoadNetworkSource& source, const RoadPlacementRequest& request,

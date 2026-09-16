@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/utilities/demand_distribution.h"
 
 #include "engine/world/chunk_world.h"
 
@@ -64,6 +65,7 @@ struct WaterDemandService {
     double delivered = 0.0;
     std::array<double, 3> demand_by_category{};
     std::array<double, 3> delivered_by_category{};
+    double quality = 1.0;
 };
 
 struct WaterServiceMetrics {
@@ -182,6 +184,7 @@ public:
     void set_persistent_generation(std::uint64_t generation) noexcept { network_generation_ = std::max<std::uint64_t>(1U, generation); }
     bool set_source_capacity(std::uint64_t source_id, double capacity);
     bool set_source_active(std::uint64_t source_id, bool active);
+    bool set_source_quality(std::uint64_t source_id, double quality);
     bool set_treatment_capacity(std::uint64_t treatment_id, double capacity);
     bool set_treatment_active(std::uint64_t treatment_id, bool active);
 
@@ -264,6 +267,7 @@ struct ChunkUtilityService {
     std::uint64_t water_shortage_duration = 0;
     WaterServiceCategory water_category = WaterServiceCategory::Unserved;
     double sewage_generated = 0.0;
+    double drinking_water_quality = 1.0;
     std::array<double, 3> sewage_generated_by_category{};
     double sewage_collected = 0.0;
     double sewage_treated = 0.0;
@@ -337,6 +341,10 @@ struct PopulationUtilityPersistentState {
 
 class PopulationUtilityLoop {
 public:
+    void set_distribution(utilities::DemandDistribution distribution, bool invalidate = true) {
+        if (distribution_ != distribution) { distribution_ = std::move(distribution); distribution_dirty_ = invalidate; }
+        else if (!invalidate) distribution_dirty_=false;
+    }
     PopulationUtilityLoop(world::ChunkWorld& world, WaterNetwork& water, SewageNetwork& sewage,
         PopulationUtilityConfig config = {});
 
@@ -376,6 +384,8 @@ private:
     WaterNetwork& water_;
     SewageNetwork& sewage_;
     PopulationUtilityConfig config_{};
+    utilities::DemandDistribution distribution_;
+    bool distribution_dirty_ = false;
     std::vector<ChunkUtilityService> services_;
     std::vector<PopulationUtilityDemandInput> demand_inputs_;
     PopulationUtilityMetrics metrics_{};

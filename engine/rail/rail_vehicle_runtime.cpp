@@ -1482,6 +1482,31 @@ void RailVehicleRuntime::update_pose(const RailNetwork& network, const RoutePlan
         std::isfinite(pose.elevation) && std::isfinite(pose.heading_radians);
 }
 
+double RailVehicleRuntime::visual_dwell_seconds(const RailNetwork& network,
+    std::size_t vehicle_index) const noexcept {
+    double duration=config_.station_dwell_seconds;
+    if(vehicle_index>=states_.size() || vehicle_index>=vehicle_plan_indices_.size()) return duration;
+    const auto plan_index=vehicle_plan_indices_[vehicle_index];
+    if(plan_index>=plans_.size()) return duration;
+    const auto& plan=plans_[plan_index];
+    const auto station=states_[vehicle_index].dwelling_station_id;
+    if(plan.source_stops.empty() || station==0 ||
+        (station!=plan.source_stops.front() && station!=plan.source_stops.back())) return duration;
+    const auto* service=find_service(network,plan.service_id);
+    if(service && service->frequency_per_hour>0) {
+        const double cycle=60.0*service->assigned_trainsets/service->frequency_per_hour;
+        duration+=std::max(0.0,cycle-service->cycle_time_minutes)*30.0;
+    }
+    return duration;
+}
+
+double RailVehicleRuntime::visual_route_metres(std::size_t vehicle_index) const noexcept {
+    if(vehicle_index>=states_.size() || vehicle_index>=vehicle_plan_indices_.size()) return 0;
+    const auto plan=vehicle_plan_indices_[vehicle_index];
+    if(plan>=plans_.size() || states_[vehicle_index].route_index>=plans_[plan].segments.size()) return 0;
+    return route_position(plans_[plan],states_[vehicle_index]);
+}
+
 std::optional<RailVehiclePose> RailVehicleRuntime::pose_at_formation_offset(
     const RailNetwork& network, std::size_t vehicle_index,
     double metres_ahead) const noexcept {

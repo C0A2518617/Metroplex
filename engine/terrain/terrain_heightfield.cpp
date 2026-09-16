@@ -1,5 +1,6 @@
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_blueprint.h"
+#include "engine/terrain/hachiyo_region.h"
 
 #include <algorithm>
 #include <bit>
@@ -383,6 +384,8 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
 
 float procedural_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
+    if (config.generator_version == terrain_generator_hachiyo_version)
+        return static_cast<float>(hachiyo_height(world_x, world_z));
     if (config.generator_version == terrain_generator_blueprint_version) {
         const auto* blueprint = cached_blueprint(config);
         return blueprint == nullptr ? 0.0F : clamp_blueprint_height(*blueprint, world_x, world_z);
@@ -609,6 +612,26 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
 
 TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     double world_x, double world_z) const noexcept {
+    if (config_.generator_version == terrain_generator_hachiyo_version &&
+        std::isfinite(world_x) && std::isfinite(world_z)) {
+        const double h = hachiyo_height(world_x, world_z);
+        const bool water = h < hachiyo_water_level;
+        const double river = std::abs(world_x - hachiyo_river_x(world_z));
+        const bool woodland=h>1.0 || std::sin(world_x/310.0)+std::cos(world_z/390.0)+
+            .5*std::sin((world_x+world_z)/180.0)>.85;
+        const bool settled=hachiyo_settled_ground(world_x,world_z);
+        // Floating remainder keeps this read-only API safe for any finite coordinate.
+        // Both axes affect the checker; a multiple of the modulus made long stripes.
+        const double field=std::fmod(std::floor(world_x/160.0),5.0)+
+            3.0*std::fmod(std::floor(world_z/128.0),5.0);
+        const auto cover = water ? TerrainLandCover::Water : settled && h<1.0 ?
+            TerrainLandCover::OpenLand : woodland ?
+            TerrainLandCover::Forest : river < 160.0 ? TerrainLandCover::RiparianForest :
+            std::abs(std::fmod(field,5.0))<2.0 ? TerrainLandCover::OpenLand : TerrainLandCover::Grassland;
+        return {true, water, water ? TerrainWaterKind::River : TerrainWaterKind::None,
+            h, hachiyo_water_level, river < 160.0 ? .9 : .45,
+            h > 14.0 ? TerrainLandform::Foothill : TerrainLandform::Terrace, cover};
+    }
     if (blueprint_ == nullptr || !std::isfinite(world_x) || !std::isfinite(world_z)) return {};
     const auto& origin = blueprint_->start_site().center;
     const double canonical_x = world_x + origin.x;
@@ -666,6 +689,14 @@ std::vector<TerrainAuthoredRiverPoint> TerrainHeightfield::authored_river_center
 
 std::vector<TerrainAuthoredWaterway> TerrainHeightfield::authored_waterways() const {
     std::vector<TerrainAuthoredWaterway> result;
+    if (config_.generator_version == terrain_generator_hachiyo_version) {
+        TerrainAuthoredWaterway river{};
+        river.main_channel=true;
+        for (double z=-512.0;z<=hachiyo_depth+512.0;z+=64.0)
+            river.centerline.push_back({hachiyo_river_x(z),z,hachiyo_water_level,144.0});
+        result.push_back(std::move(river));
+        return result;
+    }
     if (blueprint_ == nullptr || blueprint_->rivers().empty()) return result;
     const auto& origin = blueprint_->start_site().center;
     const auto append = [&](const std::vector<TerrainSplinePoint>& source,

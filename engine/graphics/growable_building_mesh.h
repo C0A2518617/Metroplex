@@ -5,17 +5,30 @@
 #include "engine/graphics/road_render.h"
 
 #include <cstdint>
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <optional>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
 
 namespace metroplex::graphics {
 
+struct BuildingGroundingSample;
+
+inline float growable_skyline_vertical_scale(std::uint16_t floors) noexcept {
+    // The three metropolis landmarks extend the existing bounded tower range.
+    // Keep every pre-existing <=56-floor asset and footprint unchanged.
+    if (floors > 56U) return std::min(2.60F,1.70F+static_cast<float>(floors-56U)*0.055F);
+    return floors >= 40U ? std::min(1.70F,1.15F+static_cast<float>(floors-40U)*0.035F) : 1.0F;
+}
+
 struct GrowableBuildingMeshMetrics {
     std::uint64_t authored_buildings = 0U;
+    std::uint64_t body_vertices = 0U;
+    std::uint64_t compact_buildings = 0U;
     std::uint64_t construction_proxies = 0U;
     std::uint64_t missing_revisions = 0U;
     std::uint64_t skipped_limits = 0U;
@@ -39,10 +52,13 @@ struct GrowableBuildingMeshMetrics {
     std::uint64_t industrial_loading_yard_props = 0U;
     std::uint64_t industrial_tank_props = 0U;
     std::uint64_t industrial_stack_props = 0U;
+    std::uint64_t industrial_exhaust_props = 0U;
+    std::uint64_t industrial_activity_light_props = 0U;
     // Usage-specific facade cues. These are mesh diagnostics only; the
     // geometry remains presentation-only and never enters simulation state.
     std::uint64_t residential_balcony_props = 0U;
     std::uint64_t commercial_sign_props = 0U;
+    std::uint64_t localized_sign_props = 0U;
     std::uint64_t office_mullion_props = 0U;
     std::uint64_t industrial_pipe_bridge_props = 0U;
     // Stable IDs for bodies that were actually emitted into the returned
@@ -52,6 +68,19 @@ struct GrowableBuildingMeshMetrics {
     // floating car park or garden.
     std::vector<building::BuildingId> rendered_building_ids;
 };
+
+// Presentation-only profile derived from authoritative industrial occupancy.
+// Four bands keep mesh rebuilds bounded while making stopped and operating
+// factories visibly different. The seed offsets plume arrangements so a row
+// of active plants does not read as one synchronized effect.
+struct IndustrialActivityVisualProfile {
+    std::uint8_t band = 0U;
+    std::uint8_t plume_count = 0U;
+    bool yard_lights = false;
+};
+
+[[nodiscard]] IndustrialActivityVisualProfile industrial_activity_visual_profile(
+    const building::BuildingEntity& building) noexcept;
 
 struct GrowableBuildingGalleryLayout {
     std::size_t building_count = 0U;
@@ -77,13 +106,35 @@ using BuildingDataOverlayChunk =
 
 // Body/architectural mesh excludes occupancy-driven parcel-life props.
 struct GrowableBuildingRevisions { std::uint64_t body = 0, scene = 0; };
+// Caller-owned grounding memo, bounded to 32,768 footprints. A revision pass
+// prepares it once against terrain content before sampling individual buildings.
+class GrowableRevisionCache {
+public:
+    GrowableRevisionCache();
+    ~GrowableRevisionCache();
+    void prepare(const terrain::TerrainHeightfield* terrain);
+    BuildingGroundingSample sample(const terrain::TerrainHeightfield* terrain,
+        building::BuildingId id, const building::ParcelFootprint& footprint);
+    [[nodiscard]] std::size_t size() const noexcept;
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
 [[nodiscard]] GrowableBuildingRevisions growable_building_revisions(
     const building::ParcelBuildingSystem& system,
-    const terrain::TerrainHeightfield* terrain, std::uint64_t tick);
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick,
+    GrowableRevisionCache* cache = nullptr);
 [[nodiscard]] std::uint64_t growable_building_body_revision(
     const building::ParcelBuildingSystem& system,
     const terrain::TerrainHeightfield* terrain,
-    std::uint64_t tick);
+    std::uint64_t tick, GrowableRevisionCache* cache = nullptr);
+
+struct GrowableDetailFocus {
+    bool enabled = false;
+    double x = 0, z = 0, radius = 260.0;
+};
+
+enum class GrowableMeshLayer { Combined, CompactBase, NearDetails };
 
 [[nodiscard]] bool build_growable_building_mesh(
     const building::ParcelBuildingSystem& system,
@@ -93,7 +144,10 @@ struct GrowableBuildingRevisions { std::uint64_t body = 0, scene = 0; };
     std::uint64_t tick,
     RoadRenderMesh& output,
     GrowableBuildingMeshMetrics* metrics = nullptr,
-    std::string* error = nullptr);
+    std::string* error = nullptr,
+    GrowableDetailFocus detail_focus = {},
+    GrowableMeshLayer layer = GrowableMeshLayer::Combined,
+    const RoadRenderBounds* region = nullptr);
 
 // Builds only the authored building bodies, preserving their exact world
 // transforms while replacing material color with a simulation-data color.
@@ -108,7 +162,9 @@ struct GrowableBuildingRevisions { std::uint64_t body = 0, scene = 0; };
     std::span<const BuildingDataOverlayChunk> chunk_colors,
     std::optional<building::BuildingUse> use_override,
     RoadRenderMesh& output,
-    std::string* error = nullptr);
+    std::string* error = nullptr,
+    const std::unordered_map<std::uint64_t, BuildingDataOverlayColor>* road_colors = nullptr,
+    const RoadRenderBounds* region = nullptr);
 
 // Builds one deterministic instance of every published growable asset. This
 // is a renderer QA gallery, not simulation state; it is used by the automated
@@ -130,7 +186,8 @@ struct GrowableBuildingRevisions { std::uint64_t body = 0, scene = 0; };
     std::size_t maximum_buildings,
     RoadRenderMesh& output,
     GrowableBuildingGalleryLayout* layout = nullptr,
-    std::string* error = nullptr);
+    std::string* error = nullptr,
+    bool operating_industrial = false);
 
 // Repeated-model stress fixture using runtime transforms, material seeds and lot dressing.
 [[nodiscard]] bool build_growable_building_street_mesh(

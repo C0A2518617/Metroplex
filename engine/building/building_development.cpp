@@ -474,7 +474,8 @@ BuildingDevelopmentPersistentState BuildingDevelopmentSystem::capture_persistent
 
 bool BuildingDevelopmentSystem::restore_persistent_state(const BuildingDevelopmentPersistentState& state, std::string* error) {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
-    if (state.units.size() != units_.size() || state.buildings.size() != buildings_.size() || state.dirty_chunks.size() != dirty_chunks_.size()) return fail("building state size mismatch");
+    const auto count = world_.chunks().size();
+    if (state.units.size() != count || state.buildings.size() != count * BuildingUseCount || state.dirty_chunks.size() != count) return fail("building state size mismatch");
     config_ = state.config; units_ = state.units; buildings_ = state.buildings; metrics_ = state.metrics; dirty_chunks_ = state.dirty_chunks;
     background_cursor_ = state.background_cursor; last_update_tick_ = state.last_update_tick; has_update_tick_ = state.has_update_tick;
     return validate_invariants() ? true : fail("building invariant failure");

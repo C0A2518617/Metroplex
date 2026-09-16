@@ -50,6 +50,18 @@ private:
     HANDLE mutex_ = nullptr;
     bool locked_ = false;
 };
+
+void flush_active_log() noexcept {
+    if (g_path.empty()) return;
+    ProcessLogLock process_lock(g_process_mutex);
+    if (g_process_mutex != nullptr && !process_lock.locked()) return;
+    const auto file = CreateFileW(g_path.c_str(), GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    FlushFileBuffers(file);
+    CloseHandle(file);
+}
 #endif
 
 std::filesystem::path archive_path(std::uint32_t generation) {
@@ -127,6 +139,7 @@ void initialize_logging(const std::filesystem::path& log_path, LogRetentionPolic
     std::scoped_lock lock(g_mutex);
     if (g_file.is_open()) { g_file.flush(); g_file.close(); }
 #ifdef _WIN32
+    flush_active_log();
     if (g_process_mutex != nullptr) { CloseHandle(g_process_mutex); g_process_mutex = nullptr; }
 #endif
     std::error_code error;
@@ -136,6 +149,7 @@ void initialize_logging(const std::filesystem::path& log_path, LogRetentionPolic
     g_path = log_path;
     g_retention.maximum_file_bytes = std::max<std::uintmax_t>(1U, retention.maximum_file_bytes);
     g_retention.retained_generations = std::min<std::uint32_t>(retention.retained_generations, 16U);
+    g_retention.flush_every_message = retention.flush_every_message;
 #ifdef _WIN32
     auto absolute_path = std::filesystem::absolute(g_path, error);
     if (error) absolute_path = g_path;
@@ -156,6 +170,7 @@ void shutdown_logging() {
         g_file.close();
     }
 #ifdef _WIN32
+    flush_active_log();
     if (g_process_mutex != nullptr) { CloseHandle(g_process_mutex); g_process_mutex = nullptr; }
 #endif
     g_path.clear();
@@ -190,7 +205,11 @@ void log(LogLevel level, std::string_view message) {
     const auto output_bytes = static_cast<DWORD>(output.size());
     const auto wrote = WriteFile(file, output.data(), output_bytes,
         &written, nullptr) != FALSE && written == output_bytes;
-    FlushFileBuffers(file);
+    // WriteFile keeps routine logs visible to other readers immediately.
+    // Forcing storage completion for each informational line stalls the
+    // caller (often the render thread) even with an otherwise idle GPU/CPU.
+    if (g_retention.flush_every_message || level == LogLevel::Warning ||
+        level == LogLevel::Error || level == LogLevel::Fatal) FlushFileBuffers(file);
     CloseHandle(file);
     if (wrote) g_current_bytes += bytes;
 #else

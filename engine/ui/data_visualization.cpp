@@ -8,6 +8,11 @@
 namespace metroplex::ui {
 namespace {
 
+constexpr std::array<ColorStop, 5> Pollution{{
+    {0.0, {.15F,.80F,.45F,.24F}}, {.25, {.35F,.63F,.375F,.355F}},
+    {.5, {.55F,.46F,.30F,.47F}}, {.75, {.75F,.29F,.225F,.585F}},
+    {1.0, {.95F,.12F,.15F,.70F}}
+}};
 constexpr std::array<ColorStop, 5> Sequential{{
     {0.0, {0.05F, 0.10F, 0.16F, 0.25F}}, {0.25, {0.08F, 0.35F, 0.48F, 0.55F}},
     {0.5, {0.10F, 0.68F, 0.68F, 0.72F}}, {0.75, {0.70F, 0.82F, 0.25F, 0.82F}},
@@ -64,6 +69,9 @@ constexpr std::array Definitions{
     make(DataMetric::HealthcareCapacity, "data.healthcare_capacity", "unit.percent", "civic.healthcare.capacity", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Diverging),
     make(DataMetric::EducationCoverage, "data.education_coverage", "unit.percent", "civic.education.coverage", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Coverage),
     make(DataMetric::EducationCapacity, "data.education_capacity", "unit.percent", "civic.education.capacity", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Diverging),
+    make(DataMetric::AirPollution, "大気汚染", "指数 0–1", "environment.air", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Pollution,100U),
+    make(DataMetric::NoisePollution, "騒音", "指数 0–1", "environment.noise", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Pollution,100U),
+    make(DataMetric::WaterPollution, "水質汚染", "指数 0–1", "environment.water", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Pollution,100U),
 };
 
 double denormalize(const DataViewDefinition& definition, double normalized) noexcept {

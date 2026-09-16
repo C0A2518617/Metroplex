@@ -6,7 +6,17 @@
 
 namespace metroplex::shipping {
 
-enum class GraphicsPreset : std::uint8_t { Low, Medium, High };
+enum class GraphicsPreset : std::uint8_t { Low, Medium, High, Cinematic };
+
+[[nodiscard]] constexpr const char* graphics_preset_name(GraphicsPreset preset) noexcept {
+    switch (preset) {
+    case GraphicsPreset::Low: return "Low";
+    case GraphicsPreset::Medium: return "Medium";
+    case GraphicsPreset::High: return "High";
+    case GraphicsPreset::Cinematic: return "Cinematic";
+    }
+    return "Medium";
+}
 
 struct SettingsState {
     std::uint32_t width = 1280;
@@ -15,6 +25,7 @@ struct SettingsState {
     bool vsync = true;
     std::uint32_t frame_rate_limit = 60;
     GraphicsPreset graphics = GraphicsPreset::Medium;
+    bool cinematic_lens = false;
     float pan_speed = 1.0F;
     float zoom_speed = 1.0F;
     bool edge_scroll = false;

@@ -1,3 +1,214 @@
+// BEGIN MONTH PROGRESS (also executed by the headless regression)
+window.updateMonthProgress = (bar, value, locale) => {
+  if (!bar) return;
+  const progress = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+  bar.firstElementChild.style.transform = `scaleX(${progress})`;
+  bar.setAttribute('aria-valuenow', String(progress * 100));
+  bar.setAttribute('aria-label', locale === 'en-US' ? 'Current month progress' : '今月の進行');
+};
+// END MONTH PROGRESS
+
+// BEGIN CITY FEED MODEL (also executed by the headless regression)
+// Reuse formatters: a 256-article archive must not create thousands of Intl
+// instances on every live snapshot.
+const cityNewsFormats=new Map();
+window.formatCityNewsNumber=(v,locale,d=0)=>{
+  const language=locale==='en-US'?'en-US':'ja-JP',digits=Math.max(0,Math.min(2,d)),key=`${language}:${digits}`;
+  if(!cityNewsFormats.has(key))cityNewsFormats.set(key,new Intl.NumberFormat(language,{minimumFractionDigits:digits,maximumFractionDigits:digits}));
+  return cityNewsFormats.get(key).format(v);
+};
+window.selectCityFeed = (items, archive, tier, limit) => {
+  const news = item => String(item.id).startsWith('news-');
+  const eligible = items.filter(item => (archive ? news(item) : !item.archived) &&
+    (tier === 'all' || item.tier === tier));
+  eligible.sort((a, b) => {
+    const rank = item => item.tier === 'crucial' ? 0 : news(item) ? 1 : 2;
+    if (!archive && rank(a) !== rank(b)) return rank(a)-rank(b);
+    if (news(a) && news(b)) return Number(b.publishedTick || 0)-Number(a.publishedTick || 0) ||
+      Number(String(b.id).slice(5))-Number(String(a.id).slice(5));
+    return rank(a)-rank(b);
+  });
+  return { items: eligible.slice(0, limit), total: eligible.length };
+};
+// Keep a live button's identity across snapshots, including between down/up.
+window.reconcileFeedCards = (parent, items, create, update) => {
+  const old = new Map(Array.from(parent.children).filter(e=>e.dataset.feedId).map(e=>[e.dataset.feedId,e]));
+  const retained = new Set();
+  items.forEach((item,index) => {
+    const id=String(item.id);
+    const card=old.get(id)||create(item);
+    card.dataset.feedId=id;
+    card.liveFeedItem=item;
+    update(card,item);
+    retained.add(card);
+    if(parent.children[index]!==card) parent.insertBefore(card,parent.children[index]||null);
+  });
+  Array.from(parent.children).forEach(card=>{if(!retained.has(card)&&!card.dataset.feedAux)card.remove();});
+};
+window.enrichCityDeskArticle = (source, locale) => {
+  const f=source.facts,key=String(source.sourceKey||''),en=locale==='en-US';
+  if(!f)return source;
+  const choose=(ja,eng)=>en?eng:ja;
+  const n=(v,d=0)=>window.formatCityNewsNumber(v,locale,d);
+  const item={...source,metrics:[],evidence:[],routes:[],cause:''};
+  const specs={
+    population:['人口','Population','n'],employed:['就業者','Employed','n'],jobs:['雇用枠','Job capacity','n'],labor:['労働力人口','Labor force','n'],
+    unemployment:['失業率','Unemployment','%'],industrial:['工業活動指数','Industrial activity','%'],commercial:['商業活動指数','Commercial activity','%'],
+    development:['開発圧力','Development pressure','i'],officeVacancy:['オフィス雇用枠の空き率','Office job-capacity vacancy','%'],
+    housingPrice:['住宅地価（$/m²）','Residential land ($/m²)','$m'],housingPricePreviousYear:['前年同月地価（$/m²）','Prior-year land ($/m²)','$m'],
+    housingPriceYearChange:['地価の前年同月比','Land price year-on-year','signed%'],vacancy:['住宅空室率','Housing vacancy','%'],
+    housingCapacity:['住宅容量（戸相当）','Housing (unit-equivalents)','n'],housingOccupied:['入居（戸相当）','Occupied (unit-equivalents)','n'],
+    railLoad:['鉄道平均混雑率','Mean rail service load','%'],railLoadPreviousYear:['前年同月の混雑率','Prior-year service load','%'],
+    railLoadYearChange:['混雑率の前年同月比','Load year-on-year','signed%'],railTrips:['輸送人数（モデル観測値）','Trips (model observation)','n'],
+    railUnmet:['鉄道未充足需要率','Unmet rail demand','%'],railServices:['鉄道サービス数','Rail services','n'],railWait:['平均待ち時間（分）','Mean waiting (minutes)','i'],
+    roadVC:['最混雑道路 V/C','Busiest road V/C','x'],commute:['通勤負担指数','Commuting burden','%'],
+    powerCapacity:['供給可能電力','Available generation','u'],powerGeneration:['送出電力（外部含む）','Dispatch incl. imports','u'],
+    powerDemand:['電力需要','Power demand','u'],powerDelivered:['電力供給量','Power delivered','u'],
+    waterSupply:['給水可能量','Available water','u'],waterDemand:['水需要','Water demand','u'],waterDelivered:['給水量','Water delivered','u'],
+    waterQuality:['配水量加重の水質','Delivery-weighted quality','%'],
+    sewageGenerated:['下水発生量','Sewage generated','u'],sewageTreated:['下水処理量','Sewage treated','u'],sewageUnhandled:['未処理下水','Untreated sewage','u'],
+    wasteGenerated:['ごみ発生量（人口相当）','Waste (resident-equivalents)','n'],wasteCapacity:['処理容量（人口相当）','Waste capacity (resident-equiv.)','n'],
+    air:['人口加重・大気汚染指数','Population-weighted air index','index'],noise:['人口加重・騒音指数','Population-weighted noise index','index'],
+    healthcare:['医療・地区平均充足率','Healthcare district fulfillment','%'],education:['教育・地区平均充足率','Education district fulfillment','%'],
+    cash:['手元資金','Cash','$'],debt:['債務残高','Debt','$'],monthlyBalance:['前月経常収支','Last recurring balance','$'],
+    fiscalStress:['財政負担指数','Fiscal stress','%'],borrowing:['当期借入額','Current-period borrowing','$'],
+    feeRevenue:['医療費収入（月額推計）','Healthcare fees / month','$'],supportExpense:['家計給付（月額推計）','Household support / month','$'],
+    avoidedVisits:['受診控え（月額モデル件数）','Deferred visits / month','i'],utilityService:['最も低いライフライン供給率','Lowest utility fulfillment','%']
+  };
+  const route=(ja,eng,control)=>({label:choose(ja,eng),control});
+  const groups={
+    rail:{keys:['railLoad','railLoadPreviousYear','railLoadYearChange','railWait','railUnmet','railServices','railTrips'],routes:[route('鉄道利用を見る','Inspect rail','DataRail')],note:choose('混雑率は運行サービスの単純平均。市全体の乗客を重み付けした値ではなく、前年比は前年同月の観測値との比較です。','Load is an unweighted mean across operating services, not passenger-weighted. Year-on-year compares observations in the same month, not full-year averages.')},
+    housing:{keys:['housingPrice','housingPricePreviousYear','housingPriceYearChange','housingCapacity','housingOccupied','vacancy'],routes:[route('土地価格を見る','Inspect land prices','DataLandValue'),route('開発圧力を見る','Inspect development','DataDevelopment')],note:choose('地価は地区単純平均の土地単価で、住宅売買価格・家賃ではありません。住宅容量は戸相当のモデル値です。','Land price is an unweighted district mean, not a house price or rent. Housing capacity is modeled unit-equivalents.')},
+    power:{keys:['powerCapacity','powerGeneration','powerDemand','powerDelivered'],routes:[route('電力網を見る','Inspect power','DataPower')]},
+    water:{keys:['waterSupply','waterDemand','waterDelivered','waterQuality'],routes:[route('上水網を見る','Inspect water','DataWater'),route('水質汚染を見る','Inspect pollution','DataWaterPollution')],note:choose('水質は実際の配水量で加重。給水ゼロの場合は水質を表示しません。','Quality is weighted by delivered water; no quality is shown when no water is delivered.')},
+    sewage:{keys:['sewageGenerated','sewageTreated','sewageUnhandled'],routes:[route('下水網を見る','Inspect sewage','DataSewage'),route('水質汚染を見る','Inspect pollution','DataWaterPollution')]},
+    waste:{keys:['wasteGenerated','wasteCapacity'],routes:[route('統計・ごみ処理を確認','Inspect statistics / waste','StatisticsScreen')],note:choose('ごみは人口相当の集計モデル。実トン数・収集車実績ではありません。','Waste uses resident-equivalent aggregate units, not tonnes or truck records.')},
+    environment:{keys:['air','noise','waterQuality','railLoad'],routes:[route('大気汚染を見る','Inspect air','DataAirPollution'),route('騒音を見る','Inspect noise','DataNoise'),route('水質汚染を見る','Inspect water pollution','DataWaterPollution')],note:choose('環境指数はゲーム内近似で、実測濃度・dBではありません。平均が良くても局地的な問題は残りえます。','Environmental indices are game approximations, not measured concentrations or dB. A good average can hide local problems.')},
+    transport:{keys:['roadVC','commute','railLoad','railUnmet'],routes:[route('交通情報を見る','Inspect traffic','DataTransportation'),route('鉄道利用を見る','Inspect rail','DataRail')]},
+    economy:{keys:['population','jobs','labor','employed','unemployment','industrial','commercial','officeVacancy'],routes:[route('経済活動を見る','Inspect economy','DataEconomy'),route('通勤経路を見る','Inspect traffic','DataTransportation')]},
+    civic:{keys:['healthcare','education'],routes:[route('公共サービスを見る','Inspect services','DataCivic')],note:choose('地区単純平均の充足率。施設数・患者数・生徒数ではありません。','Unweighted district fulfillment, not facility, patient or student counts.')},
+    finance:{keys:['cash','monthlyBalance','debt','fiscalStress','borrowing','feeRevenue','supportExpense','avoidedVisits'],routes:[route('財政を見る','Inspect finance','FinanceScreen'),route('統計を見る','Inspect statistics','StatisticsScreen')],note:choose('資金は残高、経常収支は前月分。医療費・給付・受診控えは現在の月額モデル推計です。','Cash is a balance; recurring balance covers the prior month. Fees, support and deferred visits are current monthly model estimates.')},
+    utility:{keys:['utilityService','powerDemand','powerDelivered','waterDemand','waterDelivered','sewageGenerated','sewageTreated'],routes:[route('電力網を見る','Inspect power','DataPower'),route('上水網を見る','Inspect water','DataWater'),route('下水網を見る','Inspect sewage','DataSewage')]},
+    city:{keys:['population','employed','housingCapacity','vacancy','cash','monthlyBalance'],routes:[route('開発状況を見る','Inspect development','DataDevelopment'),route('交通情報を見る','Inspect traffic','DataTransportation')]}
+  };
+  let kind=key.startsWith('journal.')?'finance':Object.keys(groups).find(g=>key.split('.').includes(g));
+  if(key.startsWith('milestone.')||key.startsWith('development.')||key.startsWith('event.'))kind='city';
+  if(!kind)kind='city';
+  const group=groups[kind];
+  for(const k of group.keys) {
+    if(!Number.isFinite(f[k]))continue;
+    const [ja,eng,format]=specs[k],v=f[k];
+    const value=format==='%'?`${n(v*100,1)}%`:format==='signed%'?`${v>=0?'+':''}${n(v*100,1)}%`:
+      format==='index'?`${n(v*100,1)} / 100`:format==='$'?`$${n(v)}`:format==='$m'?`$${n(v,1)}/m²`:
+      format==='x'?`${n(v,2)}×`:format==='u'?`${n(v,1)} ${choose('モデル単位','model units')}`:n(v,format==='i'?1:0);
+    item.metrics.push({label:choose(ja,eng),value});
+  }
+  item.routes=group.routes;
+  if(group.note)item.evidence.push(group.note);
+  if(kind==='power'||kind==='water'||kind==='sewage'||kind==='utility')
+    item.evidence.push(choose('供給・需要は現在のネットワーク計算値（モデル単位）。実測MW・m³ではありません。','Supply and demand are network-model observations, not measured MW or cubic metres.'));
+  if(kind==='rail'&&Number.isFinite(f.railLoadPreviousYear)&&Number.isFinite(f.railLoad))
+    item.metrics.push({label:choose('前年同月との差','Difference from prior year'),value:`${f.railLoad>=f.railLoadPreviousYear?'+':''}${n((f.railLoad-f.railLoadPreviousYear)*100,1)} pt`});
+  if((kind==='rail'||kind==='housing')&&!Number.isFinite(f[kind==='rail'?'railLoadPreviousYear':'housingPricePreviousYear']))
+    item.evidence.push(choose('この記事には比較可能な前年同月の記録がありません。前年比は表示しません。','This article has no comparable prior-year observation. No year-on-year figure is inferred.'));
+  const satire=key.startsWith('column.');
+  if(satire) {
+    item.category=choose('街角コラム・風刺','Street column · Satire');
+    item.evidence.unshift(choose('風刺：登場人物・発言・事件は架空です。下の数値は発行時点の都市モデルの観測値で、物語の因果関係を証明しません。','Satire: people, quotations and incidents are fictional. The figures are city-model observations at publication, not proof of the story’s causal claims.'));
+  }
+  if(String(item.id||'').startsWith('news-'))item.evidence.unshift(choose('数値はこの記事の発行時点の記録です。','Figures are recorded at publication.'));
+  if(!item.metrics.length)item.evidence.push(choose('この記事に対応する数値の記録はありません。','No corresponding numerical observations were recorded for this article.'));
+  item.detailSummary=item.summary;
+  return item;
+};
+window.enrichCityArticle = (source, locale) => {
+  const f=source.facts, key=String(source.sourceKey||'');
+  if(!f)return source;
+  if(key.startsWith('journal.')||key.startsWith('desk.')||key.startsWith('column.'))return window.enrichCityDeskArticle(source,locale);
+  const item={...source}, en=locale==='en-US';
+  const n=(v,d=0)=>window.formatCityNewsNumber(Number(v),locale,d);
+  const p=v=>`${n(v*100,1)}%`;
+  const has=(...keys)=>keys.every(k=>Number.isFinite(f[k]));
+  const choose=(ja,eng)=>en?eng:ja;
+  if(key.includes('labor_shortage') && has('jobs','labor','employed','unemployment')) {
+    const gap=Math.max(0,f.jobs-f.labor), shortage=f.jobs>0?gap/f.jobs:0;
+    item.title=choose('働く場所はある。働ける人は足りない。','Plenty of jobs. Not enough people to fill them.');
+    if(shortage<0.12)item.title=choose('人手不足が緩和。求人担当者もひと息。','Labor shortages ease. Recruiters get a breather.');
+    item.summary=choose(`雇用枠 ${n(f.jobs)}人分に対し、労働力人口は ${n(f.labor)}人。単純差で ${n(gap)}人分、雇用枠の ${p(shortage)} が不足しています。現在の就業者は ${n(f.employed)}人です。求人広告を増やしても、通勤できる住民までは印刷できません。`,
+      `The city has ${n(f.jobs)} job slots and a labor force of ${n(f.labor)}: a gap of ${n(gap)}, or ${p(shortage)} of job capacity. Currently ${n(f.employed)} people are employed. A bigger recruitment poster cannot print more commuters.`);
+    item.evidence=[choose(`失業率 ${p(f.unemployment)}`,`Unemployment ${p(f.unemployment)}`),choose('不足率は雇用枠と労働力人口の差。未充足求人件数ではありません。','The shortage compares job capacity and labor force; it is not a vacancy count.')];
+    item.action=choose('住宅・移住条件を見直して労働力を増やすか、まず交通情報で職場へのアクセスを確認。失業と人手不足が併存するなら、人数だけでなく配置と通勤も比較してください。','Review housing and migration to expand the workforce, or inspect access to jobs first. If unemployment coexists with shortages, compare location and commuting as well as population.');
+  } else if(key.includes('vacancy') && !key.includes('office') && has('housingCapacity','housingOccupied','vacancy')) {
+    item.title=choose('建物は完成。入居者は、まだ募集中。','Buildings delivered. Occupants still wanted.');
+    if(f.vacancy<0.18)item.title=choose('住宅の空き率が改善。街に入居が戻っています。','Housing vacancy eases as occupancy recovers.');
+    item.summary=choose(`住宅容量 ${n(f.housingCapacity)}戸相当に対し、入居は ${n(f.housingOccupied)}戸相当。空きは約 ${n(Math.max(0,f.housingCapacity-f.housingOccupied))}戸相当、住宅空き率は ${p(f.vacancy)} です。建設完了のテープは切れても、空室の家賃までは入ってきません。`,
+      `Housing capacity is ${n(f.housingCapacity)} unit-equivalents, with ${n(f.housingOccupied)} occupied. About ${n(Math.max(0,f.housingCapacity-f.housingOccupied))} remain empty: ${p(f.vacancy)} housing vacancy. A ribbon-cutting does not pay the rent on an empty home.`);
+    item.evidence=[choose('住宅モデルの戸数換算。商業・オフィスの空室率とは別です。','Housing model unit-equivalents, not commercial or office vacancy.')];
+    item.action=choose('新しい住宅ゾーンを増やす前に、既存住宅の雇用アクセス・公共サービス・需要を比較。追加供給を待つ選択肢もあります。','Before zoning more housing, compare existing homes’ job access, services and demand. Waiting to add supply is also an option.');
+  } else if((key.includes('road_congestion')||key.includes('road_overload')) && has('roadVC')) {
+    item.title=choose('道路容量に対して、交通量が多すぎます。','Too much traffic for the road capacity.');
+    if(f.roadVC<0.90)item.title=choose('道路負荷が改善。余裕が戻ってきました。','Road load eases. Some breathing room returns.');
+    item.summary=choose(`最も負荷の高い道路の交通量／容量は ${n(f.roadVC,2)}倍（${p(f.roadVC)}）。容量比100%を超えた分は ${n(Math.max(0,f.roadVC-1)*100,1)}ポイントです。これは最混雑区間の負荷指標で、市全体の渋滞率でも、車列の長さでもありません。道路は予算書ほど簡単には横に伸びません。`,
+      `The busiest road's volume/capacity ratio is ${n(f.roadVC,2)}× (${p(f.roadVC)}), ${n(Math.max(0,f.roadVC-1)*100,1)} percentage points over capacity. This is the busiest segment's load, not a citywide congestion percentage or queue length. Roads are harder to widen than spreadsheet columns.`);
+    item.evidence=[choose('基準：交通量／容量 1.00倍 = 100%','Reference: volume/capacity 1.00× = 100%')];
+    item.action=choose('交通情報で最混雑区間を特定。並行経路・鉄道への分散・住宅と職場の配置を比較してから増幅員を検討してください。','Locate the busiest segment in the traffic view. Compare parallel routes, rail alternatives and home/job locations before widening.');
+  } else if(key.includes('capacity')&&(key.includes('healthcare')||key.includes('education')) && has('healthcare','education')) {
+    const health=key.includes('healthcare'), ratio=health?f.healthcare:f.education;
+    const name=choose(health?'医療':'教育',health?'Healthcare':'Education');
+    item.summary=choose(`${name}の地区平均サービス充足率は ${p(ratio)}。${ratio>=1?'集計上は充足しています。':'100%まであと '+n((1-ratio)*100,1)+'ポイントです。'} 施設の数だけでなく、予算と到達範囲も確認してください。立派な看板だけでは、サービスの枠は増えません。`,
+      `${name}'s district-average service fulfillment is ${p(ratio)}. ${ratio>=1?'The aggregate indicator is fully served.':`${n((1-ratio)*100,1)} percentage points remain to reach 100%.`} Check funding and coverage as well as facility count. A handsome sign cannot create service capacity.`);
+    item.evidence=[choose('地区単純平均。人口加重の受診率・就学率ではありません。','Unweighted district average, not population-weighted treatment or enrollment.')];
+    item.action=choose('サービス情報で不足地区と到達範囲を確認し、施設追加と予算変更を比較してください。','Inspect underserved areas and coverage in the service view, then compare adding facilities with funding changes.');
+  } else return window.enrichCityDeskArticle(source,locale);
+  // Keep feed/search prose, but present the actual diagnosis as scan-friendly
+  // values followed by one short explanation in the article dialog.
+  const metric=(ja,eng,value)=>({label:choose(ja,eng),value});
+  const route=(ja,eng,control)=>({label:choose(ja,eng),control});
+  if(key.includes('labor_shortage')) {
+    const gap=Math.max(0,f.jobs-f.labor);
+    item.metrics=[metric('雇用枠','Job capacity',n(f.jobs)),metric('労働力人口','Labor force',n(f.labor)),
+      metric('容量と労働力の差','Capacity–labor gap',n(gap)),metric('不足率','Shortage',p(f.jobs>0?gap/f.jobs:0)),
+      metric('就業者','Employed',n(f.employed)),metric('失業率','Unemployment',p(f.unemployment))];
+    item.detailSummary=choose('求人広告を増やしても、通勤できる住民までは印刷できません。人数と職場へのアクセスを見比べましょう。','Recruitment posters cannot print more commuters. Compare workforce size with access to jobs.');
+    item.routes=[route('職場・経済を見る','Inspect economy','DataEconomy'),route('通勤経路を見る','Inspect traffic','DataTransportation')];
+  } else if(key.includes('vacancy')) {
+    item.metrics=[metric('住宅容量（戸相当）','Capacity (unit-equivalents)',n(f.housingCapacity)),
+      metric('入居（戸相当）','Occupied (unit-equivalents)',n(f.housingOccupied)),
+      metric('空室（戸相当）','Empty (unit-equivalents)',n(Math.max(0,f.housingCapacity-f.housingOccupied))),metric('空室率','Vacancy',p(f.vacancy))];
+    item.detailSummary=choose('建設完了のテープは切れても、空室の家賃までは入ってきません。次の建設の前に、既存住宅の需要と立地を確認しましょう。','A ribbon-cutting does not pay the rent on an empty home. Check existing demand and locations before building more.');
+    item.routes=[route('開発圧力を見る','Inspect development','DataDevelopment'),route('公共サービスを見る','Inspect services','DataCivic')];
+  } else if(has('roadVC')&&(key.includes('road_congestion')||key.includes('road_overload'))) {
+    item.technicalMetrics=[metric('最混雑区間 V/C','Busiest segment V/C',`${n(f.roadVC,2)}×`),
+      metric('容量に対する交通量','Volume as % of capacity',p(f.roadVC))];
+    item.metrics=[metric('道路の状態','Road condition',f.roadVC>1?choose('容量を超過','Over capacity'):choose('容量内','Within capacity'))];
+    if(has('roadPassenger','roadFreight','roadCapacity','roadSegment')) {
+      item.technicalMetrics.push(metric('旅客（道路換算量）','Passenger road-equivalents',n(f.roadPassenger,1)),
+        metric('貨物（道路換算量）','Freight road-equivalents',n(f.roadFreight,1)),
+        metric('区間容量（モデル単位）','Segment capacity (model units)',n(f.roadCapacity,1)));
+      const total=f.roadPassenger+f.roadFreight;
+      if(total>0) {
+        item.metrics.push(metric('旅客の負荷割合','Passenger share of load',p(f.roadPassenger/total)),
+          metric('貨物の負荷割合','Freight share of load',p(f.roadFreight/total)));
+      }
+    }
+    item.detailSummary=choose('まず「問題の道路へ移動」で場所を確認しましょう。該当道路を強調表示し、周辺の交通量も表示します。市長に道路番号の暗記試験はありません。','Choose “Go to problem road” to locate it. We will highlight the road and show surrounding traffic. Road-number memorization is not part of the mayor’s job.');
+    item.evidence=[choose('負荷割合は道路容量に換算した比率で、実車の台数比率ではありません。','Load shares use road-equivalents, not literal vehicle counts.')];
+    item.action=choose('旅客が多ければ公共交通や職場への別経路を、貨物が多ければ工業地区・市外への別経路を検討してください。','For passenger-heavy traffic, compare transit and alternate routes to jobs. For freight-heavy traffic, compare alternate routes to industry and external connections.');
+    item.routes=[route('交通量・混雑を見る','Inspect traffic','DataTransportation'),route('貨物流動を見る','Inspect freight','DataFreight'),route('鉄道利用を見る','Inspect rail','DataRail')];
+    if(Number.isSafeInteger(f.roadSegment)&&f.roadSegment>0)
+      item.routes.unshift({label:choose('問題の道路へ移動','Go to problem road'),segmentId:f.roadSegment});
+    else item.detailSummary=choose('この記事には道路の位置情報がありません。最新の交通レポートから確認してください。','This article has no road location. Open the latest traffic report.');
+  } else {
+    const health=key.includes('healthcare');
+    item.metrics=[metric('地区平均充足率','District-average fulfillment',p(health?f.healthcare:f.education))];
+    item.routes=[route('公共サービスを見る','Inspect services','DataCivic')];
+  }
+  if(String(item.id||'').startsWith('news-'))
+    item.evidence.unshift(choose('数値はこの記事の発行時点の記録です。','Figures are the observations at publication.'));
+  item.cause=''; // Evidence and choices, not a circular cause -> title diagram.
+  return item;
+};
+// END CITY FEED MODEL
 (() => {
   if (!new URLSearchParams(location.search).has('native') ||
       !window.chrome?.webview) return;
@@ -8,6 +219,26 @@
   const localizedText = value => window.MetroplexI18n?.text(value) || String(value ?? '');
   const style = document.createElement('style');
   style.textContent = `
+    .native-runtime .article-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px;}
+    .native-runtime .article-metric {background:#1b303b;border:1px solid #4d6875;border-top:3px solid #66c7e6;padding:12px;min-width:0;}
+    .native-runtime .article-metric dt {font-size:13px;color:#bed0d8;margin-bottom:6px;}
+    .native-runtime .article-metric dd {font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;color:#f2f8fa;margin:0;overflow-wrap:anywhere;}
+    .native-runtime .article-routes {display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;}
+    .native-runtime .article-routes button {padding:10px 16px;background:#19465c;color:#e7f7ff;border:1px solid #68c7ea;cursor:pointer;font:inherit;}
+    .native-runtime .article-routes button:hover,.native-runtime .article-routes button:focus-visible {background:#276c87;outline:2px solid #b4e7ff;}
+    .native-runtime .article-routes button[data-focus-road] {background:#21718b;border-width:2px;font-weight:700;}
+    .native-runtime .article-technical {margin-top:12px;font-size:13px;color:#bed0d8;}
+    .native-runtime .article-technical summary {cursor:pointer;padding:8px 0;}
+    #simulationPriorityScreen {position:absolute;inset:0;z-index:2;background:#101e28;color:#d8edf5;display:none;align-items:center;justify-content:center;text-align:center;pointer-events:auto;}
+    #simulationPriorityScreen.active {display:flex;}
+    #simulationPriorityScreen h1 {font-size:28px;color:#78dafa;}
+    #simulationPriorityScreen button {margin-top:16px;background:#245369;color:white;border:1px solid #6ecce9;padding:12px 24px;font:inherit;cursor:pointer;}
+    .native-runtime #feedList .feed-item[data-tier] {border-left:4px solid #7abb9a;}
+    .native-runtime #feedList .feed-item[data-tier="crucial"] {border-left-color:#ff747a;}
+    .native-runtime #feedList .feed-item[data-tier="important"] {border-left-color:#edbd63;}
+    .native-runtime .feed-item[data-tier="crucial"] .feed-tag::before {content:'! ';font-weight:bold;}
+    .native-runtime .feed-item[data-tier="important"] .feed-tag::before {content:'▲ ';}
+    @media(max-width:800px) {.native-runtime .article-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}}
     html.native-runtime, html.native-runtime body { background: transparent !important; }
     html.native-runtime #frame {
       width: 100vw; height: 100vh; aspect-ratio: auto;
@@ -23,6 +254,19 @@
       pointer-events: none; transition: opacity .3s ease;
     }
     html.native-runtime #frame.terrain-active { cursor:none; }
+    #photoSettingsPanel input[type=number] { background:#10212b;color:#edf3f6;border:1px solid #6a8c9c;border-radius:3px;padding:4px; }
+    #photoSettingsPanel input:disabled { opacity:.5; }
+    #photoSettingsPanel input[type=range] { accent-color:#5bc5e9; }
+    #photoPanelClose { background:#304a56;color:#fff;border:1px solid #6a8c9c;border-radius:3px;font-size:20px;line-height:1;width:28px;height:28px;cursor:pointer; }
+    /* Preserve the transparent WebView and its input surface. F2 must not
+       destroy/hide the native controller or change the DXGI presentation path. */
+    html.native-runtime.hud-hidden #frame > *,
+    html.native-runtime.hud-hidden body > :not(#frame),
+    html.native-runtime.hud-hidden #frame::before,
+    html.native-runtime.hud-hidden #frame::after { display:none !important; }
+    html.native-runtime.hud-hidden,
+    html.native-runtime.hud-hidden body,
+    html.native-runtime.hud-hidden #frame { cursor:auto !important; }
   `;
   document.head.appendChild(style);
 
@@ -34,6 +278,77 @@
   setTimeout(() => { help.style.opacity = '0'; }, 6500);
 
   const send = message => window.chrome.webview.postMessage(message);
+  const priorityScreen=document.createElement('section');
+  priorityScreen.id='simulationPriorityScreen';
+  priorityScreen.innerHTML='<div><h1></h1><p></p><button type="button"></button></div>';
+  document.getElementById('frame').prepend(priorityScreen);
+  const priorityButton=priorityScreen.querySelector('button');
+  priorityButton.onclick=()=>{send({type:'key',phase:'down',key:116});send({type:'key',phase:'up',key:116});};
+  const updatePriorityScreen=enabled=>{
+    priorityScreen.classList.toggle('active',!!enabled);
+    const en=currentLocale()==='en-US';
+    priorityScreen.querySelector('h1').textContent=en?'Simulation priority':'シミュレーション優先モード';
+    priorityScreen.querySelector('p').textContent=en?'3D rendering is off. Speed, pause, finances and graphs remain available.':'3D描画を停止中。速度・一時停止・財政・グラフは引き続き操作できます。';
+    priorityButton.textContent=en?'F5 · Return to the city':'F5 · 街の表示に戻る';
+  };
+  // Photo controls remain HTML-only: hiding the HUD never destroys WebView.
+  const photoPanel = document.createElement('section');
+  photoPanel.id = 'photoSettingsPanel';
+  photoPanel.hidden = true;
+  photoPanel.setAttribute('aria-label', 'Photo settings');
+  const photoEnglish = currentLocale().startsWith('en');
+  const pt = (ja, en) => photoEnglish ? en : ja;
+  photoPanel.style.cssText = 'position:absolute;left:18px;top:100px;width:300px;max-height:calc(100vh - 230px);overflow:auto;padding:16px;background:#192d38f5;color:#edf3f6;border:1px solid #7096a5;border-radius:6px;z-index:120;box-shadow:0 8px 30px #0008;font-size:14px;pointer-events:auto';
+  photoPanel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><strong>${pt('撮影設定','Photo settings')}</strong><button id="photoPanelClose" aria-label="Close photo settings">×</button></div>
+    <p style="font-size:12px;line-height:1.5">${pt('街にカーソルを合わせてピントを調整。パネル上では追従を止めます。','Point at the city to focus. Focus tracking stops over the panel.')}</p>
+    <label>${pt('時刻','Time')} <input id="photoHour" aria-label="Hour" type="number" min="0" max="23" step="1" style="width:60px"> : <input id="photoMinute" aria-label="Minute" type="number" min="0" max="59" step="1" style="width:60px"></label>
+    <label style="display:block;margin:10px 0"><input id="photoTimeRunning" type="checkbox"> ${pt('時刻を進める（ゲーム停止中は停止）','Advance time (respects game pause)')}</label>
+    <label style="display:block;margin:10px 0"><input id="photoAutofocus" type="checkbox" checked> ${pt('カーソルに自動フォーカス','Cursor autofocus')}</label>
+    <label style="display:block;margin:10px 0">${pt('手動ピント距離 (m)','Manual focus distance (m)')} <input id="photoDepth" type="number" min="1" max="100000" value="250" style="width:90px"></label>
+    <label style="display:block;margin:10px 0">${pt('鮮明な範囲 ± (m)','Sharp range ± (m)')} <input id="photoRange" type="number" min="1" max="2000" value="50" style="width:90px"></label>
+    <label style="display:block;margin:10px 0">${pt('ボケの強さ','Blur strength')} <output id="photoBlurValue">1.00</output><input id="photoBlur" type="range" min="0" max="2" step="0.05" value="1" style="width:100%"></label>
+    <label style="display:block;margin:10px 0">${pt('撮影色調','Color grade')} <output id="photoGradeValue">1.00</output><input id="photoGrade" type="range" min="0" max="1" step="0.05" value="1" style="width:100%"></label>`;
+  document.getElementById('frame').appendChild(photoPanel);
+  const photoInput = id => document.getElementById(id);
+  let photoEnabled = false;
+  let photoEditingUntil = 0;
+  photoInput('photoPanelClose').addEventListener('click', () => { photoPanel.hidden = true; });
+  const publishPhotoLens = () => {
+    const inputs = ['photoDepth','photoRange','photoBlur','photoGrade'].map(photoInput);
+    if (inputs.some(input => !input.checkValidity() || input.value === '')) return;
+    photoEditingUntil = performance.now() + 350;
+    photoInput('photoDepth').disabled = photoInput('photoAutofocus').checked;
+    photoInput('photoBlurValue').value = Number(photoInput('photoBlur').value).toFixed(2);
+    photoInput('photoGradeValue').value = Number(photoInput('photoGrade').value).toFixed(2);
+    send({type:'photoSettings', autofocus:photoInput('photoAutofocus').checked,
+      depth:Number(photoInput('photoDepth').value), range:Number(photoInput('photoRange').value),
+      blur:Number(photoInput('photoBlur').value), grade:Number(photoInput('photoGrade').value)});
+  };
+  for (const id of ['photoAutofocus','photoDepth','photoRange','photoBlur','photoGrade'])
+    photoInput(id).addEventListener('input', publishPhotoLens);
+  const publishPhotoTime = () => {
+    if (['photoHour','photoMinute'].some(id => !photoInput(id).checkValidity() || photoInput(id).value === '')) return;
+    photoEditingUntil = performance.now() + 350;
+    send({type:'photoTime', minutes:Number(photoInput('photoHour').value)*60 + Number(photoInput('photoMinute').value),
+      running:photoInput('photoTimeRunning').checked});
+  };
+  for (const id of ['photoHour','photoMinute','photoTimeRunning'])
+    photoInput(id).addEventListener('input', publishPhotoTime);
+  const updatePhotoPanel = state => {
+    photoEnabled = !!state.photoMode;
+    if (photoPanel.contains(document.activeElement) || performance.now() < photoEditingUntil) return;
+    const minutes = Math.floor(Number(state.photoMinutes) || 0) % 1440;
+    photoInput('photoHour').value = Math.floor(minutes / 60);
+    photoInput('photoMinute').value = String(minutes % 60).padStart(2,'0');
+    photoInput('photoTimeRunning').checked = !!state.photoTimeRunning;
+    photoInput('photoAutofocus').checked = state.photoAutofocus !== false;
+    photoInput('photoDepth').disabled = state.photoAutofocus !== false;
+    for (const [id,key,fallback] of [['photoDepth','photoDepth',250],['photoRange','photoRange',50],['photoBlur','photoBlur',1],['photoGrade','photoGrade',1]])
+      photoInput(id).value = state[key] ?? fallback;
+    photoInput('photoBlurValue').value = Number(photoInput('photoBlur').value).toFixed(2);
+    photoInput('photoGradeValue').value = Number(photoInput('photoGrade').value).toFixed(2);
+  };
   let latestInspectionInfoView = '';
   let latestInspection = null;
   let inspectionMode = 'normal';
@@ -449,7 +764,7 @@
   };
   send({ type: 'ready' });
   const controlMap = {
-    select: 'InspectTool', roads: 'Roads', zones: 'Zoning', build: 'InspectTool', transit: 'Rail',
+    select: 'InspectTool', roads: 'Roads', zones: 'Zoning', build: 'InspectTool', transit: 'Rail', props: 'Props',
     districts: 'MunicipalitiesScreen', demolish: 'Demolition',
     budget: 'FinanceScreen', stats: 'StatisticsScreen',
     routes: 'RailServicesScreen'
@@ -544,6 +859,9 @@
   };
   let cityFeedInitialized = false;
   let latestCityFeed = [];
+  let cityFeedSession;
+  let cityFeedArchive = false;
+  let cityFeedLimit = 24;
   const knownCityFeedIds = new Set();
   const unreadCityFeedIds = new Set();
   const tierLabel = tier => (currentLocale() === 'en-US' ?
@@ -673,6 +991,10 @@
     InfrastructureConflict:'既存インフラと競合しています',
     NotConnected:'道路またはネットワークへ接続されていません', CapacityConstraint:'処理能力の条件を満たしていません',
     InvalidGeometry:'形状が無効です', Protected:'保護対象のため変更できません', InvalidInput:'入力値が無効です',
+    RoadTooShort:'道路幅に対して区間が短すぎます', RoadJunctionTooClose:'交差点・端点が近すぎます',
+    RoadConnectionTooSharp:'道路の接続角度を25度以上に広げてください', RoadCurveTooTight:'道路幅に対してカーブが急すぎます',
+    RoadSelfIntersection:'道路が自己交差しています', RoadUnconnectedOverlap:'スナップを有効にして道路を接続してください',
+    RoadCurveTooComplex:'道路を複数の短い区間に分けてください',
     'City saved':'都市を保存しました', Saved:'保存しました', 'Unable to save':'保存できませんでした',
     'City name changed':'都市名を変更しました',
     'Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed.':'セーブの読込メモリ上限、または空きメモリを超えています。現在の都市は変更していません。',
@@ -688,12 +1010,19 @@
     'Depot location invalid':'車両基地を配置できない場所です', 'Select a coloured station stop point':'色付きの駅停車点を選択してください'
   };
 
-  const localizeFeedItem = source => {
+  const localizeFeedBase = source => {
     const item = { ...source };
+    if (item.publishedTick != null)
+      item.time = `${currentLocale() === 'en-US' ? 'Article' : '記事'} #${String(item.id).replace('news-', '')}`;
     // Native feed payloads use English source copy. Japanese remains the
     // localized presentation; English can therefore use the authoritative
     // payload without translating it to Japanese and back again.
     if (currentLocale() === 'en-US') return item;
+    if (item.titleJa) {
+      item.title = item.titleJa;
+      item.summary = item.summaryJa || item.summary;
+      return item;
+    }
     const key = String(item.sourceKey || '');
     const itemId = String(item.id || '');
     const isAdvisor = itemId.startsWith('advisor-');
@@ -808,6 +1137,8 @@
     return item;
   };
 
+  const localizeFeedItem = source => window.enrichCityArticle(localizeFeedBase(source),currentLocale());
+
   const updateCityStatus = statuses => {
     if (!Array.isArray(statuses)) return;
     const tray = document.getElementById('topStatus');
@@ -909,18 +1240,39 @@
       `${tierLabel(item.tier)} · ${item.category || (currentLocale() === 'en-US' ? 'City' : '都市')}${time ? ` · ${time}` : ''}`;
     document.getElementById('articleTitle').textContent = item.title ||
       (currentLocale() === 'en-US' ? 'City update' : '都市の変化');
-    document.getElementById('articleBody').textContent = item.summary || item.title || '';
+    const body=document.getElementById('articleBody');
+    body.textContent = '';
+    if(item.metrics?.length) {
+      const table=document.createElement('dl');table.className='article-metrics';
+      for(const metric of item.metrics) {
+        const cell=document.createElement('div');cell.className='article-metric';
+        const label=document.createElement('dt');label.textContent=metric.label;
+        const value=document.createElement('dd');value.textContent=metric.value;
+        cell.append(label,value);table.appendChild(cell);
+      }
+      body.appendChild(table);
+    }
+    const description=document.createElement('div');
+    description.textContent=item.detailSummary||item.summary||item.title||'';
+    body.appendChild(description);
+    if(item.technicalMetrics?.length) {
+      const details=document.createElement('details');details.className='article-technical';
+      const summary=document.createElement('summary');
+      summary.textContent=currentLocale()==='en-US'?'Detailed calculations':'詳しい計算値';details.appendChild(summary);
+      for(const metric of item.technicalMetrics) {
+        const row=document.createElement('div');row.textContent=`${metric.label}: ${metric.value}`;details.appendChild(row);
+      }
+      body.appendChild(details);
+    }
     const chain = document.getElementById('articleChain');
     chain.textContent = '';
-    const stages = [item.cause, item.title].filter(Boolean);
+    const stages = item.evidence || (item.cause && item.cause !== item.summary && item.cause !== item.title ? [item.cause] : []);
+    const section=chain.closest('.article-cause');
+    section.style.display=stages.length || item.action ? '' : 'none';
+    section.querySelector('.article-cause-label').textContent=currentLocale()==='en-US'?'Evidence and options':'数字の読み方と選択肢';
     stages.forEach((label, index) => {
-      if (index) {
-        const arrow = document.createElement('span');
-        arrow.className = 'cause-arr';
-        chain.appendChild(arrow);
-      }
       const node = document.createElement('div');
-      node.className = 'cause-node' + (index === stages.length - 1 ? ' result' : '');
+      node.className = 'cause-node';
       node.textContent = label;
       chain.appendChild(node);
     });
@@ -932,6 +1284,25 @@
       action.textContent = item.action;
       factors.appendChild(action);
     }
+    if(item.routes?.length) {
+      const routes=document.createElement('div');routes.className='article-routes';
+      for(const route of item.routes) {
+        const button=document.createElement('button');button.type='button';
+        button.textContent=route.label;
+        if(route.segmentId)button.dataset.focusRoad=String(route.segmentId);
+        else button.dataset.viewControl=route.control;
+        button.addEventListener('click',()=>{
+          layer.classList.remove('open');
+          document.getElementById('feedPanel')?.classList.remove('open');
+          document.getElementById('advPanel')?.classList.remove('open');
+          if(route.segmentId)send({type:'focusRoad',segmentId:route.segmentId});
+          // The existing delegated data-view-control handler sends the native
+          // control and the next snapshot confirms the selected overlay.
+        });
+        routes.appendChild(button);
+      }
+      factors.appendChild(routes);
+    }
     layer.classList.add('open');
   };
   window.openLiveCityFeedArticle = openLiveCityFeedArticle;
@@ -941,10 +1312,9 @@
     const empty = document.getElementById('advEmpty');
     if (!list || !empty) return;
     const advisors = items.filter(item => String(item.id || '').startsWith('advisor-'));
-    list.textContent = '';
     list.dataset.live = 'true';
     list.setAttribute('aria-busy', 'false');
-    advisors.forEach(item => {
+    window.reconcileFeedCards(list,advisors,item => {
       const card = document.createElement('div');
       card.className = `adv-card ${item.tier === 'crucial' ? 'danger' : 'warn'}`;
       card.dataset.cat = 'all';
@@ -967,9 +1337,15 @@
       const action = document.createElement('button');
       action.className = 'adv-act';
       action.textContent = '詳細を見る';
-      action.addEventListener('click', () => openLiveCityFeedArticle(item));
+      action.addEventListener('click', () => openLiveCityFeedArticle(card.liveFeedItem));
       card.append(icon, body, action);
-      list.appendChild(card);
+      return card;
+    },(card,item)=>{
+      const set=(selector,value)=>{const el=card.querySelector(selector);if(el.textContent!==value)el.textContent=value;};
+      set('.adv-ttl',item.title||'');set('.adv-txt',item.summary||'');
+      set('.adv-who',`${currentLocale()==='en-US'?'City Advisor':'都市アドバイザー'} · ${tierLabel(item.tier)}`);
+      set('.adv-act',currentLocale()==='en-US'?'Read article':'記事を読む');
+      card.className=`adv-card ${item.tier==='crucial'?'danger':'warn'}`;
     });
     empty.classList.toggle('show', advisors.length === 0);
   };
@@ -981,13 +1357,20 @@
     const badge = document.getElementById('feedBadge');
     if (!list || !badge) return;
     const activeTier = document.querySelector('.feed-filter.active')?.dataset.tier || 'all';
-    list.textContent = '';
-    const visibleItems = items.slice(0, 24).map(localizeFeedItem);
-    const visibleIds = new Set();
+    const selection = window.selectCityFeed(items, cityFeedArchive, activeTier, cityFeedLimit);
+    const visibleItems = selection.items.map(localizeFeedItem);
     const feedIsOpen = document.getElementById('feedPanel')?.classList.contains('open') === true;
     let emittedToast = false;
-    updateAdvisorPanel(visibleItems);
-    visibleItems.forEach(item => {
+    updateAdvisorPanel(items.filter(item => !item.archived).map(localizeFeedItem));
+    // Track every incoming article, not just the first page. An archived
+    // article remains unread until the player opens/reads the feed.
+    for (const item of items) {
+      const id = String(item.id);
+      if (!knownCityFeedIds.has(id) && !feedIsOpen &&
+          (id.startsWith('news-') || (cityFeedInitialized && item.tier !== 'daily')))
+        unreadCityFeedIds.add(id);
+    }
+    window.reconcileFeedCards(list,visibleItems,item => {
       const tier = ['crucial', 'important', 'daily'].includes(item.tier) ? item.tier : 'daily';
       const button = document.createElement('button');
       button.className = 'feed-item';
@@ -1004,38 +1387,83 @@
       tag.className = 'feed-tag';
       tag.textContent = tierLabel(tier);
       meta.append(category, tag);
+      if (item.time) {
+        const stamp = document.createElement('span');
+        stamp.textContent = item.time;
+        meta.appendChild(stamp);
+      }
       button.append(title, meta);
       const id = String(item.id || `${tier}:${item.title}`);
-      visibleIds.add(id);
+      button.dataset.feedId = id;
       const isNewWarning = cityFeedInitialized && !knownCityFeedIds.has(id) && tier !== 'daily';
       if (isNewWarning && !feedIsOpen) unreadCityFeedIds.add(id);
       button.classList.toggle('unread', unreadCityFeedIds.has(id));
       button.addEventListener('click', () => {
         unreadCityFeedIds.delete(id);
         updateCityFeedBadge();
-        openLiveCityFeedArticle(item);
+        openLiveCityFeedArticle(button.liveFeedItem);
       });
-      list.appendChild(button);
+      return button;
+    },(button,item)=>{
+      const tier=item.tier, id=String(item.id);
+      const set=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
+      set(button.querySelector('.feed-title'),item.title||'');
+      const meta=button.querySelector('.feed-meta');
+      set(meta.children[0],item.category||'');set(meta.children[1],tierLabel(tier));
+      if(item.time) {
+        if(!meta.children[2])meta.appendChild(document.createElement('span'));
+        set(meta.children[2],item.time);
+      } else if(meta.children[2])meta.children[2].remove();
+      button.dataset.tier=tier;
+      button.classList.toggle('unread',unreadCityFeedIds.has(id));
+      const isNewWarning=cityFeedInitialized&&!knownCityFeedIds.has(id)&&tier!=='daily';
       if (!emittedToast && isNewWarning && !feedIsOpen && tier === 'crucial') {
         pushToast({ title: item.title || (currentLocale() === 'en-US' ? 'City update' : '都市の変化'), tag: tierLabel(tier), tier,
           liveItem: item, linger: 8000 });
         emittedToast = true;
       }
-      knownCityFeedIds.add(id);
     });
+    for (const item of items) knownCityFeedIds.add(String(item.id));
     if (!visibleItems.length) {
-      const empty = document.createElement('div');
+      const empty = list.querySelector('[data-feed-aux="empty"]')||document.createElement('div');
+      empty.dataset.feedAux='empty';
       empty.className = 'feed-empty';
-      empty.textContent = currentLocale() === 'en-US' ? 'No city updates yet' : '都市の変化はまだありません';
-      list.appendChild(empty);
-    }
+      empty.textContent = currentLocale() === 'en-US' ?
+        (cityFeedArchive ? 'No articles match this filter. Archive keeps the last 256 articles for this play session.' : 'No recent updates. Earlier stories are in the archive.') :
+        (cityFeedArchive ? 'この条件の記事はありません。記事一覧には、このプレイ中の最新256記事を残します。' : '最近の通知はありません。過去の記事は「記事一覧」から読めます。');
+      if(!empty.parentElement)list.appendChild(empty);
+    } else list.querySelector('[data-feed-aux="empty"]')?.remove();
+    if (selection.total > visibleItems.length) {
+      const more = list.querySelector('[data-feed-aux="more"]')||document.createElement('button');
+      more.dataset.feedAux='more';
+      more.className = 'feed-item';
+      more.textContent = currentLocale() === 'en-US' ? 'Show 24 more articles' : '次の24件を読む';
+      more.onclick = () => { cityFeedLimit += 24; updateCityFeed(latestCityFeed); };
+      if(!more.parentElement)list.appendChild(more);
+    } else list.querySelector('[data-feed-aux="more"]')?.remove();
+    const retainedIds = new Set(items.map(item => String(item.id)));
     for (const id of unreadCityFeedIds) {
-      if (!visibleIds.has(id)) unreadCityFeedIds.delete(id);
+      if (!retainedIds.has(id)) unreadCityFeedIds.delete(id);
     }
+    for (const id of knownCityFeedIds) if (!retainedIds.has(id)) knownCityFeedIds.delete(id);
     if (feedIsOpen) unreadCityFeedIds.clear();
     updateCityFeedBadge();
     cityFeedInitialized = true;
   };
+  window.refreshCityFeed = () => { cityFeedLimit = 24; updateCityFeed(latestCityFeed); };
+  const feedArchiveToggle = document.getElementById('feedArchiveToggle');
+  const refreshArchiveLabel = () => {
+    if (!feedArchiveToggle) return;
+    feedArchiveToggle.textContent = currentLocale() === 'en-US' ?
+      (cityFeedArchive ? 'Show recent notifications' : 'Article archive · this session') :
+      (cityFeedArchive ? '最近の通知へ戻る' : '記事一覧 · このプレイの記録');
+    feedArchiveToggle.setAttribute('aria-pressed', String(cityFeedArchive));
+  };
+  if (feedArchiveToggle) feedArchiveToggle.onclick = () => {
+    cityFeedArchive = !cityFeedArchive;
+    refreshArchiveLabel(); window.refreshCityFeed();
+  };
+  refreshArchiveLabel();
   const updateCityFeedBadge = () => {
     const badge = document.getElementById('feedBadge');
     if (!badge) return;
@@ -1055,6 +1483,7 @@
   };
   let latestTutorial = null;
   document.addEventListener('metroplex:localechange', () => {
+    refreshArchiveLabel();
     if (latestCityFeed.length) updateCityFeed(latestCityFeed);
     if (latestTutorial) updateTutorial(latestTutorial);
   });
@@ -1256,6 +1685,18 @@
     if (event.target.closest('#saveBtn')) send({ type: 'control', name: 'SaveCity' });
     else if (event.target.closest('#settingsBtn')) send({ type: 'control', name: 'OpenMenu' });
     else if (event.target.closest('#mapBtn, #overview')) send({ type: 'control', name: 'Overview' });
+    else if (event.target.closest('#cityCenterBtn')) send({ type: 'control', name: 'CityCenter' });
+    else if (event.target.closest('#hiResBtn')) send({ type: 'control', name: 'HighResolution' });
+    else if (event.target.closest('#photoModeBtn')) {
+      if (event.shiftKey) {
+        photoPanel.hidden = !photoPanel.hidden;
+        if (!photoPanel.hidden) { photoEnabled = true; send({type:'photoMode',enabled:true}); }
+      } else {
+        photoEnabled = !photoEnabled;
+        send({type:'photoMode',enabled:photoEnabled});
+        if (!photoEnabled) photoPanel.hidden = true;
+      }
+    }
     else if (event.target.closest('#heatBtn')) send({ type: 'control', name: 'ToggleDataPanel' });
     if (event.target.closest('#tutorialSkip')) {
       send({ type: 'control', name: 'TutorialSkip' });
@@ -1327,6 +1768,7 @@
   const frame = document.getElementById('frame');
   let worldPointer = null;
   let pendingWorldPointerMove = null;
+  let pendingPhotoFocus = null;
   let worldPointerMoveFrame = 0;
   const coordinates = event => ({
     x: event.clientX, y: event.clientY,
@@ -1337,6 +1779,8 @@
     worldPointerMoveFrame = 0;
     if (!pendingWorldPointerMove) return;
     send({ type:'pointer', phase:'move', ...pendingWorldPointerMove });
+    if (pendingPhotoFocus) send({type:'photoFocus', ...pendingPhotoFocus});
+    pendingPhotoFocus = null;
     pendingWorldPointerMove = null;
   };
   frame.addEventListener('pointerdown', event => {
@@ -1348,6 +1792,10 @@
     event.preventDefault();
   });
   frame.addEventListener('pointermove', event => {
+    if (event.target === frame && photoEnabled && innerWidth > 0 && innerHeight > 0) {
+      pendingPhotoFocus = {u:Math.max(0,Math.min(1,event.clientX/innerWidth)),
+        v:Math.max(0,Math.min(1,event.clientY/innerHeight))};
+    }
     // Pointer movement may target a transparent HUD/React child inside the
     // frame. It is still the authoritative world cursor position; only clicks
     // need strict world-surface hit testing.
@@ -1387,7 +1835,7 @@
     target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ||
     target?.isContentEditable;
   document.addEventListener('keydown', event => {
-    if (event.key === 'F11') {
+    if (event.key === 'F11' || event.key === 'F2' || event.key === 'F5') {
       if (!event.repeat) send({ type: 'key', phase: 'down', key: event.keyCode });
       event.preventDefault();
       return;
@@ -1417,7 +1865,7 @@
       return;
     }
     if (event.ctrlKey && event.key === 'F10') {
-      send({ type: 'toggleUi' });
+      if (!event.repeat) send({ type: 'toggleUi' });
       event.preventDefault();
       return;
     }
@@ -1447,7 +1895,7 @@
     send({ type: 'key', phase: 'down', key: event.keyCode });
   });
   document.addEventListener('keyup', event => {
-    if (event.key === 'F11') {
+    if (event.key === 'F11' || event.key === 'F2' || event.key === 'F5') {
       send({ type: 'key', phase: 'up', key: event.keyCode });
       event.preventDefault();
       return;
@@ -1457,11 +1905,93 @@
   });
 
   let lastConstructionReceiptRevision = 0;
+  const problemLayer = document.createElement('div');
+  problemLayer.id = 'buildingProblemLayer';
+  Object.assign(problemLayer.style, {position:'fixed', inset:'0', pointerEvents:'none', zIndex:'15'});
+  document.body.appendChild(problemLayer);
+  const problemButtons = new Map();
+  const connectionHint = document.createElement('button');
+  connectionHint.type = 'button';
+  Object.assign(connectionHint.style, {position:'fixed', left:'20px', top:'100px', zIndex:'15', background:'#243c46', color:'#fff', padding:'7px', border:'1px solid #819da7', borderRadius:'5px'});
+  connectionHint.title = '人口は外部から移住します。空き住宅・雇用・サービスを整えてください。沿岸や港は必須ではありません。クリックで交通網を確認します。';
+  connectionHint.onclick = () => window.chrome.webview.postMessage({type:'control', name:'DataTransportation'});
+  connectionHint.hidden = true;
+  document.body.appendChild(connectionHint);
+  document.getElementById('audioTestButton')?.addEventListener('click', () => window.chrome.webview.postMessage({type:'audioTest'}));
+  const utilityContract = document.createElement('section');
+  utilityContract.id = 'utilityContract';
+  utilityContract.hidden = true;
+  utilityContract.className = 'utility-contract';
+  const utilityContractStatus = document.createElement('strong');
+  const utilityContractHelp = document.createElement('p');
+  const utilityContractToggle = document.createElement('button');
+  utilityContractToggle.type = 'button';
+  utilityContract.appendChild(utilityContractStatus);
+  utilityContract.appendChild(utilityContractHelp);
+  utilityContract.appendChild(utilityContractToggle);
+  document.body.appendChild(utilityContract);
+  const updateBuildingProblems = state => {
+    const hudHidden = document.documentElement.classList.contains('hud-hidden');
+    problemLayer.hidden = !state.cityActive || hudHidden;
+    const live = new Set();
+    const now = performance.now();
+    for (const marker of (state.cityActive && Array.isArray(state.buildingProblems) ? state.buildingProblems.slice(0,32) : [])) {
+      if (!Number.isFinite(marker.x) || !Number.isFinite(marker.y)) continue;
+      const key = `${marker.id}:${marker.generation}:${marker.kind}`;
+      live.add(key);
+      let entry = problemButtons.get(key);
+      if (!entry) {
+        const button = document.createElement('button'); button.type = 'button';
+        Object.assign(button.style, {position:'absolute', transform:'translate(-50%,-100%)', pointerEvents:'auto', background:'#74442c', color:'#fff', border:'1px solid #ffd19b', borderRadius:'50%', width:'30px', height:'30px', padding:'4px', display:'grid', placeItems:'center'});
+        const icon = document.createElement('span');
+        icon.setAttribute('data-ui-icon', ['Warning','Roads','Electricity','Water','WaterSewage','Warning'][marker.kind] || 'Warning');
+        icon.setAttribute('data-ui-icon-size', '20');
+        button.appendChild(icon);
+        button.onclick = () => window.chrome.webview.postMessage({type:'focusBuilding', id:marker.id, generation:marker.generation});
+        entry = {button, firstSeen:now}; problemButtons.set(key,entry); problemLayer.appendChild(button);
+      }
+      const label = `${marker.text || '建物の問題'}${marker.count > 1 ? `（周辺${marker.count}棟。クリックで代表建物を確認）` : ''}`;
+      entry.button.title = label; entry.button.setAttribute('aria-label', label);
+      entry.button.style.left = `${marker.x * 100}%`; entry.button.style.top = `${marker.y * 100}%`;
+      entry.button.hidden = now - entry.firstSeen < 1000;
+    }
+    for (const [key, entry] of problemButtons) if (!live.has(key)) {entry.button.remove();problemButtons.delete(key);}
+    connectionHint.hidden = !state.cityActive || hudHidden;
+    connectionHint.textContent = state.externalConnected ? '外部接続あり · 移住には空き住宅が必要' : '外部接続なし · 交通網を確認';
+    const output = document.getElementById('audioOutputStatus');
+    if (output) output.textContent = state.audioReady ? '音声出力：準備完了（無音なら音量・出力先を確認）' : '音声出力を初期化できません';
+  };
   window.chrome.webview.addEventListener('message', event => {
     const state = event.data;
+    if (state?.type === 'hudVisibility') {
+      const hidden = state.hidden === true;
+      if (hidden && document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+      document.documentElement.classList.toggle('hud-hidden', hidden);
+      problemLayer.hidden = hidden;
+      if (hidden) connectionHint.hidden = true;
+      return;
+    }
     if (!state || state.type !== 'snapshot') return;
+    updateBuildingProblems(state);
+    updatePhotoPanel(state);
+    const hiResButton = document.getElementById('hiResBtn');
+    const photoButton = document.getElementById('photoModeBtn');
+    if (photoButton) {
+      photoButton.classList.toggle('active', !!state.photoMode);
+      photoButton.setAttribute('aria-pressed', String(!!state.photoMode));
+      photoButton.style.color = state.photoMode ? '#66ddff' : '';
+      photoButton.style.boxShadow = state.photoMode ? 'inset 0 0 0 2px #66ddff' : '';
+    }
+    if (hiResButton) {
+      hiResButton.classList.toggle('active', !!state.highResolution);
+      hiResButton.setAttribute('aria-pressed', String(!!state.highResolution));
+      hiResButton.style.color = state.highResolution ? '#66ddff' : '';
+      hiResButton.style.boxShadow = state.highResolution ? 'inset 0 0 0 2px #66ddff' : '';
+    }
     window.applyTitleScreen?.(state);
     window.applySystemScreens?.(state);
+    window.applyUtilityManagement?.(state.utilityManagement);
     updateInspection(state.inspection);
     window.updateConstructionAvailability?.(state.unlocks);
     window.updateGameTuning?.(state);
@@ -1487,6 +2017,7 @@
         `${two(state.hour)}:${two(state.minute)} · ${state.dayPhase || '朝'}`;
     }
     const speedMultiplier = Math.max(0, Math.round(Number(state.speed) || 0));
+    window.updateMonthProgress(document.getElementById('monthProgress'), state.monthProgress, currentLocale());
     const speedReadout = document.getElementById('speedReadout');
     if (speedReadout) speedReadout.textContent = speedMultiplier === 0 ? 'STOP' : `x${speedMultiplier}`;
     document.querySelectorAll('.speed-btns button[data-speed]').forEach(button => {
@@ -1500,13 +2031,28 @@
     const performanceHud = document.getElementById('performanceHud');
     const performanceFps = document.getElementById('performanceFps');
     const performanceDetail = document.getElementById('performanceDetail');
+    const performanceSimulationSpeed = document.getElementById('performanceSimulationSpeed');
     if (performanceHud) {
       performanceHud.hidden = !performance.visible;
       const fps = Math.max(0, Number(performance.fps) || 0);
       const cpu = Math.max(0, Number(performance.cpuMs) || 0);
       const gpu = Math.max(0, Number(performance.gpuMs) || 0);
       const simulation = Math.max(0, Number(performance.simulationMs) || 0);
-      if (performanceFps) performanceFps.textContent = `${Math.round(fps)} FPS`;
+      if (performanceFps) performanceFps.textContent = state.simulationPriority ? 'SIM' : `${Math.round(fps)} FPS`;
+      // BEGIN EFFECTIVE SIMULATION SPEED HUD
+      if (performanceSimulationSpeed) {
+        const effective = Number(performance.effectiveSpeed);
+        const percent = Number(performance.speedPercent);
+        const requested = Number(performance.requestedSpeed);
+        const ready = performance.speedReady === true && Number.isFinite(effective) &&
+          Number.isFinite(percent) && Number.isFinite(requested) && effective >= 0 && percent >= 0 && requested >= 0;
+        performanceSimulationSpeed.textContent = ready ? `x${effective.toFixed(1)}(${Math.round(percent)}%)` : 'x—(—%)';
+        performanceSimulationSpeed.classList.toggle('lagging', ready && requested > 0 && percent < 90);
+        performanceSimulationSpeed.title = ready ?
+          `実効 x${effective.toFixed(1)} / 指定 x${requested} · 完了したシミュレーション時間 ÷ 実時間（約1秒ごと）` :
+          '実効シミュレーション速度を計測中';
+      }
+      // END EFFECTIVE SIMULATION SPEED HUD
       if (performanceDetail) performanceDetail.textContent =
         `CPU ${cpu.toFixed(1)} · GPU ${gpu.toFixed(1)} · SIM ${simulation.toFixed(1)} ms`;
       const camera = `CAM ${Math.round(Number(performance.cameraYawDegrees) || 0)}° / ${Math.round(Number(performance.cameraPitchDegrees) || 0)}°`;
@@ -1525,19 +2071,22 @@
       Development:'DataDevelopment', LandValue:'DataLandValue',
       Transportation:'DataTransportation', RailData:'DataRail', Freight:'DataFreight',
       UtilityData:'DataPower', PowerData:'DataPower', WaterData:'DataWater',
-      SewageData:'DataSewage', CivicData:'DataCivic', Economy:'DataEconomy'
+      SewageData:'DataSewage', CivicData:'DataCivic', Economy:'DataEconomy',
+      AirPollution:'DataAirPollution', NoisePollution:'DataNoise', WaterPollution:'DataWaterPollution'
     };
     const activeDataControl = activeDataControls[state.activeDataView] || '';
     if (activeDataControl)
       document.querySelectorAll('.tool').forEach(button => button.classList.remove('selected'));
     document.querySelectorAll('[data-view-control]').forEach(button => {
       const active = button.dataset.viewControl === activeDataControl;
+      const newlyActive = active && !button.classList.contains('active');
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (newlyActive) requestAnimationFrame(() => button.scrollIntoView({block:'nearest'}));
     });
     const activeTool = {
       Inspect:'select', Road:'roads', Rail:'transit', Zoning:'zones',
-      Demolition:'demolish'
+      Demolition:'demolish', Props:'props'
     }[state.activeTool];
     if (activeTool && !(activeTool === 'select' && window.MetroplexUI?.activeFeature?.())) {
       document.querySelectorAll('.tool').forEach(button =>
@@ -1562,6 +2111,9 @@
       if (!hover.visible) dataHoverTooltip.classList.remove('visible');
     }
     const viewDefinitions = {
+      AirPollution:{ ja:'大気汚染（風向：西→東）', en:'Air Pollution (wind: west → east)', unitJa:'ゲーム指数・実測濃度ではありません', unitEn:'Game index, not a measured concentration', min:'0', mid:'50', max:'100', ramp:'linear-gradient(90deg,#26cc73,#8c7550,#f21f26)' },
+      NoisePollution:{ ja:'騒音', en:'Noise', unitJa:'ゲーム指数・dBではありません', unitEn:'Game index, not dB', min:'0', mid:'50', max:'100', ramp:'linear-gradient(90deg,#26cc73,#8c7550,#f21f26)' },
+      WaterPollution:{ ja:'水質汚染・地表流出', en:'Water Pollution / Runoff', unitJa:'高いほど汚染・取水位置に注意', unitEn:'Higher is worse; check intake location', min:'0', mid:'50', max:'100', ramp:'linear-gradient(90deg,#26cc73,#8c7550,#f21f26)' },
       Development:{ ja:'開発圧力', en:'Development Pressure', unitJa:'指数', unitEn:'Index', min:'−1', mid:'0', max:'+1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
       LandValue:{ ja:'土地価格', en:'Land Price', unitJa:'$/m²（対数）', unitEn:'$/m² (log)', min:'$55', mid:'$220', max:'$880+', ramp:'linear-gradient(90deg,#0d1a29 0%,#14597a 25%,#1aaeae 50%,#b3d140 75%,#ff731f 100%)' },
       Transportation:{ ja:'交通量・混雑', en:'Traffic / Congestion', unitJa:'交通量/容量', unitEn:'Volume / Capacity', min:'0', mid:'0.75', max:'1.5', ramp:'linear-gradient(90deg,#19c76f,#a6d12f,#faac1a,#f14720,#b80a24)' },
@@ -1575,6 +2127,20 @@
       Economy:{ ja:'経済活動', en:'Economic Activity', unitJa:'相対活動量', unitEn:'Relative Activity', min:'0', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' }
     };
     const viewDefinition = viewDefinitions[state.activeDataView];
+    const utilityView = ['UtilityData','PowerData','WaterData','SewageData'].includes(state.activeDataView);
+    utilityContract.hidden = !state.cityActive || !state.roadDistribution || !utilityView || document.documentElement.classList.contains('hud-hidden');
+    if (!utilityContract.hidden) {
+      const en = currentLocale().toLowerCase().startsWith('en');
+      const enabled = Boolean(state.utilityImportEnabled);
+      const ready = Boolean(state.utilityImportReady);
+      const fee = Math.round(Number(state.utilityImportFee) || 0);
+      const cap = Number(state.utilityImportCapacity) || 0;
+      const currentFee=enabled && ready ? fee : 0;
+      utilityContractStatus.textContent = en ? `External utilities: ${enabled ? (ready ? 'active' : 'awaiting first road') : 'suspended'} · $${currentFee}/month` : `外部供給：${enabled ? (ready ? '契約中' : '最初の道路を待機') : '停止中'}・$${currentFee}/月`;
+      utilityContractHelp.textContent = en ? `Capacity: ${cap} each. Blue outline: district. Buildings: cyan supplied / red shortage or disconnected. Connect districts with dark-blue trunks ending within 12m of local surface roads. No fee before the hub exists or while suspended.` : `電気・上水・下水 各${cap}。青い輪郭：供給地区。建物：水色＝供給中／赤＝不足・未接続。地区間は濃青の幹線で接続（端点を地上道路から12m以内へ）。接続点設置前・停止中は契約料なし。`;
+      utilityContractToggle.textContent = en ? (enabled ? 'Suspend contract (may interrupt supply)' : 'Resume external contract') : (enabled ? '外部契約を停止（供給停止に注意）' : '外部契約を再開');
+      utilityContractToggle.onclick = () => window.chrome.webview.postMessage({type:'utilityImport', enabled:!enabled});
+    }
     const legend = document.getElementById('infoViewLegend');
     if (legend) legend.hidden = !viewDefinition;
     if (viewDefinition) {
@@ -1585,6 +2151,13 @@
       document.getElementById('infoViewMid').textContent = viewDefinition.mid;
       document.getElementById('infoViewMax').textContent = viewDefinition.max;
       document.getElementById('infoViewRamp').style.background = viewDefinition.ramp;
+      if (state.roadDistribution && utilityView) {
+        document.getElementById('infoViewUnit').textContent = english ? 'Building status' : '建物の状態';
+        document.getElementById('infoViewMin').textContent = english ? 'Shortage / off' : '不足・未接続';
+        document.getElementById('infoViewMid').textContent = '';
+        document.getElementById('infoViewMax').textContent = english ? 'Supplied' : '供給中';
+        document.getElementById('infoViewRamp').style.background = 'linear-gradient(90deg,#df1f29 0 49%,#fff 49% 51%,#00b9ed 51% 100%)';
+      }
     }
     const cabButton = document.getElementById('trainCabButton');
     const cabHud = document.getElementById('cabViewHud');
@@ -1644,6 +2217,7 @@
       if (menuCity) menuCity.textContent = state.cityName;
     }
     updateCityStatus(state.cityStatus);
+    updatePriorityScreen(state.simulationPriority);
     window.applyDemandSnapshot?.(state.demand);
     window.applyDevelopmentSnapshot?.(state.development);
     window.applyHistorySnapshot?.(state.history, { year:state.year, month:state.month });
@@ -1667,6 +2241,10 @@
       construction.title = !valid && (showingRail ? railBuild.reason : build.reason) === 'InsufficientFunds'
         ? 'クリックして財政を開く' : '';
       const reasons = {
+        RoadTooShort:'道路幅に対して区間が短すぎます', RoadJunctionTooClose:'交差点・端点が近すぎます',
+        RoadConnectionTooSharp:'道路の接続角度を25度以上に広げてください', RoadCurveTooTight:'道路幅に対してカーブが急すぎます',
+        RoadSelfIntersection:'道路が自己交差しています', RoadUnconnectedOverlap:'スナップを有効にして道路を接続してください',
+        RoadCurveTooComplex:'道路を複数の短い区間に分けてください',
         Ready: '建設可能',
         SlopeTooSteep: '勾配が急すぎます。地形をならすか高架線路を選んでください',
         InvalidGeometry: '形状が無効です',
@@ -1804,6 +2382,11 @@
     window.updateRoadBuilder?.(state.roadBuilder);
     window.updateLiveRailRoutes?.(state.rail);
     latestRailTutorialState = state.rail || {};
+    if (state.cityFeedSession != null && cityFeedSession !== state.cityFeedSession) {
+      cityFeedSession = state.cityFeedSession;
+      knownCityFeedIds.clear(); unreadCityFeedIds.clear(); cityFeedInitialized = false;
+      cityFeedArchive = false; cityFeedLimit = 24; refreshArchiveLabel();
+    }
     updateCityFeed(state.cityFeed);
     updateTutorial(state.tutorial);
   });

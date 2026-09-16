@@ -164,6 +164,8 @@ def main() -> int:
     check.require(all(token in ui_source for token in (
                       'id="systemSettingsLayer"', 'id="systemLanguage"',
                       'id="settingsFullscreen"', 'data-system-control="SettingsFullscreen"',
+                      'data-setting-graphics="Cinematic"', 'data-system-control="SettingsGraphicsCinematic"',
+                      'id="settingsCinematicLens"', 'data-system-control="SettingsCinematicLens"',
                       '<script src="localization.js"></script>')),
                   "Web settings are missing the Japanese/English language selector")
     check.require(all(token in ui_source for token in (
@@ -273,6 +275,22 @@ def main() -> int:
                       'renderer.set_player_ui_mesh({})')) and
                   'set_visible(false)' not in native_app,
                   "New World, settings, or demo-ending still depend on the legacy native UI")
+    check.require("event.key === 'F11' || event.key === 'F2'" in runtime and
+                  "if (!event.repeat) send({ type: 'key', phase: 'down'" in runtime and
+                  all(token in native_app for token in (
+                      'player_ui.toggle_hud_visibility()',
+                      'web_ui.set_hud_hidden(player_ui.hud_hidden)',
+                      'native_player_ui_input = !web_ui_enabled && !player_ui.hud_hidden',
+                      'commercial_price_shortcut_pressed',
+                      'graphics::orbit_camera(camera, keyboard_rotation, keyboard_angle)')),
+                  "F2 HUD visibility or full-range interactive camera routing is missing")
+    check.require('web_ui.set_visible(' not in native_app and
+                  all(token in runtime for token in (
+                      "state?.type === 'hudVisibility'",
+                      "classList.toggle('hud-hidden', hidden)",
+                      'hud-hidden #frame > *',
+                      'hud-hidden body > :not(#frame)')),
+                  "F2 must hide document HUD elements without hiding the WebView controller")
     check.require(all(token in legacy_app for token in (
                       "controls:['RoadLocal']", "terrainMode:'Raise'",
                       "utilityKind:'Power'", "zoneDensity:1",
@@ -300,11 +318,11 @@ def main() -> int:
     check.require(all(f'data-view-control="{name}"' in ui_source for name in (
                       'DataDevelopment', 'DataLandValue', 'DataTransportation', 'DataRail',
                       'DataFreight', 'DataPower', 'DataWater', 'DataSewage',
-                      'DataCivic', 'DataEconomy')) and
+                      'DataCivic', 'DataEconomy', 'DataAirPollution', 'DataNoise', 'DataWaterPollution')) and
                   all(f'if (name == "{name}")' in native_app for name in (
                       'DataDevelopment', 'DataLandValue', 'DataTransportation', 'DataRail',
                       'DataFreight', 'DataPower', 'DataWater', 'DataSewage',
-                      'DataCivic', 'DataEconomy')) and
+                      'DataCivic', 'DataEconomy', 'DataAirPollution', 'DataNoise', 'DataWaterPollution')) and
                   "document.createElement('button')" in runtime and 'statusViews' in runtime,
                   "info views or city-status shortcuts are not connected to authoritative controls")
     check.require(all(token in html for token in (
@@ -347,6 +365,15 @@ def main() -> int:
                       'overview_return_world_height = camera.world_height')) and
                   re.search(r'#overview\s*\{[^}]*\burl\(', legacy_css, re.DOTALL) is None,
                   "city overview has regressed to a presentation-only image")
+    check.require(all(token in html for token in (
+                      'id="cityCenterBtn"', 'data-ui-icon="CityCenter"', '都市中心へ戻る')) and
+                  all(token in runtime for token in (
+                      "#cityCenterBtn", "name: 'CityCenter'")) and
+                  all(token in native_app for token in (
+                      'if (name == "CityCenter") return CityCenter;',
+                      'if (control == CityCenter)', 'terrain_heightfield.suggested_start()',
+                      'camera.target_height = static_cast<double>(terrain_heightfield.sample_render_height(')),
+                  "return-to-city-center control is not wired to the terrain start location")
     check.require('road_construction_reference_length_metres = 20.0' in corridor_definition and
                   'road_construction_cost(' in corridor_definition and
                   'preview.distance, reference_cost' in native_app and
@@ -369,7 +396,7 @@ def main() -> int:
     check.require('finance_config_for_difficulty(' in native_app and
                   'config.accounting_period_ticks = metroplex::game::realtime_ticks_per_city_month' in native_app and
                   'auto visual_finance_config = finance_config_for_difficulty(' in native_app and
-                  'game_start.starting_cash_override = playable_city_fixture' in native_app and
+                  'game_start.starting_cash_override = regional_city_fixture ? initial_city_cash : playable_city_fixture' in native_app and
                   'auto finance_config = finance_config_for_difficulty(' in native_app,
                   "playable-city finance cadence or construction cash is not aligned to the displayed calendar")
     check.require("type:'cityName'" in runtime and
@@ -424,10 +451,15 @@ def main() -> int:
                       'data-series="seniorPopulation"', 'data-chart="gdp"',
                       'data-chart="landValue"', 'id="landValueSubs"',
                       'id="chartEmpty"', 'id="chartSummary"',
-                      'function drawChart(key)', 'availableCount === 0',
+                      'function drawChart(key)', 'all.length === 0',
                       'nonnegativeHistory')) and
                   'GDP（未接続）' not in ui_source and '地価（未接続）' not in ui_source,
                   "statistics UI still has disconnected age, output, land-value, or fake empty-history graphs")
+    check.require(all(token in ui_source for token in (
+                      'id="statsTransform"', 'statsTransform.onchange',
+                      'function transformChartValues(', 'chartFiniteRuns(s.values)',
+                      'id="chartTransformNote"', 'originalUnit', 'rawValues')),
+                  "statistics growth transforms or missing-value/original-value rendering are missing")
     check.require('.slice(-12)' not in ui_source,
                   "statistics UI still discards retained history before period selection")
     check.require(all(token in native_app for token in (
@@ -438,7 +470,10 @@ def main() -> int:
                   'renderer.set_authored_building_mesh(authored_building_mesh)' in native_app and
                   'void Dx12Renderer::set_authored_building_mesh' in native_renderer and
                   'growable_building_revisions(' in native_app and
-                  'auto revision = building_revisions.scene;' in native_app,
+                  'auto revision = building_revisions.scene;' in native_app and
+                  'graphics::GrowableMeshLayer::CompactBase' in native_app and
+                  'renderer.stage_building_detail(ready.tile.key(),ready.mesh)' in native_app and
+                  'focus_revision' not in native_app,
                   "authored city buildings have regressed into transient preview uploads")
     check.require(all(token in native_app for token in (
                       '"zoningResidentialTotal"', '"zoningOfficeProperties"',

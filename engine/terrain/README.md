@@ -1,5 +1,7 @@
 # Terrain
 
+Satellite notes for `engine/terrain`. Product overview: `docs/02_TECHNICAL.md`, visuals: `docs/03_CONTENT_VISUAL.md`.
+
 `TerrainHeightfield` is the authoritative prototype terrain state. It owns sparse resident pages addressed by signed integer `TerrainPageCoord`; page coordinates are deliberately independent from simulation chunks and rendering pages.
 
 The current prototype uses 33 x 33 float32 samples at configurable spacing. Adjacent pages duplicate their edge samples, but generation uses one global integer sample coordinate, so both copies are identical. `sample_height` performs deterministic bilinear interpolation and returns an explicit resident, non-resident, or invalid-coordinate status. Gradient and normal queries differentiate the same four samples.

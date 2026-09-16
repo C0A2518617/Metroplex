@@ -31,6 +31,19 @@ int main(int argc, char** argv) {
     system.emit(metroplex::audio::make_audio_event(
         metroplex::audio::AudioEventType::UiConfirm, 0U));
     system.update(0U);
+    for (const auto type : {metroplex::audio::AudioEventType::RoadBuilt,
+             metroplex::audio::AudioEventType::RailBuilt, metroplex::audio::AudioEventType::CivicBuilt,
+             metroplex::audio::AudioEventType::UtilityBuilt, metroplex::audio::AudioEventType::Demolition}) {
+        metroplex::audio::AudioPlaybackRequest request{};
+        request.asset = metroplex::audio::AudioAssetCatalog::semantic_defaults().resolve(type);
+        request.event = metroplex::audio::make_audio_event(type);
+        request.effective_gain = 0.1F;
+        if (request.event.spatial || !backend.play(request, &error) ||
+            backend.active_voice_count(request.asset) == 0U) {
+            std::cerr << "construction/demolition feedback failed: " << error << '\n';
+            return 7;
+        }
+    }
     constexpr std::array ambient_assets{
         metroplex::audio::AudioAssetId::AmbientResidential,
         metroplex::audio::AudioAssetId::AmbientCityRoad,

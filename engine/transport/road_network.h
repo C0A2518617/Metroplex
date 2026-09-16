@@ -169,10 +169,20 @@ private:
 struct ChunkAccessMapping {
     std::vector<RoadNodeId> access_nodes;
     std::uint64_t state_hash = 0;
+    std::vector<std::vector<RoadNodeId>> access_portals;
+    std::uint32_t region_columns = 0; // Optional geographic partition; zero retains legacy coordinates.
 
-    [[nodiscard]] std::size_t memory_bytes() const noexcept { return access_nodes.capacity() * sizeof(RoadNodeId); }
+    [[nodiscard]] std::size_t memory_bytes() const noexcept {
+        auto bytes=access_nodes.capacity()*sizeof(RoadNodeId)+access_portals.capacity()*sizeof(std::vector<RoadNodeId>);
+        for(const auto& portals:access_portals)bytes+=portals.capacity()*sizeof(RoadNodeId);
+        return bytes;
+    }
 };
 
 ChunkAccessMapping map_chunks_to_network(const world::ChunkWorld& world, const RoadNetwork& network);
+// Four physical access points per aggregate region avoid forcing a whole
+// district's demand through one arbitrary intersection. OD totals are preserved.
+ChunkAccessMapping map_region_grid_to_network(std::uint32_t columns,std::uint32_t rows,
+    double width,double depth,const RoadNetwork& network);
 
 } // namespace metroplex::transport

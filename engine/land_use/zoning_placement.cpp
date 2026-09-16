@@ -704,17 +704,6 @@ ZoningPlacementPreview ZoningPlacementTool::preview() const {
             }
             if (!fill_selection_valid_ || !fill_selection_[seed]) {
                 fill_selection_.assign(grid_cells_.size(), false);
-                std::vector<int> zone_cache(grid_cells_.size(), -1);
-                const auto zone_at = [&](std::size_t index) {
-                    if (zone_cache[index] >= 0) return static_cast<ZoningDesignationType>(zone_cache[index]);
-                    const auto center = zoning_rect_center(grid_cells_[index]);
-                    auto type = ZoningDesignationType::Unrestricted;
-                    for (const auto& zone : existing_zones_)
-                        if (zoning_rect_contains(zone.area, center.x, center.z)) type = zone.type;
-                    zone_cache[index] = static_cast<int>(type);
-                    return type;
-                };
-                const auto seed_type = zone_at(seed);
                 const auto adjacency_bucket_size = cell_size_ * 1.08;
                 std::unordered_map<SpatialKey, std::vector<std::size_t>, SpatialKeyHash> adjacency;
                 adjacency.reserve(grid_cells_.size());
@@ -723,6 +712,43 @@ ZoningPlacementPreview ZoningPlacementTool::preview() const {
                     adjacency[{static_cast<std::int64_t>(std::floor(center.x / adjacency_bucket_size)),
                         static_cast<std::int64_t>(std::floor(center.z / adjacency_bucket_size))}].push_back(index);
                 }
+                // Resolve zoning once through the same spatial index used for
+                // neighbours. The old per-visited-cell scan multiplied a town's
+                // 50k designations by every cell reached by the flood fill.
+                std::vector<ZoningDesignationType> zone_cache(grid_cells_.size(), ZoningDesignationType::Unrestricted);
+                for (const auto& zone : existing_zones_) {
+                    const auto bounds = zoning_rect_bounds(zone.area);
+                    const SpatialKey minimum{
+                        static_cast<std::int64_t>(std::floor((bounds.minimum_x-1e-7)/adjacency_bucket_size)),
+                        static_cast<std::int64_t>(std::floor((bounds.minimum_z-1e-7)/adjacency_bucket_size))};
+                    const SpatialKey maximum{
+                        static_cast<std::int64_t>(std::floor((bounds.maximum_x+1e-7)/adjacency_bucket_size)),
+                        static_cast<std::int64_t>(std::floor((bounds.maximum_z+1e-7)/adjacency_bucket_size))};
+                    const auto assign = [&](const auto& candidates) {
+                        for (const auto index : candidates) {
+                            const auto center = zoning_rect_center(grid_cells_[index]);
+                            if (zoning_rect_contains(zone.area, center.x, center.z)) zone_cache[index] = zone.type;
+                        }
+                    };
+                    const double bucket_count = (static_cast<double>(maximum.x)-minimum.x+1)*
+                        (static_cast<double>(maximum.z)-minimum.z+1);
+                    if (bucket_count > static_cast<double>(adjacency.size())) {
+                        // Legacy city-wide rectangles must not enumerate empty
+                        // world space. Keep input order: overlapping layers use
+                        // the same last-containing-designation rule as before.
+                        for (const auto& [key, candidates] : adjacency)
+                            if (key.x >= minimum.x && key.x <= maximum.x && key.z >= minimum.z && key.z <= maximum.z)
+                                assign(candidates);
+                    } else {
+                        for (auto x = minimum.x; x <= maximum.x; ++x)
+                            for (auto z = minimum.z; z <= maximum.z; ++z) {
+                                const auto found = adjacency.find({x,z});
+                                if (found != adjacency.end()) assign(found->second);
+                            }
+                    }
+                }
+                const auto zone_at = [&](std::size_t index) { return zone_cache[index]; };
+                const auto seed_type = zone_at(seed);
                 std::queue<std::size_t> frontier;
                 fill_selection_[seed] = true;
                 frontier.push(seed);

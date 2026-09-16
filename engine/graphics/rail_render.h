@@ -21,6 +21,14 @@ inline constexpr std::uint8_t rail_track_visual_code = 21U;
 inline constexpr std::uint8_t rail_station_visual_code = 29U;
 inline constexpr std::uint8_t rail_depot_visual_code = 30U;
 inline constexpr std::uint8_t rail_train_visual_code = 31U;
+// Ground-relative perimeter dimensions shared by live railway and city fixture.
+inline constexpr double rail_perimeter_fence_height = 2.0;
+inline constexpr double rail_perimeter_fence_base_height = 0.18;
+// Presentation-only earthworks use the rail semantic color path while carrying
+// the parcel-ground material marker. They are derived from the saved alignment
+// and active terrain and never become independent simulation or save records.
+inline constexpr std::uint32_t rail_earthwork_ground_marker = 0x40000000U;
+inline constexpr std::uint32_t rail_earthwork_dirt_texture = 40U;
 // Station preset materials reuse the road vertex surface byte. They are
 // interpreted only alongside rail_station_visual_code, so road/train flags
 // retain their existing meaning.
@@ -43,6 +51,18 @@ inline constexpr std::uint32_t rail_station_light_pool_marker = 1U << 29U;
 // marker makes that presentation contract testable without consuming a
 // station material surface or affecting simulation state.
 inline constexpr std::uint32_t rail_station_passenger_marker = 1U << 27U;
+inline constexpr std::uint32_t rail_station_forecourt_passenger_marker = 1U << 26U;
+inline constexpr std::uint32_t rail_station_interior_marker = 1U << 25U;
+inline constexpr unsigned maximum_station_forecourt_walkers = 14U;
+inline constexpr std::uint32_t rail_station_cycle_marker = 1U << 21U;
+inline constexpr std::uint32_t rail_station_waiting_marker = 1U << 20U;
+inline constexpr std::uint32_t rail_station_seated_marker = 1U << 19U;
+inline constexpr std::uint32_t rail_station_exchange_marker = 1U << 18U;
+inline constexpr std::uint32_t rail_station_civic_detail_marker = 1U << 22U;
+inline constexpr std::uint32_t rail_station_display_surface = 8U;
+inline constexpr std::uint32_t rail_station_ticket_machine_marker = 1U << 24U;
+inline constexpr std::uint32_t rail_station_gate_detail_marker = 1U << 23U;
+inline constexpr std::uint32_t rail_station_glass_variation_mask = 0xffU << 8U;
 // Train detail surfaces share the same byte but are interpreted only with the
 // train visual code. Body paint remains surface zero.
 inline constexpr std::uint32_t rail_train_window_light_surface = 1U;
@@ -50,6 +70,19 @@ inline constexpr std::uint32_t rail_train_head_light_surface = 2U;
 inline constexpr std::uint32_t rail_train_tail_light_surface = 3U;
 inline constexpr std::size_t maximum_commuter_visual_cars = 1024U;
 inline constexpr std::size_t maximum_station_visual_components = 4096U;
+
+// Compress real station usage/waiting demand into a bounded platform crowd.
+// Zero demand emits zero people; extreme demand cannot exceed the close-LOD
+// presentation budget.
+[[nodiscard]] std::uint32_t rail_station_passenger_visual_count(
+    double usage, double waiting_passengers) noexcept;
+
+// Bounded presentation of aggregate station demand, not additional simulated
+// citizens. Call once per formation with its centre car; only open doors and
+// an active dwell can produce an exchange. Paused state produces identical mesh.
+void append_rail_platform_exchange(RoadRenderMesh&, const rail::RailNetwork&,
+    const rail::RailVehicleState&, const rail::RailVehiclePose& centre_car,
+    double car_length, double dwell_duration);
 
 // The generic central station owns these ground-level spatial envelopes.
 // Fixture roads and public-space dressing consume this exact layout instead
@@ -61,6 +94,11 @@ struct CentralStationSpatialLayout {
     building::ParcelFootprint opposite_landing{};
     building::ParcelFootprint entrance_canopy{};
 };
+
+// A bounded 6.4 x 2.6 m, eight-slot covered cycle pocket; six occupied slots.
+// Used by the station and its adjacent public-space parcel, never the road.
+void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
+    double elevation, double heading, CorridorRenderLod lod = CorridorRenderLod::Near);
 
 [[nodiscard]] CentralStationSpatialLayout central_station_spatial_layout(
     double station_x, double station_z, double heading_radians,
@@ -124,7 +162,14 @@ struct RailPresetPlacement {
     double z = 0.0;
     double elevation = 0.0;
     double heading_radians = 0.0;
+    double wheel_travel = 0.0;
+    double door_open = 0.0;
+    double door_side = 0.0;
 };
+
+struct RailDoorVisual { double opening=0.0, side=0.0; };
+[[nodiscard]] RailDoorVisual rail_door_visual(const rail::RailNetwork&,
+    const rail::RailVehicleState&, const rail::RailVehiclePose&, double dwell_duration);
 
 struct RailCabView {
     RoadCamera camera{};

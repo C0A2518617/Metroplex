@@ -1,0 +1,169 @@
+{
+  "app_id": 5143900,
+  "schema_version": 1,
+  "purpose": "Registration reference, not a Steamworks bulk-import format. Not uploaded or published.",
+  "eligibility": "New Standard cities only. Legacy saves, Demo, Sandbox, generated cities and diagnostic launches excluded.",
+  "sustainable_finances": "cash >= 0; fiscal_stress < 0.65; unfunded_expenditure <= 0",
+  "achievements": [
+    {
+      "api_name": "MP_FIRST_100",
+      "hidden": false,
+      "set_by": "Client",
+      "bit_index": 0,
+      "name": {
+        "japanese": "街のはじまり",
+        "english": "A Place to Call Home"
+      },
+      "description": {
+        "japanese": "通常プレイで人口100人に到達する。",
+        "english": "Reach a population of 100 in Standard play."
+      },
+      "icon_unlocked": "icons/MP_FIRST_100_unlocked.png",
+      "icon_locked": "icons/MP_FIRST_100_locked.png"
+    },
+    {
+      "api_name": "MP_POP_1000",
+      "hidden": false,
+      "set_by": "Client",
+      "bit_index": 1,
+      "name": {
+        "japanese": "町になる",
+        "english": "Growing Together"
+      },
+      "description": {
+        "japanese": "通常プレイで人口1,000人に到達する。",
+        "english": "Reach a population of 1,000 in Standard play."
+      },
+      "icon_unlocked": "icons/MP_POP_1000_unlocked.png",
+      "icon_locked": "icons/MP_POP_1000_locked.png"
+    },
+    {
+      "api_name": "MP_POP_10000",
+      "hidden": false,
+      "set_by": "Client",
+      "bit_index": 2,
+      "name": {
+        "japanese": "都市の輪郭",
+        "english": "City in the Making"
+      },
+      "description": {
+        "japanese": "通常プレイで人口10,000人に到達する。",
+        "english": "Reach a population of 10,000 in Standard play."
+      },
+      "icon_unlocked": "icons/MP_POP_10000_unlocked.png",
+      "icon_locked": "icons/MP_POP_10000_locked.png"
+    },
+    {
+      "api_name": "MP_POP_100000",
+      "hidden": false,
+      "set_by": "Client",
+      "bit_index": 3,
+      "name": {
+        "japanese": "十万人の暮らし",
+        "english": "A Hundred Thousand Lives"
+      },
+      "description": {
+        "japanese": "通常プレイで人口100,000人に到達する。",
+        "english": "Reach a population of 100,000 in Standard play."
+      },
+      "icon_unlocked": "icons/MP_POP_100000_unlocked.png",
+      "icon_locked": "icons/MP_POP_100000_locked.png"
+    },
+    {
+      "api_name": "MP_POP_1M",
+      "hidden": false,
+      "set_by": "Client",
+      "bit_index": 4,
+      "name": {
+        "japanese": "百万都市",
+        "english": "Million Strong"
+      },
+      "description": {
+        "japanese": "通常プレイで人口1,000,000人に到達する。",
+        "english": "Reach a population of 1,000,000 in Standard play."
+      },
+      "icon_unlocked": "icons/MP_POP_1M_unlocked.png",
+      "icon_locked": "icons/MP_POP_1M_locked.png"
+    },
+    {
+      "api_name": "MP_POP_10M",
+      "hidden": false,
+      "set_by": "Client",
+      "bit_index": 5,
+      "name": {
+        "japanese": "巨大都市圏",
+        "english": "Megaregion"
+      },
+      "description": {
+        "japanese": "通常プレイで人口10,000,000人に到達する。",
+        "english": "Reach a population of 10,000,000 in Standard play."
+      },
+      "icon_unlocked": "icons/MP_POP_10M_unlocked.png",
+      "icon_locked": "icons/MP_POP_10M_locked.png"
+    },
+    {
+      "api_name": "MP_POP_80M",
+      "hidden": false,
+      "set_by": "Client",
+      "bit_index": 6,
+      "name": {
+        "japanese": "圧倒的都市圏",
+        "english": "Metroplex"
+      },
+      "description": {
+        "japanese": "通常プレイで人口80,000,000人に到達する。",
+        "english": "Reach a population of 80,000,000 in Standard play."
+      },
+      "icon_unlocked": "icons/MP_POP_80M_unlocked.png",
+      "icon_locked": "icons/MP_POP_80M_locked.png"
+    },
+    {
+      "api_name": "MP_SERVICE_PROGRAM",
+      "hidden": false,
+      "set_by": "Client",
+      "bit_index": 7,
+      "name": {
+        "japanese": "安心して暮らせる街",
+        "english": "A City That Cares"
+      },
+      "description": {
+        "japanese": "通常プレイでCity到達後、健全な財政と公共サービス充足率80%以上をゲーム内3か月連続で維持する。",
+        "english": "After reaching City in Standard play, maintain sustainable finances and public service coverage of at least 80% for 3 consecutive game months."
+      },
+      "icon_unlocked": "icons/MP_SERVICE_PROGRAM_unlocked.png",
+      "icon_locked": "icons/MP_SERVICE_PROGRAM_locked.png"
+    },
+    {
+      "api_name": "MP_RAIL_PROGRAM",
+      "hidden": false,
+      "set_by": "Client",
+      "bit_index": 8,
+      "name": {
+        "japanese": "鉄道が日常になる",
+        "english": "Life on the Rails"
+      },
+      "description": {
+        "japanese": "通常プレイでCity到達後、健全な財政と鉄道利用指標500以上をゲーム内3か月連続で維持する。",
+        "english": "After reaching City in Standard play, maintain sustainable finances and a rail ridership metric of at least 500 for 3 consecutive game months."
+      },
+      "icon_unlocked": "icons/MP_RAIL_PROGRAM_unlocked.png",
+      "icon_locked": "icons/MP_RAIL_PROGRAM_locked.png"
+    },
+    {
+      "api_name": "MP_TRAFFIC_PROGRAM",
+      "hidden": false,
+      "set_by": "Client",
+      "bit_index": 9,
+      "name": {
+        "japanese": "流れる都市",
+        "english": "Keep the City Moving"
+      },
+      "description": {
+        "japanese": "通常プレイでCity到達後、健全な財政と最大道路V/C比0.70以下をゲーム内3か月連続で維持する。",
+        "english": "After reaching City in Standard play, maintain sustainable finances and a maximum road volume/capacity ratio of at most 0.70 for 3 consecutive game months."
+      },
+      "icon_unlocked": "icons/MP_TRAFFIC_PROGRAM_unlocked.png",
+      "icon_locked": "icons/MP_TRAFFIC_PROGRAM_locked.png"
+    }
+  ]
+}

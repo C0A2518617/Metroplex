@@ -10,7 +10,7 @@
 
 namespace metroplex::game {
 namespace {
-constexpr std::uint32_t kVersion = 6U;
+constexpr std::uint32_t kVersion = 7U;
 constexpr std::array<char, 8> kMagic{'M', 'P', 'G', 'A', 'M', 'E', 'S', '1'};
 
 template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
@@ -89,7 +89,7 @@ bool write_game_session(const std::filesystem::path& path, const GameSessionPers
     if (!write_enum(out, s.tutorial.current) || !write(out, s.tutorial.enabled) || !write(out, s.tutorial.skipped) || !write(out, s.tutorial.completed) || !write(out, s.tutorial.started_tick) || !write(out, s.tutorial.completed_tick)) return fail(error, "cannot write tutorial");
     for (const auto value : s.tutorial.completed_steps) if (!write(out, value)) return fail(error, "cannot write tutorial steps");
     if (!write(out, s.tutorial.substep) || !write(out, s.tutorial.active) || !write(out, s.tutorial.progress_flags) || !write(out, s.tutorial.rail_stations_built)) return fail(error, "cannot write tutorial progress");
-    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started);
+    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started) && write(out,s.achievements_eligible) && write(out,s.achievements_earned);
 }
 
 bool save_game_session(const std::filesystem::path& path, const GameSessionPersistentState& state, std::string* error, const SaveMetadata& metadata) {
@@ -164,6 +164,8 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
         s.tutorial.rail_stations_built = 0U;
     }
     if (!read_enum(in, s.failure_state) || !read(in, s.failure_ticks) || !read(in, s.paused_for_critical) || (version >= 2U ? !read_enum(in, s.demo_state) : (s.demo_state = s.rules.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable, false)) || !read(in, s.started)) return fail(error, "invalid failure state");
+    s.achievements_eligible=false; s.achievements_earned=0;
+    if(version>=7U && (!read(in,s.achievements_eligible) || !read(in,s.achievements_earned))) return fail(error,"invalid achievement state");
     if (metadata_out != nullptr) { metadata.game_mode = s.rules.mode; metadata.product_edition = s.rules.mode == GameMode::Demo ? ProductEdition::Demo : ProductEdition::Full; *metadata_out = metadata; }
     return true;
 }

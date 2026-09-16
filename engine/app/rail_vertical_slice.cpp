@@ -820,14 +820,28 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                     car_pose->x -= std::cos(car_pose->heading_radians) * rewind;
                     car_pose->z -= std::sin(car_pose->heading_radians) * rewind;
                 }
+                const auto doors=graphics::rail_door_visual(network,states[index],poses[index],
+                    train_vehicle_runtime_->visual_dwell_seconds(network,index));
                 car_placements.push_back({car_pose->x, car_pose->z,
-                    car_pose->elevation, car_pose->heading_radians});
+                    car_pose->elevation, car_pose->heading_radians,
+                    train_vehicle_runtime_->visual_route_metres(index),doors.opening,doors.side});
                 formation_cursor += car.length + 0.42;
             }
             if (car_placements.size() != train_document_.cars.size()) return false;
             const auto vehicle_mesh = graphics::build_commuter_train_visual(
                 train_document_, car_placements);
             if (vehicle_mesh.vertices.empty() || !append_mesh(train_mesh, vehicle_mesh)) return false;
+            if(!car_placements.empty()) {
+                const auto middle=car_placements.size()/2;
+                auto exchange_pose=poses[index];
+                exchange_pose.x=car_placements[middle].x;
+                exchange_pose.z=car_placements[middle].z;
+                exchange_pose.elevation=car_placements[middle].elevation;
+                exchange_pose.heading_radians=car_placements[middle].heading_radians;
+                graphics::append_rail_platform_exchange(train_mesh,network,states[index],exchange_pose,
+                    train_document_.cars[middle].length,
+                    train_vehicle_runtime_->visual_dwell_seconds(network,index));
+            }
         }
         if (train_mesh.vertices.empty() &&
             (visible_pose_count == 0U || hidden_pose_count != visible_pose_count)) return false;

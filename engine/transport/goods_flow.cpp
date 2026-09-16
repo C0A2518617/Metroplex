@@ -434,12 +434,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     const auto assignment_start = std::chrono::steady_clock::now();
     const auto transport_metrics = transport.tick(tick_value, world, economy, network, mapping, last_freight_od_);
     metrics_.assignment_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - assignment_start).count();
-    metrics_.freight_road_equivalent_flow = transport_metrics.total_freight_road_equivalent_volume;
-    for (const auto& edge : network.edges()) {
-        if (!edge.enabled || !std::isfinite(edge.capacity) || edge.capacity <= 0.0) continue;
-        metrics_.max_freight_vc_contribution = std::max(metrics_.max_freight_vc_contribution,
-            std::max(0.0, edge.freight_road_equivalent_flow) / edge.capacity);
-    }
+    refresh_transport_metrics(transport, network);
     std::vector<land_use::LandUseLogisticsInput> logistics_inputs(chunks_.size());
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
         logistics_inputs[index] = {chunks_[index].industrial_logistics_accessibility, chunks_[index].commercial_goods_accessibility,
@@ -524,7 +519,6 @@ GoodsFlowPersistentState AggregateGoodsFlow::capture_persistent_state() const {
 
 bool AggregateGoodsFlow::restore_persistent_state(const GoodsFlowPersistentState& state, std::string* error) {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
-    if (state.chunks.size() != chunks_.size()) return fail("goods chunk count mismatch");
     config_ = state.config;
     chunks_ = state.chunks;
     gateways_ = state.gateways;
@@ -536,6 +530,17 @@ bool AggregateGoodsFlow::restore_persistent_state(const GoodsFlowPersistentState
     freight_cache_network_revision_ = 0U;
     freight_cache_cost_capacity_revision_ = 0U;
     return validate_invariants() ? true : fail("goods state invariant failure");
+}
+
+void AggregateGoodsFlow::refresh_transport_metrics(const AggregateTransportDemand& transport,
+    const RoadNetwork& network) {
+    metrics_.freight_road_equivalent_flow = transport.metrics().total_freight_road_equivalent_volume;
+    metrics_.max_freight_vc_contribution = 0.0;
+    for (const auto& edge : network.edges()) {
+        if (!edge.enabled || !std::isfinite(edge.capacity) || edge.capacity <= 0.0) continue;
+        metrics_.max_freight_vc_contribution = std::max(metrics_.max_freight_vc_contribution,
+            std::max(0.0, edge.freight_road_equivalent_flow) / edge.capacity);
+    }
 }
 
 } // namespace metroplex::transport

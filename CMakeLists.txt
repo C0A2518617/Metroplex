@@ -66,11 +66,16 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/asset_preview.cpp
     engine/graphics/fallback_building_mesh.cpp
     engine/graphics/growable_building_mesh.cpp
+    engine/graphics/utility_info_view.cpp
     engine/graphics/rhi/rhi.cpp
     engine/graphics/corridor_render.cpp
     engine/graphics/junction_render.cpp
     engine/graphics/road_render.cpp
+    engine/graphics/product_camera.cpp
     engine/graphics/road_activity.cpp
+    engine/graphics/async_road_activity.cpp
+    engine/graphics/async_rail_mesh.cpp
+    engine/graphics/async_building_details.cpp
     engine/graphics/rail_render.cpp
     engine/graphics/road_visuals.cpp
     engine/graphics/civic_facility_render.cpp
@@ -101,6 +106,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/corridor/road_builder.cpp
     engine/transport/mobility_demand.cpp
     engine/transport/transport_demand.cpp
+    engine/transport/async_transport.cpp
     engine/transport/multimodal_transport.cpp
     engine/transport/goods_flow.cpp
     engine/transport/infrastructure_alignment.cpp
@@ -109,6 +115,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/road_corridor.cpp
     engine/transport/road_editing.cpp
     engine/transport/road_preview.cpp
+    engine/graphics/road_construction_preview.cpp
     engine/transport/road_grid.cpp
     engine/placement/placement_solver.cpp
     engine/transport/road_tool.cpp
@@ -145,6 +152,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
     engine/utilities/shared_utility_node.cpp
+    engine/utilities/road_distribution.cpp
     engine/utilities/starter_utilities.cpp
     engine/utilities/utility_system.cpp
     engine/freight/logistics_system.cpp
@@ -160,6 +168,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/management_ui.cpp
     engine/ui/notification_center.cpp
     engine/ui/advisor_news.cpp
+    engine/ui/city_news_desk.cpp
     engine/ui/tutorial.cpp
     engine/ui/web_message_contract.cpp
     engine/game/game_session.cpp
@@ -175,6 +184,8 @@ set(METROPLEX_ENGINE_SOURCES
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
+target_sources(metroplex_engine PRIVATE engine/environment/environment.cpp)
+target_sources(metroplex_engine PRIVATE engine/environment/environment_runtime.cpp)
 target_include_directories(metroplex_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_BINARY_DIR}/generated")
 if(WIN32)
@@ -288,6 +299,8 @@ add_custom_target(metroplex_build_identity
     COMMAND "${CMAKE_COMMAND}" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/write_build_identity.cmake"
     BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h")
 add_executable(metroplex engine/app/main.cpp)
+include(cmake/MetroplexSteam.cmake)
+target_link_libraries(metroplex PRIVATE metroplex_steam)
 target_link_libraries(metroplex PRIVATE metroplex_engine)
 if(WIN32)
     target_sources(metroplex PRIVATE engine/platform/windows/metroplex.manifest)
@@ -329,7 +342,15 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
 endif()
 
 add_executable(metroplex_render_benchmark engine/app/main.cpp)
+target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_steam)
 foreach(identity_target IN ITEMS metroplex metroplex_render_benchmark)
+    if(MSVC)
+        target_compile_options(${identity_target} PRIVATE /bigobj)
+        # The desktop entry point retains city/render state while synchronous
+        # save read-back validation runs. The default 1 MiB stack is exhausted
+        # on this path; reserve headroom without committing it all up front.
+        target_link_options(${identity_target} PRIVATE /STACK:8388608 /MAP)
+    endif()
     add_dependencies(${identity_target} metroplex_build_identity)
     if(WIN32)
         target_link_libraries(${identity_target} PRIVATE psapi shell32)
@@ -346,9 +367,17 @@ if(WIN32)
 endif()
 
 add_executable(metroplex_performance_statistics_tests tests/performance_statistics_tests.cpp)
+add_executable(metroplex_environment_tests tests/environment_tests.cpp)
+add_executable(metroplex_city_news_desk_tests tests/city_news_desk_tests.cpp)
+target_link_libraries(metroplex_city_news_desk_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_city_news_desk_tests COMMAND metroplex_city_news_desk_tests)
+target_link_libraries(metroplex_environment_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_environment_tests COMMAND metroplex_environment_tests)
 target_link_libraries(metroplex_performance_statistics_tests PRIVATE metroplex_engine)
 add_executable(metroplex_mesh_visibility_tests tests/mesh_visibility_tests.cpp)
 target_link_libraries(metroplex_mesh_visibility_tests PRIVATE metroplex_engine)
+add_executable(metroplex_water_streaming_tests tests/water_streaming_tests.cpp)
+target_link_libraries(metroplex_water_streaming_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_upload_delta_tests tests/upload_delta_tests.cpp)
 target_link_libraries(metroplex_upload_delta_tests PRIVATE metroplex_engine)
@@ -357,6 +386,20 @@ add_executable(metroplex_web_message_contract_tests
 target_link_libraries(metroplex_web_message_contract_tests PRIVATE metroplex_engine)
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
+add_executable(metroplex_async_transport_tests tests/async_transport_tests.cpp)
+target_link_libraries(metroplex_async_transport_tests PRIVATE metroplex_engine)
+add_executable(metroplex_async_road_activity_tests tests/async_road_activity_tests.cpp)
+target_link_libraries(metroplex_async_road_activity_tests PRIVATE metroplex_engine)
+add_executable(metroplex_async_rail_mesh_tests tests/async_rail_mesh_tests.cpp)
+target_link_libraries(metroplex_async_rail_mesh_tests PRIVATE metroplex_engine)
+add_executable(metroplex_building_detail_tests tests/building_detail_tests.cpp)
+target_link_libraries(metroplex_building_detail_tests PRIVATE metroplex_engine)
+add_executable(metroplex_product_geometry_tests tests/product_geometry_tests.cpp)
+target_link_libraries(metroplex_product_geometry_tests PRIVATE metroplex_engine)
+add_executable(metroplex_road_statistics_tests tests/road_statistics_tests.cpp)
+target_link_libraries(metroplex_road_statistics_tests PRIVATE metroplex_engine)
+add_executable(metroplex_logging_tests tests/logging_tests.cpp)
+target_link_libraries(metroplex_logging_tests PRIVATE metroplex_engine)
 if(WIN32)
     target_sources(metroplex_tests PRIVATE engine/platform/windows/win32_window.cpp)
     target_link_libraries(metroplex_tests PRIVATE imm32)
@@ -368,6 +411,8 @@ target_link_libraries(metroplex_core_simulation_tests PRIVATE metroplex_engine)
 add_executable(metroplex_population_city_fixture_tests
     tests/population_city_fixture_tests.cpp)
 target_link_libraries(metroplex_population_city_fixture_tests PRIVATE metroplex_engine)
+add_executable(metroplex_hachiyo_fixture_tests tests/hachiyo_fixture_tests.cpp)
+target_link_libraries(metroplex_hachiyo_fixture_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_parcel_life_dressing_tests
     tests/parcel_life_dressing_tests.cpp)
@@ -422,6 +467,8 @@ target_link_libraries(metroplex_terrain_blueprint_tests PRIVATE metroplex_engine
 
 add_executable(metroplex_population_utility_cadence_tests tests/population_utility_cadence_tests.cpp)
 target_link_libraries(metroplex_population_utility_cadence_tests PRIVATE metroplex_engine)
+add_executable(metroplex_road_distribution_tests tests/road_distribution_tests.cpp)
+target_link_libraries(metroplex_road_distribution_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_benchmark
     tools/benchmark/main.cpp
@@ -673,7 +720,35 @@ add_dependencies(metroplex_asset_command_tests metroplex_runtime_assets)
 add_dependencies(metroplex_terrain_render_staging_tests metroplex_runtime_assets)
 
 if(BUILD_TESTING)
+    add_test(NAME metroplex_async_transport_tests COMMAND metroplex_async_transport_tests)
+    add_test(NAME metroplex_async_road_activity_tests COMMAND metroplex_async_road_activity_tests)
+    add_test(NAME metroplex_async_rail_mesh_tests COMMAND metroplex_async_rail_mesh_tests)
+    add_test(NAME metroplex_building_detail_tests COMMAND metroplex_building_detail_tests)
+    add_test(NAME metroplex_product_geometry_tests COMMAND metroplex_product_geometry_tests)
+    set_tests_properties(metroplex_building_detail_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
+    set_tests_properties(metroplex_async_rail_mesh_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
+    add_test(NAME metroplex_road_statistics_tests COMMAND metroplex_road_statistics_tests)
+    set_tests_properties(metroplex_road_statistics_tests PROPERTIES TIMEOUT 60 LABELS "transport;regression")
+    add_test(NAME metroplex_logging_tests COMMAND metroplex_logging_tests)
+    set_tests_properties(metroplex_logging_tests PROPERTIES TIMEOUT 60 LABELS "logging;regression")
+    set_tests_properties(metroplex_async_road_activity_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
+    set_tests_properties(metroplex_async_transport_tests PROPERTIES TIMEOUT 60 LABELS "transport;async;regression")
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
+    find_program(METROPLEX_NODE_EXECUTABLE NAMES node)
+    if(METROPLEX_NODE_EXECUTABLE)
+        add_test(NAME metroplex_news_feed_ui
+            COMMAND "${METROPLEX_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/verify_news_feed_ui.js")
+        set_tests_properties(metroplex_news_feed_ui PROPERTIES LABELS "web-ui;news;regression")
+        add_test(NAME metroplex_chart_transform_ui
+            COMMAND "${METROPLEX_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/verify_chart_transform_ui.js")
+        set_tests_properties(metroplex_chart_transform_ui PROPERTIES LABELS "web-ui;charts;regression")
+        add_test(NAME metroplex_performance_speed_ui
+            COMMAND "${METROPLEX_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/verify_performance_speed_ui.js")
+        set_tests_properties(metroplex_performance_speed_ui PROPERTIES LABELS "web-ui;regression")
+        add_test(NAME metroplex_stage1_ui
+            COMMAND "${METROPLEX_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/verify_stage1_ui.js")
+        set_tests_properties(metroplex_stage1_ui PROPERTIES LABELS "web-ui;regression")
+    endif()
     add_test(NAME metroplex_ui_icon_asset_verify
         COMMAND $<TARGET_FILE:metroplex_asset_compiler> --verify-ui-icons
             "${METROPLEX_UI_ICON_MANIFEST}"
@@ -684,6 +759,8 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_core_simulation_tests COMMAND metroplex_core_simulation_tests)
     add_test(NAME metroplex_population_city_fixture_tests
         COMMAND metroplex_population_city_fixture_tests)
+    add_test(NAME metroplex_hachiyo_fixture_tests COMMAND metroplex_hachiyo_fixture_tests)
+    set_tests_properties(metroplex_hachiyo_fixture_tests PROPERTIES LABELS "city;determinism" TIMEOUT 180)
     set_tests_properties(metroplex_population_city_fixture_tests PROPERTIES
         LABELS "city;graphics;determinism")
     add_test(NAME metroplex_parcel_life_dressing_tests
@@ -723,6 +800,7 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_terrain_blueprint_tests PROPERTIES
         LABELS "terrain;blueprint;determinism")
     add_test(NAME metroplex_population_utility_cadence_tests COMMAND metroplex_population_utility_cadence_tests)
+    add_test(NAME metroplex_road_distribution_tests COMMAND metroplex_road_distribution_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
     set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")
     add_test(NAME metroplex_lifecycle_smoke COMMAND $<TARGET_FILE:metroplex_benchmark> lifecycle 100000 --population 100000 --chunks 64 --ticks 64 --scenario all --json)
@@ -759,6 +837,7 @@ if(BUILD_TESTING)
     endforeach()
     add_test(NAME metroplex_performance_statistics_tests COMMAND metroplex_performance_statistics_tests)
     add_test(NAME metroplex_mesh_visibility_tests COMMAND metroplex_mesh_visibility_tests)
+    add_test(NAME metroplex_water_streaming_tests COMMAND metroplex_water_streaming_tests)
     add_test(NAME metroplex_upload_delta_tests COMMAND metroplex_upload_delta_tests)
     add_test(NAME metroplex_web_message_contract_tests
         COMMAND metroplex_web_message_contract_tests)
@@ -772,14 +851,52 @@ if(BUILD_TESTING)
             COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --self-test)
         set_tests_properties(metroplex_web_ui_ready_handshake PROPERTIES
             TIMEOUT 30 LABELS "web-ui;startup;shipping")
+        add_test(NAME metroplex_shinkyo_startup_regression
+            COMMAND $<TARGET_FILE:metroplex> --play-city=shinkyo --flat-terrain
+                --shinkyo-startup-self-test
+                --startup-test-profile=${CMAKE_CURRENT_BINARY_DIR}/shinkyo_startup_profile)
+        set_tests_properties(metroplex_shinkyo_startup_regression PROPERTIES
+            TIMEOUT 150 RUN_SERIAL TRUE LABELS "web-ui;startup;regression;city"
+            ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/shinkyo_startup_profile")
+        add_test(NAME metroplex_web_ui_f2_hud_regression
+            COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --hud-self-test)
+        set_tests_properties(metroplex_web_ui_f2_hud_regression PROPERTIES
+            TIMEOUT 40 LABELS "web-ui;regression;dx12;ui" RUN_SERIAL TRUE)
+        add_test(NAME metroplex_100k_facility_preview_regression
+            COMMAND $<TARGET_FILE:metroplex> --play-city=100000 --flat-terrain
+                --facility-preview-self-test
+                --facility-test-profile=${CMAKE_CURRENT_BINARY_DIR}/facility_test_profile)
+        set_tests_properties(metroplex_100k_facility_preview_regression PROPERTIES
+            TIMEOUT 50 LABELS "web-ui;regression;dx12;placement"
+            RUN_SERIAL TRUE
+            ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/facility_test_profile")
+        add_test(NAME metroplex_props_hires_regression
+            COMMAND $<TARGET_FILE:metroplex> --play-city=100000 --flat-terrain
+                --props-self-test --facility-test-profile=${CMAKE_CURRENT_BINARY_DIR}/props_test_profile)
+        set_tests_properties(metroplex_props_hires_regression PROPERTIES
+            TIMEOUT 55 RUN_SERIAL TRUE LABELS "web-ui;regression;dx12;placement"
+            ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/props_test_profile")
         add_test(NAME metroplex_city_live_restore_roundtrip
             COMMAND $<TARGET_FILE:metroplex>
                 --save-self-test-source=${CMAKE_CURRENT_BINARY_DIR}/standard_acceptance_normal.mplxsave
                 --flat-terrain)
+        add_test(NAME metroplex_utility_distribution_live
+            COMMAND $<TARGET_FILE:metroplex> --utility-distribution-self-test --flat-terrain)
+        set_tests_properties(metroplex_utility_distribution_live PROPERTIES
+            TIMEOUT 40 RUN_SERIAL TRUE LABELS "utilities;new-game;save;regression;dx12"
+            ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/utility_distribution_profile")
         set_tests_properties(metroplex_city_live_restore_roundtrip PROPERTIES
             DEPENDS metroplex_standard_acceptance_normal_create TIMEOUT 30
             ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/city_live_restore_profile"
             LABELS "save;regression;dx12;live-restore")
+        add_test(NAME metroplex_placed_asset_live_restore
+            COMMAND $<TARGET_FILE:metroplex>
+                --save-self-test-source=${CMAKE_CURRENT_BINARY_DIR}/standard_acceptance_normal.mplxsave
+                --placed-asset-save-test --flat-terrain)
+        set_tests_properties(metroplex_placed_asset_live_restore PROPERTIES
+            DEPENDS metroplex_standard_acceptance_normal_create TIMEOUT 30 RUN_SERIAL TRUE
+            ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/placed_asset_live_restore_profile"
+            LABELS "save;asset-builder;regression;dx12;live-restore")
         add_test(NAME metroplex_fatal_diagnostic
             COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_fatal_diagnostic.py"
                 --executable $<TARGET_FILE:metroplex>
@@ -794,6 +911,40 @@ if(BUILD_TESTING)
                 --output-dir "${CMAKE_CURRENT_BINARY_DIR}/night_capture_test")
         set_tests_properties(metroplex_playable_city_night_capture PROPERTIES
             TIMEOUT 60 LABELS "dx12;visual;city;determinism")
+        add_test(NAME metroplex_tamagawa_100k_capture
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_tamagawa_100k.py"
+                --executable $<TARGET_FILE:metroplex>
+                --output-dir "${CMAKE_CURRENT_BINARY_DIR}/tamagawa100k_test")
+        set_tests_properties(metroplex_tamagawa_100k_capture PROPERTIES
+            TIMEOUT 210 RUN_SERIAL TRUE LABELS "dx12;visual;city;determinism;save")
+        add_test(NAME metroplex_tamagawa_day_cycle
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_tamagawa_day_cycle.py"
+                --executable $<TARGET_FILE:metroplex>
+                --output-dir "${CMAKE_CURRENT_BINARY_DIR}/tamagawa100k/time-of-day/final")
+        set_tests_properties(metroplex_tamagawa_day_cycle PROPERTIES
+            TIMEOUT 330 RUN_SERIAL TRUE LABELS "dx12;visual;city;day-night")
+        add_test(NAME metroplex_station_photo_regression
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_station_photo.py"
+                --executable $<TARGET_FILE:metroplex>
+                --output-dir "${CMAKE_CURRENT_BINARY_DIR}/station_photo_test")
+        set_tests_properties(metroplex_station_photo_regression PROPERTIES
+            TIMEOUT 150 RUN_SERIAL TRUE LABELS "dx12;visual;photo;regression")
+        add_test(NAME metroplex_photo_cursor_focus
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_photo_cursor_focus.py"
+                --executable $<TARGET_FILE:metroplex>
+                --output-dir "${CMAKE_CURRENT_BINARY_DIR}/photo_cursor_focus")
+        set_tests_properties(metroplex_photo_cursor_focus PROPERTIES TIMEOUT 190 RUN_SERIAL TRUE LABELS "visual;regression;photo")
+        add_test(NAME metroplex_metropolis_aerial
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_metropolis_aerial.py"
+                --executable $<TARGET_FILE:metroplex>
+                --output-dir "${CMAKE_CURRENT_BINARY_DIR}/metropolis_aerial")
+        set_tests_properties(metroplex_metropolis_aerial PROPERTIES TIMEOUT 110 RUN_SERIAL TRUE LABELS "dx12;visual;regression")
+        add_test(NAME metroplex_photo_dof_edges
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_photo_dof_edges.py"
+                --executable $<TARGET_FILE:metroplex>
+                --output-dir "${CMAKE_CURRENT_BINARY_DIR}/photo_dof_edges")
+        set_tests_properties(metroplex_photo_dof_edges PROPERTIES
+            TIMEOUT 150 RUN_SERIAL TRUE LABELS "dx12;visual;photo;regression")
     endif()
 endif()
 

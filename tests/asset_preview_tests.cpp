@@ -49,6 +49,18 @@ AssetDocument procedural_document(metroplex::assets::AssetObjectKind kind) {
 }
 
 int main() {
+    // Landmark scaling must preserve existing cities and remain bounded even
+    // when a loaded save contains an unexpectedly large floor count.
+    using metroplex::graphics::growable_skyline_vertical_scale;
+    for (std::uint16_t floors=0; floors<=56; ++floors) {
+        const float previous=floors>=40
+            ? std::min(1.70F,1.15F+static_cast<float>(floors-40)*0.035F) : 1.0F;
+        CHECK(std::abs(growable_skyline_vertical_scale(floors)-previous)<0.00001F);
+    }
+    CHECK(growable_skyline_vertical_scale(58)>growable_skyline_vertical_scale(56));
+    CHECK(growable_skyline_vertical_scale(64)>growable_skyline_vertical_scale(58));
+    CHECK(growable_skyline_vertical_scale(72)>growable_skyline_vertical_scale(64));
+    CHECK(growable_skyline_vertical_scale(65535)<=2.60F);
     const auto root = std::filesystem::temp_directory_path() / "metroplex_asset_preview_tests";
     std::error_code ec; std::filesystem::remove_all(root, ec); std::filesystem::create_directories(root);
     const auto tri_path = write_obj(root, "tri.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\n vn 0 0 1\nf 1//1 2//1 3//1\n");
@@ -60,6 +72,28 @@ int main() {
     const auto nonfinite = write_obj(root, "nonfinite.obj", "v 0 0 nan\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
 
     RoadRenderMesh mesh{}; std::string error;
+    // Distant facade panels keep their outward surface and material, in all
+    // four orientations, while reducing a 24-vertex box to one 4-vertex panel.
+    for (int side=0; side<4; ++side) {
+        auto panel=procedural_document(metroplex::assets::AssetObjectKind::Box);
+        auto& object=panel.objects.front();
+        object.dimensions={1.2F,1.6F,.08F};
+        object.rotation_degrees[1]=static_cast<float>(side)*90.0F;
+        const float angle=static_cast<float>(side)*1.57079632679F;
+        object.position={5.0F*std::sin(angle),3.0F,5.0F*std::cos(angle)};
+        RoadRenderMesh full, compact;
+        AssetPreviewLimits limits; limits.compact_facade_panels=true;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,panel,full,&error));
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,panel,compact,&error,limits));
+        CHECK(full.vertices.size()==24U && compact.vertices.size()==4U);
+        for (const auto& vertex:compact.vertices) {
+            const auto found=std::find_if(full.vertices.begin(),full.vertices.end(),[&](const auto& other) {
+                return std::equal(std::begin(vertex.position),std::end(vertex.position),std::begin(other.position)) &&
+                    vertex.asset_material==other.asset_material;
+            });
+            CHECK(found!=full.vertices.end());
+        }
+    }
     CHECK(loads(root, document("models/tri.obj"), mesh, &error) && mesh.indices.size() == 3U);
     RoadRenderMesh repeat{}; CHECK(loads(root, document("models/tri.obj"), repeat) && repeat.indices == mesh.indices && repeat.vertices.size() == mesh.vertices.size());
     for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
@@ -126,8 +160,49 @@ int main() {
     auto caps = AssetPreviewLimits{}; caps.max_input_bytes = 1U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 4U; CHECK(!loads(root, document("models/quad.obj"), mesh, nullptr, caps)); caps = {}; caps.max_indices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 0U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps));
     const auto packaged_assets = std::filesystem::current_path()/"bin"/"assets";
     const auto builtins = metroplex::assets::make_builtin_growable_buildings();
-    CHECK(builtins.size() == 43U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
-    CHECK(builtins.back().document.name == "Split Atrium Offices");
+    CHECK(builtins.size() == 58U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
+    CHECK(builtins[42U].document.name == "Split Atrium Offices");
+    CHECK(builtins[44U].document.name == "Two Tone Townhouse");
+    CHECK(builtins[48U].document.name == "Business Street Slab");
+    CHECK(builtins[52U].document.name == "Rail Side Studio");
+    CHECK(builtins[55U].document.name == "Neighbourhood Court Block");
+    CHECK(builtins[56U].document.name == "Shopping Street Hall");
+    CHECK(builtins[57U].document.name == "Neighbourhood Clinic");
+    for (std::size_t i = 56U; i < 58U; ++i) {
+        const auto& doc = builtins[i].document;
+        CHECK(doc.growable.density == metroplex::assets::GrowableBuildingDensity::Low);
+        CHECK(doc.growable.footprint_width >= 12.0F);
+        CHECK(std::all_of(doc.objects.begin(), doc.objects.end(), [](const auto& o) {
+            return o.position[1] + o.dimensions[1] * .5F < 11.0F;
+        }));
+    }
+    // Ordinary high-density infill must have straight full-height walls,
+    // rather than another tier/crown variation of the same landmark.
+    for (std::size_t i=45U;i<53U;++i) {
+        const auto& doc=builtins[i].document;
+        CHECK(std::none_of(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
+            return o.name.find("setback")!=std::string::npos || o.name.find("crown")!=std::string::npos;
+        }));
+        const auto body=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
+            return o.name=="Commercial upper floors" || o.name=="Office tower";
+        });
+        CHECK(body!=doc.objects.end() && body->dimensions[0]>=doc.growable.footprint_width*.90F);
+        CHECK(doc.materials[6].texture.empty() && doc.materials[6].emission<.2F);
+    }
+    for (std::size_t i = 0; i < 2; ++i) {
+        const auto& objects = builtins[i].document.objects;
+        for (const auto name : {"Cottage rain shutter pocket", "Cottage window hood",
+                "Cottage shutter slats"}) {
+            const auto found = std::find_if(objects.begin(), objects.end(),
+                [&](const auto& object) { return object.name == name; });
+            CHECK(found != objects.end());
+            if (found != objects.end()) {
+                CHECK(found->position[1] - found->dimensions[1] * .5F > .18F);
+                CHECK(found->position[0] + found->dimensions[0] * .5F <
+                    builtins[i].document.growable.footprint_width * .5F);
+            }
+        }
+    }
     // Shipped Asset Builder revisions use the same immutable catalog path as
     // user publications, but are staged beside the executable. This keeps the
     // command source authoritative and avoids duplicating the house in the
@@ -207,6 +282,28 @@ int main() {
         has_object("Gravel side drainage beds") && has_object("Door pull handle"));
     CHECK(kawara_preview.vertices.size() == 2678U &&
         kawara_preview.indices.size() / 3U == 1328U);
+    // Distinct authored openings must not share the old UV-zero identity.
+    // Seeds are stable on reload and constant across each window triangle.
+    RoadRenderMesh repeated_kawara;
+    CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,
+        *kawara_house, repeated_kawara, &error));
+    CHECK(repeated_kawara.vertices.size() == kawara_preview.vertices.size());
+    std::array<bool, 64U> opening_seeds{};
+    for (std::size_t i = 0; i < kawara_preview.vertices.size(); ++i) {
+        const auto& v = kawara_preview.vertices[i];
+        CHECK(v.asset_material == repeated_kawara.vertices[i].asset_material);
+        const auto texture = (v.road_flags >> 24U) & 0x7fU;
+        if (texture >= 15U && texture <= 22U)
+            opening_seeds[(v.asset_material >> 2U) & 63U] = true;
+    }
+    CHECK(std::count(opening_seeds.begin(), opening_seeds.end(), true) >= 4);
+    for (std::size_t i = 0; i < kawara_preview.indices.size(); i += 3U) {
+        const auto& a = kawara_preview.vertices[kawara_preview.indices[i]];
+        const auto texture = (a.road_flags >> 24U) & 0x7fU;
+        if (texture < 15U || texture > 22U) continue;
+        CHECK(a.asset_material == kawara_preview.vertices[kawara_preview.indices[i+1]].asset_material);
+        CHECK(a.asset_material == kawara_preview.vertices[kawara_preview.indices[i+2]].asset_material);
+    }
     std::array<float, 3U> kawara_minimum{
         std::numeric_limits<float>::infinity(),
         std::numeric_limits<float>::infinity(),
@@ -233,7 +330,7 @@ int main() {
     metroplex::assets::GrowableBuildingCatalog shipped_growables;
     shipped_growables.reset_to_builtins();
     shipped_growables.append(shipped_catalog);
-    CHECK(shipped_growables.size() == 44U);
+    CHECK(shipped_growables.size() == builtins.size() + 1U);
     bool selected_kawara_house = false;
     for (std::uint64_t seed = 0U; seed < 4096U && !selected_kawara_house; ++seed) {
         const auto selected_house = shipped_growables.select(
@@ -249,7 +346,7 @@ int main() {
     RoadRenderMesh shipped_gallery_page;
     metroplex::graphics::GrowableBuildingGalleryLayout shipped_gallery_layout{};
     CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(
-        shipped_growables, packaged_assets, 43U, 1U, shipped_gallery_page,
+        shipped_growables, packaged_assets, 58U, 1U, shipped_gallery_page,
         &shipped_gallery_layout, &error));
     CHECK(shipped_gallery_layout.building_count == 1U &&
         !shipped_gallery_page.vertices.empty() &&
@@ -270,6 +367,8 @@ int main() {
     std::size_t gable_low_residential=0U;
     std::size_t hip_low_residential=0U;
     std::size_t mono_pitch_low_residential=0U;
+    std::size_t terrace_low_residential=0U;
+    std::size_t two_tone_low_residential=0U;
     std::size_t low_business_readable_walls=0U;
     std::size_t low_commercial_roof_copings=0U;
     std::size_t low_commercial_side_bays=0U;
@@ -310,23 +409,43 @@ int main() {
             builtin.document.growable.density == metroplex::assets::GrowableBuildingDensity::Low;
         if (narrow_house) {
             const auto& doc = builtin.document;
-            CHECK(doc.growable.theme == "japan" && doc.materials.size() == 8U);
+            const bool terrace = doc.name == "Roof Terrace House";
+            CHECK(doc.growable.theme == "japan" && doc.materials.size() == (terrace?11U:8U));
             CHECK(metroplex::assets::validate(doc,&error));
             CHECK(doc.materials[0].name == "Roof" && doc.materials[5].name == "Glass" &&
                 doc.materials[5].emission == 1.0F);
-            CHECK(doc.objects.size() >= 24U && doc.objects.size() <= 64U);
-            CHECK(doc.mesh_path.starts_with("models/houses/"));
+            CHECK(doc.objects.size() >= 24U && doc.objects.size() <= (terrace?128U:64U));
+            CHECK(terrace ? doc.mesh_path.empty() : doc.mesh_path.starts_with("models/houses/"));
             const auto has = [&](std::string_view part) {
                 return std::any_of(doc.objects.begin(), doc.objects.end(),
                     [&](const auto& o) { return o.name.find(part) != std::string::npos; });
             };
-            CHECK(has("Timber entrance door") && has("Side window glazing") &&
+            CHECK(has(terrace?"Reference entrance door":"Timber entrance door") && has("Side window glazing") &&
                 has("Rear kitchen window") && has("Rain downpipes") && has("Condenser grille"));
+            CHECK(has("House side boundary wall") && has("House front garden wall") &&
+                has("House boundary coping"));
+            if (doc.name == "Maple Detached" || doc.name == "Canal Row House" || doc.name == "Compact Hipped House") {
+                CHECK(has("House boundary fence posts") && has("House boundary fence rails") &&
+                    has("House boundary fence pickets"));
+            }
             gable_low_residential += has("Gable roof") ? 1U : 0U;
             hip_low_residential += has("Hip roof") ? 1U : 0U;
             mono_pitch_low_residential += has("Mono-pitch roof") ? 1U : 0U;
             attached_storefronts += has("Ground-floor storefront") ? 1U : 0U;
-            ++pitched_low_residential;
+            pitched_low_residential += terrace ? 0U : 1U;
+            if (terrace) {
+                CHECK(has("Roof terrace slab") && has("Roof terrace side parapets") &&
+                    has("Roof terrace end parapets") && has("Roof terrace access hatch"));
+                CHECK(std::none_of(doc.objects.begin(), doc.objects.end(), [](const auto& o) {
+                    return o.kind == metroplex::assets::AssetObjectKind::ImportedMesh;
+                }));
+                ++terrace_low_residential;
+            }
+            if (doc.name == "Two Tone Townhouse") {
+                CHECK(has("Two tone lower front cladding") && has("Two tone lower side cladding"));
+                CHECK(doc.materials[2].base_color[0] < doc.materials[1].base_color[0] * .65F);
+                ++two_tone_low_residential;
+            }
             RoadRenderMesh house_mesh;
             CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,house_mesh,&error));
             CHECK(house_mesh.indices.size()/3U < 2200U);
@@ -352,16 +471,38 @@ int main() {
             (builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Commercial ||
              builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Office);
         const bool balcony_resident=builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Residential;
-        CHECK(builtin.document.materials.size()==(balcony_resident ? 11U : signed_business ? 9U : 8U));
+        const bool tenant_frontage=builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Commercial && !signed_business;
+        const auto reference_materials=builtin.document.name=="Neighborhood Cafe" ||
+            builtin.document.name=="Repair Workshop" ? 3U : 0U;
+        CHECK(builtin.document.materials.size()==(balcony_resident || tenant_frontage ? 11U : signed_business ? 9U : 8U)+reference_materials);
+        if (tenant_frontage) {
+            const auto& doc=builtin.document;
+            std::size_t sign_count=0U,door_count=0U,shutter_count=0U;
+            for (const auto& o:doc.objects) {
+                if (o.name=="Tenant sign face") ++sign_count;
+                if (o.name=="Tenant door handle") ++door_count;
+                if (o.name=="Tenant closed shutter") ++shutter_count;
+                if (o.name.starts_with("Tenant ")) {
+                    CHECK(o.position[1]-o.dimensions[1]*.5F >= .1999F);
+                    CHECK(o.position[1]+o.dimensions[1]*.5F <= 3.4F);
+                    CHECK(std::abs(o.position[0])+o.dimensions[0]*.5F <= doc.growable.footprint_width*.5F);
+                    CHECK(o.position[2]>doc.growable.footprint_depth*.5F);
+                }
+            }
+            CHECK(sign_count>=2U && sign_count<=4U);
+            CHECK(door_count+shutter_count==sign_count && door_count>=1U);
+        }
         CHECK(builtin.document.materials[3].name==(builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Industrial ?
             "Factory identification" : "Road frontage"));
         CHECK(builtin.document.materials[4].name=="Architectural accent");
         CHECK(builtin.document.materials[5].name=="Secondary facade");
         CHECK(builtin.document.materials[6].name=="Daytime glazing");
-        CHECK(builtin.document.materials[6].texture == "window01_dark");
+        CHECK(builtin.document.materials[6].texture == "window01_dark" ||
+            builtin.document.materials[6].texture.empty());
         CHECK(builtin.document.materials[6].base_color[2] >
             builtin.document.materials[6].base_color[0]);
-        CHECK(!builtin.document.objects.empty() && builtin.document.objects.size()<=(detailed ? 128U : 32U));
+        CHECK(!builtin.document.objects.empty() && builtin.document.objects.size()<=
+            (detailed || builtin.document.name=="Repair Workshop" ? 128U : 32U));
         if (!detailed) {
             CHECK(std::any_of(builtin.document.objects.begin(),builtin.document.objects.end(),
                 [](const auto& o){return o.name=="Factory shutter slats";}));
@@ -373,7 +514,9 @@ int main() {
         if (window_facade) ++emissive_window_facades;
         if (builtin.document.growable.density ==
             metroplex::assets::GrowableBuildingDensity::High) {
-            CHECK(builtin.document.growable.footprint_width>=13.0F);
+            const bool narrow_infill=builtin.document.name=="Ekimae Tenant Building" ||
+                builtin.document.name=="Station Side Offices";
+            CHECK(builtin.document.growable.footprint_width>=(narrow_infill ? 11.0F : 13.0F));
             CHECK(builtin.document.growable.footprint_depth>=10.0F);
             ++broad_high_density_assets;
         }
@@ -386,6 +529,7 @@ int main() {
             builtin.document.growable.use !=
                 metroplex::assets::GrowableBuildingUse::Industrial;
         if (structured_urban) {
+            CHECK(builtin.document.materials[7].base_color[0] < .5F);
             if (builtin.document.growable.use == metroplex::assets::GrowableBuildingUse::Residential) {
                 CHECK(!has_named_part("side wing") && !has_named_part("crown"));
                 CHECK(!has_named_part("upper setback") && !has_named_part("paired wing"));
@@ -478,6 +622,15 @@ int main() {
         }
         const bool medium_density = builtin.document.growable.density ==
             metroplex::assets::GrowableBuildingDensity::Medium;
+        if (builtin.document.name == "Crescent Tech" ||
+            builtin.document.name == "Harbor Offices" ||
+            builtin.document.name == "Central Shops") {
+            CHECK(!has_named_part("Office crown"));
+            CHECK(!has_named_part("Commercial upper setback"));
+            CHECK(builtin.document.materials[6].texture.empty());
+            CHECK(builtin.document.materials[6].base_color[2] >
+                builtin.document.materials[6].base_color[0]);
+        }
         if (medium_density && builtin.document.growable.use ==
                 metroplex::assets::GrowableBuildingUse::Residential) {
             const bool courtyard = has_named_part("Apartment courtyard side wing");
@@ -504,9 +657,11 @@ int main() {
                 static_cast<unsigned>(rounded_core) + static_cast<unsigned>(stepped) == 1U);
             CHECK(builtin.document.growable.level == 2U);
             CHECK(builtin.document.growable.footprint_width >= 6.5F &&
-                builtin.document.growable.footprint_width <= 7.5F);
+                builtin.document.growable.footprint_width <=
+                    (builtin.document.name == "Civic Terrace Block" ? 14.0F : 8.0F));
             CHECK(builtin.document.growable.footprint_depth >= 8.0F &&
-                builtin.document.growable.footprint_depth <= 9.0F);
+                builtin.document.growable.footprint_depth <=
+                    (builtin.document.name == "Civic Terrace Block" ? 10.0F : 9.0F));
             if (rounded_core) {
                 const auto core = std::find_if(builtin.document.objects.begin(),
                     builtin.document.objects.end(), [](const auto& object) {
@@ -541,7 +696,12 @@ int main() {
         }
         if (medium_density && builtin.document.growable.use ==
                 metroplex::assets::GrowableBuildingUse::Office) {
-            const bool plate = has_named_part("Office service spine");
+            const bool plate = has_named_part("Office service spine") ||
+                builtin.document.name == "Canal Office Block" ||
+                builtin.document.name == "Crescent Tech" ||
+                builtin.document.name == "Harbor Offices" ||
+                builtin.document.name == "Local Business House" ||
+                builtin.document.name == "Rail Side Studio";
             const bool l_shape = has_named_part("Office medium side wing");
             const bool stepped = has_named_part("Office upper setback");
             const bool paired = has_named_part("Office medium paired wing");
@@ -587,6 +747,23 @@ int main() {
                 CHECK(has_named_part("Shop sign backing"));
                 ++low_commercial_roof_copings;
                 ++low_commercial_side_bays;
+                CHECK(has_named_part("Shop canvas awning"));
+                CHECK(has_named_part("Shop canvas valance"));
+                CHECK(has_named_part("Shop rear window glazing"));
+                CHECK(has_named_part("Shop rear service door"));
+                const auto& shop=builtin.document;
+                CHECK(shop.materials[4].texture.empty());
+                for (const auto& o:shop.objects) {
+                    if (o.name.starts_with("Shop canvas")) {
+                        CHECK(o.position[1]-o.dimensions[1]*.5F>2.65F);
+                        CHECK(o.position[2]+o.dimensions[2]*.5F<=shop.growable.footprint_depth*.5F+.91F);
+                        CHECK(o.dimensions[0]<=shop.growable.footprint_width);
+                    }
+                    if (o.name=="Shop rear window glazing") {
+                        CHECK(o.position[2]<-shop.growable.footprint_depth*.5F);
+                        CHECK(o.position[1]-o.dimensions[1]*.5F>3.0F);
+                    }
+                }
             } else {
                 CHECK(has_named_part("Urban window glazing"));
                 ++low_office_roof_copings;
@@ -686,10 +863,21 @@ int main() {
                 secondary.texture == "wall_tile_beige_01" ||
                 secondary.texture == "wall_concrete_stained_01" ||
                 secondary.texture == "wall_microtile_warm_02");
-            CHECK(secondary.emission == 0.0F && secondary.base_color[0] >= 0.64F &&
-                secondary.base_color[1] >= 0.68F && secondary.base_color[2] >= 0.62F &&
-                secondary.base_color[0] <= 0.86F && secondary.base_color[1] <= 0.82F &&
-                secondary.base_color[2] <= 0.84F);
+            CHECK(secondary.emission == 0.0F);
+            if (builtin.document.growable.use == metroplex::assets::GrowableBuildingUse::Commercial) {
+                const std::array<std::array<float,4>,4> street_palette{{
+                    {{.78F,.74F,.66F,1}}, {{.74F,.71F,.65F,1}},
+                    {{.62F,.49F,.41F,1}}, {{.70F,.72F,.69F,1}}}};
+                const bool infill=builtin.document.name=="Ekimae Tenant Building" ||
+                    builtin.document.name=="Shopping Street Block";
+                CHECK(infill ? secondary.base_color[0]>.70F && secondary.base_color[2]>.65F :
+                    std::find(street_palette.begin(),street_palette.end(),secondary.base_color)!=street_palette.end());
+            } else {
+                CHECK(secondary.base_color[0] >= 0.64F &&
+                    secondary.base_color[1] >= 0.68F && secondary.base_color[2] >= 0.62F &&
+                    secondary.base_color[0] <= 0.86F && secondary.base_color[1] <= 0.82F &&
+                    secondary.base_color[2] <= 0.84F);
+            }
             if (secondary.base_color[0] > secondary.base_color[2] + 0.05F)
                 ++high_urban_warm_walls;
             if (secondary.base_color[2] > secondary.base_color[0] + 0.05F)
@@ -776,28 +964,30 @@ int main() {
         }
     }
     CHECK(emissive_window_facades==0U);
-    CHECK(structured_window_bay_assets==24U);
-    CHECK(medium_residential_mass_variants==4U);
+    CHECK(structured_window_bay_assets==35U);
+    CHECK(medium_residential_mass_variants==5U);
     CHECK(medium_residential_courtyard_assets==0U);
-    CHECK(medium_commercial_mass_variants==4U);
-    CHECK(medium_commercial_plate_assets==1U);
+    CHECK(medium_commercial_mass_variants==7U);
+    CHECK(medium_commercial_plate_assets==4U);
     CHECK(medium_commercial_l_shaped_assets==1U);
     CHECK(medium_commercial_rounded_assets==1U);
     CHECK(medium_commercial_stepped_assets==1U);
-    CHECK(medium_office_mass_variants==4U);
+    CHECK(medium_office_mass_variants==7U);
     CHECK(medium_office_paired_assets==1U);
-    CHECK(medium_l_shaped_assets==2U);
-    CHECK(medium_stepped_assets==1U);
-    CHECK(broad_high_density_assets==14U);
-    CHECK(pitched_low_residential==6U);
+    // Harbor Offices is now a calm plate; Station Mall retains the L block.
+    CHECK(medium_l_shaped_assets==1U);
+    CHECK(medium_stepped_assets==0U); // Ordinary office walls no longer form tiered towers.
+    CHECK(broad_high_density_assets==18U);
+    CHECK(pitched_low_residential==7U);
+    CHECK(terrace_low_residential==1U && two_tone_low_residential==1U);
     CHECK(gable_low_residential==3U);
     CHECK(hip_low_residential==2U);
-    CHECK(mono_pitch_low_residential==1U);
-    CHECK(low_business_readable_walls==6U);
-    CHECK(low_commercial_roof_copings==3U);
-    CHECK(low_commercial_side_bays==3U);
-    CHECK(low_office_roof_copings==3U);
-    CHECK(low_office_window_bays==3U);
+    CHECK(mono_pitch_low_residential==2U);
+    CHECK(low_business_readable_walls==8U);
+    CHECK(low_commercial_roof_copings==4U);
+    CHECK(low_commercial_side_bays==4U);
+    CHECK(low_office_roof_copings==4U);
+    CHECK(low_office_window_bays==4U);
     CHECK(attached_storefronts==1U);
     CHECK(industrial_roof_variants==7U);
     CHECK(industrial_roof_materials==7U);
@@ -808,7 +998,7 @@ int main() {
     CHECK(industrial_low_medium_scale_contracts==5U);
     CHECK(industrial_sawtooth && industrial_long_span && industrial_clerestory);
     CHECK(setback_terraces>=4U);
-    CHECK(high_urban_light_walls==12U);
+    CHECK(high_urban_light_walls==16U);
     CHECK(high_urban_dark_faces==0U); // No upper mass retains the legacy photo material slot.
     CHECK(high_urban_warm_walls>=6U);
     CHECK(high_urban_cool_walls>=4U);
@@ -820,11 +1010,11 @@ int main() {
     RoadRenderMesh gallery_mesh;
     CHECK(metroplex::graphics::build_growable_building_gallery_mesh(
         gallery_catalog, packaged_assets, gallery_mesh, &gallery_layout, &error));
-    CHECK(gallery_layout.building_count==43U);
+    CHECK(gallery_layout.building_count==58U);
     CHECK(gallery_layout.width>80.0 && gallery_layout.depth>70.0);
     CHECK(gallery_layout.maximum_height>=44.0);
     CHECK(!gallery_mesh.vertices.empty() && !gallery_mesh.indices.empty());
-    std::array<bool, 4U> medium_commercial_selection_coverage{};
+    std::array<bool, 7U> medium_commercial_selection_coverage{};
     for (std::uint64_t seed = 0U; seed < 256U; ++seed) {
         const auto selection = gallery_catalog.select(
             metroplex::assets::GrowableBuildingUse::Commercial,
@@ -841,6 +1031,12 @@ int main() {
             medium_commercial_selection_coverage[2] = true;
         else if (selected->name == "Terrace Exchange")
             medium_commercial_selection_coverage[3] = true;
+        else if (selected->name == "Shotengai Terrace")
+            medium_commercial_selection_coverage[4] = true;
+        else if (selected->name == "Corner Clinic Shops")
+            medium_commercial_selection_coverage[5] = true;
+        else if (selected->name == "Civic Terrace Block")
+            medium_commercial_selection_coverage[6] = true;
         else
             CHECK(false);
     }
@@ -869,8 +1065,14 @@ int main() {
     if (!std::filesystem::exists(source_root/"shaders"/"basic.hlsl"))
         source_root=std::filesystem::current_path().parent_path().parent_path();
     const auto shader=read_text(source_root/"shaders"/"basic.hlsl");
-    CHECK(shader.find("const int2 roomCell")!=std::string::npos);
-    CHECK(shader.find("roomRandom < occupancy")!=std::string::npos);
+    CHECK(shader.find("uint windowRoomHash(PixelInput input")!=std::string::npos);
+    CHECK(shader.find("opening * 0x165667b1U")!=std::string::npos);
+    CHECK(shader.find("windowCurtainTransmission(input.roadCoordinates, roomHash)")!=std::string::npos);
+    // Room occupancy now fades around the deterministic threshold instead of
+    // abruptly flipping every window that crosses it.
+    CHECK(shader.find("smoothstep(roomRandom - 0.035f")!=std::string::npos);
+    CHECK(shader.find("morningHome")!=std::string::npos &&
+        shader.find("eveningHome")!=std::string::npos);
     CHECK(shader.find("liftedGlass")!=std::string::npos);
     CHECK(shader.find("roadMoonSpec")!=std::string::npos);
     CHECK(shader.find("streetLampPool(input, activityProfile)")!=std::string::npos);

@@ -1,8 +1,50 @@
 #pragma once
 #include "engine/graphics/road_render.h"
+#include <array>
 #include <cmath>
+#include <cstdint>
 
 namespace metroplex::graphics {
+
+enum class JapaneseSignRole : std::uint8_t {
+    Storefront,
+    Office,
+    Factory,
+    Transit,
+    Park,
+    Dock,
+};
+
+// The building Texture2DArray is the reusable sign atlas. Keep role-specific
+// choices semantically plausible while cycling entity IDs inside each 64 m
+// district cell; a street can therefore vary without random mirrored text or
+// per-building baked facade images.
+[[nodiscard]] inline std::uint32_t select_japanese_sign_texture(
+    JapaneseSignRole role, std::int64_t district_x, std::int64_t district_z,
+    std::uint64_t entity_id) noexcept {
+    constexpr std::array<std::uint32_t, 4U> storefront{46U, 52U, 50U, 49U};
+    constexpr std::array<std::uint32_t, 3U> office{48U, 52U, 49U};
+    constexpr std::array<std::uint32_t, 3U> factory{47U, 49U, 53U};
+    constexpr std::array<std::uint32_t, 3U> transit{52U, 50U, 49U};
+    constexpr std::array<std::uint32_t, 2U> park{51U, 53U};
+    constexpr std::array<std::uint32_t, 3U> dock{47U, 49U, 53U};
+    const auto phase = entity_id +
+        static_cast<std::uint64_t>(district_x) * 3U +
+        static_cast<std::uint64_t>(district_z) * 5U;
+    const auto pick = [phase](const auto& candidates) {
+        return candidates[static_cast<std::size_t>(phase % candidates.size())];
+    };
+    switch (role) {
+    case JapaneseSignRole::Storefront: return pick(storefront);
+    case JapaneseSignRole::Office: return pick(office);
+    case JapaneseSignRole::Factory: return pick(factory);
+    case JapaneseSignRole::Transit: return pick(transit);
+    case JapaneseSignRole::Park: return pick(park);
+    case JapaneseSignRole::Dock: return pick(dock);
+    }
+    return 52U;
+}
+
 // A single outward-facing label, +Z at rotation zero. Texture slots are the
 // append-only buildings manifest slots. Backboard/support is owned by caller.
 inline void append_japanese_sign_face(RoadRenderMesh& mesh,double x,double bottom,double z,

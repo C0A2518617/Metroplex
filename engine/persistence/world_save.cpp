@@ -1,4 +1,5 @@
 #include "engine/persistence/world_save.h"
+#include <memory>
 #include "engine/persistence/building_save.h"
 #include "engine/core/atomic_file.h"
 
@@ -1460,7 +1461,7 @@ bool read_rail(Reader& r, WorldSaveState& state, std::uint32_t section_version) 
             r.f64(v.waiting_passengers) && r.f64(v.usage) &&
             (section_version < 3U || read_station_document_revision(r, v.document_revision)) &&
             (section_version < 6U || (r.u8(layout) &&
-                layout <= static_cast<std::uint8_t>(rail::RailStationLayout::CentralTenCar))) &&
+                layout <= static_cast<std::uint8_t>(rail::RailStationLayout::CorridorThreeCar))) &&
             (section_version < 7U || r.f64(v.heading_radians)) &&
             (v.layout = static_cast<rail::RailStationLayout>(layout), true);
     })) return false;
@@ -1509,7 +1510,9 @@ bool read_chronology(Reader& reader, WorldSaveState& state,
     std::uint32_t section_version) {
     if (!reader.f64(state.solar_hour) || state.solar_hour < 0.0 ||
         state.solar_hour >= 24.0) return false;
-    const auto metric_count = section_version >= 5U ? ui::HistoryMetricCount :
+    const auto metric_count = section_version >= 7U ? ui::HistoryMetricCount :
+        section_version >= 6U ? ui::HistoryMetricV6Count :
+        section_version >= 5U ? ui::HistoryMetricV5Count :
         section_version >= 4U ? ui::HistoryMetricV4Count :
         section_version >= 3U ? ui::HistoryMetricV3Count :
         section_version >= 2U ? ui::HistoryMetricV2Count : ui::HistoryMetricV1Count;
@@ -1550,6 +1553,31 @@ void write_utility_facilities(Writer& writer, const WorldSaveState& state) {
     }
 }
 
+bool valid_placed_asset(const WorldSaveState::PlacedAsset& asset) {
+    return asset.revision.revision != 0U &&
+        std::any_of(asset.revision.id.words.begin(), asset.revision.id.words.end(), [](auto word) { return word != 0; }) &&
+        std::isfinite(asset.x) && std::isfinite(asset.z) && std::abs(asset.x) <= 1.0e9 && std::abs(asset.z) <= 1.0e9;
+}
+
+void write_props(Writer& writer, const WorldSaveState& state) {
+    write_count(writer, state.placed_props);
+    for (const auto& prop : state.placed_props) {
+        writer.u64(prop.id); writer.u8(static_cast<std::uint8_t>(prop.kind));
+        writer.f64(prop.x); writer.f64(prop.z); writer.f64(prop.rotation);
+    }
+}
+bool read_props(Reader& reader, WorldSaveState& state) {
+    if (!read_vector(reader, state.placed_props, world::maximum_placed_props,
+        [](Reader& r, world::PlacedProp& prop) {
+            std::uint8_t kind = 0;
+            if (!r.u64(prop.id) || !r.u8(kind) || !r.f64(prop.x) ||
+                !r.f64(prop.z) || !r.f64(prop.rotation)) return false;
+            prop.kind = static_cast<world::PropKind>(kind);
+            return world::valid_prop(prop);
+        })) return false;
+    return world::valid_props(state.placed_props);
+}
+
 bool read_utility_facilities(Reader& reader, WorldSaveState& state,
     std::uint32_t) {
     state.has_utility_facilities = false;
@@ -1574,8 +1602,54 @@ bool read_utility_facilities(Reader& reader, WorldSaveState& state,
         });
 }
 
+bool validate_road_distribution(const WorldSaveState& state, SaveError* error_out) {
+    const auto& d = state.road_distribution;
+    const auto fail = [&] { error(error_out, SaveErrorCode::InvalidReference, "invalid road utility distribution ownership"); return false; };
+    if (!d.enabled) {
+        if (d.import_enabled || d.import_node || !d.generated_nodes.empty() ||
+            std::any_of(d.import_sources.begin(), d.import_sources.end(), [](auto id) { return id != 0; }) ||
+            std::any_of(d.generated_edges.begin(), d.generated_edges.end(), [](const auto& ids) { return !ids.empty(); })) return fail();
+        return true;
+    }
+    if (d.generated_nodes.size() > 1'000'000U) return fail();
+    std::unordered_set<std::uint64_t> power_nodes, water_nodes, sewage_nodes, consumers, owned;
+    for (const auto& n : state.power.nodes) power_nodes.insert(n.id);
+    for (const auto& n : state.water.nodes) water_nodes.insert(n.id);
+    for (const auto& n : state.sewage.nodes) sewage_nodes.insert(n.id);
+    for (const auto& chunk : state.world.chunks) consumers.insert(water::chunk_utility_node_id(chunk.coord));
+    const auto shared = [&](auto id) { return id && power_nodes.contains(id) && water_nodes.contains(id) && sewage_nodes.contains(id) && !consumers.contains(id); };
+    for (auto id : d.generated_nodes) if (!shared(id) || id == d.import_node || !owned.insert(id).second) return fail();
+    for (const auto& placement : state.utility_facilities.placements)
+        if (owned.contains(placement.utility_node_id) || placement.utility_node_id == d.import_node) return fail();
+    const auto edges_valid = [&](const auto& edges, const auto& ids) {
+        if (ids.size() > 1'000'000U) return false;
+        std::unordered_map<std::uint64_t, bool> valid;
+        for (const auto& e : edges) valid.emplace(e.id, owned.contains(e.from) || owned.contains(e.to));
+        std::unordered_set<std::uint64_t> seen;
+        for (auto id : ids) if (!seen.insert(id).second || !valid.contains(id) || !valid.at(id)) return false;
+        for (const auto& [id,incident] : valid) if (incident && !seen.contains(id)) return false;
+        return true;
+    };
+    if (!edges_valid(state.power.lines, d.generated_edges[0]) || !edges_valid(state.water.pipes, d.generated_edges[1]) ||
+        !edges_valid(state.sewage.pipes, d.generated_edges[2])) return fail();
+    const auto source_at = [&](const auto& sources, auto id) {
+        return id && std::any_of(sources.begin(), sources.end(), [&](const auto& s) { return s.id == id && s.node == d.import_node; });
+    };
+    if (d.import_node) {
+        if (!shared(d.import_node) || !source_at(state.power.generators, d.import_sources[0]) ||
+            !source_at(state.water.sources, d.import_sources[1]) || !source_at(state.water.treatments, d.import_sources[2]) ||
+            !source_at(state.sewage.treatments, d.import_sources[3])) return fail();
+    } else if (std::any_of(d.import_sources.begin(), d.import_sources.end(), [](auto id) { return id != 0; })) return fail();
+    transport::RoadNetworkSource roads;
+    if (!roads.restore_persistent_state(state.roads)) return fail();
+    utilities::RoadDistributionLayout layout; layout.rebuild(roads);
+    if (layout.districts().size() != d.generated_nodes.size()) return fail();
+    return true;
+}
+
 bool validate_utility_facilities(const WorldSaveState& state,
     SaveError* error_out) {
+    if (!validate_road_distribution(state, error_out)) return false;
     if (!state.has_utility_facilities) return true;
     const auto& saved = state.utility_facilities;
     if (saved.next_node_id == 0U || saved.next_record_id == 0U ||
@@ -1665,7 +1739,7 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::BuildingDevelopment) return 2U;
     if (id == SaveSectionId::Zoning) return 2U;
     if (id == SaveSectionId::Rail) return 11U;
-    if (id == SaveSectionId::Chronology) return 5U;
+    if (id == SaveSectionId::Chronology) return 7U;
     if (id == SaveSectionId::ParcelBuildings) return BuildingSaveVersion;
     if (id == SaveSectionId::MunicipalFinance) return 6U;
     if (id == SaveSectionId::UtilityFacilities) return 2U;
@@ -1702,6 +1776,20 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::ParcelBuildings, [&state](Writer& w) { write_parcel_buildings(w, state); });
     add(SaveSectionId::UtilityFacilities, [&state](Writer& w) { write_utility_facilities(w, state); });
     add(SaveSectionId::Chronology, [&state](Writer& w) { write_chronology(w, state); });
+    add(SaveSectionId::PlacedProps, [&state](Writer& w) { write_props(w, state); });
+    add(SaveSectionId::PlacedAssets, [&state](Writer& w) {
+        write_count(w, state.placed_assets);
+        for (const auto& asset : state.placed_assets) {
+            write_asset_revision(w, asset.revision); w.f64(asset.x); w.f64(asset.z);
+        }
+    });
+    add(SaveSectionId::RoadDistribution, [&state](Writer& w) {
+        const auto& d = state.road_distribution;
+        w.boolean(d.enabled); w.boolean(d.import_enabled); w.u64(d.import_node);
+        for (auto id : d.import_sources) w.u64(id);
+        write_count(w, d.generated_nodes); for (auto id : d.generated_nodes) w.u64(id);
+        for (const auto& edges : d.generated_edges) { write_count(w, edges); for (auto id : edges) w.u64(id); }
+    });
     // Rail remains the final payload for the focused v2/v3 migration fixtures,
     // which truncate only the tail introduced by newer Rail section versions.
     add(SaveSectionId::Rail, [&state](Writer& w) { write_rail(w, state); });
@@ -1735,6 +1823,9 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
     bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, corridors_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false, parcel_buildings_seen = false, rail_seen = false, chronology_seen = false, utility_facilities_seen = false;
+    bool props_seen = false;
+    bool placed_assets_seen = false;
+    bool road_distribution_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -1762,6 +1853,24 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::UtilityFacilities: utility_facilities_seen = true; ok = read_utility_facilities(reader, state, entry.version); break;
         case SaveSectionId::Rail: rail_seen = true; ok = read_rail(reader, state, entry.version); break;
         case SaveSectionId::Chronology: chronology_seen = true; ok = read_chronology(reader, state, entry.version); break;
+        case SaveSectionId::PlacedProps: props_seen = true; ok = read_props(reader, state); break;
+        case SaveSectionId::PlacedAssets:
+            placed_assets_seen = true;
+            ok = read_vector(reader, state.placed_assets, 10'000U,
+                [](Reader& r, WorldSaveState::PlacedAsset& asset) {
+                    return read_asset_revision(r, asset.revision) && r.f64(asset.x) && r.f64(asset.z) && valid_placed_asset(asset);
+                }); break;
+        case SaveSectionId::RoadDistribution: {
+            road_distribution_seen = true;
+            auto& d = state.road_distribution;
+            ok = reader.boolean(d.enabled) && reader.boolean(d.import_enabled) && reader.u64(d.import_node);
+            for (auto& id : d.import_sources) ok = ok && reader.u64(id);
+            const auto read_ids = [&](auto& ids) { return read_vector(reader, ids, 1'000'000U,
+                [](Reader& r, std::uint64_t& id) { return r.u64(id) && id != 0; }); };
+            ok = ok && read_ids(d.generated_nodes);
+            for (auto& ids : d.generated_edges) ok = ok && read_ids(ids);
+            break;
+        }
         default: ok = true; break;
         }
         if (!ok || reader.remaining() != 0U) { const auto message = "invalid save section payload id=" + std::to_string(static_cast<std::uint32_t>(entry.id)) + " remaining=" + std::to_string(reader.remaining()); error(error_out, SaveErrorCode::InvalidRecord, message.c_str()); return false; }
@@ -1769,7 +1878,8 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen && finance_seen && building_seen && rail_seen) ||
         (version >= 16U && !corridors_seen) || (version >= 17U && !parcel_buildings_seen) ||
         (version >= 18U && !chronology_seen) ||
-        (version >= 20U && !utility_facilities_seen)) {
+        (version >= 20U && !utility_facilities_seen) || (version >= 21U && !props_seen) ||
+        (version >= 22U && !placed_assets_seen) || (version >= 23U && !road_distribution_seen)) {
         error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false;
     }
     state.has_chronology = chronology_seen;
@@ -2326,6 +2436,13 @@ std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
 }
 
 bool save_world(const std::filesystem::path& path, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+    if (state.placed_assets.size() > 10'000U ||
+        !std::all_of(state.placed_assets.begin(), state.placed_assets.end(), valid_placed_asset)) {
+        error(error_out, SaveErrorCode::InvalidRecord, "invalid placed assets"); return false;
+    }
+    if (!world::valid_props(state.placed_props)) {
+        error(error_out, SaveErrorCode::InvalidRecord, "invalid placed props"); return false;
+    }
     const auto total_start = std::chrono::steady_clock::now();
     if (report != nullptr) *report = {};
     if (!validate_utility_facilities(state, error_out)) return false;
@@ -2375,7 +2492,9 @@ bool load_world(const std::filesystem::path& path, WorldSaveState& state, SaveRe
     budget.bytes(static_cast<std::uint64_t>(end));
     std::vector<std::uint8_t> bytes(static_cast<std::size_t>(end)); input.seekg(0); input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())); if (!input && !bytes.empty()) { error(error_out, SaveErrorCode::Truncated, "save file read failed"); return false; }
     const auto read_end = std::chrono::steady_clock::now();
-    WorldSaveState decoded{}; const auto decode_start = read_end; if (!decode_sections(bytes, decoded, report, error_out, budget)) return false; const auto decode_end = std::chrono::steady_clock::now();
+    auto decoded_storage = std::make_unique<WorldSaveState>();
+    auto& decoded = *decoded_storage;
+    const auto decode_start = read_end; if (!decode_sections(bytes, decoded, report, error_out, budget)) return false; const auto decode_end = std::chrono::steady_clock::now();
     if (decoded.asset_schema_version != 1U || decoded.projection_version != 1U) { error(error_out, SaveErrorCode::AssetVersionMismatch, "save requires an unsupported asset or projection version"); return false; }
     state = std::move(decoded);
     if (report != nullptr) { report->file_size = bytes.size(); report->file_read_ms = std::chrono::duration<double, std::milli>(read_end - read_start).count(); report->decode_ms = std::chrono::duration<double, std::milli>(decode_end - decode_start).count(); report->authoritative_hash_after = authoritative_state_hash(state); report->total_load_ms = std::chrono::duration<double, std::milli>(decode_end - total_start).count(); }

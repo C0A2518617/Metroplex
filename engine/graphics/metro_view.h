@@ -25,6 +25,7 @@ inline constexpr double metro_overview_extent_m = 262144.0;
 // quarter of the former 257^2 workload.
 inline constexpr std::uint32_t metro_overview_resolution = 97;
 inline constexpr float metro_overview_depth_separation_m = 0.75F;
+inline constexpr float metro_ground_fallback_lowering_m = 32.0F;
 // Semantic transport overlay layers are deliberately separated in world Y.
 // Overview structures remain grounded; only a tiny offset prevents terrain
 // z-fighting at their bottom edge.
@@ -50,6 +51,16 @@ struct MetroGroundFootprint {
     std::array<transport::RoadWorldPosition, 4> corners{};
     RoadRenderBounds bounds{1.0, 1.0, -1.0, -1.0};
     bool valid = false;
+};
+
+// The visual zoom band and the ground-surface coverage band are related but
+// intentionally independent. A shallow perspective camera can see a much
+// longer ground footprint than its nominal visible-width band suggests.
+struct MetroOverviewCoverage {
+    MetroZoomBand band = MetroZoomBand::Close;
+    transport::RoadWorldPosition center{};
+    double margin_m = 0.0;
+    bool covers = false;
 };
 
 enum class MetroGroundRepresentation : std::uint8_t { None, Detailed, Overview, Fallback };
@@ -81,15 +92,18 @@ struct MetroOverviewStructure {
 [[nodiscard]] const char* metro_zoom_band_name(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_detailed_terrain(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_detailed_water(MetroZoomBand band) noexcept;
-[[nodiscard]] bool metro_draw_buildings(MetroZoomBand band) noexcept;
+[[nodiscard]] bool metro_draw_buildings(MetroZoomBand band, bool overview_covers_view = true) noexcept;
 [[nodiscard]] bool metro_draw_local_roads(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_overview(MetroZoomBand band) noexcept;
+[[nodiscard]] bool metro_draw_overview_overlay(MetroZoomBand band) noexcept;
 [[nodiscard]] double metro_overview_extent(MetroZoomBand band) noexcept;
 [[nodiscard]] transport::RoadWorldPosition metro_overview_center(
     double camera_x, double camera_z, MetroZoomBand band) noexcept;
 [[nodiscard]] MetroGroundFootprint metro_camera_ground_footprint(
     const RoadCamera& camera, std::uint32_t viewport_width, std::uint32_t viewport_height,
-    double target_plane_y) noexcept;
+    double target_plane_y, bool include_landscape_horizon = false) noexcept;
+[[nodiscard]] MetroOverviewCoverage metro_landscape_coverage(
+    const RoadCamera& camera, std::uint32_t viewport_width, std::uint32_t viewport_height) noexcept;
 [[nodiscard]] transport::RoadWorldPosition metro_overview_center_for_footprint(
     const MetroGroundFootprint& footprint, MetroZoomBand band, double margin_m = 0.0) noexcept;
 [[nodiscard]] RoadRenderBounds metro_overview_bounds(
@@ -100,6 +114,9 @@ struct MetroOverviewStructure {
 [[nodiscard]] bool metro_overview_covers_footprint(
     const RoadRenderBounds& overview_bounds, const MetroGroundFootprint& footprint,
     double margin_m = 0.0) noexcept;
+[[nodiscard]] MetroOverviewCoverage metro_overview_coverage(
+    MetroZoomBand minimum_band, const MetroGroundFootprint& footprint,
+    double camera_world_height) noexcept;
 [[nodiscard]] bool metro_surface_coverage_valid(const MetroSurfaceCoverageState& coverage) noexcept;
 [[nodiscard]] MetroGroundRepresentation metro_active_ground_representation(
     const MetroSurfaceCoverageState& coverage) noexcept;
@@ -139,5 +156,8 @@ struct MetroOverviewMesh {
     transport::RoadWorldPosition center = {},
     bool aggregate_overlay = true,
     std::span<const MetroOverviewStructure> structures = {});
+[[nodiscard]] MetroOverviewMesh build_metro_ground_fallback(
+    const MetroGroundFootprint& footprint, double plane_y,
+    double margin_m = 0.0);
 
 } // namespace metroplex::graphics

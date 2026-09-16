@@ -3,6 +3,7 @@
 #include "engine/core/log.h"
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <imm.h>
 #include <string>
@@ -120,6 +121,47 @@ void Win32Window::destroy() noexcept {
 }
 
 bool Win32Window::pump_messages() {
+    if (message_diagnostics_enabled_) {
+        // Diagnostic captures only: separate sent-message/OS work inside Peek
+        // from dispatched callbacks. Never drop, defer or reorder input.
+        using Clock = std::chrono::steady_clock;
+        const auto started = Clock::now();
+        double peek_ms = 0.0, dispatch_ms = 0.0, longest_dispatch_ms = 0.0;
+        unsigned count = 0U, longest_message = 0U;
+        wchar_t longest_class[128]{};
+        for (;;) {
+            MSG message{};
+            const auto before_peek = Clock::now();
+            const auto available = PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE);
+            const auto after_peek = Clock::now();
+            peek_ms += std::chrono::duration<double, std::milli>(after_peek - before_peek).count();
+            if (!available) break;
+            if (message.message == WM_QUIT) return false;
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+            const auto elapsed = std::chrono::duration<double, std::milli>(Clock::now() - after_peek).count();
+            dispatch_ms += elapsed;
+            ++count;
+            if (elapsed > longest_dispatch_ms) {
+                longest_dispatch_ms = elapsed;
+                longest_message = message.message;
+                longest_class[0] = L'\0';
+                if (elapsed > 4.0 && message.hwnd)
+                    (void)GetClassNameW(message.hwnd, longest_class, 128);
+            }
+        }
+        const auto total_ms = std::chrono::duration<double, std::milli>(Clock::now() - started).count();
+        if (total_ms > 8.0) {
+            char window_class[256]{};
+            (void)WideCharToMultiByte(CP_UTF8, 0, longest_class, -1,
+                window_class, 256, nullptr, nullptr);
+            core::log_format(core::LogLevel::Info,
+                "Slow message pump total_ms={} peek_ms={} dispatch_ms={} count={} longest_ms={} message={} class={}",
+                total_ms, peek_ms, dispatch_ms, count, longest_dispatch_ms,
+                longest_message, window_class);
+        }
+        return true;
+    }
     MSG message{};
     while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
         if (message.message == WM_QUIT) return false;

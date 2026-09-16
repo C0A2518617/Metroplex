@@ -340,6 +340,17 @@ ChunkWorld::ChunkWorld(WorldConfig config) : config_(config) {
     }
 }
 
+ChunkWorld ChunkWorld::aggregate_snapshot() const {
+    ChunkWorld result(config_);
+    result.chunks_.clear();
+    result.index_.clear();
+    for (const auto& chunk : chunks_) {
+        result.index_.emplace(chunk.coord_, static_cast<ChunkIndex>(result.chunks_.size()));
+        result.chunks_.emplace_back(chunk.coord_, ChunkState::Cold, chunk.resident_, chunk.aggregate_);
+    }
+    return result;
+}
+
 Chunk* ChunkWorld::find(ChunkCoord coord) noexcept {
     const auto found = index_.find(coord);
     return found == index_.end() ? nullptr : &chunks_[found->second];

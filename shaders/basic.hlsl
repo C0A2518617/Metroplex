@@ -1,3 +1,5 @@
+#include "vehicle_material.h"
+
 struct VertexInput {
     float3 position : POSITION;
     float4 vertexColor : COLOR0;
@@ -52,6 +54,7 @@ struct PixelInput {
     float4 materialTint : TEXCOORD5;
     nointerpolation uint assetMaterial : TEXCOORD6;
     float3 cameraRelativePosition : TEXCOORD7;
+    float3 foliageNormal : TEXCOORD8;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -106,12 +109,17 @@ cbuffer SceneLightConstants : register(b3) {
     float nightFactor;
     float lightPadding0;
     float3 sunColor;
-    float informationViewStrength;
+    float informationWeatherPacked;
 };
 
+float informationViewStrengthValue() { return fmod(informationWeatherPacked, 2.0f); }
+float weatherWetness() { return fmod(floor(informationWeatherPacked * 0.5f + 0.0001f),2.0f); }
+bool cinemaEnabled() { return informationWeatherPacked >= 4.0f; }
+#include "cinematic.hlsli"
+
 float3 sceneAmbientColor() {
-    return lerp(float3(0.120f, 0.140f, 0.200f),
-        float3(0.38f, 0.42f, 0.48f), daylight);
+    return lerp(float3(0.120f, 0.135f, 0.170f),
+        float3(0.30f, 0.36f, 0.44f), daylight);
 }
 
 float3 metroFogColor() {
@@ -203,6 +211,28 @@ bool trace_water_reflection(float3 origin, float3 direction, out float3 reflecti
 
 PixelInput main(VertexInput input) {
     PixelInput output;
+    const bool smoke=input.assetMaterial==0x534d4b45U;
+    float smokeOpacity=0;
+    if(smoke) {
+        const float age=frac(waterAnimationTime/5.0f+float(input.roadProfile&65535U)/65536.0f);
+        const float radius=.16f+age*.95f;
+        // Keep newborn particles at the outlet until they become visible.
+        // A linear rise plus a long birth fade left a detached plume above it.
+        const float rise=age*age;
+        input.position+=float3(rise*2.0f+sin(age*8.0f+input.roadProfile)*rise*.18f,
+            rise*5.0f,rise*.7f);
+        input.position+=normalize(cameraRow0.xyz)*input.roadCoordinates.x*radius+
+            normalize(cameraRow1.xyz)*input.roadCoordinates.y*radius;
+        smokeOpacity=smoothstep(0,.035f,age)*(1-smoothstep(.45f,1,age))*.32f;
+    }
+    if (input.traffic == 254U && input.roadProfile == 0U &&
+        (input.assetMaterial & (1U << 27U)) != 0U) {
+        const float phase = float(input.assetMaterial & 255U) * .02464f;
+        const float flex = float((input.assetMaterial >> 8U) & 255U) / 255.0f;
+        const float sway = sin(waterAnimationTime * 1.1f + phase) * .055f +
+            sin(waterAnimationTime * 2.3f + phase * 1.7f) * .012f;
+        input.position.xz += float2(1.0f,.38f) * sway * flex * flex;
+    }
     float3 relative = input.position;
     relative.xz -= cameraOriginXZ;
     const float4 world = float4(relative, 1.0f);
@@ -218,18 +248,38 @@ PixelInput main(VertexInput input) {
     output.worldPosition = input.position;
     output.traffic = input.traffic;
     output.roadCoordinates = input.roadCoordinates;
-    output.roadProfile = input.roadProfile;
+    const bool smoothActor = (input.traffic == 30U || input.traffic == 31U || input.traffic == 50U) &&
+        (input.roadFlags & (1U << 15U)) != 0U;
+    output.roadProfile = smoothActor ? 0U : input.roadProfile;
     output.roadFlags = input.roadFlags;
     output.materialTint = input.vertexColor;
     output.assetMaterial = input.assetMaterial;
+    float2 oct=input.roadCoordinates;
+    if(input.traffic==254U && input.roadProfile==0U && (input.assetMaterial&0x0c000000U)==0x0c000000U)
+        oct=float2((input.assetMaterial>>16U)&31U,(input.assetMaterial>>21U)&31U)*(2.0f/31.0f)-1;
+    float3 foliageN=float3(oct.x,1-abs(oct.x)-abs(oct.y),oct.y);
+    if(foliageN.y<0) foliageN.xz=(1-abs(foliageN.zx))*float2(oct.x<0?-1:1,oct.y<0?-1:1);
+    output.foliageNormal=normalize(foliageN);
+    if(smoothActor) output.foliageNormal=normalize(float3(
+        input.roadProfile & 1023U,(input.roadProfile >> 10U) & 1023U,
+        (input.roadProfile >> 20U) & 1023U) * (2.0f/1023.0f)-1.0f);
     // Interpolate the small camera-relative coordinates independently. Taking
     // derivatives after interpolation of absolute map coordinates loses the
     // sub-pixel differences on distant lots, turning flat walls into speckles.
     output.cameraRelativePosition = relative;
+    if(smoke) {
+        output.color.a=smokeOpacity;
+        // No smoke in opaque/depth/shadow passes. The renderer replays only
+        // these exact triangle spans after solids using no depth writes.
+        if(clipPad!=0x534d4bU) output.position=float4(0,0,-1,1);
+    }
     return output;
 }
 
 float3 surfaceNormal(PixelInput input) {
+    if ((input.traffic == 30U || input.traffic == 31U || input.traffic == 50U) &&
+        (input.roadFlags & (1U << 15U)) != 0U)
+        return normalize(input.foliageNormal);
     const float3 dx = ddx(input.cameraRelativePosition);
     const float3 dy = ddy(input.cameraRelativePosition);
     const float3 crossProduct = cross(dx, dy);
@@ -265,10 +315,11 @@ float directionalShadowFactor(float3 worldPosition, float3 normal) {
     float visibility = 0.0f;
     // Fixed quality kernels preserve tap positions, count and summation order.
     if (shadowQuality > 1.5f) {
+        float filterRadius=cinemaEnabled()?cinemaShadowRadius(directionalShadow,uv,clip.z,shadowTexelSize):1.0f;
         [unroll] for (int y = -2; y <= 2; y += 1) {
             [unroll] for (int x = -2; x <= 2; x += 1) {
                 visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize, clip.z - normalBias);
+                    uv + float2(x, y) * shadowTexelSize * filterRadius, clip.z - normalBias);
             }
         }
         visibility /= 25.0f;
@@ -324,6 +375,13 @@ float3 roadMaterial(PixelInput input) {
     }
 
     const bool corridorBand = (input.roadFlags & 2U) != 0U;
+    if (!junction && detailFade > .001f) {
+        const float tracks = exp2(-180.0f*pow(abs(lateral)-.28f,2.0f)) +
+            exp2(-180.0f*pow(abs(lateral)-.59f,2.0f));
+        const float wear = water_hash01(input.worldPosition.xz,roadSeed ^ 0x57454152U,7.0f);
+        asphalt *= 1.0f - tracks * (.035f+.035f*wear) * detailFade;
+        asphalt *= 1.0f - smoothstep(.78f,.98f,abs(lateral))*.10f*detailFade;
+    }
     if (corridorBand) {
         const uint elementType = (input.roadFlags >> 8U) & 0xffU;
         const uint surfaceType = (input.roadFlags >> 16U) & 0xffU;
@@ -346,8 +404,11 @@ float3 roadMaterial(PixelInput input) {
             (surfaceType == 2U ? float3(0.43f, 0.44f, 0.42f) :
             (surfaceType == 3U ? float3(0.30f, 0.27f, 0.24f) : asphalt));
         if (elementType == 1U) { // Sidewalk
-            const float2 pavingCell = abs(frac(input.worldPosition.xz / 0.16f) - 0.5f);
-            const float pavingJoint = 1.0f - smoothstep(0.43f, 0.49f, max(pavingCell.x, pavingCell.y));
+            const float2 pavingUv = input.worldPosition.xz / float2(.30f,.60f);
+            const float2 pavingCell = abs(frac(pavingUv) - 0.5f);
+            const float pavingAA = max(fwidth(pavingUv.x), fwidth(pavingUv.y));
+            const float pavingJoint = lerp(1.0f - smoothstep(.46f-pavingAA,.49f+pavingAA,
+                max(pavingCell.x,pavingCell.y)),.90f,smoothstep(.15f,.55f,pavingAA));
             bandColor = lerp(float3(0.39f, 0.40f, 0.39f), float3(0.46f, 0.47f, 0.45f),
                 (0.35f + pavingJoint * 0.65f) * detailFade);
         }
@@ -400,6 +461,41 @@ float3 roadMaterial(PixelInput input) {
                 0.45f + drainJoint * 0.35f * detailFade);
         }
 
+        if (elementType == 15U) { // Flush residential gutter covers / catch basins
+            const float alongAA = max(fwidth(longitudinal), .001f);
+            const float acrossAA = max(fwidth(lateral), .002f);
+            const float seamDistance = min(frac(longitudinal / .60f),
+                1.0f - frac(longitudinal / .60f)) * .60f;
+            const float seam = 1.0f - smoothstep(.007f, .007f + alongAA, seamDistance);
+            const float edge = 1.0f - smoothstep(.04f, .04f + acrossAA,
+                min(lateral, 1.0f - lateral));
+            const float coverCell = fmod(floor(longitudinal / .60f), 10.0f);
+            const float grating = coverCell == 5.0f ? 1.0f : 0.0f;
+            const float barPhase = abs(frac(longitudinal / .075f) - .5f);
+            const float bars = 1.0f - smoothstep(.11f, .11f + alongAA / .075f, barPhase);
+            const float3 metalGrid = lerp(float3(.065f, .075f, .075f),
+                float3(.43f, .47f, .46f), max(bars, edge));
+            const float grain = water_hash01(input.worldPosition.xz, roadSeed, .20f) - .5f;
+            const float3 cover = float3(.43f, .44f, .41f) + grain * .035f;
+            const float3 detailed = lerp(cover, metalGrid, grating) *
+                (1.0f - max(seam, edge) * .48f);
+            bandColor = lerp(float3(.34f, .35f, .33f), detailed, detailFade);
+        }
+        if (elementType == 16U) { // Cast-iron manhole, local metre coordinates
+            const float radius = length(float2(lateral, longitudinal));
+            const float aa = max(fwidth(radius), .002f);
+            const float rim = smoothstep(.267f - aa, .267f + aa, radius);
+            const float2 cells = abs(frac(float2(lateral, longitudinal) / .065f) - .5f);
+            const float gridAA = max(fwidth(lateral), fwidth(longitudinal)) / .065f;
+            const float lattice = 1.0f - smoothstep(.10f, .10f + max(gridAA,.03f), min(cells.x,cells.y));
+            bandColor = lerp(float3(.115f,.13f,.13f), float3(.20f,.22f,.21f),
+                lattice * detailFade);
+            bandColor = lerp(bandColor, float3(.28f,.29f,.27f), rim);
+        }
+        if (elementType == 17U) { // Small asphalt repair, not painted road control
+            const float grain = water_hash01(input.worldPosition.xz, roadSeed, .12f) - .5f;
+            bandColor = float3(.145f,.16f,.17f) + grain * .025f * detailFade;
+        }
         if (tactilePaving) {
             const float2 tactileCell = frac(input.worldPosition.xz / 0.12f) - 0.5f;
             const float raisedDot = 1.0f - smoothstep(0.13f, 0.28f, length(tactileCell));
@@ -417,6 +513,9 @@ float3 roadMaterial(PixelInput input) {
                 (elementType == 5U ? float3(0.91f, 0.91f, 0.86f) :
                 (elementType == 7U ? float3(0.06f, 0.16f, 0.34f) :
                 float3(0.16f, 0.18f, 0.18f))));
+            // Utility hardware carries its concrete/metal/cable palette in
+            // vertex color; do not turn the entire assembly into black steel.
+            if (elementType == 14U) bandColor = input.materialTint.rgb;
         }
         if (trafficSignal) {
             bandColor = elementType == 7U ? float3(1.0f, 0.04f, 0.025f) :
@@ -523,24 +622,105 @@ float streetLampPool(PixelInput input, uint profile) {
     const float firstLamp = shortLocal ? (furnitureStart + furnitureEnd) * 0.5f :
         furnitureStart + spacing * 0.5f;
     const float lastLamp = shortLocal ? firstLamp : furnitureEnd - spacing * 0.25f;
-    const float lampIndex = round((input.roadCoordinates.y - firstLamp) / spacing);
+    const uint element = (input.roadFlags >> 8U) & 0xffU;
+    const bool maintenance = input.roadProfile != 0U && (element == 16U || element == 17U);
+    // Material UVs are local to the cover; tint RG carries parent-road coordinates.
+    const float2 lampCoordinates = maintenance ? input.materialTint.rg : input.roadCoordinates;
+    const float lampIndex = round((lampCoordinates.y - firstLamp) / spacing);
     const float lampPosition = firstLamp + lampIndex * spacing;
     const bool validLamp = lampIndex >= 0.0f && lampPosition <= lastLamp + 0.26f;
-    const float alongDistance = abs(input.roadCoordinates.y - lampPosition);
+    const float alongDistance = abs(lampCoordinates.y - lampPosition);
     const uint segmentParity = (input.assetMaterial >> 30U) & 1U;
     const bool minimumSide = (uint(abs(lampIndex)) + segmentParity) % 2U == 0U;
     const float lampSide = minimumSide ? -0.88f : 0.88f;
     const float longitudinalFalloff = 1.0f - smoothstep(spacing * 0.06f,
         spacing * 0.43f, alongDistance);
     const float lateralFalloff = 1.0f - smoothstep(0.04f, 1.92f,
-        abs(input.roadCoordinates.x - lampSide));
-    return validLamp ? longitudinalFalloff * lateralFalloff : 0.0f;
+        abs(lampCoordinates.x - lampSide));
+    float3 relative=input.worldPosition;relative.xz-=cameraOriginXZ;
+    const float depth=dot(cameraRow3,float4(relative,1));
+    // The near field is lit from actual lamp heads in the shared scene pass.
+    // Keep only the distant aggregate approximation, with an overlap fade.
+    const bool perspective=dot(cameraRow3.xyz,cameraRow3.xyz)>.5f;
+    const float aggregate=perspective?smoothstep(160.0f,220.0f,depth):1.0f;
+    return validLamp ? longitudinalFalloff * lateralFalloff * aggregate : 0.0f;
 }
 
+float3 streetLampDiffuse(float3 albedo, float3 normal, float pool) {
+    // Bounded overhead diffuse fill, not emissive paint. Local-light
+    // occlusion is not represented by this analytical lamp field.
+    const float incidence = .22f + .78f * saturate(normal.y);
+    return saturate(albedo) * float3(1.0f, .82f, .62f) *
+        (pool * nightFactor * incidence * 1.6f);
+}
+
+uint windowRoomHash(PixelInput input, float3 normal) {
+    const uint pattern = (input.assetMaterial >> 18U) & 15U;
+    const uint opening = (input.assetMaterial >> 2U) & 63U;
+    const int2 cell = int2(floor(input.roadCoordinates + .0001f));
+    const uint face = abs(normal.x) > abs(normal.z) ?
+        (normal.x >= 0 ? 1U : 2U) : (normal.z >= 0 ? 3U : 4U);
+    uint h = hash_u32(pattern * 0x9e3779b9U ^ face * 0x85ebca6bU ^
+        opening * 0x165667b1U);
+    h = hash_u32(h ^ asuint(cell.x) * 0xc2b2ae35U);
+    return hash_u32(h ^ asuint(cell.y) * 0x27d4eb2fU);
+}
+
+float windowCurtainTransmission(float2 uv, uint roomHash) {
+    // Broad, derivative-filtered curtains: no fine stripe pattern to shimmer
+    // in motion. V=0 is the top of the authored window quads.
+    const float2 p = frac(uv);
+    const float2 aa = max(fwidth(uv), .015f);
+    const uint style = (roomHash >> 24U) & 3U;
+    const float opening = lerp(.18f, .70f, float((roomHash >> 8U) & 255U) / 255.0f);
+    float clearPane = 1.0f;
+    if (style == 1U) clearPane = 1.0f - smoothstep(opening-aa.x, opening+aa.x, abs(p.x-.5f)*2.0f);
+    if (style == 2U) clearPane = smoothstep(opening-aa.y, opening+aa.y, p.y);
+    if (style == 3U) clearPane = .32f;
+    const float transmission = lerp(.18f, 1.0f, clearPane);
+    const float footprint = max(aa.x, aa.y);
+    return lerp(transmission, style == 0U ? 1.0f : .48f,
+        smoothstep(.08f, .40f, footprint));
+}
+
+// A sprig is a twig with six small leaves, not a solid polygon. Shared by
+// colour and shadow passes; no camera-dependent random dithering or texture.
+bool leafSpray(PixelInput input) {
+    return input.traffic==254U && input.roadProfile==0U &&
+        (input.assetMaterial&0x0c000000U)==0x0c000000U;
+}
+float leafSprayMask(float2 p) {
+    float shape=min(.87f-abs(p.x),.026f-abs(p.y));
+    [unroll] for(uint row=0;row<3;++row) {
+        float x=-.52f+float(row)*.43f;
+        float2 q=float2(p.x-x,abs(p.y)-(.23f-float(row)*.04f));
+        float2 axis=float2(.72f,.69f);
+        float2 leaf=float2(dot(q,axis),dot(q,float2(-axis.y,axis.x)))/float2(.34f,.125f);
+        shape=max(shape,(1-dot(leaf,leaf))*.10f);
+    }
+    float2 tip=(p-float2(.64f,0))/float2(.27f,.15f);
+    return max(shape,(1-dot(tip,tip))*.10f);
+}
+void foliageDepthPS(PixelInput input) {
+    if(leafSpray(input)) clip(leafSprayMask(input.roadCoordinates));
+}
 float4 mainPS(PixelInput input) : SV_TARGET {
+    if(leafSpray(input)) clip(leafSprayMask(input.roadCoordinates));
+    if(input.assetMaterial==0x534d4b45U) {
+        const float2 uv=input.roadCoordinates;
+        const float grain=water_hash01(uv*7.0f+float(input.roadProfile&255U),37U,1.0f);
+        const float edge=1-smoothstep(.30f,.97f,length(uv)+grain*.18f);
+        const float alpha=input.color.a*edge*(.55f+.45f*grain);
+        clip(alpha-.002f);
+        // Neutral scattering lit by the same daylight, never emissive puffs.
+        const float3 color=lerp(float3(.025f,.031f,.045f),float3(.42f,.45f,.46f),daylight);
+        return float4(color,alpha);
+    }
     if (clipEnabled != 0 &&
         input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
         input.worldPosition.z >= clipMinZ && input.worldPosition.z <= clipMaxZ) discard;
+    const float wetness = weatherWetness();
+    float reflectionGuide = 0.0f;
     float3 lit = input.roadProfile != 0U ? roadMaterial(input) : input.color.rgb;
     if (input.roadProfile == 0U && input.traffic == 40U) lit = float3(0.25f, 0.27f, 0.29f);
     if (input.roadProfile == 0U && input.traffic == 41U) lit = float3(0.16f, 0.17f, 0.18f);
@@ -700,6 +880,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         lit = saturate(lerp(transmitted, reflectedScene,
             saturate(fresnel * (0.72f + (1.0f - turbidity) * 0.22f))) +
             sunColor * spec * daylight * 0.42f);
+        if (cinemaEnabled()) {
+            float3 sharedWater=cinemaWater(xz,-normalize(cameraRow2.xyz),sun,
+                sunColor,daylight,nightFactor,waterAnimationTime);
+            // Nearby objects retain SSR; block-scale water uses exactly the
+            // same world-space material as its non-resident continuation.
+            float nearReflection=(1-smoothstep(30,90,cameraWorldHeight))*.25f;
+            lit=lerp(sharedWater,reflectionHit ? reflectedScene : sharedWater,nearReflection*fresnel);
+        }
     }
     // Asset Builder preview meshes and asset-backed station decorators share
     // the reserved high-bit material contract. Decorators carry traffic=29
@@ -709,7 +897,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         (input.traffic == 254U || input.traffic == 29U) &&
         (input.roadFlags & 0x80000000U) != 0U;
     if (authoredAssetMaterial) {
-        const float3 normal = surfaceNormal(input);
+        float3 normal = surfaceNormal(input);
         const float reflectivity = float(input.roadFlags & 0xffU) / 255.0f;
         const float roughness = float((input.roadFlags >> 8U) & 0xffU) / 255.0f;
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
@@ -718,6 +906,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         float3 authoredEmissionColor = assetAlbedo;
         float authoredEmissionMask = 1.0f;
         bool assetWindowGraphic = false;
+        // The catalogue also contains untextured blue-grey window panes.
+        // Only smooth, reflective, emissive pane materials qualify; concrete,
+        // metal equipment and ground patches must not inherit glass radiance.
+        const bool analyticPane = encodedTexture == 0U && !parcelGroundSurface &&
+            roughness < 0.34f && reflectivity >= 0.23f && emission > 0.05f;
+        // Window tint is not opaque blue paint. Keep its authored night
+        // emission above, but let reflected sky dominate daytime glass.
+        if (analyticPane) assetAlbedo *= 0.28f;
         if (input.traffic == 254U && encodedTexture != 0U && encodedTexture <= roadTextureSliceCount) {
             // Source materials are often photographic.  A positive LOD bias
             // keeps their micro-detail from turning into crawling pixel noise
@@ -764,20 +960,47 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 lerp(broadTexture.rgb, detailedTexture.rgb, detailAmount), detailedTexture.a);
             if (windowGraphic && emission > 0.0f && nightFactor > 0.001f &&
                 lightWindowTexture <= roadTextureSliceCount) {
+                const float3 eye = -normalize(cameraRow2.xyz);
+                const float3 tangent = normalize(float3(normal.z,0,-normal.x)+1.e-6f);
+                const float faceView = max(.35f,abs(dot(eye,normal)));
+                const float2 roomParallax = clamp(float2(dot(eye,tangent),-eye.y)/faceView,-2.0f,2.0f)*.025f;
+                // Shallow interior motion stays inside the opening; window
+                // frames and curtains remain fixed to the facade.
+                const float2 interiorUv=floor(input.roadCoordinates)+
+                    clamp(frac(input.roadCoordinates)+roomParallax,.002f,.998f);
                 const float3 emissiveTexture = roadTextures.SampleBias(roadTextureSampler,
-                    float3(input.roadCoordinates, float(lightWindowTexture - 1U)), lodBias).rgb;
+                    float3(interiorUv, float(lightWindowTexture - 1U)), lodBias).rgb;
                 const float emissiveLuminance = dot(emissiveTexture,
                     float3(0.2126f, 0.7152f, 0.0722f));
                 const float interiorBounce = smoothstep(0.16f, 0.76f, emissiveLuminance) * 0.52f;
                 const float directLight = smoothstep(0.62f, 0.90f, emissiveLuminance);
-                authoredEmissionMask = max(interiorBounce, directLight);
-                authoredEmissionColor = input.color.rgb * emissiveTexture;
+                const uint roomHash = windowRoomHash(input, normal);
+                authoredEmissionMask = max(interiorBounce, directLight) *
+                    windowCurtainTransmission(input.roadCoordinates, roomHash);
+                // Interior photos already contain strong yellow lamps. Keep
+                // their detail, but let the room's light temperature lead.
+                authoredEmissionColor = input.color.rgb * lerp(emissiveTexture,
+                    emissiveLuminance.xxx, .60f) * .78f;
             }
             if ((input.assetMaterial & 1U) != 0U) {
                 const float alphaCutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
                 clip(assetTexture.a - alphaCutoff);
             }
             assetAlbedo *= assetTexture.rgb;
+            if (encodedTexture == 30U) {
+                // Legacy iron_plate is a dark photograph, not a measured base
+                // colour. Calibrate this named steel family to a neutral 28%
+                // reflectance while preserving the texture's relative detail.
+                // Do not lift windows, asphalt, masks or arbitrary dark paint.
+                const float reference=dot(broadTexture.rgb,float3(.2126f,.7152f,.0722f));
+                assetAlbedo=saturate(assetAlbedo*(.28f/max(reference,.005f)));
+            }
+        }
+        if (cinemaEnabled() && (encodedTexture == 41U ||
+                (parcelGroundSurface && (input.assetMaterial & 0x7fU) == 41U))) {
+            // Lawn and countryside use the same linear material family; the
+            // parcel may be maintained, but must not become fluorescent paint.
+            assetAlbedo=lerp(assetAlbedo,cinemaMeadow(input.worldPosition.xz),.88f);
         }
         if (assetWindowGraphic) {
             // The supplied daytime window photographs average only 4-8% luminance.
@@ -787,17 +1010,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // their contrast and the facade does not become self-lit.
             const float3 liftedGlass = sqrt(saturate(assetAlbedo));
             assetAlbedo = lerp(assetAlbedo, liftedGlass, daylight * 0.28f);
-            // Reflective authored glazing receives a muted sky contribution,
-            // not emission. Apartment openings should not read as black holes.
-            assetAlbedo += lerp(float3(0.024f, 0.034f, 0.052f),
-                float3(0.13f, 0.17f, 0.20f), saturate((reflectivity-.18f)*3.3f)) * daylight;
+            // Environment reflection is added below as radiance, not diffuse
+            // albedo: shadows must not turn reflected sky into black holes.
         }
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         // Authored city meshes share one broad shadow-map draw.  Preserve the
         // height cue without letting its low-frequency silhouettes read as
         // black rectangular stains across roads and large parcel surfaces.
         const float shadow = lerp(1.0f,
-            directionalShadowFactor(input.worldPosition, normal), 0.72f);
+            directionalShadowFactor(input.worldPosition, normal), 0.72f + daylight * 0.12f);
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
         const float3 moonDirection = normalize(float3(-sunDirection.x,
             max(0.32f, sunDirection.y), -sunDirection.z));
@@ -807,31 +1028,30 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // pale concrete faces, flattening an entire block into nearly the
         // same white value.  Preserve the night floor but lower daylight
         // ambient enough for facade orientation and contact shadow to read.
+        // Display encoding now preserves dark values without a large diffuse
+        // pedestal. Retain night fill, but let direct sun define daytime faces.
         const float3 authoredAmbient = lerp(sceneAmbientColor(),
-            sceneAmbientColor() * 0.72f, daylight);
-        const float3 lighting = authoredAmbient * (0.84f + hemi * 0.26f) +
+            sceneAmbientColor() * 0.58f, daylight);
+        const float3 lighting = authoredAmbient * (0.65f + hemi * 0.50f) +
             moonColor * moonNdotl * 0.36f +
-            sunColor * (ndotl * 0.62f * daylight * shadow);
-        const float specular = pow(saturate(dot(reflect(-normalize(sunDirection), normal), float3(0.0f, 1.0f, 0.0f))),
+            sunColor * (ndotl * 1.10f * daylight * shadow);
+        // The clip matrix's depth axis supplies the viewing direction for the
+        // low-poly directional environment approximation (also orthographic).
+        const float3 viewToEye = -normalize(cameraRow2.xyz);
+        const float specular = pow(saturate(dot(reflect(-normalize(sunDirection), normal), viewToEye)),
             lerp(8.0f, 48.0f, 1.0f - roughness));
         const float moonSpecular = pow(saturate(dot(reflect(-moonDirection, normal),
-            float3(0.0f, 1.0f, 0.0f))), lerp(8.0f, 48.0f, 1.0f - roughness));
+            viewToEye)), lerp(8.0f, 48.0f, 1.0f - roughness));
 
         float emissionSchedule = 1.0f;
         float3 emissionTint = float3(1.0f, 1.0f, 1.0f);
         if ((input.assetMaterial & (1U << 22U)) != 0U) {
             const uint use = (input.assetMaterial >> 16U) & 3U;
-            const uint pattern = (input.assetMaterial >> 18U) & 15U;
             const float normalizedDay = lightPadding0;
             // A repeated facade texture covers roughly one room per UV tile.
             // Hash that tile with the building pattern and face direction so
             // floors and sides do not illuminate as one photographic sheet.
-            const int2 roomCell = int2(floor(input.roadCoordinates + 0.0001f));
-            uint faceCode = abs(normal.x) > abs(normal.z) ?
-                (normal.x >= 0.0f ? 1U : 2U) : (normal.z >= 0.0f ? 3U : 4U);
-            uint roomHash = hash_u32(pattern * 0x9e3779b9U ^ faceCode * 0x85ebca6bU);
-            roomHash = hash_u32(roomHash ^ asuint(roomCell.x) * 0xc2b2ae35U);
-            roomHash = hash_u32(roomHash ^ asuint(roomCell.y) * 0x27d4eb2fU);
+            const uint roomHash = windowRoomHash(input, normal);
             const float roomRandom = float(roomHash & 0xffffU) * (1.0f / 65535.0f);
             const float roomVariation = float((roomHash >> 16U) & 0xffU) * (1.0f / 255.0f);
 
@@ -840,13 +1060,22 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // retain a scattered pattern instead of switching off by block.
             float occupancy = 0.0f;
             if (use == 0U) {
-                occupancy = normalizedDay < 0.22f ? 0.32f :
-                    (normalizedDay > 0.72f ? 0.62f : 0.05f);
+                const float hour = normalizedDay * 24.0f;
+                const float eveningHome = smoothstep(16.0f,19.0f,hour) *
+                    (1.0f - smoothstep(21.5f,24.0f,hour));
+                const float morningHome = smoothstep(5.0f,6.0f,hour) *
+                    (1.0f - smoothstep(7.0f,8.0f,hour));
+                const float daytimeAway = smoothstep(7.0f,9.0f,hour) *
+                    (1.0f - smoothstep(16.0f,18.0f,hour));
+                occupancy = 0.20f + eveningHome * 0.42f +
+                    morningHome * 0.16f - daytimeAway * 0.15f;
                 emissionTint = lerp(float3(1.00f, 0.74f, 0.50f),
                     float3(1.00f, 0.90f, 0.72f), roomVariation);
             } else if (use == 1U) {
-                occupancy = normalizedDay < 0.20f ? 0.08f :
-                    (normalizedDay > 0.62f ? 0.50f : 0.12f);
+                const float hour = normalizedDay * 24.0f;
+                const float opening = smoothstep(7.0f,9.0f,hour) *
+                    (1.0f-smoothstep(20.0f,22.5f,hour));
+                occupancy = 0.06f + opening * 0.51f;
                 emissionTint = lerp(float3(1.00f, 0.72f, 0.42f),
                     float3(1.00f, 0.88f, 0.64f), roomVariation);
             } else if (use == 2U) {
@@ -854,19 +1083,52 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 emissionTint = lerp(float3(1.00f, 0.66f, 0.38f),
                     float3(0.78f, 0.88f, 1.00f), roomVariation);
             } else {
-                occupancy = normalizedDay < 0.22f ? 0.08f :
-                    (normalizedDay < 0.34f ? 0.22f :
-                    (normalizedDay < 0.75f ? 0.55f :
-                    (normalizedDay < 0.88f ? 0.22f : 0.06f)));
+                const float hour = normalizedDay * 24.0f;
+                const float working = smoothstep(6.5f,9.0f,hour) *
+                    (1.0f-smoothstep(17.5f,21.0f,hour));
+                occupancy = 0.06f + working * 0.49f;
                 emissionTint = lerp(float3(0.82f, 0.90f, 1.00f),
                     float3(1.00f, 0.82f, 0.58f), roomVariation);
             }
-            emissionSchedule = roomRandom < occupancy ?
-                lerp(0.52f, 0.92f, roomVariation) : 0.0f;
+            emissionSchedule = smoothstep(roomRandom - 0.035f,
+                roomRandom + 0.035f, occupancy) * lerp(0.52f, 0.92f, roomVariation);
         }
-        const float3 reflectedLight = saturate(assetAlbedo * lighting +
+        float3 reflectedLight = saturate(assetAlbedo * lighting +
             specular * reflectivity * 0.12f * sunColor * daylight +
             moonSpecular * reflectivity * 0.10f * moonColor);
+        if (cinemaEnabled()) {
+            const float bumpHeight=dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
+            normal=cinemaBump(normal,input.cameraRelativePosition,bumpHeight,
+                (assetWindowGraphic || analyticPane) ? 0.0f : .035f);
+            const float effectiveRoughness=lerp(max(.12f,roughness),.18f,wetness*saturate(normal.y)*.6f);
+            reflectedLight=assetAlbedo*cinemaAmbient(normal,daylight,nightFactor,wetness)+
+                cinemaDirect(assetAlbedo,normal,viewToEye,normalize(sunDirection),
+                    effectiveRoughness,lerp(.035f,.07f,reflectivity))*sunColor*3.5f*(1-wetness*.68f)*daylight*shadow+
+                assetAlbedo*moonColor*moonNdotl*.20f;
+            if ((assetWindowGraphic || analyticPane) && input.color.a >= .999f)
+                reflectionGuide=(.32f+reflectivity*.28f)*(analyticPane?1.0f:
+                    1.0f-smoothstep(.12f,.40f,dot(assetAlbedo,float3(.2126f,.7152f,.0722f))));
+        }
+        if (assetWindowGraphic || analyticPane) {
+            const float3 reflectedView = reflect(-viewToEye, normal);
+            const float fresnel = 0.10f + 0.62f * pow(
+                1.0f - saturate(abs(dot(normal, viewToEye))), 5.0f);
+            const float glassMask=analyticPane ? 1.0f :
+                1-smoothstep(.13f,.38f,dot(assetAlbedo,float3(.2126f,.7152f,.0722f)));
+            // Coating varies by room-sized cell, never by camera/LOD. Frames
+            // and bright photographic mullions stay opaque rather than chrome.
+            const float coating=.88f+.16f*water_hash01(input.worldPosition.xz,
+                uint(floor(input.worldPosition.y/3.0f))+913U,3.1f);
+            reflectedLight += cinemaGlazingEnvironment(reflectedView,normalize(sunDirection),
+                sunColor,daylight,wetness)*(fresnel+.03f)*glassMask*coating;
+        }
+        // Rain uses one state for roofs, facades and equipment. Upward-facing
+        // surfaces darken and gain a broad highlight; vertical walls receive
+        // only a restrained damp response so the city never becomes chrome.
+        const float rainFacing = saturate(normal.y * 0.82f + 0.18f);
+        reflectedLight *= 1.0f - wetness * rainFacing * 0.16f;
+        reflectedLight += (specular * sunColor * daylight +
+            moonSpecular * moonColor) * wetness * rainFacing * 0.10f;
         // Keep emissive energy in HDR.  Clamping it here made a bright office
         // window look merely white and left the tone-map pass nothing to bloom.
         const float3 emittedLight = authoredEmissionColor * emissionTint *
@@ -892,6 +1154,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             moonColor * moonNdotl * 0.18f +
             sunColor * (ndotl * 0.64f * shadow * daylight);
         lit *= lighting;
+        if (input.traffic == 29U && (input.assetMaterial & (1U << 25U)) != 0U) {
+            // Local station interior fill from its ceiling fixtures; it must
+            // never brighten the outdoor facade or the entire rail network.
+            lit += input.color.rgb * float3(0.18f, 0.16f, 0.12f);
+        }
         const bool runningSteel = input.traffic == 21U &&
             min(input.color.r, min(input.color.g, input.color.b)) > 0.48f;
         if (input.traffic == 21U && !runningSteel) {
@@ -899,14 +1166,44 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 max(length(ddx(input.worldPosition.xz)), length(ddy(input.worldPosition.xz))));
             lit *= 1.0f + (water_hash01(input.worldPosition.xz, 713U, 0.12f) - 0.5f) * 0.20f * detailFade;
         }
-        const float roughness = runningSteel ? 0.26f : (input.traffic == 31U || input.traffic == 50U) ? 0.38f :
+        const bool roadPerson = input.traffic == 50U && (input.roadFlags & (1U << 8U)) == 0U;
+        float roughness = roadPerson ? .84f : runningSteel ? 0.26f : (input.traffic == 31U || input.traffic == 50U) ? 0.38f :
             (input.traffic == 21U ? 0.76f : 0.88f);
+        roughness = lerp(roughness, max(roadPerson ? .70f : .20f, roughness * 0.48f), wetness);
         const float railSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal),
             float3(0.0f, 1.0f, 0.0f))), lerp(10.0f, 36.0f, 1.0f - roughness));
         const float railMoonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
             float3(0.0f, 1.0f, 0.0f))), lerp(10.0f, 36.0f, 1.0f - roughness));
-        lit = saturate(lit + railSpec * (1.0f - roughness) * 0.07f * sunColor * daylight +
+        lit *= 1.0f - wetness * 0.14f;
+        lit = saturate(lit + railSpec * (1.0f - roughness) *
+            lerp(0.07f, 0.18f, wetness) * sunColor * daylight +
             railMoonSpec * (1.0f - roughness) * 0.035f * moonColor);
+        if (input.traffic == 29U && stationSurface == 6U) {
+            // Analytic sky environment, not screen-space scene reflection:
+            // the opaque pass cannot sample its own unfinished colour buffer.
+            const float3 view = normalize(input.cameraRelativePosition - cameraEyeRelative);
+            const float3 reflected = reflect(view, normal);
+            const float fresnel = pow(1.0f - saturate(abs(dot(-view, normal))), 5.0f);
+            const float paneSeed = float((input.assetMaterial >> 8U) & 255U) / 255.0f;
+            const float skyHeight = smoothstep(-0.08f, 0.55f, reflected.y);
+            float3 glassSky = lerp(float3(0.27f,0.30f,0.32f),
+                float3(0.19f,0.33f,0.49f),skyHeight);
+            const float cloud = smoothstep(0.44f,0.71f,
+                water_hash01(reflected.xz * 95.0f + reflected.y * float2(23.0f,-17.0f),419U,16.0f));
+            const float3 cloudColor = float3(0.60f,0.62f,0.62f) + sunColor * 0.09f;
+            glassSky = lerp(glassSky,cloudColor,cloud*0.80f);
+            const float sunReflection = pow(saturate(dot(reflected,normalize(sunDirection))),96.0f);
+            glassSky += sunColor * sunReflection * 0.45f;
+            // Mild coating variation is constant over a pane, while reflected
+            // clouds move with view direction; UV gradients no longer masquerade
+            // as the entire reflection. A thin seal darkens only pane edges.
+            const float2 paneUv = saturate(input.roadCoordinates);
+            const float seal = smoothstep(0.0f,0.018f,min(paneUv.x,1.0f-paneUv.x));
+            const float coating = lerp(0.81f,1.02f,paneSeed);
+            glassSky *= coating * lerp(0.72f,1.0f,seal);
+            lit = lerp(lit * lerp(0.82f,1.05f,paneSeed),glassSky,
+                (0.50f + fresnel * 0.30f) * daylight);
+        }
         if (input.traffic == 29U && nightFactor > 0.01f) {
             // Station lighting is deliberately component-scoped. Platform
             // strips, occupied glazing and civic signage carry distinct
@@ -915,9 +1212,18 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             if (stationSurface == 5U) {
                 lit += float3(1.00f, 0.78f, 0.46f) * nightFactor * 0.88f;
             } else if (stationSurface == 6U) {
-                lit += float3(1.00f, 0.80f, 0.56f) * nightFactor * 0.30f;
+                const float paneHeight = saturate(input.roadCoordinates.y);
+                const float roomLight = lerp(0.20f, 0.85f,
+                    smoothstep(0.08f, 0.76f, paneHeight));
+                const float ceilingLight = smoothstep(0.82f, 0.86f, paneHeight) *
+                    (1.0f - smoothstep(0.89f, 0.93f, paneHeight));
+                lit += float3(1.00f, 0.80f, 0.56f) * nightFactor *
+                    (roomLight * 0.30f + ceilingLight * 0.12f) *
+                    lerp(0.60f,1.0f,float((input.assetMaterial >> 8U) & 255U)/255.0f);
             } else if (stationSurface == 7U) {
                 lit += float3(0.08f, 0.52f, 1.00f) * nightFactor * 0.72f;
+            } else if (stationSurface == 8U) {
+                lit += input.color.rgb * nightFactor * 0.55f;
             }
             if ((input.assetMaterial & (1U << 29U)) != 0U) {
                 // Pools are evaluated on the existing civil surface. They do
@@ -954,6 +1260,34 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 lit += float3(1.00f, 0.03f, 0.015f) * nightFactor * 1.20f;
             }
         }
+        if (input.traffic == 50U && (input.roadFlags & (1U << 8U)) != 0U && cinemaEnabled()) {
+            const uint material = vehicle_material_from(input.roadFlags);
+            const bool glass = material == vehicle_material_glass;
+            const bool metal = material == vehicle_material_metal;
+            const float roughness = vehicle_material_roughness(material);
+            const float3 view = normalize(cameraEyeRelative-input.cameraRelativePosition);
+            const float3 diffuse = metal ? float3(0,0,0) : input.color.rgb;
+            lit=diffuse*cinemaAmbient(normal,daylight,nightFactor,wetness)+
+                cinemaDirect(diffuse,normal,view,normalize(sunDirection),
+                    roughness,vehicle_material_f0(material))*sunColor*3.5f*daylight*shadow;
+            if (material == vehicle_material_paint || metal) {
+                // Broad sky highlights survive on dark paint; tyres and
+                // plastic never acquire clear-coat just because they are bright.
+                const float grazing=pow(1-saturate(abs(dot(normal,view))),5);
+                const float reflection=metal ? .50f : .025f+.12f*grazing;
+                lit+=cinemaGlazingEnvironment(reflect(-view,normal),normalize(sunDirection),
+                    sunColor,daylight,wetness)*reflection*(metal ? input.color.rgb : float3(1,1,1));
+            }
+            if (glass) {
+                const float fresnel=.18f+.70f*pow(1-saturate(abs(dot(normal,view))),5);
+                // Tinted glass absorbs diffuse body paint; the environment
+                // supplies the broad highlight instead of blue plastic.
+                lit*=.20f;
+                lit+=cinemaGlazingEnvironment(reflect(-view,normal),normalize(sunDirection),
+                    sunColor,daylight,wetness)*fresnel;
+                if(input.color.a>=.999f) reflectionGuide=.35f;
+            }
+        }
         if (input.traffic == 50U && nightFactor > 0.01f) {
             // Vehicle and pedestrian representatives keep their authored
             // paint, but carry the parent road's lamp field in otherwise
@@ -962,7 +1296,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // shadow-casting light for every pole.
             const uint activityProfile = input.roadFlags & 7U;
             const float activityLamp = streetLampPool(input, activityProfile);
-            lit += float3(1.0f, 0.68f, 0.31f) * activityLamp * nightFactor * 0.68f;
+            lit += streetLampDiffuse(input.color.rgb, normal, activityLamp);
         }
     }
     if (input.traffic == 51U || input.traffic == 52U) {
@@ -994,6 +1328,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (!waterSurface && input.traffic != 254U &&
         (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U ||
             overviewStructure || overviewTransport)) {
+        const float3 roadAlbedo = lit;
         const float3 normal = surfaceNormal(input);
         const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
@@ -1011,11 +1346,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // Asphalt/concrete use one broad, cheap reflection term. Keep it
         // subdued so lane markings and traffic colors remain authoritative.
         const uint elementType = (input.roadFlags >> 8U) & 0xffU;
-        const float roughness = elementType == 1U ? 0.78f : (elementType == 2U ? 0.86f : 0.92f);
+        if (cinemaEnabled() && elementType <= 2U && input.color.a >= .999f && input.roadProfile != 0U)
+            reflectionGuide=wetness*(elementType == 1U ? .30f : .10f);
+        float roughness = elementType == 1U ? 0.78f : (elementType == 2U ? 0.86f : 0.92f);
+        roughness = lerp(roughness, max(0.24f, roughness * 0.44f), wetness);
         const float roadSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal), float3(0.0f, 1.0f, 0.0f))), 8.0f + roughness * 20.0f);
         const float roadMoonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
             float3(0.0f, 1.0f, 0.0f))), 8.0f + roughness * 20.0f);
-        lit = saturate(lit + roadSpec * (1.0f - roughness) * 0.055f * sunColor * daylight +
+        lit *= 1.0f - wetness * (elementType <= 2U ? 0.18f : 0.08f);
+        lit = saturate(lit + roadSpec * (1.0f - roughness) *
+            lerp(0.055f, 0.20f, wetness) * sunColor * daylight +
             roadMoonSpec * (1.0f - roughness) * 0.028f * moonColor);
         const bool signalLamp = (input.roadFlags & (1U << 30U)) != 0U &&
             (elementType == 6U || elementType == 7U || elementType == 10U);
@@ -1026,14 +1366,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const uint furnitureMask = (1U << 26U) | (1U << 27U) | (1U << 28U) |
             (1U << 29U) | (1U << 30U) | (1U << 31U);
         const bool lampLitRoadSurface = (input.roadFlags & furnitureMask) == 0U &&
-            (input.roadFlags & 1U) == 0U && elementType <= 1U &&
+            (input.roadFlags & 1U) == 0U &&
+            (elementType <= 1U || elementType == 16U || elementType == 17U) &&
             (input.assetMaterial & 0x80000000U) != 0U;
         if (lampLitRoadSurface && nightFactor > 0.01f) {
             const float lightPool = streetLampPool(input, input.roadProfile);
             // Modern Japanese streets are predominantly neutral LED rather
             // than continuous orange sodium bands. Keep pools readable but
             // subordinate to occupied windows and vehicle lamps.
-            lit += float3(1.0f, 0.82f, 0.62f) * lightPool * nightFactor * 0.30f;
+            lit += streetLampDiffuse(roadAlbedo, normal, lightPool);
         }
         if (overviewStructure && nightFactor > 0.01f) {
             const float occupied = water_hash01(input.worldPosition.xz,
@@ -1044,28 +1385,53 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             lit += cityLight * windowField * nightFactor * 0.52f;
         }
     }
+    if (input.traffic == 254U && input.roadProfile == 0U &&
+        !authoredAssetMaterial && !parcelGroundSurface && input.color.a >= .999f &&
+        (input.assetMaterial & 0x10000000U) == 0U) {
+        // Legacy vegetation/props were flat vertex colour with no sun response.
+        // Give these meshes the same light as the buildings around them.
+        float3 n=surfaceNormal(input);
+        if ((input.assetMaterial & 0x08000000U) != 0U)
+            n=normalize(input.foliageNormal);
+        float3 albedo=input.color.rgb;
+        bool foliage=albedo.g>albedo.r*1.35f && albedo.g>albedo.b*1.4f;
+        if(foliage) albedo=lerp(albedo,albedo*float3(1.1f,.72f,.82f),.8f);
+        float shadow=directionalShadowFactor(input.worldPosition,n);
+        lit=albedo*cinemaAmbient(n,daylight,nightFactor,wetness);
+        if (cinemaEnabled()) {
+            lit+=cinemaDirect(albedo,n,-normalize(cameraRow2.xyz),normalize(sunDirection),.85f,.025f)*
+                sunColor*3.5f*(1-wetness*.68f)*daylight*shadow;
+        } else {
+            // Day/night response is correctness, not a Cinematic-only effect.
+            lit+=albedo*sunColor*saturate(dot(n,normalize(sunDirection)))*daylight*shadow;
+        }
+        if(foliage) lit+=albedo*sunColor*daylight*saturate(dot(-n,normalize(sunDirection)))*.18f*shadow;
+    }
     const bool dataOverlay =
         (input.assetMaterial & 0x10000000U) != 0U;
     const bool trafficOverlay = input.roadProfile != 0U &&
         input.traffic >= 1U && input.traffic <= 5U;
     if (dataOverlay) {
-        float3 dpdx = ddx(input.worldPosition);
-        float3 dpdy = ddy(input.worldPosition);
-        float3 normal = normalize(cross(dpdx, dpdy));
-        if (normal.y < -0.01f) normal = -normal;
+        // Use the stable camera-relative derivative path for small triangles
+        // too; absolute coordinates and normalize(0) produced white speckles.
+        const float3 normal = surfaceNormal(input);
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         // Retain the exact information-view hue while giving roofs and walls
         // enough value separation for the building silhouette to stay legible.
-        lit *= 0.70f + hemi * 0.18f + ndotl * 0.14f;
+        lit *= 0.42f + hemi * 0.25f + ndotl * 0.40f;
     }
     if (debugMode == 0) {
         lit = lerp(lit, metroFogColor(), metroDistanceFog(input.worldPosition));
     }
+    const float informationViewStrength = informationViewStrengthValue();
     if (!dataOverlay && !trafficOverlay && informationViewStrength > 0.001f) {
         const float luminance = dot(lit, float3(0.299f, 0.587f, 0.114f));
-        const float3 backdrop = luminance * float3(0.52f, 0.60f, 0.64f);
+        const float3 backdrop = informationViewStrength > 0.85f ?
+            float3(0.20f,0.21f,0.22f) + luminance * 0.56f : luminance * float3(0.52f, 0.60f, 0.64f);
         lit = lerp(lit, backdrop, informationViewStrength);
     }
-    return float4(lit, input.color.a);
+    // Opaque HDR alpha above one is a reflection eligibility guide. Ordinary
+    // alpha and all translucent draws retain their existing blend contract.
+    return float4(lit, reflectionGuide > 0.0f ? 1.0f+reflectionGuide : input.color.a);
 }

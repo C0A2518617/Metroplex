@@ -1,7 +1,7 @@
 # Benchmark cases
 
-Benchmark executable sources live in `tools/benchmark`. This directory is reserved for checked-in scenarios and reference inputs.
+Fixed-scene measurement notes. **Not** the current performance contract. Product constraints: `docs/02_TECHNICAL.md`. Remaining gates: `docs/04_RELEASE.md`.
 
-Current checked-in renderer evidence:
+Sources live in `tools/benchmark`. Checked-in renderer evidence:
 
 - [Camera & World Surface fixed renderer baseline](CAMERA_WORLD_SURFACE_BASELINE.md)

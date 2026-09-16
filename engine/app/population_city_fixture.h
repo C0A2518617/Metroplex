@@ -62,6 +62,18 @@ struct PopulationCityConfig {
     double chunk_world_size = 16.0;
     double minimum_frontage = 4.0;
     double maximum_frontage = 18.0;
+    // Allows matched baseline/filled-block spatial tests. Only the 100K
+    // profile uses the bounded street-infill pass; other scales are unchanged.
+    bool enable_street_infill = true;
+    // Matched massing tests retain identical lots and transport topology.
+    bool enable_neighbourhood_massing = true;
+    bool enable_station_market = true;
+    // Opt-in playable skyline variation; existing saves/standard fixture unchanged.
+    bool enable_station_skyline = false;
+    // Shinkyo's rail-led primary core and lower surrounding neighbourhoods.
+    bool enable_metropolis_hierarchy = false;
+    // Separate eight-city showcase; never changes the Shinkyo profile.
+    bool enable_megaregion = false;
 };
 
 // Selects a physical fixture scale for a requested simulation population.
@@ -84,12 +96,21 @@ struct CityParcelBlueprint {
     double future_capacity_weight = 1.0;
     std::uint16_t planned_floor_count = 1U;
     bool buildable = true;
+    // Reserved for a real civic simulation facility, not decorative scenery.
+    bool civic_site = false;
+    bool street_infill = false;
+    // Plaza-facing shops and their public pedestrian aprons (fixture only).
+    bool station_market = false;
+    // Bounded rail-side public pockets, not buildable lots or rail reserve.
+    bool station_edge_pocket = false;
 };
 
 struct PopulationCityMetrics {
     std::uint64_t target_population = 0U;
     std::size_t total_parcels = 0U;
     std::size_t buildable_parcels = 0U;
+    std::size_t street_infill_parcels = 0U;
+    double street_infill_area = 0.0;
     std::size_t open_space_parcels = 0U;
     std::array<std::size_t, CityDistrictCount> parcels_by_district{};
     std::array<std::size_t, OpenSpaceTypeCount> parcels_by_open_space{};
@@ -147,6 +168,34 @@ struct PopulationCityBlueprint {
     PopulationCityMetrics metrics{};
 };
 
+// A named playable region, separate from the exact-population benchmark fixtures.
+[[nodiscard]] PopulationCityConfig shinkyo_city_config();
+struct MegaregionCityCenter {
+    const char* name;
+    double x, z, radius_x, radius_z; // Fractions of the regional extent.
+    CityDistrict specialty;
+};
+[[nodiscard]] PopulationCityConfig hachiyo_city_config();
+[[nodiscard]] std::span<const MegaregionCityCenter> hachiyo_city_centers();
+[[nodiscard]] std::uint32_t population_city_region_columns(const PopulationCityConfig& config);
+struct CityInitialOccupancy {
+    std::uint64_t capacity=0U;
+    std::uint64_t occupied=0U;
+};
+struct CitySettlement {
+    // Blueprint parcel order; non-buildable entries are zero.
+    std::vector<CityInitialOccupancy> parcels;
+    std::uint64_t residents=0U;
+    std::uint64_t jobs=0U;
+};
+[[nodiscard]] CitySettlement make_city_settlement(const PopulationCityBlueprint& blueprint);
+struct CityCivicSite {
+    std::size_t parcel_index = 0;
+    std::uint32_t chunk_index = 0;
+    std::uint8_t service = 0;
+};
+[[nodiscard]] std::vector<CityCivicSite> reserve_city_civic_sites(PopulationCityBlueprint& blueprint);
+
 struct PopulationCityLandscapeMetrics {
     std::size_t vertex_count = 0U;
     std::size_t index_count = 0U;
@@ -184,6 +233,7 @@ struct PopulationCityLandscapeMetrics {
     // Paved commercial/office/mixed lots that received deterministic rear
     // apron parking-bay markings.
     std::size_t dressed_paved_backlots = 0U;
+    std::size_t residential_service_yards = 0U;
     // Residential superblocks that received a bounded private-lane / rear-lot
     // microblock grammar. These are landscape-only details; they do not add
     // routable roads or mutate the authoritative parcel blueprint.
@@ -383,6 +433,11 @@ struct PopulationCityRailServicePlan {
     const PopulationCityBlueprint& blueprint,
     const terrain::TerrainHeightfield& terrain);
 
+// Exact authored rail-clearance query, with a conservative chord broad phase.
+[[nodiscard]] bool population_city_rail_intersects_footprint(
+    const PopulationCityConfig& config,const building::ParcelFootprint& footprint,
+    double clearance) noexcept;
+
 // Selects the real operating route for the authored fixture. The ordinary
 // urban service terminates at the visible edge stations; the regional pattern
 // retains the distant control point needed by the long-running cab demo.
@@ -407,6 +462,22 @@ struct PopulationCityRailServicePlan {
 // Landscape uses the shared low-cost render vertex contract so the caller can
 // submit this mesh through the normal road/terrain basic pipeline.  The
 // optional terrain is sampled when resident; flat fixtures safely use Y=0.
+struct PopulationCityLandscapeBudget {
+    std::size_t vertices;
+    std::size_t indices;
+};
+
+// Production and tests must use the same tier. Box-heavy urban dressing needs
+// more indices per vertex than the former 2:1 terrain-ribbon budget allowed.
+[[nodiscard]] constexpr PopulationCityLandscapeBudget population_city_landscape_budget(
+    std::uint64_t population) noexcept {
+    if (population >= 80'000'000U) return {3'500'000U, 14'000'000U};
+    if (population >= 5'000'000U) return {1'350'000U, 5'400'000U};
+    if (population >= 750'000U) return {650'000U, 1'300'000U};
+    if (population >= 100'000U) return {350'000U, 1'200'000U};
+    return {250'000U, 500'000U};
+}
+
 [[nodiscard]] PopulationCityLandscapeResult build_population_city_landscape_mesh(
     const PopulationCityBlueprint& blueprint,
     const terrain::TerrainHeightfield* terrain = nullptr,

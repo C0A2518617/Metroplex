@@ -96,6 +96,10 @@ public:
         std::span<const FreightODFlow> freight,
         std::span<const double> edge_costs = {});
 
+    // Diagnostic route indices address expanded access-portal requests, not
+    // the original regional OD arrays.
+    [[nodiscard]] double route_quantity(std::size_t index) const { return requests_.at(index).quantity; }
+    [[nodiscard]] bool route_is_freight(std::size_t index) const { return requests_.at(index).is_freight; }
 private:
     struct Request {
         RoadNodeId origin = 0;

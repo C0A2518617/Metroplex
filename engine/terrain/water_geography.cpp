@@ -54,9 +54,10 @@ WaterClassification classify_water_sample(
     // broader accumulation-driven behavior for the other presets.
     const bool river_channel = fixture != TerrainFixture::RiverValley ||
         static_cast<double>(height) <= water_level + 2.5;
-    const bool river_water = fixture != TerrainFixture::Flat &&
-        accumulation >= stream_accumulation &&
-        river_channel && (fixture == TerrainFixture::RiverValley || !surface_water);
+    // RiverValley is an authored continuous channel, not a residency-dependent
+    // D8 threshold. Use the same shore at close and overview resolutions.
+    const bool river_water = fixture == TerrainFixture::RiverValley ? river_channel :
+        fixture != TerrainFixture::Flat && accumulation >= stream_accumulation && !surface_water;
     if (!surface_water && !river_water) return result;
     result.water = true;
     result.surface_level = river_water ?

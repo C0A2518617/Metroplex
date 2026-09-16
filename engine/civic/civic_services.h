@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -117,6 +118,7 @@ struct CivicServiceSummary {
 
 struct CivicTickMetrics {
     bool updated = false;
+    bool accessibility_cache_hit = false;
     std::uint64_t chunks_processed = 0;
     std::uint64_t facilities_processed = 0;
     std::array<CivicServiceSummary, CivicServiceTypeCount> services{};
@@ -176,6 +178,9 @@ public:
     [[nodiscard]] bool validate_invariants() const noexcept;
 
     void set_road_network(const transport::RoadNetwork* network) noexcept;
+    // Copies reachability inputs into owned, immutable storage. Call again on
+    // road/terrain edits. The borrowed API above still observes mutable edges.
+    void set_road_network_snapshot(const transport::RoadNetwork& network);
     [[nodiscard]] const transport::RoadNetwork* road_network() const noexcept { return road_network_; }
 
     CivicFacilityId create_facility(CivicServiceType service, world::ChunkCoord chunk, double capacity,
@@ -192,6 +197,11 @@ public:
     [[nodiscard]] const CivicFacility* find_facility(CivicFacilityId id) const noexcept;
 
     CivicTickMetrics update(std::uint64_t tick);
+    // Reference mode for equivalence/performance verification; not simulation state.
+    void set_accessibility_cache_enabled(bool enabled) noexcept {
+        accessibility_cache_enabled_ = enabled;
+        accessibility_cache_valid_ = false;
+    }
 
     [[nodiscard]] CivicPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const CivicPersistentState& state, std::string* error = nullptr);
@@ -206,6 +216,7 @@ private:
     [[nodiscard]] static double clamp01(double value) noexcept;
     [[nodiscard]] static std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept;
     [[nodiscard]] std::uint64_t demand_fingerprint() const noexcept;
+    [[nodiscard]] std::uint64_t accessibility_fingerprint() const;
     [[nodiscard]] std::size_t chunk_index(world::ChunkCoord chunk) const noexcept;
     [[nodiscard]] double demand_for(std::size_t chunk_index, CivicServiceType service) const noexcept;
     [[nodiscard]] double effectiveness(CivicServiceType service, double travel_cost) const noexcept;
@@ -223,6 +234,8 @@ private:
     const land_use::GeneralizedLandUseSystem& land_use_;
     CivicServiceConfig config_{};
     const transport::RoadNetwork* road_network_ = nullptr;
+    std::shared_ptr<const transport::RoadNetwork> road_network_snapshot_;
+    const transport::RoadNetwork* road_snapshot_source_ = nullptr;
     std::vector<CivicFacility> facilities_;
     std::vector<CivicChunkServiceState> chunks_;
     std::vector<CivicFacilityDiagnostic> facility_diagnostics_;
@@ -239,6 +252,17 @@ private:
     std::uint64_t last_solve_tick_ = std::numeric_limits<std::uint64_t>::max();
     std::uint64_t service_state_age_ = 0;
     bool dirty_ = true;
+    std::array<std::vector<std::vector<Reachability>>, CivicServiceTypeCount> accessibility_cache_;
+    std::uint64_t accessibility_cache_fingerprint_ = 0U;
+    bool accessibility_cache_valid_ = false;
+    bool accessibility_cache_enabled_ = true;
+    // Runtime-only exact copy of the road inputs used by the fingerprint.
+    // Equality checks avoid rehashing unchanged topology on every demand tick;
+    // direct mutable-edge edits still invalidate without relying on revisions.
+    mutable std::vector<std::uint64_t> accessibility_road_values_;
+    mutable std::uint64_t accessibility_road_prefix_ = 0U;
+    mutable std::uint64_t accessibility_road_fingerprint_ = 0U;
+    mutable bool accessibility_road_values_valid_ = false;
 };
 
 } // namespace metroplex::civic

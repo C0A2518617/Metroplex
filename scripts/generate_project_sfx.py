@@ -117,7 +117,18 @@ def train_bed(index: int, time: float, total: int, bridge: bool) -> float:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--feedback-only", action="store_true", help="Generate construction feedback without replacing recorded train assets")
     args = parser.parse_args()
+    if args.feedback_only:
+        records = []
+        for name, frequency in (("construction.wav", 330.0), ("demolition.wav", 165.0)):
+            samples = render(0.24, lambda i, t, n: fade(i, n) * math.exp(-t * 14) *
+                (0.32 * math.sin(2 * math.pi * frequency * t) + 0.10 * deterministic_noise(i)))
+            digest = write_wave(args.output / name, samples)
+            records.append(f"file|{name}|{digest}|Metroplex procedural construction feedback v1")
+        (args.output / "feedback.manifest").write_text("\n".join(records) + "\n", encoding="utf-8")
+        print("Generated construction and demolition feedback (other assets unchanged)")
+        return
     assets = {
         "click.wav": render(0.10, click),
         "error.wav": render(0.40, error),

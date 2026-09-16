@@ -58,6 +58,9 @@ struct ZoningChunkPolicy {
 };
 
 struct ZoningEditMetrics {
+    // Independent of aggregate chunk overlap: authored zoning may be outside
+    // the compact simulation chunk strip.
+    std::uint64_t changed_designations = 0;
     std::uint64_t affected_chunks = 0;
     std::uint64_t coverage_intersections = 0;
     double coverage_update_ms = 0.0;
@@ -102,6 +105,7 @@ public:
         std::uint64_t id, ZoningRect area, ZoningDesignationType type, std::int32_t priority = 0);
     bool remove(std::uint64_t id);
     bool remove_at(double x, double z);
+    bool remove_at_points(std::span<const ZoningPoint> points);
     void rebuild_all();
     void clear_dirty() noexcept;
 

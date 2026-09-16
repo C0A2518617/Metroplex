@@ -17,6 +17,7 @@ struct PixelInput {
     nointerpolation uint assetId : INSTANCE_ASSET;
     nointerpolation uint visualFlags : INSTANCE_FLAGS;
     float3 worldPosition : TEXCOORD1;
+    float3 cameraRelativePosition : TEXCOORD2;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -51,8 +52,13 @@ cbuffer SceneLightConstants : register(b3) {
     float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
     float3 sunDirection; float shadowTexelSize;
     float shadowQuality; float daylight; float nightFactor; float lightPadding0;
-    float3 sunColor; float informationViewStrength;
+    float3 sunColor; float informationWeatherPacked;
 };
+
+float informationViewStrengthValue() { return fmod(informationWeatherPacked,2.0f); }
+float weatherWetness() { return fmod(floor(informationWeatherPacked*.5f+.0001f),2.0f); }
+bool cinemaEnabled() { return informationWeatherPacked >= 4.0f; }
+#include "cinematic.hlsli"
 
 float3 sceneAmbientColor() {
     return lerp(float3(0.120f, 0.140f, 0.200f),
@@ -190,7 +196,7 @@ float shadowFactor(float3 worldPosition, float3 normal) {
     return lerp(1.0f, visibility, shadowStrength);
 }
 
-float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPosition) {
+float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPosition,float3 geometricNormal) {
     // A cheap directional/hemisphere baseline keeps low-poly silhouettes readable
     // without a per-building shadow caster or an expensive global illumination pass.
     const float3 lightDirection = normalize(sunDirection);
@@ -212,6 +218,21 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float broadSpec = pow(saturate(dot(reflect(-lightDirection, normalize(pseudoNormal)), float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
     const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normalize(pseudoNormal)),
         float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
+    if (cinemaEnabled()) {
+        float wet=weatherWetness();
+        float3 n=geometricNormal, v=-normalize(cameraRow2.xyz);
+        float sunShadow=shadowFactor(worldPosition,n);
+        float3 result=color*cinemaAmbient(n,daylight,nightFactor,wet)+
+            cinemaDirect(color,n,v,lightDirection,roughness,.04f)*sunColor*3.5f*
+                (1-wet*.68f)*daylight*sunShadow;
+        if (surface==SurfaceWindow) {
+            float3 reflected=reflect(-v,n);
+            float fresnel=.13f+.60f*pow(1-saturate(dot(n,v)),5);
+            float glassMask=1-smoothstep(.13f,.38f,dot(color,float3(.2126f,.7152f,.0722f)));
+            result+=cinemaGlazingEnvironment(reflected,lightDirection,sunColor,daylight,wet)*fresnel*glassMask;
+        }
+        return result;
+    }
     return saturate(color * (lighting + moonColor * moonDiffuse * 0.34f) +
         broadSpec * (1.0f - roughness) * 0.075f * sunColor * daylight +
         moonSpec * (1.0f - roughness) * 0.055f * moonColor);
@@ -232,6 +253,7 @@ PixelInput main(VertexInput input) {
     output.worldPosition = input.instancePosition + rotated;
     float3 relative = output.worldPosition;
     relative.xz -= cameraOriginXZ;
+    output.cameraRelativePosition = relative;
     const float4 world = float4(relative, 1.0f);
     output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
     output.uv = input.uv * max(1.0f, input.instanceSize.x * 0.16f);
@@ -257,7 +279,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float4 color = float4(lerp(broadColor.rgb, detailedColor.rgb, wallDetail),
         detailedColor.a);
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
-    color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags, input.worldPosition);
+    float3 normal=cross(ddx(input.cameraRelativePosition),ddy(input.cameraRelativePosition));
+    normal*=rsqrt(max(dot(normal,normal),1.e-20f));
+    if(dot(normal,-cameraRow2.xyz)<0.0f) normal=-normal;
+    color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags, input.worldPosition,normal);
     if (input.surface == SurfaceWindow && nightFactor > 0.001f) {
         // A whole tower no longer switches on as one rectangle. Hash a stable
         // room-sized world cell with the asset/window variants, then apply a
@@ -308,10 +333,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         }
     }
     color.rgb = lerp(color.rgb, metroFogColor(), metroDistanceFog(input.worldPosition));
+    const float informationViewStrength=informationViewStrengthValue();
     if (informationViewStrength > 0.001f) {
         const float luminance = dot(color.rgb, float3(0.299f, 0.587f, 0.114f));
         const float3 backdrop = luminance * float3(0.52f, 0.60f, 0.64f);
         color.rgb = lerp(color.rgb, backdrop, informationViewStrength);
     }
+    if(cinemaEnabled() && input.surface==SurfaceWindow && color.a>=.999f) color.a=1.4f;
     return color;
 }

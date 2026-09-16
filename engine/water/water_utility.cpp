@@ -257,6 +257,15 @@ bool WaterNetwork::set_source_active(std::uint64_t source_id, bool active) {
     for (auto& source : sources_) if (source.id == source_id) { source.active = active; ++network_generation_; return true; }
     return false;
 }
+bool WaterNetwork::set_source_quality(std::uint64_t source_id, double quality) {
+    if(!std::isfinite(quality)) return false;
+    quality=std::clamp(quality,0.0,1.0);
+    for(auto& source:sources_) if(source.id==source_id) {
+        if(std::abs(source.quality-quality)>1e-6) { source.quality=quality; ++network_generation_; }
+        return true;
+    }
+    return false;
+}
 
 bool WaterNetwork::set_treatment_capacity(std::uint64_t treatment_id, double capacity) {
     if (!finite_positive(capacity)) return false;
@@ -286,6 +295,7 @@ WaterServiceMetrics WaterNetwork::solve() {
     }
     metrics_.topology_rebuild_count = topology_rebuild_count_;
     std::vector<Amount> sources; sources.reserve(sources_.size());
+    std::vector<double> source_quality;
     double raw_supply = 0.0;
     for (const auto& source : sources_) if (source.active) raw_supply += source.capacity;
     double treatment_capacity = 0.0;
@@ -294,7 +304,7 @@ WaterServiceMetrics WaterNetwork::solve() {
     const auto source_factor = raw_supply > 0.0 ? treatment_limited_supply / raw_supply : 0.0;
     metrics_.raw_source_capacity = raw_supply;
     metrics_.treatment_capacity = treatments_.empty() ? raw_supply : treatment_capacity;
-    for (const auto& source : sources_) if (source.active) { const auto amount = source.capacity * source_factor; metrics_.available_supply += amount; sources.push_back({source.id, source.node, amount}); }
+    for (const auto& source : sources_) if (source.active) { const auto amount = source.capacity * source_factor; metrics_.available_supply += amount; sources.push_back({source.id, source.node, amount}); source_quality.push_back(std::clamp(source.quality,0.0,1.0)); }
     std::vector<Amount> demands; demands.reserve(demands_.size());
     for (const auto& demand : demands_) {
         metrics_.total_demand += demand.demand;
@@ -303,7 +313,9 @@ WaterServiceMetrics WaterNetwork::solve() {
         demands.push_back({demand.id, demand.node, demand.demand});
     }
     std::vector<double> pipe_flow(pipes_.size(), 0.0); std::vector<double> delivered(demands_.size(), 0.0);
-    const auto total = allocate(nodes_, pipes_, sources, demands, [&](std::size_t, std::size_t sink, const auto& path, double flow) {
+    std::vector<double> quality_mass(demands_.size(),0.0);
+    const auto total = allocate(nodes_, pipes_, sources, demands, [&](std::size_t source, std::size_t sink, const auto& path, double flow) {
+        quality_mass[sink]+=flow*source_quality[source];
         delivered[sink] += flow; for (const auto pipe : path) pipe_flow[pipe] += flow;
     });
     metrics_.delivered = total; metrics_.unmet_demand = std::max(0.0, metrics_.total_demand - total);
@@ -313,6 +325,7 @@ WaterServiceMetrics WaterNetwork::solve() {
         if (demands_[i].demand > 0.0) for (std::size_t category = 0; category < categories.size(); ++category) delivered_categories[category] = delivered[i] * std::max(0.0, categories[category]) / demands_[i].demand;
         for (std::size_t category = 0; category < categories.size(); ++category) metrics_.delivered_by_category[category] += delivered_categories[category];
         metrics_.demand_services.push_back({demands_[i].id, demands_[i].population, demands_[i].demand, delivered[i], categories, delivered_categories});
+        metrics_.demand_services.back().quality=delivered[i]>0 ? quality_mass[i]/delivered[i]:1.0;
         if (delivered[i] + 1.0e-9 >= demands_[i].demand) metrics_.served_population += demands_[i].population;
         else metrics_.unserved_population += demands_[i].population;
     }
@@ -326,6 +339,10 @@ WaterServiceMetrics WaterNetwork::solve() {
     metrics_.connected_components = active_component_count(nodes_, pipes_);
     metrics_.state_hash = 0x57415445525F5354ULL;
     for (const auto& item : metrics_.demand_services) { metrics_.state_hash ^= item.id + 0x9E3779B97F4A7C15ULL + (metrics_.state_hash << 6U) + (metrics_.state_hash >> 2U); metrics_.state_hash ^= std::bit_cast<std::uint64_t>(item.delivered) + 0x9E3779B97F4A7C15ULL + (metrics_.state_hash << 6U) + (metrics_.state_hash >> 2U); }
+    // Preserve legacy clean-water hashes, but distinguish equal-volume supplies
+    // with different contamination for downstream change detection.
+    for (const auto& item : metrics_.demand_services) if(item.quality<1.0)
+        metrics_.state_hash ^= std::bit_cast<std::uint64_t>(item.quality) + item.id + 0x9E3779B97F4A7C15ULL + (metrics_.state_hash << 6U) + (metrics_.state_hash >> 2U);
     metrics_.solve_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     metrics_.memory_bytes = memory_bytes();
     return metrics_;
@@ -543,6 +560,9 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
         previous_services.emplace(chunk_utility_node_id(service.chunk), service);
     services_.clear(); services_.reserve(world_.chunks().size());
     water_.clear_demands(); sewage_.clear_generation();
+    std::unordered_map<std::uint64_t, std::size_t> service_index;
+    std::unordered_map<std::uint64_t, std::uint64_t> demand_nodes;
+    std::uint64_t routed_id=1;
     const bool first_solve = metrics_.solve_count == 0;
     for (const auto& chunk : world_.chunks()) {
         const auto id = chunk_utility_node_id(chunk.coord());
@@ -562,7 +582,24 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
         // through the authoritative non-residential demand total.
         const std::array<double, 3> categories{residential, commercial + office, industrial};
         const auto demand = residential + commercial + office + industrial;
-        water_.add_demand({id, id, chunk.aggregate().population, demand, categories});
+        if (distribution_.empty()) {
+            water_.add_demand({id, id, chunk.aggregate().population, demand, categories});
+            service_index.emplace(id,index); demand_nodes.emplace(id,id);
+        } else {
+            const auto fallback=std::array{utilities::DemandDestination{id}};
+            const auto destinations=index<distribution_.size() && !distribution_[index].empty() ?
+                std::span<const utilities::DemandDestination>(distribution_[index]) : std::span<const utilities::DemandDestination>(fallback);
+            auto remaining_population=chunk.aggregate().population;
+            for (std::size_t n=0;n<destinations.size();++n) {
+                const auto& destination=destinations[n];
+                const auto people=n+1==destinations.size() ? remaining_population :
+                    std::min(remaining_population,static_cast<std::uint64_t>(static_cast<double>(chunk.aggregate().population)*destination.share[0]));
+                remaining_population-=people;
+                const std::array<double,3> split{categories[0]*destination.share[0],categories[1]*destination.share[1],categories[2]*destination.share[2]};
+                water_.add_demand({routed_id,destination.node,people,split[0]+split[1]+split[2],split});
+                service_index.emplace(routed_id,index); demand_nodes.emplace(routed_id++,destination.node);
+            }
+        }
         ChunkUtilityService service{};
         if (const auto previous = previous_services.find(id); previous != previous_services.end()) {
             service.water_service_reliability = previous->second.water_service_reliability;
@@ -576,18 +613,27 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
     }
     metrics_.demand_derivation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - demand_start).count();
     const auto water_result = water_.solve();
+    std::vector<double> contaminated_water(services_.size(),0.0);
+    for(const auto& delivered:water_result.demand_services) {
+        const auto found=service_index.find(delivered.id);
+        if(found!=service_index.end()) contaminated_water[found->second]+=delivered.delivered*(1.0-delivered.quality);
+    }
     metrics_.water_solve_ms = water_result.solve_ms;
     const auto sewage_generation_start = std::chrono::steady_clock::now();
-    std::unordered_map<std::uint64_t, std::size_t> service_index;
-    service_index.reserve(services_.size());
-    for (std::size_t index = 0; index < services_.size(); ++index) service_index.emplace(chunk_utility_node_id(services_[index].chunk), index);
     for (const auto& demand_service : water_result.demand_services) {
         const auto found = service_index.find(demand_service.id);
         if (found == service_index.end()) continue;
         auto& service = services_[found->second];
-        service.water_delivered = std::clamp(demand_service.delivered, 0.0, service.water_demand);
-        service.water_demand_by_category = demand_service.demand_by_category;
-        service.water_delivered_by_category = demand_service.delivered_by_category;
+        service.water_delivered += std::clamp(demand_service.delivered,0.0,demand_service.demand);
+        std::array<double,3> sewage_categories{};
+        for (std::size_t c=0;c<3;++c) {
+            service.water_delivered_by_category[c]+=demand_service.delivered_by_category[c];
+            sewage_categories[c]=demand_service.delivered_by_category[c]*config_.sewage_return_fraction;
+        }
+        sewage_.add_generation(demand_service.id,demand_nodes.at(demand_service.id),
+            demand_service.delivered*config_.sewage_return_fraction,sewage_categories);
+    }
+    for (auto& service : services_) {
         service.water_service_ratio = service.water_demand > 0.0 ? std::clamp(service.water_delivered / service.water_demand, 0.0, 1.0) : 1.0;
         service.water_category = service.water_service_ratio >= 1.0 - 1.0e-9 ? WaterServiceCategory::Served :
             service.water_service_ratio > 1.0e-9 ? WaterServiceCategory::PartiallyServed : WaterServiceCategory::Unserved;
@@ -597,7 +643,6 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
         service.water_shortage_duration = service.water_service_ratio < 1.0 - 1.0e-9 ? std::min(config_.maximum_shortage_duration, service.water_shortage_duration + 1U) : 0U;
         service.sewage_generated = service.water_delivered * config_.sewage_return_fraction;
         for (std::size_t category = 0; category < service.sewage_generated_by_category.size(); ++category) service.sewage_generated_by_category[category] = service.water_delivered_by_category[category] * config_.sewage_return_fraction;
-        sewage_.add_generation(demand_service.id, demand_service.id, service.sewage_generated, service.sewage_generated_by_category);
     }
     metrics_.sewage_generation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sewage_generation_start).count();
     const auto sewage_result = sewage_.solve();
@@ -606,9 +651,11 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
         const auto found = service_index.find(generation.id);
         if (found == service_index.end()) continue;
         auto& service = services_[found->second];
-        service.sewage_collected = generation.collected;
-        service.sewage_treated = generation.treated;
-        const auto treated_ratio = service.sewage_generated > 0.0 ? std::clamp(generation.treated / service.sewage_generated, 0.0, 1.0) : 1.0;
+        service.sewage_collected += generation.collected;
+        service.sewage_treated += generation.treated;
+    }
+    for (auto& service : services_) {
+        const auto treated_ratio = service.sewage_generated > 0.0 ? std::clamp(service.sewage_treated / service.sewage_generated, 0.0, 1.0) : 1.0;
         for (std::size_t category = 0; category < service.sewage_generated_by_category.size(); ++category)
             service.sewage_treated_by_category[category] = service.sewage_generated_by_category[category] * treated_ratio;
         service.sewage_unhandled = std::max(0.0, service.sewage_generated - service.sewage_treated);
@@ -619,10 +666,13 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
     }
     average_reliability_ = 0.0;
     for (auto& service : services_) {
+        const auto service_index_value=static_cast<std::size_t>(&service-services_.data());
+        service.drinking_water_quality=service.water_delivered>0 ? std::clamp(1.0-contaminated_water[service_index_value]/service.water_delivered,0.0,1.0):1.0;
         service.combined_reliability = std::sqrt(std::clamp(service.water_service_reliability * service.sewage_service_reliability, 0.0, 1.0));
         service.health_stress = std::clamp((1.0 - service.combined_reliability) * config_.shortage_health_stress_rate *
             (1.0 + std::min(100.0, static_cast<double>(service.water_shortage_duration) + static_cast<double>(service.sewage_shortage_duration)) / 100.0), 0.0, 1.0);
         average_reliability_ += service.combined_reliability;
+        service.health_stress=std::clamp(service.health_stress+.6*(1.0-service.drinking_water_quality),0.0,1.0);
     }
     if (!services_.empty()) average_reliability_ /= static_cast<double>(services_.size());
     metrics_.full_solve_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -635,16 +685,20 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
         metrics_.state_hash ^= chunk_utility_node_id(service.chunk) + 0x9E3779B97F4A7C15ULL + (metrics_.state_hash << 6U) + (metrics_.state_hash >> 2U);
         metrics_.state_hash ^= std::bit_cast<std::uint64_t>(service.water_delivered) + 0x9E3779B97F4A7C15ULL + (metrics_.state_hash << 6U) + (metrics_.state_hash >> 2U);
         metrics_.state_hash ^= std::bit_cast<std::uint64_t>(service.sewage_treated) + 0x9E3779B97F4A7C15ULL + (metrics_.state_hash << 6U) + (metrics_.state_hash >> 2U);
+        if(service.drinking_water_quality<1.0)
+            metrics_.state_hash ^= std::bit_cast<std::uint64_t>(service.drinking_water_quality) + 0x9E3779B97F4A7C15ULL + (metrics_.state_hash << 6U) + (metrics_.state_hash >> 2U);
     }
     last_demand_hash_ = population_hash;
     last_water_network_generation_ = water_.network_generation();
     last_sewage_network_generation_ = sewage_.network_generation();
+    distribution_dirty_=false;
 }
 
 PopulationUtilityLoop::UpdateDecision PopulationUtilityLoop::evaluate_update(std::uint64_t tick, bool force) const noexcept {
     const auto current_hash = demand_hash();
     if (force) return {PopulationUtilityUpdateReason::Forced, current_hash};
     if (metrics_.solve_count == 0) return {PopulationUtilityUpdateReason::Initial, current_hash};
+    if (distribution_dirty_) return {PopulationUtilityUpdateReason::NetworkChanged,current_hash};
     if (current_hash != last_demand_hash_) return {PopulationUtilityUpdateReason::DemandChanged, current_hash};
     if (water_.network_generation() != last_water_network_generation_ ||
         sewage_.network_generation() != last_sewage_network_generation_) {
@@ -689,6 +743,9 @@ bool WaterNetwork::restore_persistent_state(const WaterNetworkPersistentState& s
     rebuilt.network_generation_ = std::max<std::uint64_t>(1U, state.network_generation);
     rebuilt.topology_rebuild_count_ = state.topology_rebuild_count;
     if (!rebuilt.validate()) return fail("restored water invariant failure");
+    // Restoring this topology is not a new simulation-side topology change.
+    // A derived service refresh must not increment a serialized counter.
+    rebuilt.last_topology_generation_ = rebuilt.network_generation_;
     *this = std::move(rebuilt);
     return true;
 }
@@ -707,6 +764,7 @@ bool SewageNetwork::restore_persistent_state(const SewageNetworkPersistentState&
     rebuilt.network_generation_ = std::max<std::uint64_t>(1U, state.network_generation);
     rebuilt.topology_rebuild_count_ = state.topology_rebuild_count;
     if (!rebuilt.validate()) return fail("restored sewage invariant failure");
+    rebuilt.last_topology_generation_ = rebuilt.network_generation_;
     *this = std::move(rebuilt);
     return true;
 }

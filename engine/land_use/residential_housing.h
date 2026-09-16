@@ -147,6 +147,8 @@ public:
     void set_suitability_inputs(std::span<const HousingSuitabilityInput> inputs);
     void set_market_inputs(std::span<const HousingMarketInput> inputs);
     bool set_residential_capacity(std::size_t chunk_index, std::uint64_t capacity);
+    // Equivalent to setting each chunk in order, with one receiving-capacity pass.
+    bool set_residential_capacities(std::span<const std::uint64_t> capacities);
     bool set_density_class(std::size_t chunk_index, DensityClass density);
 
     HousingTickMetrics update(
@@ -173,6 +175,7 @@ private:
         std::uint64_t households,
         double suitability) const noexcept;
     void refresh_chunk(std::size_t chunk_index) noexcept;
+    void assign_residential_capacity(std::size_t chunk_index, std::uint64_t capacity) noexcept;
     void refresh_receiving_capacity() noexcept;
 
     const world::ChunkWorld& world_;

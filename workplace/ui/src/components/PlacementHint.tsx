@@ -4,6 +4,11 @@ import { useExternalStore } from "../state/externalStore";
 import { useEnglishUi } from "../features/shared/useLocale";
 
 const reasonsJa: Record<string, string> = {
+  RoadTooShort:"道路幅に対して区間が短すぎます", RoadJunctionTooClose:"交差点・端点が近すぎます",
+  RoadConnectionTooSharp:"道路の接続角度が鋭すぎます（25°以上必要）",
+  RoadCurveTooTight:"道路幅に対してカーブが急すぎます", RoadSelfIntersection:"道路が自己交差しています",
+  RoadUnconnectedOverlap:"接続されない道路の重なりがあります",
+  RoadCurveTooComplex:"道路の形状が複雑すぎます",
   SelectUpgradeTarget:"変更する道路・線路にカーソルを合わせてください",
   AlreadyUpgradeTarget:"既に選択した種類です", InvalidUpgradeTarget:"変更できない区間です",
   UpgradeReady:"クリックして置き換え（位置・高さを維持）",
@@ -51,6 +56,11 @@ const reasonsJa: Record<string, string> = {
   GridTooLarge:"道路グリッドが大きすぎます", InvalidGridGeometry:"道路グリッドの形状が無効です",
 };
 const reasonsEn: Record<string, string> = {
+  RoadTooShort:"Section is too short for this road width", RoadJunctionTooClose:"Junctions or endpoints are too close",
+  RoadConnectionTooSharp:"Road approaches need at least 25 degrees of separation",
+  RoadCurveTooTight:"Curve is too tight for this road width", RoadSelfIntersection:"Road intersects itself",
+  RoadUnconnectedOverlap:"Roads overlap without a connection",
+  RoadCurveTooComplex:"Road geometry is too complex",
   SelectUpgradeTarget:"Point at a road or track to replace",
   AlreadyUpgradeTarget:"Already the selected type", InvalidUpgradeTarget:"This segment cannot be replaced",
   UpgradeReady:"Click to replace; alignment and height stay fixed",
@@ -78,6 +88,13 @@ const reasonsEn: Record<string, string> = {
 };
 
 const remedies: Record<string, [string, string]> = {
+  RoadTooShort:["区間を長くするか、細い道路を選んでください。","Lengthen the section or choose a narrower road."],
+  RoadJunctionTooClose:["既存の端点につなぐか、交差する位置を離してください。","Join the existing endpoint or move the intersection farther away."],
+  RoadConnectionTooSharp:["分岐の角度を広げてください。合流は十分な長さのカーブで接続してください。","Widen the branching angle and leave room for a curved approach."],
+  RoadCurveTooTight:["通過点を外側に広げるか、細い道路を選んでください。","Move control points outward or choose a narrower road."],
+  RoadSelfIntersection:["道路が折り返して重ならないよう、通過点を置き直してください。","Reposition control points so the road does not fold back across itself."],
+  RoadUnconnectedOverlap:["端点・道路スナップを有効にして接続してください。","Enable node or road snapping to connect the roads."],
+  RoadCurveTooComplex:["道路を複数の短い区間に分けて建設してください。","Build the road in shorter sections."],
   SlopeTooSteep: ["距離を長くして勾配を緩めるか、地形をならしてください。", "Lengthen the approach or level the terrain."],
   TerrainUneven: ["敷地をならすか、平らな場所へ移動してください。", "Level the site or choose flatter ground."],
   InsufficientFunds: ["建設規模を小さくするか、予算パネルで資金を確保してください。", "Build a smaller section or review funds in the budget panel."],

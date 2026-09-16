@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { calculatePlacementHintPosition, formatPlacementHint } from "./PlacementHint";
 
 describe("placement hint", () => {
+  it("explains every road construction guard with a localized remedy", () => {
+    for(const reason of ["RoadTooShort","RoadJunctionTooClose","RoadConnectionTooSharp",
+      "RoadCurveTooTight","RoadSelfIntersection","RoadUnconnectedOverlap","RoadCurveTooComplex"])
+      for(const english of [false,true]) {
+        const hint=formatPlacementHint({active:true,valid:false,kind:"Road",reason},english);
+        expect(hint?.valid).toBe(false);
+        expect(hint?.reason).not.toBe(reason);
+        expect(hint?.remedy?.length).toBeGreaterThan(10);
+      }
+  });
   it("turns authoritative placement state into compact localized feedback", () => {
     expect(formatPlacementHint({
       active:true, valid:false, kind:"Civic", reason:"InsufficientFunds",

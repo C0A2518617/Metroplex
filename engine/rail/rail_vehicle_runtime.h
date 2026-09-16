@@ -210,6 +210,10 @@ public:
     [[nodiscard]] std::span<const RailVehiclePose> poses() const noexcept {
         return poses_;
     }
+    // Continuous route coordinate for wheel phase: unlike edge-local metres,
+    // this does not reset at each track joint. No extra persisted state.
+    [[nodiscard]] double visual_route_metres(std::size_t vehicle_index) const noexcept;
+    [[nodiscard]] double visual_dwell_seconds(const RailNetwork&, std::size_t vehicle_index) const noexcept;
     // Returns the pose of a signed offset from the vehicle's route reference,
     // walking across route-segment boundaries. Positive values follow the
     // current direction and negative values walk behind it. At terminal route

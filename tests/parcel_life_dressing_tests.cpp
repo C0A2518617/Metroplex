@@ -43,6 +43,7 @@ constexpr std::array<std::string_view, ParcelLifePropFamilyCount> family_names{{
     "P27 ResidentialGravel", "P28 ResidentialDriveway",
     "P29 PavedForecourt", "P30 IndustrialYard", "P31 Tree", "P32 Shrub",
     "P33 AirConditioner",
+    "P34 SideCycleCourt",
 }};
 
 constexpr std::array<BuildingUse, ParcelLifePropFamilyCount> family_uses{{
@@ -57,15 +58,16 @@ constexpr std::array<BuildingUse, ParcelLifePropFamilyCount> family_uses{{
     BuildingUse::Commercial, BuildingUse::Commercial, BuildingUse::Residential,
     BuildingUse::Residential, BuildingUse::Commercial, BuildingUse::Industrial,
     BuildingUse::Residential, BuildingUse::Residential, BuildingUse::Residential,
+    BuildingUse::Commercial,
 }};
 
 // Minimum real geometry per logical instance. These thresholds deliberately
 // reject the previous one-box/one-stick fallbacks while allowing a tree's two
 // crown variants and grouped rows such as bollards to remain deterministic.
 constexpr std::array<std::size_t, ParcelLifePropFamilyCount> minimum_vertices{{
-    40U, 56U, 56U, 92U, 76U, 48U, 74U, 80U, 52U, 40U, 62U,
-    140U, 40U, 64U, 96U, 72U, 72U, 44U, 94U, 88U, 96U, 96U,
-    96U, 120U, 58U, 126U, 28U, 28U, 28U, 36U, 52U, 54U, 58U,
+    120U, 152U, 56U, 92U, 76U, 48U, 74U, 80U, 52U, 40U, 62U,
+    140U, 40U, 64U, 96U, 72U, 200U, 44U, 94U, 88U, 96U, 96U,
+    96U, 120U, 58U, 126U, 28U, 28U, 28U, 36U, 52U, 54U, 58U, 200U,
 }};
 
 ParcelRecord parcel_for(BuildingUse use, double rotation = 0.21) {
@@ -368,7 +370,7 @@ bool write_gallery(const std::filesystem::path& path,
         << "\" height=\"" << canvas_height << "\" viewBox=\"0 0 "
         << canvas_width << ' ' << canvas_height << "\">\n"
         << "<rect width=\"100%\" height=\"100%\" fill=\"#10171d\"/>\n"
-        << "<text x=\"28\" y=\"35\" fill=\"#f4f0e7\" font-family=\"Segoe UI,Arial,sans-serif\" font-size=\"25\" font-weight=\"700\">ParcelLifePropFamily - all 33 production meshes</text>\n"
+        << "<text x=\"28\" y=\"35\" fill=\"#f4f0e7\" font-family=\"Segoe UI,Arial,sans-serif\" font-size=\"25\" font-weight=\"700\">ParcelLifePropFamily - all 34 production meshes</text>\n"
         << "<text x=\"28\" y=\"60\" fill=\"#9eb0bc\" font-family=\"Segoe UI,Arial,sans-serif\" font-size=\"13\">Deterministic seed, real rotation, authored material palette; bbox values are metres. Maximum preview scale is shared.</text>\n";
 
     struct SvgTriangle {
@@ -548,6 +550,35 @@ int main(int argc, char** argv) {
         !hidden_mesh.vertices.empty())
         return fail(7, "dressing survived a rejected building mesh");
 
+    // Business plots retain a complete base and six bounded, flush use bands.
+    // Rotation must not turn the street threshold into a diagonal parking slab.
+    for (double rotation : {0.0,0.63,1.5707963267948966}) {
+        auto business_parcel=parcel_for(BuildingUse::Commercial);
+        business_parcel.footprint.rotation=rotation;
+        auto business_entity=building;
+        business_entity.land_use=BuildingUse::Commercial;
+        ParcelLifeDressingBudget surface_budget{};
+        surface_budget.family_filter=ParcelLifePropFamily::PavedForecourt;
+        RoadRenderMesh surface_mesh;
+        const auto surface_metrics=append_parcel_life_dressing(surface_mesh,
+            business_parcel,business_entity,99U,surface_budget);
+        if (surface_metrics.family_count(ParcelLifePropFamily::PavedForecourt)!=1U ||
+            !validate_mesh(surface_mesh,business_parcel,0.0F))
+            return fail(38,"business surface zoning missing or escaped the property");
+        RoadRenderMesh ground;
+        for (const auto& v:surface_mesh.vertices)
+            if ((v.asset_material & metroplex::graphics::parcel_life_ground_material_marker)!=0U)
+                ground.vertices.push_back(v);
+        if (ground.vertices.size()!=32U)
+            return fail(38,"business ground lost its six access/service/drain bands");
+        RoadRenderMesh apron,rear;
+        apron.vertices.assign(ground.vertices.begin()+4,ground.vertices.begin()+8);
+        rear.vertices.assign(ground.vertices.begin()+8,ground.vertices.begin()+12);
+        if (local_bounds(apron,business_parcel).minimum_z<=0 ||
+            local_bounds(rear,business_parcel).maximum_z>=0)
+            return fail(38,"business frontage and rear service zone were reversed");
+    }
+
     // Terrain sampling translates each complete logical prop rigidly. The
     // lowest block-wall vertices therefore sit on the sampled plane while the
     // wall retains its authored dimensions.
@@ -582,6 +613,59 @@ int main(int argc, char** argv) {
     }
     if (!sampled_wall) return fail(9, "could not produce terrain-grounded wall sample");
 
+    // Regression: dense residential lots must cover the side and rear gaps
+    // with an urban surface instead of exposing the green terrain material.
+    for (const auto family : {ParcelLifePropFamily::ResidentialGravel,
+            ParcelLifePropFamily::ResidentialDriveway}) {
+        FamilySample urban_lot{};
+        if (!find_family_sample(family, urban_lot))
+            return fail(36, "could not generate residential lot surface");
+        const auto residential_parcel = parcel_for(BuildingUse::Residential);
+        RoadRenderMesh ground_only{};
+        for (std::size_t index = 0; index < urban_lot.mesh.vertices.size(); ++index) {
+            if ((urban_lot.mesh.vertices[index].asset_material &
+                    metroplex::graphics::parcel_life_ground_material_marker) != 0U)
+                ground_only.vertices.push_back(urban_lot.mesh.vertices[index]);
+        }
+        const auto bounds = local_bounds(ground_only, residential_parcel);
+        if (ground_only.vertices.size() != 20U ||
+            bounds.maximum_x - bounds.minimum_x <
+                residential_parcel.footprint.width - 0.22 ||
+            bounds.maximum_z - bounds.minimum_z <
+                residential_parcel.footprint.depth - 0.22)
+            return fail(36, "residential lot still exposes terrain-sized gaps");
+        // Full base + apron + service path + rear gravel + access patch.
+        // The three composing quads stay inside the lot at any rotation and
+        // the apron/path share concrete while the rear remains gravel.
+        for (std::size_t quad = 1; quad <= 3; ++quad) {
+            RoadRenderMesh section;
+            section.vertices.assign(ground_only.vertices.begin() + quad * 4,
+                ground_only.vertices.begin() + (quad + 1) * 4);
+            const auto local = local_bounds(section, residential_parcel);
+            if (local.minimum_x < -residential_parcel.footprint.width * .5 ||
+                local.maximum_x > residential_parcel.footprint.width * .5 ||
+                local.minimum_z < -residential_parcel.footprint.depth * .5 ||
+                local.maximum_z > residential_parcel.footprint.depth * .5 ||
+                (quad == 1 && local.minimum_z <= 0) ||
+                (quad == 3 && local.maximum_z >= 0))
+                return fail(37, "residential site divisions lost frontage or bounds");
+            const auto texture = section.vertices.front().asset_material &
+                metroplex::graphics::parcel_life_ground_texture_mask;
+            if (texture != (quad == 3 ?
+                    metroplex::graphics::parcel_life_ground_gravel_02_texture :
+                    metroplex::graphics::parcel_life_ground_concrete_texture))
+                return fail(37, "residential access and rear materials collapsed");
+        }
+        for (std::size_t index = 0; index < 4U; ++index) {
+            const auto texture = ground_only.vertices[index].asset_material &
+                metroplex::graphics::parcel_life_ground_texture_mask;
+            if (texture != metroplex::graphics::parcel_life_ground_concrete_texture &&
+                texture != metroplex::graphics::parcel_life_ground_gravel_01_texture &&
+                texture != metroplex::graphics::parcel_life_ground_gravel_02_texture)
+                return fail(36, "residential lot base selected a non-urban material");
+        }
+    }
+
     std::array<FamilySample, ParcelLifePropFamilyCount> family_samples{};
     for (std::size_t family_index = 0U;
         family_index < ParcelLifePropFamilyCount; ++family_index) {
@@ -589,7 +673,7 @@ int main(int argc, char** argv) {
         auto& sample = family_samples[family_index];
         if (!find_family_sample(family, sample)) {
             std::cerr << "Missing isolated sample: " << family_names[family_index] << '\n';
-            return fail(10, "one of 33 families could not be generated");
+            return fail(10, "one of 34 families could not be generated");
         }
         const auto parcel_for_family = parcel_for(sample.use);
         if (!metrics_match_mesh(sample.metrics, sample.mesh) ||
@@ -646,6 +730,47 @@ int main(int argc, char** argv) {
         }
     }
 
+    // The cycle court is a side-lot reservation, not furniture dropped into
+    // the entrance. Later raised props must not consume its parking aisle.
+    {
+        const auto& sample=family_samples[static_cast<std::size_t>(ParcelLifePropFamily::SideCycleCourt)];
+        const auto lot=parcel_for(sample.use);
+        const auto court=local_bounds(sample.mesh,lot);
+        if (court.minimum_x<0.0 && court.maximum_x>0.0)
+            return fail(37,"cycle court occupies the centre entrance");
+        if (court.maximum_z>lot.footprint.depth*.5-1.0)
+            return fail(37,"cycle court consumes street access apron");
+        RoadRenderMesh complete;
+        const ParcelLifeDressingBudget production{
+            metroplex::graphics::ParcelLifeProductionMaxVertices,
+            metroplex::graphics::ParcelLifeProductionMaxIndices,
+            metroplex::graphics::ParcelLifeProductionMaxProps};
+        const auto complete_metrics=append_parcel_life_dressing(
+            complete,lot,building_for(sample.use),sample.seed,production);
+        if (complete_metrics.family_count(ParcelLifePropFamily::SideCycleCourt)!=1U)
+            return fail(37,"production budget drops selected cycle court");
+        for (std::size_t i=sample.mesh.vertices.size();i<complete.vertices.size();++i) {
+            const auto& vertex=complete.vertices[i];
+            const auto p=local_xz(vertex,lot);
+            if (vertex.position[1]>.08F && p[0]>court.minimum_x && p[0]<court.maximum_x &&
+                p[1]>court.minimum_z && p[1]<court.maximum_z)
+                return fail(37,"later furniture overlaps reserved cycle court");
+        }
+        auto occupied=metroplex::graphics::ParcelLifeDressingContext{};
+        occupied.building_occupancy=lot.footprint;
+        auto filtered=production;
+        filtered.family_filter=ParcelLifePropFamily::SideCycleCourt;
+        RoadRenderMesh blocked;
+        if (append_parcel_life_dressing(blocked,lot,building_for(sample.use),
+                sample.seed,filtered,0,occupied).props!=0U || !blocked.vertices.empty())
+            return fail(37,"cycle court intersects full-lot building");
+        auto tiny=lot;tiny.footprint.width=2;tiny.footprint.depth=2;
+        RoadRenderMesh tiny_mesh;
+        if (append_parcel_life_dressing(tiny_mesh,tiny,building_for(sample.use),
+                sample.seed,filtered).props!=0U)
+            return fail(37,"cycle court squeezed onto undersized lot");
+    }
+
     const auto frontage_bounds = local_bounds(
         family_samples[static_cast<std::size_t>(ParcelLifePropFamily::BlockWall)].mesh,
         parcel_for(BuildingUse::Residential));
@@ -655,6 +780,15 @@ int main(int argc, char** argv) {
             ParcelLifePropFamily::Tree)].use));
     if (frontage_bounds.minimum_z <= 0.0 || rear_bounds.maximum_z >= 0.0)
         return fail(17, "street/rear props do not follow the local +Z frontage contract");
+    if (frontage_bounds.minimum_x < .90)
+        return fail(36, "block wall obstructs the reserved entrance opening");
+    const auto fence_bounds = local_bounds(
+        family_samples[static_cast<std::size_t>(ParcelLifePropFamily::MeshFence)].mesh,
+        parcel_for(BuildingUse::Residential));
+    if (fence_bounds.maximum_x - fence_bounds.minimum_x > .20 ||
+        fence_bounds.maximum_z - fence_bounds.minimum_z < 1.35 ||
+        fence_bounds.maximum_z > 0.0)
+        return fail(37, "residential mesh fence must follow the rear side boundary, not the entrance");
 
     // A realistic fitted central footprint leaves a side driveway on a normal
     // lot, but a 4x10 m lot has no legal space for a car. Verify both the
@@ -778,7 +912,7 @@ int main(int argc, char** argv) {
     if (cache.size() != 0) return fail(35, "removed parcel retained cached mesh");
 
     // Exercise the exact production cap without a family filter. Coverage is
-    // accumulated from natural use/seed selection, proving all 33 families are
+    // accumulated from natural use/seed selection, proving all 34 families are
     // reachable in the gameplay path rather than only through the gallery API.
     constexpr std::array<BuildingUse, 5U> uses{{BuildingUse::Residential,
         BuildingUse::Commercial, BuildingUse::Industrial, BuildingUse::Mixed,
@@ -857,10 +991,72 @@ int main(int argc, char** argv) {
     }
     if (!tiny_rejected) return fail(24, "tiny budget did not exercise rejection");
 
+    // Manual props share production material/geometry, but must have an exact
+    // pivot, preserve rotation and never mutate any procedurally dressed lot.
+    std::vector<metroplex::world::PlacedProp> manual;
+    for (unsigned kind=0; kind<5; ++kind) {
+        if (!metroplex::world::place_prop(manual, static_cast<metroplex::world::PropKind>(kind),
+            kind*5.0, 20, .75)) return fail(50, "manual placement failed");
+        const auto mesh = build_placed_prop_mesh(manual.back(), 3.0F);
+        if (mesh.vertices.empty() || mesh.indices.empty() || mesh.vertices.size() > 2500 ||
+            mesh.structural_values.size()!=mesh.vertices.size()) return fail(51, "invalid manual mesh budget");
+        for (const auto index : mesh.indices) if (index>=mesh.vertices.size()) return fail(52,"manual index out of range");
+        float bottom=100;
+        for (const auto& v:mesh.vertices) {
+            if (!std::isfinite(v.position[0]) || v.position[1]<2.999F) return fail(53,"manual prop floats below pivot");
+            bottom=std::min(bottom,v.position[1]);
+        }
+        if (std::abs(bottom-3)>1e-4F) return fail(54,"manual prop is not grounded");
+        const auto preview=build_placed_prop_mesh(manual.back(),3.0F,true,false);
+        if (preview.indices!=mesh.indices || preview.vertices[0].color[0]==mesh.vertices[0].color[0])
+            return fail(55,"manual invalid preview not tinted");
+    }
+    if (!metroplex::world::valid_props(manual) ||
+        metroplex::world::place_prop(manual,metroplex::world::PropKind::Bench,0,20,0) ||
+        metroplex::world::place_prop(manual,metroplex::world::PropKind::Bench,
+            std::numeric_limits<double>::quiet_NaN(),0,0)) return fail(56,"manual validation failed");
+    auto duplicate=manual; duplicate.push_back(manual.front());
+    if (metroplex::world::valid_props(duplicate)) return fail(57,"duplicate prop ID accepted");
+    const auto hit=metroplex::world::nearest_prop(manual,10,20);
+    if (!hit || *hit!=2) return fail(58,"manual removal picking failed");
+    manual.erase(manual.begin()+static_cast<std::ptrdiff_t>(*hit));
+    if (metroplex::world::nearest_prop(manual,10,20)) return fail(59,"removed prop remains");
+    std::vector<metroplex::world::PlacedProp> full(metroplex::world::maximum_placed_props);
+    for (std::size_t i=0;i<full.size();++i) full[i]={i+1,metroplex::world::PropKind::Bench,
+        static_cast<double>(i)*4,0,0};
+    if (!metroplex::world::valid_props(full) || metroplex::world::place_prop(full,
+        metroplex::world::PropKind::Bench,10000,0,0)) return fail(60,"prop count limit failed");
+    full.push_back({10000,metroplex::world::PropKind::Bench,10000,0,0});
+    if (metroplex::world::valid_props(full)) return fail(61,"oversize prop save accepted");
+
+    using namespace metroplex::world;
+    const auto row = plan_prop_row(PropKind::Bench,0,0,10,0,3,.5,false);
+    if (row.size()!=4 || row.back().x!=9 || row.back().rotation!=.5)
+        return fail(62,"row spacing or rotation stretched");
+    const auto diagonal = plan_prop_row(PropKind::Tree,0,0,-6,8,2,0,true);
+    if (diagonal.size()!=6 || std::abs(diagonal.back().rotation-std::atan2(8.,-6.))>1e-9)
+        return fail(63,"aligned row heading failed");
+    for (std::size_t i=1;i<diagonal.size();++i)
+        if (std::abs(std::hypot(diagonal[i].x-diagonal[i-1].x,diagonal[i].z-diagonal[i-1].z)-2)>1e-9)
+            return fail(64,"diagonal spacing failed");
+    if (plan_prop_row(PropKind::Bench,1,1,1,1,3,0,true).size()!=1 ||
+        plan_prop_row(PropKind::Bench,0,0,127,0,1,0,true).size()!=128 ||
+        !plan_prop_row(PropKind::Bench,0,0,128,0,1,0,true).empty() ||
+        !plan_prop_row(PropKind::Bench,0,0,10,0,0,0,true).empty() ||
+        !plan_prop_row(PropKind::Bench,0,0,std::numeric_limits<double>::infinity(),0,1,0,true).empty())
+        return fail(65,"row boundaries failed");
+    std::vector<PlacedProp> batch;
+    if (!place_prop_batch(batch,row) || batch.size()!=4 || !valid_props(batch))
+        return fail(66,"row transaction failed");
+    auto conflict=row; conflict[0].x=100; // First is clear; second collides.
+    if (place_prop_batch(batch,conflict) || batch.size()!=4 || batch.front().x!=0)
+        return fail(67,"failed row left partial objects");
+    if (place_prop_batch(full,row)) return fail(68,"row exceeded total limit");
+
     if (gallery_path.has_value() && !write_gallery(*gallery_path, family_samples))
         return fail(25, "could not write deterministic SVG gallery");
 
-    std::cout << "Parcel-life families=33 natural_samples=" << sample_count
+    std::cout << "Parcel-life families=34 natural_samples=" << sample_count
         << " average_props=" << std::fixed << std::setprecision(2) << average_props
         << " max_props=" << maximum_props << " max_vertices=" << maximum_vertices
         << " max_indices=" << maximum_indices << " budget_rejections=" <<

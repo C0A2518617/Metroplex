@@ -51,7 +51,8 @@ double weighted_percentile(std::vector<std::pair<double, double>> samples, doubl
 
 } // namespace
 
-AggregateMobilityDemand::AggregateMobilityDemand(MobilityConfig config) : config_(config) {
+AggregateMobilityDemand::AggregateMobilityDemand(MobilityConfig config, std::uint32_t region_columns)
+    : config_(config), region_columns_(region_columns) {
     config_.candidate_radius = std::min<std::uint32_t>(64, config_.candidate_radius);
     config_.top_k_destinations = std::max<std::uint32_t>(1, config_.top_k_destinations);
     config_.major_center_count = std::min<std::uint32_t>(1024, config_.major_center_count);
@@ -74,11 +75,16 @@ double AggregateMobilityDemand::shock_multiplier(
     return finite_clamp(shock.multiplier, 0.0, 4.0, 1.0);
 }
 
+world::ChunkCoord AggregateMobilityDemand::region_coordinate(const world::ChunkWorld& world, ChunkIndex index) const noexcept {
+    if(!region_columns_)return world.chunks()[index].coord();
+    return {static_cast<std::int32_t>(index%region_columns_),static_cast<std::int32_t>(index/region_columns_)};
+}
+
 std::vector<ChunkIndex> AggregateMobilityDemand::build_candidates(
     const world::ChunkWorld& world,
     ChunkIndex origin,
     const std::vector<ChunkIndex>& major_centers) const {
-    const auto origin_coord = world.chunks()[origin].coord();
+    const auto origin_coord = region_coordinate(world,origin);
     std::vector<ChunkIndex> candidates;
     const auto radius = static_cast<std::int64_t>(config_.candidate_radius);
     candidates.reserve(static_cast<std::size_t>((radius * 2 + 1) * (radius * 2 + 1)) + major_centers.size());
@@ -92,6 +98,12 @@ std::vector<ChunkIndex> AggregateMobilityDemand::build_candidates(
             if (std::abs(dx) + std::abs(dy) > radius) continue;
             const auto x = static_cast<std::int64_t>(origin_coord.x) + dx;
             const auto y = static_cast<std::int64_t>(origin_coord.y) + dy;
+            if(region_columns_) {
+                if(x<0||x>=region_columns_||y<0)continue;
+                const auto index=y*region_columns_+x;
+                if(static_cast<std::uint64_t>(index)<world.chunks().size())add_candidate(static_cast<ChunkIndex>(index));
+                continue;
+            }
             if (x < std::numeric_limits<std::int32_t>::min() || x > std::numeric_limits<std::int32_t>::max() ||
                 y < std::numeric_limits<std::int32_t>::min() || y > std::numeric_limits<std::int32_t>::max()) continue;
             const auto* chunk = world.find({static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)});
@@ -168,7 +180,7 @@ void AggregateMobilityDemand::generate_passenger(
         scored.reserve(candidates.size());
         const auto scoring_start = std::chrono::steady_clock::now();
         for (const auto destination : candidates) {
-            const auto distance = chunk_distance(world.chunks()[origin].coord(), world.chunks()[destination].coord());
+            const auto distance = chunk_distance(region_coordinate(world,origin),region_coordinate(world,destination));
             const auto denominator = std::pow(1.0 + distance, config_.distance_decay);
             const auto weight = denominator > 0.0 ? remaining_jobs[destination] / denominator : 0.0;
             if (weight > 0.0 && std::isfinite(weight)) scored.push_back({destination, weight, distance});

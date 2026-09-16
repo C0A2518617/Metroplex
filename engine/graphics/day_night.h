@@ -97,31 +97,43 @@ struct SolarClock {
         const float t = std::clamp((value - minimum) / (maximum - minimum), 0.0F, 1.0F);
         return t * t * (3.0F - 2.0F * t);
     };
-    const float daylight = smoothstep(-0.12F, 0.55F, elevation_wave);
+    // Skylight arrives before the solar disk. Keep this separate from direct
+    // sunlight so blue hour is not indistinguishable from midnight.
+    const float daylight = smoothstep(-0.28F, 0.65F, elevation_wave);
+    const float direct_sun = smoothstep(-0.015F, 0.12F, elevation_wave);
     const float visible_elevation = std::clamp(elevation_wave * 0.88F, 0.035F, 0.92F);
     const float horizontal = std::sqrt(std::max(0.0F, 1.0F - visible_elevation * visible_elevation));
     constexpr float noon_azimuth = -2.4468544F;
     const float azimuth = noon_azimuth + (hour - 12.0F) * std::numbers::pi_v<float> / 12.0F;
     const float twilight = daylight * (1.0F - smoothstep(0.12F, 0.58F, elevation_wave));
-    const float high_sun = smoothstep(0.08F, 0.72F, elevation_wave);
+    const float high_sun = smoothstep(0.08F, 0.90F, elevation_wave);
 
     SolarLighting result{};
     result.direction = {std::sin(azimuth) * horizontal, visible_elevation,
         std::cos(azimuth) * horizontal};
-    const std::array<float, 3> warm{1.0F, 0.47F, 0.22F};
-    const std::array<float, 3> noon{1.0F, 0.96F, 0.84F};
+    const std::array<float, 3> warm = hour < 12.0F ?
+        std::array<float, 3>{1.0F, 0.70F, 0.46F} :
+        std::array<float, 3>{1.0F, 0.47F, 0.24F};
+    const std::array<float, 3> noon{1.0F, 0.98F, 0.94F};
     // Moonlit nights still need enough hemispheric fill to preserve low-poly
     // silhouettes.  Window and street-light emission supplies the local
     // contrast; ambient light must not reduce the city to a black cut-out.
-    const std::array<float, 3> night_ambient{0.120F, 0.140F, 0.200F};
-    const std::array<float, 3> day_ambient{0.38F, 0.42F, 0.48F};
+    const std::array<float, 3> night_ambient{0.120F, 0.135F, 0.170F};
+    const std::array<float, 3> day_ambient{0.30F, 0.36F, 0.44F};
     const std::array<float, 3> night_sky{0.025F, 0.040F, 0.085F};
     const std::array<float, 3> day_sky{0.15F, 0.22F, 0.32F};
     for (std::size_t index = 0U; index < 3U; ++index) {
         result.sun_color[index] = (warm[index] + (noon[index] - warm[index]) * high_sun) *
-            (0.20F + daylight * 0.80F);
+            // Shaders already scale direct irradiance by daylight. Avoid
+            // attenuating the low sun twice into a nearly unlit evening.
+            (0.60F + daylight * 0.40F) * direct_sun;
         result.ambient_color[index] = night_ambient[index] +
             (day_ambient[index] - night_ambient[index]) * daylight;
+        // Broad cool skylight keeps low-poly city masses legible at golden
+        // hour; direct sunlight still supplies warm faces and long shadows.
+        // This smooth envelope leaves noon and deep night unchanged.
+        constexpr std::array<float, 3> twilight_fill{0.045F, 0.070F, 0.105F};
+        result.ambient_color[index] += twilight * twilight_fill[index];
         result.sky_color[index] = night_sky[index] +
             (day_sky[index] - night_sky[index]) * daylight;
     }
@@ -129,7 +141,7 @@ struct SolarClock {
     result.sky_color[1] += twilight * 0.055F;
     result.daylight = daylight;
     result.night = 1.0F - daylight;
-    result.exposure = 1.34F - daylight * 0.30F;
+    result.exposure = 1.30F - daylight * 0.28F;
     result.casts_shadows = daylight > 0.12F && elevation_wave > 0.025F;
     return result;
 }

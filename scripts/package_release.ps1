@@ -20,6 +20,7 @@ if (-not (Test-Path -LiteralPath $cache -PathType Leaf)) {
     throw "Missing configured web-ui-release build: $cache"
 }
 $cacheText = Get-Content -LiteralPath $cache -Raw
+$steamEnabled = $cacheText -match '(?m)^METROPLEX_ENABLE_STEAM:BOOL=ON\r?$'
 if ($cacheText -notmatch '(?m)^METROPLEX_ENABLE_WEB_UI:BOOL=ON\r?$' -or
     $cacheText -notmatch '(?m)^CMAKE_BUILD_TYPE:STRING=Release\r?$') {
     throw 'Release packages require the configured web-ui-release preset'
@@ -40,6 +41,10 @@ if (Test-Path -LiteralPath $packageRoot) {
 }
 New-Item -ItemType Directory -Path $packageRoot | Out-Null
 Copy-Item -LiteralPath $exe -Destination (Join-Path $packageRoot 'metroplex.exe')
+if ($steamEnabled) {
+    # The SDK remains outside the repository/package; only its runtime ships.
+    Copy-Item -LiteralPath (Join-Path $bin 'steam_api64.dll') -Destination $packageRoot
+}
 foreach ($directory in @('shaders', 'assets')) {
     Copy-Item -LiteralPath (Join-Path $bin $directory) -Destination $packageRoot -Recurse
 }
@@ -107,6 +112,7 @@ $releaseManifest = [ordered]@{
     dirty = $dirty
     dependencies = [ordered]@{
         webView2 = [ordered]@{ version = $webViewVersion; sha256 = $webViewHash }
+        steamworks = [ordered]@{ enabled = $steamEnabled; appId = 5143900 }
     }
     artifacts = $artifactHashes
 }

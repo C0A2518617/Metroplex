@@ -129,7 +129,7 @@ export function TransportTray({ close }: FeatureProps) {
       <button className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })}>⚠ {english ? "Anarchy" : "制約無視"}</button>
       <button className={rail.snapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"RailSnap" })}>⌖ {english ? "Snap" : "スナップ"}</button>
       {session.transportCategory === "station" && <button
-        title={english ? "Rotate 90°; hold the middle mouse button and drag for free rotation" : "90°回転・中ボタンを押したままドラッグで自由回転"}
+        title={english ? "Rotate 90°; hold the right mouse button and drag for free rotation" : "90°回転・右ボタンを押したままドラッグで自由回転"}
         onClick={() => sendCommand("assist", { name:"Rotate" })}>⟳ {english ? "Rotate" : "回転"}</button>}
       {!upgrading && session.transportCategory === "track" && <>
         <button className={!rail.manualCurve ? "active" : ""} onClick={() => sendCommand("assist", { name:"Straight" })}>╱ {english ? "Auto" : "自動接続"}</button>

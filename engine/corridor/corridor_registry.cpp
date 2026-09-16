@@ -23,19 +23,19 @@ CorridorDefinition local_street() {
     value.name = "LocalStreet";
     value.elements = {
         // Residential local streets are compact Japanese two-way streets:
-        // 3 m lanes plus a narrow 0.75 m edge-sidewalk on each side keeps the
+        // 2.5 m lanes plus a narrow 0.75 m edge-sidewalk on each side keep the
         // rendered carriageway from overwhelming detached houses.
         element(1U, CorridorElementType::Sidewalk, 0.75, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
-        element(2U, CorridorElementType::VehicleLane, 3.0, CorridorDirection::Backward,
+        element(2U, CorridorElementType::VehicleLane, 2.5, CorridorDirection::Backward,
             road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
-        element(3U, CorridorElementType::VehicleLane, 3.0, CorridorDirection::Forward,
+        element(3U, CorridorElementType::VehicleLane, 2.5, CorridorDirection::Forward,
             road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
         element(4U, CorridorElementType::Sidewalk, 0.75, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
     value.geometry_rules = {8.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.50;
-    value.visual_style = {CorridorSurface::Asphalt, 3.0, 0.10, 0.15, false, 1U};
+    value.visual_style = {CorridorSurface::Asphalt, 2.5, 0.10, 0.15, false, 1U};
     return value;
 }
 

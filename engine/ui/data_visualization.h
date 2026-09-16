@@ -22,6 +22,7 @@ enum class DataMetric : std::uint8_t {
     WasteCoverage, WasteStress, TelecomCoverage, TelecomStress,
     FireCoverage, FireCapacity, PoliceCoverage, PoliceCapacity,
     HealthcareCoverage, HealthcareCapacity, EducationCoverage, EducationCapacity,
+    AirPollution, NoisePollution, WaterPollution,
 };
 
 enum class NormalizationMode : std::uint8_t { Linear, Logarithmic, Diverging, Clamped };
@@ -116,6 +117,52 @@ enum class HistoryMetric : std::uint8_t {
     HealthOutcome, HumanCapitalOutcome, PublicSafetyOutcome,
     ConstructionStartsTotal, ConstructionCompletionsTotal,
     BuildingsUnderConstruction,
+    PowerCapacity,
+    PowerGeneration,
+    PowerConsumption,
+    PowerDemand,
+    PowerShortage,
+    PowerUnused,
+    PowerResidentialDemand,
+    PowerServicesDemand,
+    PowerIndustrialDemand,
+    WaterCapacity,
+    WaterConsumption,
+    WaterDemand,
+    WaterShortage,
+    WaterSourceCapacity,
+    WaterTreatmentCapacity,
+    SewageGenerated,
+    SewageCollected,
+    SewageTreated,
+    SewageUnhandled,
+    SewageCollectionCapacity,
+    SewageTreatmentCapacity,
+    WasteGenerated,
+    WasteCapacity,
+    WasteProcessed,
+    WasteUnprocessed,
+    WasteLandfillCapacity,
+    WasteIncineratorCapacity,
+    PowerServiceRate,
+    WaterServiceRate,
+    SewageServiceRate,
+    WasteServiceRate,
+    PowerLineLoad,
+    WaterPipeLoad,
+    PowerUnservedPopulation,
+    WaterUnservedPopulation,
+    PowerLocalCapacity,
+    PowerImportCapacity,
+    PowerLocalGeneration,
+    PowerImported,
+    PowerOperatingCost,
+    WaterOperatingCost,
+    SewageOperatingCost,
+    WasteOperatingCost,
+    UtilityParkCost,
+    UtilityImportCost,
+    UtilityBilledCost,
     Count
 };
 inline constexpr std::size_t HistoryMetricCount = static_cast<std::size_t>(HistoryMetric::Count);
@@ -133,6 +180,11 @@ inline constexpr std::size_t HistoryMetricV3Count =
 // Chronology section v4 ended at the five policy-outcome series.
 inline constexpr std::size_t HistoryMetricV4Count =
     static_cast<std::size_t>(HistoryMetric::ConstructionStartsTotal);
+// Chronology v5 ended at construction activity; v6 appends utility diagnostics.
+inline constexpr std::size_t HistoryMetricV5Count =
+    static_cast<std::size_t>(HistoryMetric::PowerCapacity);
+inline constexpr std::size_t HistoryMetricV6Count =
+    static_cast<std::size_t>(HistoryMetric::PowerLocalCapacity);
 
 struct HistorySnapshot {
     std::uint64_t tick = 0;

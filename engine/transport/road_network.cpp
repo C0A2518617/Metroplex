@@ -356,6 +356,40 @@ RoadSegmentTrafficStats RoadNetwork::segment_statistics(RoadSegmentId segment_id
 
 std::vector<RoadSegmentTrafficStats> RoadNetwork::all_segment_statistics() const {
     std::vector<RoadSegmentTrafficStats> result;
+    // The compiler emits contiguous segments in ascending ID order. Aggregate
+    // that layout directly: no hash node per segment and no final sort. Check
+    // the live order because callers can also mutate the public edge span.
+    result.reserve(segment_edge_ranges_.size());
+    bool ordered = true;
+    for (const auto& edge : edges_) {
+        if (!result.empty() && edge.source_segment_id < result.back().segment_id) {
+            ordered = false;
+            break;
+        }
+        if (result.empty() || edge.source_segment_id != result.back().segment_id)
+            result.push_back({.segment_id = edge.source_segment_id});
+        auto& stats = result.back();
+        const auto flow = edge.road_equivalent_flow();
+        const auto vc = edge.capacity > 0.0 ? flow / edge.capacity : 0.0;
+        if (stats.routing_edge_count == 0U) {
+            stats.direction_a_flow = flow;
+            stats.direction_a_vc = vc;
+        } else {
+            stats.direction_b_flow += flow;
+            stats.direction_b_vc = std::max(stats.direction_b_vc, vc);
+        }
+        ++stats.routing_edge_count;
+    }
+    if (ordered) {
+        for (auto& stats : result) {
+            stats.combined_flow = stats.direction_a_flow + stats.direction_b_flow;
+            stats.combined_vc = std::max(stats.direction_a_vc, stats.direction_b_vc);
+        }
+        return result;
+    }
+    // Preserve the original grouping/accumulation order for arbitrary edits,
+    // including noncontiguous duplicates and more than two edges per segment.
+    result.clear();
     std::unordered_map<RoadSegmentId, std::size_t> indices;
     indices.reserve(edges_.size());
     for (const auto& edge : edges_) {
@@ -378,6 +412,37 @@ std::vector<RoadSegmentTrafficStats> RoadNetwork::all_segment_statistics() const
         stats.combined_vc = std::max(stats.direction_a_vc, stats.direction_b_vc);
     }
     std::sort(result.begin(), result.end(), [](const auto& left, const auto& right) { return left.segment_id < right.segment_id; });
+    return result;
+}
+
+ChunkAccessMapping map_region_grid_to_network(std::uint32_t columns,std::uint32_t rows,
+    double width,double depth,const RoadNetwork& network) {
+    ChunkAccessMapping result;
+    if(!columns||!rows||network.nodes().empty()||!std::isfinite(width)||!std::isfinite(depth)||width<=0||depth<=0)return result;
+    const auto nearest=[&](double x,double z) {
+        RoadNodeId best=0;double distance=std::numeric_limits<double>::max();
+        for(std::size_t i=0;i<network.nodes().size();++i) {
+            if(network.outgoing_edges(static_cast<RoadNodeId>(i)).empty())continue;
+            const auto& node=network.nodes()[i];
+            const auto dx=node.x-x,dz=node.y-z;
+            const auto d=dx*dx+dz*dz;
+            if(d<distance){distance=d;best=static_cast<RoadNodeId>(i);}
+        }
+        return best;
+    };
+    result.state_hash=1469598103934665603ULL;
+    result.region_columns=columns;
+    result.state_hash=mix(result.state_hash,columns);
+    for(std::uint32_t z=0;z<rows;++z)for(std::uint32_t x=0;x<columns;++x) {
+        const auto center=nearest((x+.5)*width/columns,(z+.5)*depth/rows);
+        result.access_nodes.push_back(center);result.state_hash=mix(result.state_hash,center);
+        auto& portals=result.access_portals.emplace_back();
+        for(double dz:{.25,.75})for(double dx:{.25,.75}) {
+            const auto node=nearest((x+dx)*width/columns,(z+dz)*depth/rows);
+            if(std::find(portals.begin(),portals.end(),node)==portals.end())portals.push_back(node);
+        }
+        for(const auto node:portals)result.state_hash=mix(result.state_hash,node);
+    }
     return result;
 }
 

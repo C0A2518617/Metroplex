@@ -132,6 +132,31 @@ void append_unique(std::vector<transport::RoadGeometryPoint>& points,
     }
 }
 
+std::vector<transport::RoadGeometryPoint> rounded_boundary(
+    transport::RoadGeometryPoint start, transport::RoadGeometryPoint end,
+    transport::RoadGeometryPoint first_direction, transport::RoadGeometryPoint second_direction,
+    double limit, double radius) {
+    transport::RoadGeometryPoint corner{};
+    if (!bounded_line_intersection(start, first_direction, end, second_direction, limit, corner))
+        return {start, end};
+    const double a = std::hypot(start.x-corner.x, start.y-corner.y);
+    const double b = std::hypot(end.x-corner.x, end.y-corner.y);
+    if (a <= junction_epsilon || b <= junction_epsilon) return {start, corner, end};
+    // Round only the corner, not the entire approach. A full-mouth Bezier
+    // pulls the outside sidewalk across traffic on widely cut-back junctions.
+    const double trim = std::min({a*.5, b*.5, radius});
+    const auto p = add_scaled(corner, subtract(start, corner), trim/a);
+    const auto q = add_scaled(corner, subtract(end, corner), trim/b);
+    std::vector<transport::RoadGeometryPoint> points{start};
+    for (unsigned step = 0; step <= 12; ++step) {
+        const double t = static_cast<double>(step)/12, s = 1-t;
+        points.push_back({s*s*p.x+2*s*t*corner.x+t*t*q.x,
+            s*s*p.y+2*s*t*corner.y+t*t*q.y});
+    }
+    points.push_back(end);
+    return points;
+}
+
 const corridor::RuntimeCorridorType* runtime_for(
     const transport::RoadSourceSegment& segment, const RoadCorridorRuntimeMap* bindings) noexcept {
     if (bindings != nullptr) {
@@ -204,7 +229,8 @@ void sample_outward(std::span<const transport::RoadGeometryPoint> points, double
 std::vector<RoadCarriagewayExclusion> local_carriageways(
     const transport::RoadNetworkSource& source, const transport::RoadSourceNode& node,
     std::span<const ApproachWork> approaches, const RoadCorridorRuntimeMap* bindings,
-    const terrain::TerrainHeightfield* terrain, double widest_width) {
+    const terrain::TerrainHeightfield* terrain, double widest_width,
+    std::span<const double> cutbacks) {
     std::vector<std::pair<transport::RoadSegmentId, transport::RoadSourceNodeId>> spokes;
     for (const auto& approach : approaches) spokes.emplace_back(approach.segment->id, node.id);
     // A small connector can make two separate T nodes occupy one visual
@@ -242,12 +268,24 @@ std::vector<RoadCarriagewayExclusion> local_carriageways(
         const auto high = (at_from ? maximum : -minimum) - 0.001;
         if (high <= low) continue;
         double remaining = std::max(widest_width, runtime->total_width) * 4.0;
+        double skip = 0.0;
+        // At a two-road bend the node replaces the cut-away ribbon. At a
+        // multi-arm junction the through movements still need that corridor
+        // kept clear (especially overlapping staggered T junctions).
+        if (origin_id == node.id && approaches.size() == 2U) {
+            for (std::size_t index = 0; index < approaches.size(); ++index)
+                if (approaches[index].segment->id == segment_id) skip = cutbacks[index];
+        }
         for (std::size_t index = 1U; index < points.size() && remaining > junction_epsilon; ++index) {
-            const auto first = points[index - 1U];
+            auto first = points[index - 1U];
             const auto delta = subtract(points[index], first);
-            const auto length = std::hypot(delta.x, delta.y);
+            auto length = std::hypot(delta.x, delta.y);
             if (length <= junction_epsilon) continue;
             const transport::RoadGeometryPoint direction{delta.x / length, delta.y / length};
+            if (skip >= length) { skip -= length; continue; }
+            first = add_scaled(first, direction, skip);
+            length -= skip;
+            skip = 0.0;
             const transport::RoadGeometryPoint normal{-direction.y, direction.x};
             const auto second = add_scaled(first, direction, std::min(length, remaining));
             result.push_back({add_scaled(first, normal, low), add_scaled(second, normal, low),
@@ -376,6 +414,22 @@ double polygon_area(std::span<const transport::RoadGeometryPoint> polygon) noexc
         area += cross(polygon[index], polygon[(index + 1U) % polygon.size()]);
     }
     return area * 0.5;
+}
+
+bool polygon_contains(std::span<const transport::RoadGeometryPoint> polygon,
+    transport::RoadGeometryPoint point) noexcept {
+    bool inside = false;
+    for (std::size_t i = 0; i < polygon.size(); ++i) {
+        const auto a = polygon[i], b = polygon[(i + 1U) % polygon.size()];
+        if (std::abs(orientation(a, b, point)) <= junction_epsilon &&
+            point.x >= std::min(a.x, b.x) - junction_epsilon &&
+            point.x <= std::max(a.x, b.x) + junction_epsilon &&
+            point.y >= std::min(a.y, b.y) - junction_epsilon &&
+            point.y <= std::max(a.y, b.y) + junction_epsilon) return true;
+        if ((a.y > point.y) != (b.y > point.y) &&
+            point.x < a.x + (point.y - a.y) * (b.x - a.x) / (b.y - a.y)) inside = !inside;
+    }
+    return inside;
 }
 
 bool point_in_triangle(transport::RoadGeometryPoint point, transport::RoadGeometryPoint a,
@@ -916,7 +970,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     }
 
     const auto carriageway_exclusions = local_carriageways(
-        source, node, approaches, corridor_bindings, terrain, widest_width);
+        source, node, approaches, corridor_bindings, terrain, widest_width, cutbacks);
     result.footprint.reserve(approaches.size() * 2U);
     for (std::size_t index = 0U; index < approaches.size(); ++index) {
         auto& work = approaches[index];
@@ -989,20 +1043,40 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             const auto& second = approaches[next];
             append_unique(result.footprint, first.output.cutback.clockwise_edge);
             append_unique(result.footprint, first.output.cutback.counter_clockwise_edge);
-            transport::RoadGeometryPoint corner{};
             const auto miter_limit = visual_miter_limit(first, second);
-            if (bounded_line_intersection(first.output.cutback.counter_clockwise_edge, first.direction,
-                second.output.cutback.clockwise_edge, second.direction, miter_limit, corner)) {
-                append_unique(result.footprint, corner);
-            } else {
-                result.used_bounded_fallback = true;
-            }
+            const auto boundary = rounded_boundary(first.output.cutback.counter_clockwise_edge,
+                second.output.cutback.clockwise_edge, first.direction, second.direction,
+                miter_limit, widest_width*.5);
+            for (const auto point : boundary) append_unique(result.footprint, point);
         }
         if (result.footprint.size() > 1U && distance_squared(result.footprint.front(),
             result.footprint.back()) <= junction_epsilon * junction_epsilon) result.footprint.pop_back();
     }
 
-    if (self_intersects(result.footprint) || std::abs(polygon_area(result.footprint)) <= junction_epsilon) {
+    // Angular ordering alone is insufficient when approach mouths overlap.
+    // A short split-off stub can put its mouth inside another road's cutback;
+    // the resulting outline is simple, but cuts a triangular bite out of that
+    // road. Validate the swept approaches, not only polygon self-intersection.
+    // Only exceptional outlines use the hull; ordinary concave junctions keep
+    // their existing shape. This changes rendering, never saved road topology.
+    bool missing_approach_surface = false;
+    for (const auto& approach : approaches) {
+        if (approach.output.cutback.distance <= junction_epsilon) continue;
+        for (const double fraction : {0.25, 0.5, 0.75}) {
+            transport::RoadGeometryPoint center{}, tangent{};
+            sample_outward(approach.outward_centerline,
+                approach.output.cutback.distance * fraction, center, tangent);
+            const transport::RoadGeometryPoint normal{-tangent.y, tangent.x};
+            // Sample both traffic halves as well as the centreline. The outer
+            // sidewalk corner is allowed to bevel and is not required here.
+            for (const double offset : {-approach.output.clockwise_extent * 0.5,
+                    0.0, approach.output.counter_clockwise_extent * 0.5})
+                missing_approach_surface |= !polygon_contains(result.footprint,
+                    add_scaled(center, normal, offset));
+        }
+    }
+    if (missing_approach_surface || self_intersects(result.footprint) ||
+        std::abs(polygon_area(result.footprint)) <= junction_epsilon) {
         result.footprint = convex_hull(std::move(result.footprint));
         result.used_convex_hull_fallback = true;
     }
@@ -1170,26 +1244,25 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             second.output.clockwise_extent - second.clockwise_sidewalk_width);
         const auto first_inner = add_scaled(first.output.cutback.center, first.normal, first_inner_extent);
         const auto second_inner = add_scaled(second.output.cutback.center, second.normal, -second_inner_extent);
-        std::vector<transport::RoadGeometryPoint> patch;
-        if (approaches.size() == 2U) {
-            patch.reserve(6U);
-            append_unique(patch, first.output.cutback.counter_clockwise_edge);
-            transport::RoadGeometryPoint outer_corner{};
-            const auto miter_limit = visual_miter_limit(first, second);
-            if (bounded_line_intersection(first.output.cutback.counter_clockwise_edge, first.direction,
-                second.output.cutback.clockwise_edge, second.direction, miter_limit, outer_corner)) {
-                append_unique(patch, outer_corner);
-            }
-            append_unique(patch, second.output.cutback.clockwise_edge);
-            append_unique(patch, second_inner);
-            transport::RoadGeometryPoint inner_corner{};
-            if (bounded_line_intersection(second_inner, second.direction, first_inner, first.direction,
-                miter_limit, inner_corner)) append_unique(patch, inner_corner);
-            append_unique(patch, first_inner);
-        } else {
-            patch = {first.output.cutback.counter_clockwise_edge, first_inner,
-                second_inner, second.output.cutback.clockwise_edge};
+        // Trace both sidewalk boundaries through the corner. A single quad
+        // pinches oblique/T joins, while a single miter makes an angular tip.
+        const auto boundary = [&](transport::RoadGeometryPoint start,
+                                  transport::RoadGeometryPoint end) {
+            return rounded_boundary(start, end, first.direction, second.direction,
+                visual_miter_limit(first, second), widest_width*.5);
+        };
+        auto outer_boundary = boundary(first.output.cutback.counter_clockwise_edge,
+            second.output.cutback.clockwise_edge);
+        auto inner_boundary = boundary(first_inner, second_inner);
+        if ((outer_boundary.size() == 2U) != (inner_boundary.size() == 2U)) {
+            // A bevel and a miter cannot be mixed: their boundaries cross on
+            // acute/short joins and pedestrian clipping removes the whole band.
+            outer_boundary = {first.output.cutback.counter_clockwise_edge,
+                second.output.cutback.clockwise_edge};
+            inner_boundary = {first_inner, second_inner};
         }
+        std::vector<transport::RoadGeometryPoint> patch = outer_boundary;
+        patch.insert(patch.end(), inner_boundary.rbegin(), inner_boundary.rend());
         patch.erase(std::unique(patch.begin(), patch.end(), [](const auto& left, const auto& right) {
             return distance_squared(left, right) <= junction_epsilon * junction_epsilon;
         }), patch.end());
@@ -1228,7 +1301,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                 (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) <<
                     road_render_surface_shift);
             const auto curb_base = static_cast<std::uint32_t>(result.mesh.vertices.size());
-            for (const auto point : {first_inner, second_inner}) {
+            for (const auto point : inner_boundary) {
                 const auto road_height = junction_surface_height(terrain, junction_deck_elevation,
                     point, road_surface_render_offset + 0.004);
                 const auto top_height = junction_surface_height(terrain, junction_deck_elevation,
@@ -1242,9 +1315,11 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     result.mesh.structural_values.push_back(0U);
                 }
             }
-            result.mesh.indices.insert(result.mesh.indices.end(), {
-                curb_base, curb_base + 1U, curb_base + 2U,
-                curb_base + 1U, curb_base + 3U, curb_base + 2U});
+            for (std::uint32_t edge = 0; edge + 1 < inner_boundary.size(); ++edge) {
+                const auto row = curb_base + edge * 2U;
+                result.mesh.indices.insert(result.mesh.indices.end(), {
+                    row, row + 1U, row + 2U, row + 1U, row + 3U, row + 2U});
+            }
         }
         ++result.sidewalk_corner_patches;
     }
@@ -1681,7 +1756,7 @@ const RoadNodeRenderMetrics& RoadNodeRenderCache::rebuild(const transport::RoadN
         for (const auto& approach : geometry.approaches) {
             affected_segments_.push_back(approach.segment_id);
         }
-        if (!geometry.mesh.indices.empty()) {
+        if (!geometry.mesh.indices.empty() || geometry.approaches.size() >= 2U) {
             for (const auto& approach : geometry.approaches) {
                 auto& cutback = segment_cutbacks_[approach.segment_id];
                 if (approach.at_from_node) cutback.from = approach.cutback;

@@ -1,4 +1,7 @@
 #include "engine/ui/web_message_contract.h"
+#include "engine/ui/road_focus.h"
+#include "engine/ui/city_demand.h"
+#include "engine/game/game_session.h"
 
 #include <iostream>
 #include <string>
@@ -18,7 +21,91 @@ void check(bool condition, const char* expression, int line) {
 } // namespace
 
 int main() {
+    CHECK(metroplex::ui::validate_web_message(R"({"type":"audioTest"})").accepted);
+    CHECK(metroplex::ui::validate_web_message(R"({"type":"focusBuilding","id":1,"generation":1})").accepted);
+    CHECK(!metroplex::ui::validate_web_message(R"({"type":"focusBuilding","id":1,"generation":0})").accepted);
+    CHECK(!metroplex::ui::validate_web_message(R"({"type":"focusBuilding","id":1})").accepted);
+    // Calendar progress uses authoritative ticks, not the presentation solar clock.
+    metroplex::game::GameRules calendar_rules;
+    calendar_rules.ticks_per_month = 100;
+    calendar_rules.events_enabled = false;
+    metroplex::game::GameSession calendar_session(calendar_rules);
+    CHECK(calendar_session.month_progress() == 0.0);
+    calendar_session.tick(50, {});
+    CHECK(calendar_session.month_progress() == 0.5);
+    calendar_session.tick(50, {}); // Paused / duplicate snapshot.
+    CHECK(calendar_session.month_progress() == 0.5);
+    calendar_session.tick(99, {});
+    CHECK(calendar_session.month_progress() == 0.99);
+    calendar_session.tick(100, {});
+    CHECK(calendar_session.calendar().month == 2);
+    CHECK(calendar_session.month_progress() == 0.0);
+    calendar_session.tick(1250, {}); // Accelerated multi-month jump / year rollover.
+    CHECK(calendar_session.calendar().year == 1951);
+    CHECK(calendar_session.month_progress() == 0.5);
+    calendar_rules.ticks_per_month = 0;
+    metroplex::game::GameSession minimum_month(calendar_rules);
+    minimum_month.tick(1, {});
+    CHECK(std::isfinite(minimum_month.month_progress()));
+    CHECK(minimum_month.month_progress() >= 0 && minimum_month.month_progress() < 1);
+    // No parcels at all: underlying regional demand must remain visible.
+    std::array<metroplex::building::ParcelDevelopmentInput,2> regions{};
+    regions[0].demand={.8,.4,.6,.9,.2};
+    regions[1].demand={.6,.2,.4,.9,.4};
+    const auto demand=metroplex::ui::city_demand_values(regions);
+    CHECK(std::abs(demand[0]-.7)<1e-9);
+    CHECK(std::abs(demand[1]-.3)<1e-9);
+    CHECK(std::abs(demand[2]-.5)<1e-9);
+    CHECK(std::abs(demand[3]-.3)<1e-9); // Office, not mixed use.
+    CHECK(metroplex::ui::city_demand_values({})[0]==0);
+    metroplex::transport::RoadNetworkSource roads;
+    CHECK(roads.add_node({1,{0,0},{}}));
+    CHECK(roads.add_node({2,{100,0},{}}));
+    metroplex::transport::RoadSourceSegment segment;
+    segment.id=99;segment.from_node=1;segment.to_node=2;
+    CHECK(roads.add_segment(segment));
+    auto target=metroplex::ui::road_focus_target(roads,99);
+    CHECK(target && std::abs(target->x-50)<.001 && std::abs(target->z)<.001);
+    CHECK(target && std::abs(target->view_height-180)<.001);
+    CHECK(roads.remove_segment(99));
+    CHECK(!metroplex::ui::road_focus_target(roads,99));
+    // Follow the actual bend, not the straight midpoint between endpoints.
+    segment.geometry={{0,0},{0,100},{100,100},{100,0}};
+    CHECK(roads.add_segment(segment));
+    target=metroplex::ui::road_focus_target(roads,99);
+    CHECK(target && std::abs(target->x-50)<.001 && std::abs(target->z-100)<.001);
+    CHECK(!metroplex::ui::road_focus_target(roads,1234567));
     using metroplex::ui::validate_web_message;
+    CHECK(validate_web_message(R"({"type":"focusRoad","segmentId":3902})").accepted);
+    CHECK(!validate_web_message(R"({"type":"focusRoad"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"focusRoad","segmentId":0})").accepted);
+    CHECK(!validate_web_message(R"({"type":"focusRoad","segmentId":1.5})").accepted);
+    CHECK(!validate_web_message(R"({"type":"focusRoad","segmentId":"3902"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"focusRoad","segmentId":9007199254740992})").accepted);
+    CHECK(validate_web_message(R"({"type":"photoFocus","u":0.25,"v":0.7})").accepted);
+    CHECK(!validate_web_message(R"({"type":"photoFocus","u":1.01,"v":0})").accepted);
+    CHECK(!validate_web_message(R"({"type":"photoFocus","u":0})").accepted);
+    CHECK(validate_web_message(R"({"type":"photoSettings","autofocus":false,"depth":345,"range":72,"blur":0.65,"grade":0.4})").accepted);
+    CHECK(!validate_web_message(R"({"type":"photoSettings","autofocus":true,"depth":0,"range":72,"blur":1,"grade":1})").accepted);
+    CHECK(!validate_web_message(R"({"type":"photoSettings","autofocus":true,"depth":20,"range":72,"blur":3,"grade":1})").accepted);
+    CHECK(validate_web_message(R"({"type":"photoTime","minutes":337,"running":false})").accepted);
+    CHECK(validate_web_message(R"({"type":"photoTime","minutes":1439,"running":true})").accepted);
+    CHECK(!validate_web_message(R"({"type":"photoTime","minutes":1440,"running":false})").accepted);
+    CHECK(!validate_web_message(R"({"type":"photoTime","minutes":0.5,"running":false})").accepted);
+    CHECK(validate_web_message(R"({"type":"photoMode","enabled":true})").accepted);
+    CHECK(validate_web_message(R"({"type":"photoMode","enabled":false})").accepted);
+    CHECK(!validate_web_message(R"({"type":"photoMode","enabled":"true"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"photoMode"})").accepted);
+    for (const auto* kind : {"VendingMachine","Tree","Bench","RecyclingBins","FlowerBed","Remove"})
+        CHECK(validate_web_message(std::string("{\"type\":\"propTool\",\"kind\":\"")+kind+"\"}").accepted);
+    CHECK(!validate_web_message(R"({"type":"propTool","kind":"Unknown"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"propTool"})").accepted);
+    CHECK(validate_web_message(R"({"type":"propSettings","mode":"Row","spacing":3,"align":true})").accepted);
+    CHECK(validate_web_message(R"({"type":"propSettings","mode":"Single","spacing":0.5,"align":false})").accepted);
+    CHECK(!validate_web_message(R"({"type":"propSettings","mode":"Curve","spacing":3,"align":true})").accepted);
+    CHECK(!validate_web_message(R"({"type":"propSettings","mode":"Row","spacing":0,"align":true})").accepted);
+    CHECK(!validate_web_message(R"({"type":"propSettings","mode":"Row","spacing":31,"align":true})").accepted);
+    CHECK(!validate_web_message(R"({"type":"propSettings","mode":"Row","spacing":3})").accepted);
 
     const auto japanese = validate_web_message(
         R"({"type":"renameBuilding","id":2,"name":"ニューパレス大町"})");
@@ -65,6 +152,14 @@ int main() {
     CHECK(validate_web_message(
         R"({"type":"deleteSave","id":"city:city-alpha:manual:0"})").accepted);
     CHECK(validate_web_message(R"({"type":"deleteAllSaves"})").accepted);
+    CHECK(validate_web_message(R"({"type":"utilityReport","enabled":true})").accepted);
+    CHECK(validate_web_message(R"({"type":"focusUtility","target":"district","id":1,"network":0})").accepted);
+    CHECK(validate_web_message(R"({"type":"focusUtility","target":"facility","id":9,"network":4})").accepted);
+    CHECK(!validate_web_message(R"({"type":"utilityReport","enabled":1})").accepted);
+    CHECK(!validate_web_message(R"({"type":"focusUtility","target":"district","id":0,"network":0})").accepted);
+    CHECK(!validate_web_message(R"({"type":"focusUtility","target":"district","id":1,"network":5})").accepted);
+    CHECK(!validate_web_message(R"({"type":"focusUtility","target":"other","id":1,"network":0})").accepted);
+    CHECK(!validate_web_message(R"({"type":"focusUtility","target":"district","id":9007199254740992,"network":0})").accepted);
 
     CHECK(!validate_web_message(R"({"type":"control","type":"ready","name":"MainQuit"})").accepted);
     CHECK(!validate_web_message(R"({"type":"control","name":"MainQuit","admin":true})").accepted);

@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <vector>
+#include <unordered_map>
 
 namespace metroplex::terrain {
 class TerrainHeightfield;
@@ -15,6 +16,24 @@ class WaterGeographySnapshot;
 namespace metroplex::rail { class RailNetwork; }
 
 namespace metroplex::building {
+
+struct ZonedParcelRoadSample {
+    bool valid = false;
+    transport::RoadSegmentId road_id = 0;
+    double road_x = 0.0, road_z = 0.0;
+    double tangent_x = 1.0, tangent_z = 0.0;
+    double along = 0.0, half_width = 0.0;
+    int side = 1;
+};
+
+// Only road lookup is cached. Terrain/water/rail suitability is still evaluated
+// afresh. Clear on world replacement even if its topology version is equal.
+struct ZonedParcelBridgeCache {
+    struct Entry { double x = 0, z = 0; ZonedParcelRoadSample road; std::uint64_t generation = 0; };
+    std::unordered_map<std::uint64_t, Entry> entries;
+    std::uint64_t topology = 0, generation = 0;
+    double search_radius = 0;
+};
 
 struct ZonedParcelBridgeConfig {
     double chunk_world_size = 128.0;
@@ -33,6 +52,8 @@ struct ZonedParcelBridgeConfig {
 };
 
 struct ZonedParcelBridgeMetrics {
+    std::uint64_t road_queries = 0;
+    std::uint64_t road_cache_hits = 0;
     std::uint64_t zoning_cells = 0;
     std::uint64_t frontage_cells = 0;
     std::uint64_t formed_parcels = 0;
@@ -50,6 +71,7 @@ struct ZonedParcelBridgeMetrics {
     const land_use::ZoningSystem& zoning,
     const transport::RoadNetworkSource& roads,
     ZonedParcelBridgeConfig config = {},
-    ZonedParcelBridgeMetrics* metrics = nullptr);
+    ZonedParcelBridgeMetrics* metrics = nullptr,
+    ZonedParcelBridgeCache* cache = nullptr);
 
 } // namespace metroplex::building

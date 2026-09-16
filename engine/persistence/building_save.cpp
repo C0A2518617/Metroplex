@@ -31,9 +31,28 @@ void write_state(Writer& writer, const building::ParcelBuildingPersistentState& 
     writer.pod(state.config); writer.vector(state.parcels); writer.vector(state.buildings); writer.vector(state.dirty_chunks); writer.vector(state.parcel_begin_by_chunk); writer.vector(state.parcel_count_by_chunk); writer.pod(state.metrics); writer.pod(state.next_parcel_id); writer.pod(state.next_building_id); writer.vector(state.chunk_aggregates); writer.vector(state.municipality_aggregates); writer.pod(state.parcel_cursor); writer.pod(state.building_cursor); writer.pod(state.last_update_tick); writer.pod(state.has_update_tick); writer.vector(state.asset_bindings); writer.vector(state.names);
 }
 
+bool read_parcels(Reader& reader, std::uint32_t version,
+    std::vector<building::ParcelRecord>& parcels) {
+    if (version >= 4U) return reader.vector(parcels);
+    // v1-v3 ended at water_exclusion. Preserve that on-disk POD prefix,
+    // defaulting only the new zoning ceiling; never reinterpret old strides.
+    constexpr auto legacy_size = offsetof(building::ParcelRecord, maximum_density);
+    static_assert(legacy_size % alignof(building::ParcelRecord) == 0);
+    std::uint64_t count = 0;
+    if (!reader.pod(count) || count > MaximumRecords ||
+        count > (reader.bytes.size() - reader.offset) / legacy_size) return false;
+    if (reader.budget) reader.budget->records<building::ParcelRecord>(count);
+    parcels.resize(static_cast<std::size_t>(count));
+    for (auto& parcel : parcels) {
+        std::memcpy(&parcel, reader.bytes.data() + reader.offset, legacy_size);
+        reader.offset += legacy_size;
+    }
+    return true;
+}
+
 bool read_state(Reader& reader, std::uint32_t version,
     building::ParcelBuildingPersistentState& state) {
-    if (!(reader.pod(state.config) && reader.vector(state.parcels) && reader.vector(state.buildings) && reader.vector(state.dirty_chunks) && reader.vector(state.parcel_begin_by_chunk) && reader.vector(state.parcel_count_by_chunk) && reader.pod(state.metrics) && reader.pod(state.next_parcel_id) && reader.pod(state.next_building_id) && reader.vector(state.chunk_aggregates) && reader.vector(state.municipality_aggregates) && reader.pod(state.parcel_cursor) && reader.pod(state.building_cursor) && reader.pod(state.last_update_tick) && reader.pod(state.has_update_tick))) return false;
+    if (!(reader.pod(state.config) && read_parcels(reader, version, state.parcels) && reader.vector(state.buildings) && reader.vector(state.dirty_chunks) && reader.vector(state.parcel_begin_by_chunk) && reader.vector(state.parcel_count_by_chunk) && reader.pod(state.metrics) && reader.pod(state.next_parcel_id) && reader.pod(state.next_building_id) && reader.vector(state.chunk_aggregates) && reader.vector(state.municipality_aggregates) && reader.pod(state.parcel_cursor) && reader.pod(state.building_cursor) && reader.pod(state.last_update_tick) && reader.pod(state.has_update_tick))) return false;
     return (version < 2U || reader.vector(state.asset_bindings)) && (version < 3U || reader.vector(state.names));
 }
 

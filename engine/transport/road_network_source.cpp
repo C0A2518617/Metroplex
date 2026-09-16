@@ -2,6 +2,7 @@
 #include "engine/transport/road_corridor.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -76,11 +77,17 @@ RoadNetworkSource::RoadNetworkSource(const RoadNetworkSource& other) {
     *this = other;
 }
 
+std::uint64_t RoadNetworkSource::next_change_stamp() noexcept {
+    static std::atomic<std::uint64_t> serial{1U};
+    return serial.fetch_add(1U, std::memory_order_relaxed);
+}
+
 RoadNetworkSource& RoadNetworkSource::operator=(const RoadNetworkSource& other) {
     if (this == &other) return *this;
     if (active_transaction_ != nullptr || other.active_transaction_ != nullptr) {
         throw std::logic_error("cannot copy a road source with an active transaction");
     }
+    mark_changed();
     nodes_ = other.nodes_;
     segments_ = other.segments_;
     node_indices_ = other.node_indices_;
@@ -112,6 +119,8 @@ RoadNetworkSource& RoadNetworkSource::operator=(RoadNetworkSource&& other) {
     if (active_transaction_ != nullptr || other.active_transaction_ != nullptr) {
         throw std::logic_error("cannot move a road source with an active transaction");
     }
+    mark_changed();
+    other.mark_changed();
     nodes_ = std::move(other.nodes_);
     segments_ = std::move(other.segments_);
     node_indices_ = std::move(other.node_indices_);
@@ -366,6 +375,7 @@ void RoadNetworkSource::set_error(std::string* error, const char* message) const
 bool RoadNetworkSource::add_node(RoadSourceNode node) {
     if (node.id == 0 || !finite_position(node.position.x) || !finite_position(node.position.y) || node_indices_.contains(node.id)) return false;
     node.connected_segments.clear();
+    mark_changed();
     if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_node_created(node);
     node_indices_[node.id] = nodes_.size();
     nodes_.push_back(std::move(node));
@@ -379,6 +389,7 @@ bool RoadNetworkSource::add_node(RoadSourceNode node) {
 bool RoadNetworkSource::remove_node(RoadSourceNodeId node_id) {
     const auto index = find_node_index(node_id);
     if (index == std::numeric_limits<std::size_t>::max() || !nodes_[index].connected_segments.empty()) return false;
+    mark_changed();
     if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_node_removed(nodes_[index]);
     unindex_node(nodes_[index]);
     const auto last = nodes_.size() - 1U;
@@ -416,6 +427,7 @@ bool RoadNetworkSource::add_segment(RoadSourceSegment segment) {
         if (std::hypot(segment.curve->p0.x - from_position.x, segment.curve->p0.y - from_position.y) > 1.0e-6 ||
             std::hypot(segment.curve->p3.x - to_position.x, segment.curve->p3.y - to_position.y) > 1.0e-6) return false;
     }
+    mark_changed();
     if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_segment_created(segment);
     const auto segment_id = segment.id;
     segment_indices_[segment_id] = segments_.size();
@@ -433,6 +445,7 @@ bool RoadNetworkSource::remove_segment(RoadSegmentId segment_id) {
     const auto index = find_segment_index(segment_id);
     if (index == std::numeric_limits<std::size_t>::max()) return false;
     const auto segment = segments_[index];
+    mark_changed();
     if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_segment_removed(segment);
     unindex_segment(segment);
     for (const auto node_id : {segment.from_node, segment.to_node}) {
@@ -454,6 +467,7 @@ bool RoadNetworkSource::remove_segment(RoadSegmentId segment_id) {
 bool RoadNetworkSource::update_segment_profile(RoadSegmentId segment_id, RoadProfile profile) {
     const auto index = find_segment_index(segment_id);
     if (index == std::numeric_limits<std::size_t>::max() || !valid_profile(profile)) return false;
+    mark_changed();
     if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_segment_updated(segments_[index]);
     const auto definition = road_profile_definition(profile);
     segments_[index].profile = profile;
@@ -466,6 +480,7 @@ bool RoadNetworkSource::update_segment_profile(RoadSegmentId segment_id, RoadPro
 bool RoadNetworkSource::update_segment_capacity(RoadSegmentId segment_id, double capacity) {
     const auto index = find_segment_index(segment_id);
     if (index == std::numeric_limits<std::size_t>::max() || !std::isfinite(capacity) || capacity <= 0.0) return false;
+    mark_changed();
     if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_segment_updated(segments_[index]);
     segments_[index].capacity = capacity;
     ++cost_capacity_version_;
@@ -475,6 +490,7 @@ bool RoadNetworkSource::update_segment_capacity(RoadSegmentId segment_id, double
 bool RoadNetworkSource::update_segment_directionality(RoadSegmentId segment_id, RoadDirectionality directionality) {
     const auto index = find_segment_index(segment_id);
     if (index == std::numeric_limits<std::size_t>::max() || !valid_directionality(directionality)) return false;
+    mark_changed();
     if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_segment_updated(segments_[index]);
     segments_[index].directionality = directionality;
     ++topology_version_;
@@ -485,6 +501,7 @@ bool RoadNetworkSource::update_segment_free_flow_cost(RoadSegmentId segment_id, 
     const auto index = find_segment_index(segment_id);
     if (index == std::numeric_limits<std::size_t>::max() ||
         !std::isfinite(free_flow_cost) || free_flow_cost <= 0.0) return false;
+    mark_changed();
     if (active_transaction_ != nullptr && !active_transaction_->replaying_)
         active_transaction_->record_segment_updated(segments_[index]);
     segments_[index].free_flow_cost = free_flow_cost;
@@ -808,6 +825,7 @@ std::size_t RoadNetworkSource::routing_relevant_memory_bytes() const noexcept {
 
 void RoadNetworkSource::set_spatial_bucket_size(double world_units) {
     if (!std::isfinite(world_units) || world_units <= 0.0) throw std::invalid_argument("road spatial bucket size must be finite and positive");
+    mark_changed();
     spatial_bucket_size_ = world_units;
     rebuild_spatial_index();
 }
@@ -1025,6 +1043,7 @@ void RoadSourceEditTransaction::commit() noexcept {
 
 void RoadSourceEditTransaction::rollback() noexcept {
     if (source_ == nullptr) return;
+    source_->mark_changed();
     replaying_ = true;
     for (auto iterator = journal_.rbegin(); iterator != journal_.rend(); ++iterator) {
         switch (iterator->kind) {

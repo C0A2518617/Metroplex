@@ -249,6 +249,7 @@ struct EconomyTotals {
 };
 
 struct EconomyTickMetrics {
+    double household_firm_ms = 0.0;
     double labor_ms = 0.0;
     double production_ms = 0.0;
     double demand_ms = 0.0;
@@ -436,6 +437,11 @@ private:
     EconomyConfig config_{};
     std::vector<EconomyChunkState> states_;
     std::vector<std::uint64_t> last_local_tick_;
+    // Tick-local scratch, not persistent simulation state. Resized on each use
+    // so restoring a differently sized world cannot leave stale scheduling data.
+    std::vector<bool> tick_due_;
+    std::vector<std::uint64_t> tick_deltas_;
+    std::vector<std::uint32_t> tick_substeps_;
     std::array<EconomyTotals, EconomyStageCount> stage_totals_{};
     EconomyClampStats clamp_stats_{};
     std::vector<InfrastructureServiceInput> infrastructure_services_;

@@ -1,4 +1,5 @@
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/prewarm_budget.h"
 
 #include <algorithm>
 #include <cmath>
@@ -61,6 +62,22 @@ bool same_pages(const TerrainRenderPageCache& left, const TerrainRenderPageCache
 } // namespace
 
 int main() {
+    using metroplex::graphics::prewarm_buffer_limit;
+    constexpr std::uint64_t mib = 1024U * 1024U;
+    CHECK(prewarm_buffer_limit(0, 0, 0) == 512U * mib);
+    CHECK(prewarm_buffer_limit(10U*1024U*mib, 1500U*mib, 900U*mib) == 2048U*mib);
+    CHECK(prewarm_buffer_limit(2048U*mib, 500U*mib, 400U*mib) == 512U*mib);
+    CHECK(prewarm_buffer_limit(1024U*mib, 950U*mib, 100U*mib) == 100U*mib);
+    CHECK(prewarm_buffer_limit(1024U*mib, 1200U*mib, 100U*mib) == 100U*mib);
+    CHECK(prewarm_buffer_limit(4096U*mib, 3800U*mib, 700U*mib) == 868U*mib);
+    CHECK(prewarm_buffer_limit(UINT64_MAX, 0U, UINT64_MAX) == 2048U*mib);
+    CHECK(prewarm_buffer_limit(10U*1024U*mib, 4000U*mib, 2300U*mib) == 2364U*mib);
+    CHECK(prewarm_buffer_limit(10U*1024U*mib, 10200U*mib, 2300U*mib) == 2300U*mib);
+    using metroplex::graphics::allow_prewarm_this_frame;
+    CHECK(allow_prewarm_this_frame(2.0, 1000.0 / 60.0, 0U));
+    CHECK(!allow_prewarm_this_frame(12.0, 1000.0 / 60.0, 0U));
+    CHECK(!allow_prewarm_this_frame(12.0, 1000.0 / 60.0, 2U));
+    CHECK(allow_prewarm_this_frame(25.0, 1000.0 / 60.0, 3U));
     TerrainConfig config{};
     config.resolution = 5U;
     config.sample_spacing = 1.0;

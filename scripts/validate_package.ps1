@@ -2,6 +2,9 @@
 param([Parameter(Mandatory=$true)][string]$PackageDir)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path $PackageDir).Path
+if (Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'steam_appid.txt') {
+    throw 'Development steam_appid.txt must not be shipped'
+}
 $required = @(
     'metroplex.exe',
     'VERSION.txt',
@@ -15,6 +18,7 @@ $required = @(
     'licenses\Audio-Provenance.txt',
     'shaders\basic_vs.cso',
     'shaders\basic_ps.cso',
+    'shaders\foliage_depth_ps.cso',
     'shaders\building_vs.cso',
     'shaders\building_ps.cso',
     'shaders\ui_vs.cso',
@@ -105,6 +109,11 @@ if ($audioProvenance -match 'BLOCKED FOR PUBLIC RELEASE') {
 }
 $releaseManifest = Get-Content -LiteralPath (Join-Path $root 'RELEASE_MANIFEST.json') -Raw |
     ConvertFrom-Json
+if ($releaseManifest.dependencies.steamworks.enabled -and
+    ($releaseManifest.dependencies.steamworks.appId -ne 5143900 -or
+     -not (Test-Path -LiteralPath (Join-Path $root 'steam_api64.dll') -PathType Leaf))) {
+    throw 'Steam-enabled package requires App ID 5143900 and steam_api64.dll'
+}
 if ($releaseManifest.schema -ne 1 -or -not $releaseManifest.version -or
     $releaseManifest.dependencies.webView2.sha256 -notmatch '^[A-F0-9]{64}$') {
     throw 'Release manifest is missing versioned dependency identity'

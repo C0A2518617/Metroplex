@@ -1,0 +1,41 @@
+#pragma once
+#include "engine/graphics/growable_building_mesh.h"
+#include <memory>
+#include <optional>
+
+namespace metroplex::graphics {
+struct BuildingDetailTile {
+    std::int32_t x = 0, z = 0;
+    [[nodiscard]] std::uint64_t key() const noexcept {
+        return (std::uint64_t(static_cast<std::uint32_t>(x)) << 32U) |
+            static_cast<std::uint32_t>(z);
+    }
+    [[nodiscard]] RoadRenderBounds bounds() const noexcept {
+        return {x * 128.0, z * 128.0, (double(x) + 1) * 128.0, (double(z) + 1) * 128.0};
+    }
+};
+// Nearest first. Every parcel in the original 260 m detail circle is covered,
+// plus a guard for zoom/pan; negative coordinates have half-open ownership.
+[[nodiscard]] std::vector<BuildingDetailTile> building_detail_tiles(double x, double z);
+struct BuildingDetailResult {
+    BuildingDetailTile tile;
+    RoadRenderMesh mesh;
+    double build_ms = 0;
+    std::string error;
+    GrowableBuildingMeshMetrics metrics;
+};
+class AsyncBuildingDetails {
+public:
+    AsyncBuildingDetails();
+    ~AsyncBuildingDetails();
+    void prepare(const building::ParcelBuildingSystem&, const assets::GrowableBuildingCatalog&,
+        const std::filesystem::path&, const terrain::TerrainHeightfield&, std::uint64_t tick);
+    void invalidate();
+    bool request(BuildingDetailTile, bool compact_base = false);
+    [[nodiscard]] bool busy() const noexcept;
+    [[nodiscard]] std::optional<BuildingDetailResult> poll();
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+}

@@ -26,6 +26,7 @@
 #include <iostream>
 #include <limits>
 #include <string>
+#include <tuple>
 
 namespace {
 int failures = 0;
@@ -477,6 +478,44 @@ void parcel_building_foundation_tests() {
     const auto building = first.create_building({parcel.id, parcel.generation}, prototype); CHECK(building.id != 0U); CHECK(first.validate_invariants());
     const auto saved = first.capture_persistent_state(); building::ParcelBuildingSystem restored(0U); std::string error;
     CHECK(restored.restore_persistent_state(saved, &error)); CHECK(restored.metrics().state_hash == first.metrics().state_hash);
+    CHECK(restored.find(building) != nullptr);
+    CHECK(restored.find(building::BuildingReference{building.id, building.generation + 1U}) == nullptr);
+    CHECK(restored.find(building::BuildingReference{0U, 1U}) == nullptr);
+    CHECK(restored.find(building::BuildingReference{999999U, 1U}) == nullptr);
+    // Sparse imported IDs must take the fallback, with the same generation checks.
+    auto sparse = saved;
+    sparse.metrics.state_hash = 0U;
+    sparse.buildings.front().id = 100U;
+    sparse.parcels.front().building.id = 100U;
+    sparse.next_building_id = 101U;
+    sparse.buildings.front().parcel.id = 200U;
+    sparse.parcels.front().id = 200U;
+    sparse.next_parcel_id = 201U;
+    building::ParcelBuildingSystem sparse_restored(0U);
+    CHECK(sparse_restored.restore_persistent_state(sparse, &error));
+    CHECK(sparse_restored.find(building::BuildingReference{100U, building.generation}) != nullptr);
+    CHECK(sparse_restored.find(building::BuildingReference{100U, building.generation + 1U}) == nullptr);
+    CHECK(sparse_restored.find(building::ParcelReference{200U, parcel.generation}) != nullptr);
+    CHECK(sparse_restored.find(building::ParcelReference{200U, parcel.generation + 1U}) == nullptr);
+    CHECK(sparse_restored.validate_invariants());
+    auto reordered = saved;
+    reordered.metrics.state_hash = 0U;
+    std::swap(reordered.parcels.front().id, reordered.parcels.back().id);
+    reordered.buildings.front().parcel.id = reordered.parcels.front().id;
+    building::ParcelBuildingSystem reordered_restored(0U);
+    CHECK(reordered_restored.restore_persistent_state(reordered, &error));
+    // IDs remain in range but no longer correspond to vector offsets.
+    // Compare both fast/fallback paths against the actual stored records.
+    for (const auto* world : {&first, &sparse_restored, &reordered_restored}) {
+        for (const auto& record : world->parcels()) {
+            CHECK(world->find(building::ParcelReference{record.id, record.generation}) == &record);
+            CHECK(world->find(building::ParcelReference{record.id, record.generation + 1U}) == nullptr);
+        }
+        for (const auto& record : world->buildings()) {
+            CHECK(world->find(building::BuildingReference{record.id, record.generation}) == &record);
+            CHECK(world->find(building::BuildingReference{record.id, record.generation + 1U}) == nullptr);
+        }
+    }
     CHECK(restored.demolish(building)); CHECK(restored.find(building) == nullptr); CHECK(restored.validate_invariants());
     auto corrupted = saved; corrupted.parcels.front().building.id = 999999U; CHECK(!restored.restore_persistent_state(corrupted, &error));
     building::ParcelBuildingSystem excluded(1U); std::vector<building::ParcelFormationInput> excluded_input(1U); excluded_input[0] = {1U, 1.0, 1U, 0.9, 1.0, building::BuildingUse::Residential, 1.0};
@@ -591,11 +630,49 @@ void player_growable_bridge_scenario_tests() {
     CHECK(bridge_metrics.zoning_cells == cells.size());
     CHECK(bridge_metrics.frontage_cells > 0U);
     CHECK(bridge_metrics.formed_parcels >= 2U);
+    {
+        building::ZonedParcelBridgeCache cache;
+        building::ZonedParcelBridgeMetrics metrics;
+        auto cached_roads = roads;
+        land_use::ZoningSystem cached_zoning(world);
+        CHECK(cached_zoning.restore_persistent_state(zoning.capture_persistent_state()));
+        const auto compare_reference = [&](building::ZonedParcelBridgeConfig config = {}) {
+            const auto cached = building::build_zoned_parcel_formation(world, cached_zoning, cached_roads, config, &metrics, &cache);
+            const auto reference = building::build_zoned_parcel_formation(world, cached_zoning, cached_roads, config);
+            CHECK(cached.size() == reference.size());
+            for (std::size_t chunk = 0; chunk < cached.size(); ++chunk) {
+                CHECK(cached[chunk].candidates.size() == reference[chunk].candidates.size());
+                for (std::size_t i = 0; i < std::min(cached[chunk].candidates.size(), reference[chunk].candidates.size()); ++i) {
+                    const auto& a = cached[chunk].candidates[i]; const auto& b = reference[chunk].candidates[i];
+                    CHECK(a.footprint.center_x == b.footprint.center_x && a.footprint.center_z == b.footprint.center_z);
+                    CHECK(a.footprint.width == b.footprint.width && a.footprint.depth == b.footprint.depth && a.footprint.rotation == b.footprint.rotation);
+                    CHECK(a.road_id == b.road_id && a.land_use == b.land_use && a.maximum_density == b.maximum_density);
+                    CHECK(a.terrain_suitability == b.terrain_suitability && a.water_exclusion == b.water_exclusion);
+                }
+            }
+        };
+        compare_reference();
+        CHECK(metrics.road_queries == cells.size());
+        compare_reference();
+        CHECK(metrics.road_queries == 0 && metrics.road_cache_hits == cells.size());
+        CHECK(!cached_zoning.paint_rectangles(cells, land_use::ZoningDesignationType::Commercial, 3).empty());
+        compare_reference();
+        CHECK(metrics.road_queries == 0);
+        CHECK(cached_roads.add_node({99, {500,500}, {}}));
+        compare_reference();
+        CHECK(metrics.road_queries == cells.size());
+        compare_reference({.road_search_radius = 8});
+        CHECK(metrics.road_queries == cells.size());
+        CHECK(cached_zoning.remove(zoning_ids.front()));
+        compare_reference({.road_search_radius = 8});
+        CHECK(cache.entries.size() == cells.size()-1);
+    }
     for (const auto& chunk : formation) {
         for (const auto& candidate : chunk.candidates) {
             const auto front_x = -std::sin(candidate.footprint.rotation);
             const auto front_z = std::cos(candidate.footprint.rotation);
             const auto to_road_z = 20.0 - candidate.footprint.center_z;
+            CHECK(candidate.maximum_density == building::DevelopmentDensity::Low);
             CHECK(front_z * to_road_z > 0.0);
             CHECK(std::abs(front_x) < 1.0e-9);
         }
@@ -620,6 +697,7 @@ void player_growable_bridge_scenario_tests() {
         for (const auto& candidate : chunk.candidates) {
             CHECK(candidate.footprint.width >= 4.0 &&
                 candidate.footprint.width <= 18.0);
+            CHECK(candidate.maximum_density == building::DevelopmentDensity::High);
             saw_assembled_high_density_lot = saw_assembled_high_density_lot ||
                 candidate.footprint.width > 8.0;
         }
@@ -694,7 +772,7 @@ void player_growable_bridge_scenario_tests() {
     building::ParcelBuildingSystem buildings(world.chunks().size(), config);
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
-    CHECK(catalog.size() == 43U);
+    CHECK(catalog.size() == 58U);
 
     // Older saves may contain the same rectangular parcel facing 180 degrees
     // away from its road. Rebuilding must migrate the occupied parcel in place,
@@ -931,6 +1009,34 @@ void starter_utility_scenario_tests() {
               << starter.connections << ",\"serviceOk\":true}\n";
 }
 
+void retained_economy_capacity_tests() {
+    using namespace metroplex;
+    world::ChunkWorld repeated_world({100'000U, 32U, 0xCACA17U});
+    world::ChunkWorld retained_world({100'000U, 32U, 0xCACA17U});
+    economy::AggregateEconomy repeated(repeated_world), retained(retained_world);
+    std::vector<economy::JobCapacityInput> inputs(repeated_world.chunks().size());
+    for (std::size_t i = 0; i < inputs.size(); ++i)
+        inputs[i] = {repeated_world.chunks()[i].coord(), 200.0, 300.0, 100.0};
+    for (std::uint64_t tick = 0; tick < 128U; ++tick) {
+        // A completion/demolition can happen inside a multi-step frame. Update
+        // immediately at that boundary, not only at the start of the next batch.
+        const bool changed = tick % 11U == 0U;
+        if (changed) {
+            auto& input = inputs[(tick / 11U) % inputs.size()];
+            input.commercial = tick % 22U == 0U ? 0.0 : 800.0;
+            input.office += 20.0;
+        }
+        repeated.set_job_capacity_inputs(inputs);
+        if (tick % 5U == 0U || changed) retained.set_job_capacity_inputs(inputs);
+        const auto mode = tick % 2U == 0U ? economy::EconomyMode::Lod :
+            economy::EconomyMode::AllHotReference;
+        CHECK(repeated.tick(tick, mode).stable);
+        CHECK(retained.tick(tick, mode).stable);
+        CHECK(repeated.state_hash() == retained.state_hash());
+        CHECK(repeated_world.state_hash() == retained_world.state_hash());
+    }
+}
+
 void statistical_development_scenario_tests() {
     using namespace metroplex;
     building::ParcelBuildingConfig config{}; config.update_period = 1U; config.maximum_parcel_evaluations = 64U; config.maximum_building_evaluations = 64U;
@@ -941,6 +1047,39 @@ void statistical_development_scenario_tests() {
     formation[2] = {2U, 1.0, 3U, 0.95, 0.0, building::BuildingUse::Industrial, 0.30};
     formation[3] = {2U, 1.0, 4U, 0.95, 0.0, building::BuildingUse::Mixed, 0.30};
     CHECK(system.rebuild_dirty(formation) == 4U); CHECK(system.parcels().size() == 4U);
+    {
+        // Dense IDs need not match storage order after chunk sorting, and a
+        // sparse imported ID must not cause an allocation proportional to it.
+        auto saved = system.capture_persistent_state();
+        constexpr std::array<building::ParcelId, 4> ids{6U, 1U, 2U, 1'000'000'000'000ULL};
+        for (std::size_t i = 0; i < ids.size(); ++i) saved.parcels[i].id = ids[i];
+        saved.next_parcel_id = ids.back() + 1U;
+        saved.metrics.state_hash = 0U;
+        std::reverse(saved.parcels.begin(), saved.parcels.end());
+        building::ParcelBuildingSystem indexed(4U, config);
+        std::string error;
+        CHECK(indexed.restore_persistent_state(saved, &error));
+        CHECK(indexed.validate_invariants());
+        for (std::size_t i = 0; i < ids.size(); ++i) {
+            const auto* parcel = indexed.find(building::ParcelReference{ids[i], 1U});
+            CHECK(parcel != nullptr);
+            if (parcel) CHECK(parcel->chunk_index == i);
+        }
+        CHECK(indexed.find(building::ParcelReference{3U, 1U}) == nullptr);
+        auto* changed = indexed.find(building::ParcelReference{1U, 1U});
+        CHECK(changed != nullptr);
+        if (changed) ++changed->generation;
+        CHECK(indexed.find(building::ParcelReference{1U, 1U}) == nullptr);
+        CHECK(indexed.find(building::ParcelReference{1U, 2U}) == changed);
+        auto duplicate = saved;
+        duplicate.parcels[1].id = duplicate.parcels[2].id;
+        CHECK(!indexed.restore_persistent_state(duplicate, &error));
+        // Failed restore is atomic; a subsequent valid load rebuilds both indexes.
+        CHECK(indexed.find(building::ParcelReference{1U, 2U}) == changed);
+        CHECK(indexed.restore_persistent_state(system.capture_persistent_state(), &error));
+        CHECK(indexed.find(building::ParcelReference{ids.back(), 1U}) == nullptr);
+        CHECK(indexed.metrics().state_hash == system.metrics().state_hash);
+    }
     std::vector<building::ParcelDevelopmentInput> input(4U);
     for (auto& value : input) { value.land_value = 0.85; value.accessibility = 0.85; value.civic_quality = 0.8; value.freight_accessibility = 0.85; value.municipality_condition = 0.8; value.construction_material_availability = 1.0; }
     input[0].demand[0] = 1.0; input[1].demand[1] = 1.0; input[2].demand[2] = 1.0;
@@ -952,6 +1091,13 @@ void statistical_development_scenario_tests() {
         return capacity.commercial > 0.0 || capacity.industrial > 0.0 || capacity.office > 0.0;
     }));
     for (std::uint64_t tick = 16U; tick < 128U; ++tick) (void)system.tick(tick, input, true);
+    CHECK(std::all_of(system.tick_profile_ms().begin(), system.tick_profile_ms().end(),
+        [](double value) { return std::isfinite(value) && value >= 0.0; }));
+    const auto profiled_hash = system.metrics().state_hash;
+    (void)system.tick(127U, input);
+    CHECK(system.metrics().state_hash == profiled_hash);
+    CHECK(std::all_of(system.tick_profile_ms().begin(), system.tick_profile_ms().end(),
+        [](double value) { return value == 0.0; }));
     CHECK(system.metrics().construction_completions == 4U); CHECK(system.metrics().buildings_under_construction == 0U);
     const auto mixed = std::find_if(system.buildings().begin(), system.buildings().end(), [](const auto& value) { return value.land_use == building::BuildingUse::Mixed; });
     CHECK(mixed != system.buildings().end());
@@ -966,8 +1112,114 @@ void statistical_development_scenario_tests() {
     CHECK(completed_job_capacity[1].commercial > 0.0);
     CHECK(completed_job_capacity[2].industrial > 0.0);
     CHECK(completed_job_capacity[3].commercial > 0.0);
+    // The allocation-free uniqueness checks must still reject mutations that
+    // bypass normal insertion/index rebuilding, then accept restored state.
+    CHECK(system.validate_invariants());
+    const auto first_building = system.buildings()[0];
+    const auto second_building = system.buildings()[1];
+    auto* mutable_building = system.find(building::BuildingReference{
+        first_building.id, first_building.generation});
+    CHECK(mutable_building != nullptr);
+    const auto verify_combined_capacity = [&] {
+        const auto combined = system.completed_capacities_by_chunk();
+        const auto homes = system.completed_residential_capacity_by_chunk();
+        const auto jobs = system.completed_job_capacity_by_chunk();
+        CHECK(combined.residential == homes);
+        CHECK(combined.jobs.size() == jobs.size());
+        for (std::size_t i = 0; i < jobs.size(); ++i) {
+            CHECK(combined.jobs[i].commercial == jobs[i].commercial);
+            CHECK(combined.jobs[i].industrial == jobs[i].industrial);
+            CHECK(combined.jobs[i].office == jobs[i].office);
+        }
+    };
+    verify_combined_capacity();
+    for (const auto lifecycle : {building::BuildingLifecycleState::UnderConstruction,
+            building::BuildingLifecycleState::Abandoned, building::BuildingLifecycleState::Demolished}) {
+        mutable_building->lifecycle = lifecycle;
+        verify_combined_capacity();
+    }
+    mutable_building->lifecycle = first_building.lifecycle;
+    // Public mutable references must be observed immediately, not hidden by a cache.
+    mutable_building->residential_capacity = 2.6;
+    mutable_building->commercial_capacity = 12.25;
+    verify_combined_capacity();
+    *mutable_building = first_building;
+    mutable_building->id = second_building.id;
+    CHECK(!system.validate_invariants());
+    mutable_building->id = first_building.id;
+    CHECK(system.validate_invariants());
+    const auto first_parcel = system.parcels()[0];
+    const auto second_parcel = system.parcels()[1];
+    auto* mutable_parcel = system.find(building::ParcelReference{
+        first_parcel.id, first_parcel.generation});
+    CHECK(mutable_parcel != nullptr);
+    mutable_parcel->id = second_parcel.id;
+    CHECK(!system.validate_invariants());
+    mutable_parcel->id = first_parcel.id;
+    CHECK(system.validate_invariants());
     graphics::ParcelBuildingProjectionMetrics visual_metrics{}; const auto visual_pages = graphics::project_parcel_buildings(system, graphics::BuildingAssetCatalog::make_procedural_generalized(), 128U, &visual_metrics);
     CHECK(visual_metrics.simulation_buildings == system.buildings().size()); CHECK(visual_metrics.visual_buildings == system.metrics().building_count); CHECK(visual_metrics.skipped_missing_asset == 0U); CHECK(visual_pages.size() == system.chunk_count());
+
+    // Cached fallback grounding must preserve the complete visual projection,
+    // including fitted asset footprints, mutable edits and terrain replacement.
+    graphics::GrowableRevisionCache fallback_cache;
+    const auto fallback_assets = graphics::BuildingAssetCatalog::make_procedural_generalized();
+    const auto instance_values = [](const graphics::BuildingInstance& a) {
+        return std::tuple{a.stable_id, a.visual_seed, a.chunk_index, a.candidate_index,
+            a.asset_id, a.flags, a.lod, a.value_class, a.age_class, a.condition_class,
+            a.material_variant, a.roof_variant, a.window_variant, a.prop_variant,
+            a.position_x, a.position_y, a.position_z, a.rotation, a.scale,
+            a.residential_capacity, a.commercial_capacity, a.industrial_capacity,
+            a.civic_capacity, a.foundation_depth};
+    };
+    const auto verify_fallback = [&](const terrain::TerrainHeightfield* ground, std::uint64_t tick) {
+        graphics::ParcelBuildingProjectionMetrics cached_metrics, reference_metrics;
+        const auto cached = graphics::project_parcel_buildings(system, fallback_assets,
+            tick, &cached_metrics, ground, nullptr, &fallback_cache);
+        const auto reference = graphics::project_parcel_buildings(system, fallback_assets,
+            tick, &reference_metrics, ground);
+        CHECK(cached_metrics.visual_buildings == reference_metrics.visual_buildings);
+        CHECK(cached_metrics.skipped_steep_terrain == reference_metrics.skipped_steep_terrain);
+        CHECK(cached_metrics.skipped_missing_asset == reference_metrics.skipped_missing_asset);
+        CHECK(cached.size() == reference.size());
+        for (std::size_t i = 0; i < cached.size(); ++i) {
+            const auto& a = cached[i]; const auto& b = reference[i];
+            CHECK(a.input_hash == b.input_hash && a.placement_hash == b.placement_hash);
+            CHECK(a.projection_hash == b.projection_hash && a.target_capacity == b.target_capacity);
+            CHECK(a.target_use_capacity == b.target_use_capacity && a.visual_use_capacity == b.visual_use_capacity);
+            CHECK(a.instances.size() == b.instances.size());
+            for (std::size_t j = 0; j < a.instances.size(); ++j)
+                CHECK(instance_values(a.instances[j]) == instance_values(b.instances[j]));
+        }
+    };
+    verify_fallback(nullptr, 128U);
+    verify_fallback(nullptr, 128U);
+    const auto saved_footprint = mutable_parcel->footprint;
+    mutable_parcel->footprint.center_x += 7.0;
+    mutable_parcel->footprint.width *= 0.5;
+    mutable_parcel->footprint.depth *= 1.5;
+    mutable_parcel->footprint.rotation += 0.3;
+    verify_fallback(nullptr, 256U);
+    mutable_parcel->footprint = saved_footprint;
+    const auto saved_entity = *mutable_building;
+    mutable_building->condition = 0.1;
+    mutable_building->age_ticks = 2048U;
+    mutable_building->residential_capacity += 17.0;
+    verify_fallback(nullptr, 2048U);
+    *mutable_building = saved_entity;
+    terrain::TerrainConfig fallback_terrain_config;
+    fallback_terrain_config.fixture = terrain::TerrainFixture::Flat;
+    terrain::TerrainHeightfield fallback_ground(fallback_terrain_config);
+    verify_fallback(&fallback_ground, 128U);
+    verify_fallback(&fallback_ground, 128U);
+    auto& changed_ground = fallback_ground.ensure_resident({0, 0});
+    std::fill(changed_ground.heights.begin(), changed_ground.heights.end(), 8.0F);
+    changed_ground.edited = true;
+    ++changed_ground.version;
+    verify_fallback(&fallback_ground, 128U);
+    terrain::TerrainHeightfield replacement_ground(fallback_terrain_config);
+    verify_fallback(&replacement_ground, 128U);
+    verify_fallback(nullptr, 128U);
 
     // Utility constraint suppresses development without destroying the parcel or city.
     building::ParcelBuildingSystem constrained(1U, config); std::vector<building::ParcelFormationInput> one_formation(1U, formation[0]); CHECK(constrained.rebuild_dirty(one_formation) == 1U);
@@ -1131,6 +1383,37 @@ void authored_growable_redevelopment_tests() {
     for (std::uint64_t tick = 700U; tick < 720U; ++tick) (void)system.tick(tick, input, true);
     CHECK(graphics::growable_building_mesh_revision(system, nullptr, 720U) == visual_revision);
     const auto body_revision = graphics::growable_building_body_revision(system, nullptr, 720U);
+    graphics::GrowableRevisionCache revision_cache;
+    CHECK(graphics::growable_building_body_revision(system, nullptr, 720U, &revision_cache) == body_revision);
+    CHECK(graphics::growable_building_body_revision(system, nullptr, 720U, &revision_cache) == body_revision);
+    {
+        terrain::TerrainConfig terrain_config;
+        terrain_config.fixture = terrain::TerrainFixture::Flat;
+        terrain::TerrainHeightfield ground(terrain_config);
+        const building::ParcelFootprint footprint{10.0, 10.0, 4.0, 4.0, 0.0};
+        revision_cache.prepare(&ground);
+        const auto before = revision_cache.sample(&ground, 1U, footprint);
+        CHECK(before.placement_height == graphics::sample_building_grounding(&ground, 10, 10, 0, 4, 4).placement_height);
+        auto& page = ground.ensure_resident({0, 0});
+        std::fill(page.heights.begin(), page.heights.end(), 8.0F);
+        page.edited = true;
+        ++page.version;
+        revision_cache.prepare(&ground);
+        const auto after = revision_cache.sample(&ground, 1U, footprint);
+        CHECK(after.placement_height != before.placement_height);
+        CHECK(after.placement_height == graphics::sample_building_grounding(&ground, 10, 10, 0, 4, 4).placement_height);
+        CHECK(graphics::growable_building_body_revision(system, &ground, 720U, &revision_cache) ==
+            graphics::growable_building_body_revision(system, &ground, 720U));
+        terrain::TerrainHeightfield replacement(terrain_config);
+        revision_cache.prepare(&replacement);
+        CHECK(revision_cache.sample(&replacement, 1U, footprint).placement_height == before.placement_height);
+        revision_cache.prepare(nullptr);
+        for (std::uint64_t id = 0U; id < 33000U; ++id)
+            (void)revision_cache.sample(nullptr, id, footprint);
+        CHECK(revision_cache.size() == 32768U);
+        CHECK(revision_cache.sample(nullptr, 1U, footprint).placement_height ==
+            graphics::sample_building_grounding(nullptr, 10, 10, 0, 4, 4).placement_height);
+    }
     auto* body_entity = system.find(building::BuildingReference{stable_id, system.buildings().front().generation});
     CHECK(body_entity != nullptr);
     if (body_entity != nullptr) {
@@ -1140,6 +1423,8 @@ void authored_growable_redevelopment_tests() {
         body_entity->residential_occupancy = original_occupancy;
         ++body_entity->floor_count;
         CHECK(graphics::growable_building_body_revision(system, nullptr, 720U) != body_revision);
+        CHECK(graphics::growable_building_body_revision(system, nullptr, 720U, &revision_cache) ==
+            graphics::growable_building_body_revision(system, nullptr, 720U));
         --body_entity->floor_count;
         const auto original_lifecycle = body_entity->lifecycle;
         body_entity->lifecycle = building::BuildingLifecycleState::Demolished;
@@ -1157,6 +1442,43 @@ void authored_growable_redevelopment_tests() {
     CHECK(night_metrics.rendered_building_ids ==
         std::vector<building::BuildingId>{stable_id});
     CHECK(night_metrics.dressed_props > 0U);
+    graphics::RoadRenderMesh compact_city_mesh;
+    graphics::GrowableBuildingMeshMetrics compact_city_metrics;
+    CHECK(graphics::build_growable_building_mesh(system, catalog,
+        std::filesystem::current_path()/"bin"/"assets", nullptr, 720U,
+        compact_city_mesh, &compact_city_metrics, &night_mesh_error,
+        {true, 1'000'000.0, 1'000'000.0, 260.0}));
+    CHECK(compact_city_metrics.compact_buildings == 1U);
+    CHECK(compact_city_metrics.rendered_building_ids == night_metrics.rendered_building_ids);
+    CHECK(compact_city_mesh.vertices.size() < night_mesh.vertices.size());
+    CHECK(compact_city_metrics.skipped_limits == 0U);
+    // Compact templates must never poison the full-detail cache on returning.
+    graphics::RoadRenderMesh restored_city_mesh;
+    CHECK(graphics::build_growable_building_mesh(system, catalog,
+        std::filesystem::current_path()/"bin"/"assets", nullptr, 720U,
+        restored_city_mesh, nullptr, &night_mesh_error));
+    CHECK(restored_city_mesh.vertices.size() == night_mesh.vertices.size());
+    CHECK(restored_city_mesh.indices == night_mesh.indices);
+    const auto fallback_catalog=graphics::BuildingAssetCatalog::make_procedural_generalized();
+    const std::vector<building::BuildingId> omitted_authored;
+    const auto omitted_pages=graphics::project_parcel_buildings(system,
+        fallback_catalog,720U,nullptr,nullptr,&omitted_authored);
+    const auto emitted_pages=graphics::project_parcel_buildings(system,
+        fallback_catalog,720U,nullptr,nullptr,&night_metrics.rendered_building_ids);
+    std::size_t omitted_count=0, emitted_count=0;
+    for (const auto& page:omitted_pages) omitted_count+=page.instances.size();
+    for (const auto& page:emitted_pages) emitted_count+=page.instances.size();
+    CHECK(omitted_count==1U && emitted_count==0U);
+    const auto rendered_id = night_metrics.rendered_building_ids.front();
+    for (const auto ids : {
+            std::vector<building::BuildingId>{0U, rendered_id, rendered_id, std::numeric_limits<building::BuildingId>::max()},
+            std::vector<building::BuildingId>{std::numeric_limits<building::BuildingId>::max(), rendered_id, 0U, rendered_id}}) {
+        const auto pages = graphics::project_parcel_buildings(system,
+            fallback_catalog, 720U, nullptr, nullptr, &ids);
+        std::size_t count = 0;
+        for (const auto& page : pages) count += page.instances.size();
+        CHECK(count == emitted_count);
+    }
     // The revised catalogue owns these details; adding the old lot-envelope
     // accessories again would float them beside setback/paired upper wings.
     const auto* high_document=catalog.resolve(high_binding->revision);
@@ -1389,6 +1711,7 @@ int main() {
     std::cout << "core: starter utilities\n" << std::flush;
     starter_utility_scenario_tests();
     std::cout << "core: development scenarios\n" << std::flush;
+    retained_economy_capacity_tests();
     statistical_development_scenario_tests();
     std::cout << "core: building save continuation\n" << std::flush;
     building_save_continuation_tests();

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <memory>
 
 namespace metroplex::terrain { class TerrainHeightfield; }
 
@@ -30,6 +31,9 @@ struct RoadActivityVisibility {
     double world_height) noexcept;
 
 struct RoadActivityConfig {
+    friend bool operator==(const RoadActivityConfig&, const RoadActivityConfig&) = default;
+    // Bounded geometry/route reuse; false retains the reference path for A/B tests.
+    bool cache_centerlines = true;
     std::size_t maximum_vehicles = 320U;
     std::size_t maximum_pedestrians = 192U;
     std::size_t maximum_flow_ribbons = 1024U;
@@ -56,6 +60,10 @@ struct RoadActivityConfig {
 };
 
 struct RoadActivityMetrics {
+    std::size_t centerline_builds = 0U;
+    std::size_t centerline_cache_hits = 0U;
+    std::size_t route_builds = 0U, route_cache_hits = 0U, resident_routes = 0U;
+    std::size_t resident_centerlines = 0U, centerline_bytes = 0U;
     std::size_t considered_segments = 0U;
     std::size_t represented_segments = 0U;
     std::size_t vehicle_count = 0U;
@@ -74,6 +82,21 @@ struct RoadActivityMetrics {
     std::size_t flow_ribbon_count = 0U;
 };
 
+class RoadActivityCache {
+public:
+    RoadActivityCache();
+    ~RoadActivityCache();
+    RoadActivityCache(const RoadActivityCache&) = delete;
+    RoadActivityCache& operator=(const RoadActivityCache&) = delete;
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+    friend RoadRenderMesh build_representative_road_activity(
+        const transport::RoadNetworkSource&, std::span<const transport::RoadSegmentTrafficStats>,
+        double, const terrain::TerrainHeightfield*, const RoadRenderBounds*,
+        RoadActivityConfig, RoadActivityMetrics*, RoadActivityCache*);
+};
+
 // The transport simulation remains aggregate. This creates a bounded,
 // deterministic, camera-independent analytical sample of that aggregate state.
 // Stable {origin segment, slot, kind} identities follow deterministic routes
@@ -87,6 +110,7 @@ struct RoadActivityMetrics {
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadRenderBounds* render_bounds = nullptr,
     RoadActivityConfig config = {},
-    RoadActivityMetrics* output_metrics = nullptr);
+    RoadActivityMetrics* output_metrics = nullptr,
+    RoadActivityCache* cache = nullptr);
 
 } // namespace metroplex::graphics

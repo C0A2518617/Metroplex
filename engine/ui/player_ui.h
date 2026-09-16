@@ -21,11 +21,11 @@
 namespace metroplex::ui {
 
 enum class BuildCategory : std::uint8_t { Roads, Rail, Zoning, Utilities, Civic, Demolition, Data };
-enum class PlayerTool : std::uint8_t { Select, Road, Rail, Zoning, Utility, Civic, Demolition, Inspect };
+enum class PlayerTool : std::uint8_t { Select, Road, Rail, Zoning, Utility, Civic, Demolition, Inspect, Props };
 enum class OverlayKind : std::uint8_t {
     None, LandDevelopment, Transportation, Rail, Utilities,
     Power, Water, Sewage,
-    Civic, Economy, Freight
+    Civic, Economy, Freight, Environment
 };
 enum class SimulationSpeed : std::uint8_t {
     Paused = 0,
@@ -81,7 +81,7 @@ struct UiRect {
 };
 
 enum class UiControlId : std::uint8_t {
-    CaptureOnly, ToggleDataPanel, Overview, QuickSave, OpenMenu, CloseContext,
+    CaptureOnly, ToggleDataPanel, Overview, CityCenter, HighResolution, Props, QuickSave, OpenMenu, CloseContext,
     Pause, Roads, Rail, Zoning, Utilities, Civic, Demolition, Data, InspectTool,
     CityScreen, StatisticsScreen, FinanceScreen, MunicipalitiesScreen, RailServicesScreen, NotificationsScreen,
     SettingsScreen,
@@ -116,7 +116,14 @@ enum class UiControlId : std::uint8_t {
     SettingsFrameRateDown, SettingsFrameRateUp, SettingsPerformanceOverlay, SettingsSave, SettingsBack,
     SupportOpenLogs, SupportCopySummary, SupportOpenGuide,
     NewGameTerrainPrev, NewGameTerrainNext, NewGameSeedReroll, NewGameWaterDown, NewGameWaterUp, NewGameConfirm, NewGameCancel,
+    DataAirPollution, DataNoise, DataWaterPollution,
+    SettingsGraphicsCinematic,
+    SettingsCinematicLens,
 };
+
+[[nodiscard]] constexpr bool is_environment_view(UiControlId id) noexcept {
+    return id==UiControlId::DataAirPollution || id==UiControlId::DataNoise || id==UiControlId::DataWaterPollution;
+}
 
 struct UiControl {
     UiControlId id = UiControlId::Pause;
@@ -335,6 +342,14 @@ struct PlayerUiState {
     std::optional<UiControlId> hovered_control;
     std::optional<std::uint64_t> selected_entity;
     std::uint64_t selection_generation = 0;
+    bool hud_hidden = false;
+
+    void toggle_hud_visibility() noexcept {
+        if (screen != UiScreen::City) return;
+        hud_hidden = !hud_hidden;
+        ui_capture = false;
+        hovered_control.reset();
+    }
 
     void cancel() noexcept;
     void select(std::uint64_t entity, std::uint64_t generation) noexcept;
