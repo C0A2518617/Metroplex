@@ -67,6 +67,8 @@ void AsyncRoadActivity::invalidate() {
     state.queued.reset();
     state.scene.reset();
     state.source_stamp = 0;
+    // The next prepared world may restart its authoritative tick at zero.
+    state.metrics.published_tick = 0;
     state.needs_request = true;
     state.metrics.queued = 0;
 }
@@ -90,6 +92,10 @@ bool AsyncRoadActivity::prepare(const transport::RoadNetworkSource& source,
             state.source_stamp = source.change_stamp();
             state.terrain_hash = terrain_hash;
             ++state.metrics.scene_snapshots;
+            // Publication ordering is scoped to a scene.  Keeping the old
+            // world's high-water mark would reject every result after loading
+            // a save whose simulation tick is lower.
+            state.metrics.published_tick = 0;
         }
         state.bounds = bounds;
         state.config = config;
@@ -142,8 +148,13 @@ std::optional<RoadActivityResult> AsyncRoadActivity::poll() {
     // Startup, window stalls and a long frame must not publish an ancient pose.
     // Retry even when paused; no new simulation tick is required to recover.
     const bool same_epoch = output.epoch == state.epoch && state.scene != nullptr;
-    const bool valid = same_epoch && age_ms <= 250.0;
-    if (same_epoch && !valid) {
+    // A result can finish after a newer pose has already been published (for
+    // example after a pause/seek or a view invalidation).  Never let that old
+    // timestamp rewind the displayed actors.  Equal ticks remain valid so a
+    // paused scene can recover from an expired build.
+    const bool timestamp_current = output.result.tick >= state.metrics.published_tick;
+    const bool valid = same_epoch && timestamp_current && age_ms <= 250.0;
+    if (same_epoch && age_ms > 250.0) {
         ++state.metrics.expired;
         state.needs_request = !state.queued;
     }

@@ -100,9 +100,10 @@ private:
 // The transport simulation remains aggregate. This creates a bounded,
 // deterministic, camera-independent analytical sample of that aggregate state.
 // Stable {origin segment, slot, kind} identities follow deterministic routes
-// across intersections. Offscreen actors are not stored or ticked, but their
-// positions remain recoverable from world time, so the camera never owns their
-// lifetime. This avoids turning every citizen into a simulation object.
+// across intersections. A supplied cache retains only bounded presentation
+// motion for sampled actors so changing traffic speeds cannot reposition them;
+// this is not authoritative citizen or vehicle simulation. Without a cache,
+// positions remain deterministically recoverable from world time.
 [[nodiscard]] RoadRenderMesh build_representative_road_activity(
     const transport::RoadNetworkSource& source,
     std::span<const transport::RoadSegmentTrafficStats> statistics,

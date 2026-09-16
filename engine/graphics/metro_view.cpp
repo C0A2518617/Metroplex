@@ -94,7 +94,9 @@ std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t
             std::hypot(next.x - previous.x, next.z - previous.z) <= 1.0e-6) return 0U;
     }
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-    constexpr float layer = 0.08F;
+    // Points arrive at the resident +0.02 m water level. Move this fallback to
+    // the public overview offset so detailed water wins depth in overlap.
+    constexpr float layer = static_cast<float>(metro_overview_water_surface_offset_m - 0.02);
     const auto water_visual = terrain::pack_terrain_visual(
         true, terrain::WaterBodyType::River, 0.0F, 0.5F);
     for (std::size_t index = 0U; index < points.size(); ++index) {
@@ -132,7 +134,10 @@ std::size_t append_lake_disc(TerrainRenderMesh& mesh, std::vector<std::uint8_t>&
         !std::isfinite(lake.rotation) || !std::isfinite(draw_height) ||
         lake.major_radius <= 0.0 || lake.minor_radius <= 0.0 || segment_count < 12U) return 0U;
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-    const float y = static_cast<float>(draw_height + 0.12);
+    // draw_height includes the resident +0.02 m offset; lakes follow the same
+    // below-detail contract as river ribbons.
+    const float y = static_cast<float>(draw_height +
+        metro_overview_water_surface_offset_m - 0.02);
     const auto water_visual = terrain::pack_terrain_visual(
         true, terrain::WaterBodyType::Lake, 0.0F, 0.5F);
     mesh.vertices.push_back({{static_cast<float>(lake.world_x), y,
@@ -643,7 +648,7 @@ MetroOverviewMesh build_metro_overview(
             const double world_x = origin_x + static_cast<double>(x) * spacing;
             const double world_z = origin_z + static_cast<double>(z) * spacing;
             const auto index = static_cast<std::size_t>(z) * result.resolution + x;
-            const auto surface = heightfield.sample_overview_surface(world_x, world_z);
+            const auto surface = heightfield.sample_landscape_surface(world_x, world_z);
             heights[index] = surface.height;
             authored_samples[index] = surface.authored;
         }
@@ -845,7 +850,7 @@ MetroOverviewMesh build_metro_overview(
         const auto first=static_cast<std::uint32_t>(result.terrain.vertices.size());
         for (std::uint32_t z=0;z<=nz;++z) for (std::uint32_t x=0;x<=nx;++x) {
             const double wx=x0+width*x/nx,wz=z0+depth*z/nz;
-            const auto surface=heightfield.sample_overview_surface(wx,wz);
+            const auto surface=heightfield.sample_landscape_surface(wx,wz);
             const bool wet=surface.authored.water && surface.height<=surface.authored.water_surface+.25;
             float h=wet ? static_cast<float>(surface.authored.water_surface) : surface.height;
             const double dx=(heightfield.sample_render_height(wx+16,wz)-heightfield.sample_render_height(wx-16,wz))/32.0;
@@ -865,13 +870,12 @@ MetroOverviewMesh build_metro_overview(
         return x>=0 && z>=0 && x<static_cast<int>(cells) && z<static_cast<int>(cells) &&
             geographic_cells[static_cast<std::size_t>(z)*cells+x];
     };
-    // Only thin streams need sub-32m terrain. Index their segments per horizon
-    // cell so refinement does not multiply sampling over entire kilometre cells.
+    // River banks also need sub-32m terrain: a main channel only 60m wide has
+    // barely two cells otherwise. Index corridors, not whole kilometre cells.
     struct StreamSegment { double ax,az,bx,bz,radius; };
     std::vector<std::vector<StreamSegment>> narrow_streams(static_cast<std::size_t>(cells)*cells);
     if(config.generator_version==terrain::terrain_generator_blueprint_version) {
         for(const auto& waterway:heightfield.authored_waterways()) {
-            if(waterway.main_channel) continue;
             for(std::size_t i=1;i<waterway.centerline.size();++i) {
                 const auto& a=waterway.centerline[i-1];const auto& b=waterway.centerline[i];
                 const double radius=std::max(a.width,b.width)*.5+48.0;
@@ -885,6 +889,15 @@ MetroOverviewMesh build_metro_overview(
             }
         }
     }
+    const auto landscape_visual = [&](const terrain::TerrainOverviewSurfaceSample& surface) {
+        const auto& bank = surface.authored;
+        if (config.generator_version == terrain::terrain_generator_blueprint_version &&
+            bank.available && !bank.water && bank.landform == terrain::TerrainLandform::Floodplain &&
+            bank.river_bank_distance >= 0.0 && bank.river_bank_distance < 12.0)
+            return terrain::pack_terrain_visual(true, terrain::WaterBodyType::River,
+                static_cast<float>(0.30 + 0.70 * bank.river_bank_distance / 12.0), .5F);
+        return terrain::pack_terrain_visual_land_cover(bank.land_cover, .5F);
+    };
     const auto divisions=std::max(1U,static_cast<unsigned>(std::ceil(spacing/32.0)));
     for(unsigned cz=0;cz<cells;++cz) for(unsigned cx=0;cx<cells;++cx) {
         if(!refined(cx,cz)) continue;
@@ -893,7 +906,7 @@ MetroOverviewMesh build_metro_overview(
         for(unsigned z=0;z<=divisions;++z) for(unsigned x=0;x<=divisions;++x) {
             const double tx=static_cast<double>(x)/divisions,tz=static_cast<double>(z)/divisions;
             const double wx=origin_x+(cx+tx)*spacing,wz=origin_z+(cz+tz)*spacing;
-            const auto surface=heightfield.sample_overview_surface(wx,wz);
+            const auto surface=heightfield.sample_landscape_surface(wx,wz);
             // Ground stays ground; the canonical ribbons/discs below own water.
             double h=surface.height;
             double edge=spacing;
@@ -907,12 +920,12 @@ MetroOverviewMesh build_metro_overview(
                 (at(cx,cz+1)-at(cx+1,cz+1))*(1-tx)+(at(cx+1,cz)-at(cx+1,cz+1))*(1-tz);
             const double blend=std::clamp(edge/32.0,0.0,1.0);
             h=coarse+(h-coarse)*blend;
-            const double dx=(heightfield.sample_render_height(wx+8,wz)-heightfield.sample_render_height(wx-8,wz))/16;
-            const double dz=(heightfield.sample_render_height(wx,wz+8)-heightfield.sample_render_height(wx,wz-8))/16;
+            const double dx=(heightfield.sample_landscape_surface(wx+8,wz).height-heightfield.sample_landscape_surface(wx-8,wz).height)/16;
+            const double dz=(heightfield.sample_landscape_surface(wx,wz+8).height-heightfield.sample_landscape_surface(wx,wz-8).height)/16;
             const double length=std::sqrt(1+dx*dx+dz*dz);
             result.terrain.vertices.push_back({{static_cast<float>(wx),static_cast<float>(h-depth_separation),static_cast<float>(wz)},
                 {static_cast<float>(-dx/length),static_cast<float>(1/length),static_cast<float>(-dz/length)}});
-            result.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(surface.authored.land_cover,.5F));
+            result.terrain_visual.push_back(landscape_visual(surface));
         }
         const double tile=spacing/divisions;
         const auto needs_stream_detail=[&](int x,int z) {
@@ -943,7 +956,7 @@ MetroOverviewMesh build_metro_overview(
                     const double tx=static_cast<double>(ix)/n,tz=static_cast<double>(iz)/n;
                     const double wx=origin_x+cx*spacing+(x+tx)*tile;
                     const double wz=origin_z+cz*spacing+(z+tz)*tile;
-                    const auto surface=heightfield.sample_overview_surface(wx,wz);
+                    const auto surface=heightfield.sample_landscape_surface(wx,wz);
                     double h=surface.height-depth_separation;
                     // Fine/coarse edges must use the exact same linear height.
                     if(ix==0 && !left) h=va.position[1]+(vc.position[1]-va.position[1])*tz;
@@ -952,7 +965,7 @@ MetroOverviewMesh build_metro_overview(
                     if(iz==n && !bottom) h=vc.position[1]+(vd.position[1]-vc.position[1])*tx;
                     result.terrain.vertices.push_back({{static_cast<float>(wx),static_cast<float>(h),
                         static_cast<float>(wz)},{0,1,0}});
-                    result.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(surface.authored.land_cover,.5F));
+                    result.terrain_visual.push_back(landscape_visual(surface));
                 }
                 // Compute bank normals from the already sampled patch, without
                 // four additional expensive blueprint evaluations per vertex.
@@ -1009,7 +1022,9 @@ MetroOverviewMesh build_metro_overview(
         for (const auto& waterway : waterways) {
             const auto& river = waterway.centerline;
             const double minimum_width = 0.0;
-            const double maximum_segment_length = 12.0;
+            // The fallback remains visible at detail margins. Four-metre
+            // cross-sections keep curved banks from reading as a sawtooth.
+            const double maximum_segment_length = 4.0;
             std::vector<OverviewWaterRibbonPoint> strip;
             const auto flush_strip = [&] {
                 const auto segments = append_water_strip(result.terrain, result.terrain_visual, strip);

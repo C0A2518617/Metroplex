@@ -1033,6 +1033,7 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
 
     result.water_surface = water;
     result.signed_river_distance = signed_distance;
+    result.river_bank_distance = absolute_distance - channel_half;
     result.moisture = std::clamp(std::exp(-absolute_distance / 720.0) * 0.78 + 0.12 +
         broad_noise * 0.08, 0.0, 1.0);
 

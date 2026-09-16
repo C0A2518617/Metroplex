@@ -488,9 +488,11 @@ void append_plane_geometry(RoadRenderMesh& mesh, const building::ParcelRecord& p
         base, base + 2U, base + 3U});
 }
 
-// A ground patch is a single flat, slightly raised trapezoid. Using four
+// A ground patch is a single flat, raised trapezoid. Using four
 // vertices keeps both the full-lot urban base and its smaller driveway/yard
-// detail cheap. The small lift avoids z-fighting with the terrain surface.
+// detail cheap. Eight centimetres is intentional: millimetre offsets collapse
+// to the same depth value in a long perspective view and made concrete lots
+// flicker against terrain even though they looked separated at street level.
 void append_ground_patch_geometry(RoadRenderMesh& mesh,
     const building::ParcelRecord& parcel, float center_x, float base_y,
     float center_z, float frontage_width, float back_width, float depth,
@@ -503,7 +505,7 @@ void append_ground_patch_geometry(RoadRenderMesh& mesh,
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     const auto add_point = [&](float x, float z) {
         append_vertex(mesh, parcel, center_x + x * c - z * s,
-            base_y + 0.018F, center_z + x * s + z * c, color);
+            base_y + 0.080F, center_z + x * s + z * c, color);
     };
     add_point(-half_front, -half_depth);
     add_point(half_front, -half_depth);
@@ -890,7 +892,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
             const auto lot_width = std::max(0.10F, width - lot_inset * 2.0F);
             const auto lot_depth = std::max(0.10F, depth - lot_inset * 2.0F);
             const auto lot_first_vertex = mesh.vertices.size();
-            append_ground_patch_geometry(mesh, parcel, 0.0F, ground_y - 0.010F,
+            append_ground_patch_geometry(mesh, parcel, 0.0F, ground_y,
                 0.0F, lot_width, lot_width, lot_depth, 0.0F, lot_color);
             mark_ground_material(lot_first_vertex, lot_texture, lot_color);
 
@@ -901,7 +903,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 const auto band = [&](float sx, float sz, float sw, float sd,
                     std::uint32_t texture, const Color& tint) {
                     const auto first = mesh.vertices.size();
-                    append_ground_patch_geometry(mesh, parcel, sx, ground_y - .003F,
+                    append_ground_patch_geometry(mesh, parcel, sx, ground_y + .040F,
                         sz, sw, sw, sd, 0.0F, tint);
                     mark_ground_material(first, texture, tint);
                 };
@@ -930,7 +932,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 const auto surface = [&](float sx, float sz, float sw, float sd,
                     std::uint32_t texture, const Color& tint) {
                     const auto first = mesh.vertices.size();
-                    append_ground_patch_geometry(mesh, parcel, sx, ground_y - .004F,
+                    append_ground_patch_geometry(mesh, parcel, sx, ground_y + .040F,
                         sz, sw, sw, sd, 0.0F, tint);
                     mark_ground_material(first, texture, tint);
                 };
@@ -948,7 +950,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
             }
 
             const auto first_vertex = mesh.vertices.size();
-            append_ground_patch_geometry(mesh, parcel, x, ground_y, z,
+            append_ground_patch_geometry(mesh, parcel, x, ground_y + .080F, z,
                 frontage_width, back_width, patch_depth, heading, color);
             if (encoded_texture != 0U) {
                 // Preserve the authored material marker and physical

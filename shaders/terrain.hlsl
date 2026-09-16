@@ -233,7 +233,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // remains fully detailed, while the ramp completes before Block.
     const float representation_unification = (cinemaEnabled() ? 0.0f : 1.0f) * smoothstep(96.0f, 320.0f, cameraWorldHeight) *
         (1.0f - smoothstep(8500.0f, 10000.0f, cameraWorldHeight));
-    normal = normalize(lerp(normal, float3(0.0f, 1.0f, 0.0f), representation_unification));
+    // Preserve enough of the large-scale slope for hills and river terraces
+    // to read at district scale. Full flattening hid virtually all relief
+    // until only the distant mountain silhouette remained.
+    // Coarse meshes carry macro normals sampled over 32-96 metres. Retain
+    // those broad slopes while damping any residual representation mismatch;
+    // flattening all the way to +Y removed the bands but also erased hills.
+    normal = normalize(lerp(normal, float3(0.0f, 1.0f, 0.0f),
+        representation_unification * 0.62f));
     const float slope_deg = degrees(atan2(length(float2(normal.x, normal.z)), max(normal.y, 0.0f)));
     // Widen material transitions by the screen-space slope footprint. This
     // keeps the low-poly silhouette while preventing one-pixel rock/soil
@@ -249,10 +256,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // lowland material altitude; once City disables detail, smoothly restore
     // the overview's real elevation coloration for map-scale relief.
     const float map_altitude = 4.0f;
-    const float altitude = lerp(diagnostic_altitude, map_altitude, representation_unification);
+    const float altitude = lerp(diagnostic_altitude, map_altitude,
+        representation_unification * 0.55f);
     const float shore_packed = saturate(input.materialAux.x);
     const float curvature = saturate(input.materialAux.y);
-    const float material_curvature = lerp(curvature, 0.5f, representation_unification);
+    const float material_curvature = lerp(curvature, 0.5f,
+        representation_unification);
     const uint water_type = input.materialAux.z > 0.0f ?
         uint(input.materialAux.z + 0.5f) : 0U;
     // Do not round this value: interpolation across the coarse overview mesh
@@ -319,10 +328,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // zoning to read clearly, but make floodplain, wooded scarps and rocky
     // summits legible from both street and city scale.
     if (authored_cover) {
-        grass = land_cover_grass(land_cover);
-        soil = land_cover_soil(land_cover);
+        // Land-cover codes are vertex metadata, so coarse overview triangles
+        // otherwise reveal each interpolated class as a huge polygon stripe.
+        // Fade them into the continuous macro material at map scale while
+        // retaining full wetland/forest/rock identity near the ground.
+        const float cover_detail = 1.0f - lod * 0.92f;
+        grass = lerp(grass, land_cover_grass(land_cover), cover_detail);
+        soil = lerp(soil, land_cover_soil(land_cover), cover_detail);
         macro_strength = lerp(0.055f, 0.085f,
-            smoothstep(1.5f, 4.0f, land_cover));
+            smoothstep(1.5f, 4.0f, land_cover) * cover_detail);
     }
 
     float rock_f = smoothstep(rock_start - slope_filter, rock_full + slope_filter, slope_deg);
@@ -330,7 +344,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float highland = smoothstep(6.0f, 18.0f, altitude);
     rock_f = saturate(rock_f + (cinemaEnabled() ? 0.0f : highland * highland_rock * (0.75f + lod * 0.35f)));
     if (authored_cover) rock_f = max(rock_f,
-        smoothstep(5.15f, 6.0f, land_cover) * 0.72f);
+        smoothstep(5.15f, 6.0f, land_cover) * 0.72f * (1.0f - lod * 0.92f));
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
     const bool height_shore_allowed = fixture == 3 || fixture == 4;
     const float height_shore = height_shore_allowed ?
@@ -421,6 +435,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color *= 0.94f + far_macro * (macro_strength * 1.6f);
     color *= 1.0f + (medium_noise - 0.5f) * medium_strength * 2.0f * detail;
     color *= (0.78f + material_curvature * 0.22f) * (1.0f - lod * 0.45f) + lod * 0.45f;
+    // Lowland relief is only a few metres, so slope materials alone cannot
+    // communicate it from district height. A restrained, continuous
+    // elevation value ramp makes terraces and shallow drainage visible
+    // without contour bands or changing the saved heightfield.
+    const float lowland_relief = smoothstep(-0.5f, 13.0f, altitude);
+    const float relief_strength = 0.10f * (1.0f - lod);
+    color *= lerp(1.0f - relief_strength, 1.0f + relief_strength,
+        lowland_relief);
     color = saturate(color);
 
     if (cinemaEnabled()) {
@@ -510,9 +532,22 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             coastalShelf * float3(0.004f, 0.014f, 0.016f) +
             coastalShelf * oceanVariation * float3(0.003f, 0.006f, 0.007f);
         lit = lerp(lit, orbitalOcean, national_lod);
-        if (cinemaEnabled() && national_lod < .001f)
-            lit=cinemaWater(input.worldPosition.xz,-normalize(cameraRow2.xyz),
+        if (cinemaEnabled() && national_lod < .001f) {
+            // Overview is normally orthographic and must retain a constant
+            // view vector. Perspective uses the exact eye passed by the
+            // renderer, in the same camera-relative coordinates as geometry.
+            const bool perspective = dot(cameraRow3.xyz, cameraRow3.xyz) > 0.5f;
+            const float3 terrainEyeRelative = float3(clipMinX, clipMinZ, clipMaxX);
+            const float3 terrainPositionRelative = float3(
+                input.worldPosition.x - cameraOriginXZ.x,
+                input.worldPosition.y,
+                input.worldPosition.z - cameraOriginXZ.y);
+            const float3 overviewView = perspective ? normalize(
+                terrainEyeRelative - terrainPositionRelative) :
+                -normalize(cameraRow2.xyz);
+            lit=cinemaWater(input.worldPosition.xz,overviewView,
                 sun,sunColor,daylight,nightFactor,clipMaxZ);
+        }
     }
     const float national_land_lod = national_lod;
     if (!on_water && national_land_lod > 0.0f) {

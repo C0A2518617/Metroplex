@@ -845,7 +845,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // dark rectangle even when both meshes have complete coverage.
         const float3 viewDirection = normalize(input.cameraRelativePosition - cameraEyeRelative);
         const float3 reflectionDirection = normalize(reflect(viewDirection, normal));
-        const float spec = pow(saturate(dot(reflectionDirection, sun)), 180.0f);
+        const float sunAlignment = saturate(dot(reflectionDirection, sun));
+        const float spec = pow(sunAlignment, 260.0f);
+        const float sunGlitter = pow(sunAlignment, 38.0f) *
+            (0.12f + 0.16f * water_hash01(ripple_uv + waterAnimationTime * 0.07f,
+                seed ^ 0x51ed270bU, scale * 0.58f));
         const float fresnel = 0.025f + 0.975f * pow(1.0f -
             saturate(dot(-viewDirection, normal)), 5.0f);
         float3 albedo = input.traffic == 20 ? float3(0.07f, 0.22f, 0.42f) :
@@ -862,7 +866,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         float3 skyReflection = lerp(float3(0.075f, 0.11f, 0.16f),
             lerp(float3(0.13f, 0.23f, 0.36f), float3(0.38f, 0.52f, 0.68f), daylight),
             smoothstep(0.06f, 0.88f, horizon));
-        skyReflection += sunColor * spec * daylight * 2.8f;
+        skyReflection += sunColor * (spec * 4.2f + sunGlitter) * daylight;
         // A low-frequency mirrored color fallback fills rays that leave the
         // screen before SSR can hit. It is intentionally weak; the analytic
         // sky remains the stable planar component while SSR supplies nearby
@@ -879,9 +883,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float3 transmitted = albedo * lighting * (0.82f + turbidity * 0.22f);
         lit = saturate(lerp(transmitted, reflectedScene,
             saturate(fresnel * (0.72f + (1.0f - turbidity) * 0.22f))) +
-            sunColor * spec * daylight * 0.42f);
+            sunColor * (spec * 0.70f + sunGlitter * 0.32f) * daylight);
         if (cinemaEnabled()) {
-            float3 sharedWater=cinemaWater(xz,-normalize(cameraRow2.xyz),sun,
+            // Perspective reflections must use the ray from this fragment to
+            // the eye. A single camera-forward vector made the solar path
+            // stick to the screen while the camera moved laterally.
+            float3 sharedWater=cinemaWater(xz,-viewDirection,sun,
                 sunColor,daylight,nightFactor,waterAnimationTime);
             // Nearby objects retain SSR; block-scale water uses exactly the
             // same world-space material as its non-resident continuation.
@@ -1133,7 +1140,26 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // window look merely white and left the tone-map pass nothing to bloom.
         const float3 emittedLight = authoredEmissionColor * emissionTint *
             authoredEmissionMask * emission * emissionSchedule * (nightFactor * 3.10f);
-        lit = reflectedLight + emittedLight;
+        // Authored windows become sub-pixel before their building bodies hand
+        // off to the metro overview. Carry the integrated room energy on broad
+        // vertical architectural surfaces during that interval. World cells
+        // are deterministic, so zoom and temporal jitter cannot make them
+        // blink; the low base term keeps the complete district silhouette.
+        const bool farCityCarrier = assetWindowGraphic || encodedTexture == 3U ||
+            encodedTexture == 6U || (encodedTexture >= 23U && encodedTexture <= 28U) ||
+            (encodedTexture >= 31U && encodedTexture <= 45U);
+        const float farFacade = farCityCarrier ?
+            (1.0f - smoothstep(0.48f, 0.84f, abs(normal.y))) : 0.0f;
+        const float farWindowBlend = smoothstep(420.0f, 1100.0f,
+            cameraWorldHeight) * farFacade;
+        const float farOccupied = water_hash01(
+            floor(input.worldPosition.xz / 14.0f) * 14.0f +
+                floor(input.worldPosition.y / 6.0f) * float2(3.1f, -2.7f),
+            seedLo ^ seedHi ^ 0x6d2b79f5U, 14.0f);
+        const float farRooms = smoothstep(0.55f, 0.79f, farOccupied);
+        const float3 farEmission = float3(1.0f, 0.73f, 0.45f) *
+            (0.024f + farRooms * 0.21f) * farWindowBlend * nightFactor;
+        lit = reflectedLight + emittedLight + farEmission;
     }
     const bool railSurface = input.roadProfile == 0U &&
         (input.traffic == 21U || input.traffic == 29U ||
@@ -1375,14 +1401,34 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // than continuous orange sodium bands. Keep pools readable but
             // subordinate to occupied windows and vehicle lamps.
             lit += streetLampDiffuse(roadAlbedo, normal, lightPool);
+            // From aerial distance the diffuse pool covers less than a pixel.
+            // Preserve its integrated radiance as a restrained warm point so
+            // the street network does not vanish between local and overview LODs.
+            const float aerialLamp = smoothstep(360.0f, 1200.0f,
+                cameraWorldHeight);
+            lit += float3(1.0f, 0.72f, 0.42f) * lightPool *
+                aerialLamp * nightFactor * 0.13f;
         }
         if (overviewStructure && nightFactor > 0.01f) {
+            // Overview boxes represent blocks, not luminous plaster. Restrict
+            // the aggregate occupancy field to vertical faces and keep its
+            // energy warm and below the roof albedo so zooming out preserves
+            // a night skyline instead of turning the city into white cubes.
+            const float facade = 1.0f - smoothstep(0.52f, 0.86f, abs(normal.y));
             const float occupied = water_hash01(input.worldPosition.xz,
                 seedLo ^ seedHi ^ (input.traffic * 0x9e3779b9U), 18.0f);
-            const float windowField = smoothstep(0.58f, 0.82f, occupied);
+            const float windowField = smoothstep(0.52f, 0.80f, occupied) * facade;
             const float3 cityLight = input.traffic == 44U ? float3(1.0f, 0.58f, 0.26f) :
                 float3(1.0f, 0.76f, 0.44f);
-            lit += cityLight * windowField * nightFactor * 0.52f;
+            lit += cityLight * windowField * nightFactor * 0.28f;
+        }
+        if (input.traffic == 47U && nightFactor > 0.01f) {
+            // Individual street lamps are deliberately absent from overview
+            // geometry. A filtered world-space rhythm carries their pooled
+            // light across that LOD boundary without thousands of tiny bulbs.
+            const float roadLight = smoothstep(0.58f, 0.84f,
+                water_hash01(input.worldPosition.xz, seedLo ^ seedHi ^ 0x51ed270bU, 54.0f));
+            lit += float3(1.0f, 0.72f, 0.42f) * roadLight * nightFactor * 0.14f;
         }
     }
     if (input.traffic == 254U && input.roadProfile == 0U &&

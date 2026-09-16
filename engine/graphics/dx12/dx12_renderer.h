@@ -129,6 +129,9 @@ public:
     // whenever the pointer moves.
     void set_authored_building_mesh(const RoadRenderMesh& mesh);
     void clear_building_details();
+    // Begin a transactional detail refresh. Complete old tiles stay drawable
+    // until their replacement has uploaded all three buffers.
+    void refresh_building_details() noexcept;
     void select_building_details(std::span<const std::uint64_t> keys);
     [[nodiscard]] bool has_building_detail(std::uint64_t key) const;
     // Upload at most budget bytes; the tile is drawable only after ALL buffers
@@ -577,17 +580,21 @@ private:
     std::size_t authored_building_used_bytes_ = 0U;
     struct BuildingDetailGpu {
         std::unique_ptr<Dx12Buffer> vertices, indices, traffic;
+        std::unique_ptr<Dx12Buffer> next_vertices, next_indices, next_traffic;
         std::array<std::size_t,3> progress{};
         std::vector<std::uint8_t> traffic_values;
         std::vector<MeshVisibilityRange> smoke_ranges;
-        std::size_t bytes = 0;
+        std::vector<MeshVisibilityRange> next_smoke_ranges;
+        std::size_t bytes = 0, next_bytes = 0;
         std::uint64_t last_used = 0;
+        std::uint64_t generation = 0;
         std::uint32_t count = 0;
         bool active = false, ready = false;
     };
     std::unordered_map<std::uint64_t, BuildingDetailGpu> building_details_;
     std::vector<std::uint64_t> selected_building_details_;
-    std::uint64_t building_detail_revision_ = 0, building_detail_clock_ = 0;
+    std::uint64_t building_detail_revision_ = 0, building_detail_clock_ = 0,
+        building_detail_generation_ = 1;
     UploadDeltaTracker authored_vertex_delta_, authored_index_delta_, authored_traffic_delta_;
     AuthoredUploadMetrics authored_upload_metrics_;
     bool full_authored_uploads_ = false;

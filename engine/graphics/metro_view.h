@@ -26,6 +26,10 @@ inline constexpr double metro_overview_extent_m = 262144.0;
 inline constexpr std::uint32_t metro_overview_resolution = 97;
 inline constexpr float metro_overview_depth_separation_m = 0.75F;
 inline constexpr float metro_ground_fallback_lowering_m = 32.0F;
+// Overview water is a continuous fallback beneath the +0.02 m resident water
+// pages. Keeping it slightly submerged prevents the coarse ribbon from taking
+// depth ownership in Close views while leaving it visible when detail is culled.
+inline constexpr double metro_overview_water_surface_offset_m = -0.02;
 // Semantic transport overlay layers are deliberately separated in world Y.
 // Overview structures remain grounded; only a tiny offset prevents terrain
 // z-fighting at their bottom edge.

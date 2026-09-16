@@ -99,6 +99,7 @@ struct TerrainAuthoredSurfaceSample {
     double moisture = 0.0;
     TerrainLandform landform = TerrainLandform::Floodplain;
     TerrainLandCover land_cover = TerrainLandCover::OpenLand;
+    double river_bank_distance = 0.0;
 };
 
 struct TerrainOverviewSurfaceSample {
@@ -190,6 +191,10 @@ public:
     // This combines both queries, preserves resident/stored edits, and avoids
     // four repeated canonical V4 samples for a bilinear one-pixel result.
     [[nodiscard]] TerrainOverviewSurfaceSample sample_overview_surface(
+        double world_x, double world_z) const noexcept;
+    // Presentation-only natural river slope. Never modifies saved heights or
+    // edited/constructed ground; simulation and collision keep their authority.
+    [[nodiscard]] TerrainOverviewSurfaceSample sample_landscape_surface(
         double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainSuggestedStart suggested_start() const noexcept;
     [[nodiscard]] std::vector<TerrainAuthoredRiverPoint> authored_river_centerline() const;

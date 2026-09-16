@@ -1,0 +1,11 @@
+Generator: OpenAI built-in image generation tool
+Generated: 2026-09-16
+Use case: stylized-concept
+Asset type: seamless tileable game texture for Metroplex terrain shoreline material
+Primary request: photorealistic natural Japanese riverbank alluvium, a restrained mixture of damp gray-brown fine gravel, small rounded pebbles, dark wet silt and sparse tiny grass fragments
+Style/medium: physically plausible top-down orthographic material texture, diffuse/base-color only, even overcast illumination
+Composition/framing: uniform top-down square surface; seamless tiling on every edge; no horizon and no perspective
+Color palette: subdued gray-brown, charcoal wet silt, muted olive fragments; low saturation and moderate-low contrast
+Materials/textures: real irregular grain sizes at a believable 2 meter square scale, no large hero stones, no repeated clusters
+Constraints: albedo only; flat even lighting; seamless edges; no text; no logos; no watermark; no baked directional shadows; no specular glare; no normal-map purple; no border
+Avoid: beach-yellow sand, stylized painting, high-frequency salt-and-pepper noise, obvious tiling, footprints, litter, plants larger than tiny fragments

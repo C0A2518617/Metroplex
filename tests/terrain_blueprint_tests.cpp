@@ -397,6 +397,35 @@ void heightfield_v4_tests() {
     CHECK(river_surface.water_surface > river_surface.terrain_height);
     CHECK(river_surface.landform == TerrainLandform::River);
     CHECK(river_surface.land_cover == TerrainLandCover::Water);
+    // Natural bank presentation removes the canonical 2.4 m cliff without
+    // mutating the generator or any edited ground. Find an actual dry shore,
+    // independent of the seeded river orientation.
+    bool graded_bank = false;
+    const auto before_landscape_hash = field.state_hash();
+    for (int probe = 0; probe < 4096 && !graded_bank; ++probe) {
+        const double angle = (probe % 128) * 6.283185307179586 / 128.0;
+        const double radius = -river_surface.river_bank_distance + (probe / 128) * 0.5;
+        const double x = river_x + std::cos(angle) * radius;
+        const double z = river_z + std::sin(angle) * radius;
+        const auto physical = field.sample_overview_surface(x, z);
+        if (physical.authored.water || physical.authored.river_bank_distance < 0.1 ||
+            physical.authored.river_bank_distance > 2.0 ||
+            physical.authored.landform != TerrainLandform::Floodplain) continue;
+        const auto visual = field.sample_landscape_surface(x, z);
+        CHECK(visual.height < physical.height);
+        CHECK(visual.height - physical.authored.water_surface < 0.3);
+        CHECK(field.state_hash() == before_landscape_hash);
+        auto& edited_bank = field.ensure_resident(field.page_coord(x, z));
+        edited_bank.edited = true;
+        CHECK(field.sample_landscape_surface(x, z).height ==
+            field.sample_overview_surface(x, z).height);
+        field.release(edited_bank.coord);
+        CHECK(field.sample_landscape_surface(x, z).height ==
+            field.sample_overview_surface(x, z).height);
+        graded_bank = true;
+        break;
+    }
+    CHECK(graded_bank);
     const auto classified = classify_water_sample(field, river_x, river_z,
         field.sample_render_height(river_x, river_z), 0U,
         std::numeric_limits<std::uint64_t>::max(), 0);

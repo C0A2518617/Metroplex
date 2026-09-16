@@ -983,9 +983,23 @@ struct RoadActivityCache::State {
     std::vector<transport::RoadSegmentId> origin_query_ids;
     std::unordered_map<Key, AnalyticalRoute, Hash> routes;
     std::deque<Key> insertion_order;
+    struct ActorMotion {
+        double travelled_metres = 0.0;
+        double visual_time_seconds = 0.0;
+        double speed_metres_per_second = 0.0;
+        double distance_offset = 0.0;
+        bool reverse = false;
+    };
+    // Motion is presentation state, not transport state.  Keeping it beside
+    // the route cache means a traffic-statistics refresh can change an actor's
+    // speed without recomputing its whole-world position from the new speed.
+    // The latter made every refresh look like a rewind or teleport.
+    std::unordered_map<std::uint64_t, ActorMotion> actor_motion;
+    std::deque<std::uint64_t> actor_motion_order;
     // FIFO bounds residency across arbitrary camera travel; eviction affects
     // only recomputation, never actor identity, route choice or simulation.
     static constexpr std::size_t maximum_routes = 16'384U;
+    static constexpr std::size_t maximum_actor_motion = 65'536U;
 };
 
 RoadActivityCache::RoadActivityCache() : state_(std::make_unique<State>()) {}
@@ -1016,6 +1030,8 @@ RoadRenderMesh build_representative_road_activity(
         if (source_stamp != route_cache->source_stamp) {
             route_cache->routes.clear();
             route_cache->insertion_order.clear();
+            route_cache->actor_motion.clear();
+            route_cache->actor_motion_order.clear();
             route_cache->geometry = {};
             route_cache->origin_query_valid = false;
             route_cache->origin_query_ids = {};
@@ -1041,6 +1057,59 @@ RoadRenderMesh build_representative_road_activity(
             route_cache->insertion_order.push_back(key);
         }
         return route;
+    };
+    const auto motion_for = [&](std::uint64_t actor, bool proposed_reverse,
+        double phase, double speed) {
+        if (route_cache == nullptr) return RoadActivityCache::State::ActorMotion{
+            visual_time_seconds * speed + phase, visual_time_seconds, speed, 0.0,
+            proposed_reverse};
+        auto found = route_cache->actor_motion.find(actor);
+        const bool inserted = found == route_cache->actor_motion.end();
+        if (inserted) {
+            if (route_cache->actor_motion.size() >=
+                RoadActivityCache::State::maximum_actor_motion) {
+                route_cache->actor_motion.erase(route_cache->actor_motion_order.front());
+                route_cache->actor_motion_order.pop_front();
+            }
+            found = route_cache->actor_motion.emplace(actor,
+            RoadActivityCache::State::ActorMotion{
+                visual_time_seconds * speed + phase, visual_time_seconds, speed, 0.0,
+                proposed_reverse}).first;
+            route_cache->actor_motion_order.push_back(actor);
+        }
+        if (!inserted) {
+            // A delayed async result or a paused same-tick rebuild must never
+            // move persistent actors backwards.  Speed changes apply only to
+            // elapsed time after the last accepted sample.
+            if (visual_time_seconds < found->second.visual_time_seconds) {
+                // A stale async request is not allowed to mutate the accepted
+                // motion state. For an unchanged speed, still return the exact
+                // deterministic analytical pose; poll() prevents publication.
+                auto stale = found->second;
+                if (speed == stale.speed_metres_per_second)
+                    stale.travelled_metres = visual_time_seconds * speed + phase +
+                        stale.distance_offset;
+                return stale;
+            }
+            if (speed != found->second.speed_metres_per_second) {
+                // Carry only the correction introduced by a speed transition.
+                // With unchanged traffic this keeps cached and stateless paths
+                // byte-identical instead of accumulating rounding error across
+                // several presentation updates.
+                found->second.distance_offset = found->second.travelled_metres -
+                    found->second.visual_time_seconds * speed - phase;
+                found->second.speed_metres_per_second = speed;
+            }
+            found->second.travelled_metres = visual_time_seconds * speed + phase +
+                found->second.distance_offset;
+            found->second.visual_time_seconds = visual_time_seconds;
+        }
+        return found->second;
+    };
+    const auto direction_for = [&](std::uint64_t actor, bool proposed_reverse) {
+        if (route_cache == nullptr) return proposed_reverse;
+        const auto found = route_cache->actor_motion.find(actor);
+        return found == route_cache->actor_motion.end() ? proposed_reverse : found->second.reverse;
     };
     config.maximum_vehicles = std::min<std::size_t>(config.maximum_vehicles, 2048U);
     config.maximum_pedestrians = std::min<std::size_t>(config.maximum_pedestrians, 2048U);
@@ -1167,15 +1236,21 @@ RoadRenderMesh build_representative_road_activity(
                 const auto stable_id = splitmix64(segment_id ^ 0x56454849434C4500ULL ^
                     (static_cast<std::uint64_t>(index) * 0x9E3779B97F4A7C15ULL));
                 const auto direction_sample = static_cast<double>((stable_id >> 16U) & 0xffffU) / 65535.0;
-                const bool reverse = direction_sample < reverse_share;
+                const bool proposed_reverse = direction_sample < reverse_share;
+                const auto phase_fraction = static_cast<double>(stable_id & 0xffffffU) / 16777215.0;
+                const auto speed = 4.5 + 9.5 *
+                    (1.0 - std::clamp(traffic.combined_vc, 0.0, 1.0));
+                // Direction is part of an actor's persistent identity.  A new
+                // directional flow ratio affects newly observed actors, not
+                // cars already on screen.
+                const bool reverse = direction_for(stable_id, proposed_reverse);
                 const auto route = route_for(*segment, reverse, stable_id,
                     config.maximum_route_legs);
                 RoutePose pose{};
-                const auto speed = 4.5 + 9.5 *
-                    (1.0 - std::clamp(traffic.combined_vc, 0.0, 1.0));
                 const auto phase = route.length *
-                    (static_cast<double>(stable_id & 0xffffffU) / 16777215.0);
-                if (!sample_route(activity_source, route, visual_time_seconds * speed + phase, pose) ||
+                    phase_fraction;
+                const auto motion = motion_for(stable_id, reverse, phase, speed);
+                if (!sample_route(activity_source, route, motion.travelled_metres, pose) ||
                     !within_bounds(pose.sample.point, render_bounds)) continue;
                 const auto alpha = config.individual_visibility * pose.endpoint_alpha *
                     boundary_alpha(pose.sample.point, render_bounds,
@@ -1191,7 +1266,7 @@ RoadRenderMesh build_representative_road_activity(
                 vehicle_candidates.push_back({stable_id, splitmix64(stable_id ^ 0x5052494F52495459ULL),
                     segment_id, pose, alpha, false, freight, style, vehicle_colors[color_index]});
                 auto& candidate=vehicle_candidates.back();
-                candidate.travelled_metres=visual_time_seconds*speed+phase;
+                candidate.travelled_metres=motion.travelled_metres;
                 RoutePose ahead{}, behind{};
                 if(sample_route(activity_source,route,candidate.travelled_metres+.75,ahead) &&
                    sample_route(activity_source,route,candidate.travelled_metres-.75,behind)) {
@@ -1211,7 +1286,8 @@ RoadRenderMesh build_representative_road_activity(
                 const auto walking_speed = 1.25 + static_cast<double>((stable_id >> 20U) & 7U) * 0.04;
                 const auto phase = route.length *
                     (static_cast<double>(stable_id & 0xffffffU) / 16777215.0);
-                if (!sample_route(activity_source, route, visual_time_seconds * walking_speed + phase, pose) ||
+                const auto motion = motion_for(stable_id, false, phase, walking_speed);
+                if (!sample_route(activity_source, route, motion.travelled_metres, pose) ||
                     !within_bounds(pose.sample.point, render_bounds)) continue;
                 const auto alpha = config.individual_visibility * pose.endpoint_alpha *
                     boundary_alpha(pose.sample.point, render_bounds,
@@ -1222,7 +1298,7 @@ RoadRenderMesh build_representative_road_activity(
                 pedestrian_candidates.push_back({stable_id,
                     splitmix64(stable_id ^ 0x5045445052494FULL), segment_id, pose, alpha,
                     true, false, 0U, pedestrian_colors[color_index]});
-                pedestrian_candidates.back().travelled_metres=visual_time_seconds*walking_speed+phase;
+                pedestrian_candidates.back().travelled_metres=motion.travelled_metres;
                 if (route.count > 1U) ++metrics.multi_segment_trip_count;
             }
         }

@@ -89,8 +89,14 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     float3 reflected=lerp(float3(.016f,.027f,.047f),sky,day);
     float3 body=float3(.025f,.092f,.078f)*(.18f+day*.90f+night*.08f)*
         (.94f+.12f*cinemaNoise(p*.7f));
-    float spec=pow(saturate(dot(reflect(-sun,n),view)),100)*.24f;
-    return lerp(body,reflected,saturate(fresnel+.10f))+sunTint*spec*day;
+    // A real sun reflection is a finite-width glitter path, not a single
+    // sub-pixel Phong dot. Pair a tight disc with a broader wave-broken lobe;
+    // both use the same sun direction as the visible sky disc.
+    float sunAlignment=saturate(dot(reflect(-sun,n),view));
+    float sunDisc=pow(sunAlignment,320.0f)*1.45f;
+    float sunGlitter=pow(sunAlignment,42.0f)*(.16f+.18f*cinemaNoise(p*2.3f+seconds*.04f));
+    return lerp(body,reflected,saturate(fresnel+.10f))+
+        sunTint*(sunDisc+sunGlitter)*day;
 }
 float cinemaShadowRadius(Texture2D<float> shadowMap,float2 uv,float receiver,float texel) {
     float sum=0.0f, count=0.0f;

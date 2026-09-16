@@ -577,6 +577,14 @@ int main(int argc, char** argv) {
         if (local_bounds(apron,business_parcel).minimum_z<=0 ||
             local_bounds(rear,business_parcel).maximum_z>=0)
             return fail(38,"business frontage and rear service zone were reversed");
+        // Distant depth precision must not collapse the full-lot slab and its
+        // use bands onto one plane. Four centimetres remains resolvable across
+        // the normal city camera range while being visually flush at street level.
+        const float base_y=ground.vertices.front().position[1];
+        const float band_y=ground.vertices[4].position[1];
+        const float access_y=ground.vertices[28].position[1];
+        if (band_y-base_y<.039F || access_y-band_y<.039F)
+            return fail(38,"business ground layers lost depth separation");
     }
 
     // Terrain sampling translates each complete logical prop rigidly. The

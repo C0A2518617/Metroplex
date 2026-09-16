@@ -4010,3 +4010,48 @@ body[data-ui-density="accessible"] .hud-city-cluster .metric .value { font-size:
 @media (min-width:1101px) and (max-width:1450px) {
   .hud-city-cluster { grid-template-columns:minmax(75px,.7fr) minmax(120px,1fr) minmax(170px,1.3fr); }
 }
+
+/* Quiet map annotations: the city, not oversized warning discs, is the subject. */
+.city-issue-marker {
+  --issue-accent:#e6b779;
+  position:absolute;
+  pointer-events:auto;
+  transform-origin:50% 100%;
+  width:30px;
+  height:30px;
+  display:grid;
+  place-items:center;
+  padding:5px;
+  border:1px solid rgba(213,224,228,.3);
+  border-top-color:var(--issue-accent);
+  border-radius:8px;
+  background:linear-gradient(160deg,rgba(39,48,55,.96),rgba(18,25,31,.96));
+  color:var(--issue-accent);
+  box-shadow:0 3px 9px rgba(0,0,0,.34),inset 0 1px rgba(255,255,255,.07);
+  cursor:pointer;
+  transition:background .15s,border-color .15s,box-shadow .15s;
+}
+.city-issue-marker[hidden] { display:none; }
+.city-issue-marker::after {
+  content:"";
+  position:absolute;
+  bottom:-4px;
+  left:11px;
+  width:6px;
+  height:6px;
+  background:#161e25;
+  border-right:1px solid rgba(213,224,228,.3);
+  border-bottom:1px solid rgba(213,224,228,.3);
+  transform:rotate(45deg);
+}
+.city-issue-marker[data-kind="3"], .city-issue-marker[data-kind="4"] { --issue-accent:#91c5d2; }
+.city-issue-marker[data-kind="5"] { --issue-accent:#d6a294; }
+.city-issue-marker:hover, .city-issue-marker:focus-visible {
+  border-color:var(--issue-accent);
+  background:#2c3942;
+  box-shadow:0 4px 12px rgba(0,0,0,.45);
+  outline:2px solid rgba(230,183,121,.3);
+  outline-offset:2px;
+}
+.city-issue-marker > [data-ui-icon] { pointer-events:none; }
+@media (prefers-reduced-motion:reduce) { .city-issue-marker { transition:none; } }

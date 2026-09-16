@@ -257,6 +257,8 @@ struct TerrainBlueprintSample {
     TerrainWaterKind water_kind = TerrainWaterKind::None;
     TerrainLandform landform = TerrainLandform::Floodplain;
     TerrainLandCover land_cover = TerrainLandCover::OpenLand;
+    // Signed distance outside the main river bank, used by presentation only.
+    double river_bank_distance = 0.0;
 };
 
 class TerrainBlueprint {

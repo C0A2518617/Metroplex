@@ -1384,7 +1384,8 @@ void terrain_tests() {
     CHECK(graphics::terrain_zoom_tile_size(120.0) == 4U);
     CHECK(graphics::terrain_zoom_visual_step(2U, 20.0) == 2U);
     CHECK(graphics::terrain_zoom_visual_step(2U, 60.0) == 4U);
-    CHECK(graphics::terrain_zoom_visual_step(2U, 120.0) == 8U);
+    CHECK(graphics::terrain_zoom_visual_step(2U, 120.0) == 4U);
+    CHECK(graphics::terrain_zoom_visual_step(2U, 300.0) == 8U);
     CHECK(graphics::camera_residency_radius(16.0, 16.0, 1.0, 2U, 8U) == 2U);
     CHECK(graphics::camera_residency_radius(96.0, 16.0, 16.0 / 9.0, 2U, 8U) == 8U);
     CHECK(graphics::camera_residency_radius(96.0, 64.0, 16.0 / 9.0, 2U, 8U,
@@ -13190,6 +13191,7 @@ void metro_view_tests() {
     // Neither zoom band is permitted to lift/widen authored water to conceal
     // an undersampled valley. Compare sampled ribbon cross-sections to source.
     const auto source_waterways=blueprint_overview_field.authored_waterways();
+    CHECK(metro_overview_water_surface_offset_m < .02);
     for(const auto* water_mesh:{&blueprint_close_overview,&blueprint_city_overview}) {
         const auto start=water_mesh->core_vertex_count+water_mesh->horizon_skirt_vertex_count;
         for(std::size_t i=start;i+1<water_mesh->terrain.vertices.size();i+=32U) {
@@ -13205,12 +13207,18 @@ void metro_view_tests() {
                 const double distance=std::hypot(x-p.world_x-dx*t,z-p.world_z-dz*t);
                 if(distance<best) {
                     best=distance;
-                    expected_height=p.water_surface+(q.water_surface-p.water_surface)*t+.10;
+                    expected_height=p.water_surface+(q.water_surface-p.water_surface)*t+
+                        metro_overview_water_surface_offset_m;
                     expected_width=p.width+(q.width-p.width)*t;
                 }
             }
             CHECK(best<.02);
             CHECK(std::abs(a[1]-expected_height)<.02);
+            // Resident water pages are authored at surface +0.02 m. The
+            // overview fallback must remain below them throughout overlap.
+            const double resident_water_height = expected_height -
+                metro_overview_water_surface_offset_m + .02;
+            CHECK(a[1] < resident_water_height);
             CHECK(std::abs(std::hypot(double(a[0])-b[0],double(a[2])-b[2])-expected_width)<.03);
         }
     }

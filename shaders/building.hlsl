@@ -332,6 +332,28 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 nightFactor;
         }
     }
+    if (input.surface == SurfaceWall && nightFactor > 0.001f) {
+        // Past block scale, a room-sized window quad is smaller than one
+        // pixel and disappears even though the building body is still the
+        // authoritative LOD. Preserve its integrated luminous energy on the
+        // wall carrier; the stable coarse cells read as occupied floors, not
+        // as white emissive buildings, and fade out before street distance.
+        const float farWindowBlend = smoothstep(420.0f, 1100.0f,
+            cameraWorldHeight);
+        const int cellX = int(floor(input.worldPosition.x / 13.0f));
+        const int cellY = int(floor(input.worldPosition.y / 6.0f));
+        const int cellZ = int(floor(input.worldPosition.z / 13.0f));
+        uint farHash = buildingHash(input.assetId * 0x9e3779b9U ^
+            asuint(cellX) * 0xc2b2ae35U ^ asuint(cellY) * 0x27d4eb2fU ^
+            asuint(cellZ) * 0x165667b1U);
+        const float occupied = float(farHash & 0xffffU) / 65535.0f;
+        const float activeFloor = smoothstep(0.56f, 0.78f, occupied);
+        const float warmth = float((farHash >> 16U) & 0xffU) / 255.0f;
+        const float3 farTint = lerp(float3(1.00f, 0.66f, 0.38f),
+            float3(1.00f, 0.88f, 0.67f), warmth);
+        color.rgb += farTint * (0.028f + activeFloor * 0.22f) *
+            farWindowBlend * nightFactor;
+    }
     color.rgb = lerp(color.rgb, metroFogColor(), metroDistanceFog(input.worldPosition));
     const float informationViewStrength=informationViewStrengthValue();
     if (informationViewStrength > 0.001f) {

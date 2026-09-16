@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -54,6 +55,14 @@ float sample_world_height(const terrain::TerrainHeightfield& heightfield, std::i
         return static_cast<float>(sample.height);
     }
     return heightfield.sample_render_height(world_x, world_z);
+}
+
+float sample_landscape_height(const terrain::TerrainHeightfield& field,
+    std::int64_t x, std::int64_t z) noexcept {
+    if (field.config().generator_version != terrain::terrain_generator_blueprint_version)
+        return sample_world_height(field, x, z);
+    return field.sample_landscape_surface(x * field.config().sample_spacing,
+        z * field.config().sample_spacing).height;
 }
 
 terrain::WaterClassification query_authoritative_water(const terrain::TerrainHeightfield& heightfield,
@@ -121,10 +130,10 @@ struct TerrainRenderSampleMemo {
     std::unordered_map<TerrainGridSample, terrain::WaterClassification, TerrainGridSampleHash> water_samples;
 
     float height(std::int64_t x, std::int64_t z) {
-        if (!enabled) return sample_world_height(heightfield, x, z);
+        if (!enabled) return sample_landscape_height(heightfield, x, z);
         const TerrainGridSample key{x, z};
         if (const auto found = heights.find(key); found != heights.end()) return found->second;
-        const auto value = sample_world_height(heightfield, x, z);
+        const auto value = sample_landscape_height(heightfield, x, z);
         heights.emplace(key, value);
         return value;
     }
@@ -153,6 +162,17 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     const auto w = memo.height(gx - 1, gz);
     const auto e = memo.height(gx + 1, gz);
     const float curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 1.5F + 0.5F, 0.0F, 1.0F);
+    if (memo.heightfield.config().generator_version == terrain::terrain_generator_blueprint_version) {
+        const double spacing = memo.heightfield.config().sample_spacing;
+        const auto bank = memo.heightfield.sample_authored_surface(gx * spacing, gz * spacing);
+        if (bank.available && !bank.water && bank.landform == terrain::TerrainLandform::Floodplain &&
+            bank.river_bank_distance >= 0.0 && bank.river_bank_distance < 12.0) {
+            // Dry alluvium is never encoded as the fully wet (blue) terrain
+            // class. Its gravel fades naturally into grass across the slope.
+            return terrain::pack_terrain_visual(true, terrain::WaterBodyType::River,
+                static_cast<float>(0.30 + 0.70 * bank.river_bank_distance / 12.0), curvature);
+        }
+    }
     const int search_radius = memo.shoreline_search_radius;
     int water_distance = search_radius + 1;
     terrain::WaterBodyType water_type = terrain::WaterBodyType::Lake;
@@ -198,20 +218,30 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
     const auto stride = static_cast<std::int64_t>(resolution - 1U);
     const auto origin_x = static_cast<std::int64_t>(source.coord.x) * stride;
     const auto origin_z = static_cast<std::int64_t>(source.coord.z) * stride;
-    const float inv_span = static_cast<float>(1.0 / std::max(1.0e-6, 2.0 * spacing * static_cast<double>(step)));
+    // Geometry may be decimated to 4-8 source samples, but normals at those
+    // scales must describe the broad landform rather than one authored terrace
+    // riser. Sample the authoritative (including edited) heightfield over a
+    // physical macro span, using the same presentation bank grading as vertices.
+    const double macro_normal_metres = step >= 8U ? 96.0 : (step >= 4U ? 32.0 : 0.0);
+    const auto normal_step = macro_normal_metres > 0.0 ? std::max<std::int64_t>(
+        static_cast<std::int64_t>(step), static_cast<std::int64_t>(
+            std::llround(macro_normal_metres / std::max(1.0e-6, spacing)))) :
+        static_cast<std::int64_t>(step);
+    const float inv_span = static_cast<float>(1.0 / std::max(1.0e-6,
+        2.0 * spacing * static_cast<double>(normal_step)));
     for (std::uint32_t z = 0; z < render_resolution; ++z) {
         for (std::uint32_t x = 0; x < render_resolution; ++x) {
             const auto sample_x = std::min(x * step, resolution - 1U);
             const auto sample_z = std::min(z * step, resolution - 1U);
             const auto gx = origin_x + static_cast<std::int64_t>(sample_x);
             const auto gz = origin_z + static_cast<std::int64_t>(sample_z);
-            const auto height = source.heights[static_cast<std::size_t>(sample_z) * resolution + sample_x];
+            const auto height = memo.height(gx, gz);
             const float world_x = static_cast<float>(static_cast<double>(source.coord.x) * extent + sample_x * spacing);
             const float world_z = static_cast<float>(static_cast<double>(source.coord.z) * extent + sample_z * spacing);
-            const float west = memo.height(gx - static_cast<std::int64_t>(step), gz);
-            const float east = memo.height(gx + static_cast<std::int64_t>(step), gz);
-            const float north = memo.height(gx, gz - static_cast<std::int64_t>(step));
-            const float south = memo.height(gx, gz + static_cast<std::int64_t>(step));
+            const float west = memo.height(gx - normal_step, gz);
+            const float east = memo.height(gx + normal_step, gz);
+            const float north = memo.height(gx, gz - normal_step);
+            const float south = memo.height(gx, gz + normal_step);
             const float dx = (east - west) * inv_span;
             const float dz = (south - north) * inv_span;
             const float inv = 1.0F / std::max(1.0e-5F, std::sqrt(dx * dx + 1.0F + dz * dz));
@@ -384,7 +414,11 @@ bool water_body_renderable(terrain::TerrainFixture fixture, terrain::WaterBodyTy
 std::uint32_t terrain_zoom_visual_step(std::uint32_t quality_step, double world_height) noexcept {
     const auto base = std::max(1U, quality_step == 0U ? 2U : quality_step);
     if (!std::isfinite(world_height)) return base;
-    if (world_height >= 96.0) return std::max(base, 8U);
+    // An eight-sample mesh at ordinary district height turns an oblique river
+    // scarp into visible 8-16 metre triangles. Keep a 4-sample intermediate
+    // mesh until those edges are genuinely sub-pixel; only regional views use
+    // the coarsest resident mesh. This changes derived render geometry only.
+    if (world_height >= 240.0) return std::max(base, 8U);
     if (world_height >= 48.0) return std::max(base, 4U);
     return base;
 }
@@ -793,51 +827,92 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
         }
         return {x, z, classified.surface_level, water_traffic_for_type(classified.type)};
     };
-    const auto vertex_level = [&](std::int64_t x, std::int64_t z, float fallback) {
-        float result = fallback;
-        bool touches_dry_cell = false;
-        // A grid vertex is shared by the four cells around it.  Taking the
-        // same upper envelope for every participating cell keeps a sloping
-        // river continuous instead of leaving vertical cracks between flat
-        // per-cell slabs.
-        constexpr std::int64_t offsets[][2] = {{-1, -1}, {0, -1}, {-1, 0}, {0, 0}};
-        for (const auto& offset : offsets) {
-            const auto neighbor = water_sample_at(x + offset[0], z + offset[1]);
-            if (std::isfinite(neighbor.level)) result = std::max(result, neighbor.level);
-            else touches_dry_cell = true;
+    struct ShoreSample {
+        float x = 0.0F, y = 0.0F, z = 0.0F;
+        float field = 1.0F;
+        bool wet = false;
+        std::uint8_t traffic = water_traffic_lake;
+    };
+    std::unordered_map<TerrainGridSample, ShoreSample, TerrainGridSampleHash> shore_samples;
+    shore_samples.reserve(static_cast<std::size_t>(page->resolution) * page->resolution);
+    const auto shore_sample_at = [&](std::int64_t x, std::int64_t z) {
+        const TerrainGridSample key{x, z};
+        if (const auto found = shore_samples.find(key); found != shore_samples.end())
+            return found->second;
+        const double world_x = static_cast<double>(x) * spacing;
+        const double world_z = static_cast<double>(z) * spacing;
+        const auto classified = water_sample_at(x, z);
+        ShoreSample result{static_cast<float>(world_x), classified.level,
+            static_cast<float>(world_z), 1.0F, std::isfinite(classified.level), classified.traffic};
+        const auto authored = heightfield.sample_authored_surface(world_x, world_z);
+        if (authored.available && std::isfinite(authored.water_surface)) {
+            const float height = heightfield.sample_render_height(world_x, world_z);
+            // Zero is the actual edited-terrain/water-surface intersection.
+            result.field = height - static_cast<float>(authored.water_surface + 0.02);
+            result.wet = authored.water && height <= authored.water_surface + 0.25;
+            // The scalar sign must agree with the final classification. In
+            // particular, terrain edits can raise an authored river sample
+            // above the water surface and must cut a real dry opening.
+            if (result.wet) result.field = std::min(result.field, -0.001F);
+            else result.field = std::max(result.field, 0.001F);
+            result.y = static_cast<float>(authored.water_surface + 0.02);
+            result.traffic = authored.water_kind == terrain::TerrainWaterKind::Lake ?
+                water_traffic_lake : water_traffic_river;
+        } else {
+            result.field = result.wet ? -1.0F : 1.0F;
+            if (!result.wet) result.y = static_cast<float>(config.water_level + 0.02);
         }
-        // At a shoreline, land the transparent surface on the terrain.  A
-        // raised open edge reads as a thick tile and exposes a visible gap
-        // underneath at oblique camera angles.
-        if (touches_dry_cell) return sample_world_height(heightfield, x, z) + 0.15F;
+        shore_samples.emplace(key, result);
         return result;
     };
-    std::vector<WaterSample> samples;
-    samples.reserve(static_cast<std::size_t>(stride) * static_cast<std::size_t>(stride));
+    const auto crossing = [](const ShoreSample& a, const ShoreSample& b) {
+        const float denominator = a.field - b.field;
+        const float t = std::abs(denominator) > 1.0e-6F ?
+            std::clamp(a.field / denominator, 0.02F, 0.98F) : 0.5F;
+        ShoreSample result{};
+        result.x = std::lerp(a.x, b.x, t);
+        result.y = std::lerp(a.y, b.y, t);
+        result.z = std::lerp(a.z, b.z, t);
+        result.field = 0.0F;
+        result.wet = true;
+        result.traffic = a.wet ? a.traffic : b.traffic;
+        return result;
+    };
+    const auto emit_clipped_triangle = [&](const std::array<ShoreSample, 3U>& triangle) {
+        std::array<ShoreSample, 6U> polygon{};
+        std::size_t count = 0U;
+        for (std::size_t edge = 0U; edge < 3U; ++edge) {
+            const auto& a = triangle[edge];
+            const auto& b = triangle[(edge + 1U) % 3U];
+            if (a.wet) polygon[count++] = a;
+            if (a.wet != b.wet) polygon[count++] = crossing(a, b);
+        }
+        if (count < 3U) return;
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const auto traffic = polygon[0].traffic;
+        for (std::size_t index = 0U; index < count; ++index) {
+            const auto& vertex = polygon[index];
+            mesh.vertices.push_back({{vertex.x, vertex.y, vertex.z},
+                {0.07F, 0.22F, 0.40F, 0.94F}});
+            mesh.structural_values.push_back(traffic);
+        }
+        for (std::uint32_t index = 1U; index + 1U < count; ++index)
+            mesh.indices.insert(mesh.indices.end(), {base, base + index, base + index + 1U});
+    };
+    // March two consistently-oriented triangles per source cell. Intersections
+    // are derived from the authoritative height-minus-water field, so the bank
+    // follows a continuous contour instead of the square wet-cell boundary.
     for (std::int64_t z = min_z; z < max_z; ++z) {
         for (std::int64_t x = min_x; x < max_x; ++x) {
-            const auto sample = water_sample_at(x, z);
-            if (std::isfinite(sample.level)) samples.push_back(sample);
+            const auto nw = shore_sample_at(x, z);
+            const auto ne = shore_sample_at(x + 1, z);
+            const auto sw = shore_sample_at(x, z + 1);
+            const auto se = shore_sample_at(x + 1, z + 1);
+            // Match the original nw-ne-se / nw-se-sw winding so generated
+            // normals and any future back-face culling continue to face up.
+            emit_clipped_triangle({nw, ne, se});
+            emit_clipped_triangle({nw, se, sw});
         }
-    }
-    std::sort(samples.begin(), samples.end(), [](const WaterSample& left, const WaterSample& right) {
-        if (left.z != right.z) return left.z < right.z;
-        return left.x < right.x;
-    });
-    for (const auto& sample : samples) {
-        const float x = static_cast<float>(static_cast<double>(sample.x) * spacing);
-        const float z = static_cast<float>(static_cast<double>(sample.z) * spacing);
-        const float north_west = vertex_level(sample.x, sample.z, sample.level);
-        const float north_east = vertex_level(sample.x + 1, sample.z, sample.level);
-        const float south_east = vertex_level(sample.x + 1, sample.z + 1, sample.level);
-        const float south_west = vertex_level(sample.x, sample.z + 1, sample.level);
-        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        mesh.vertices.push_back({{x, north_west, z}, {0.07F, 0.22F, 0.40F, 0.94F}});
-        mesh.vertices.push_back({{x + static_cast<float>(spacing), north_east, z}, {0.07F, 0.22F, 0.40F, 0.94F}});
-        mesh.vertices.push_back({{x + static_cast<float>(spacing), south_east, z + static_cast<float>(spacing)}, {0.07F, 0.22F, 0.40F, 0.94F}});
-        mesh.vertices.push_back({{x, south_west, z + static_cast<float>(spacing)}, {0.07F, 0.22F, 0.40F, 0.94F}});
-        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
-        mesh.structural_values.insert(mesh.structural_values.end(), 4U, sample.traffic);
     }
     return mesh;
 }

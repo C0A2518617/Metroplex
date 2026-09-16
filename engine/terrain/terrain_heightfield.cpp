@@ -640,7 +640,42 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     const auto sample = blueprint_->sample_preview(canonical_x, canonical_z);
     if (!std::isfinite(sample.design_height) || !std::isfinite(sample.water_surface)) return {};
     return {true, sample.water, sample.water_kind, sample.design_height, sample.water_surface,
-        sample.moisture, sample.landform, sample.land_cover};
+        sample.moisture, sample.landform, sample.land_cover, sample.river_bank_distance};
+}
+
+TerrainOverviewSurfaceSample TerrainHeightfield::sample_landscape_surface(
+    double world_x, double world_z) const noexcept {
+    auto result = sample_overview_surface(world_x, world_z);
+    const auto& authored = result.authored;
+    if (config_.generator_version != terrain_generator_blueprint_version ||
+        !authored.available || authored.water ||
+        authored.landform != TerrainLandform::Floodplain ||
+        authored.river_bank_distance < 0.0 || authored.river_bank_distance >= 12.0)
+        return result;
+    // V4 has a 2.4 m discontinuity at the river boundary. A height-grid mesh
+    // turns it into alternating vertical teeth at every diagonal crossing.
+    // Grade only the natural dry bank; the canonical saved generator stays
+    // byte-identical. Protect edited pages with a smooth 16 m exterior collar.
+    double edit_weight = 1.0;
+    const auto center = page_coord(world_x, world_z);
+    const int radius = std::max(1, static_cast<int>(std::ceil(16.0 / page_extent_)));
+    for (int dz = -radius; dz <= radius; ++dz) for (int dx = -radius; dx <= radius; ++dx) {
+        const TerrainPageCoord coord{center.x + dx, center.z + dz};
+        const auto resident = pages_.find(coord);
+        const auto stored = stored_pages_.find(coord);
+        if (!(resident != pages_.end() && resident->second.edited) &&
+            !(stored != stored_pages_.end() && stored->second.edited)) continue;
+        const double x0 = static_cast<double>(coord.x) * page_extent_;
+        const double z0 = static_cast<double>(coord.z) * page_extent_;
+        const double distance = std::hypot(world_x - std::clamp(world_x, x0, x0 + page_extent_),
+            world_z - std::clamp(world_z, z0, z0 + page_extent_));
+        edit_weight = std::min(edit_weight, smoothstep(0.0, 16.0, distance));
+    }
+    const double bank = smoothstep(0.0, 12.0, authored.river_bank_distance);
+    const double graded = authored.water_surface +
+        (static_cast<double>(result.height) - authored.water_surface) * bank;
+    result.height = static_cast<float>(std::lerp(static_cast<double>(result.height), graded, edit_weight));
+    return result;
 }
 
 TerrainOverviewSurfaceSample TerrainHeightfield::sample_overview_surface(

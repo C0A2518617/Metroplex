@@ -3113,7 +3113,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             else if (zoom_tile_size == 4U && world_height < 72.0) zoom_tile_size = 2U;
             else if (zoom_tile_size == 2U && world_height < 36.0) zoom_tile_size = 1U;
             if (target_step > zoom_visual_step) zoom_visual_step = target_step;
-            else if (zoom_visual_step >= 8U && world_height < 72.0) zoom_visual_step = std::max(target_step, 4U);
+            else if (zoom_visual_step >= 8U && world_height < 216.0) zoom_visual_step = std::max(target_step, 4U);
             else if (zoom_visual_step >= 4U && world_height < 36.0) zoom_visual_step = target_step;
             // Cinematic riverbanks must not become 16 m staircase triangles
             // merely because the camera rose above street height.
@@ -6667,7 +6667,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 cached_body_valid = true;
                 body_geometry_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-bodies_started).count();
                 const auto snapshot_started=std::chrono::steady_clock::now();
-                renderer.clear_building_details();
+                if (stream_details) renderer.refresh_building_details();
+                else renderer.clear_building_details();
                 pending_building_detail.reset();
                 failed_building_detail_tiles.clear();
                 if (stream_details) building_detail_worker.prepare(parcel_buildings,
@@ -22049,6 +22050,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (i) problem_json << ',';
                             problem_json << "{\"id\":" << marker.building.id << ",\"generation\":" << marker.building.generation
                                 << ",\"x\":" << marker.x << ",\"y\":" << marker.y << ",\"kind\":" << marker.kind
+                                << ",\"scale\":" << std::clamp(1.0 - std::log2(std::max(1.0, camera.world_height / 120.0)) * 0.09, 0.76, 1.0)
                                 << ",\"count\":" << marker.count << ",\"text\":\"" << json_escape(ui::building_problem_text(marker.kind)) << "\"}";
                         }
                     }

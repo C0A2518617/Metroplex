@@ -1,6 +1,8 @@
 #include "engine/graphics/terrain_render.h"
 #include "engine/terrain/hachiyo_region.h"
 #include "engine/terrain/terrain_edit.h"
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <iostream>
 
@@ -16,6 +18,8 @@ int main() {
         if (near.water != (height <= 2.5F)) return 9;
     }
     std::size_t wet_cases=0,dry_cases=0;
+    bool saw_smoothed_shoreline=false;
+    bool checked_shared_page_seam=false;
     double reference_ms=0,streamed_ms=0;
     for (const auto version : {terrain::terrain_generator_current_version,
         terrain::terrain_generator_blueprint_version,
@@ -60,6 +64,70 @@ int main() {
                 // material defaults, triangle order and shore edge envelopes.
                 if(!a.mesh.vertices.empty() && std::memcmp(a.mesh.vertices.data(),b.mesh.vertices.data(),
                     a.mesh.vertices.size()*sizeof(graphics::RoadRenderVertex))!=0)return 4;
+                // Boundary vertices lie on an interpolated height/water
+                // contour rather than the square heightfield lattice.
+                for(const auto& vertex:b.mesh.vertices) {
+                    const double grid_x=static_cast<double>(vertex.position[0])/spacing;
+                    const double grid_z=static_cast<double>(vertex.position[2])/spacing;
+                    if(std::abs(grid_x-std::round(grid_x))>1.0e-3 ||
+                        std::abs(grid_z-std::round(grid_z))>1.0e-3)
+                        saw_smoothed_shoreline=true;
+                }
+                // Every emitted triangle stays on the local water surface; a
+                // shoreline crossing must never be lifted to a dry corner.
+                if(b.mesh.indices.size()%3U!=0U)return 14;
+                for(std::size_t index=0;index<b.mesh.indices.size();index+=3U) {
+                    float minimum=b.mesh.vertices[b.mesh.indices[index]].position[1];
+                    float maximum=minimum;
+                    for(std::size_t corner=1;corner<3;++corner) {
+                        const float y=b.mesh.vertices[b.mesh.indices[index+corner]].position[1];
+                        minimum=std::min(minimum,y);
+                        maximum=std::max(maximum,y);
+                    }
+                    if(maximum-minimum>static_cast<float>(spacing*1.5+0.5))return 11;
+                }
+                if(edit==1) {
+                    const auto center_surface=field.sample_authored_surface(x,z);
+                    const float center_height=field.sample_render_height(x,z);
+                    if(center_surface.available && std::isfinite(center_surface.water_surface) &&
+                        center_height>center_surface.water_surface+0.25) {
+                        // A raised edit inside an authored river is dry. No
+                        // water vertex may survive in the brush's inner core;
+                        // this guards the wet flag/scalar-field sign contract.
+                        for(const auto& vertex:b.mesh.vertices) {
+                            const double dx=static_cast<double>(vertex.position[0])-x;
+                            const double dz=static_cast<double>(vertex.position[2])-z;
+                            if(dx*dx+dz*dz<spacing*spacing)return 15;
+                        }
+                    }
+                }
+                if(edit==0) {
+                    // Independently generated neighbouring pages must derive
+                    // the same shared waterline from their halo samples.
+                    const terrain::TerrainPageCoord south{coord.x,coord.z+1};
+                    std::vector<terrain::TerrainPageCoord> south_halo;
+                    for(int dz=-1;dz<=1;++dz)for(int dx=-1;dx<=1;++dx) {
+                        south_halo.push_back({south.x+dx,south.z+dz});
+                        field.ensure_resident(south_halo.back());
+                    }
+                    graphics::WaterRenderPageCache neighbor;
+                    neighbor.upsert_streamed(field,south,south_halo);
+                    if(!neighbor.pages().empty()) {
+                        const auto& c=*neighbor.pages().front();
+                        const float seam_z=static_cast<float>((coord.z+1)*
+                            static_cast<std::int64_t>(field.config().resolution-1U)*spacing);
+                        for(const auto& left:b.mesh.vertices) {
+                            if(std::abs(left.position[2]-seam_z)>spacing)continue;
+                            for(const auto& right:c.mesh.vertices) {
+                                if(left.position[0]==right.position[0]&&
+                                    left.position[2]==right.position[2]) {
+                                    checked_shared_page_seam=true;
+                                    if(left.position[1]!=right.position[1])return 12;
+                                }
+                            }
+                        }
+                    }
+                }
                 if(a.mesh.vertices.empty())++dry_cases;else ++wet_cases;
                 const auto stable=b.source_version;
                 streamed.upsert_streamed(field,coord,halo);
@@ -73,6 +141,8 @@ int main() {
         }
     }
     if(wet_cases==0||dry_cases==0)return 7;
+    if(!saw_smoothed_shoreline)return 10;
+    if(!checked_shared_page_seam)return 13;
     std::cout<<"water streaming parity: "<<wet_cases<<" wet, "<<dry_cases<<" dry; reference "
         <<reference_ms<<" ms, streamed "<<streamed_ms<<" ms\n";
 }

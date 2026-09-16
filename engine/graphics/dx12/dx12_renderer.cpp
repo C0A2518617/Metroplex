@@ -1372,12 +1372,12 @@ void Dx12Renderer::create_road_textures() {
         texture_root / "concrete_tile.png", texture_root / "grass.png",
         texture_root / "tenji_circle.png", texture_root / "tenji_stripe.png",
         std::filesystem::path{}, std::filesystem::path{}, std::filesystem::path{},
-        std::filesystem::path{}, std::filesystem::path{}};
+        std::filesystem::path{}, texture_root / "terrain_shore_alluvium_01.png"};
     std::vector<std::vector<std::vector<std::byte>>> images;
     images.reserve(paths.size());
     for (std::size_t slice = 0U; slice < paths.size(); ++slice) {
         std::vector<std::byte> pixels;
-        if (slice >= 8U) {
+        if (slice >= 8U && paths[slice].empty()) {
             pixels = fallback(slice);
         } else if (!decode(paths[slice], pixels)) {
             pixels = fallback(slice);
@@ -2306,10 +2306,30 @@ void Dx12Renderer::clear_building_details() {
         retire_default_buffer(tile.vertices);
         retire_default_buffer(tile.indices);
         retire_default_buffer(tile.traffic);
+        retire_default_buffer(tile.next_vertices);
+        retire_default_buffer(tile.next_indices);
+        retire_default_buffer(tile.next_traffic);
     }
     building_details_.clear();
     selected_building_details_.clear();
     ++building_detail_revision_;
+}
+
+void Dx12Renderer::refresh_building_details() noexcept {
+    ++building_detail_generation_;
+    if (building_detail_generation_ == 0U) building_detail_generation_ = 1U;
+    // Do not touch ready resources here. stage_building_detail uploads a new
+    // generation beside them and swaps only when the whole tile is complete.
+    for (auto& [key, tile] : building_details_) {
+        (void)key;
+        retire_default_buffer(tile.next_vertices);
+        retire_default_buffer(tile.next_indices);
+        retire_default_buffer(tile.next_traffic);
+        tile.progress = {};
+        tile.traffic_values.clear();
+        tile.next_smoke_ranges.clear();
+        tile.next_bytes = 0;
+    }
 }
 
 void Dx12Renderer::select_building_details(std::span<const std::uint64_t> keys) {
@@ -2327,7 +2347,8 @@ void Dx12Renderer::select_building_details(std::span<const std::uint64_t> keys) 
 
 bool Dx12Renderer::has_building_detail(std::uint64_t key) const {
     const auto it = building_details_.find(key);
-    return it != building_details_.end() && it->second.ready;
+    return it != building_details_.end() && it->second.ready &&
+        it->second.generation == building_detail_generation_;
 }
 
 bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh, std::size_t budget) {
@@ -2350,8 +2371,21 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
             retire_default_buffer(victim->second.vertices);
             retire_default_buffer(victim->second.indices);
             retire_default_buffer(victim->second.traffic);
+            retire_default_buffer(victim->second.next_vertices);
+            retire_default_buffer(victim->second.next_indices);
+            retire_default_buffer(victim->second.next_traffic);
             building_details_.erase(victim);
         }
+        // Resident and replacement buffers overlap transactionally. A new
+        // tile must respect the same explicit transient ceiling as a refresh;
+        // otherwise camera motion during a city rebuild could bypass it.
+        constexpr std::size_t transient_capacity = capacity + 128U*1024U*1024U;
+        std::size_t transient_used = 0;
+        for (const auto& [id, resident] : building_details_) {
+            (void)id;
+            transient_used += resident.bytes + resident.next_bytes;
+        }
+        if (transient_used + bytes > transient_capacity) return false;
         auto& tile = building_details_[key];
         tile.bytes = bytes;
         tile.traffic_values.resize(mesh.vertices.size(),254U);
@@ -2360,10 +2394,33 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
         tile.last_used = building_detail_clock_;
     }
     auto& tile = building_details_.at(key);
+    const bool replacing = tile.ready && tile.generation != building_detail_generation_;
+    if (tile.traffic_values.empty()) {
+        if (replacing) {
+            // A complete old tile and a complete replacement coexist only
+            // during upload. Bound that temporary overlap separately from the
+            // 256 MiB resident cache instead of silently counting one copy.
+            constexpr std::size_t transient_capacity = capacity + 128U*1024U*1024U;
+            std::size_t used = 0;
+            for (const auto& [id, resident] : building_details_) {
+                (void)id;
+                used += resident.bytes + resident.next_bytes;
+            }
+            if (used + bytes > transient_capacity) return false;
+            tile.next_bytes = bytes;
+        } else tile.bytes = bytes;
+        tile.traffic_values.resize(mesh.vertices.size(),254U);
+        auto ranges=industrial_smoke_ranges(mesh.vertices,mesh.indices);
+        if (replacing) tile.next_smoke_ranges=std::move(ranges);
+        else tile.smoke_ranges=std::move(ranges);
+        tile.progress = {};
+    }
     const std::array<std::span<const std::byte>,3> sources{
         std::as_bytes(std::span(mesh.vertices)),std::as_bytes(std::span(mesh.indices)),
         std::as_bytes(std::span(tile.traffic_values))};
-    const std::array<std::unique_ptr<Dx12Buffer>*,3> buffers{&tile.vertices,&tile.indices,&tile.traffic};
+    const std::array<std::unique_ptr<Dx12Buffer>*,3> buffers = replacing ?
+        std::array<std::unique_ptr<Dx12Buffer>*,3>{&tile.next_vertices,&tile.next_indices,&tile.next_traffic} :
+        std::array<std::unique_ptr<Dx12Buffer>*,3>{&tile.vertices,&tile.indices,&tile.traffic};
     begin_prewarm_frame();
     // Share the renderer's six-resource limit and a short CPU allocation budget.
     // Requiring three separate frames for a tiny tile cannot keep up with pan.
@@ -2401,7 +2458,19 @@ bool Dx12Renderer::stage_building_detail(std::uint64_t key, const RoadRenderMesh
     }
     for (std::size_t i=0;i<3;++i) if (tile.progress[i]!=sources[i].size()) return false;
     tile.count = static_cast<std::uint32_t>(mesh.indices.size());
+    if (replacing) {
+        retire_default_buffer(tile.vertices);
+        retire_default_buffer(tile.indices);
+        retire_default_buffer(tile.traffic);
+        tile.vertices = std::move(tile.next_vertices);
+        tile.indices = std::move(tile.next_indices);
+        tile.traffic = std::move(tile.next_traffic);
+        tile.smoke_ranges = std::move(tile.next_smoke_ranges);
+        tile.bytes = tile.next_bytes;
+        tile.next_bytes = 0;
+    }
     tile.ready = true;
+    tile.generation = building_detail_generation_;
     tile.traffic_values.clear();
     ++building_detail_revision_;
     return true;
@@ -3958,8 +4027,15 @@ void Dx12Renderer::render_frame() {
         constants.seed_lo = static_cast<std::uint32_t>(terrain_seed_);
         constants.seed_hi = static_cast<std::uint32_t>(terrain_seed_ >> 32U);
         constants.overview_mesh = overview_mesh;
-        // The unused clipping extent carries the same water clock as the
-        // resident water pass; streaming must not reset wave phase.
+        // Terrain water needs the same exact camera-relative eye as resident
+        // water. The former world-height approximation shifted reflections
+        // with zoom because world_height is a view span, not eye elevation.
+        const auto terrain_eye = camera_.eye_position();
+        constants.clip_min_x = static_cast<float>(terrain_eye[0] - camera_.center_x);
+        constants.clip_min_z = static_cast<float>(terrain_eye[1]);
+        constants.clip_max_x = static_cast<float>(terrain_eye[2] - camera_.center_y);
+        // The otherwise unused fourth extent carries the presentation clock;
+        // streaming must not reset wave phase.
         constants.clip_max_z = overview_mesh==industrial_smoke_pass ? smoke_animation_time_ : water_animation_time_;
         command_list_->SetGraphicsRoot32BitConstants(3, 10, &constants, 0);
     };

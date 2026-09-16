@@ -1942,10 +1942,11 @@ window.enrichCityArticle = (source, locale) => {
       let entry = problemButtons.get(key);
       if (!entry) {
         const button = document.createElement('button'); button.type = 'button';
-        Object.assign(button.style, {position:'absolute', transform:'translate(-50%,-100%)', pointerEvents:'auto', background:'#74442c', color:'#fff', border:'1px solid #ffd19b', borderRadius:'50%', width:'30px', height:'30px', padding:'4px', display:'grid', placeItems:'center'});
+        button.className = 'city-issue-marker';
+        button.setAttribute('data-kind', String(marker.kind));
         const icon = document.createElement('span');
         icon.setAttribute('data-ui-icon', ['Warning','Roads','Electricity','Water','WaterSewage','Warning'][marker.kind] || 'Warning');
-        icon.setAttribute('data-ui-icon-size', '20');
+        icon.setAttribute('data-ui-icon-size', '17');
         button.appendChild(icon);
         button.onclick = () => window.chrome.webview.postMessage({type:'focusBuilding', id:marker.id, generation:marker.generation});
         entry = {button, firstSeen:now}; problemButtons.set(key,entry); problemLayer.appendChild(button);
@@ -1953,6 +1954,8 @@ window.enrichCityArticle = (source, locale) => {
       const label = `${marker.text || '建物の問題'}${marker.count > 1 ? `（周辺${marker.count}棟。クリックで代表建物を確認）` : ''}`;
       entry.button.title = label; entry.button.setAttribute('aria-label', label);
       entry.button.style.left = `${marker.x * 100}%`; entry.button.style.top = `${marker.y * 100}%`;
+      const markerScale = Number.isFinite(marker.scale) ? Math.max(.76, Math.min(1, marker.scale)) : 1;
+      entry.button.style.transform = `translate(-50%,-100%) scale(${markerScale})`;
       entry.button.hidden = now - entry.firstSeen < 1000;
     }
     for (const [key, entry] of problemButtons) if (!live.has(key)) {entry.button.remove();problemButtons.delete(key);}
