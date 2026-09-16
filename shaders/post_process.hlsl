@@ -425,7 +425,9 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color) {
         // Receiver colour is a radiance-derived approximation until a material
         // G-buffer is available. Unlike the former road-UV field, the emitter
         // has a real location and lights walls, vehicles, props and ground alike.
-        float3 receiver=saturate(color/max(.055f,daylight*.22f+nightFactor*.08f));
+        // Preserve material response without turning every dark receiver into
+        // white diffuse paint. This remains an approximation without albedo.
+        float3 receiver=min(color/max(.16f,daylight*.35f+nightFactor*.20f),.65f);
         [loop] for(uint lamp=0;lamp<64;++lamp) {
             const float4 source=localLamps[lamp];
             if(source.w<=0) break;
@@ -433,7 +435,7 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color) {
             float distance=length(delta);
             if(distance>=source.w) continue;
             float weight=saturate(dot(n,delta/max(.01f,distance)))*
-                pow(saturate(1-distance/source.w),2)*1.6f;
+                pow(saturate(1-distance/source.w),2)*.42f;
             // Shielded street fixtures light downward, not the treetops/sky.
             weight*=smoothstep(.02f,.35f,dot(delta/max(.01f,distance),localLampUpCutoff.xyz));
             // A screen-depth ray catches visible walls between lamp and receiver.
@@ -443,9 +445,18 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color) {
                 if(q.z<=.01f) continue;
                 float2 rUv=float2(.5f+q.x/(2*q.z*tanHalfFov*aspectRatio),.5f-q.y/(2*q.z*tanHalfFov));
                 if(any(rUv<0)||any(rUv>1)) continue;
+                // Thin foreground wires are not a reliable occluder in a
+                // single-layer depth image. Require a solid, pixel-wide
+                // neighbourhood, then soften the visibility transition.
                 float blocker=sceneDepth.SampleLevel(linearClamp,rUv,0);
+                blocker=max(blocker,sceneDepth.SampleLevel(linearClamp,rUv+float2(inverseFullResolution.x,0),0));
+                blocker=max(blocker,sceneDepth.SampleLevel(linearClamp,rUv-float2(inverseFullResolution.x,0),0));
+                blocker=max(blocker,sceneDepth.SampleLevel(linearClamp,rUv+float2(0,inverseFullResolution.y),0));
+                blocker=max(blocker,sceneDepth.SampleLevel(linearClamp,rUv-float2(0,inverseFullResolution.y),0));
                 float difference=q.z-linearViewDepth(blocker);
-                if(blocker<.999999f && difference>.15f && difference<distance*1.1f) weight=0;
+                float thickness=max(.25f,q.z*.002f);
+                if(blocker<.999999f && difference<distance*1.1f)
+                    weight*=1-smoothstep(thickness,thickness+.65f,difference);
             }
             color+=receiver*float3(1,.79f,.52f)*weight*nightFactor*
                 (1-smoothstep(160.0f,220.0f,p.z));
@@ -595,18 +606,13 @@ float3 litScene(FullscreenOutput input) {
     const float rainWetness = weatherWetness();
     if (sceneDepthValue < 0.999999f &&
         (atmosphericStrength > 0.0f || rainWetness > 0.0f)) {
-        // View depth includes the camera-to-target distance. Remove that stable
-        // baseline so fog measures how far a surface sits behind the focal
-        // district rather than making every close isometric view equally hazy.
-        const float cameraDistance = cameraWorldHeight /
-            max(0.05f, 2.0f * tanHalfFov);
-        const float distanceBehindTarget = max(0.0f, centerDepth - cameraDistance);
-        // Begin only beyond the focal district, but use a compact enough
-        // transition that the far third of a store-page overview actually
-        // separates from the foreground. Close station/vehicle shots still
-        // have no surface far enough behind the target to enter this range.
-        const float fogStart = max(24.0f, cameraWorldHeight * 0.04f);
-        const float fogEnd = fogStart + max(180.0f, cameraWorldHeight * 0.72f);
+        // Extinction follows camera-to-surface distance, not the zoom target.
+        // A fixed clear foreground keeps street views crisp without making
+        // distant haze jump whenever the camera's target distance changes.
+        const float distanceBehindTarget = max(0.0f, length(reconstructViewPosition(input.uv,sceneDepthValue)) - 80.0f);
+        // All limits are in metres and independent of the zoom level.
+        const float fogStart = 120.0f;
+        const float fogEnd = 1800.0f;
         const float depthFog = smoothstep(fogStart, fogEnd, distanceBehindTarget);
         const float horizonWeight = lerp(0.78f, 1.12f,
             saturate(1.0f - input.uv.y));

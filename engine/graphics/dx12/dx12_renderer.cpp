@@ -827,11 +827,12 @@ void Dx12Renderer::create_graphics_pipeline() {
         &water_description, IID_PPV_ARGS(&water_pipeline_state_)),
         "CreateGraphicsPipelineState(water reflection)");
     // Road geometry is already separated from terrain by the height contract.
-    // A tiny road-only raster bias handles residual far-distance quantization;
-    // water, rail and overlays retain unbiased depth.
-    pipeline_description.RasterizerState.DepthBias = -1;
-    pipeline_description.RasterizerState.DepthBiasClamp = -0.00002F;
-    pipeline_description.RasterizerState.SlopeScaledDepthBias = -0.75F;
+    // This buffer also holds poles and wires. Slope bias displaced their depth
+    // far from their visible surface, corrupting reconstructed local lighting.
+    // The geometry height contract supplies separation from the terrain.
+    pipeline_description.RasterizerState.DepthBias = 0;
+    pipeline_description.RasterizerState.DepthBiasClamp = 0.0F;
+    pipeline_description.RasterizerState.SlopeScaledDepthBias = 0.0F;
     throw_if_failed(device_->CreateGraphicsPipelineState(
         &pipeline_description, IID_PPV_ARGS(&road_pipeline_state_)),
         "CreateGraphicsPipelineState(road height contract)");

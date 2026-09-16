@@ -592,13 +592,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         debug = float3(curvature, curvature * 0.85f, 0.20f);
     }
     if (debugMode == 0 && overviewMesh == 2) {
-        // Camera-following safety ground is visible only where a replaceable
-        // terrain LOD has not arrived yet. Keep it unmistakably terrestrial;
-        // applying full distance fog here recreates the apparent sky hole this
-        // layer exists to cover.
-        const float fallback_variation = 0.90f + far_macro * 0.16f;
-        debug = float3(0.19f, 0.285f, 0.115f) * fallback_variation;
-        if (cinemaEnabled()) debug = lit;
+        // Loading ground participates in the same solar lighting as resident
+        // terrain in every quality mode. An unlit green fill made the horizon
+        // look like daylight at midnight and popped as terrain streamed in.
+        // Keep its real material here; the post pass supplies distant haze.
+        debug = lit;
         const float informationViewStrength = informationViewStrengthValue();
         if (informationViewStrength > 0.001f) {
             const float luminance = dot(debug, float3(0.299f, 0.587f, 0.114f));

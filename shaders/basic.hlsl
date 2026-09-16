@@ -651,7 +651,7 @@ float3 streetLampDiffuse(float3 albedo, float3 normal, float pool) {
     // occlusion is not represented by this analytical lamp field.
     const float incidence = .22f + .78f * saturate(normal.y);
     return saturate(albedo) * float3(1.0f, .82f, .62f) *
-        (pool * nightFactor * incidence * 1.6f);
+        (pool * nightFactor * incidence * .32f);
 }
 
 uint windowRoomHash(PixelInput input, float3 normal) {

@@ -5265,16 +5265,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         camera.pitch = 0.76;
                         camera.target_height = 8.0;
                     } else {
-                        // The established 50K lead crop remains a close station
-                        // image; it does not have the physical second skyline
-                        // required by the metropolitan composition.
+                        // Frame the station with an oblique skyline: enough
+                        // elevation to clear nearby roofs while retaining height.
                         camera.center_x = city_extent * 0.495;
                         camera.center_y = city_extent * 0.515;
                         camera.world_height = graphics::world_height_for_visible_width(
-                            city_extent * 0.185, aspect);
+                            city_extent * 0.25, aspect);
                         camera.yaw = 0.55;
-                        camera.pitch = 0.79;
-                        camera.target_height = 6.0;
+                        camera.pitch = 1.12;
+                        camera.target_height = 14.0;
+                        camera.allow_horizon = true;
                     }
                 } else if (playable_city_capture_view == L"street") {
                     // Find an actual residential road so the eye is on the

@@ -993,6 +993,9 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
                     auto& vertex = mesh.vertices[index];
                     vertex.color[0] = .085F; vertex.color[1] = .095F;
                     vertex.color[2] = .11F; vertex.color[3] = 1.0F;
+                    // Use the same lit hardware material as segment cables.
+                    // Profile zero instead selected the unlit traffic palette.
+                    vertex.road_profile = 1U;
                     vertex.road_flags = RoadRenderCorridorBand | RoadRenderRoadsideProp |
                         (road_render_colored_furniture_element << road_render_element_shift);
                 }

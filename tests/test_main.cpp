@@ -6254,6 +6254,9 @@ void road_construction_quality_tests() {
         CHECK(wires.utility_wire_span_count == 1);
         CHECK(!wires.indices.empty());
         CHECK(wires.vertices.size() == wires.structural_values.size());
+        // Hardware must use its authored dark cable material, not the grey
+        // traffic fallback selected by profile zero in the shared shader.
+        for (const auto& vertex : wires.vertices) CHECK(vertex.road_profile != 0U);
         for (auto index : wires.indices) CHECK(index < wires.vertices.size());
         graphics::RoadRenderMesh isolated;
         auto elevated = anchors;

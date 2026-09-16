@@ -63,3 +63,18 @@ Blueprint プリセット `RiverTerrace` / `MountainBasin` / `LakesideBasin`（`
 ## シェーダ一覧
 
 `basic`（汎用色）、`building`、`terrain`、`ui`、`post_process`（SSAO / TAA / bloom / tone map / photo）。変更したら `metroplex_runtime_shaders` が `bin/shaders` を同期する前提。
+
+### 2026-09-16 街の実機キャプチャに基づく照明修正
+
+- 道路と共用される電柱・電線の深度バイアスを除去。局所光の位置復元と、実際に見えている面とのずれを抑える。地形との分離は既存の高さ契約を使う。
+- 交差点の電線にも道路ハードウェア材質を指定。交通表示の灰色フォールバックへ落ちる不整合を修正し、頂点の材質経路をユニットテストで検証。
+- 近距離の局所光と遠距離の道路集約光の強度を下げ、暗い材質を白い受光面へ増幅する近似を抑制。夜が昼と同程度まで明るくなる回帰を解消。
+- 局所光の画面内遮蔽に隣接深度と滑らかな判定を使い、細い電線による極端な帯状の影を軽減。画面外遮蔽や材質G-bufferの実装ではない。
+- 遠景の霞の距離をズーム依存の閾値から固定メートル基準へ変更。読み込み待ち地形にも通常の昼夜照明を適用し、非Cinematic時の夜中の緑色背景を修正。
+- 50K/100K撮影用heroの構図を駅と街並みの奥行きが分かる斜め俯瞰へ変更。ゲーム内カメラの既定値は変更しない。
+
+検証: `build.bat build`（web-ui-release）成功、`ctest --test-dir build/web-ui-release -C Release --output-on-failure` **76/76成功**。以前失敗していた昼夜キャプチャゲートも成功。閾値は変更していない。
+
+無加工の1920×1080キャプチャ: `out/visual-repair/final-night/`（21時のstreet/hero）、`out/visual-repair/final-evening/`（17.1時のstreet/rooftops/hero）。生成物はGit管理外。再生成は `scripts/capture_tamagawa_100k.ps1 -SkipBuild -Hour 21` 等で可能。対象は10万人の生成都市であり、Machiセーブそのものの再現確認ではない。
+
+美術完成の判定とは別: 遠距離の細線のエイリアシング、局所光の遮蔽境界、敷地内の低ポリ樹木、建物の反復は残る。今回は実装不整合と照明過剰の修正であり、樹木/建物のアセット刷新やFPS改善の完了宣言ではない。
