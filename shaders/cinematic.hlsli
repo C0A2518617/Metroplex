@@ -68,35 +68,72 @@ float3 cinemaMeadow(float2 worldXZ) {
     float fine=cinemaNoise(worldXZ/.37f);
     return grass*(.95f+medium*.10f)*(1+(fine-.5f)*.18f*(1-smoothstep(.18f,1.2f,footprint)));
 }
-// Shared physical-scale water shading across resident tiles and overview
-// ribbons. The surface must not switch palette at a residency rectangle.
+// Quintic gradient noise: unlike value-noise slopes, lattice corners do not
+// all turn into flat mirrors. Used for the nonperiodic capillary spectrum.
+float waterGradientNoise(float2 p) {
+    float2 cell=floor(p), f=frac(p);
+    float2 u=f*f*f*(f*(f*6.0f-15.0f)+10.0f);
+    float4 angles=frac(sin(float4(dot(cell,float2(127.1f,311.7f)),
+        dot(cell+float2(1,0),float2(127.1f,311.7f)),
+        dot(cell+float2(0,1),float2(127.1f,311.7f)),
+        dot(cell+1,float2(127.1f,311.7f))))*43758.5453f)*6.2831853f;
+    float4 gx=cos(angles), gz=sin(angles);
+    float4 v=gx*float4(f.x,f.x-1,f.x,f.x-1)+gz*float4(f.y,f.y,f.y-1,f.y-1);
+    return lerp(lerp(v.x,v.y,u.x),lerp(v.z,v.w,u.x),u.y);
+}
+float3 cinemaWaterNormal(float2 xz,float seconds) {
+    float2 slope=0;
+    // Independently advected and rotated bands, spanning ripples to broad
+    // wind waves. There is no pair of fixed crossing sine waves / repeat grid.
+    float2 q=xz*.27f+float2(.041f,-.067f)*seconds;
+    float amplitude=.038f;
+    [unroll] for(int octave=0;octave<4;++octave) {
+        float footprint=max(length(ddx(q)),length(ddy(q)));
+        float attenuation=1-smoothstep(.20f,.85f,footprint);
+        const float e=.035f;
+        float2 g=float2(waterGradientNoise(q+float2(e,0))-waterGradientNoise(q-float2(e,0)),
+            waterGradientNoise(q+float2(0,e))-waterGradientNoise(q-float2(0,e)))/(2*e);
+        // Rotate gradients back from each octave's domain to world XZ.
+        float a=float(octave)*.721f, c=cos(a), s=sin(a);
+        slope+=float2(c*g.x+s*g.y,-s*g.x+c*g.y)*amplitude*attenuation;
+        q=float2(.751f*q.x-.660f*q.y,.660f*q.x+.751f*q.y)*2.137f+
+            float2(19.17f,-7.83f)+float2(-.031f,.019f)*seconds;
+        amplitude*=.72f;
+    }
+    return normalize(float3(-slope.x,1,-slope.y));
+}
+// Shared physical-scale water shading across all LODs, raster only.
 float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
-    float day, float night, float seconds) {
-    // Both representations use the renderer's presentation clock, including
-    // while simulation is paused. Fade subpixel waves, not their base color.
-    float2 p=xz/6.0f+float2(.035f,-.023f)*seconds;
-    float nx=cinemaNoise(p+float2(.08f,0))-cinemaNoise(p-float2(.08f,0));
-    float nz=cinemaNoise(p+float2(0,.08f))-cinemaNoise(p-float2(0,.08f));
-    float phaseA=dot(xz,float2(2.1f,.7f))-seconds*1.3f;
-    float phaseB=dot(xz,float2(-.9f,1.8f))+seconds*.85f;
-    float waveA=cos(phaseA)*exp2(-2.0f*fwidth(phaseA));
-    float waveB=cos(phaseB)*exp2(-2.0f*fwidth(phaseB));
-    float2 ripple=float2(.10f,.034f)*waveA+float2(-.036f,.072f)*waveB;
-    float3 n=normalize(float3(nx*.9f+ripple.x,1,nz*.9f+ripple.y));
-    float fresnel=.035f+.965f*pow(1-saturate(dot(n,view)),5);
-    float skyHeight=saturate(reflect(-view,n).y);
-    float3 sky=lerp(float3(.32f,.38f,.39f),float3(.14f,.24f,.31f),skyHeight);
-    float3 reflected=lerp(float3(.016f,.027f,.047f),sky,day);
-    float3 body=float3(.025f,.092f,.078f)*(.18f+day*.90f+night*.08f)*
-        (.94f+.12f*cinemaNoise(p*.7f));
-    // A real sun reflection is a finite-width glitter path, not a single
-    // sub-pixel Phong dot. Pair a tight disc with a broader wave-broken lobe;
-    // both use the same sun direction as the visible sky disc.
-    float sunAlignment=saturate(dot(reflect(-sun,n),view));
-    float sunDisc=pow(sunAlignment,320.0f)*1.45f;
-    float sunGlitter=pow(sunAlignment,42.0f)*(.16f+.18f*cinemaNoise(p*2.3f+seconds*.04f));
-    return lerp(body,reflected,saturate(fresnel+.10f))+
-        sunTint*(sunDisc+sunGlitter)*day;
+    float day, float night, float seconds, float depth) {
+    depth=depth<0 ? 4.0f : max(depth,0);
+    float3 n=cinemaWaterNormal(xz,seconds);
+    n=normalize(lerp(float3(0,1,0),n,smoothstep(.025f,1.2f,depth)));
+    float nv=max(.025f,saturate(dot(n,view)));
+    float fresnel=.0204f+.9796f*pow(1-nv,5);
+    float3 reflectedDirection=reflect(-view,n);
+    float skyHeight=saturate(reflectedDirection.y);
+    float cloud=cinemaNoise(reflectedDirection.xz*3.1f+float2(17,9));
+    float3 sky=lerp(float3(.42f,.47f,.48f),float3(.13f,.23f,.34f),sqrt(skyHeight));
+    sky=lerp(sky,float3(.55f,.57f,.57f),smoothstep(.48f,.75f,cloud)*.32f);
+    float3 reflected=lerp(float3(.016f,.023f,.039f),sky,day);
+    float3 body=float3(.018f,.065f,.052f)*(.20f+day*.92f+night*.10f);
+    float grain=waterGradientNoise(xz*1.73f)*.10f+waterGradientNoise(xz*.17f)*.08f;
+    float3 bed=float3(.18f,.155f,.105f)*(1+grain)*(.16f+day*.80f+night*.06f);
+    float3 transmission=exp(-depth*float3(.90f,.39f,.24f));
+    body=lerp(body,bed,transmission);
+    // GGX finite roughness and normal variance preserve the energy of waves
+    // too small for a pixel, instead of turning them into bright round stamps.
+    float variance=dot(ddx(n),ddx(n))+dot(ddy(n),ddy(n));
+    float alpha=clamp(.032f+sqrt(variance)*.35f,.032f,.22f);
+    float3 h=normalize(view+sun+1.e-6f);
+    float nh=saturate(dot(n,h)), nl=saturate(dot(n,sun));
+    float a2=alpha*alpha;
+    float d=a2/(3.14159265f*pow(nh*nh*(a2-1)+1,2)+1.e-7f);
+    float k=alpha*.5f;
+    float geometry=nv/(nv*(1-k)+k)*nl/(nl*(1-k)+k);
+    float f=.0204f+.9796f*pow(1-saturate(dot(view,h)),5);
+    float solar=min(3.0f,d*geometry*f/max(4*nv,.001f))*.85f;
+    return lerp(body,reflected,fresnel)+sunTint*solar*day;
 }
 float cinemaShadowRadius(Texture2D<float> shadowMap,float2 uv,float receiver,float texel) {
     float sum=0.0f, count=0.0f;

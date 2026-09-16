@@ -214,11 +214,17 @@ void macro_addressing_tests() {
 void compatibility_boundary_tests() {
     using namespace metroplex::terrain;
     // The type-level default stays on V3 for old fixtures and callers. Product
-    // New World explicitly selects V4 without mutating this compatibility
+    // New World explicitly selects V6 without mutating this compatibility
     // boundary.
     CHECK(terrain_generator_current_version == 3U);
-    CHECK(terrain_generator_max_supported_version == terrain_generator_hachiyo_version);
-    CHECK(terrain_generator_blueprint_version == 4U); // Existing V4 saves stay frozen.
+    CHECK(terrain_generator_max_supported_version == terrain_generator_blueprint_version);
+    CHECK(terrain_generator_blueprint_version == 6U);
+    TerrainConfig obsolete{};
+    obsolete.generator_version = 4U;
+    bool rejected_v4 = false;
+    try { TerrainHeightfield invalid(obsolete); }
+    catch (const std::invalid_argument&) { rejected_v4 = true; }
+    CHECK(rejected_v4);
     TerrainConfig config{};
     CHECK(config.generator_version == 3U);
 
@@ -325,7 +331,7 @@ void world_preview_tests() {
     CHECK(rejected);
 }
 
-void heightfield_v4_tests() {
+void heightfield_v6_tests() {
     using namespace metroplex::terrain;
     TerrainConfig config{};
     config.resolution = 33U;
@@ -397,9 +403,7 @@ void heightfield_v4_tests() {
     CHECK(river_surface.water_surface > river_surface.terrain_height);
     CHECK(river_surface.landform == TerrainLandform::River);
     CHECK(river_surface.land_cover == TerrainLandCover::Water);
-    // Natural bank presentation removes the canonical 2.4 m cliff without
-    // mutating the generator or any edited ground. Find an actual dry shore,
-    // independent of the seeded river orientation.
+    // V6 has one continuous physical/presentation shore, including after edits.
     bool graded_bank = false;
     const auto before_landscape_hash = field.state_hash();
     for (int probe = 0; probe < 4096 && !graded_bank; ++probe) {
@@ -412,8 +416,8 @@ void heightfield_v4_tests() {
             physical.authored.river_bank_distance > 2.0 ||
             physical.authored.landform != TerrainLandform::Floodplain) continue;
         const auto visual = field.sample_landscape_surface(x, z);
-        CHECK(visual.height < physical.height);
-        CHECK(visual.height - physical.authored.water_surface < 0.3);
+        CHECK(visual.height == field.sample_render_height(x, z));
+        CHECK(physical.authored.terrain_height - physical.authored.water_surface < 0.05);
         CHECK(field.state_hash() == before_landscape_hash);
         auto& edited_bank = field.ensure_resident(field.page_coord(x, z));
         edited_bank.edited = true;
@@ -490,6 +494,33 @@ void heightfield_v4_tests() {
     CHECK(lake_surface.water);
     CHECK(lake_surface.water_kind == TerrainWaterKind::Lake);
     CHECK(lake_surface.landform == TerrainLandform::Lake);
+    // Both ends of the shore grading must join continuously. The old shelf
+    // met water but jumped tens of metres at its outer edge (a visible wall).
+    std::size_t checked_lake_sections = 0U;
+    for (int direction = 0; direction < 24; ++direction) {
+        const double angle = direction * 6.283185307179586 / 24.0;
+        const auto sample_at = [&](double distance) {
+            const double q = 1.0 + distance / lake.minor_radius;
+            const double lx = std::cos(angle) * lake.major_radius * q;
+            const double lz = std::sin(angle) * lake.minor_radius * q;
+            return lakeside_blueprint.sample_preview(
+                lake.center.x + lx * lake.major_axis.x - lz * lake.major_axis.z,
+                lake.center.z + lx * lake.major_axis.z + lz * lake.major_axis.x);
+        };
+        for (const double boundary : {0.0, lake.shoreline_width * .42, lake.shoreline_width}) {
+            const auto before = sample_at(boundary - .01);
+            const auto after = sample_at(boundary + .01);
+            // River confluences have their own water course profile.
+            if (before.water_kind == TerrainWaterKind::River || after.water_kind == TerrainWaterKind::River) continue;
+            CHECK(std::abs(before.design_height - after.design_height) < .10);
+            ++checked_lake_sections;
+        }
+        const auto low = sample_at(1.0), high = sample_at(20.0);
+        if (!low.water && !high.water) {
+            CHECK(std::abs(high.design_height - low.design_height) / 19.0 < .10);
+        }
+    }
+    CHECK(checked_lake_sections >= 48U);
     const auto classified_lake = classify_water_sample(lakeside_field, lake_x, lake_z,
         lakeside_field.sample_render_height(lake_x, lake_z), 0U,
         std::numeric_limits<std::uint64_t>::max(), 0);
@@ -525,7 +556,7 @@ int main() {
     macro_addressing_tests();
     compatibility_boundary_tests();
     world_preview_tests();
-    heightfield_v4_tests();
+    heightfield_v6_tests();
     if (failures == 0) std::cout << "metroplex_terrain_blueprint_tests: all checks passed\n";
     else std::cout << "metroplex_terrain_blueprint_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

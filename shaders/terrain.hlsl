@@ -1,6 +1,8 @@
 struct VertexInput {
     float3 position : POSITION;
     float3 normal : NORMAL;
+    float waterDepth : TEXCOORD0;
+    float shoreDistance : TEXCOORD1;
     uint visual : TRAFFIC0;
 };
 
@@ -9,6 +11,8 @@ struct PixelInput {
     float3 worldPosition : TEXCOORD0;
     float3 worldNormal : TEXCOORD1;
     float3 materialAux : TEXCOORD2;
+    float waterDepth : TEXCOORD3;
+    float shoreDistance : TEXCOORD4;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -102,7 +106,10 @@ float shadowFactor(float3 worldPosition, float3 normal) {
         visibility /= 9.0f;
     }
 
-    return lerp(1.0f, visibility, shadowStrength);
+    // Fade the finite shadow atlas footprint instead of exposing its straight
+    // border across distant terrain in a low-angle view.
+    const float edge = min(min(uv.x,uv.y),min(1.0f-uv.x,1.0f-uv.y));
+    return lerp(1.0f, visibility, shadowStrength*smoothstep(0.0f,0.10f,edge));
 }
 
 static const float overviewDepthSeparation = 0.75f;
@@ -185,6 +192,8 @@ float3 land_cover_soil(float cover) {
 
 PixelInput main(VertexInput input) {
     PixelInput output;
+    output.waterDepth = input.waterDepth;
+    output.shoreDistance = input.shoreDistance;
     const uint type_bits = (input.visual >> 6) & 3;
     const float proximity = float((input.visual >> 3) & 7) / 7.0f;
     const float curvature = float(input.visual & 7) / 7.0f;
@@ -343,17 +352,25 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float soil_f = smoothstep(soil_start - slope_filter, soil_full + slope_filter, slope_deg) * (1.0f - rock_f);
     const float highland = smoothstep(6.0f, 18.0f, altitude);
     rock_f = saturate(rock_f + (cinemaEnabled() ? 0.0f : highland * highland_rock * (0.75f + lod * 0.35f)));
-    if (authored_cover) rock_f = max(rock_f,
+    // Class interpolation differs between resident and kilometre-scale
+    // meshes. Even the residual 8% rock weight outlines whole page islands.
+    // Cinematic rock exposure follows physical slope, not that vertex code.
+    if (authored_cover && !cinemaEnabled()) rock_f = max(rock_f,
         smoothstep(5.15f, 6.0f, land_cover) * 0.72f * (1.0f - lod * 0.92f));
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
-    const bool height_shore_allowed = fixture == 3 || fixture == 4;
+    const bool height_shore_allowed = input.shoreDistance < 0 && (fixture == 3 || fixture == 4);
     const float height_shore = height_shore_allowed ?
         (1.0f - smoothstep(0.05f, max(0.5f, shore_width), max(0.0f, altitude))) : 0.0f;
     // Coarse overview vertices interpolate the packed 3-bit proximity over a
     // large footprint. Narrow only the material response at distance; water
     // classification below keeps using the unmodified packed value.
-    const float overview_shore = smoothstep(0.62f, 0.90f, shore_packed);
-    const float material_shore = lerp(shore_packed, overview_shore, lod);
+    // Keep the same material boundary at every zoom. World-space deposits
+    // break up parallel shoreline stripes, never the actual water geometry.
+    const float shore_patch = cinemaNoise(input.worldPosition.xz / 27.0f + 31.0f);
+    const float shore_grain = cinemaNoise(input.worldPosition.xz / 5.3f - 9.0f);
+    const float material_shore = input.shoreDistance >= 0 ?
+        1.0f-smoothstep(2.0f, 9.0f+shore_patch*23.0f+shore_grain*3.0f,input.shoreDistance) :
+        smoothstep(0.10f + shore_patch * 0.22f,0.60f + shore_grain * 0.08f, shore_packed);
     const float material_height_shore = height_shore * (1.0f - lod);
     float shore_f = saturate(max(material_height_shore, material_shore) * (1.0f - rock_f * 0.65f));
     soil_f *= (1.0f - shore_f);
@@ -462,8 +479,20 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // alone, so a low inland field does not become an imaginary beach.
         const float gravel=cinemaNoise(input.worldPosition.xz/.24f);
         const float gravelFade=1-smoothstep(.12f,.65f,footprint);
-        const float3 bank=lerp(float3(.20f,.18f,.14f),float3(.32f,.30f,.24f),fine)*
+        float3 bank=lerp(float3(.20f,.18f,.14f),float3(.32f,.30f,.24f),fine)*
             (1+(gravel-.5f)*.22f*gravelFade);
+        if (roadTextureSliceCount >= 13U) {
+            // Preserve real alluvium detail instead of painting it over with
+            // a low-frequency grey procedural colour in Cinematic mode.
+            const float2 uv = input.worldPosition.xz / 3.2f;
+            const float3 stones = roadTextures.Sample(roadTextureSampler, float3(uv,12.0f)).rgb;
+            const float3 rotated = roadTextures.Sample(roadTextureSampler,
+                float3(float2(-uv.y,uv.x)*.73f+11.7f,12.0f)).rgb;
+            const float3 alluvium = lerp(stones,rotated,smoothstep(.25f,.75f,medium));
+            bank *= .48f + alluvium * 1.35f;
+            normal = cinemaBump(normal,input.worldPosition,
+                dot(alluvium,float3(.3f,.59f,.11f)),shore_f*.12f*fineFade);
+        }
         color=lerp(color,bank,shore_f*.80f);
         color*=1.0f-shore_f*smoothstep(.35f,.75f,shore_packed)*.25f;
         surface_roughness=lerp(surface_roughness,.38f,shore_f*shore_packed);
@@ -532,7 +561,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             coastalShelf * float3(0.004f, 0.014f, 0.016f) +
             coastalShelf * oceanVariation * float3(0.003f, 0.006f, 0.007f);
         lit = lerp(lit, orbitalOcean, national_lod);
-        if (cinemaEnabled() && national_lod < .001f) {
+        if (national_lod < .001f) {
             // Overview is normally orthographic and must retain a constant
             // view vector. Perspective uses the exact eye passed by the
             // renderer, in the same camera-relative coordinates as geometry.
@@ -546,7 +575,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 terrainEyeRelative - terrainPositionRelative) :
                 -normalize(cameraRow2.xyz);
             lit=cinemaWater(input.worldPosition.xz,overviewView,
-                sun,sunColor,daylight,nightFactor,clipMaxZ);
+                sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth);
         }
     }
     const float national_land_lod = national_lod;

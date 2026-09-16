@@ -619,7 +619,14 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
         result.ridges_.push_back(std::move(ridge));
     }
 
-    river.centerline = smooth_spline(river_controls, 6U);
+    river.centerline = smooth_spline(river_controls, 18U);
+    for (auto& point : river.centerline) {
+        // Local expansions and narrows belong to the authoritative channel,
+        // so water ribbons, terrain and gameplay all share the same shoreline.
+        const double bars = value_noise(config.seed ^ 0xB4A95C21ULL,
+            point.position.x, point.position.z, 175.0);
+        point.width *= 1.0 + bars * 0.24;
+    }
     TerrainValley main_valley{};
     main_valley.id = feature_id(config.seed, valley_kind, 0U);
     main_valley.outlet_feature_id = 0U;
@@ -1037,22 +1044,36 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
     result.moisture = std::clamp(std::exp(-absolute_distance / 720.0) * 0.78 + 0.12 +
         broad_noise * 0.08, 0.0, 1.0);
 
-    double height = water + 2.4 + macro_noise * 0.35;
+    const double bank_noise = value_noise(config_.seed ^ 0xC49E6A31ULL, world_x, world_z, 85.0);
+    const double bank_detail = value_noise(config_.seed ^ 0xDA7713B5ULL, world_x, world_z, 23.0);
+    const double floodplain_height = 2.4 + macro_noise * 0.35 + bank_noise * 0.6;
+    // Wide, slowly varying alluvial shelves, not a fixed-height curb. Both
+    // sides meet the water level continuously; geometry is authoritative.
+    const double bank_width = 22.0 + 50.0 * (0.5 + 0.5 * bank_noise);
+    double height = water + floodplain_height *
+        smoothstep(0.0, bank_width, std::max(0.0, result.river_bank_distance));
+    height += (bank_noise * 0.65 + bank_detail * 0.22) *
+        smoothstep(8.0, 60.0, result.river_bank_distance);
     if (nearby_lake != nullptr && lake_q <= 1.0) {
-        const double depth_weight = std::pow(std::max(0.0, 1.0 - lake_q), 1.25);
+        const double inward = (1.0 - lake_q) * nearby_lake->minor_radius;
+        const double shelf = smoothstep(0.0, nearby_lake->shoreline_width * 0.65, inward);
+        const double depth_weight = smoothstep(0.0, 1.0, 1.0 - lake_q);
+        result.river_bank_distance = -inward;
         result.water_surface = nearby_lake->water_surface;
         result.moisture = 1.0;
         result.water = true;
         result.water_kind = TerrainWaterKind::Lake;
         result.landform = TerrainLandform::Lake;
         result.land_cover = TerrainLandCover::Water;
-        result.design_height = nearby_lake->water_surface - 0.65 -
-            nearby_lake->maximum_depth * depth_weight;
+        result.design_height = nearby_lake->water_surface -
+            (0.65 * shelf + nearby_lake->maximum_depth * depth_weight);
         return result;
     }
     if (absolute_distance <= channel_half) {
         const double normalized = channel_half <= 1.0e-9 ? 0.0 : absolute_distance / channel_half;
-        height = water - bed_depth * (1.0 - normalized * normalized);
+        const double thalweg = 1.0 + bank_noise * 0.23 * signed_distance /
+            std::max(1.0, channel_half);
+        height = water - bed_depth * thalweg * smoothstep(0.0, 1.0, 1.0 - normalized);
         result.water = true;
         result.water_kind = TerrainWaterKind::River;
         result.landform = TerrainLandform::River;
@@ -1095,9 +1116,8 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         if (shore_distance < nearby_lake->shoreline_width) {
             const double shore_t = smoothstep(0.0, nearby_lake->shoreline_width,
                 shore_distance);
-            const double shore_height = nearby_lake->water_surface + 0.65 +
-                shore_t * 4.2 + macro_noise * 0.18;
-            height = std::min(height, shore_height);
+            result.river_bank_distance = shore_distance;
+            result.water_surface = nearby_lake->water_surface;
             result.moisture = std::max(result.moisture, 0.92 - shore_t * 0.34);
             result.landform = TerrainLandform::Floodplain;
             result.land_cover = shore_t < 0.48 ? TerrainLandCover::Wetland :
@@ -1164,17 +1184,46 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
             const double tributary_water = nearest.elevation - 2.9;
             result.water_surface = tributary_water;
             result.signed_river_distance = nearest.signed_distance;
+            result.river_bank_distance = nearest.absolute_distance - stream_width * 0.5;
             result.moisture = 1.0;
             result.water = true;
             result.water_kind = TerrainWaterKind::River;
             result.landform = TerrainLandform::River;
             result.land_cover = TerrainLandCover::Water;
             result.design_height = tributary_water - 1.15 *
-                (1.0 - normalized * normalized);
+                smoothstep(0.0, 1.0, 1.0 - normalized);
             return result;
+        }
+        if (stream_width > 0.05) {
+            const double bank_distance = nearest.absolute_distance - stream_width * 0.5;
+            const double width = 24.0 + stream_width;
+            if (bank_distance < width) {
+                const double level = nearest.elevation - 2.9;
+                height = std::lerp(level, height, smoothstep(0.0, width, bank_distance));
+                result.river_bank_distance = bank_distance;
+                result.water_surface = level;
+                result.landform = TerrainLandform::Floodplain;
+            }
         }
     }
 
+    if (nearby_lake != nullptr && lake_q > 1.0 && std::isfinite(lake_q)) {
+        const double shore_distance = (lake_q - 1.0) * nearby_lake->minor_radius;
+        const double width = nearby_lake->shoreline_width;
+        if (shore_distance < width) {
+            // Grade AFTER hills/ridges. An earlier min(height, beach) both
+            // allowed mountains to overwrite the shore and jumped back to
+            // the ungraded terrain at width, forming a vertical retaining wall.
+            const double beach_width = width * 0.42;
+            const double beach = nearby_lake->water_surface +
+                (2.0 + bank_noise * 0.35) * smoothstep(0.0, beach_width, shore_distance);
+            height = std::lerp(beach, height, smoothstep(beach_width, width, shore_distance));
+            result.river_bank_distance = shore_distance;
+            result.water_surface = nearby_lake->water_surface;
+            result.landform = TerrainLandform::Floodplain;
+            result.land_cover = shore_distance < beach_width ? TerrainLandCover::Wetland : TerrainLandCover::OpenLand;
+        }
+    }
     result.design_height = height;
     return result;
 }

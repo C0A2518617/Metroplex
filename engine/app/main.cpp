@@ -11937,6 +11937,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             };
             (void)camera_argument(L"--perf-camera-x=", camera.center_x);
             (void)camera_argument(L"--perf-camera-z=", camera.center_y);
+            if (arguments.find(L"--perf-shore-camera") != std::wstring::npos) {
+                const auto lakes = terrain_heightfield.authored_lakes();
+                const auto rivers = terrain_heightfield.authored_river_centerline();
+                if (!lakes.empty()) {
+                    const auto& lake = lakes.front();
+                    camera.center_x = lake.world_x - std::sin(lake.rotation) * lake.minor_radius;
+                    camera.center_y = lake.world_z + std::cos(lake.rotation) * lake.minor_radius;
+                } else if (!rivers.empty()) {
+                    const auto at = std::min_element(rivers.begin(), rivers.end(), [](const auto& a, const auto& b) {
+                        return std::hypot(a.world_x, a.world_z) < std::hypot(b.world_x, b.world_z);
+                    });
+                    camera.center_x = at->world_x;
+                    camera.center_y = at->world_z;
+                }
+                camera.target_height = terrain_heightfield.sample_render_height(camera.center_x, camera.center_y);
+                core::log_format(core::LogLevel::Info,"Shore camera: x={} z={} ground={}",
+                    camera.center_x,camera.center_y,camera.target_height);
+            }
             (void)camera_argument(L"--perf-camera-yaw=", camera.yaw);
             if (camera_argument(L"--perf-camera-pitch=", camera.pitch)) camera.allow_horizon = true;
             if (camera_argument(L"--perf-camera-fov=", camera.vertical_fov)) camera.allow_horizon = true;

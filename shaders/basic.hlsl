@@ -833,9 +833,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             water_hash01(secondaryUv - float2(0.0f, epsilon),
             seed ^ 0x85ebca6bU, scale * 0.46f);
         const float ripple = (1.0f - lod * 0.78f) * (input.traffic == 23 ? 1.15f : 0.76f);
-        float3 normal = normalize(base_n + float3(
-            ((hxn - hxp) + secondaryX * 0.36f) * ripple,
-            0.0f, ((hzn - hzp) + secondaryZ * 0.36f) * ripple));
+        float3 normal = cinemaWaterNormal(xz, waterAnimationTime);
         const float3 sun = normalize(sunDirection);
         const float ndotl = saturate(dot(normal, sun));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
@@ -884,12 +882,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         lit = saturate(lerp(transmitted, reflectedScene,
             saturate(fresnel * (0.72f + (1.0f - turbidity) * 0.22f))) +
             sunColor * (spec * 0.70f + sunGlitter * 0.32f) * daylight);
-        if (cinemaEnabled()) {
+        {
             // Perspective reflections must use the ray from this fragment to
             // the eye. A single camera-forward vector made the solar path
             // stick to the screen while the camera moved laterally.
             float3 sharedWater=cinemaWater(xz,-viewDirection,sun,
-                sunColor,daylight,nightFactor,waterAnimationTime);
+                sunColor,daylight,nightFactor,waterAnimationTime,input.roadCoordinates.x);
             // Nearby objects retain SSR; block-scale water uses exactly the
             // same world-space material as its non-resident continuation.
             float nearReflection=(1-smoothstep(30,90,cameraWorldHeight))*.25f;

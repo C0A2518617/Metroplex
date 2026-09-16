@@ -37,6 +37,8 @@ CMake POST_BUILD と `package_release.ps1` は `docs/SUPPORT.md` と `docs/KNOWN
 
 実装済みの基盤を「未着手」と書かない。品質合格の証拠が無い項目はゲートとして残す。
 
+- 地形・水面をV6へ変更（旧V4セーブ互換は破棄、新規ワールド必須）。緩い岸、浅瀬、水深色、反射、地形正本と表示の一致を実装。[変更と残るAAA品質ゲート](TERRAIN_WATER_V6_20260916.md)。沿岸植生・侵食地形・新海岸プリセット・全LODの見た目確認は未完了。
+
 - Steamworks へ実績スキーマを公開し、`--steam` 実アカウントで解除を確認する。クライアントは `achievement_catalog.h` / `steam_runtime.h`。公開状態はコード外（**未確認**）
 - ストア起動オプションに `--steam` を付ける（ダッシュボード作業）
 - 複数都市圏を製品約束にするなら `regional::RegionalSystem` を `main.cpp` の tick に載せる。載せないならストア文から外す

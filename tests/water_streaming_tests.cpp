@@ -67,6 +67,11 @@ int main() {
                 // Boundary vertices lie on an interpolated height/water
                 // contour rather than the square heightfield lattice.
                 for(const auto& vertex:b.mesh.vertices) {
+                    const auto depth = vertex.road_coordinates[0];
+                    if (!std::isfinite(depth) || depth < 0.0F) return 16;
+                    const float expected_depth = std::max(0.0F, vertex.position[1] -
+                        field.sample_render_height(vertex.position[0], vertex.position[2]));
+                    if (std::abs(depth - expected_depth) > 0.001F) return 17;
                     const double grid_x=static_cast<double>(vertex.position[0])/spacing;
                     const double grid_z=static_cast<double>(vertex.position[2])/spacing;
                     if(std::abs(grid_x-std::round(grid_x))>1.0e-3 ||
@@ -123,6 +128,7 @@ int main() {
                                     left.position[2]==right.position[2]) {
                                     checked_shared_page_seam=true;
                                     if(left.position[1]!=right.position[1])return 12;
+                                    if(left.road_coordinates[0]!=right.road_coordinates[0])return 18;
                                 }
                             }
                         }

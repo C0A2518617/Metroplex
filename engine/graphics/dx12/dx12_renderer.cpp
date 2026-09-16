@@ -872,6 +872,8 @@ void Dx12Renderer::create_terrain_pipeline() {
     constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32_FLOAT, 0, 24, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 1, DXGI_FORMAT_R32_FLOAT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"TRAFFIC", 0, DXGI_FORMAT_R8_UINT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}
     };
     D3D12_GRAPHICS_PIPELINE_STATE_DESC pipeline_description{};
@@ -2914,6 +2916,9 @@ bool Dx12Renderer::stage_metro_overview(
         if (slot.staged_bytes[index] != sources[index].size()) return false;
     }
     slot.terrain_index_count = static_cast<std::uint32_t>(overview.terrain.indices.size());
+    slot.water_index_begin = overview.authored_river_segments || overview.authored_lake_triangles ?
+        static_cast<std::uint32_t>(overview.core_index_count + overview.horizon_skirt_index_count) :
+        slot.terrain_index_count;
     slot.overlay_index_count = static_cast<std::uint32_t>(overview.overlay.indices.size());
     slot.bounds = overview.bounds;
     slot.used_bytes = 0U;
@@ -2989,6 +2994,9 @@ void Dx12Renderer::upload_metro_overview(
     queue_default_upload(*slot.terrain_indices, terrain_index_bytes);
     queue_default_upload(*slot.terrain_visual, terrain_visual_bytes);
     slot.terrain_index_count = static_cast<std::uint32_t>(overview.terrain.indices.size());
+    slot.water_index_begin = overview.authored_river_segments || overview.authored_lake_triangles ?
+        static_cast<std::uint32_t>(overview.core_index_count + overview.horizon_skirt_index_count) :
+        slot.terrain_index_count;
     slot.used_bytes = terrain_vertex_bytes.size_bytes() + terrain_index_bytes.size_bytes() + terrain_visual_bytes.size_bytes();
 
     if (!overview.overlay.vertices.empty() && !overview.overlay.indices.empty()) {
@@ -4150,11 +4158,23 @@ void Dx12Renderer::render_frame() {
         const auto index_view = metro_overview_.terrain_indices->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
-        command_list_->DrawIndexedInstanced(metro_overview_.terrain_index_count, 1, 0, 0, 0);
+        command_list_->DrawIndexedInstanced(metro_overview_.water_index_begin, 1, 0, 0, 0);
         ++frame_metrics_.draw_calls;
         ++frame_metrics_.overview_terrain_draws;
         ++frame_metrics_.visible_terrain_pages;
         frame_metrics_.triangles += metro_overview_.terrain_index_count / 3U;
+        if (metro_overview_.water_index_begin < metro_overview_.terrain_index_count) {
+            // Water is a real surface above the bed, not background terrain.
+            // A resident ground stencil must not punch page-shaped holes in it.
+            // Real depth still hides it behind edited dry ground; the detailed
+            // +0.02 m water surface subsequently wins over this -0.02 m fallback.
+            bind_terrain_constants(0U);
+            command_list_->SetPipelineState(terrain_pipeline_state_.Get());
+            command_list_->DrawIndexedInstanced(metro_overview_.terrain_index_count -
+                metro_overview_.water_index_begin, 1, metro_overview_.water_index_begin, 0, 0);
+            ++frame_metrics_.draw_calls;
+            ++frame_metrics_.overview_terrain_draws;
+        }
     }
     if (metro_draw_overview_overlay(zoom_band) && metro_overview_.overlay_vertices && metro_overview_.overlay_indices &&
         metro_overview_.overlay_traffic && metro_overview_.overlay_index_count > 0U) {

@@ -29,10 +29,12 @@ enum class TerrainSampleStatus : std::uint8_t { Resident, NotResident, InvalidCo
 
 inline constexpr std::uint32_t terrain_generator_legacy_version = 1U;
 inline constexpr std::uint32_t terrain_generator_current_version = 3U;
-inline constexpr std::uint32_t terrain_generator_blueprint_version = 4U;
+// V6 replaces the discontinuous V4 river/lake cross sections. V4 saves are
+// deliberately unsupported; loading them as another generator is unsafe.
+inline constexpr std::uint32_t terrain_generator_blueprint_version = 6U;
 inline constexpr std::uint32_t terrain_generator_hachiyo_version = 5U;
 inline constexpr std::uint32_t terrain_generator_max_supported_version =
-    terrain_generator_hachiyo_version;
+    terrain_generator_blueprint_version;
 
 [[nodiscard]] inline bool terrain_has_standing_water(TerrainFixture fixture) noexcept {
     return fixture == TerrainFixture::Coastal || fixture == TerrainFixture::RiverValley;
@@ -133,6 +135,7 @@ struct TerrainAuthoredLake {
     double minor_radius = 0.0;
     double rotation = 0.0;
     double water_surface = 0.0;
+    double shoreline_width = 0.0;
 };
 
 struct TerrainResidencyMetrics {
@@ -192,8 +195,7 @@ public:
     // four repeated canonical V4 samples for a bilinear one-pixel result.
     [[nodiscard]] TerrainOverviewSurfaceSample sample_overview_surface(
         double world_x, double world_z) const noexcept;
-    // Presentation-only natural river slope. Never modifies saved heights or
-    // edited/constructed ground; simulation and collision keep their authority.
+    // Same physical surface used by collision, construction and water clipping.
     [[nodiscard]] TerrainOverviewSurfaceSample sample_landscape_surface(
         double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainSuggestedStart suggested_start() const noexcept;

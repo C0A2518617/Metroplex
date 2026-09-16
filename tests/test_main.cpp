@@ -13167,12 +13167,12 @@ void metro_view_tests() {
         blueprint_city_overview.core_vertex_count -
         blueprint_city_overview.horizon_skirt_vertex_count;
     CHECK(authored_water_vertex_count >=
-        (blueprint_city_overview.authored_river_segments + 1U) * 2U);
-    CHECK(authored_water_vertex_count <= blueprint_city_overview.authored_river_segments * 4U);
+        (blueprint_city_overview.authored_river_segments + 1U) * 17U);
+    CHECK(authored_water_vertex_count <= blueprint_city_overview.authored_river_segments * 34U);
     CHECK(blueprint_city_overview.terrain.indices.size() ==
         blueprint_city_overview.core_index_count +
         blueprint_city_overview.horizon_skirt_index_count +
-        blueprint_city_overview.authored_river_segments * 6U);
+        blueprint_city_overview.authored_river_segments * 16U * 6U);
     const auto river_vertex_begin = blueprint_city_overview.core_vertex_count +
         blueprint_city_overview.horizon_skirt_vertex_count;
     bool ribbon_is_authored_water = false;
@@ -13194,17 +13194,32 @@ void metro_view_tests() {
     CHECK(metro_overview_water_surface_offset_m < .02);
     for(const auto* water_mesh:{&blueprint_close_overview,&blueprint_city_overview}) {
         const auto start=water_mesh->core_vertex_count+water_mesh->horizon_skirt_vertex_count;
-        for(std::size_t i=start;i+1<water_mesh->terrain.vertices.size();i+=32U) {
+        for(std::size_t i=start;i+16<water_mesh->terrain.vertices.size();i+=17U*16U) {
             const auto& a=water_mesh->terrain.vertices[i].position;
-            const auto& b=water_mesh->terrain.vertices[i+1].position;
+            const auto& b=water_mesh->terrain.vertices[i+16].position;
             const double x=(double(a[0])+b[0])*.5,z=(double(a[2])+b[2])*.5;
             double best=std::numeric_limits<double>::max(),expected_height=0,expected_width=0;
+            bool matched_source = false;
             for(const auto& stream:source_waterways) for(std::size_t j=1;j<stream.centerline.size();++j) {
                 const auto& p=stream.centerline[j-1];const auto& q=stream.centerline[j];
                 const double dx=q.world_x-p.world_x,dz=q.world_z-p.world_z;
                 const double t=std::clamp(((x-p.world_x)*dx+(z-p.world_z)*dz)/
                     std::max(1.e-9,dx*dx+dz*dz),0.0,1.0);
                 const double distance=std::hypot(x-p.world_x-dx*t,z-p.world_z-dz*t);
+                const double candidate_height = p.water_surface+(q.water_surface-p.water_surface)*t+
+                    metro_overview_water_surface_offset_m;
+                const double candidate_width = p.width+(q.width-p.width)*t;
+                // At a confluence two source centre lines share one position.
+                // Match the complete cross-section, not an arbitrary nearest tie.
+                if (distance < .02 && std::abs(a[1]-candidate_height) < .02 &&
+                    std::abs(std::hypot(double(a[0])-b[0],double(a[2])-b[2])-candidate_width) < .03) {
+                    matched_source = true;
+                    expected_height = candidate_height;
+                    expected_width = candidate_width;
+                    best = distance;
+                    break;
+                }
+                if (matched_source) continue;
                 if(distance<best) {
                     best=distance;
                     expected_height=p.water_surface+(q.water_surface-p.water_surface)*t+
@@ -13212,6 +13227,7 @@ void metro_view_tests() {
                     expected_width=p.width+(q.width-p.width)*t;
                 }
             }
+            CHECK(matched_source);
             CHECK(best<.02);
             CHECK(std::abs(a[1]-expected_height)<.02);
             // Resident water pages are authored at surface +0.02 m. The
@@ -13227,7 +13243,17 @@ void metro_view_tests() {
     for(const auto& vertex:blueprint_city_overview.terrain.vertices) {
         for(const auto coordinate:vertex.position) CHECK(std::isfinite(coordinate));
         for(const auto normal:vertex.normal) CHECK(std::isfinite(normal));
+        CHECK(std::isfinite(vertex.water_depth));
     }
+    bool shallow_water = false, deep_water = false;
+    for (std::size_t index = river_vertex_begin;
+         index < blueprint_city_overview.terrain.vertices.size(); ++index) {
+        const auto depth = blueprint_city_overview.terrain.vertices[index].water_depth;
+        CHECK(depth >= 0.0F);
+        shallow_water = shallow_water || depth < 0.15F;
+        deep_water = deep_water || depth > 2.0F;
+    }
+    CHECK(shallow_water && deep_water);
     std::unordered_set<std::uint8_t> authored_covers;
     for (std::size_t index = 0U; index < blueprint_city_overview.core_vertex_count; ++index) {
         terrain::TerrainLandCover cover = terrain::TerrainLandCover::Water;
@@ -13244,11 +13270,11 @@ void metro_view_tests() {
     terrain::TerrainHeightfield lakeside_overview_field(lakeside_overview_config);
     const auto lakeside_city_overview = build_metro_overview(
         lakeside_overview_field, nullptr, nullptr, MetroZoomBand::City);
-    CHECK(lakeside_city_overview.authored_lake_triangles == 128U);
+    CHECK(lakeside_city_overview.authored_lake_triangles == 128U * 47U);
     CHECK(lakeside_city_overview.terrain.indices.size() ==
         lakeside_city_overview.core_index_count +
         lakeside_city_overview.horizon_skirt_index_count +
-        lakeside_city_overview.authored_river_segments * 6U +
+        lakeside_city_overview.authored_river_segments * 16U * 6U +
         lakeside_city_overview.authored_lake_triangles * 3U);
     bool lake_disc_is_authored_water = false;
     const auto lakeside_water_vertex_begin = lakeside_city_overview.core_vertex_count +

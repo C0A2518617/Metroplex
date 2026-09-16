@@ -4,6 +4,7 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 
 ## 現行の制約
 
+- 河川段丘・湖畔盆地は地形generator V6へ移行。旧V4セーブはロードできないため、新規ワールドが必要。セーブの自動変換・削除は行わない。V1–3とHachiyo V5は対象外。
 - 本番 HUD は Microsoft Edge WebView2 Evergreen。初期化・遷移・profile 保存に失敗すると原因を表示し、機能を絞ったネイティブ UI へ切り替わる（`engine/platform/windows/webview2_host.cpp`）。
 - チュートリアル `TutorialCourse::FirstCity` が教える鉄道は各駅停車 1 系統。快速・運賃戦略・複雑な運行はこのコースの対象外（`engine/game/game_session.h`）。
 - Asset Builder の glTF / GLB / FBX はメタデータ契約のみ。プレビュー import は OBJ。Workshop 公開は未実装（`engine/assets/asset_builder.cpp`）。
@@ -23,6 +24,7 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 
 ## English
 
+- River-terrace/lakeside terrain now uses generator V6. V4 saves are unsupported; start a new world. Saves are not automatically migrated or deleted. V1–3 and Hachiyo V5 are unaffected by this compatibility break.
 - Full player HUD needs WebView2 Evergreen; native UI is a fallback.
 - Tutorial covers one local rail service only.
 - glTF/GLB/FBX are metadata-only; OBJ is the importer; no Workshop.

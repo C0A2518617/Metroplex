@@ -61,8 +61,8 @@ float sample_landscape_height(const terrain::TerrainHeightfield& field,
     std::int64_t x, std::int64_t z) noexcept {
     if (field.config().generator_version != terrain::terrain_generator_blueprint_version)
         return sample_world_height(field, x, z);
-    return field.sample_landscape_surface(x * field.config().sample_spacing,
-        z * field.config().sample_spacing).height;
+    return field.sample_render_height(x * field.config().sample_spacing,
+        z * field.config().sample_spacing);
 }
 
 terrain::WaterClassification query_authoritative_water(const terrain::TerrainHeightfield& heightfield,
@@ -166,11 +166,11 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
         const double spacing = memo.heightfield.config().sample_spacing;
         const auto bank = memo.heightfield.sample_authored_surface(gx * spacing, gz * spacing);
         if (bank.available && !bank.water && bank.landform == terrain::TerrainLandform::Floodplain &&
-            bank.river_bank_distance >= 0.0 && bank.river_bank_distance < 12.0) {
+            bank.river_bank_distance >= 0.0 && bank.river_bank_distance < 36.0) {
             // Dry alluvium is never encoded as the fully wet (blue) terrain
             // class. Its gravel fades naturally into grass across the slope.
             return terrain::pack_terrain_visual(true, terrain::WaterBodyType::River,
-                static_cast<float>(0.30 + 0.70 * bank.river_bank_distance / 12.0), curvature);
+                static_cast<float>(0.30 + 0.70 * bank.river_bank_distance / 36.0), curvature);
         }
     }
     const int search_radius = memo.shoreline_search_radius;
@@ -204,11 +204,25 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     return terrain::pack_terrain_visual(near_water, water_type, proximity, curvature);
 }
 
+std::uint32_t terrain_source_step(const terrain::TerrainPage& source, double extent,
+    std::uint32_t render_step, const TerrainRenderSampleMemo& memo) {
+    std::uint32_t step = std::max(1U, render_step);
+    if (memo.heightfield.config().generator_version == terrain::terrain_generator_blueprint_version) {
+        const auto bank = memo.heightfield.sample_authored_surface(
+            (source.coord.x + 0.5) * extent, (source.coord.z + 0.5) * extent);
+        // Spend geometry at the water/ground intersection, not uniformly over
+        // the world. Coarse triangles otherwise reintroduce a zigzag contour.
+        if (std::abs(bank.river_bank_distance) < extent * 0.75 + 8.0)
+            step = 1U;
+    }
+    return step;
+}
+
 void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainPage& source,
     double extent, double spacing, std::uint32_t render_step,
     std::span<const TerrainRenderCutout> cutouts, TerrainRenderSampleMemo& memo) {
     const auto resolution = source.resolution;
-    const std::uint32_t step = std::max(1U, render_step);
+    const auto step = terrain_source_step(source, extent, render_step, memo);
     const std::uint32_t render_resolution = (resolution - 1U) / step + 1U;
     const auto vertex_offset = static_cast<std::uint32_t>(dest.mesh.vertices.size());
     dest.mesh.vertices.reserve(dest.mesh.vertices.size() + static_cast<std::size_t>(render_resolution) * render_resolution);
@@ -222,9 +236,12 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
     // scales must describe the broad landform rather than one authored terrace
     // riser. Sample the authoritative (including edited) heightfield over a
     // physical macro span, using the same presentation bank grading as vertices.
-    const double macro_normal_metres = step >= 8U ? 96.0 : (step >= 4U ? 32.0 : 0.0);
+    const bool continuous_normals = memo.heightfield.config().generator_version ==
+        terrain::terrain_generator_blueprint_version;
+    const double macro_normal_metres = continuous_normals ? 8.0 :
+        step >= 8U ? 96.0 : (step >= 4U ? 32.0 : 0.0);
     const auto normal_step = macro_normal_metres > 0.0 ? std::max<std::int64_t>(
-        static_cast<std::int64_t>(step), static_cast<std::int64_t>(
+        continuous_normals ? 1 : static_cast<std::int64_t>(step), static_cast<std::int64_t>(
             std::llround(macro_normal_metres / std::max(1.0e-6, spacing)))) :
         static_cast<std::int64_t>(step);
     const float inv_span = static_cast<float>(1.0 / std::max(1.0e-6,
@@ -246,6 +263,11 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             const float dz = (south - north) * inv_span;
             const float inv = 1.0F / std::max(1.0e-5F, std::sqrt(dx * dx + 1.0F + dz * dz));
             dest.mesh.vertices.push_back({{world_x, height, world_z}, {-dx * inv, inv, -dz * inv}});
+            if (memo.heightfield.config().generator_version == terrain::terrain_generator_blueprint_version) {
+                const auto bank = memo.heightfield.sample_authored_surface(world_x, world_z);
+                if (bank.available && !bank.water)
+                    dest.mesh.vertices.back().shore_distance = static_cast<float>(std::max(0.0, bank.river_bank_distance));
+            }
             dest.visual_values.push_back(encode_terrain_sample(
                 source, sample_x, sample_z, memo));
         }
@@ -366,7 +388,8 @@ std::uint64_t local_water_content(const terrain::TerrainHeightfield&, terrain::T
 void append_terrain_source_visual(std::vector<std::uint8_t>& dest,
     const terrain::TerrainPage& source, std::uint32_t render_step, TerrainRenderSampleMemo& memo) {
     const auto resolution = source.resolution;
-    const std::uint32_t step = std::max(1U, render_step);
+    const auto step = terrain_source_step(source,
+        (resolution - 1U) * source.sample_spacing, render_step, memo);
     const std::uint32_t render_resolution = (resolution - 1U) / step + 1U;
     dest.reserve(dest.size() + static_cast<std::size_t>(render_resolution) * render_resolution);
     for (std::uint32_t z = 0; z < render_resolution; ++z) {
@@ -849,7 +872,7 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
             const float height = heightfield.sample_render_height(world_x, world_z);
             // Zero is the actual edited-terrain/water-surface intersection.
             result.field = height - static_cast<float>(authored.water_surface + 0.02);
-            result.wet = authored.water && height <= authored.water_surface + 0.25;
+            result.wet = result.field <= 0.0F;
             // The scalar sign must agree with the final classification. In
             // particular, terrain edits can raise an authored river sample
             // above the water surface and must cut a real dry opening.
@@ -868,7 +891,7 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
     const auto crossing = [](const ShoreSample& a, const ShoreSample& b) {
         const float denominator = a.field - b.field;
         const float t = std::abs(denominator) > 1.0e-6F ?
-            std::clamp(a.field / denominator, 0.02F, 0.98F) : 0.5F;
+            std::clamp(a.field / denominator, 0.0F, 1.0F) : 0.5F;
         ShoreSample result{};
         result.x = std::lerp(a.x, b.x, t);
         result.y = std::lerp(a.y, b.y, t);
@@ -894,6 +917,10 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
             const auto& vertex = polygon[index];
             mesh.vertices.push_back({{vertex.x, vertex.y, vertex.z},
                 {0.07F, 0.22F, 0.40F, 0.94F}});
+            // Water owns otherwise unused road coordinates: X is physical
+            // optical depth. The common shader uses it at every viewing scale.
+            mesh.vertices.back().road_coordinates[0] = std::max(0.0F,
+                vertex.y - heightfield.sample_render_height(vertex.x, vertex.z));
             mesh.structural_values.push_back(traffic);
         }
         for (std::uint32_t index = 1U; index + 1U < count; ++index)

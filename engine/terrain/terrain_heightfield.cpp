@@ -111,6 +111,7 @@ bool is_supported_terrain_config(const TerrainConfig& config) noexcept {
         TerrainBlueprintPreset::LakesideBasin;
     return config.generator_version >= terrain_generator_legacy_version &&
         config.generator_version <= terrain_generator_max_supported_version &&
+        config.generator_version != 4U &&
         valid_blueprint_preset &&
         (config.generator_version == terrain_generator_blueprint_version ||
             config.blueprint_preset == TerrainBlueprintPreset::RiverTerrace) &&
@@ -215,11 +216,15 @@ public:
         width_ = static_cast<std::size_t>(std::llround((maximum_x - minimum_x_) / spacing)) + 1U;
         height_ = static_cast<std::size_t>(std::llround((maximum_z - minimum_z_) / spacing)) + 1U;
         heights_.resize(width_ * height_);
+        shores_.resize(width_ * height_);
         for (std::size_t z = 0U; z < height_; ++z) {
             for (std::size_t x = 0U; x < width_; ++x) {
-                heights_[z * width_ + x] = clamp_blueprint_height(blueprint,
-                    minimum_x_ + static_cast<double>(x) * spacing_,
-                    minimum_z_ + static_cast<double>(z) * spacing_);
+                const auto sample = blueprint.sample_preview(
+                    minimum_x_ + static_cast<double>(x) * spacing_ + origin.x,
+                    minimum_z_ + static_cast<double>(z) * spacing_ + origin.z);
+                heights_[z * width_ + x] = static_cast<float>(std::clamp(
+                    sample.design_height, -double(maximum_safe_height), double(maximum_safe_height)));
+                shores_[z * width_ + x] = std::abs(sample.river_bank_distance) < 64.0;
             }
         }
     }
@@ -233,6 +238,10 @@ public:
         const auto z0 = static_cast<std::size_t>(std::floor(gz));
         const auto x1 = std::min(x0 + 1U, width_ - 1U);
         const auto z1 = std::min(z0 + 1U, height_ - 1U);
+        // Shallow beaches have little relief but require exact contours. A
+        // height-range test alone would rasterize them into 32 m cells.
+        if (shores_[z0 * width_ + x0] || shores_[z0 * width_ + x1] ||
+            shores_[z1 * width_ + x0] || shores_[z1 * width_ + x1]) return false;
         const float h00 = heights_[z0 * width_ + x0];
         const float h10 = heights_[z0 * width_ + x1];
         const float h01 = heights_[z1 * width_ + x0];
@@ -259,6 +268,7 @@ private:
     std::size_t width_ = 0U;
     std::size_t height_ = 0U;
     std::vector<float> heights_;
+    std::vector<bool> shores_;
 };
 
 namespace {
@@ -645,36 +655,10 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
 
 TerrainOverviewSurfaceSample TerrainHeightfield::sample_landscape_surface(
     double world_x, double world_z) const noexcept {
+    // No presentation-only grading: collision, construction, water clipping
+    // and every terrain LOD now derive from the same continuous V6 surface.
     auto result = sample_overview_surface(world_x, world_z);
-    const auto& authored = result.authored;
-    if (config_.generator_version != terrain_generator_blueprint_version ||
-        !authored.available || authored.water ||
-        authored.landform != TerrainLandform::Floodplain ||
-        authored.river_bank_distance < 0.0 || authored.river_bank_distance >= 12.0)
-        return result;
-    // V4 has a 2.4 m discontinuity at the river boundary. A height-grid mesh
-    // turns it into alternating vertical teeth at every diagonal crossing.
-    // Grade only the natural dry bank; the canonical saved generator stays
-    // byte-identical. Protect edited pages with a smooth 16 m exterior collar.
-    double edit_weight = 1.0;
-    const auto center = page_coord(world_x, world_z);
-    const int radius = std::max(1, static_cast<int>(std::ceil(16.0 / page_extent_)));
-    for (int dz = -radius; dz <= radius; ++dz) for (int dx = -radius; dx <= radius; ++dx) {
-        const TerrainPageCoord coord{center.x + dx, center.z + dz};
-        const auto resident = pages_.find(coord);
-        const auto stored = stored_pages_.find(coord);
-        if (!(resident != pages_.end() && resident->second.edited) &&
-            !(stored != stored_pages_.end() && stored->second.edited)) continue;
-        const double x0 = static_cast<double>(coord.x) * page_extent_;
-        const double z0 = static_cast<double>(coord.z) * page_extent_;
-        const double distance = std::hypot(world_x - std::clamp(world_x, x0, x0 + page_extent_),
-            world_z - std::clamp(world_z, z0, z0 + page_extent_));
-        edit_weight = std::min(edit_weight, smoothstep(0.0, 16.0, distance));
-    }
-    const double bank = smoothstep(0.0, 12.0, authored.river_bank_distance);
-    const double graded = authored.water_surface +
-        (static_cast<double>(result.height) - authored.water_surface) * bank;
-    result.height = static_cast<float>(std::lerp(static_cast<double>(result.height), graded, edit_weight));
+    result.height = sample_render_height(world_x, world_z);
     return result;
 }
 
@@ -773,7 +757,7 @@ std::vector<TerrainAuthoredLake> TerrainHeightfield::authored_lakes() const {
             lake.major_radius <= 0.0 || lake.minor_radius <= 0.0) continue;
         result.push_back({lake.center.x - origin.x, lake.center.z - origin.z,
             lake.major_radius, lake.minor_radius,
-            std::atan2(lake.major_axis.z, lake.major_axis.x), lake.water_surface});
+            std::atan2(lake.major_axis.z, lake.major_axis.x), lake.water_surface, lake.shoreline_width});
     }
     return result;
 }

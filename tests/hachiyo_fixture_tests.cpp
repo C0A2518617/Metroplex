@@ -125,6 +125,8 @@ int main() {
     const auto overview=graphics::build_metro_overview(region,nullptr,nullptr,graphics::MetroZoomBand::City);
     std::size_t checked_land=0;
     for (std::size_t i=0;i<overview.core_vertex_count;++i) {
+        // V5 has no signed-shore metadata; zero is a beach, not "unavailable".
+        if (overview.terrain.vertices[i].shore_distance >= 0.0F) return 24;
         const auto& p=overview.terrain.vertices[i].position;
         if (std::abs(p[0]-3840)<100 && std::abs(p[2]-3072)<100) {
             bool wet=false; terrain::WaterBodyType type{}; float proximity=0,curvature=0;

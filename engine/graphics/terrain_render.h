@@ -28,6 +28,10 @@ inline constexpr std::uint8_t water_traffic_river = 23;
 struct TerrainRenderVertex {
     float position[3]{};
     float normal[3]{0.0F, 1.0F, 0.0F};
+    // Metres below the shared water surface. Negative means ordinary terrain.
+    float water_depth = -1.0F;
+    // Unquantized dry-bank distance; -1 for water/unavailable legacy terrain.
+    float shore_distance = -1.0F;
 };
 
 struct TerrainRenderMesh {

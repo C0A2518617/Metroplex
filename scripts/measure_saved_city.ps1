@@ -1,5 +1,10 @@
 param(
-    [Parameter(Mandatory=$true)][string]$Save,
+    [string]$Save,
+    [ValidateSet('river-terrace','lakeside-basin','coastal')][string]$FreshTerrain,
+    [UInt64]$Seed=1000,
+    [switch]$ShoreCamera,
+    [ValidateSet('none','material','height','slope','normal','rock','shore','lod','noise','curvature')]
+    [string]$TerrainDebug='none',
     [Parameter(Mandatory=$true)][string]$OutputRoot,
     [ValidateSet('none','power','water','sewage','air')][string]$View='none',
     [ValidateSet(1,2,10,100)][int]$Speed=10,
@@ -26,20 +31,28 @@ param(
 )
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
-$source=(Resolve-Path -LiteralPath $Save).Path
+if ((!$Save -and !$FreshTerrain) -or ($Save -and $FreshTerrain)) { throw 'Specify either Save or FreshTerrain.' }
+$source=if($Save) { (Resolve-Path -LiteralPath $Save).Path } else { $null }
 $destination=[IO.Path]::GetFullPath($(if([IO.Path]::IsPathRooted($OutputRoot)) { $OutputRoot } else { Join-Path $repo $OutputRoot }))
 if(Test-Path -LiteralPath $destination) { throw 'Use a fresh output directory' }
 $profile=Join-Path $destination 'profile'
 New-Item -ItemType Directory -Path $profile -Force | Out-Null
 $snapshot=Join-Path $destination 'input.mplxsave'
-Copy-Item -LiteralPath $source -Destination $snapshot
-$sourceHash=(Get-FileHash -LiteralPath $snapshot -Algorithm SHA256).Hash
+$sourceHash=$null
+if($source) {
+    Copy-Item -LiteralPath $source -Destination $snapshot
+    $sourceHash=(Get-FileHash -LiteralPath $snapshot -Algorithm SHA256).Hash
+}
 $report=Join-Path $destination 'result.txt'
 $arguments=@('--perf-ui-soak','--perf-fixed-ui',"--perf-fixed-speed=$Speed",
     '--perf-still-camera','--perf-cap-60','--perf-width=1920','--perf-height=1080',
     "--perf-warmup=$WarmupFrames",'--g0-water-reference',
     "--perf-seconds=$Seconds",('--perf-profile="'+$profile+'"'),
-    ('--perf-capture="'+$report+'"'),('--perf-city-source="'+$snapshot+'"'))
+    ('--perf-capture="'+$report+'"'))
+if($source) { $arguments+=('--perf-city-source="'+$snapshot+'"') }
+else { $arguments+=@("--terrain=$FreshTerrain","--seed=$Seed") }
+if($ShoreCamera) { $arguments+='--perf-shore-camera' }
+if($TerrainDebug -ne 'none') { $arguments+='--terrain-debug='+$TerrainDebug }
 foreach($entry in @(@('x',$CameraX),@('z',$CameraZ),@('height',$CameraHeight),@('pitch',$CameraPitch),@('yaw',$CameraYaw))) {
     $arguments+='--perf-camera-'+$entry[0]+'='+$entry[1].ToString([Globalization.CultureInfo]::InvariantCulture)
 }
@@ -70,7 +83,8 @@ Get-ChildItem -LiteralPath (Join-Path $repo 'build/web-ui-release/bin/shaders') 
     executable_sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
     shader_sha256=$shaderHashes
     created=(Get-Date).ToString('o'); arguments=$arguments
-    note='Isolated copied save. Scene/sequence readback frames are INCLUDED in soak timings; measure performance in a separate run without SceneCapture or Sequence.'
+    fresh_terrain=$FreshTerrain; seed=$Seed
+    note='Isolated profile, copied save or fresh generated terrain. Scene readback is included in timing; not a play-performance benchmark.'
 } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $destination 'capture.json') -Encoding utf8
 $previousLocal=$env:LOCALAPPDATA
 try {

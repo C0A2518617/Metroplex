@@ -543,6 +543,7 @@ private:
         std::unique_ptr<Dx12Buffer> overlay_traffic;
         RoadRenderBounds bounds{};
         std::uint32_t terrain_index_count = 0;
+        std::uint32_t water_index_begin = 0;
         std::uint32_t overlay_index_count = 0;
         std::uint64_t content_hash = 0;
         std::uint64_t staging_content_hash = 0;
