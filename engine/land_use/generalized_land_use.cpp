@@ -244,8 +244,17 @@ void GeneralizedLandUseSystem::update_property_market(
         const auto land_value = land_value_ == nullptr ? 0.5 : land_value_->value(chunk_index,
             component == LandUseComponent::Commercial ? LandValueUse::Commercial :
             component == LandUseComponent::Industrial ? LandValueUse::Industrial : LandValueUse::Office);
+        // Physical job capacity is zero before the first office is built, but
+        // AggregateEconomy already publishes a capacity-independent office
+        // demand index. Convert that latent demand into prospective jobs so an
+        // office-zoned district can issue its first permit instead of waiting
+        // for an office building that the same zero-capacity signal prevents.
+        const auto latent_office_jobs = static_cast<double>(
+            world_.chunks()[chunk_index].aggregate().working_age_population) *
+            economy_.config().office_job_share * economy_state.office_demand;
         const auto desired_jobs = component == LandUseComponent::Office ?
-            std::max(0.0, economy_state.office_jobs_available * (0.85 + 0.30 * economy_state.office_demand)) :
+            std::max({0.0, economy_state.office_jobs_available,
+                latent_office_jobs}) :
             std::max(0.0, sector.employment +
                 std::max(0.0, sector.unmet_demand) * config_.property_demand_employment_factor +
                 std::max(0.0, sector.demand - sector.employment) * 0.10);

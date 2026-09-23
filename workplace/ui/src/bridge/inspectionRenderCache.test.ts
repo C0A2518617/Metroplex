@@ -1,0 +1,110 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+const runtimeSource = readFileSync(new URL("../../../runtime.js", import.meta.url), "utf8");
+
+class ElementStub {
+  children: ElementStub[] = [];
+  className = "";
+  textContent = "";
+  replacements = 0;
+  listeners = new Map<string, () => void>();
+  title = "";
+  dataset: Record<string, string> = {};
+  attributes: Record<string, string> = {};
+  style: Record<string, string> = {};
+  classList = { add() {}, remove() {}, toggle() {}, contains() { return false; } };
+  contains() { return false; }
+  querySelectorAll() { return []; }
+  get firstElementChild() { return this.children[0] ?? this.querySelector(':first-child'); }
+  getBoundingClientRect() { return {left:0,top:0,width:1920,height:1080}; }
+  append(...children: ElementStub[]) { this.children.push(...children); }
+  prepend(...children: ElementStub[]) { this.children.unshift(...children); }
+  appendChild(child: ElementStub) { this.children.push(child); }
+  private queried = new Map<string, ElementStub>();
+  querySelector(selector: string) {
+    if (!this.queried.has(selector)) this.queried.set(selector, new ElementStub());
+    return this.queried.get(selector)!;
+  }
+  replaceChildren(...children: ElementStub[]) { ++this.replacements; this.children = children; }
+  setAttribute(name: string, value: string) { this.attributes[name] = value; }
+  addEventListener(name: string, listener: () => void) { this.listeners.set(name, listener); }
+}
+
+
+function inspectorRuntime() {
+  const nodes = new Map<string, ElementStub>();
+  const node = (id: string) => {
+    if (!nodes.has(id)) nodes.set(id,new ElementStub());
+    return nodes.get(id)!;
+  };
+  let listener: ((event: {data: Record<string, unknown>}) => void) | undefined;
+  const document = {
+    documentElement:new ElementStub(), head:new ElementStub(), body:new ElementStub(),
+    activeElement:null as ElementStub | null,
+    createElement:()=>new ElementStub(), getElementById:node,
+    querySelector:()=>null, querySelectorAll:()=>[], addEventListener() {},
+  };
+  const window = {
+    MetroplexI18n:{
+      locale:"en-US",
+      source:(value:unknown)=>String(value ?? ""),
+      text:(value:unknown)=>String(value ?? ""),
+      setLocale(locale:string) { this.locale=locale; },
+    }, addEventListener() {},dispatchEvent() {},
+    chrome:{webview:{postMessage() {},addEventListener:(_name:string,callback:typeof listener)=>{listener=callback;}}},
+  };
+  runInNewContext(runtimeSource, {
+    document,window,location:{search:"?native=1"},URLSearchParams,
+    setTimeout() {},performance:{now:()=>0},CustomEvent:class {},
+    MutationObserver:class {observe() {} disconnect() {}},
+    HTMLInputElement:class {},HTMLTextAreaElement:class {},HTMLSelectElement:class {},
+  });
+  return {node,document,window,send:(inspection:Record<string,unknown>)=> {
+    if (!listener) throw new Error("Native snapshot listener missing");
+    listener({data:{type:"snapshot",inspection}});
+  }};
+}
+
+describe("native inspection render cache",()=>{
+  it("preserves DOM for unchanged snapshots and refreshes changed values and selection",()=>{
+    const ui=inspectorRuntime();
+    const inspection={visible:true,kind:"building",id:7,title:"Home",rows:[{label:"Residential",value:"2 / 4"}]};
+    ui.send(inspection);
+    const sections=ui.node("inspectionSections");
+    const child=sections.children[0];
+    expect(child).toBeDefined();
+    const count=sections.replacements;
+    ui.send({...inspection,rows:[{label:"Residential",value:"2 / 4"}]});
+    expect(sections.replacements).toBe(count);
+    expect(sections.children[0]).toBe(child);
+    ui.send({...inspection,rows:[{label:"Residential",value:"3 / 4"}]});
+    expect(sections.replacements).toBe(count+1);
+    ui.send({...inspection,id:8,title:"Shop"});
+    expect(ui.node("inspectionTitle").textContent).toBe("Shop");
+    ui.send({visible:false});
+    expect(ui.node("inspectorPanel").attributes["aria-hidden"]).toBe("true");
+    ui.send(inspection);
+    expect(ui.node("inspectorPanel").attributes["aria-hidden"]).toBe("false");
+  });
+  it("invalidates language/mode changes and resumes authoritative names after editing",()=>{
+    const ui=inspectorRuntime();
+    const inspection={visible:true,kind:"building",id:7,title:"Home",rows:[{label:"Residential",value:"2 / 4"}],
+      advancedRows:[{label:"Land value",value:"80"}]};
+    ui.send(inspection);
+    const sections=ui.node("inspectionSections");
+    const count=sections.replacements;
+    ui.window.MetroplexI18n.locale="ja-JP";
+    ui.send(inspection);
+    expect(sections.replacements).toBe(count+1);
+    ui.node("inspectionModeToggle").listeners.get("click")!();
+    expect(sections.replacements).toBe(count+2);
+    ui.document.activeElement=ui.node("inspectionTitle");
+    ui.document.activeElement.textContent="Draft name";
+    ui.send(inspection);
+    expect(ui.node("inspectionTitle").textContent).toBe("Draft name");
+    ui.document.activeElement=null;
+    ui.send(inspection);
+    expect(ui.node("inspectionTitle").textContent).toBe("Home");
+  });
+});

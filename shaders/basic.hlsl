@@ -1,4 +1,7 @@
 #include "vehicle_material.h"
+#include "parcel_material.h"
+#include "vegetation_lod.h"
+#include "information_view.hlsli"
 
 struct VertexInput {
     float3 position : POSITION;
@@ -55,6 +58,7 @@ struct PixelInput {
     nointerpolation uint assetMaterial : TEXCOORD6;
     float3 cameraRelativePosition : TEXCOORD7;
     float3 foliageNormal : TEXCOORD8;
+    nointerpolation uint2 vegetationData : TEXCOORD9;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -69,7 +73,6 @@ cbuffer CameraConstants : register(b0) {
 
 cbuffer RoadTextureConstants : register(b1) { uint roadTextureSliceCount; };
 Texture2DArray roadTextures : register(t0);
-Texture2D<float> directionalShadow : register(t1);
 Texture2D<float4> opaqueScene : register(t2);
 Texture2D<float> opaqueDepth : register(t3);
 SamplerState roadTextureSampler : register(s0);
@@ -94,23 +97,7 @@ cbuffer TerrainMaterialConstants : register(b2) {
 #define cameraEyeRelative float3(clipMinX, clipMinZ, clipMaxX)
 #define waterAnimationTime clipMaxZ
 
-cbuffer SceneLightConstants : register(b3) {
-    float4 lightRow0;
-    float4 lightRow1;
-    float4 lightRow2;
-    float4 lightRow3;
-    float2 lightOriginXZ;
-    float shadowEnabled;
-    float shadowStrength;
-    float3 sunDirection;
-    float shadowTexelSize;
-    float shadowQuality;
-    float daylight;
-    float nightFactor;
-    float lightPadding0;
-    float3 sunColor;
-    float informationWeatherPacked;
-};
+#include "sun_shadow.hlsli"
 
 float informationViewStrengthValue() { return fmod(informationWeatherPacked, 2.0f); }
 float weatherWetness() { return fmod(floor(informationWeatherPacked * 0.5f + 0.0001f),2.0f); }
@@ -267,12 +254,101 @@ PixelInput main(VertexInput input) {
     // derivatives after interpolation of absolute map coordinates loses the
     // sub-pixel differences on distant lots, turning flat walls into speckles.
     output.cameraRelativePosition = relative;
+    output.vegetationData = uint2(0U, 0U);
     if(smoke) {
         output.color.a=smokeOpacity;
         // No smoke in opaque/depth/shadow passes. The renderer replays only
         // these exact triangle spans after solids using no depth writes.
         if(clipPad!=0x534d4bU) output.position=float4(0,0,-1,1);
     }
+    return output;
+}
+
+struct FoliageInstanceInput {
+    float3 translation : INSTANCE_POSITION;
+    float scale : INSTANCE_SCALE;
+    float yaw : INSTANCE_YAW;
+    uint landCover : INSTANCE_COVER;
+    uint2 stableId : INSTANCE_ID;
+};
+
+struct ActorInterpolationInput {
+    float3 previousPosition : POSITION1;
+};
+
+struct CompactActorInstanceInput {
+    float3 position : INSTANCE_POSITION;
+    float yaw : INSTANCE_YAW;
+    float3 previousPosition : INSTANCE_PREVIOUS_POSITION;
+    float previousYaw : INSTANCE_PREVIOUS_YAW;
+    float4 tint : INSTANCE_TINT;
+    uint2 stableId : INSTANCE_ID;
+    uint templateKey : INSTANCE_TEMPLATE;
+};
+
+PixelInput actorInstancedVS(VertexInput input, CompactActorInstanceInput instance) {
+    const float interpolation=saturate(asfloat(clipPad));
+    const float3 translation=lerp(instance.previousPosition,instance.position,interpolation);
+    const float delta=atan2(sin(instance.yaw-instance.previousYaw),cos(instance.yaw-instance.previousYaw));
+    const float yaw=instance.previousYaw+delta*interpolation;
+    const float sine=sin(yaw), cosine=cos(yaw);
+    const float2 local=input.position.xz;
+    input.position.xz=float2(local.x*cosine-local.y*sine,
+        local.x*sine+local.y*cosine)+translation.xz;
+    input.position.y+=translation.y;
+    // LOD occupies 72-key pages; the low semantic page still identifies the
+    // six vehicle styles. Apply each instance's paint in every distance tier.
+    if((instance.templateKey%72U)<24U && input.traffic==50U &&
+        vehicle_material_from(input.roadFlags)==vehicle_material_paint)
+        input.vertexColor.rgb*=instance.tint.rgb;
+    input.vertexColor.a*=instance.tint.a;
+    PixelInput output=main(input);
+    const float2 normalXZ=output.foliageNormal.xz;
+    output.foliageNormal.xz=float2(normalXZ.x*cosine-normalXZ.y*sine,
+        normalXZ.x*sine+normalXZ.y*cosine);
+    return output;
+}
+
+PixelInput actorInterpolatedVS(VertexInput input, ActorInterpolationInput previous) {
+    input.position = lerp(previous.previousPosition, input.position,
+        saturate(asfloat(clipPad)));
+    return main(input);
+}
+
+PixelInput foliageInstancedVS(VertexInput input, FoliageInstanceInput instance) {
+    if (clipPad == vegetation_resident_colour_marker ||
+        clipPad == vegetation_resident_shadow_marker) {
+        const float2 centerRelative = instance.translation.xz - cameraOriginXZ;
+        if (!vegetation_resident_instance_selected(clipPad,
+            dot(centerRelative, centerRelative), instance.landCover)) {
+            // All vertices of a rejected instance share this position, so the
+            // primitive is degenerate and outside the depth clip volume. Skip
+            // transforms, wind, material work and rasterization entirely.
+            PixelInput rejected = (PixelInput)0;
+            rejected.position = float4(0.0f, 0.0f, -1.0f, 1.0f);
+            return rejected;
+        }
+    }
+    const float sine = sin(instance.yaw), cosine = cos(instance.yaw);
+    const float2 local = input.position.xz * instance.scale;
+    input.position.xz = float2(local.x * cosine - local.y * sine,
+        local.x * sine + local.y * cosine) + instance.translation.xz;
+    input.position.y = input.position.y * instance.scale + instance.translation.y;
+    const float randomTint = 0.94f + float(instance.stableId.x & 255U) * (0.10f / 255.0f);
+    const uint vegetationCover = instance.landCover & 255U;
+    const float3 coverTint = vegetationCover == 5U ? float3(.72f,.82f,.74f) :
+        (vegetationCover == 4U ? float3(.88f,1.04f,.92f) :
+        (vegetationCover == 6U ? float3(1.08f,1.02f,.86f) : 1.0f.xxx));
+    input.vertexColor.rgb *= randomTint * coverTint;
+    PixelInput output = main(input);
+    // Zero denotes ordinary non-instanced geometry. Store LOD+1 so the shared
+    // colour/shadow transition can distinguish a Near instance from roads and
+    // authored meshes that also use foliageDepthPS.
+    output.vegetationData = uint2(instance.stableId.x,
+        vegetation_lod_transition_data(clipPad, instance.landCover));
+    const float2 normalXZ = output.foliageNormal.xz;
+    output.foliageNormal.xz = float2(normalXZ.x * cosine - normalXZ.y * sine,
+        normalXZ.x * sine + normalXZ.y * cosine);
     return output;
 }
 
@@ -302,49 +378,6 @@ float dashMask(float distanceAlongRoad, float dashLength, float gapLength) {
     return 1.0f - smoothstep(dashLength, dashLength + width * 1.5f, phase);
 }
 
-float directionalShadowFactor(float3 worldPosition, float3 normal) {
-    if (shadowEnabled < 0.5f) return 1.0f;
-    float3 relative = worldPosition;
-    relative.xz -= lightOriginXZ;
-    const float4 world = float4(relative, 1.0f);
-    const float4 clip = float4(dot(lightRow0, world), dot(lightRow1, world),
-        dot(lightRow2, world), dot(lightRow3, world));
-    const float2 uv = float2(clip.x * 0.5f + 0.5f, 0.5f - clip.y * 0.5f);
-    if (clip.z <= 0.0f || clip.z >= 1.0f || any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
-    const float normalBias = 0.00045f + (1.0f - saturate(dot(normal, sunDirection))) * 0.0012f;
-    float visibility = 0.0f;
-    // Fixed quality kernels preserve tap positions, count and summation order.
-    if (shadowQuality > 1.5f) {
-        float filterRadius=cinemaEnabled()?cinemaShadowRadius(directionalShadow,uv,clip.z,shadowTexelSize):1.0f;
-        [unroll] for (int y = -2; y <= 2; y += 1) {
-            [unroll] for (int x = -2; x <= 2; x += 1) {
-                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize * filterRadius, clip.z - normalBias);
-            }
-        }
-        visibility /= 25.0f;
-    }
-    else if (shadowQuality < 0.5f) {
-        [unroll] for (int y = -1; y <= 1; y += 2) {
-            [unroll] for (int x = -1; x <= 1; x += 2) {
-                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize, clip.z - normalBias);
-            }
-        }
-        visibility /= 4.0f;
-    }
-    else {
-        [unroll] for (int y = -1; y <= 1; y += 1) {
-            [unroll] for (int x = -1; x <= 1; x += 1) {
-                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize, clip.z - normalBias);
-            }
-        }
-        visibility /= 9.0f;
-    }
-
-    return lerp(1.0f, visibility, shadowStrength);
-}
 
 float3 roadMaterial(PixelInput input) {
     const uint profile = input.roadProfile;
@@ -356,14 +389,16 @@ float3 roadMaterial(PixelInput input) {
     const bool junction = (input.roadFlags & 1U) != 0U;
     if (junction) asphalt = lerp(float3(0.205f, 0.210f, 0.210f),
         input.materialTint.rgb, saturate(input.materialTint.a));
-    const float detailFade = 1.0f - smoothstep(80.0f, 280.0f, cameraWorldHeight);
+    const float roadFootprint=max(length(ddx(input.worldPosition.xz)),
+        length(ddy(input.worldPosition.xz)));
+    const float detailFade = 1.0f - smoothstep(.18f, 1.4f, roadFootprint);
     const uint roadSeed = seedLo ^ (seedHi * 0x9e3779b9U) ^ 0x51f15e5dU;
     float asphaltPatch = 0.0f;
     [branch] if (detailFade > 0.0f) {
         const float asphaltGrain = water_hash01(input.worldPosition.xz, roadSeed, 0.28f) - 0.5f;
         asphaltPatch = water_hash01(input.worldPosition.xz + float2(13.7f, -9.1f),
             roadSeed ^ 0x85ebca6bU, 3.2f) - 0.5f;
-        asphalt *= 1.0f + detailFade * (asphaltGrain * 0.075f + asphaltPatch * 0.10f);
+        asphalt *= 1.0f + detailFade * (asphaltGrain * 0.10f + asphaltPatch * 0.16f);
     }
     if (roadTextureSliceCount >= 3U && detailFade > 0.0f) {
         const float3 asphaltTexture = roadTextures.Sample(roadTextureSampler,
@@ -371,7 +406,7 @@ float3 roadMaterial(PixelInput input) {
         const float textureLuma = dot(asphaltTexture, float3(0.299f, 0.587f, 0.114f));
         // Preserve the authored road-class value while borrowing aggregate,
         // small cracks and repairs from the supplied photograph.
-        asphalt *= lerp(1.0f, 0.72f + textureLuma * 0.85f, detailFade * 0.42f);
+        asphalt *= lerp(1.0f, 0.72f + textureLuma * 0.85f, detailFade * 0.68f);
     }
 
     const bool corridorBand = (input.roadFlags & 2U) != 0U;
@@ -409,8 +444,31 @@ float3 roadMaterial(PixelInput input) {
             const float pavingAA = max(fwidth(pavingUv.x), fwidth(pavingUv.y));
             const float pavingJoint = lerp(1.0f - smoothstep(.46f-pavingAA,.49f+pavingAA,
                 max(pavingCell.x,pavingCell.y)),.90f,smoothstep(.15f,.55f,pavingAA));
-            bandColor = lerp(float3(0.39f, 0.40f, 0.39f), float3(0.46f, 0.47f, 0.45f),
-                (0.35f + pavingJoint * 0.65f) * detailFade);
+            const float pavingFootprint=max(length(ddx(input.worldPosition.xz)),
+                length(ddy(input.worldPosition.xz)));
+            const float pavingMacroFade=1.0f-smoothstep(7.0f,34.0f,pavingFootprint);
+            const float pavingMacro=water_hash01(input.worldPosition.xz,
+                roadSeed^0x50415645U,11.0f)*.64f+
+                water_hash01(input.worldPosition.xz,roadSeed^0x4c4f5431U,31.0f)*.36f;
+            bandColor = lerp(float3(0.30f, 0.31f, 0.30f), float3(0.355f, 0.36f, 0.34f),
+                0.35f + pavingJoint * 0.65f);
+            bandColor*=1.0f+(pavingMacro-.5f)*.13f*pavingMacroFade;
+            // One slab shares its weathering value; joints stay millimetres
+            // wide and converge to their area average below pixel size.
+            const float slab=cinemaNoise(floor(pavingUv)*float2(1.71f,2.37f)+19.0f);
+            bandColor*=1+(slab-.5f)*.085f*detailFade;
+            if(roadTextureSliceCount>=5U && detailFade>0.0f) {
+                // Slice four is a seamless Japanese cast-concrete pavement.
+                // Borrow its aggregate and wear without replacing the road
+                // class value or reintroducing photographic colour shifts.
+                const float2 pavementUv=input.worldPosition.xz/2.4f;
+                const float pavementBias=lerp(.45f,2.3f,
+                    smoothstep(.10f,.65f,pavingFootprint));
+                const float3 pavement=roadTextures.SampleBias(roadTextureSampler,
+                    float3(pavementUv,4.0f),pavementBias).rgb;
+                const float pavementLuma=dot(pavement,float3(.2126f,.7152f,.0722f));
+                bandColor*=lerp(1.0f,.72f+pavementLuma*.74f,detailFade*.38f);
+            }
         }
         else if (elementType == 2U) { // Median
             const float concreteVariation = water_hash01(input.worldPosition.xz, roadSeed ^ 0xc2b2ae35U, 0.8f) - 0.5f;
@@ -429,7 +487,7 @@ float3 roadMaterial(PixelInput input) {
         else if (elementType == 6U) bandColor = float3(0.24f, 0.31f, 0.20f); // Decoration
         else if (elementType == 7U) bandColor = float3(0.34f, 0.18f, 0.14f); // Bike lane
         else if (elementType == 8U || elementType == 9U) bandColor = float3(0.20f, 0.19f, 0.19f);
-        else if (elementType == 10U) bandColor = float3(0.38f, 0.39f, 0.37f); // Platform
+        else if (elementType == 10U) bandColor = float3(0.325f, 0.335f, 0.32f); // Platform
         else if (elementType == 11U) { // Retaining wall
             const float concreteNoise = water_hash01(input.worldPosition.xz + input.worldPosition.yy,
                 roadSeed ^ 0x7f4a7c15U, 0.55f) - 0.5f;
@@ -502,7 +560,12 @@ float3 roadMaterial(PixelInput input) {
             bandColor = lerp(float3(0.73f, 0.57f, 0.06f), float3(0.96f, 0.82f, 0.18f),
                 (0.35f + raisedDot * 0.65f) * max(detailFade, 0.4f));
         }
-        if (curbFace) bandColor = float3(0.31f, 0.32f, 0.31f);
+        if (curbFace) {
+            const float damp=cinemaNoise(float2(longitudinal*.43f,
+                input.worldPosition.y*5.0f));
+            bandColor = lerp(float3(.20f,.215f,.20f),float3(.36f,.37f,.345f),
+                .38f+damp*.62f);
+        }
         if (guardrail) bandColor = float3(0.55f, 0.57f, 0.58f);
         if (pedestrianFence) bandColor = float3(0.82f, 0.84f, 0.82f);
         if (streetLight) bandColor = float3(0.22f, 0.24f, 0.25f);
@@ -683,26 +746,185 @@ float windowCurtainTransmission(float2 uv, uint roomHash) {
         smoothstep(.08f, .40f, footprint));
 }
 
-// A sprig is a twig with six small leaves, not a solid polygon. Shared by
-// colour and shadow passes; no camera-dependent random dithering or texture.
+float storefrontUvPhysicalAspect(PixelInput input) {
+    const float2 uvDx=ddx(input.roadCoordinates),uvDy=ddy(input.roadCoordinates);
+    const float3 worldDx=ddx(input.worldPosition),worldDy=ddy(input.worldPosition);
+    const float determinant=uvDx.x*uvDy.y-uvDy.x*uvDx.y;
+    if(abs(determinant)<1.0e-7f) return 1.0f;
+    const float inverseDeterminant=rcp(determinant);
+    const float3 worldPerU=(worldDx*uvDy.y-worldDy*uvDx.y)*inverseDeterminant;
+    const float3 worldPerV=(-worldDx*uvDy.x+worldDy*uvDx.x)*inverseDeterminant;
+    const float metresU=length(worldPerU),metresV=length(worldPerV);
+    if(!isfinite(metresU)||!isfinite(metresV)||metresV<1.0e-5f) return 1.0f;
+    return clamp(metresU/metresV,.08f,12.0f);
+}
+
+float2 storefrontInteriorCoverUv(float2 sourceUv,float panePhysicalAspect) {
+    // The generated room plates are 3:2. Crop them like CSS cover instead of
+    // stretching them to the authored pane; this is particularly important
+    // for the laundry's circular doors and for transformed shopfronts.
+    const float imageAspect=1.5f;
+    float2 uv=saturate(sourceUv);
+    if(panePhysicalAspect>imageAspect)
+        uv.y=(uv.y-.5f)*(imageAspect/panePhysicalAspect)+.5f;
+    else
+        uv.x=(uv.x-.5f)*(panePhysicalAspect/imageAspect)+.5f;
+    return saturate(uv);
+}
+
+float4 storefrontInterior(float2 sourceUv,uint family,float footprint,
+    float panePhysicalAspect) {
+    const float2 uv=saturate(sourceUv);
+    const float edge=min(min(uv.x,1.0f-uv.x),min(uv.y,1.0f-uv.y));
+    const float opening=smoothstep(.025f,.065f,edge);
+    const float detailFade=1.0f-smoothstep(.035f,.16f,footprint);
+    const float3 depthBase=family==0U ? float3(.13f,.105f,.065f) :
+        family==1U ? float3(.105f,.075f,.050f) :
+        family==2U ? float3(.075f,.090f,.095f) : float3(.105f,.090f,.070f);
+    float feature=0.0f;
+    float3 featureColor=depthBase;
+    if(family==0U) {
+        const float shelf=max(1.0f-smoothstep(.010f,.035f,abs(uv.y-.28f)),
+            1.0f-smoothstep(.010f,.035f,abs(uv.y-.49f)));
+        const float goods=smoothstep(.18f,.38f,frac(uv.x*7.0f))*(1.0f-
+            smoothstep(.62f,.82f,frac(uv.x*7.0f)))*step(.20f,uv.y)*step(uv.y,.57f);
+        feature=max(shelf,goods)*detailFade;
+        featureColor=float3(.38f,.30f,.12f);
+    } else if(family==1U) {
+        const float counter=(1.0f-smoothstep(.010f,.035f,abs(uv.y-.31f)))*step(.16f,uv.x)*
+            step(uv.x,.88f);
+        const float backBar=(1.0f-smoothstep(.008f,.025f,abs(uv.y-.58f)))*step(.44f,uv.x);
+        feature=max(counter,backBar)*detailFade;
+        featureColor=float3(.31f,.20f,.12f);
+    } else if(family==2U) {
+        const float2 machineUv=float2(frac(uv.x*3.0f)-.5f,uv.y-.43f);
+        const float2 physicalDoorUv=float2(machineUv.x*panePhysicalAspect/3.0f,
+            machineUv.y);
+        const float machineBody=(1.0f-smoothstep(.36f,.40f,max(abs(machineUv.x),abs(machineUv.y))))*
+            step(.12f,uv.x)*step(uv.x,.88f);
+        const float roundDoor=1.0f-smoothstep(.155f,.195f,length(physicalDoorUv));
+        feature=max(machineBody*.32f,roundDoor)*detailFade;
+        featureColor=float3(.24f,.31f,.32f);
+    } else {
+        const float plinth=(1.0f-smoothstep(.012f,.045f,abs(uv.y-.25f)))*step(.10f,uv.x)*
+            step(uv.x,.90f);
+        const float display=(1.0f-smoothstep(.24f,.29f,
+            max(abs(frac(uv.x*4.0f)-.5f),abs(uv.y-.43f))))*step(.14f,uv.y);
+        feature=max(plinth,display*.42f)*detailFade;
+        featureColor=float3(.30f,.25f,.18f);
+    }
+    const float ceilingShade=lerp(.72f,1.0f,smoothstep(.18f,.82f,uv.y));
+    return float4(lerp(depthBase*ceilingShade,featureColor,feature)*opening,
+        opening*(.32f+feature*.48f));
+}
+
+// Shared by terrain/placed-prop and authored-building vegetation. These draw
+// paths bind different arrays: road slices 13/14, manifest slices 55/56.
+// A single resolver keeps colour and shadow alpha on the same actual asset.
+bool vegetationCompactTextureHeap() {
+    // Terrain adds forest-floor/scree after the existing leaf/bark slices.
+    return roadTextureSliceCount == 15U || roadTextureSliceCount == 17U;
+}
+bool vegetationTexturesAvailable() {
+    return vegetationCompactTextureHeap() || roadTextureSliceCount >= 57U;
+}
+float vegetationLeafSlice() { return vegetationCompactTextureHeap() ? 13.0f : 55.0f; }
+float vegetationBarkSlice() { return vegetationCompactTextureHeap() ? 14.0f : 56.0f; }
+float3 vegetationLeafRepresentativeColor() {
+    // The leaf slices' terminal mip is explicitly stored as linear-space
+    // premultiplied RGB plus mean coverage. Dividing by coverage therefore
+    // recovers the alpha-weighted visible colour even when transparent source
+    // pixels contain non-black RGB; ordinary texture slices keep normal mips.
+    // SampleLevel clamps 20 to the terminal mip for either texture-array size.
+    const float4 atlasMean=roadTextures.SampleLevel(roadTextureSampler,
+        float3(.5f,.5f,vegetationLeafSlice()),20.0f);
+    return saturate(atlasMean.rgb/max(atlasMean.a,.015f));
+}
 bool leafSpray(PixelInput input) {
     return input.traffic==254U && input.roadProfile==0U &&
         (input.assetMaterial&0x0c000000U)==0x0c000000U;
 }
 float leafSprayMask(float2 p) {
-    float shape=min(.87f-abs(p.x),.026f-abs(p.y));
-    [unroll] for(uint row=0;row<3;++row) {
-        float x=-.52f+float(row)*.43f;
-        float2 q=float2(p.x-x,abs(p.y)-(.23f-float(row)*.04f));
-        float2 axis=float2(.72f,.69f);
-        float2 leaf=float2(dot(q,axis),dot(q,float2(-axis.y,axis.x)))/float2(.34f,.125f);
-        shape=max(shape,(1-dot(leaf,leaf))*.10f);
+    if(vegetationTexturesAvailable()) {
+        const float2 uv=p*.5f+.5f;
+        const float alpha=roadTextures.SampleBias(roadTextureSampler,
+            float3(uv,vegetationLeafSlice()),.35f).a;
+        // A modest derivative allowance preserves thin serrated edges through
+        // the generated mip chain without expanding the opaque card border.
+        const float cutoff=max(.08f,.34f-fwidth(alpha)*.55f);
+        return alpha-cutoff;
     }
-    float2 tip=(p-float2(.64f,0))/float2(.27f,.15f);
-    return max(shape,(1-dot(tip,tip))*.10f);
+    // A card represents one leafy terminal spray, not seven oversized leaves.
+    // Thirty small, overlapping blades retain roughly half coverage while
+    // leaving enough negative space for real depth and masked shadows.
+    float shape=min(.90f-abs(p.x),.018f-abs(p.y*.72f));
+    [unroll] for(uint index=0U;index<30U;++index) {
+        const uint row=index/6U, column=index-row*6U;
+        const float jitter=frac(sin(float(index)*37.17f+11.3f)*43758.5453f)-.5f;
+        const float2 center=float2(-.82f+float(column)*.328f+jitter*.055f,
+            -.76f+float(row)*.38f-jitter*.045f);
+        const float angle=(float((index*7U)%13U)-6.0f)*.115f+
+            ((index&1U)!=0U?.34f:-.34f);
+        const float c=cos(angle),s=sin(angle);
+        const float2 d=p-center;
+        const float2 leaf=float2(c*d.x+s*d.y,-s*d.x+c*d.y)/
+            float2(.205f,.105f);
+        shape=max(shape,(1.0f-dot(leaf,leaf))*.10f);
+        // Short petioles connect the leaf mass without making an opaque card.
+        const float2 stem=float2(d.x,d.y*.72f);
+        shape=max(shape,min(.16f-abs(stem.x),.012f-abs(stem.y))*.08f);
+    }
+    return shape;
 }
+void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
+    if (input.vegetationData.y == 0U) return;
+    const float distanceXZ = length(input.worldPosition.xz - viewOriginXZ);
+    const uint lod = (input.vegetationData.y & 255U) - 1U;
+    const uint readyMask = (input.vegetationData.y >> 8U) & 7U;
+    const float nearToMid = smoothstep(650.0f, 950.0f, distanceXZ);
+    const float midToFar = smoothstep(2200.0f, 3000.0f, distanceXZ);
+    const float farToMacro = smoothstep(10500.0f, 12000.0f, distanceXZ);
+    const int2 cell = int2(floor(input.worldPosition.xz * 1.73f));
+    const uint ditherHash = hash_u32(asuint(cell.x) ^ hash_u32(asuint(cell.y)) ^
+        input.vegetationData.x);
+    const float threshold = (float(ditherHash & 65535U) + 0.5f) / 65536.0f;
+    // Complementary dither is safe only when both adjacent representations
+    // are ready. Otherwise CPU visibility supplied one fallback that must not
+    // be clipped merely because an async neighbour is absent.
+    if (lod <= 1U && distanceXZ >= 650.0f && distanceXZ <= 950.0f &&
+        (readyMask & 3U) == 3U)
+        clip(lod == 0U ? (threshold >= nearToMid ? 1.0f : -1.0f) :
+            (threshold < nearToMid ? 1.0f : -1.0f));
+    else if (lod >= 1U && distanceXZ >= 2200.0f && distanceXZ <= 3000.0f &&
+        (readyMask & 6U) == 6U)
+        clip(lod == 1U ? (threshold >= midToFar ? 1.0f : -1.0f) :
+            (threshold < midToFar ? 1.0f : -1.0f));
+    if (lod == 2U) {
+        const float outerThreshold =
+            (float(hash_u32(ditherHash ^ 0x91e10da5U) & 65535U) + 0.5f) / 65536.0f;
+        clip(outerThreshold >= farToMacro ? 1.0f : -1.0f);
+    }
+}
+
+bool trueOverlayTransparency(PixelInput input) {
+    return input.color.a < .999f || input.assetMaterial == 0x534d4b45U;
+}
+
 void foliageDepthPS(PixelInput input) {
+    // The shadow VS uses the quantized light-camera origin in b0. The renderer
+    // therefore supplies the exact view-camera origin through these otherwise
+    // unused shadow-pass b2 values. Resident Near/Mid casters deliberately
+    // retain the legacy full-caster policy through their zero readiness bits;
+    // sharing colour readiness here would fade toward an absent Far caster.
+    clipFoliageLodTransition(input, float2(clipMinX, clipMinZ));
     if(leafSpray(input)) clip(leafSprayMask(input.roadCoordinates));
+}
+void opaqueOverlayDepthPS(PixelInput input) {
+    // The dynamic transport stream mixes opaque vehicles/pedestrians with
+    // smoke and guard-band fades. Only physical opaque surfaces may enter the
+    // sun depth map; otherwise a faded quad becomes a rectangular caster.
+    clip(trueOverlayTransparency(input) ? -1.0f : 1.0f);
+    foliageDepthPS(input);
 }
 float4 mainPS(PixelInput input) : SV_TARGET {
     if(leafSpray(input)) clip(leafSprayMask(input.roadCoordinates));
@@ -747,8 +969,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             (0.82f + stationTexture * 0.38f) : (0.72f + stationTexture * 0.55f);
         lit *= lerp(1.0f.xxx, materialValue, sampleFade * (tactileSurface ? 0.82f : 0.68f));
     }
-    const bool parcelGroundSurface = input.roadProfile == 0U &&
-        (input.assetMaterial & 0x40000000U) != 0U;
+    const bool parcelGroundSurface = is_parcel_ground_surface(input.traffic,
+        input.roadProfile, input.assetMaterial);
     if (parcelGroundSurface) {
         const uint encodedGroundTexture = input.assetMaterial & 0x7fU;
         // Two continuous, metre-scale fields keep large hardstands and vacant
@@ -762,12 +984,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // Macro weathering must survive the wide store camera; only the
         // photographic grain should disappear with distance. This gives a
         // large yard two or three broad values instead of one debug-like fill.
-        const float broadGroundFade = 1.0f -
-            smoothstep(380.0f, 1400.0f, cameraWorldHeight);
+        const float groundWorldFootprint=max(length(ddx(input.worldPosition.xz)),
+            length(ddy(input.worldPosition.xz)));
+        const float broadGroundFade=1.0f-smoothstep(12.0f,58.0f,groundWorldFootprint);
         lit *= 1.0f + (broadGround - 0.5f) * 0.16f * broadGroundFade;
         const float3 materialFamilyColor = encodedGroundTexture == 1U ?
             float3(0.22f, 0.23f, 0.22f) : encodedGroundTexture == 3U ?
-            float3(0.47f, 0.48f, 0.46f) : encodedGroundTexture == 40U ?
+            float3(0.32f, 0.33f, 0.31f) : encodedGroundTexture == 40U ?
             float3(0.43f, 0.35f, 0.24f) : encodedGroundTexture == 41U ?
             float3(0.34f, 0.38f, 0.22f) : encodedGroundTexture == 42U ?
             float3(0.43f, 0.42f, 0.37f) : encodedGroundTexture == 43U ?
@@ -776,123 +999,96 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             cameraWorldHeight) * 0.18f;
         lit = lerp(lit, materialFamilyColor * (0.94f + broadGround * 0.12f),
             familyRead);
-        if ((input.assetMaterial & 0x20000000U) != 0U) {
-            const float2 patchUv = saturate(input.roadCoordinates);
-            const float edgeDistance = min(min(patchUv.x, 1.0f - patchUv.x),
-                min(patchUv.y, 1.0f - patchUv.y));
-            const float edgeWear = 1.0f - smoothstep(0.025f, 0.14f,
-                edgeDistance);
-            if (encodedGroundTexture <= 3U)
-                lit *= 1.0f - edgeWear * 0.055f * broadGroundFade;
-            else
-                lit = lerp(lit, lit * float3(0.90f, 1.02f, 0.82f),
-                    edgeWear * 0.12f * broadGroundFade);
-        }
-        if (encodedGroundTexture != 0U && encodedGroundTexture <= roadTextureSliceCount) {
-            const float groundScale = encodedGroundTexture == 41U ? 4.8f :
-                (encodedGroundTexture >= 42U ? 2.7f :
-                (encodedGroundTexture <= 3U ? 6.2f : 3.8f));
+        // Material-scale variation sits between photographic aggregate and
+        // lot-wide weathering. It is bounded value variation, not dirt spots.
+        const float materialMeso=water_hash01(input.worldPosition.xz,
+            groundSeed^0x4d45534fU,5.5f)*.58f+
+            water_hash01(input.worldPosition.xz,groundSeed^0x50415443U,13.0f)*.42f;
+        const float mesoStrength=encodedGroundTexture==41U ? .09f :
+            (encodedGroundTexture==3U ? .065f :
+            (encodedGroundTexture==1U ? .045f : .075f));
+        lit*=1.0f+(materialMeso-.5f)*mesoStrength*broadGroundFade;
+        // Authored parcel meshes normally bind the manifest texture array. A
+        // few preview/detail callers use the compact road array instead, whose
+        // slots are not manifest ids (notably slot 2 is a white road line).
+        const bool manifestGroundHeap=roadTextureSliceCount>=54U;
+        const uint roadGroundSlice=encodedGroundTexture==1U ? 0U :
+            (encodedGroundTexture==3U ? 3U :
+            (encodedGroundTexture==40U ? 1U :
+            (encodedGroundTexture==41U ? 8U :
+            ((encodedGroundTexture==42U||encodedGroundTexture==43U) ? 12U : 0U))));
+        const bool roadGroundKnown=encodedGroundTexture==1U||encodedGroundTexture==3U||
+            (encodedGroundTexture>=40U&&encodedGroundTexture<=43U);
+        const uint sampledGroundSlice=manifestGroundHeap ?
+            (encodedGroundTexture==41U ? 53U :
+                (encodedGroundTexture>0U ? encodedGroundTexture-1U : 0U)) :
+            roadGroundSlice;
+        const bool groundTextureAvailable=encodedGroundTexture!=0U&&
+            (manifestGroundHeap||roadGroundKnown)&&sampledGroundSlice<roadTextureSliceCount;
+        if (groundTextureAvailable) {
+            const float groundScale = encodedGroundTexture == 41U ? 3.0f :
+                (encodedGroundTexture == 1U ? 4.2f :
+                (encodedGroundTexture == 3U ? 3.4f :
+                (encodedGroundTexture >= 42U ? 2.7f : 3.8f)));
             const float2 groundUv = input.worldPosition.xz / groundScale;
             const float groundFootprint = max(length(ddx(groundUv)), length(ddy(groundUv)));
-            const float groundDistanceFade = 1.0f - smoothstep(90.0f, 900.0f, cameraWorldHeight);
-            const float groundSampleFade = groundDistanceFade *
-                (1.0f - smoothstep(0.16f, 0.52f, groundFootprint));
+            const float groundSampleFade =
+                1.0f - smoothstep(0.16f, 0.70f, groundFootprint);
             const float3 groundTexture = roadTextures.SampleBias(roadTextureSampler,
-                float3(groundUv, float(encodedGroundTexture - 1U)), 1.15f).rgb;
-            const float textureBlend = encodedGroundTexture == 41U ? 0.58f :
-                (encodedGroundTexture <= 3U ? 0.34f : 0.46f);
-            const float3 restrainedGround = lerp(input.color.rgb,
-                groundTexture * 0.72f, textureBlend);
-            lit = lerp(lit, restrainedGround, groundSampleFade * 0.78f);
+                float3(groundUv, float(sampledGroundSlice)), .72f).rgb;
+            const float textureBlend = encodedGroundTexture == 41U ? .84f :
+                (encodedGroundTexture <= 3U ? .64f : .58f);
+            // Calibrate photographic RGB around the material-family value;
+            // this retains real aggregate/blade variation without turning a
+            // whole lot into the source photo's average exposure.
+            const float3 texturedGround=materialFamilyColor*(.52f+groundTexture*1.18f);
+            const float3 restrainedGround=lerp(materialFamilyColor,texturedGround,
+                textureBlend);
+            lit=lerp(lit,restrainedGround,groundSampleFade*.92f);
+        }
+        // Apply boundary weathering AFTER the photographic material; otherwise
+        // the texture blend overwrites it. Widths are metres, not lot fractions.
+        if ((input.assetMaterial & 0x20000000U) != 0U) {
+            const float edge=urbanPatchEdgeMetres(input.roadCoordinates,
+                input.worldPosition.xz);
+            const float variation=cinemaNoise(input.worldPosition.xz/.83f+11.0f);
+            const float aa=max(groundWorldFootprint,.025f);
+            const float dirt=1-smoothstep(.08f,.38f+aa,edge+variation*.15f);
+            const float verge=1-smoothstep(.12f,.85f+aa,edge+variation*.32f);
+            const bool hardstand=encodedGroundTexture==1U||encodedGroundTexture==3U;
+            const bool grass=encodedGroundTexture==41U;
+            if (hardstand) {
+                lit*=1-dirt*.21f*broadGroundFade;
+                const float damp=cinemaNoise(input.worldPosition.xz/3.8f+29.0f);
+                lit=lerp(lit,lit*float3(.70f,.80f,.59f),
+                    verge*smoothstep(.51f,.76f,damp)*.32f*broadGroundFade);
+            } else {
+                const float3 rim=grass ? float3(.22f,.185f,.10f) :
+                    lit*float3(.86f,.92f,.68f);
+                lit=lerp(lit,rim,verge*(grass?.32f:.24f)*broadGroundFade);
+            }
+        }
+        if (encodedGroundTexture==3U) {
+            // Large cast concrete panels, separate from the small sidewalk
+            // pavers. Derivative filtering prevents a moire grid in overview.
+            const float2 panelUv=input.worldPosition.xz/2.4f;
+            const float2 edge=min(frac(panelUv),1-frac(panelUv))*2.4f;
+            const float aa=max(groundWorldFootprint,.003f);
+            const float seam=1-smoothstep(.009f,.009f+aa,min(edge.x,edge.y));
+            const float panel=cinemaNoise(floor(panelUv)*1.91f+23.0f);
+            lit*=1-seam*.20f*(1-smoothstep(.06f,.65f,groundWorldFootprint));
+            lit*=1+(panel-.5f)*.065f*(1-smoothstep(.35f,2.0f,groundWorldFootprint));
         }
     }
     const bool waterSurface = input.traffic == 20 || input.traffic == 22 || input.traffic == 23;
     if (waterSurface) {
-        const float3 base_n = surfaceNormal(input);
-        const float lod = saturate((cameraWorldHeight - 24.0f) / 160.0f);
-        const uint seed = seedLo ^ seedHi;
         const float2 xz = input.worldPosition.xz;
-        const float scale = input.traffic == 23 ? 3.5f : (input.traffic == 22 ? 8.0f : 14.0f);
-        const float flowSpeed = input.traffic == 23 ? 1.15f : 0.32f;
-        const float2 flow = input.traffic == 23 ? float2(0.18f, 1.0f) : float2(0.82f, 0.34f);
-        const float2 ripple_uv = (input.traffic == 23 ? float2(xz.x * 0.45f, xz.y) : xz) +
-            flow * waterAnimationTime * flowSpeed;
-        const float epsilon = max(0.20f, scale * 0.035f);
-        const float hxp = water_hash01(ripple_uv + float2(epsilon, 0.0f), seed, scale);
-        const float hxn = water_hash01(ripple_uv - float2(epsilon, 0.0f), seed, scale);
-        const float hzp = water_hash01(ripple_uv + float2(0.0f, epsilon), seed, scale);
-        const float hzn = water_hash01(ripple_uv - float2(0.0f, epsilon), seed, scale);
-        const float2 secondaryUv = ripple_uv * 1.71f + float2(-0.41f, 0.73f) *
-            waterAnimationTime * flowSpeed;
-        const float secondaryX = water_hash01(secondaryUv + float2(epsilon, 0.0f),
-            seed ^ 0x9e3779b9U, scale * 0.46f) -
-            water_hash01(secondaryUv - float2(epsilon, 0.0f),
-            seed ^ 0x9e3779b9U, scale * 0.46f);
-        const float secondaryZ = water_hash01(secondaryUv + float2(0.0f, epsilon),
-            seed ^ 0x85ebca6bU, scale * 0.46f) -
-            water_hash01(secondaryUv - float2(0.0f, epsilon),
-            seed ^ 0x85ebca6bU, scale * 0.46f);
-        const float ripple = (1.0f - lod * 0.78f) * (input.traffic == 23 ? 1.15f : 0.76f);
-        float3 normal = cinemaWaterNormal(xz, waterAnimationTime);
         const float3 sun = normalize(sunDirection);
-        const float ndotl = saturate(dot(normal, sun));
-        const float hemi = saturate(normal.y * 0.5f + 0.5f);
-        // Match the water-class branch in terrain.hlsl. Detailed water may
-        // replace only part of an Overview-classified river while pages stream;
-        // a different albedo or light model exposes that page footprint as a
-        // dark rectangle even when both meshes have complete coverage.
         const float3 viewDirection = normalize(input.cameraRelativePosition - cameraEyeRelative);
-        const float3 reflectionDirection = normalize(reflect(viewDirection, normal));
-        const float sunAlignment = saturate(dot(reflectionDirection, sun));
-        const float spec = pow(sunAlignment, 260.0f);
-        const float sunGlitter = pow(sunAlignment, 38.0f) *
-            (0.12f + 0.16f * water_hash01(ripple_uv + waterAnimationTime * 0.07f,
-                seed ^ 0x51ed270bU, scale * 0.58f));
-        const float fresnel = 0.025f + 0.975f * pow(1.0f -
-            saturate(dot(-viewDirection, normal)), 5.0f);
-        float3 albedo = input.traffic == 20 ? float3(0.07f, 0.22f, 0.42f) :
-            (input.traffic == 22 ? float3(0.10f, 0.28f, 0.36f) : float3(0.08f, 0.20f, 0.28f));
-        const float broadWave = water_hash01(ripple_uv, seed, scale * 2.4f);
-        albedo *= lerp(0.94f + (broadWave - 0.5f) * 0.07f, 1.0f, lod);
-        const float3 lighting = sceneAmbientColor() * (0.90f + hemi * 0.34f) +
-            sunColor * (ndotl * 0.52f * daylight);
-        float3 screenReflection;
-        const bool reflectionHit = trace_water_reflection(
-            input.cameraRelativePosition + normal * 0.12f,
-            reflectionDirection, screenReflection);
-        const float horizon = saturate(reflectionDirection.y * 0.5f + 0.5f);
-        float3 skyReflection = lerp(float3(0.075f, 0.11f, 0.16f),
-            lerp(float3(0.13f, 0.23f, 0.36f), float3(0.38f, 0.52f, 0.68f), daylight),
-            smoothstep(0.06f, 0.88f, horizon));
-        skyReflection += sunColor * (spec * 4.2f + sunGlitter) * daylight;
-        // A low-frequency mirrored color fallback fills rays that leave the
-        // screen before SSR can hit. It is intentionally weak; the analytic
-        // sky remains the stable planar component while SSR supplies nearby
-        // buildings, bridges and shoreline objects.
-        const float2 sceneDimensions = water_scene_dimensions();
-        const float2 screenUv = input.position.xy / sceneDimensions;
-        const float2 planarUv = float2(screenUv.x,
-            saturate(1.0f - screenUv.y + normal.z * 0.025f));
-        const float3 planarFallback = load_opaque_scene(planarUv).rgb;
-        const float3 reflectedScene = reflectionHit ? screenReflection :
-            lerp(skyReflection, planarFallback, 0.16f * (1.0f - lod));
-        const float turbidity = input.traffic == 23 ? 0.62f :
-            (input.traffic == 22 ? 0.48f : 0.34f);
-        const float3 transmitted = albedo * lighting * (0.82f + turbidity * 0.22f);
-        lit = saturate(lerp(transmitted, reflectedScene,
-            saturate(fresnel * (0.72f + (1.0f - turbidity) * 0.22f))) +
-            sunColor * (spec * 0.70f + sunGlitter * 0.32f) * daylight);
-        {
-            // Perspective reflections must use the ray from this fragment to
-            // the eye. A single camera-forward vector made the solar path
-            // stick to the screen while the camera moved laterally.
-            float3 sharedWater=cinemaWater(xz,-viewDirection,sun,
-                sunColor,daylight,nightFactor,waterAnimationTime,input.roadCoordinates.x);
-            // Nearby objects retain SSR; block-scale water uses exactly the
-            // same world-space material as its non-resident continuation.
-            float nearReflection=(1-smoothstep(30,90,cameraWorldHeight))*.25f;
-            lit=lerp(sharedWater,reflectionHit ? reflectedScene : sharedWater,nearReflection*fresnel);
-        }
+        // The post pass handles visible geometry for both water LODs. This
+        // material supplies the stable depth/sky fallback exactly once.
+        lit=cinemaWater(xz,-viewDirection,sun,sunColor,daylight,
+            nightFactor,waterAnimationTime,input.roadCoordinates.x);
     }
     // Asset Builder preview meshes and asset-backed station decorators share
     // the reserved high-bit material contract. Decorators carry traffic=29
@@ -900,38 +1096,71 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // must remain authoritative instead of being overwritten by rail shading.
     const bool authoredAssetMaterial = !waterSurface && input.roadProfile == 0U &&
         (input.traffic == 254U || input.traffic == 29U) &&
-        (input.roadFlags & 0x80000000U) != 0U;
+        ((input.roadFlags & 0x80000000U) != 0U || parcelGroundSurface);
+    bool diagnosticWindowGraphic=false;
+    bool diagnosticAnalyticPane=false;
+    float diagnosticPaneMask=0.0f;
+    float3 diagnosticGlazingRadiance=0.0f.xxx;
     if (authoredAssetMaterial) {
         float3 normal = surfaceNormal(input);
         const float reflectivity = float(input.roadFlags & 0xffU) / 255.0f;
-        const float roughness = float((input.roadFlags >> 8U) & 0xffU) / 255.0f;
+        float roughness = float((input.roadFlags >> 8U) & 0xffU) / 255.0f;
+        if (parcelGroundSurface) {
+            const uint groundFamily=input.assetMaterial&0x7fU;
+            roughness=groundFamily==1U ? .86f : groundFamily==3U ? .88f :
+                groundFamily==41U ? .94f : groundFamily==40U ? .91f :
+                (groundFamily==42U||groundFamily==43U) ? .84f : max(roughness,.82f);
+        }
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
         const uint encodedTexture = (input.roadFlags >> 24U) & 0x7fU;
+        const bool storefrontGlazing=encodedTexture==0U&&
+            (input.assetMaterial&(1U<<23U))!=0U;
+        const uint storefrontFamily=(input.assetMaterial>>24U)&3U;
         float3 assetAlbedo = parcelGroundSurface ? lit : input.color.rgb;
         float3 authoredEmissionColor = assetAlbedo;
         float authoredEmissionMask = 1.0f;
         bool assetWindowGraphic = false;
+        float glazingPaneMask = 0.0f;
+        float windowSourceLuma = 0.0f;
         // The catalogue also contains untextured blue-grey window panes.
         // Only smooth, reflective, emissive pane materials qualify; concrete,
         // metal equipment and ground patches must not inherit glass radiance.
         const bool analyticPane = encodedTexture == 0U && !parcelGroundSurface &&
             roughness < 0.34f && reflectivity >= 0.23f && emission > 0.05f;
+        diagnosticAnalyticPane=analyticPane;
         // Window tint is not opaque blue paint. Keep its authored night
         // emission above, but let reflected sky dominate daytime glass.
-        if (analyticPane) assetAlbedo *= 0.28f;
-        if (input.traffic == 254U && encodedTexture != 0U && encodedTexture <= roadTextureSliceCount) {
+        if (analyticPane) {
+            // Retain a restrained part of the authored pane tint in the
+            // absorptive base. The earlier near-neutral base made varied
+            // facades equally black; the environment below still supplies
+            // the dominant daylight reflection and view response.
+            assetAlbedo=lerp(float3(.042f,.052f,.061f),assetAlbedo*.38f,.55f);
+            glazingPaneMask=1.0f;
+        }
+        // Parcel ground was already sampled above from its assetMaterial id.
+        // Never multiply a second roadFlags texture over that result.
+        if (!parcelGroundSurface && input.traffic == 254U && encodedTexture != 0U &&
+            encodedTexture <= roadTextureSliceCount) {
             // Source materials are often photographic.  A positive LOD bias
             // keeps their micro-detail from turning into crawling pixel noise
             // on deliberately simple low-poly utility geometry.
             const bool windowGraphic = encodedTexture >= 15U && encodedTexture <= 22U;
-            const bool signGraphic = encodedTexture >= 46U && encodedTexture <= 53U;
+            // 74-77 are storefront interiors, not signs. Commercial signs
+            // continue at 78 after that deliberately separate range.
+            const bool signGraphic = (encodedTexture >= 46U && encodedTexture <= 53U) ||
+                (encodedTexture >= 58U && encodedTexture <= 73U) ||
+                (encodedTexture >= 78U && encodedTexture <= 87U) ||
+                (encodedTexture >= 96U && encodedTexture <= 101U);
             const bool citySurfaceTexture = encodedTexture >= 31U && encodedTexture <= 39U;
             // Reusable architectural surfaces need visible joints/grain close
             // to the camera. Derivative-based fading preserves distant stability.
             const bool architecturalTexture = encodedTexture == 3U || encodedTexture == 6U ||
                 (encodedTexture >= 23U && encodedTexture <= 28U) ||
-                (encodedTexture >= 40U && encodedTexture <= 45U);
+                (encodedTexture >= 40U && encodedTexture <= 45U) ||
+                (encodedTexture >= 88U && encodedTexture <= 91U);
             assetWindowGraphic = windowGraphic;
+            diagnosticWindowGraphic=windowGraphic;
             // Window pairs are stored dark/light.  The dark image remains the
             // physical base color in daylight; the matching light image is a
             // separate, luminance-derived emissive source after dusk.
@@ -942,14 +1171,17 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float textureFootprint = max(length(ddx(input.roadCoordinates)),
                 length(ddy(input.roadCoordinates)));
             const float windowStabilization = smoothstep(0.018f, 0.12f, textureFootprint);
+            const float aerialWindowStabilization=max(windowStabilization,
+                smoothstep(260.0f,1200.0f,cameraWorldHeight));
             const float lodBias = signGraphic ? 0.0f : (input.assetMaterial & 1U) != 0U ? 0.90f :
-                (windowGraphic ? lerp(1.35f, 2.85f, windowStabilization) :
+                (windowGraphic ? lerp(1.35f, 3.20f, aerialWindowStabilization) :
                 (architecturalTexture ? lerp(0.25f, 2.50f, windowStabilization) :
                 (citySurfaceTexture ? lerp(0.75f, 3.15f, windowStabilization) : 3.25f)));
             const float4 detailedTexture = roadTextures.SampleBias(roadTextureSampler,
                 float3(input.roadCoordinates, float(darkWindowTexture - 1U)), lodBias);
-            const float4 broadTexture = roadTextures.SampleLevel(roadTextureSampler,
-                float3(input.roadCoordinates, float(darkWindowTexture - 1U)), 8.0f);
+            const float4 broadTexture = roadTextures.SampleBias(roadTextureSampler,
+                float3(input.roadCoordinates, float(darkWindowTexture - 1U)),
+                lodBias + (windowGraphic ? 2.35f : 1.85f));
             const bool maskedGraphic = (input.assetMaterial & 1U) != 0U;
             // Most legacy photographic surfaces remain averaged because their
             // high-frequency grain crawls on simple utility geometry.  The
@@ -957,12 +1189,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // roof/facade recognition, so retain restrained detail near the
             // camera and let mip bias collapse it smoothly in the distance.
             const float detailAmount = signGraphic ? 1.0f : windowGraphic ?
-                lerp(0.68f, 0.26f, windowStabilization) :
+                lerp(0.68f, 0.08f, aerialWindowStabilization) :
                 (maskedGraphic ? 0.38f :
                 (architecturalTexture ? lerp(0.90f, 0.10f, windowStabilization) :
                 (citySurfaceTexture ? lerp(0.65f, 0.12f, windowStabilization) : 0.0f)));
             const float4 assetTexture = float4(
                 lerp(broadTexture.rgb, detailedTexture.rgb, detailAmount), detailedTexture.a);
+            if (windowGraphic)
+                windowSourceLuma=dot(assetTexture.rgb,float3(.2126f,.7152f,.0722f));
             if (windowGraphic && emission > 0.0f && nightFactor > 0.001f &&
                 lightWindowTexture <= roadTextureSliceCount) {
                 const float3 eye = -normalize(cameraRow2.xyz);
@@ -977,21 +1211,54 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                     float3(interiorUv, float(lightWindowTexture - 1U)), lodBias).rgb;
                 const float emissiveLuminance = dot(emissiveTexture,
                     float3(0.2126f, 0.7152f, 0.0722f));
-                const float interiorBounce = smoothstep(0.16f, 0.76f, emissiveLuminance) * 0.52f;
-                const float directLight = smoothstep(0.62f, 0.90f, emissiveLuminance);
+                // The texture array SRV is sRGB, so Sample returns linear RGB.
+                // IDs 16/20 measure around .049 linear median (.113 p95), while
+                // the deliberately dim offices at 18/22 are around .017 median
+                // (.038 p95). Family ranges retain curtain midtones without
+                // promoting the dark fabric/background into a glowing pane.
+                const bool residentialInterior = lightWindowTexture == 16U ||
+                    lightWindowTexture == 20U;
+                const float interiorBounce = residentialInterior ?
+                    smoothstep(0.024f, 0.105f, emissiveLuminance) * 0.48f :
+                    smoothstep(0.016f, 0.060f, emissiveLuminance) * 0.24f;
+                const float directLight = residentialInterior ?
+                    smoothstep(0.12f, 0.28f, emissiveLuminance) :
+                    smoothstep(0.065f, 0.18f, emissiveLuminance) * 0.50f;
                 const uint roomHash = windowRoomHash(input, normal);
+                // The emissive sources intentionally contain no frame. Reuse
+                // the established two-pane UV layout to keep the outer frame
+                // and centre mullion dark without baking them into each room.
+                const float2 paneUv = frac(input.roadCoordinates);
+                const float paneEdge = min(min(paneUv.x, 1.0f - paneUv.x),
+                    min(paneUv.y, 1.0f - paneUv.y));
+                const float windowOpeningMask = smoothstep(0.035f, 0.070f,
+                    paneEdge) * smoothstep(0.022f, 0.052f,
+                    abs(paneUv.x - 0.5f));
                 authoredEmissionMask = max(interiorBounce, directLight) *
-                    windowCurtainTransmission(input.roadCoordinates, roomHash);
-                // Interior photos already contain strong yellow lamps. Keep
-                // their detail, but let the room's light temperature lead.
-                authoredEmissionColor = input.color.rgb * lerp(emissiveTexture,
-                    emissiveLuminance.xxx, .60f) * .78f;
+                    windowCurtainTransmission(input.roadCoordinates, roomHash) *
+                    windowOpeningMask;
+                // Separate hue from exposure. Otherwise the intentionally dark
+                // office source is multiplied by its low luminance twice and
+                // disappears, while raising exposure would light every pixel.
+                const float3 interiorChroma = clamp(emissiveTexture /
+                    max(emissiveLuminance, 0.055f), 0.45f.xxx, 1.65f.xxx);
+                const float familyRadiance = residentialInterior ? 0.64f : 0.46f;
+                authoredEmissionColor = input.color.rgb * lerp(interiorChroma,
+                    1.0f.xxx, residentialInterior ? 0.34f : 0.58f) * familyRadiance;
             }
             if ((input.assetMaterial & 1U) != 0U) {
                 const float alphaCutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
                 clip(assetTexture.a - alphaCutoff);
             }
             assetAlbedo *= assetTexture.rgb;
+            if (!windowGraphic && (architecturalTexture || citySurfaceTexture) &&
+                cinemaEnabled()) {
+                const float weatherBroad=cinemaNoise(input.worldPosition.xz/29.0f+
+                    input.worldPosition.y*.029f);
+                const float weatherMedium=cinemaNoise(input.worldPosition.xz/9.5f+
+                    input.worldPosition.y*.081f+23.0f);
+                assetAlbedo*=.958f+weatherBroad*.052f+(weatherMedium-.5f)*.032f;
+            }
             if (encodedTexture == 30U) {
                 // Legacy iron_plate is a dark photograph, not a measured base
                 // colour. Calibrate this named steel family to a neutral 28%
@@ -1003,27 +1270,109 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         }
         if (cinemaEnabled() && (encodedTexture == 41U ||
                 (parcelGroundSurface && (input.assetMaterial & 0x7fU) == 41U))) {
-            // Lawn and countryside use the same linear material family; the
-            // parcel may be maintained, but must not become fluorescent paint.
-            assetAlbedo=lerp(assetAlbedo,cinemaMeadow(input.worldPosition.xz),.88f);
+            // Parcel ground above already carries the real ID 54 meadow RGB
+            // and mip average. Add only broad ecological variation here;
+            // replacing it with cinemaMeadow flattened every lawn into the
+            // same mint rectangle and discarded the generated material.
+            const float meadowMacro=cinemaNoise(input.worldPosition.xz/21.0f+17.0f);
+            const float dryPatch=cinemaNoise(input.worldPosition.xz/67.0f+43.0f);
+            assetAlbedo*=.91f+meadowMacro*.14f;
+            assetAlbedo=lerp(assetAlbedo,assetAlbedo*float3(1.08f,.93f,.76f),
+                smoothstep(.64f,.84f,dryPatch)*.22f);
+        }
+        const bool organicBark=encodedTexture==0U&&!parcelGroundSurface&&
+            roughness>.72f&&reflectivity<.10f&&assetAlbedo.r>assetAlbedo.g*1.08f&&
+            assetAlbedo.g>assetAlbedo.b*1.12f;
+        float barkHeight=0.5f;
+        if(organicBark) {
+            // Vertical fissures and broad value changes are stable in world
+            // space. They add bark response without pretending vertex colour
+            // is a photographic texture or altering the tree silhouette.
+            const float broad=cinemaNoise(input.worldPosition.xz*2.1f+
+                input.worldPosition.y*.17f);
+            const float furrow=cinemaNoise(float2(input.worldPosition.y*1.35f,
+                input.worldPosition.x*3.7f+input.worldPosition.z*3.1f));
+            barkHeight=saturate(broad*.42f+furrow*.58f);
+            assetAlbedo*=.78f+barkHeight*.38f;
+            assetAlbedo=lerp(assetAlbedo,assetAlbedo*float3(.82f,.88f,.94f),
+                smoothstep(.18f,.43f,furrow)*.24f);
+            // Manifest texture id 57 is zero-based array slice 56.
+            if(vegetationTexturesAvailable()) {
+                const float2 barkUv=float2(
+                    (input.worldPosition.x+input.worldPosition.z)*1.25f,
+                    input.worldPosition.y*1.25f);
+                const float footprint=max(length(ddx(barkUv)),length(ddy(barkUv)));
+                const float barkFade=1.0f-smoothstep(.16f,.62f,footprint);
+                const float3 barkTexture=roadTextures.SampleBias(roadTextureSampler,
+                    float3(barkUv,vegetationBarkSlice()),.65f).rgb;
+                const float barkLuma=dot(barkTexture,float3(.2126f,.7152f,.0722f));
+                assetAlbedo*=lerp(1.0f.xxx,.50f+barkTexture*1.42f,barkFade*.88f);
+                barkHeight=lerp(barkHeight,barkLuma,barkFade);
+            }
         }
         if (assetWindowGraphic) {
-            // The supplied daytime window photographs average only 4-8% luminance.
-            // Preserve their frames and room detail while adding the restrained
-            // sky reflection that real glazing would show instead of crushing the
-            // complete wall to black.  Fade it out at night so emissive rooms keep
-            // their contrast and the facade does not become self-lit.
-            const float3 liftedGlass = sqrt(saturate(assetAlbedo));
-            assetAlbedo = lerp(assetAlbedo, liftedGlass, daylight * 0.28f);
-            // Environment reflection is added below as radiance, not diffuse
-            // albedo: shadows must not turn reflected sky into black holes.
+            // Treat the photograph as a pane/frame mask, not a miniature room
+            // pasted onto every opening. Bright mullions retain their authored
+            // albedo; dark pane pixels receive a neutral absorptive glass base.
+            // Dark source atlases decode to roughly .003-.007 linear mean.
+            // Calibrate in that domain so mullions can remain opaque while
+            // panes receive the shared analytic environment.
+            glazingPaneMask=1.0f-smoothstep(.003f,.022f,windowSourceLuma);
+            diagnosticPaneMask=glazingPaneMask;
+            const float3 neutralPane=lerp(float3(.026f,.034f,.040f),
+                float3(.052f,.060f,.064f),saturate(windowSourceLuma*4.0f));
+            assetAlbedo=lerp(assetAlbedo,neutralPane,glazingPaneMask*.90f);
+            // Environment reflection is added below as radiance, independent
+            // of shadowed diffuse light, so panes cannot collapse to black.
         }
+        if(storefrontGlazing) {
+            const float storefrontFootprint=max(length(ddx(input.roadCoordinates)),
+                length(ddy(input.roadCoordinates)));
+            const float panePhysicalAspect=storefrontUvPhysicalAspect(input);
+            float4 interior=storefrontInterior(input.roadCoordinates,
+                storefrontFamily,storefrontFootprint,panePhysicalAspect);
+            if(roadTextureSliceCount>=77U) {
+                const float2 interiorUv=storefrontInteriorCoverUv(
+                    input.roadCoordinates,panePhysicalAspect);
+                // The building array is an sRGB SRV: SampleGrad returns linear
+                // RGB. Do not decode gamma again. Explicit gradients preserve
+                // stable mips after the aspect-preserving cover transform.
+                const float3 rasterInterior=roadTextures.SampleGrad(
+                    roadTextureSampler,float3(interiorUv,73.0f+storefrontFamily),
+                    ddx(interiorUv),ddy(interiorUv)).rgb;
+                const float roomLuma=dot(rasterInterior,float3(.2126f,.7152f,.0722f));
+                interior=float4(rasterInterior,
+                    .70f+smoothstep(.035f,.42f,roomLuma)*.18f);
+            }
+            // This is transmitted room colour beneath the existing analytic
+            // reflection, not emissive paint on the glass.
+            assetAlbedo=lerp(assetAlbedo,interior.rgb,interior.a*.82f);
+            authoredEmissionColor=lerp(interior.rgb,float3(.46f,.34f,.21f),.16f);
+            authoredEmissionMask=.07f+interior.a*.16f;
+        }
+        // Material relief is part of the surface response in every quality
+        // presentation, not a Cinematic-only filter. It comes from the stable
+        // mip-filtered material value and is deliberately too shallow to bend
+        // silhouettes or turn mortar joints into black grooves.
+        const bool architecturalRelief=!parcelGroundSurface&&encodedTexture!=0U&&
+            (encodedTexture==3U||encodedTexture==6U||
+            (encodedTexture>=23U&&encodedTexture<=28U)||
+            (encodedTexture>=31U&&encodedTexture<=45U)||
+            (encodedTexture>=88U&&encodedTexture<=91U));
+        if((parcelGroundSurface||architecturalRelief)&&
+            !assetWindowGraphic&&!analyticPane) {
+            const float materialHeight=dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
+            normal=cinemaBump(normal,input.cameraRelativePosition,materialHeight,
+                parcelGroundSurface ? .016f : .022f);
+        }
+        const float materialFamilyVariation=
+            float(hash_u32(encodedTexture*0x9e3779b9U)&255U)/255.0f-.5f;
+        if(!assetWindowGraphic&&!analyticPane)
+            roughness=clamp(roughness+materialFamilyVariation*.075f,.16f,.94f);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
-        // Authored city meshes share one broad shadow-map draw.  Preserve the
-        // height cue without letting its low-frequency silhouettes read as
-        // black rectangular stains across roads and large parcel surfaces.
-        const float shadow = lerp(1.0f,
-            directionalShadowFactor(input.worldPosition, normal), 0.72f + daylight * 0.12f);
+        // Same cascade visibility as roads and terrain: shared boundaries
+        // must not change shadow density when crossing a parcel edge.
+        const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
         const float3 moonDirection = normalize(float3(-sunDirection.x,
             max(0.32f, sunDirection.y), -sunDirection.z));
@@ -1042,7 +1391,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             sunColor * (ndotl * 1.10f * daylight * shadow);
         // The clip matrix's depth axis supplies the viewing direction for the
         // low-poly directional environment approximation (also orthographic).
-        const float3 viewToEye = -normalize(cameraRow2.xyz);
+        // Use the fragment-to-eye ray in perspective. The former camera-forward
+        // constant was exact only at screen centre and misdirected reflections
+        // on the tall facade edges that dominate the hero view.
+        const float3 viewToEye = normalize(cameraEyeRelative-input.cameraRelativePosition);
         const float specular = pow(saturate(dot(reflect(-normalize(sunDirection), normal), viewToEye)),
             lerp(8.0f, 48.0f, 1.0f - roughness));
         const float moonSpecular = pow(saturate(dot(reflect(-moonDirection, normal),
@@ -1102,30 +1454,52 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             specular * reflectivity * 0.12f * sunColor * daylight +
             moonSpecular * reflectivity * 0.10f * moonColor);
         if (cinemaEnabled()) {
-            const float bumpHeight=dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
-            normal=cinemaBump(normal,input.cameraRelativePosition,bumpHeight,
-                (assetWindowGraphic || analyticPane) ? 0.0f : .035f);
-            const float effectiveRoughness=lerp(max(.12f,roughness),.18f,wetness*saturate(normal.y)*.6f);
+            const float bumpHeight=organicBark ? barkHeight :
+                dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
+            if(organicBark)
+                normal=cinemaBump(normal,input.cameraRelativePosition,bumpHeight,.075f);
+            const float dryRoughness=(assetWindowGraphic||analyticPane) ?
+                clamp(roughness,.12f,.32f) :
+                clamp(roughness+(bumpHeight-.5f)*.06f,.16f,.94f);
+            const float effectiveRoughness=lerp(dryRoughness,.18f,
+                wetness*saturate(normal.y)*.6f);
             reflectedLight=assetAlbedo*cinemaAmbient(normal,daylight,nightFactor,wetness)+
                 cinemaDirect(assetAlbedo,normal,viewToEye,normalize(sunDirection),
                     effectiveRoughness,lerp(.035f,.07f,reflectivity))*sunColor*3.5f*(1-wetness*.68f)*daylight*shadow+
                 assetAlbedo*moonColor*moonNdotl*.20f;
+            if (encodedTexture==30U||encodedTexture==38U) {
+                const float metalRoughness=encodedTexture==30U ? .48f : .32f;
+                const float grain=dot(assetAlbedo,float3(.2126f,.7152f,.0722f));
+                const float3 metalF0=float3(.53f,.56f,.59f)*(.82f+saturate(grain)*.28f);
+                reflectedLight=cinemaBareMetal(metalF0,normal,viewToEye,
+                    normalize(sunDirection),metalRoughness,sunColor,
+                    daylight,nightFactor,wetness,shadow);
+            }
             if ((assetWindowGraphic || analyticPane) && input.color.a >= .999f)
-                reflectionGuide=(.32f+reflectivity*.28f)*(analyticPane?1.0f:
-                    1.0f-smoothstep(.12f,.40f,dot(assetAlbedo,float3(.2126f,.7152f,.0722f))));
+                reflectionGuide=(.32f+reflectivity*.28f)*glazingPaneMask;
         }
         if (assetWindowGraphic || analyticPane) {
             const float3 reflectedView = reflect(-viewToEye, normal);
-            const float fresnel = 0.10f + 0.62f * pow(
-                1.0f - saturate(abs(dot(normal, viewToEye))), 5.0f);
-            const float glassMask=analyticPane ? 1.0f :
-                1-smoothstep(.13f,.38f,dot(assetAlbedo,float3(.2126f,.7152f,.0722f)));
             // Coating varies by room-sized cell, never by camera/LOD. Frames
             // and bright photographic mullions stay opaque rather than chrome.
             const float coating=.88f+.16f*water_hash01(input.worldPosition.xz,
                 uint(floor(input.worldPosition.y/3.0f))+913U,3.1f);
-            reflectedLight += cinemaGlazingEnvironment(reflectedView,normalize(sunDirection),
-                sunColor,daylight,wetness)*(fresnel+.03f)*glassMask*coating;
+            diagnosticGlazingRadiance=cinemaArchitecturalGlazing(reflectedView,
+                normalize(sunDirection),sunColor,daylight,wetness,
+                lerp(clamp(roughness,.12f,.32f),.18f,
+                    wetness*saturate(normal.y)*.6f),dot(normal,viewToEye))*
+                glazingPaneMask*coating;
+            if(storefrontGlazing) {
+                // A shop window transmits its shallow room at normal incidence
+                // and becomes environment-dominant only toward grazing angles.
+                // Split that energy here so the reflection cannot turn the
+                // raster interior back into the former uniform grey plate.
+                const float paneCosine=saturate(abs(dot(normal,viewToEye)));
+                const float paneFresnel=.04f+.96f*pow(1.0f-paneCosine,5.0f);
+                reflectedLight*=.88f*(1.0f-paneFresnel);
+                diagnosticGlazingRadiance*=.16f+.62f*paneFresnel;
+            }
+            reflectedLight += diagnosticGlazingRadiance;
         }
         // Rain uses one state for roofs, facades and equipment. Upward-facing
         // surfaces darken and gain a broad highlight; vertical walls receive
@@ -1145,7 +1519,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // blink; the low base term keeps the complete district silhouette.
         const bool farCityCarrier = assetWindowGraphic || encodedTexture == 3U ||
             encodedTexture == 6U || (encodedTexture >= 23U && encodedTexture <= 28U) ||
-            (encodedTexture >= 31U && encodedTexture <= 45U);
+            (encodedTexture >= 31U && encodedTexture <= 45U) ||
+            (encodedTexture >= 88U && encodedTexture <= 91U);
         const float farFacade = farCityCarrier ?
             (1.0f - smoothstep(0.48f, 0.84f, abs(normal.y))) : 0.0f;
         const float farWindowBlend = smoothstep(420.0f, 1100.0f,
@@ -1272,19 +1647,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 lit += float3(1.0f, 0.77f, 0.46f) * pool * nightFactor * 0.42f;
             }
         }
-        if (input.traffic == 31U && nightFactor > 0.01f) {
-            // A train is directionally legible at night: occupied side panes
-            // are warm-neutral, the leading pair is white and the trailing
-            // pair is red. Body paint and roof remain moonlit.
-            if (stationSurface == 1U) {
-                lit += float3(1.00f, 0.68f, 0.34f) * nightFactor * 0.22f;
-            } else if (stationSurface == 2U) {
-                lit += float3(1.00f, 0.92f, 0.72f) * nightFactor * 1.55f;
-            } else if (stationSurface == 3U) {
-                lit += float3(1.00f, 0.03f, 0.015f) * nightFactor * 1.20f;
-            }
-        }
-        if (input.traffic == 50U && (input.roadFlags & (1U << 8U)) != 0U && cinemaEnabled()) {
+        // Rebuilt trains carry the same explicit material tags as road cars.
+        // Stainless bodywork must remain distinct even outside Cinematic.
+        const bool physicalTrain = input.traffic == 31U;
+        if (physicalTrain || (input.traffic == 50U &&
+                (input.roadFlags & (1U << 8U)) != 0U && cinemaEnabled())) {
             const uint material = vehicle_material_from(input.roadFlags);
             const bool glass = material == vehicle_material_glass;
             const bool metal = material == vehicle_material_metal;
@@ -1310,6 +1677,17 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 lit+=cinemaGlazingEnvironment(reflect(-view,normal),normalize(sunDirection),
                     sunColor,daylight,wetness)*fresnel;
                 if(input.color.a>=.999f) reflectionGuide=.35f;
+            }
+        }
+        if (input.traffic == 31U && nightFactor > 0.01f) {
+            // Emission is added AFTER the material BRDF, never overwritten by
+            // stainless/glass evaluation. Head and tail surfaces stay distinct.
+            if (stationSurface == 1U) {
+                lit += float3(1.00f, 0.68f, 0.34f) * nightFactor * 0.22f;
+            } else if (stationSurface == 2U) {
+                lit += float3(1.00f, 0.92f, 0.72f) * nightFactor * 1.55f;
+            } else if (stationSurface == 3U) {
+                lit += float3(1.00f, 0.03f, 0.015f) * nightFactor * 1.20f;
             }
         }
         if (input.traffic == 50U && nightFactor > 0.01f) {
@@ -1372,7 +1750,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const uint elementType = (input.roadFlags >> 8U) & 0xffU;
         if (cinemaEnabled() && elementType <= 2U && input.color.a >= .999f && input.roadProfile != 0U)
             reflectionGuide=wetness*(elementType == 1U ? .30f : .10f);
-        float roughness = elementType == 1U ? 0.78f : (elementType == 2U ? 0.86f : 0.92f);
+        float roughness = elementType == 0U ? 0.82f :
+            (elementType == 1U ? 0.90f : (elementType == 2U ? 0.88f : 0.92f));
         roughness = lerp(roughness, max(0.24f, roughness * 0.44f), wetness);
         const float roadSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal), float3(0.0f, 1.0f, 0.0f))), 8.0f + roughness * 20.0f);
         const float roadMoonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
@@ -1381,15 +1760,37 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         lit = saturate(lit + roadSpec * (1.0f - roughness) *
             lerp(0.055f, 0.20f, wetness) * sunColor * daylight +
             roadMoonSpec * (1.0f - roughness) * 0.028f * moonColor);
+        const uint roadFurnitureMask = (1U << 26U) | (1U << 27U) | (1U << 28U) |
+            (1U << 29U) | (1U << 30U) | (1U << 31U);
+        const bool ordinaryRoadMaterial = input.roadProfile != 0U && input.traffic == 0U &&
+            !overviewStructure && !overviewTransport &&
+            (input.roadFlags & roadFurnitureMask) == 0U;
+        if (cinemaEnabled() && ordinaryRoadMaterial) {
+            // Share the same daylight energy units and shadow visibility as
+            // cinematic terrain/buildings.  Blend from the established night
+            // baseline through twilight; local lamps are added unchanged below.
+            const float3 viewToEye = -normalize(cameraRow2.xyz);
+            const float aggregate=dot(roadAlbedo,float3(.2126f,.7152f,.0722f));
+            const float3 materialNormal=cinemaBump(normal,input.cameraRelativePosition,
+                aggregate,elementType==1U ? .008f : .016f);
+            const float3 roadDirect=elementType==16U ?
+                cinemaBareMetal(float3(.36f,.38f,.38f),materialNormal,viewToEye,
+                    normalize(sunDirection),.65f,sunColor,daylight,nightFactor,wetness,shadow) :
+                roadAlbedo * cinemaAmbient(materialNormal, daylight, nightFactor, wetness)+
+                cinemaDirect(roadAlbedo,materialNormal,viewToEye,normalize(sunDirection),
+                    roughness,.035f)*sunColor*3.5f*(1-wetness*.68f)*daylight * shadow;
+            const float3 cinematicRoad =
+                roadDirect;
+            const float cinematicDaylightBlend = smoothstep(0.08f, 0.72f, daylight);
+            lit = lerp(lit, cinematicRoad, cinematicDaylightBlend);
+        }
         const bool signalLamp = (input.roadFlags & (1U << 30U)) != 0U &&
             (elementType == 6U || elementType == 7U || elementType == 10U);
         const bool streetLamp = (input.roadFlags & (1U << 29U)) != 0U;
         if (signalLamp) lit = max(lit, roadMaterial(input) * (0.72f + nightFactor * 0.55f));
         if (streetLamp) lit += float3(1.0f, 0.72f, 0.32f) * nightFactor * 2.40f;
 
-        const uint furnitureMask = (1U << 26U) | (1U << 27U) | (1U << 28U) |
-            (1U << 29U) | (1U << 30U) | (1U << 31U);
-        const bool lampLitRoadSurface = (input.roadFlags & furnitureMask) == 0U &&
+        const bool lampLitRoadSurface = (input.roadFlags & roadFurnitureMask) == 0U &&
             (input.roadFlags & 1U) == 0U &&
             (elementType <= 1U || elementType == 16U || elementType == 17U) &&
             (input.assetMaterial & 0x80000000U) != 0U;
@@ -1438,18 +1839,92 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         if ((input.assetMaterial & 0x08000000U) != 0U)
             n=normalize(input.foliageNormal);
         float3 albedo=input.color.rgb;
-        bool foliage=albedo.g>albedo.r*1.35f && albedo.g>albedo.b*1.4f;
-        if(foliage) albedo=lerp(albedo,albedo*float3(1.1f,.72f,.82f),.8f);
+        const bool foliage=leafSpray(input)||
+            (albedo.g>albedo.r*1.35f&&albedo.g>albedo.b*1.4f);
+        // Exact 27..25 marker 101: near atlas cards can naturally set bit25
+        // through their packed normal, but also carry bit26. Requiring bit26
+        // clear prevents their UVs from being mistaken for proxy oct normals.
+        const bool opaqueForestProxy=input.traffic==254U&&input.roadProfile==0U&&
+            (input.assetMaterial&0x0e000000U)==0x0a000000U;
+        const bool authoredHedge=input.traffic==254U&&input.roadProfile==0U&&
+            (input.assetMaterial&0x2e000000U)==0x2a000000U;
+        if(foliage) {
+            // Card-local leaf-scale mottling survives vertex interpolation but
+            // fades naturally with derivatives. It is albedo variation, never
+            // emissive noise, and the same analytic mask still owns coverage.
+            if(leafSpray(input)&&vegetationTexturesAvailable()) {
+                const float2 leafUv=input.roadCoordinates*.5f+.5f;
+                const float4 leafTexture=roadTextures.SampleBias(roadTextureSampler,
+                    float3(leafUv,vegetationLeafSlice()),.35f);
+                // Vertex colour remains a crown-level tint/occlusion term;
+                // the atlas supplies real leaf colour, veins and imperfections.
+                albedo=leafTexture.rgb*(.65f+input.color.rgb*1.25f);
+            } else if(authoredHedge&&vegetationTexturesAvailable()) {
+                // Opaque clipped-box hedges reuse the real leaf atlas without
+                // inheriting card alpha topology. World-metre projection keeps
+                // the leaf scale consistent across differently sized courts.
+                // Dominant-axis projection gives the horizontal clipped top a
+                // real XZ footprint instead of collapsing it to a one-pixel
+                // stripe, while each vertical face keeps a metre-scale XY/ZY
+                // leaf field without requiring extra geometry UV channels.
+                const float3 hedgeAxis=abs(n);
+                const float2 hedgeUv=(hedgeAxis.y>.65f ? input.worldPosition.xz :
+                    (hedgeAxis.x>hedgeAxis.z ? input.worldPosition.zy :
+                        input.worldPosition.xy))/.75f;
+                const float footprint=max(length(ddx(hedgeUv)),length(ddy(hedgeUv)));
+                const float hedgeLod=lerp(.30f,1.35f,
+                    smoothstep(.14f,.62f,footprint));
+                // ID 92 is an opaque clipped-broadleaf BaseColor authored for
+                // this carrier. Older arrays fall back to the alpha leaf atlas
+                // with transparent texels filled by its representative colour.
+                float3 leafColor;
+                if(roadTextureSliceCount>=92U) {
+                    leafColor=roadTextures.SampleBias(roadTextureSampler,
+                        float3(hedgeUv,91.0f),hedgeLod).rgb;
+                } else {
+                    const float4 leafTexture=roadTextures.SampleBias(roadTextureSampler,
+                        float3(hedgeUv,vegetationLeafSlice()),hedgeLod);
+                    const float coverage=smoothstep(.06f,.34f,leafTexture.a);
+                    leafColor=lerp(vegetationLeafRepresentativeColor(),
+                        leafTexture.rgb,coverage);
+                }
+                albedo=leafColor*(.68f+input.color.rgb*1.18f);
+                n=cinemaBump(n,input.cameraRelativePosition,
+                    dot(leafColor,float3(.2126f,.7152f,.0722f)),.028f);
+            } else if(opaqueForestProxy&&vegetationTexturesAvailable()) {
+                // Mid/far proxy colour inherits the same real atlas albedo and
+                // crown tint response as near cards, but remains opaque: bit26
+                // is deliberately absent, so coverage/shadow topology is not
+                // changed at the LOD boundary.
+                albedo=vegetationLeafRepresentativeColor()*(
+                    .65f+input.color.rgb*1.25f);
+            } else {
+                const float footprint=max(length(ddx(input.roadCoordinates)),
+                    length(ddy(input.roadCoordinates)));
+                const float detailFade=1.0f-smoothstep(.10f,.48f,footprint);
+                const float leafDetail=cinemaNoise(input.roadCoordinates*7.5f+
+                    float2(float(input.assetMaterial&255U)*.013f,4.7f));
+                albedo*=.88f+leafDetail*.20f*detailFade;
+            }
+            albedo=lerp(albedo,albedo*float3(1.02f,.93f,.89f),.22f);
+        }
         float shadow=directionalShadowFactor(input.worldPosition,n);
         lit=albedo*cinemaAmbient(n,daylight,nightFactor,wetness);
         if (cinemaEnabled()) {
-            lit+=cinemaDirect(albedo,n,-normalize(cameraRow2.xyz),normalize(sunDirection),.85f,.025f)*
+            const float leafRoughness=foliage ? .72f : .85f;
+            lit+=cinemaDirect(albedo,n,-normalize(cameraRow2.xyz),normalize(sunDirection),leafRoughness,.025f)*
                 sunColor*3.5f*(1-wetness*.68f)*daylight*shadow;
         } else {
             // Day/night response is correctness, not a Cinematic-only effect.
             lit+=albedo*sunColor*saturate(dot(n,normalize(sunDirection)))*daylight*shadow;
         }
-        if(foliage) lit+=albedo*sunColor*daylight*saturate(dot(-n,normalize(sunDirection)))*.18f*shadow;
+        if(foliage) {
+            // Thin-leaf transmission is directional and bounded. It adds warm
+            // sun-through-leaf depth without making shaded foliage emissive.
+            const float transmission=pow(saturate(dot(-n,normalize(sunDirection))),1.35f);
+            lit+=albedo*sunColor*float3(1.0f,.84f,.48f)*daylight*
+                transmission*.30f*shadow;
+        }
     }
     const bool dataOverlay =
         (input.assetMaterial & 0x10000000U) != 0U;
@@ -1465,8 +1940,23 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // enough value separation for the building silhouette to stay legible.
         lit *= 0.42f + hemi * 0.25f + ndotl * 0.40f;
     }
+    // Opt-in authored-material routing diagnostic. Cyan intensity carries the
+    // actual linear-source pane mask; magenta is untextured analytic glazing,
+    // orange is parcel ground, and neutral grey is other authored material.
+    // Unclassified basic draws remain near-black to make mistaken routes clear.
+    if (debugMode == 18U) {
+        const float3 materialDiagnostic = parcelGroundSurface ? float3(.92f,.28f,.025f) :
+            (authoredAssetMaterial && diagnosticWindowGraphic ?
+                lerp(float3(.015f,.08f,.08f),float3(.02f,.86f,.92f),diagnosticPaneMask) :
+            (authoredAssetMaterial && diagnosticAnalyticPane ? float3(.86f,.025f,.78f) :
+            (authoredAssetMaterial ? float3(.22f,.22f,.22f) : float3(.012f,.012f,.012f))));
+        return float4(materialDiagnostic,1.0f);
+    }
+    if (debugMode == 19U)
+        return float4((diagnosticWindowGraphic || diagnosticAnalyticPane) ?
+            diagnosticGlazingRadiance : float3(.008f,.008f,.008f),1.0f);
     if (debugMode == 0) {
-        lit = lerp(lit, metroFogColor(), metroDistanceFog(input.worldPosition));
+        // Shared post-process atmosphere owns distance extinction.
     }
     const float informationViewStrength = informationViewStrengthValue();
     if (!dataOverlay && !trafficOverlay && informationViewStrength > 0.001f) {
@@ -1475,7 +1965,34 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             float3(0.20f,0.21f,0.22f) + luminance * 0.56f : luminance * float3(0.52f, 0.60f, 0.64f);
         lit = lerp(lit, backdrop, informationViewStrength);
     }
+    if (informationRegionsEnabled != 0U &&
+        ((informationDrawMode == 1U && (authoredAssetMaterial || parcelGroundSurface)) ||
+         (informationDrawMode == 3U && overviewStructure))) {
+        lit=applyInformationColor(lit,input.worldPosition,surfaceNormal(input),sunDirection,
+            parcelGroundSurface,informationDrawMode==3U);
+    }
     // Opaque HDR alpha above one is a reflection eligibility guide. Ordinary
     // alpha and all translucent draws retain their existing blend contract.
-    return float4(lit, reflectionGuide > 0.0f ? 1.0f+reflectionGuide : input.color.a);
+    return float4(lit,waterSurface && debugMode==0U ? 2.5f :
+        (reflectionGuide > 0.0f ? 1.0f+reflectionGuide : input.color.a));
+}
+
+float4 foliageTransitionPS(PixelInput input) : SV_TARGET {
+    clipFoliageLodTransition(input, cameraOriginXZ);
+    return mainPS(input);
+}
+
+// Mixed overlay buffers are replayed through two explicit PSOs. Opaque
+// surfaces keep HDR alpha > 1 as their reflection guide without blending it
+// as opacity; genuine fades and smoke retain their physical alpha separately.
+float4 opaqueOverlayPS(PixelInput input) : SV_TARGET {
+    clip(trueOverlayTransparency(input) ? -1.0f : 1.0f);
+    return mainPS(input);
+}
+
+float4 transparentOverlayPS(PixelInput input) : SV_TARGET {
+    clip(trueOverlayTransparency(input) ? 1.0f : -1.0f);
+    float4 result=mainPS(input);
+    result.a=saturate(result.a);
+    return result;
 }

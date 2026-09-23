@@ -1,0 +1,214 @@
+#include "engine/graphics/growable_building_mesh.h"
+#include "engine/assets/metropolitan_buildings.h"
+#include "engine/terrain/terrain_edit.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+namespace {
+using namespace metroplex;
+void require(bool okay, const char* message) { if (!okay) throw std::runtime_error(message); }
+void compare_body(const building::ParcelBuildingSystem& system,
+    const assets::GrowableBuildingCatalog& catalog, const std::filesystem::path& root,
+    const terrain::TerrainHeightfield* field, std::uint64_t tick) {
+    std::vector<graphics::GrowableBuildingPhysicalBounds> bounds;
+    graphics::GrowablePhysicalBoundsMetrics metrics;
+    std::string error;
+    if (!graphics::capture_growable_building_physical_bounds(system, catalog, root,
+            field, tick, bounds, &metrics, &error))
+        throw std::runtime_error("physical bounds capture failed: " + error);
+    require(bounds.size() == 1U, "authored body bounds missing");
+    const auto first = bounds.front();
+    require(graphics::capture_growable_building_physical_bounds(system, catalog, root,
+        field, tick, bounds, &metrics, &error), "warm physical bounds failed");
+    require(metrics.cache_hits == 1U && metrics.template_builds == 0U && metrics.template_scans == 0U,
+        "warm bounds rebuilt or rescanned an asset mesh");
+    std::vector<graphics::BuildingDataOverlayChunk> colors(1);
+    graphics::RoadRenderMesh body;
+    if (!graphics::build_growable_building_data_overlay_mesh(system, catalog, root,
+            field, tick, colors, std::nullopt, body, &error))
+        throw std::runtime_error("reference body render failed: " + error);
+    require(!body.vertices.empty(), "reference body was empty");
+    double minimum_x = std::numeric_limits<double>::infinity(), minimum_z = minimum_x, minimum_y = minimum_x;
+    double maximum_x = -minimum_x, maximum_z = -minimum_x, maximum_y = -minimum_x;
+    const double c = std::cos(first.rotation), s = std::sin(first.rotation);
+    for (const auto& vertex : body.vertices) {
+        const double dx = vertex.position[0] - first.center_x, dz = vertex.position[2] - first.center_z;
+        const double x = dx * c + dz * s, z = -dx * s + dz * c;
+        minimum_x = std::min(minimum_x, x); maximum_x = std::max(maximum_x, x);
+        minimum_z = std::min(minimum_z, z); maximum_z = std::max(maximum_z, z);
+        minimum_y = std::min(minimum_y, double(vertex.position[1]));
+        maximum_y = std::max(maximum_y, double(vertex.position[1]));
+    }
+    require(std::abs(minimum_x + first.width * .5) < .002 &&
+        std::abs(maximum_x - first.width * .5) < .002 &&
+        std::abs(minimum_z + first.depth * .5) < .002 &&
+        std::abs(maximum_z - first.depth * .5) < .002,
+        "oriented physical bounds differ from actual renderer vertices");
+    require(std::abs(minimum_y - first.base_elevation) < .0001 &&
+        std::abs(maximum_y - first.base_elevation - first.height) < .0001,
+        "physical height/grounding differs from actual renderer vertices");
+}
+}
+
+int main() {
+    using namespace metroplex;
+    try {
+        const auto root = std::filesystem::temp_directory_path() /
+            ("metroplex-physical-bounds-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        struct Cleanup { std::filesystem::path path; ~Cleanup() {
+            std::error_code ignored; std::filesystem::remove_all(path, ignored);
+        } } cleanup{root};
+        // The CPU preview builder resolves declared textures against this
+        // isolated manifest. It does not decode images or initialize a GPU.
+        // Construction proxies additionally reference concrete001 and totan.
+        std::filesystem::create_directories(root / "textures/buildings");
+        std::ofstream(root / "textures/buildings/fixture.png") << "CPU mesh fixture";
+        std::ofstream(root / "textures/buildings/textures.manifest")
+            << "texture|1|sign_office|fixture.png|BaseColor|test|generated|project\n"
+            << "texture|2|concrete001|fixture.png|BaseColor|test|generated|project\n"
+            << "texture|3|totan|fixture.png|BaseColor|test|generated|project\n";
+        assets::AssetDocument document;
+        document.id = assets::make_test_asset_uuid(0x424F554E4453ULL);
+        document.name = "Offset body and rigid rooftop sign";
+        document.growable = {true, assets::GrowableBuildingUse::Commercial,
+            assets::GrowableBuildingDensity::High, std::uint8_t{3}, 20.0F, 16.0F, 20.0F, .5F, 2.0F};
+        document.transform.ground_offset = .7F;
+        document.transform.orientation_degrees = 17.0F;
+        document.materials = {{"Body", ""}, {"Sign", "sign_office"}};
+        assets::AssetObject mass;
+        mass.position = {3.0F, 6.0F, -2.0F}; mass.dimensions = {8.0F, 12.0F, 6.0F};
+        document.objects.push_back(mass);
+        mass.id = 2U; mass.name = "Roof sign"; mass.position = {5.0F, 15.0F, -2.0F};
+        mass.dimensions = {3.0F, 4.0F, .5F}; mass.face_materials.fill(std::uint16_t{1});
+        document.objects.push_back(mass);
+        auto plain_panel=document.materials[1];
+        plain_panel.texture.clear();
+        document.appearances={
+            {"lit-sign","Lit sign",1.0F,{{1U,document.materials[1]}}},
+            {"plain-panel","Plain panel",1.0F,{{1U,plain_panel}}}};
+        assets::PublishedAssetCatalog published;
+        assets::AssetRevision revision;
+        std::string error;
+        require(published.publish(document, root, revision, &error), "publish bounds fixture failed");
+        assets::GrowableBuildingCatalog catalog; catalog.append(published);
+        building::ParcelBuildingSystem base(1);
+        building::ParcelFormationInput formation;
+        formation.use_explicit_candidates = true;
+        formation.candidates.push_back({{100.0, 200.0, 32.0, 24.0, 0.0}, 1U,
+            building::BuildingUse::Commercial});
+        require(base.rebuild_dirty(std::span{&formation, 1U}) == 1U && base.parcels().size() == 1U,
+            "bounds parcel fixture failed");
+        building::BuildingEntity prototype;
+        prototype.asset_id = 1U; prototype.land_use = building::BuildingUse::Commercial;
+        prototype.floor_area = 240.0; prototype.floor_count = 3U;
+        prototype.lifecycle = building::BuildingLifecycleState::Active;
+        const auto& parcel = base.parcels().front();
+        const auto id = base.create_building({parcel.id, parcel.generation}, prototype);
+        require(id.id != 0U, "bounds building fixture failed");
+        auto saved = base.capture_persistent_state();
+        saved.asset_bindings = {{id.id, revision, 2.0F}};
+        saved.metrics.state_hash = 0U; // Deliberately authored synthetic save fixture.
+        terrain::TerrainConfig terrain_config; terrain_config.fixture = terrain::TerrainFixture::Flat;
+        terrain::TerrainHeightfield field(terrain_config);
+        field.update_residency(100.0, 200.0, 2U);
+        for (const bool construction : {false, true}) for (const double rotation : {0.0, .37, 1.2})
+            for (const std::uint16_t floors : {std::uint16_t{3}, std::uint16_t{56}, std::uint16_t{72}}) {
+                saved.parcels.front().footprint.rotation = rotation;
+                auto& entity = saved.buildings.front();
+                entity.floor_count = floors; entity.variation_seed = 9U + floors;
+                entity.lifecycle = construction ? building::BuildingLifecycleState::UnderConstruction : building::BuildingLifecycleState::Active;
+                entity.construction_started_tick = 0U; entity.construction_duration = 1600U;
+                building::ParcelBuildingSystem system(0);
+                require(system.restore_persistent_state(saved, &error), "bounds synthetic restore failed");
+                compare_body(system, catalog, root, &field, construction ? 800U : 0U);
+                if (construction) compare_body(system, catalog, root, &field, 1200U);
+            }
+        std::array<bool,2U> tested_appearances{};
+        saved.buildings.front().lifecycle=building::BuildingLifecycleState::Active;
+        for(std::uint64_t seed=1U;seed<128U &&
+            !std::all_of(tested_appearances.begin(),tested_appearances.end(),
+                [](bool tested){return tested;});++seed) {
+            const auto* selected=assets::select_asset_appearance(document,seed);
+            require(selected!=nullptr,"bounds fixture appearance selection failed");
+            const auto index=selected->id=="lit-sign" ? 0U : 1U;
+            if(tested_appearances[index]) continue;
+            saved.buildings.front().variation_seed=seed;
+            building::ParcelBuildingSystem variant_system(0);
+            require(variant_system.restore_persistent_state(saved,&error),
+                "variant bounds synthetic restore failed");
+            compare_body(variant_system,catalog,root,&field,0U);
+            tested_appearances[index]=true;
+        }
+        require(tested_appearances[0] && tested_appearances[1],
+            "bounds fixture did not exercise both sign material appearances");
+        building::ParcelBuildingSystem system(0);
+        saved.buildings.front().lifecycle = building::BuildingLifecycleState::Active;
+        require(system.restore_persistent_state(saved, &error), "edited terrain fixture failed");
+        const auto edit = terrain::apply_terrain_brush(field,
+            {terrain::TerrainEditOperation::Flatten, 100.0, 200.0, 40.0, 1.0, 8.0, terrain::TerrainBrushFalloff::Constant});
+        require(edit.success, "bounds terrain edit failed");
+        compare_body(system, catalog, root, &field, 0U);
+        std::vector<graphics::GrowableBuildingPhysicalBounds> bounds;
+        require(graphics::capture_growable_building_physical_bounds(system, catalog, root,
+            &field, 0U, bounds), "edited bounds capture failed");
+        require(bounds.front().base_elevation > 8.0 && bounds.front().width < 32.0 && bounds.front().depth < 24.0,
+            "overview retained parcel size or ignored edited grounding");
+        // Real metre-authored tenant and crown families must retain their
+        // storey proportions even when a saved landmark has 72 floors and a
+        // stale oversized binding. Exercise all four render/bounds paths.
+        std::array<double,2> metropolitan_heights{};
+        for (std::size_t family=0;family<2;++family) {
+            auto metropolitan=assets::make_metropolitan_building(family==0?74U:78U);
+            for (auto& material:metropolitan.materials) material.texture.clear();
+            assets::PublishedAssetCatalog metro_published;
+            assets::AssetRevision metro_revision;
+            require(metro_published.publish(metropolitan,root,metro_revision,&error),"publish metropolitan bounds fixture");
+            assets::GrowableBuildingCatalog metro_catalog;metro_catalog.append(metro_published);
+            auto metro_state=saved;
+            metro_state.parcels.front().footprint.rotation=.37;
+            metro_state.buildings.front().floor_count=72U;
+            metro_state.buildings.front().variation_seed=0x123456789abcdef0ULL;
+            metro_state.buildings.front().lifecycle=building::BuildingLifecycleState::Active;
+            metro_state.asset_bindings={{id.id,metro_revision,2.F}};
+            metro_state.metrics.state_hash=0U;
+            building::ParcelBuildingSystem metro_system(0);
+            require(metro_system.restore_persistent_state(metro_state,&error),"restore metropolitan bounds fixture");
+            compare_body(metro_system,metro_catalog,root,nullptr,0U);
+            require(graphics::capture_growable_building_physical_bounds(metro_system,metro_catalog,
+                root,nullptr,0U,bounds),"capture metropolitan physical bounds");
+            metropolitan_heights[family]=bounds.front().height;
+            require(bounds.front().height<=(family==0?55.3:114.1),
+                "metropolitan authored storeys stretched into legacy landmark height");
+            graphics::RoadRenderMesh full,compact,detail;
+            const auto build=[&](auto layer,auto& mesh) {
+                require(graphics::build_growable_building_mesh(metro_system,metro_catalog,root,
+                    nullptr,0U,mesh,nullptr,&error,{true,100,200,10000},layer),"metropolitan layer build failed");
+            };
+            build(graphics::GrowableMeshLayer::Combined,full);
+            build(graphics::GrowableMeshLayer::CompactBase,compact);
+            build(graphics::GrowableMeshLayer::NearDetails,detail);
+            require(!full.vertices.empty() && !detail.vertices.empty() &&
+                full.vertices.size()==compact.vertices.size()+detail.vertices.size(),
+                "proportional metropolitan body/detail partition changed");
+            const auto expected_top=bounds.front().base_elevation+bounds.front().height;
+            for (const auto* mesh:{&full,&compact,&detail}) {
+                double top=-std::numeric_limits<double>::infinity();
+                for (const auto& vertex:mesh->vertices) top=std::max(top,double(vertex.position[1]));
+                require(top<=expected_top+.001,"metropolitan detail exceeded corrected picking height");
+                if (mesh!=&detail) require(std::abs(top-expected_top)<.001,
+                    "metropolitan rendered body disagrees with overlay/picking height");
+            }
+        }
+        require(metropolitan_heights[1]>metropolitan_heights[0]*1.7,
+            "proportion correction flattened distinct authored skyline families");
+        std::cout << "Physical authored bounds match renderer transforms and warm cache reuse\n";
+        return 0;
+    } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
+}

@@ -113,17 +113,19 @@ bool is_supported_terrain_config(const TerrainConfig& config) noexcept {
         config.generator_version <= terrain_generator_max_supported_version &&
         config.generator_version != 4U &&
         valid_blueprint_preset &&
-        (config.generator_version == terrain_generator_blueprint_version ||
+        (terrain_generator_is_blueprint(config.generator_version) ||
             config.blueprint_preset == TerrainBlueprintPreset::RiverTerrace) &&
-        (config.generator_version != terrain_generator_blueprint_version ||
+        (!terrain_generator_is_blueprint(config.generator_version) ||
             config.fixture == TerrainFixture::RiverValley);
 }
 
 std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& config) {
-    if (config.generator_version != terrain_generator_blueprint_version) return {};
+    if (!terrain_generator_is_blueprint(config.generator_version)) return {};
     TerrainBlueprintConfig blueprint_config{};
     blueprint_config.seed = config.seed;
     blueprint_config.preset = config.blueprint_preset;
+    blueprint_config.blueprint_version = config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
+        config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
     return std::make_shared<const TerrainBlueprint>(TerrainBlueprint::generate(blueprint_config));
 }
 
@@ -172,21 +174,25 @@ float clamp_blueprint_height(const TerrainBlueprint& blueprint, double world_x,
 const TerrainBlueprint* cached_blueprint(const TerrainConfig& config) noexcept {
     struct Cache {
         std::uint64_t seed = 0U;
+        std::uint32_t version = 0U;
         TerrainBlueprintPreset preset = TerrainBlueprintPreset::RiverTerrace;
         std::optional<TerrainBlueprint> blueprint;
     };
     thread_local Cache cache{};
-    if (config.generator_version != terrain_generator_blueprint_version ||
+    if (!terrain_generator_is_blueprint(config.generator_version) ||
         config.fixture != TerrainFixture::RiverValley) return nullptr;
     if (!cache.blueprint.has_value() || cache.seed != config.seed ||
-        cache.preset != config.blueprint_preset) {
+        cache.preset != config.blueprint_preset || cache.version != config.generator_version) {
         try {
             TerrainBlueprintConfig blueprint_config{};
             blueprint_config.seed = config.seed;
             blueprint_config.preset = config.blueprint_preset;
+            blueprint_config.blueprint_version = config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
+                config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
             cache.blueprint = TerrainBlueprint::generate(blueprint_config);
             cache.seed = config.seed;
             cache.preset = config.blueprint_preset;
+            cache.version = config.generator_version;
         } catch (...) {
             cache.blueprint.reset();
             return nullptr;
@@ -278,10 +284,11 @@ struct SharedBlueprintResources {
 };
 
 SharedBlueprintResources shared_blueprint_resources(const TerrainConfig& config) {
-    if (config.generator_version != terrain_generator_blueprint_version ||
+    if (!terrain_generator_is_blueprint(config.generator_version) ||
         config.fixture != TerrainFixture::RiverValley) return {};
     struct Entry {
         std::uint64_t seed = 0U;
+        std::uint32_t version = 0U;
         TerrainBlueprintPreset preset = TerrainBlueprintPreset::RiverTerrace;
         std::weak_ptr<const TerrainBlueprint> blueprint;
         std::weak_ptr<const TerrainBlueprintHeightCache> height_cache;
@@ -296,7 +303,8 @@ SharedBlueprintResources shared_blueprint_resources(const TerrainConfig& config)
             iterator = entries.erase(iterator);
             continue;
         }
-        if (iterator->seed == config.seed && iterator->preset == config.blueprint_preset) {
+        if (iterator->seed == config.seed && iterator->version == config.generator_version &&
+            iterator->preset == config.blueprint_preset) {
             return {std::move(blueprint), std::move(height_cache)};
         }
         ++iterator;
@@ -304,7 +312,7 @@ SharedBlueprintResources shared_blueprint_resources(const TerrainConfig& config)
     auto blueprint = build_blueprint(config);
     if (!blueprint) return {};
     auto height_cache = std::make_shared<const TerrainBlueprintHeightCache>(*blueprint);
-    entries.push_back({config.seed, config.blueprint_preset, blueprint, height_cache});
+    entries.push_back({config.seed, config.generator_version, config.blueprint_preset, blueprint, height_cache});
     return {std::move(blueprint), std::move(height_cache)};
 }
 }
@@ -319,9 +327,14 @@ std::size_t TerrainPageCoordHash::operator()(TerrainPageCoord coord) const noexc
 bool TerrainPage::validate() const noexcept {
     if (resolution < 2U || !std::isfinite(sample_spacing) || sample_spacing <= 0.0 ||
         heights.size() != static_cast<std::size_t>(resolution) * resolution) return false;
+    const auto count = heights.size();
+    if ((!authored_bank_distances.empty() && authored_bank_distances.size() != count) ||
+        (!authored_land_covers.empty() && authored_land_covers.size() != count) ||
+        (!authored_flags.empty() && authored_flags.size() != count)) return false;
     return std::all_of(heights.begin(), heights.end(), [](float value) {
         return std::isfinite(value) && std::abs(value) <= maximum_safe_height;
-    });
+    }) && std::all_of(authored_bank_distances.begin(), authored_bank_distances.end(),
+        [](float value) { return std::isfinite(value); });
 }
 
 std::uint64_t TerrainPage::state_hash() const noexcept {
@@ -347,6 +360,17 @@ TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
     auto resources = shared_blueprint_resources(config_);
     blueprint_ = std::move(resources.blueprint);
     blueprint_height_cache_ = std::move(resources.height_cache);
+}
+
+std::vector<TerrainPageCoord> TerrainHeightfield::edited_page_coords() const {
+    std::vector<TerrainPageCoord> result;
+    result.reserve(stored_pages_.size());
+    for (const auto& [coord, page] : pages_) if (page.edited) result.push_back(coord);
+    for (const auto& [coord, page] : stored_pages_) if (page.edited) result.push_back(coord);
+    std::sort(result.begin(), result.end(), [](const auto& left, const auto& right) {
+        return left.z != right.z ? left.z < right.z : left.x < right.x;
+    });
+    return result;
 }
 
 TerrainPersistentState TerrainHeightfield::capture_persistent_state() const {
@@ -394,9 +418,12 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
 
 float procedural_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
-    if (config.generator_version == terrain_generator_hachiyo_version)
-        return static_cast<float>(hachiyo_height(world_x, world_z));
-    if (config.generator_version == terrain_generator_blueprint_version) {
+    if (terrain_generator_is_hachiyo(config.generator_version))
+        return static_cast<float>(config.generator_version == terrain_generator_alpine_hachiyo_version ?
+            hachiyo_alpine_height(world_x, world_z) :
+            config.generator_version == terrain_generator_landform_hachiyo_version ?
+            hachiyo_landform_height(world_x, world_z) : hachiyo_height(world_x, world_z));
+    if (terrain_generator_is_blueprint(config.generator_version)) {
         const auto* blueprint = cached_blueprint(config);
         return blueprint == nullptr ? 0.0F : clamp_blueprint_height(*blueprint, world_x, world_z);
     }
@@ -622,11 +649,17 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
 
 TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     double world_x, double world_z) const noexcept {
-    if (config_.generator_version == terrain_generator_hachiyo_version &&
+    if (terrain_generator_is_hachiyo(config_.generator_version) &&
         std::isfinite(world_x) && std::isfinite(world_z)) {
-        const double h = hachiyo_height(world_x, world_z);
+        const double h = config_.generator_version == terrain_generator_alpine_hachiyo_version ?
+            hachiyo_alpine_height(world_x, world_z) :
+            config_.generator_version == terrain_generator_landform_hachiyo_version ?
+            hachiyo_landform_height(world_x, world_z) : hachiyo_height(world_x, world_z);
         const bool water = h < hachiyo_water_level;
         const double river = std::abs(world_x - hachiyo_river_x(world_z));
+        const double signed_bank_distance = std::min(
+            river - hachiyo_river_water_bank_radius,
+            hachiyo_coast_x(world_z) - world_x - hachiyo_coast_water_bank_offset);
         const bool woodland=h>1.0 || std::sin(world_x/310.0)+std::cos(world_z/390.0)+
             .5*std::sin((world_x+world_z)/180.0)>.85;
         const bool settled=hachiyo_settled_ground(world_x,world_z);
@@ -640,7 +673,8 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
             std::abs(std::fmod(field,5.0))<2.0 ? TerrainLandCover::OpenLand : TerrainLandCover::Grassland;
         return {true, water, water ? TerrainWaterKind::River : TerrainWaterKind::None,
             h, hachiyo_water_level, river < 160.0 ? .9 : .45,
-            h > 14.0 ? TerrainLandform::Foothill : TerrainLandform::Terrace, cover};
+            h > 14.0 ? TerrainLandform::Foothill : TerrainLandform::Terrace, cover,
+            signed_bank_distance};
     }
     if (blueprint_ == nullptr || !std::isfinite(world_x) || !std::isfinite(world_z)) return {};
     const auto& origin = blueprint_->start_site().center;
@@ -657,7 +691,8 @@ TerrainOverviewSurfaceSample TerrainHeightfield::sample_landscape_surface(
     double world_x, double world_z) const noexcept {
     // No presentation-only grading: collision, construction, water clipping
     // and every terrain LOD now derive from the same continuous V6 surface.
-    auto result = sample_overview_surface(world_x, world_z);
+    TerrainOverviewSurfaceSample result{};
+    result.authored = sample_authored_surface(world_x, world_z);
     result.height = sample_render_height(world_x, world_z);
     return result;
 }
@@ -708,7 +743,7 @@ std::vector<TerrainAuthoredRiverPoint> TerrainHeightfield::authored_river_center
 
 std::vector<TerrainAuthoredWaterway> TerrainHeightfield::authored_waterways() const {
     std::vector<TerrainAuthoredWaterway> result;
-    if (config_.generator_version == terrain_generator_hachiyo_version) {
+    if (terrain_generator_is_hachiyo(config_.generator_version)) {
         TerrainAuthoredWaterway river{};
         river.main_channel=true;
         for (double z=-512.0;z<=hachiyo_depth+512.0;z+=64.0)
@@ -781,13 +816,31 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
     TerrainPage page{coord, config_.resolution, config_.sample_spacing};
     const auto count = static_cast<std::size_t>(config_.resolution) * config_.resolution;
     page.heights.resize(count);
+    if (blueprint_ != nullptr) {
+        page.authored_bank_distances.resize(count);
+        page.authored_land_covers.resize(count);
+        page.authored_flags.resize(count);
+    }
     const auto stride = static_cast<std::int64_t>(config_.resolution - 1U);
     const auto base_x = static_cast<std::int64_t>(coord.x) * stride;
     const auto base_z = static_cast<std::int64_t>(coord.z) * stride;
     for (std::uint32_t z = 0; z < config_.resolution; ++z) {
         for (std::uint32_t x = 0; x < config_.resolution; ++x) {
-            page.heights[static_cast<std::size_t>(z) * config_.resolution + x] =
-                generated_height(base_x + x, base_z + z);
+            const auto index = static_cast<std::size_t>(z) * config_.resolution + x;
+            const auto sample_x = base_x + x;
+            const auto sample_z = base_z + z;
+            page.heights[index] = generated_height(sample_x, sample_z);
+            if (!page.authored_flags.empty()) {
+                const auto authored = sample_authored_surface(
+                    static_cast<double>(sample_x) * config_.sample_spacing,
+                    static_cast<double>(sample_z) * config_.sample_spacing);
+                page.authored_bank_distances[index] = static_cast<float>(
+                    authored.available ? authored.river_bank_distance : 0.0);
+                page.authored_land_covers[index] = static_cast<std::uint8_t>(authored.land_cover);
+                page.authored_flags[index] = static_cast<std::uint8_t>(
+                    (authored.available ? 1U : 0U) | (authored.water ? 2U : 0U) |
+                    (static_cast<std::uint8_t>(authored.landform) << 2U));
+            }
         }
     }
     if (!page.validate()) throw std::runtime_error("procedural terrain generator produced an invalid page");
@@ -796,6 +849,60 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
 
 TerrainPage TerrainHeightfield::generate_page_copy(TerrainPageCoord coord) const {
     return generate_page(coord);
+}
+
+std::shared_ptr<const TerrainHeightfield> TerrainHeightfield::render_snapshot(
+    TerrainPageCoord tile, std::uint32_t tile_size, std::uint32_t edited_halo_pages) const {
+    if (tile_size == 0U || tile_size > 4U || edited_halo_pages > 4U)
+        throw std::invalid_argument("invalid terrain render snapshot request");
+    auto snapshot = std::make_shared<TerrainHeightfield>(config_);
+    const auto inside_target = [&](TerrainPageCoord coord) {
+        return coord.x >= tile.x && coord.z >= tile.z &&
+            static_cast<std::int64_t>(coord.x) < static_cast<std::int64_t>(tile.x) + tile_size &&
+            static_cast<std::int64_t>(coord.z) < static_cast<std::int64_t>(tile.z) + tile_size;
+    };
+    for (std::int64_t z = static_cast<std::int64_t>(tile.z) - edited_halo_pages;
+        z < static_cast<std::int64_t>(tile.z) + tile_size + edited_halo_pages; ++z) {
+        for (std::int64_t x = static_cast<std::int64_t>(tile.x) - edited_halo_pages;
+            x < static_cast<std::int64_t>(tile.x) + tile_size + edited_halo_pages; ++x) {
+            if (x < std::numeric_limits<std::int32_t>::min() || x > std::numeric_limits<std::int32_t>::max() ||
+                z < std::numeric_limits<std::int32_t>::min() || z > std::numeric_limits<std::int32_t>::max()) continue;
+            const TerrainPageCoord coord{static_cast<std::int32_t>(x), static_cast<std::int32_t>(z)};
+            const TerrainPage* source = find_page(coord);
+            if (!inside_target(coord) && source == nullptr) {
+                if (const auto stored = stored_pages_.find(coord); stored != stored_pages_.end())
+                    source = &stored->second;
+            }
+            if (inside_target(coord)) {
+                if (source == nullptr) throw std::invalid_argument("terrain render snapshot target is not resident");
+                snapshot->pages_.emplace(coord, *source);
+            } else if (source != nullptr && source->edited) {
+                snapshot->stored_pages_.emplace(coord, *source);
+            }
+        }
+    }
+    snapshot->publish_pages();
+    return snapshot;
+}
+
+std::shared_ptr<const TerrainHeightfield> TerrainHeightfield::render_world_snapshot() const {
+    auto snapshot = std::make_shared<TerrainHeightfield>(*this);
+    // The implicit copy's page_views_ still points into the source map.
+    snapshot->publish_pages(false);
+    return snapshot;
+}
+
+std::uint64_t TerrainHeightfield::render_dependency_hash(TerrainPageCoord coord) const noexcept {
+    const TerrainPage* page = find_page(coord);
+    if (page == nullptr) {
+        if (const auto stored = stored_pages_.find(coord);
+            stored != stored_pages_.end() && stored->second.edited) page = &stored->second;
+    }
+    if (page == nullptr || !page->edited) return 0U;
+    std::uint64_t hash = page->version;
+    hash ^= static_cast<std::uint64_t>(static_cast<std::uint32_t>(coord.x)) << 32U;
+    hash ^= static_cast<std::uint32_t>(coord.z);
+    return hash == 0U ? 1U : hash;
 }
 
 std::vector<TerrainPageCoord> TerrainHeightfield::missing_residency_pages(double world_x, double world_z,
@@ -864,7 +971,7 @@ const TerrainResidencyMetrics& TerrainHeightfield::apply_streaming_pages(double 
         ++destroyed;
     }
     const auto evicted = std::chrono::steady_clock::now();
-    publish_pages();
+    publish_pages(created != 0U || destroyed != 0U);
     const auto published = std::chrono::steady_clock::now();
     residency_metrics_ = {};
     residency_metrics_.resident_pages = pages_.size();
@@ -959,7 +1066,16 @@ float TerrainHeightfield::sample_render_height(double world_x, double world_z) c
     const double tx = grid_x - static_cast<double>(x0);
     const double tz = grid_z - static_cast<double>(z0);
     const double a0 = static_cast<double>(generated_height(x0, z0));
+    // Overview vertices and the physical normal stencil usually lie exactly
+    // on the canonical lattice. Do not evaluate three zero-weight mountain
+    // samples (each may traverse the drainage network) at every such point.
+    if (tx == 0.0 && tz == 0.0) return static_cast<float>(a0);
+    if (tx == 0.0) {
+        const double b0 = static_cast<double>(generated_height(x0, z0 + 1));
+        return static_cast<float>(a0 + (b0 - a0) * tz);
+    }
     const double a1 = static_cast<double>(generated_height(x0 + 1, z0));
+    if (tz == 0.0) return static_cast<float>(a0 + (a1 - a0) * tx);
     const double b0 = static_cast<double>(generated_height(x0, z0 + 1));
     const double b1 = static_cast<double>(generated_height(x0 + 1, z0 + 1));
     const double a = a0 + (a1 - a0) * tx;
@@ -1087,7 +1203,7 @@ const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world
         }
         else ++iterator;
     }
-    publish_pages();
+    publish_pages(created != 0U || destroyed != 0U);
     residency_metrics_ = {};
     residency_metrics_.resident_pages = pages_.size();
     residency_metrics_.pages_created = created;
@@ -1097,7 +1213,8 @@ const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world
     return residency_metrics_;
 }
 
-void TerrainHeightfield::publish_pages() {
+void TerrainHeightfield::publish_pages(bool changed) {
+    if (changed) ++render_revision_;
     page_views_.clear(); page_views_.reserve(pages_.size());
     std::vector<TerrainPageCoord> coords; coords.reserve(pages_.size());
     for (const auto& [coord, page] : pages_) { (void)page; coords.push_back(coord); }
@@ -1123,7 +1240,7 @@ std::uint64_t TerrainHeightfield::hash_pages(bool edited_only) const noexcept {
     hash = mix(hash, std::bit_cast<std::uint64_t>(config_.frequency));
     hash = mix(hash, std::bit_cast<std::uint64_t>(config_.water_level));
     hash = mix(hash, config_.generator_version);
-    if (config_.generator_version == terrain_generator_blueprint_version) {
+    if (terrain_generator_is_blueprint(config_.generator_version)) {
         hash = mix(hash, static_cast<std::uint64_t>(config_.blueprint_preset));
     }
     std::vector<const TerrainPage*> pages;

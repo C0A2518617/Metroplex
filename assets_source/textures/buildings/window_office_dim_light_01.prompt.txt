@@ -1,0 +1,17 @@
+Generator: OpenAI built-in image generation tool
+Generated: 2026-09-17
+Source artifact: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-deaab41e-9fa9-4637-9fbf-812ccb65283e.png
+Workspace copy: assets_source/textures/buildings/window_office_dim_light_01.png
+Use case: stylized-concept
+Asset type: square game texture for a nighttime building-window emissive interior, low-luminance office variant
+Primary request: a straight-on orthographic view into a quiet contemporary Japanese office after hours, showing only the shallow interior layer behind glass
+Scene/backdrop: mostly dark empty office with restrained neutral task lighting, vague desk planes and partition depth, no exterior and no window frame
+Subject: low-contrast interior depth, a few dim neutral light pools and dark furniture geometry; no people
+Style/medium: photorealistic material texture, physically plausible low-dynamic-range source suitable for an emissive map
+Composition/framing: perfectly front-facing, square, edge-to-edge interior surface; no perspective convergence; broad quiet tonal zones stable under mipmapping
+Lighting/mood: low intensity 3800K–4300K neutral practical light, most pixels charcoal gray-blue or muted taupe, sparse soft midtones, never white
+Color palette: neutral charcoal, desaturated gray, muted cool beige, faint low-energy warm-neutral highlights
+Materials/textures: matte partitions, subdued desk surfaces, slight interior haze and depth; no baked glass reflection or specular flare
+Constraints: unoccupied; no people or silhouettes; no text; no signs; no logos; no window frame, mullion, sill, wall border, exterior view, watermark; no ceiling grid dominating the image; no baked bloom or halo; no clipped whites; no full-frame brightness; no dramatic focal object; usable as a repeating game texture; neutral diffuse capture rather than a finished game screenshot
+Avoid: human figure, human shadow, readable monitor, poster, lettering, bright fluorescent panels, plant focal point, storefront, cinematic bloom, saturated blue or orange grade, high contrast, fisheye or angled camera
+Inspection: 1254x1254 RGB; mean RGB 37.53, 34.84, 32.95; generated source retained unchanged.

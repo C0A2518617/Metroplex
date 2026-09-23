@@ -22,6 +22,10 @@ void check(bool condition, const char* expression, int line) {
 
 int main() {
     CHECK(metroplex::ui::validate_web_message(R"({"type":"audioTest"})").accepted);
+    CHECK(metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"ja"})").accepted);
+    CHECK(metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"en"})").accepted);
+    CHECK(!metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"fr"})").accepted);
+    CHECK(!metroplex::ui::validate_web_message(R"({"type":"uiLocale","language":"en-US"})").accepted);
     CHECK(metroplex::ui::validate_web_message(R"({"type":"focusBuilding","id":1,"generation":1})").accepted);
     CHECK(!metroplex::ui::validate_web_message(R"({"type":"focusBuilding","id":1,"generation":0})").accepted);
     CHECK(!metroplex::ui::validate_web_message(R"({"type":"focusBuilding","id":1})").accepted);
@@ -76,6 +80,27 @@ int main() {
     CHECK(target && std::abs(target->x-50)<.001 && std::abs(target->z-100)<.001);
     CHECK(!metroplex::ui::road_focus_target(roads,1234567));
     using metroplex::ui::validate_web_message;
+    // The citizen tab is a valid finance observation, even though it is not a
+    // prerequisite for the first-city course. Do not reject its real UI event.
+    CHECK(validate_web_message(R"({"type":"tutorialFinance","action":"citizen"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"tutorialFinance","action":"unknown"})").accepted);
+    CHECK(validate_web_message(R"({"type":"terrainSettings","radius":8,"strength":0.5,"falloff":"Constant"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"terrainSettings","radius":8,"strength":0.5,"falloff":"Sharp"})").accepted);
+    // Use the exact payloads emitted by the construction trays. Required keys
+    // must agree with both allowed_keys and the native dispatch, not "value".
+    for (const auto* message : {
+        R"({"type":"zoneStyle","density":1})",
+        R"({"type":"zoneStyle","density":4})",
+        R"({"type":"zoningDepth","depth":12})",
+        R"({"type":"roadElevation","height":6})",
+        R"({"type":"roadGridSpacing","spacing":48})"})
+        CHECK(validate_web_message(message).accepted);
+    for (const auto* type : {"zoneStyle", "zoningDepth", "roadElevation", "roadGridSpacing"}) {
+        CHECK(!validate_web_message(std::string("{\"type\":\"") + type + "\"}").accepted);
+        CHECK(!validate_web_message(std::string("{\"type\":\"") + type + "\",\"value\":1}").accepted);
+    }
+    CHECK(!validate_web_message(R"({"type":"zoneStyle","density":5})").accepted);
+    CHECK(!validate_web_message(R"({"type":"zoningDepth","depth":0})").accepted);
     CHECK(validate_web_message(R"({"type":"focusRoad","segmentId":3902})").accepted);
     CHECK(!validate_web_message(R"({"type":"focusRoad"})").accepted);
     CHECK(!validate_web_message(R"({"type":"focusRoad","segmentId":0})").accepted);
@@ -128,6 +153,14 @@ int main() {
     CHECK(validate_web_message(
         R"({"type":"assetBuilder","action":"preview","name":"station","positionX":12.5,"facadeDoubleSided":true})").accepted);
     CHECK(validate_web_message(
+        R"({"type":"assetBuilder","action":"addAppearance","targetAppearance":0})").accepted);
+    CHECK(validate_web_message(
+        R"({"type":"assetBuilder","action":"setAppearance","targetAppearance":0,"appearanceName":"Slate and glass","appearanceWeight":2,"appearanceSlot":1,"appearanceTexture":"tile_roof","appearanceR":0.2,"appearanceDoubleSided":false})").accepted);
+    CHECK(validate_web_message(
+        R"({"type":"assetBuilder","action":"selectAppearanceSlot","appearanceSlot":2})").accepted);
+    CHECK(!validate_web_message(
+        R"({"type":"assetBuilder","action":"setAppearance","appearanceWeigth":2})").accepted);
+    CHECK(validate_web_message(
         R"({"protocolVersion":1,"requestId":42,"type":"assist","name":"FacilityPositionSnap"})").accepted);
     CHECK(validate_web_message(
         R"({"type":"financeDebt","action":"issue","amount":100000,"termYears":10})").accepted);
@@ -168,6 +201,16 @@ int main() {
     CHECK(!validate_web_message(R"({"type":"financeTax","category":0,"rate":1e999})").accepted);
     CHECK(!validate_web_message(R"({"type":"pointer","phase":"down","button":8,"x":0,"y":0,"viewportWidth":1,"viewportHeight":1})").accepted);
     CHECK(!validate_web_message(R"({"type":"railTrackConfig","tracks":2,"elevation":"Flying"})").accepted);
+    CHECK(validate_web_message(R"({"type":"railTrackConfig","height":-12})").accepted);
+    CHECK(validate_web_message(R"({"type":"railTrackConfig","height":30})").accepted);
+    CHECK(validate_web_message(R"({"type":"railTrackConfig","tracks":1,"height":-3})").accepted);
+    CHECK(validate_web_message(R"({"type":"railTrackConfig","tracks":2,"elevation":"Underground"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","height":-13})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","height":31})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","height":"-6"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","height":0,"tracks":3})").accepted);
+    CHECK(!validate_web_message(R"({"type":"railTrackConfig","height":0,"elevation":"Flying"})").accepted);
     CHECK(!validate_web_message(R"({"type":"terrainSettings","radius":8,"strength":0.5,"falloff":{"mode":"Smooth"}})").accepted);
     CHECK(!validate_web_message(R"({"protocolVersion":2,"requestId":1,"type":"control","name":"MainQuit"})").accepted);
     CHECK(!validate_web_message(R"({"protocolVersion":1,"requestId":0,"type":"control","name":"MainQuit"})").accepted);

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -21,6 +22,7 @@ enum class DemoState : std::uint8_t { NotApplicable, Active, Ending, Ended };
 enum class Difficulty : std::uint8_t { Easy, Normal, Hard };
 enum class TutorialCourse : std::uint8_t { FirstSteps, CityFoundation, FirstCity };
 enum class FailureState : std::uint8_t { Healthy, Warning, FiscalDistress, Critical, FailureCandidate, Failed };
+enum class CrisisCause : std::uint8_t { None, Insolvency, ExcessiveDebt, PopulationLoss };
 enum class MilestoneId : std::uint8_t { Settlement, Town, City, RegionalCenter, Metropolis };
 enum class UnlockId : std::uint8_t {
     LocalStreet, Residential, Commercial, BasicElectricity, BasicWater, BasicSewage,
@@ -47,9 +49,11 @@ enum class TutorialAction : std::uint8_t {
     DataViewOpened, FinanceOpened, FinanceTaxViewed, FinanceMaintenanceViewed,
     FinanceDebtViewed, FinanceClosed, CivicFacilityBuilt,
     RailTrackBuilt, RailStationBuilt, RailDepotBuilt, RailServiceCreated,
+    ElectricityViewOpened, WaterViewOpened, SewageViewOpened,
     Unrelated
 };
 enum class ObjectiveType : std::uint8_t { ReachPopulation, MaintainBudget, ReachEmployment, ProvideServiceCoverage, ReachTransitRidership, ReduceCongestion };
+enum class ProgressionTrack : std::uint8_t { Milestone, Objective, FreeBuild };
 
 struct DifficultyConfig {
     // Product-scale values.  This is the single source of truth used by both
@@ -127,15 +131,25 @@ struct ProgressMetrics {
     double unemployment = 0.0;
     double freight_access = 0.0;
     double infrastructure_scale = 0.0;
+    std::uint64_t road_segments = 0;
+    std::uint64_t residential_zones = 0;
     std::uint64_t power_facilities = 0;
     std::uint64_t power_lines = 0;
     bool power_network_connected = false;
+    bool power_external_supply_available = false;
     std::uint64_t water_facilities = 0;
     std::uint64_t water_lines = 0;
     bool water_network_connected = false;
+    bool water_external_supply_available = false;
     std::uint64_t sewage_facilities = 0;
     std::uint64_t sewage_lines = 0;
     bool sewage_network_connected = false;
+    bool sewage_external_treatment_available = false;
+    std::uint64_t civic_facilities = 0;
+    std::uint64_t rail_tracks = 0;
+    std::uint64_t rail_stations = 0;
+    std::uint64_t rail_depots = 0;
+    std::uint64_t rail_services = 0;
 };
 
 struct EventModifier {
@@ -162,6 +176,12 @@ struct EventState {
     std::uint32_t severity = 1;
     EventModifier modifier{};
     bool resolved = false;
+    // The metric value and threshold that caused this event are captured so
+    // presentation can explain why it happened instead of showing a random
+    // penalty. Recovery ticks count consecutive time after its cause clears.
+    double trigger_value = 0.0;
+    double trigger_threshold = 0.0;
+    std::uint64_t recovery_ticks = 0;
 };
 
 struct EventHistoryEntry {
@@ -181,6 +201,28 @@ struct ObjectiveState {
     std::uint64_t completed_tick = 0;
 };
 
+struct ProgressionStatus {
+    ProgressionTrack track = ProgressionTrack::Milestone;
+    MilestoneId milestone = MilestoneId::Settlement;
+    ObjectiveType objective = ObjectiveType::ReachPopulation;
+    double progress = 0.0;
+    std::size_t completed_objectives = 0U;
+    std::size_t total_objectives = 0U;
+    bool all_milestones_completed = false;
+    bool all_objectives_completed = false;
+};
+
+struct CrisisStatus {
+    FailureState state = FailureState::Healthy;
+    CrisisCause cause = CrisisCause::None;
+    double severity = 0.0;
+    bool recovering = false;
+    bool terminal = false;
+    std::uint32_t distress_ticks = 0U;
+    std::uint32_t grace_ticks = 0U;
+    std::uint32_t ticks_until_failure = 0U;
+};
+
 struct TutorialState {
     TutorialStepId current = TutorialStepId::Camera;
     std::uint32_t substep = 0;
@@ -193,6 +235,10 @@ struct TutorialState {
     std::array<bool, 12> completed_steps{};
     std::uint32_t progress_flags = 0;
     std::uint8_t rail_stations_built = 0;
+    // Non-world UI observations are remembered even when the player performs
+    // them before their card is shown. Construction is reconciled from live
+    // product counts instead, so demolished objects are never credited.
+    std::uint64_t observed_actions = 0;
 };
 
 struct GameCalendar {
@@ -222,6 +268,9 @@ struct GameSessionPersistentState {
     bool started = false;
     bool achievements_eligible = false;
     std::uint64_t achievements_earned = 0;
+    CrisisCause failure_cause = CrisisCause::None;
+    std::uint64_t peak_population = 0U;
+    bool crisis_recovering = false;
 };
 
 class GameSession {
@@ -248,8 +297,11 @@ public:
     [[nodiscard]] std::span<const EventState> active_events() const noexcept { return active_events_; }
     [[nodiscard]] std::span<const EventHistoryEntry> event_history() const noexcept { return event_history_; }
     [[nodiscard]] std::span<const ObjectiveState> objectives() const noexcept { return objectives_; }
+    [[nodiscard]] bool objective_available(ObjectiveType type) const noexcept;
+    [[nodiscard]] ProgressionStatus progression_status() const noexcept;
     [[nodiscard]] const TutorialState& tutorial() const noexcept { return tutorial_; }
     [[nodiscard]] FailureState failure_state() const noexcept { return failure_state_; }
+    [[nodiscard]] CrisisStatus crisis_status() const noexcept;
     [[nodiscard]] bool paused_for_critical() const noexcept { return paused_for_critical_; }
     [[nodiscard]] DemoState demo_state() const noexcept { return demo_state_; }
     [[nodiscard]] bool demo_limit_reached() const noexcept { return demo_state_ == DemoState::Ending || demo_state_ == DemoState::Ended; }
@@ -266,7 +318,14 @@ public:
     [[nodiscard]] static DifficultyConfig difficulty_config_for(Difficulty difficulty) noexcept;
     [[nodiscard]] static std::string_view milestone_name(MilestoneId id) noexcept;
     [[nodiscard]] static std::string_view unlock_name(UnlockId id) noexcept;
+    [[nodiscard]] static bool unlock_has_player_facing_feature(UnlockId id) noexcept;
+    [[nodiscard]] static std::string_view objective_name(ObjectiveType type) noexcept;
+    [[nodiscard]] static std::string_view crisis_cause_name(CrisisCause cause) noexcept;
+    [[nodiscard]] static std::string_view crisis_response(CrisisCause cause) noexcept;
     [[nodiscard]] static std::string_view event_name(EventType type) noexcept;
+    [[nodiscard]] static bool event_is_adverse(EventType type) noexcept;
+    [[nodiscard]] static std::string_view event_cause(EventType type) noexcept;
+    [[nodiscard]] static std::string_view event_response(EventType type) noexcept;
     [[nodiscard]] static std::string_view tutorial_instruction(TutorialStepId id) noexcept;
 
 private:
@@ -276,6 +335,7 @@ private:
     void update_events(std::uint64_t tick, const ProgressMetrics& metrics);
     void update_failure(std::uint64_t tick, const ProgressMetrics& metrics);
     void update_tutorial(std::uint64_t tick, const ProgressMetrics& metrics);
+    void reconcile_tutorial(std::uint64_t tick, const ProgressMetrics* metrics);
     void complete_tutorial_step(std::size_t index, std::uint64_t tick);
     void unlock_for(MilestoneId milestone);
     [[nodiscard]] bool unlock_exists(UnlockId id) const noexcept;
@@ -294,7 +354,10 @@ private:
     std::vector<ObjectiveState> objectives_;
     TutorialState tutorial_{};
     FailureState failure_state_ = FailureState::Healthy;
+    CrisisCause failure_cause_ = CrisisCause::None;
     std::uint32_t failure_ticks_ = 0;
+    std::uint64_t peak_population_ = 0U;
+    bool crisis_recovering_ = false;
     bool paused_for_critical_ = false;
     DemoState demo_state_ = DemoState::NotApplicable;
     bool started_ = false;

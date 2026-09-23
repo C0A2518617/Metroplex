@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FeatureProps } from "../../app/featureRegistry";
+import type { ZoningState } from "../../bridge/protocol";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
 import { authoritativeSnapshotStore, sendCommand, sendControl } from "../../bridge/webViewBridge";
 import { useExternalStore } from "../../state/externalStore";
@@ -8,10 +9,10 @@ import { previewCategory, trayText } from "../shared/trayText";
 
 const categoryIds = ["residential", "commercial", "industrial", "office"] as const;
 const zoneData = {
-  residential: { ja:["自由", "低密度", "中密度", "高密度", "低密度複合"], en:["Unzoned", "Low Density", "Medium Density", "High Density", "Low-density Mixed Use"], colors:["#a4efbf", "#70df9c", "#39c67a", "#169b58", "#0b6b3a"], control:"ZoneResidential" },
-  commercial: { ja:["自由", "低密度", "中密度", "高密度", "超高密度"], en:["Unzoned", "Low Density", "Medium Density", "High Density", "Very High Density"], colors:["#b9d4ff", "#82b2ff", "#4b8ff5", "#2564c7", "#173e83"], control:"ZoneCommercial" },
-  industrial: { ja:["自由", "低密度", "中密度", "高密度"], en:["Unzoned", "Low Density", "Medium Density", "High Density"], colors:["#fff0a6", "#f9dc6b", "#f2c94c", "#c39a1d"], control:"ZoneIndustrial" },
-  office: { ja:["自由", "低密度", "高密度"], en:["Unzoned", "Low Density", "High Density"], colors:["#dfc9ff", "#c09aff", "#7b47ce"], control:"ZoneOffice" },
+  residential: { ja:["ゾーン解除", "低密度", "中密度", "高密度", "低密度複合"], en:["Clear Zoning", "Low Density", "Medium Density", "High Density", "Low-density Mixed Use"], colors:["#a4efbf", "#70df9c", "#39c67a", "#169b58", "#0b6b3a"], control:"ZoneResidential" },
+  commercial: { ja:["ゾーン解除", "低密度", "中密度", "高密度", "超高密度"], en:["Clear Zoning", "Low Density", "Medium Density", "High Density", "Very High Density"], colors:["#b9d4ff", "#82b2ff", "#4b8ff5", "#2564c7", "#173e83"], control:"ZoneCommercial" },
+  industrial: { ja:["ゾーン解除", "低密度", "中密度", "高密度"], en:["Clear Zoning", "Low Density", "Medium Density", "High Density"], colors:["#fff0a6", "#f9dc6b", "#f2c94c", "#c39a1d"], control:"ZoneIndustrial" },
+  office: { ja:["ゾーン解除", "低密度", "高密度"], en:["Clear Zoning", "Low Density", "High Density"], colors:["#dfc9ff", "#c09aff", "#7b47ce"], control:"ZoneOffice" },
 } as const;
 
 const densityFor = (category: string, index: number) => {
@@ -24,10 +25,15 @@ const densityFor = (category: string, index: number) => {
 
 export type ZoneCategory = keyof typeof zoneData;
 export type ZoneSelectionCommand = { control: string; density: number | null };
+export type ResolvedZoningState = {
+  category: ZoneCategory;
+  index: number;
+  depth: number;
+  paintMode: "Brush" | "Marquee" | "Fill";
+};
 export const defaultZoningPaintMode = "Fill" as const;
 
-// Keep the visible "Unzoned" choice honest. Density zero is still a normal
-// designation on the native side; erasing is a separate ZoneClear tool.
+// Clearing is a separate native tool, not density zero for the current use.
 export const zoneSelectionCommand = (
   category: ZoneCategory,
   index: number,
@@ -39,17 +45,50 @@ export const zoneSelectionCommand = (
   };
 };
 
+export const defaultZoneSelection = (category: ZoneCategory) => ({
+  id:`zone.${category}.2`,
+  command:zoneSelectionCommand(category, 2),
+});
+
+export const zoneChoiceLabels = (category: ZoneCategory, english: boolean) =>
+  english ? zoneData[category].en : zoneData[category].ja;
+
+export const resolveZoningState = (
+  zoning: ZoningState | undefined,
+  fallbackCategory: ZoneCategory = "residential",
+): ResolvedZoningState => {
+  // Category, density and paint mode are reset when the zoning tool opens.
+  // Depth persists across tool switches, so it remains authoritative while inactive.
+  const activeState = zoning?.active === false ? undefined : zoning;
+  const rawCategory = activeState?.category;
+  const category = categoryIds.includes(rawCategory as ZoneCategory)
+    ? rawCategory as ZoneCategory
+    : rawCategory === "mixed" ? "residential" : fallbackCategory;
+  const rawDensity = Number(activeState?.density);
+  let index = 2;
+  if (activeState?.erasing) index = 0;
+  else if (rawCategory === "mixed") index = 4;
+  else if (Number.isFinite(rawDensity)) {
+    if (category === "office") index = rawDensity <= 1 ? 1 : 2;
+    else index = Math.max(1, Math.min(zoneData[category].en.length - 1, Math.round(rawDensity)));
+  }
+  const rawDepth = Number(zoning?.depth);
+  const depth = Number.isFinite(rawDepth) ? Math.max(1, Math.min(12, Math.round(rawDepth))) : 10;
+  const paintMode = activeState?.paintMode === "Brush" || activeState?.paintMode === "Marquee" || activeState?.paintMode === "Fill"
+    ? activeState.paintMode : defaultZoningPaintMode;
+  return { category, index, depth, paintMode };
+};
+
 export function ZonesTray({ close }: FeatureProps) {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
   const english = useEnglishUi();
   const text = trayText(english);
-  const initialCategory = previewCategory(categoryIds, "residential");
-  const [category, setCategory] = useState(initialCategory);
-  // Native zoning opens on residential density 2. Highlighting Unzoned here
-  // made the tray disagree with the tool that would paint on the next drag.
-  const [selectedId, setSelectedId] = useState(`zone.${initialCategory}.2`);
-  const [depth, setDepth] = useState(10);
-  const [paintMode, setPaintMode] = useState<string>(defaultZoningPaintMode);
+  const initialCategory = previewCategory(categoryIds, "residential") as ZoneCategory;
+  const initialState = resolveZoningState(snapshot?.zoning, initialCategory);
+  const [category, setCategory] = useState<ZoneCategory>(initialState.category);
+  const [selectedId, setSelectedId] = useState(`zone.${initialState.category}.${initialState.index}`);
+  const [depth, setDepth] = useState(initialState.depth);
+  const [paintMode, setPaintMode] = useState<string>(initialState.paintMode);
   const [detailsExpanded, setDetailsExpanded] = useState(new URLSearchParams(location.search).get("details") === "1");
   const entry = zoneData[category as keyof typeof zoneData];
   const industrialUnlocked = snapshot?.unlocks?.industrial === true;
@@ -63,7 +102,16 @@ export function ZonesTray({ close }: FeatureProps) {
       setSelectedId("zone.residential.2");
     }
   }, [category, industrialUnlocked]);
-  const items = useMemo<CompactItem[]>(() => (english ? entry.en : entry.ja).map((label, index) => ({
+  useEffect(() => {
+    if (!snapshot?.zoning) return;
+    const next = resolveZoningState(snapshot.zoning, initialCategory);
+    setCategory(next.category);
+    setSelectedId(`zone.${next.category}.${next.index}`);
+    setDepth(next.depth);
+    setPaintMode(next.paintMode);
+  }, [snapshot?.zoning?.active, snapshot?.zoning?.category, snapshot?.zoning?.density, snapshot?.zoning?.depth,
+    snapshot?.zoning?.paintMode, snapshot?.zoning?.erasing, initialCategory]);
+  const items = useMemo<CompactItem[]>(() => zoneChoiceLabels(category, english).map((label, index) => ({
     id:`zone.${category}.${index}`, label, price:"$0", accent:entry.colors[index],
     summary:english ? (index === 0 ? "Clear zoning from painted cells" :
       "Sets land use and development intensity; height still depends on parcel size, demand and viability") :
@@ -74,9 +122,11 @@ export function ZonesTray({ close }: FeatureProps) {
   })), [category, english, entry]);
 
   const selectCategory = (next: string) => {
-    setCategory(next); setSelectedId(`zone.${next}.2`); setDetailsExpanded(false);
-    sendControl(zoneData[next as keyof typeof zoneData].control);
-    sendCommand("zoneStyle", { density:2 });
+    const nextCategory = next as ZoneCategory;
+    const selection = defaultZoneSelection(nextCategory);
+    setCategory(nextCategory); setSelectedId(selection.id); setDetailsExpanded(false);
+    sendControl(selection.command.control);
+    sendCommand("zoneStyle", { density:selection.command.density });
   };
   const select = (item: CompactItem) => {
     const index = Number(item.id.split(".").at(-1)) || 0;
@@ -92,7 +142,7 @@ export function ZonesTray({ close }: FeatureProps) {
   const assist = <div className="mp-assist-bar">
     <span className="mp-assist-label">{english ? "PAINT" : "塗り方"}</span>
     {["Brush", "Marquee", "Fill"].map((mode) => <button key={mode} className={paintMode === mode ? "active" : ""} onClick={() => { setPaintMode(mode); sendCommand("assist", { name:mode }); }}>{mode === "Brush" ? "●" : mode === "Marquee" ? "▦" : "▤"} {english ? mode : { Brush:"ブラシ", Marquee:"範囲", Fill:"塗りつぶし" }[mode as "Brush"]}</button>)}
-    <span className="mp-assist-separator"/><span>{english ? "Depth" : "奥行"}</span><button onClick={() => setZoningDepth(depth - 1)}>−</button><strong>{depth}</strong><button onClick={() => setZoningDepth(depth + 1)}>＋</button><button onClick={() => setZoningDepth(12)}>{english ? "Max" : "最大"}</button>
+    <span className="mp-assist-separator"/><span>{english ? "Depth" : "奥行"}</span><button onClick={() => setZoningDepth(depth - 1)}>−</button><strong>{depth}m</strong><button onClick={() => setZoningDepth(depth + 1)}>＋</button><button onClick={() => setZoningDepth(12)}>{english ? "Max" : "最大"}</button>
   </div>;
 
   const dev = snapshot?.development;

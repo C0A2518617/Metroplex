@@ -3,12 +3,17 @@
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/upload_delta.h"
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/information_view.h"
 #include "engine/graphics/fallback_building_mesh.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_activity.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/static_instances.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/terrain_vegetation.h"
+#include "engine/graphics/vegetation_visibility.h"
+#include "engine/graphics/vegetation_render_data.h"
 #include "engine/graphics/weather_visual.h"
 #include "engine/terrain/terrain_material.h"
 #include "engine/ui/player_ui_render.h"
@@ -115,8 +120,8 @@ public:
         const BuildingAssetCatalog& assets);
     void set_water_mesh(const RoadRenderMesh& mesh);
     // Static rail topology/station geometry and moving train geometry have
-    // separate revisions.  The latter is a small persistent upload-buffer
-    // overlay updated at the fixed vehicle cadence.
+    // separate revisions. Detailed moving actors use device-local buffers,
+    // with fence-owned staging only when their visual revision changes.
     void set_rail_mesh(const RoadRenderMesh& mesh);
     void set_rail_mesh(RoadRenderMesh&& mesh);
     void set_rail_train_mesh(const RoadRenderMesh& mesh);
@@ -128,7 +133,34 @@ public:
     // of the cursor/overlay preview prevents a full-city CPU copy and upload
     // whenever the pointer moves.
     void set_authored_building_mesh(const RoadRenderMesh& mesh);
+    // Base tiles are independent of optional selected facade details. Staging
+    // never changes visible geometry; a complete batch commits atomically.
+    bool stage_authored_building_tile(std::uint64_t key, std::uint64_t revision,
+        const RoadRenderMesh& mesh, const MeshVisibilityRange& bounds,
+        std::span<const std::uint8_t> surface_tags,
+        std::span<const MeshVisibilityRange> smoke_ranges = {},
+        std::size_t budget = 8U * 1024U * 1024U, bool loading = false);
+    [[nodiscard]] bool authored_building_tile_ready(std::uint64_t key, std::uint64_t revision) const;
+    [[nodiscard]] bool has_authored_building_tile(std::uint64_t key, std::uint64_t revision) const;
+    bool commit_authored_building_tiles(std::span<const std::pair<std::uint64_t, std::uint64_t>> tiles);
+    void cancel_authored_building_tile_updates();
+    void clear_authored_building_tiles();
+    void set_authored_building_tiles_visible(bool visible) noexcept;
+    struct AuthoredTileMetrics {
+        std::uint64_t requested = 0, transferred = 0, updates = 0, cancelled = 0;
+        std::size_t resident_tiles = 0, resident_bytes = 0, staging_bytes = 0;
+    };
+    [[nodiscard]] const AuthoredTileMetrics& authored_tile_metrics() const noexcept { return authored_tile_metrics_; }
+    [[nodiscard]] bool verify_authored_building_tile(std::uint64_t key, std::uint64_t revision,
+        const RoadRenderMesh& mesh, std::span<const std::uint8_t> surface_tags);
+    void set_terrain_vegetation_tiles(std::span<const TerrainVegetationTile> tiles);
+    void set_terrain_vegetation_scene(std::shared_ptr<const PreparedVegetationScene> scene);
+    void update_terrain_vegetation_visibility();
+    void set_riparian_dressing_mesh(const RoadRenderMesh& mesh);
     void clear_building_details();
+    // A changed/deleted base must not retain the previous facade while its
+    // new optional details are prepared. Unaffected resident tiles survive.
+    void discard_building_details(std::span<const std::uint64_t> keys);
     // Begin a transactional detail refresh. Complete old tiles stay drawable
     // until their replacement has uploaded all three buffers.
     void refresh_building_details() noexcept;
@@ -139,6 +171,14 @@ public:
     bool stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh,
         std::size_t budget = 2U * 1024U * 1024U);
     void set_preview_mesh(const RoadRenderMesh& mesh);
+    [[nodiscard]] std::uint64_t preview_revision() const noexcept { return preview_revision_; }
+    void set_information_regions(std::span<const InformationColorRegion> regions, std::uint64_t revision);
+    void clear_information_regions();
+    struct InformationRegionMetrics {
+        std::size_t regions=0,cells=0,references=0,bytes=0;
+        std::uint64_t updates=0,transferred=0;
+    };
+    [[nodiscard]] const InformationRegionMetrics& information_region_metrics() const noexcept { return information_region_metrics_; }
     void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
     void update_metro_ground_fallback(const MetroOverviewMesh& overview);
     void update_metro_overview(const MetroOverviewMesh& overview);
@@ -149,17 +189,25 @@ public:
     [[nodiscard]] bool activate_staged_metro_overview(std::uint64_t content_hash);
     void cancel_staged_metro_overview() noexcept;
     [[nodiscard]] std::size_t prewarm_memory_limit() const noexcept { return prewarm_memory_limit_; }
-    void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
+    void set_camera(const RoadCamera& camera, std::optional<MetroZoomBand> band = {}) noexcept {
+        camera_ = camera;
+        if (band) stable_metro_band_ = *band;
+    }
     void set_underground_view(bool enabled) noexcept { underground_view_ = enabled; }
     void set_terrain_material(terrain::TerrainFixture fixture, std::uint64_t seed, float water_level,
-        terrain::TerrainMaterialDebugMode debug = terrain::TerrainMaterialDebugMode::None) noexcept {
+        terrain::TerrainMaterialDebugMode debug = terrain::TerrainMaterialDebugMode::None,
+        std::uint32_t generator_version = terrain::terrain_generator_current_version) noexcept {
         terrain_fixture_ = fixture;
         terrain_seed_ = seed;
         terrain_water_level_ = water_level;
         terrain_debug_mode_ = debug;
+        terrain_owns_water_surface_ = terrain::terrain_generator_is_hachiyo(generator_version);
     }
     void set_vsync(bool enabled) noexcept { vsync_ = enabled; }
     void set_shadow_cache(bool enabled) noexcept { shadow_cache_enabled_ = enabled; }
+    [[nodiscard]] static constexpr std::size_t static_shadow_depth_bytes() noexcept {
+        return static_shadow_bytes_;
+    }
     void set_stable_authored_indices(bool enabled) noexcept { stable_authored_indices_ = enabled; }
     void set_full_spatial_rebuilds(bool enabled) noexcept { full_spatial_rebuilds_ = enabled; }
     void set_authored_culling(bool enabled) noexcept { authored_culling_ = enabled; }
@@ -169,6 +217,18 @@ public:
     // Explicit test-only readback, after rendering; never part of normal frames.
     [[nodiscard]] bool verify_authored_uploads();
     [[nodiscard]] bool verify_staged_metro_uploads(const MetroOverviewMesh& overview);
+    [[nodiscard]] bool verify_dynamic_transport_uploads();
+    void set_road_actor_mesh(RoadRenderMesh&& mesh, std::uint64_t topology_hash = 0U,
+        std::uint64_t actor_identity_signature = 0U, double interpolation_seconds = 0.05);
+    void set_road_actor_instances(RoadActorInstanceScene&& scene,
+        double interpolation_seconds = 0.05);
+    void advance_road_actor_interpolation(double visual_seconds) noexcept;
+    [[nodiscard]] std::uint64_t road_actor_publications() const noexcept {
+        return road_actor_publications_;
+    }
+    [[nodiscard]] std::uint64_t road_actor_interpolation_eligible() const noexcept {
+        return road_actor_interpolation_eligible_;
+    }
     void set_draw_distance_scale(double scale) noexcept {
         draw_distance_scale_ = scale < 0.5 ? 0.5 : (scale > 2.0 ? 2.0 : scale);
     }
@@ -219,6 +279,9 @@ public:
         frame_metrics_.resource_creations_screenshot = 0U;
         frame_metrics_.resource_creations_other = 0U;
         frame_metrics_.resource_creation_ms = 0.0;
+        frame_metrics_.resource_pool_reclaim_ms = 0.0;
+        frame_metrics_.actor_template_upload_ms = 0.0;
+        frame_metrics_.compact_actor_update_ms = 0.0;
         frame_metrics_.terrain_install_ms = 0.0;
         frame_metrics_.water_install_ms = 0.0;
         frame_metrics_.wait_idle_calls = 0U;
@@ -265,6 +328,7 @@ public:
     struct FrameMetrics {
         double cpu_submission_ms = 0.0;
         double gpu_frame_ms = 0.0;
+        double overlay_gpu_ms = 0.0;
         std::size_t draw_calls = 0;
         std::size_t triangles = 0;
         // Stable pre-UI workload used by the HUD and capture metadata. UI text
@@ -284,6 +348,15 @@ public:
         std::size_t resident_instances = 0;
         std::size_t instance_draws = 0;
         std::size_t instance_batches = 0;
+        std::size_t compact_actor_draws = 0;
+        std::size_t compact_actor_visible = 0;
+        std::size_t compact_actor_culled = 0;
+        std::array<std::size_t,3U> compact_actor_shadow_visible{};
+        // Resident UPLOAD memory, counted per shared allocation (not template).
+        std::size_t compact_actor_geometry_resources = 0U;
+        std::size_t compact_actor_geometry_bytes = 0U;
+        std::size_t compact_actor_instance_resources = 0U;
+        std::size_t compact_actor_instance_capacity_bytes = 0U;
         std::array<std::size_t, 3> building_lod_counts{};
         std::size_t visible_attachments = 0;
         std::size_t resident_building_textures = 0;
@@ -324,6 +397,10 @@ public:
         double terrain_install_ms = 0.0;
         double water_install_ms = 0.0;
         double resource_creation_ms = 0.0;
+        // CPU setup sub-timings; resource_creation_ms may overlap uploads.
+        double resource_pool_reclaim_ms = 0.0;
+        double actor_template_upload_ms = 0.0;
+        double compact_actor_update_ms = 0.0;
         double ui_gpu_ms = 0.0;
         // Shadow, terrain/roads, buildings, water, post-process, native UI.
         std::array<double, 6> gpu_phase_ms{};
@@ -366,6 +443,30 @@ public:
         double queue_signal_ms = 0.0;
     };
     [[nodiscard]] const FrameMetrics& frame_metrics() const noexcept { return frame_metrics_; }
+    struct VegetationVisibilityMetrics {
+        std::uint64_t updates = 0U;
+        double total_ms = 0.0;
+        double maximum_ms = 0.0;
+        std::uint64_t examined_instances = 0U;
+        std::uint64_t visible_instances = 0U;
+        std::uint64_t upload_bytes = 0U;
+        std::uint64_t exact_tests = 0U;
+        std::uint64_t bulk_chunks = 0U;
+        std::uint64_t rejected_chunks = 0U;
+        std::uint64_t boundary_chunks = 0U;
+        double selection_ms = 0.0;
+        double upload_ms = 0.0;
+        std::uint64_t shadow_cache_hits = 0U;
+        std::uint64_t scene_submissions = 0U, scene_installs = 0U;
+        std::uint64_t tile_reuses = 0U, tile_uploads = 0U;
+        std::uint64_t resident_instances = 0U, resident_tiles = 0U;
+        std::uint64_t pending_tiles = 0U, staging_frames = 0U;
+        std::uint64_t staging_max_bytes = 0U;
+        double staging_ms = 0.0, staging_max_ms = 0.0;
+    };
+    [[nodiscard]] const VegetationVisibilityMetrics& vegetation_visibility_metrics() const noexcept {
+        return vegetation_visibility_metrics_;
+    }
     // CPU subregions of render_frame, not GPU timings or additive frame work.
     [[nodiscard]] const std::array<double, 6>& cpu_phase_ms() const noexcept { return cpu_phase_ms_; }
     [[nodiscard]] std::uint64_t prewarm_capacity_rejections() const noexcept {
@@ -404,7 +505,8 @@ private:
     void read_gpu_timestamp(std::uint32_t frame);
     void retire_default_buffer(std::unique_ptr<Dx12Buffer>& buffer);
     void collect_retired_default_buffers();
-    void replace_default_buffer(std::unique_ptr<Dx12Buffer>& slot, std::size_t capacity);
+    void replace_default_buffer(std::unique_ptr<Dx12Buffer>& slot, std::size_t capacity,
+        std::size_t maximum_reuse_capacity = std::numeric_limits<std::size_t>::max());
     void cancel_pending_default_uploads(ID3D12Resource* destination);
     void queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data,
         std::size_t destination_offset = 0U, bool preserve_pending = false);
@@ -431,6 +533,7 @@ private:
         UINT64 destination_offset = 0;
         UINT64 destination_capacity = 0;
     };
+    void record_default_copy(const PendingDefaultCopy& copy, bool first, bool last);
 
     Microsoft::WRL::ComPtr<IDXGIFactory7> factory_;
     Microsoft::WRL::ComPtr<ID3D12Device> device_;
@@ -441,16 +544,30 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Fence> fence_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_instance_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_instance_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> opaque_overlay_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_transparent_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_instance_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_instance_transparent_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> road_actor_instance_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> preview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> water_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> water_coverage_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> overview_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_overview_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_fallback_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_water_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_detail_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_fallback_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> ui_root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ui_pipeline_state_;
@@ -458,7 +575,18 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Resource> depth_buffer_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> shadow_dsv_heap_;
     Microsoft::WRL::ComPtr<ID3D12Resource> shadow_map_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> static_shadow_dsv_heap_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> static_shadow_map_;
     static constexpr std::uint32_t shadow_map_size_ = 2048U;
+    static constexpr std::uint32_t shadow_cascade_count_ = 3U;
+    static constexpr std::size_t static_shadow_bytes_ =
+        static_cast<std::size_t>(shadow_map_size_) * shadow_map_size_ *
+        shadow_cascade_count_ * sizeof(float);
+    std::unique_ptr<Dx12Buffer> light_constant_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> terrain_shadow_coverage_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> terrain_material_field_;
+    std::unique_ptr<Dx12Buffer> terrain_material_field_empty_;
+    std::uint64_t terrain_material_field_hash_ = 0;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> post_process_root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ssao_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> temporal_pipeline_state_;
@@ -505,8 +633,22 @@ private:
         std::size_t staged_vertex_bytes = 0U;
         std::size_t staged_index_bytes = 0U;
         std::size_t staged_traffic_bytes = 0U;
+        std::size_t packed_vertex_offset = 0U;
+        std::size_t packed_index_offset = 0U;
+        std::size_t packed_traffic_offset = 0U;
+        std::uint32_t packed_vertex_bytes = 0U;
+        std::uint32_t packed_traffic_bytes = 0U;
+        bool packed = false;
     };
+    [[nodiscard]] std::array<D3D12_VERTEX_BUFFER_VIEW, 2U> road_page_vertex_views(
+        const GpuRoadPage& page) const noexcept;
+    [[nodiscard]] D3D12_INDEX_BUFFER_VIEW road_page_index_view(
+        const GpuRoadPage& page) const noexcept;
     std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash> road_pages_;
+    std::unique_ptr<Dx12Buffer> packed_road_vertices_;
+    std::unique_ptr<Dx12Buffer> packed_road_indices_;
+    std::unique_ptr<Dx12Buffer> packed_road_traffic_;
+    bool initial_road_pages_timing_logged_ = false;
     std::array<std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash>, 3U>
         staged_road_pages_{};
     std::array<bool, 3U> staged_road_lod_has_allocated_{};
@@ -523,6 +665,7 @@ private:
         std::uint64_t visual_version = 0;
     };
     std::unordered_map<terrain::TerrainPageCoord, GpuTerrainPage, terrain::TerrainPageCoordHash> terrain_pages_;
+    bool initial_terrain_pages_timing_logged_ = false;
     decltype(terrain_pages_) staged_terrain_pages_;
     struct GpuWaterPage {
         std::unique_ptr<Dx12Buffer> vertices;
@@ -541,10 +684,19 @@ private:
         std::unique_ptr<Dx12Buffer> overlay_vertices;
         std::unique_ptr<Dx12Buffer> overlay_indices;
         std::unique_ptr<Dx12Buffer> overlay_traffic;
+        std::unique_ptr<Dx12Buffer> surface_water_vertices;
+        std::unique_ptr<Dx12Buffer> surface_water_indices;
+        std::unique_ptr<Dx12Buffer> surface_water_traffic;
+        std::uint32_t surface_water_index_count = 0;
         RoadRenderBounds bounds{};
+        RoadRenderBounds detail_ready_bounds{1.0,1.0,-1.0,-1.0};
+        bool detail_pages_unrestricted = false;
         std::uint32_t terrain_index_count = 0;
         std::uint32_t water_index_begin = 0;
+        float depth_separation = 0.0F;
         std::uint32_t overlay_index_count = 0;
+        std::uint32_t rock_index_first = 0;
+        std::uint32_t rock_index_count = 0;
         std::uint64_t content_hash = 0;
         std::uint64_t staging_content_hash = 0;
         std::array<std::size_t, 6U> staged_bytes{};
@@ -566,6 +718,7 @@ private:
         std::uint64_t content_hash = 0;
     };
     std::unordered_map<StaticInstanceBatchKey, GpuInstanceBatch, StaticInstanceBatchKeyHash> instance_batches_;
+    bool initial_building_pages_timing_logged_ = false;
     std::unique_ptr<Dx12Buffer> building_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> building_index_buffer_;
     std::vector<FallbackBuildingMeshPrototype> building_mesh_prototypes_;
@@ -579,6 +732,88 @@ private:
     std::unique_ptr<Dx12Buffer> authored_building_traffic_buffer_;
     std::uint32_t authored_building_index_count_ = 0U;
     std::size_t authored_building_used_bytes_ = 0U;
+    std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_prototype_vertex_buffers_{};
+    std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_prototype_index_buffers_{};
+    std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_prototype_traffic_buffers_{};
+    std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_instance_buffers_{};
+    std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_shadow_instance_buffers_{};
+    std::array<std::uint32_t, 4U> foliage_prototype_index_counts_{};
+    std::array<std::uint32_t, 4U> foliage_instance_counts_{};
+    std::array<std::uint32_t, 4U> foliage_shadow_instance_counts_{};
+    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4U>, 2U> forest_lod_vertex_buffers_{};
+    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4U>, 2U> forest_lod_index_buffers_{};
+    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4U>, 2U> forest_lod_traffic_buffers_{};
+    std::array<std::array<std::unique_ptr<Dx12Buffer>, 4U>, 2U> forest_lod_instance_buffers_{};
+    std::array<std::array<std::uint32_t, 4U>, 2U> forest_lod_index_counts_{};
+    std::array<std::array<std::uint32_t, 4U>, 2U> forest_lod_instance_counts_{};
+    std::array<std::unique_ptr<Dx12Buffer>, 4U> forest_mid_shadow_instance_buffers_{};
+    std::array<std::uint32_t, 4U> forest_mid_shadow_instance_counts_{};
+    std::array<std::vector<TerrainVegetationInstance>, 4U> foliage_world_instances_{};
+    std::array<std::array<std::vector<TerrainVegetationInstance>, 4U>, 2U>
+        forest_lod_world_instances_{};
+    std::array<std::unordered_map<std::uint64_t,std::uint8_t>,4U>
+        vegetation_ready_lods_{};
+    std::array<std::vector<VegetationVisibilityChunk>,4U> foliage_visibility_chunks_{};
+    std::array<std::array<std::vector<VegetationVisibilityChunk>,4U>,2U>
+        forest_lod_visibility_chunks_{};
+    std::array<std::vector<TerrainVegetationInstance>,4U> foliage_visible_instances_{};
+    std::array<std::array<std::vector<TerrainVegetationInstance>,4U>,2U>
+        forest_lod_visible_instances_{};
+    std::array<std::vector<TerrainVegetationInstance>,4U> forest_mid_shadow_visible_instances_{};
+    std::array<std::uint32_t,24U> vegetation_visibility_key_{};
+    std::array<std::uint32_t,21U> vegetation_shadow_visibility_key_{};
+    bool vegetation_visibility_dirty_ = true;
+    bool vegetation_shadow_visibility_dirty_ = true;
+    // Immutable worker-prepared tiles stay on the GPU across camera motion.
+    // A complete replacement is staged separately; no half-ready LOD scene is
+    // exposed, and superseding requests never starve an in-flight install.
+    struct ResidentVegetationTile {
+        std::shared_ptr<const PreparedVegetationTile> data;
+        std::unique_ptr<Dx12Buffer> buffer;
+        std::array<std::uint32_t,4U> offsets{};
+        std::uint8_t uploaded_mask = 0U;
+    };
+    struct VegetationDraw {
+        const ResidentVegetationTile* tile = nullptr;
+        std::uint32_t variant = 0U, first = 0U, count = 0U;
+        std::uint32_t geometry_lod = 0U;
+    };
+    std::unordered_map<const PreparedVegetationTile*,ResidentVegetationTile>
+        resident_vegetation_tiles_;
+    std::unordered_set<const PreparedVegetationTile*> vegetation_retained_tiles_;
+    std::shared_ptr<const PreparedVegetationScene> active_vegetation_scene_;
+    std::shared_ptr<const PreparedVegetationScene> staging_vegetation_scene_;
+    std::shared_ptr<const PreparedVegetationScene> queued_vegetation_scene_;
+    std::size_t vegetation_staging_cursor_ = 0U;
+    std::uint64_t vegetation_scene_revision_ = 0U;
+    bool resident_vegetation_mode_ = false;
+    std::vector<VegetationDraw> vegetation_color_draws_;
+    std::array<std::vector<VegetationDraw>,3U> vegetation_shadow_draws_;
+    void clear_resident_vegetation();
+    void stage_resident_vegetation();
+    void update_resident_vegetation_visibility();
+    void draw_resident_vegetation(std::span<const VegetationDraw> draws, bool shadow);
+    std::unique_ptr<Dx12Buffer> riparian_vertex_buffer_;
+    std::unique_ptr<Dx12Buffer> riparian_index_buffer_;
+    std::unique_ptr<Dx12Buffer> riparian_traffic_buffer_;
+    std::uint32_t riparian_index_count_ = 0U;
+    struct AuthoredBuildingTileGpu {
+        std::array<std::unique_ptr<Dx12Buffer>, 3> buffers, next_buffers;
+        std::array<std::size_t, 3> progress{}, sizes{};
+        MeshVisibilityRange bounds{}, next_bounds{};
+        std::vector<MeshVisibilityRange> smoke_ranges, next_smoke_ranges;
+        std::uint64_t revision = 0, next_revision = 0;
+        std::size_t bytes = 0, next_bytes = 0;
+        std::uint32_t count = 0, next_count = 0;
+        bool published = false, staging = false, ready = false;
+    };
+    std::unordered_map<std::uint64_t, AuthoredBuildingTileGpu> authored_building_tiles_;
+    AuthoredTileMetrics authored_tile_metrics_;
+    std::uint64_t authored_tile_revision_ = 0;
+    bool authored_building_tiles_visible_ = false;
+    std::uint64_t authored_tile_budget_frame_ = UINT64_MAX;
+    std::size_t authored_tile_frame_bytes_ = 0;
+    double authored_tile_frame_ms_ = 0;
     struct BuildingDetailGpu {
         std::unique_ptr<Dx12Buffer> vertices, indices, traffic;
         std::unique_ptr<Dx12Buffer> next_vertices, next_indices, next_traffic;
@@ -607,8 +842,8 @@ private:
     bool stable_authored_indices_ = true;
     bool full_spatial_rebuilds_ = false;
     bool shadow_cache_enabled_ = true;
-    std::vector<std::uint64_t> shadow_cache_key_;
-    std::vector<std::uint64_t> shadow_key_scratch_;
+    std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_cache_keys_;
+    std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_key_scratch_;
     std::uint64_t authored_visibility_revision_ = 0;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_texture_array_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> road_texture_heap_;
@@ -621,6 +856,11 @@ private:
     RoadRenderMesh pending_preview_;
     std::uint64_t preview_revision_ = 1;
     float information_view_strength_ = 0.0F;
+    std::unique_ptr<Dx12Buffer> information_region_buffer_;
+    InformationRegionMetrics information_region_metrics_;
+    std::uint64_t information_region_revision_ = 0;
+    bool information_region_valid_ = false;
+    std::uint8_t preview_pass_mask_ = 0;
     WeatherState weather_ = WeatherState::Clear;
     float water_animation_time_ = 0.0F;
     float smoke_animation_time_ = 0.0F;
@@ -636,11 +876,64 @@ private:
     std::uint64_t rail_buffer_revisions_[frame_count]{};
     RoadRenderMesh pending_rail_;
     std::uint64_t rail_revision_ = 1;
+    bool initial_rail_upload_timing_logged_ = false;
     std::unique_ptr<Dx12Buffer> rail_train_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> rail_train_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> rail_train_traffic_buffers_[frame_count];
+    // Frame-slot fences protect these persistent staging buffers as well as
+    // the device-local destinations. Large actors must not churn the 64 MiB
+    // shared staging pool on every animation update.
+    std::unique_ptr<Dx12Buffer> rail_train_vertex_staging_[frame_count];
+    std::unique_ptr<Dx12Buffer> rail_train_index_staging_[frame_count];
+    std::unique_ptr<Dx12Buffer> rail_train_traffic_staging_[frame_count];
     std::uint64_t rail_train_buffer_revisions_[frame_count]{};
     RoadRenderMesh pending_rail_train_;
+    struct RoadActorBuffers {
+        RoadRenderMesh pending;
+        std::uint64_t revision = 1;
+        float interpolation = 1.0F;
+        bool interpolate = false;
+        std::uint64_t topology_hash = 0U;
+        std::uint64_t actor_identity_signature = 0U;
+        std::uint64_t interpolation_from_revision = 0U;
+        double interpolation_seconds = 0.05;
+        std::uint64_t uploaded[frame_count]{};
+        std::unique_ptr<Dx12Buffer> vertices[frame_count], indices[frame_count], traffic[frame_count];
+        std::unique_ptr<Dx12Buffer> previous_vertices[frame_count];
+        std::unique_ptr<Dx12Buffer> vertex_staging[frame_count], index_staging[frame_count], traffic_staging[frame_count];
+    } road_actors_;
+    struct GpuRoadActorInstance {
+        float position[3]; float yaw;
+        float previous_position[3]; float previous_yaw;
+        float tint[4];
+        std::uint32_t stable_id[2]; std::uint32_t template_key; std::uint32_t padding;
+    };
+    static_assert(sizeof(GpuRoadActorInstance) == 64U);
+    struct RoadActorInstanceTemplate {
+        std::shared_ptr<const RoadRenderMesh> geometry;
+        std::vector<GpuRoadActorInstance> pending_instances;
+        // Immutable batches share one allocation across all newly seen templates.
+        // Local indices address the sliced vertex/traffic views, not the batch.
+        std::shared_ptr<Dx12Buffer> packed_geometry;
+        std::uint64_t vertex_offset = 0U, index_offset = 0U, traffic_offset = 0U;
+        std::uint32_t vertex_count = 0U;
+        // Byte slices in the frame-slot arena: color stream then shadow cascades.
+        std::size_t instance_offsets[frame_count][1U+shadow_cascade_count_]{};
+        std::uint32_t visible_counts[frame_count][1U+shadow_cascade_count_]{};
+        std::uint32_t index_count = 0U;
+        float bounds_radius = 0.25F;
+    };
+    // 72 semantic/animation templates at each of three geometry LOD tiers.
+    std::array<RoadActorInstanceTemplate,216U> road_actor_instance_templates_{};
+    // Only the fence-complete slot is rewritten or grown. Power-of-two capacity
+    // is bounded by twice its peak population; no per-template/pass allocations.
+    std::unique_ptr<Dx12Buffer> road_actor_instance_arenas_[frame_count];
+    std::vector<GpuRoadActorInstance> road_actor_instance_scratch_;
+    std::uint64_t road_actor_instance_revision_ = 1U;
+    float road_actor_instance_interpolation_ = 1.0F;
+    double road_actor_instance_interpolation_seconds_ = 0.05;
+    std::uint64_t road_actor_publications_ = 0U;
+    std::uint64_t road_actor_interpolation_eligible_ = 0U;
     RoadRenderMesh pending_props_;
     std::uint64_t props_revision_ = 1;
     std::uint64_t props_buffer_revisions_[frame_count]{};
@@ -696,11 +989,14 @@ private:
     bool shadow_sun_active_ = true;
     std::uint32_t index_count_ = 0;
     RoadCamera camera_{};
+    MetroZoomBand stable_metro_band_ = MetroZoomBand::Close;
     terrain::TerrainFixture terrain_fixture_ = terrain::TerrainFixture::Rolling;
     std::uint64_t terrain_seed_ = 0;
     float terrain_water_level_ = 0.0F;
+    bool terrain_owns_water_surface_ = false;
     terrain::TerrainMaterialDebugMode terrain_debug_mode_ = terrain::TerrainMaterialDebugMode::None;
     FrameMetrics frame_metrics_{};
+    VegetationVisibilityMetrics vegetation_visibility_metrics_{};
     std::optional<std::filesystem::path> pending_frame_capture_;
     std::optional<FrameCaptureResult> completed_frame_capture_;
     std::uint64_t frame_serial_ = 0;

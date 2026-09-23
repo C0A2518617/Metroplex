@@ -19,6 +19,18 @@ enum class TerrainMaterialDebugMode : std::uint8_t {
     MaterialLod,
     MacroNoise,
     Curvature,
+    SurfaceAlbedo,
+    ShadowVisibility,
+    SceneLighting,
+    Representation,
+    SceneDepth,
+    AmbientOcclusion,
+    PostStages,
+    LocalLampOcclusion,
+    SurfaceMaterial,
+    GlazingRadiance,
+    SurfaceComponents,
+    OverviewAlbedo,
     Count
 };
 

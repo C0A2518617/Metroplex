@@ -1,9 +1,15 @@
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
+#include "tools/asset_cli/export_builtin.h"
 
+#include <algorithm>
+#include <array>
+#include <filesystem>
 #include <iostream>
+#include <map>
 #include <set>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -107,9 +113,110 @@ int main() {
     CHECK(!apply_asset_command_json(missing_new, empty, nullptr, &error));
     CHECK(empty.id == AssetUuid{} && error.find("first command") != std::string::npos);
 
+    const auto legacy_hash = deterministic_hash(document);
+    AssetAppearanceVariant dusk{"dusk", "Evening brick and slate", 2.0F, {}};
+    auto brick = document.materials[0];
+    brick.texture = "brick001";
+    brick.base_color = {0.72F, 0.35F, 0.27F, 1.0F};
+    dusk.overrides.push_back({0U, brick});
+    auto slate = document.materials[1];
+    slate.texture = "tile_roof";
+    slate.base_color = {0.18F, 0.25F, 0.31F, 1.0F};
+    dusk.overrides.push_back({1U, slate});
+    AssetAppearanceVariant pearl{"pearl", "Pale wall and metal", 1.0F, {}};
+    auto pale = document.materials[0];
+    pale.base_color = {0.87F, 0.86F, 0.78F, 1.0F};
+    pearl.overrides.push_back({0U, pale});
+    document.appearances = {dusk, pearl};
+    CHECK(validate(document, &error));
+    CHECK(deterministic_hash(document) != legacy_hash);
+    const auto picked = select_asset_appearance(document, 0x12345678ULL);
+    CHECK(picked && select_asset_appearance(document, 0x12345678ULL)->id == picked->id);
+    auto reordered = document;
+    std::reverse(reordered.appearances.begin(), reordered.appearances.end());
+    CHECK(select_asset_appearance(reordered, 0x12345678ULL)->id == picked->id);
+    const auto resolved = resolve_asset_appearance(document, 0x12345678ULL);
+    CHECK(resolved.id == picked->id && resolved.document.appearances.empty());
+    CHECK(resolved.document.materials[0].base_color == picked->overrides[0].material.base_color);
+    const auto project_path = std::filesystem::temp_directory_path() /
+        "metroplex_asset_appearance_command_test.massetproj";
+    CHECK(save_document(project_path, document, &error));
+    AssetDocument restored;
+    CHECK(load_document(project_path, restored, &error));
+    CHECK(deterministic_hash(restored) == deterministic_hash(document));
+    std::filesystem::remove(project_path);
+    AssetRevision appearance_revision{document.id, 1U};
+    std::vector<std::byte> encoded;
+    CHECK(encode_runtime(document, appearance_revision, encoded, &error));
+    CHECK(std::string(reinterpret_cast<const char*>(encoded.data()), encoded.size())
+        .starts_with("MPLX_RUNTIME 6\n"));
+    AssetDocument runtime_document;
+    AssetRevision decoded_revision;
+    CHECK(decode_runtime(encoded, runtime_document, decoded_revision, &error));
+    CHECK(decoded_revision == appearance_revision &&
+        deterministic_hash(runtime_document) == deterministic_hash(document));
+    auto invalid_appearance = document;
+    invalid_appearance.appearances[1].id = "dusk";
+    CHECK(!validate(invalid_appearance, &error));
+    invalid_appearance = document;
+    invalid_appearance.appearances[0].weight = 0.0F;
+    CHECK(!validate(invalid_appearance, &error));
+    invalid_appearance = document;
+    invalid_appearance.appearances[0].overrides[0].slot = 100U;
+    CHECK(!validate(invalid_appearance, &error));
+    invalid_appearance = document;
+    invalid_appearance.appearances[0].overrides.push_back(invalid_appearance.appearances[0].overrides[0]);
+    CHECK(!validate(invalid_appearance, &error));
+    document.appearances.clear();
+    CHECK(deterministic_hash(document) == legacy_hash);
+    CHECK(encode_runtime(document, appearance_revision, encoded, &error));
+    CHECK(std::string(reinterpret_cast<const char*>(encoded.data()), encoded.size())
+        .starts_with("MPLX_RUNTIME 5\n"));
+
     GrowableBuildingCatalog growables;
     growables.reset_to_builtins();
-    CHECK(growables.size() == 58U);
+    CHECK(growables.size() == 81U);
+    CHECK(!metroplex::asset_cli::editable_builtin(growables, growables.size()));
+    for (std::size_t index = 73U; index <= 80U; ++index) {
+        const auto& original = growables.assets()[index];
+        const auto editable = metroplex::asset_cli::editable_builtin(growables, index);
+        CHECK(editable.has_value());
+        CHECK(editable->id != original.revision.id);
+        CHECK(editable->revision == 0U);
+        CHECK(editable->name == original.document.name);
+        CHECK(editable->provenance == original.document.provenance);
+        CHECK(!editable->appearances.empty());
+        CHECK(validate(*editable, &error));
+        const auto export_path = std::filesystem::temp_directory_path() /
+            ("metroplex_builtin_export_" + std::to_string(index) + ".massetproj");
+        CHECK(save_document(export_path, *editable, &error));
+        AssetDocument reloaded_export;
+        CHECK(load_document(export_path, reloaded_export, &error));
+        CHECK(reloaded_export.id == editable->id);
+        CHECK(reloaded_export.id != original.revision.id);
+        CHECK(reloaded_export.provenance == original.document.provenance);
+        CHECK(reloaded_export.appearances.size() == editable->appearances.size());
+        CHECK(deterministic_hash(reloaded_export) == deterministic_hash(*editable));
+        std::filesystem::remove(export_path);
+    }
+    // The three commercial anchors are append-only. Existing saves bind the
+    // first 58 built-ins by UUID, so prove those identities did not move while
+    // also checking the new catalog tail rather than accepting any size-61 list.
+    for(std::size_t index=0U;index<58U;++index)
+        CHECK(growables.assets()[index].revision.id==
+            make_test_asset_uuid(0x47524F5741424C45ULL+index));
+    constexpr std::array<std::string_view,3U> commercial_anchor_names{
+        "Mitsuba Department Store","Family Restaurant Hoshino",
+        "Hikari Camera & Electronics"};
+    for(std::size_t offset=0U;offset<commercial_anchor_names.size();++offset) {
+        const auto index=58U+offset;
+        const auto& anchor=growables.assets()[index];
+        CHECK(anchor.revision.id==make_test_asset_uuid(
+            0x47524F5741424C45ULL+index));
+        CHECK(anchor.revision.revision==1U);
+        CHECK(anchor.document.name==commercial_anchor_names[offset]);
+        CHECK(anchor.document.growable.use==GrowableBuildingUse::Commercial);
+    }
     GrowableBuildingCatalog empty_catalog;
     CHECK(empty_catalog.resolve({}) == nullptr);
     auto copied_catalog = growables;
@@ -174,7 +281,10 @@ int main() {
         CHECK(office->scale >= 0.75F && commercial->scale >= 0.75F);
     }
     CHECK(narrow_high_office_assets.size() == 6U);
-    CHECK(narrow_high_commercial_assets.size() == 6U);
+    // The electronics anchor fits this frontage alongside the six existing
+    // high-density commercial families; it must participate in normal picks.
+    CHECK(narrow_high_commercial_assets.size() == 7U);
+    CHECK(narrow_high_commercial_assets.count("Hikari Camera & Electronics") == 1U);
     // Both existing and new street-wall assets must fit ordinary narrow lots.
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office}) {
         std::set<std::string> streets;
@@ -216,5 +326,45 @@ int main() {
                 choice->scale * choice->scale >= 140.0F * .78F);
         }
     }
+    // Runtime sites pass a position. The same address must be stable across
+    // catalog copies and seeds, while adjacent frontage pools should not
+    // repeatedly resolve to one identical high-rise design.
+    std::size_t adjacent_repeats = 0U;
+    std::array<std::map<std::string, std::size_t>, 3U> neighbourhood_families{};
+    std::size_t broad_family_picks = 0U;
+    for (std::uint64_t seed = 0U; seed < 96U; ++seed) {
+        const auto a = growables.select(GrowableBuildingUse::Office,
+            GrowableBuildingDensity::High, 3U, 13.0F, 11.0F, seed, 100.0F, 100.0F);
+        const auto repeated_a = moved_catalog.select(GrowableBuildingUse::Office,
+            GrowableBuildingDensity::High, 3U, 13.0F, 11.0F, seed, 100.0F, 100.0F);
+        CHECK(a && repeated_a);
+        CHECK(a->revision == repeated_a->revision && a->scale == repeated_a->scale);
+        for (const float offset : {10.0F, 15.0F, 20.0F}) {
+            const auto b = growables.select(GrowableBuildingUse::Office,
+                GrowableBuildingDensity::High, 3U, 13.0F, 11.0F,
+                seed, 100.0F + offset, 100.0F);
+            CHECK(b);
+            adjacent_repeats += a->revision == b->revision;
+        }
+        for (std::size_t district = 0U; district < 3U; ++district) {
+            const float position = 100.0F + static_cast<float>(district) * 185.0F;
+            const auto pick = growables.select(GrowableBuildingUse::Office,
+                GrowableBuildingDensity::High, 3U, 13.0F, 11.0F,
+                seed, position, 100.0F);
+            CHECK(pick);
+            ++neighbourhood_families[district][growables.resolve(pick->revision)->name];
+        }
+        const auto broad = growables.select(GrowableBuildingUse::Office,
+            GrowableBuildingDensity::High, 3U, 18.0F, 12.0F,
+            seed, 100.0F + static_cast<float>(seed % 6U) * 5.0F, 100.0F);
+        CHECK(broad);
+        broad_family_picks += growables.resolve(broad->revision)->name ==
+            "Business Garden Court";
+    }
+    // Unpositioned selection repeats 288/288 with this same-seed comparison.
+    CHECK(adjacent_repeats < 216U);
+    CHECK(neighbourhood_families[0U] != neighbourhood_families[1U] ||
+        neighbourhood_families[1U] != neighbourhood_families[2U]);
+    CHECK(broad_family_picks > 0U);
     return 0;
 }

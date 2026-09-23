@@ -30,7 +30,7 @@ describe("rail player UX contracts", () => {
   });
 
   it("guides every rail tutorial phase to its actual control", () => {
-    expect(runtime).toContain('InspectTool: \'[data-tool="select"]\'');
+    expect(runtime).toContain("InspectTool: '#frame'");
     expect(runtime).toContain('[data-mp-item-id="rail.track.double"]');
     expect(runtime).toContain('[data-mp-item-id="rail.station.local"]');
     expect(runtime).toContain('[data-mp-item-id="rail.depot"]');

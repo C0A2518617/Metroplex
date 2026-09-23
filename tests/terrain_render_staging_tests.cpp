@@ -1,11 +1,17 @@
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/terrain_shadow_coverage.h"
+#include "engine/graphics/terrain_material_field.h"
 #include "engine/graphics/prewarm_budget.h"
+#include "engine/terrain/terrain_edit.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -15,6 +21,7 @@ namespace {
 } } while (false)
 
 using metroplex::graphics::TerrainRenderPage;
+using metroplex::graphics::TerrainRenderCutout;
 using metroplex::graphics::TerrainRenderPageCache;
 using metroplex::terrain::TerrainConfig;
 using metroplex::terrain::TerrainFixture;
@@ -37,24 +44,30 @@ bool pages_are_finite(const TerrainRenderPageCache& cache) {
     return true;
 }
 
+bool same_page(const TerrainRenderPage& a, const TerrainRenderPage& b) {
+    if (a.id != b.id || a.source_version != b.source_version ||
+        a.geometry_version != b.geometry_version || a.visual_version != b.visual_version ||
+        a.visual_step != b.visual_step || a.tile_size != b.tile_size ||
+        a.mesh.indices != b.mesh.indices || a.visual_values != b.visual_values ||
+        a.mesh.vertices.size() != b.mesh.vertices.size()) return false;
+    for (std::size_t vertex_index = 0U; vertex_index < a.mesh.vertices.size(); ++vertex_index) {
+        const auto& av = a.mesh.vertices[vertex_index];
+        const auto& bv = b.mesh.vertices[vertex_index];
+        for (std::size_t component = 0U; component < 3U; ++component) {
+            if (av.position[component] != bv.position[component] ||
+                av.normal[component] != bv.normal[component]) return false;
+        }
+        if (av.water_depth != bv.water_depth || av.shore_distance != bv.shore_distance) return false;
+    }
+    return true;
+}
+
 bool same_pages(const TerrainRenderPageCache& left, const TerrainRenderPageCache& right) {
     if (left.pages().size() != right.pages().size()) return false;
     for (std::size_t index = 0U; index < left.pages().size(); ++index) {
         const auto* a = left.pages()[index];
         const auto* b = right.pages()[index];
-        if (a == nullptr || b == nullptr || a->id != b->id ||
-            a->source_version != b->source_version || a->geometry_version != b->geometry_version ||
-            a->visual_version != b->visual_version || a->visual_step != b->visual_step ||
-            a->tile_size != b->tile_size || a->mesh.indices != b->mesh.indices ||
-            a->visual_values != b->visual_values || a->mesh.vertices.size() != b->mesh.vertices.size()) return false;
-        for (std::size_t vertex_index = 0U; vertex_index < a->mesh.vertices.size(); ++vertex_index) {
-            const auto& av = a->mesh.vertices[vertex_index];
-            const auto& bv = b->mesh.vertices[vertex_index];
-            for (std::size_t component = 0U; component < 3U; ++component) {
-                if (av.position[component] != bv.position[component] || av.normal[component] != bv.normal[component])
-                    return false;
-            }
-        }
+        if (a == nullptr || b == nullptr || !same_page(*a, *b)) return false;
     }
     return true;
 }
@@ -62,22 +75,136 @@ bool same_pages(const TerrainRenderPageCache& left, const TerrainRenderPageCache
 } // namespace
 
 int main() {
+    // Shared world samples are independent of the field's focus/mesh origin.
+    // Negative coordinates and overlapping focus updates must encode exactly
+    // the same cover, signed normal, curvature and bank distance.
+    TerrainConfig material_config{};
+    material_config.fixture=TerrainFixture::Rolling;
+    TerrainHeightfield material_terrain(material_config);
+    const auto material_a=metroplex::graphics::build_terrain_material_field(material_terrain,-32.0,-16.0,64.0,16.0);
+    const auto material_b=metroplex::graphics::build_terrain_material_field(material_terrain,-16.0,0.0,64.0,16.0);
+    CHECK(material_a[4]==9U && material_a.size()==8U+9U*9U*3U);
+    CHECK(std::bit_cast<float>(material_a[0])==-96.0F);
+    for (std::size_t z=1U;z<9U;++z) for (std::size_t x=1U;x<9U;++x)
+        for (std::size_t channel=0U;channel<3U;++channel)
+            CHECK(material_a[8U+(z*9U+x)*3U+channel]==
+                material_b[8U+((z-1U)*9U+x-1U)*3U+channel]);
+    // Legacy generators have no authored semantic cover. The field may still
+    // provide its continuous normal, but must not replace their mesh cover.
+    for (std::size_t sample=0U;sample<9U*9U;++sample)
+        CHECK((material_a[8U+sample*3U]&0x100U)==0U);
+    CHECK(metroplex::graphics::build_terrain_material_field(material_terrain,
+        std::numeric_limits<double>::infinity(),0.0)[4]==0U);
+    CHECK(metroplex::graphics::build_terrain_material_field(material_terrain,0.0,0.0,64.0,0.0)[4]==0U);
     using metroplex::graphics::prewarm_buffer_limit;
+    using metroplex::graphics::RoadRenderBounds;
+    using metroplex::graphics::build_terrain_shadow_coverage;
+    using metroplex::graphics::terrain_shadow_coverage_contains;
+    const auto no_shadow_pages=build_terrain_shadow_coverage({});
+    CHECK(no_shadow_pages.size()==8U && no_shadow_pages[4]==0U);
+    CHECK(!terrain_shadow_coverage_contains(no_shadow_pages,0.0,0.0));
+    // Mixed 128/256 m pages leave a real hole in the first row. The larger
+    // nested page covers two exact cells; neither it nor the sparse row may
+    // claim an uncovered neighbor.
+    const std::array<RoadRenderBounds,3> shadow_pages{{
+        {-256.0,-128.0,0.0,0.0},
+        {128.0,-128.0,256.0,0.0},
+        {0.0,0.0,256.0,256.0}}};
+    const auto shadow_mask=build_terrain_shadow_coverage(shadow_pages);
+    CHECK(shadow_mask.size()==11U);
+    CHECK(shadow_mask[4]==4U && shadow_mask[5]==3U && shadow_mask[6]==1U);
+    CHECK(terrain_shadow_coverage_contains(shadow_mask,-256.0,-128.0));
+    CHECK(terrain_shadow_coverage_contains(shadow_mask,-0.01,-0.01));
+    CHECK(!terrain_shadow_coverage_contains(shadow_mask,0.0,-0.01));
+    CHECK(terrain_shadow_coverage_contains(shadow_mask,128.0,-0.01));
+    CHECK(terrain_shadow_coverage_contains(shadow_mask,0.0,0.0));
+    CHECK(!terrain_shadow_coverage_contains(shadow_mask,256.0,0.0));
+    CHECK(!terrain_shadow_coverage_contains(shadow_mask,-256.01,-128.0));
+    CHECK(!terrain_shadow_coverage_contains(shadow_mask,64.0,-128.01));
+    const std::array<RoadRenderBounds,2> crossing_words{{
+        {0.0,0.0,128.0,128.0},{4096.0,0.0,4224.0,128.0}}};
+    const auto wide_mask=build_terrain_shadow_coverage(crossing_words);
+    CHECK(wide_mask[6]==2U);
+    CHECK(terrain_shadow_coverage_contains(wide_mask,4096.0,64.0));
+    CHECK(!terrain_shadow_coverage_contains(wide_mask,3968.0,64.0));
+    const std::array<RoadRenderBounds,2> nested_offset_pages{{
+        {0.0,0.0,128.0,128.0},{192.0,0.0,320.0,128.0}}};
+    const auto nested_offset_mask=build_terrain_shadow_coverage(nested_offset_pages);
+    CHECK(nested_offset_mask[4]==5U && nested_offset_mask[6]==1U);
+    CHECK(!terrain_shadow_coverage_contains(nested_offset_mask,160.0,64.0));
+    CHECK(terrain_shadow_coverage_contains(nested_offset_mask,192.0,64.0));
+    const std::array<RoadRenderBounds,2> unaligned_pages{{
+        {0.0,0.0,128.0,128.0},{192.3,0.0,320.3,128.0}}};
+    CHECK(build_terrain_shadow_coverage(unaligned_pages)[4]==0U);
+    const std::array<RoadRenderBounds,2> huge_spread{{
+        {0.0,0.0,128.0,128.0},{131072.0,0.0,131200.0,128.0}}};
+    CHECK(build_terrain_shadow_coverage(huge_spread)[4]==0U);
     constexpr std::uint64_t mib = 1024U * 1024U;
     CHECK(prewarm_buffer_limit(0, 0, 0) == 512U * mib);
     CHECK(prewarm_buffer_limit(10U*1024U*mib, 1500U*mib, 900U*mib) == 2048U*mib);
-    CHECK(prewarm_buffer_limit(2048U*mib, 500U*mib, 400U*mib) == 512U*mib);
+    CHECK(prewarm_buffer_limit(2048U*mib, 500U*mib, 400U*mib) == 528U*mib);
     CHECK(prewarm_buffer_limit(1024U*mib, 950U*mib, 100U*mib) == 100U*mib);
     CHECK(prewarm_buffer_limit(1024U*mib, 1200U*mib, 100U*mib) == 100U*mib);
     CHECK(prewarm_buffer_limit(4096U*mib, 3800U*mib, 700U*mib) == 868U*mib);
     CHECK(prewarm_buffer_limit(UINT64_MAX, 0U, UINT64_MAX) == 2048U*mib);
-    CHECK(prewarm_buffer_limit(10U*1024U*mib, 4000U*mib, 2300U*mib) == 2364U*mib);
+    CHECK(prewarm_buffer_limit(10U*1024U*mib, 4000U*mib, 2300U*mib) == 2428U*mib);
     CHECK(prewarm_buffer_limit(10U*1024U*mib, 10200U*mib, 2300U*mib) == 2300U*mib);
+    // A 64 MiB successor can stage on either side of the old 2 GiB boundary;
+    // the visible overview must not be retired to make this possible.
+    for (std::uint64_t tracked_mib : {2000U, 2030U, 2048U, 2050U}) {
+        const auto limit = prewarm_buffer_limit(10U*1024U*mib,4000U*mib,tracked_mib*mib);
+        CHECK(limit >= (tracked_mib+64U)*mib);
+        CHECK(limit <= 5U*1024U*mib);
+    }
+    CHECK(prewarm_buffer_limit(10U*1024U*mib, 10100U*mib, 2030U*mib) == 2042U*mib);
     using metroplex::graphics::allow_prewarm_this_frame;
     CHECK(allow_prewarm_this_frame(2.0, 1000.0 / 60.0, 0U));
     CHECK(!allow_prewarm_this_frame(12.0, 1000.0 / 60.0, 0U));
     CHECK(!allow_prewarm_this_frame(12.0, 1000.0 / 60.0, 2U));
     CHECK(allow_prewarm_this_frame(25.0, 1000.0 / 60.0, 3U));
+    // A sub-grid railway cutting must not fill with grass when the resident
+    // terrain changes LOD. Test legacy and blueprint worlds: the old precision
+    // exception covered only Hachiyo and omitted both of these generators.
+    for (const auto generator : {metroplex::terrain::terrain_generator_current_version,
+            metroplex::terrain::terrain_generator_blueprint_version}) {
+        TerrainConfig cutting_config{};
+        // Blueprint V6 only supports RiverValley; Flat is deliberately
+        // rejected by TerrainHeightfield rather than a valid test fixture.
+        cutting_config.fixture = generator == metroplex::terrain::terrain_generator_blueprint_version ?
+            TerrainFixture::RiverValley : TerrainFixture::Flat;
+        cutting_config.water_level = -100.0;
+        cutting_config.generator_version = generator;
+        cutting_config.resolution = 33U;
+        cutting_config.sample_spacing = 0.5;
+        TerrainHeightfield cutting(cutting_config);
+        cutting.ensure_resident({0,0});
+        cutting.ensure_resident({1,0});
+        metroplex::terrain::TerrainBrush brush{};
+        brush.operation = metroplex::terrain::TerrainEditOperation::Slope;
+        brush.center_x = 2.0; brush.center_z = 5.5;
+        brush.end_x = 12.0; brush.end_z = 5.5;
+        brush.radius = 3.25; brush.inner_radius = 2.2;
+        brush.target_height = -6.0; brush.end_height = -6.0;
+        brush.clamp_to_segment_ends = true;
+        CHECK(metroplex::terrain::apply_terrain_brush(cutting, brush).success);
+        for (const auto step : {1U,4U,8U}) {
+            TerrainRenderPageCache cutting_render;
+            (void)cutting_render.synchronize(cutting,nullptr,step,1U,0U);
+            const auto* cut_page = find_page(cutting_render,{0,0});
+            CHECK(cut_page != nullptr);
+            const auto floor = std::find_if(cut_page->mesh.vertices.begin(),cut_page->mesh.vertices.end(),
+                [](const auto& vertex) {
+                    return std::abs(vertex.position[0]-8.0F)<1.0e-5F &&
+                        std::abs(vertex.position[2]-5.5F)<1.0e-5F;
+                });
+            CHECK(floor != cut_page->mesh.vertices.end());
+            CHECK(std::abs(floor->position[1]+6.0F)<1.0e-5F);
+            const auto* untouched_page = find_page(cutting_render,{1,0});
+            CHECK(untouched_page != nullptr);
+            if (generator == metroplex::terrain::terrain_generator_current_version && step > 1U)
+                CHECK(untouched_page->mesh.vertices.size() < cut_page->mesh.vertices.size());
+        }
+    }
     TerrainConfig config{};
     config.resolution = 5U;
     config.sample_spacing = 1.0;
@@ -95,6 +222,262 @@ int main() {
     CHECK(old_page != nullptr);
     const auto old_source_version = old_page->source_version;
     const auto old_geometry_version = old_page->geometry_version;
+
+    // A synchronously published layout is adopted by the async planner. It
+    // must not rebuild an identical page merely because async identity starts
+    // at zero.
+    CHECK(staged.plan_async(field, nullptr, 4U, 4U, 1U, nullptr, {}, 8U).empty());
+
+    // The async vertical slice receives only the requested resident source
+    // tile and returns CPU mesh data without mutating the published cache.
+    auto render_snapshot = field.render_snapshot({0, 0}, 4U, 1U);
+    metroplex::graphics::TerrainRenderAsyncWorker render_worker(2U);
+    metroplex::graphics::TerrainRenderAsyncRequest async_request{};
+    async_request.request_id = 17U;
+    async_request.epoch = 9U;
+    async_request.tile = {0, 0};
+    async_request.render_step = 4U;
+    async_request.tile_size = 4U;
+    async_request.terrain = std::move(render_snapshot);
+    CHECK(render_worker.submit(std::move(async_request)));
+    const auto async_result = render_worker.wait_for_result(std::chrono::seconds(10));
+    CHECK(async_result.has_value() && async_result->request_id == 17U &&
+        async_result->epoch == 9U && async_result->error.empty() && async_result->page.has_value());
+    CHECK(same_page(*async_result->page, *old_page));
+    metroplex::graphics::TerrainRenderAsyncRequest invalid_async{};
+    CHECK(!render_worker.submit(std::move(invalid_async)));
+    render_worker.cancel_before_epoch(10U);
+    metroplex::graphics::TerrainRenderAsyncRequest stale_async{};
+    stale_async.request_id = 18U;
+    stale_async.epoch = 9U;
+    stale_async.tile = {0, 0};
+    stale_async.render_step = 4U;
+    stale_async.tile_size = 4U;
+    stale_async.terrain = field.render_snapshot({0, 0}, 4U, 1U);
+    CHECK(!render_worker.submit(std::move(stale_async)));
+
+    // Queued requests have caller-owned ids. A same-target submit is rejected
+    // rather than replacing an id for which the caller is awaiting a result.
+    {
+        metroplex::graphics::TerrainRenderAsyncWorker duplicate_worker(3U);
+        metroplex::graphics::TerrainRenderAsyncRequest blocker{};
+        blocker.request_id = 30U;
+        blocker.epoch = 1U;
+        blocker.tile = {0, 0};
+        blocker.render_step = 1U;
+        blocker.tile_size = 4U;
+        blocker.terrain = field.render_snapshot({0, 0}, 4U, 1U);
+        CHECK(duplicate_worker.submit(std::move(blocker)));
+        metroplex::graphics::TerrainRenderAsyncRequest queued_a{};
+        queued_a.request_id = 31U;
+        queued_a.epoch = 1U;
+        queued_a.tile = {0, 0};
+        queued_a.render_step = 4U;
+        queued_a.tile_size = 4U;
+        queued_a.terrain = field.render_snapshot({0, 0}, 4U, 1U);
+        CHECK(duplicate_worker.submit(std::move(queued_a)));
+        metroplex::graphics::TerrainRenderAsyncRequest queued_b{};
+        queued_b.request_id = 32U;
+        queued_b.epoch = 1U;
+        queued_b.tile = {0, 0};
+        queued_b.render_step = 4U;
+        queued_b.tile_size = 4U;
+        queued_b.terrain = field.render_snapshot({0, 0}, 4U, 1U);
+        CHECK(!duplicate_worker.submit(std::move(queued_b)));
+        duplicate_worker.cancel_before_epoch(2U);
+    }
+
+    // Edited halo data remains authoritative without making halo pages build
+    // candidates in the worker snapshot.
+    TerrainHeightfield halo_field(config);
+    (void)halo_field.ensure_resident({0, 0});
+    auto& edited_halo = halo_field.ensure_resident({-1, 0});
+    edited_halo.edited = true;
+    edited_halo.heights.front() += 3.0F;
+    ++edited_halo.version;
+    const auto edited_world_x = -halo_field.page_extent();
+    const auto edited_world_z = 0.0;
+    const auto halo_snapshot = halo_field.render_snapshot({0, 0}, 1U, 1U);
+    CHECK(halo_snapshot->resident_pages().size() == 1U);
+    CHECK(halo_snapshot->sample_render_height(edited_world_x, edited_world_z) ==
+        halo_field.sample_render_height(edited_world_x, edited_world_z));
+    TerrainRenderPageCache halo_live_render;
+    (void)halo_live_render.synchronize(halo_field, nullptr, 1U, 1U, 0U);
+    const auto* halo_live_page = find_page(halo_live_render, {0, 0});
+    CHECK(halo_live_page != nullptr);
+    metroplex::graphics::TerrainRenderAsyncRequest halo_request{};
+    halo_request.request_id = 19U;
+    halo_request.epoch = 10U;
+    halo_request.tile = {0, 0};
+    halo_request.render_step = 1U;
+    halo_request.tile_size = 1U;
+    halo_request.terrain = halo_snapshot;
+    CHECK(render_worker.submit(std::move(halo_request)));
+    const auto halo_result = render_worker.wait_for_result(std::chrono::seconds(10));
+    CHECK(halo_result.has_value() && halo_result->error.empty() && halo_result->page.has_value());
+    CHECK(same_page(*halo_result->page, *halo_live_page));
+    TerrainHeightfield stored_only_field(config);
+    auto& stored_only_page = stored_only_field.ensure_resident({0, 0});
+    stored_only_page.edited = true;
+    CHECK(stored_only_field.release({0, 0}));
+    bool rejected_stored_target = false;
+    try {
+        (void)stored_only_field.render_snapshot({0, 0}, 1U, 1U);
+    } catch (const std::invalid_argument&) {
+        rejected_stored_target = true;
+    }
+    CHECK(rejected_stored_target);
+
+    const auto build_ticket_page = [](const TerrainHeightfield& source,
+        const TerrainRenderPageCache::AsyncTicket& ticket,
+        const metroplex::terrain::HydrologySnapshot* hydrology = nullptr,
+        std::span<const TerrainRenderCutout> cutouts = {}) {
+        const auto snapshot = source.render_snapshot(ticket.id, ticket.tile_size, 1U);
+        TerrainRenderPageCache builder;
+        (void)builder.synchronize(
+            *snapshot, hydrology, ticket.render_step, ticket.tile_size, 0U, nullptr, cutouts);
+        const auto* built = find_page(builder, ticket.id);
+        if (built == nullptr) throw std::runtime_error("async test builder produced no page");
+        return *built;
+    };
+    TerrainHeightfield async_field(config);
+    for (std::int32_t z = 0; z < 4; ++z)
+        for (std::int32_t x = 0; x < 4; ++x) (void)async_field.ensure_resident({x, z});
+    TerrainRenderPageCache async_cache;
+    auto initial_tickets = async_cache.plan_async(async_field, nullptr, 4U, 4U, 1U, nullptr, {}, 32U);
+    CHECK(initial_tickets.size() == 1U);
+    CHECK(async_cache.accept_async(initial_tickets.front(),
+        build_ticket_page(async_field, initial_tickets.front())));
+    CHECK(async_cache.pages().size() == 1U);
+    const auto initial_async_page = *async_cache.pages().front();
+
+    // A layout transition remains wholly unpublished through N-1 results.
+    auto layout_tickets = async_cache.plan_async(async_field, nullptr, 1U, 1U, 1U, nullptr, {}, 32U);
+    CHECK(layout_tickets.size() == 16U);
+    for (std::size_t index = 0U; index + 1U < layout_tickets.size(); ++index) {
+        CHECK(async_cache.accept_async(layout_tickets[index],
+            build_ticket_page(async_field, layout_tickets[index])));
+        CHECK(async_cache.pages().size() == 1U &&
+            same_page(*async_cache.pages().front(), initial_async_page));
+    }
+    CHECK(async_cache.accept_async(layout_tickets.back(),
+        build_ticket_page(async_field, layout_tickets.back())));
+    CHECK(async_cache.pages().size() == 16U);
+
+    // A resident addition is not a world/layout epoch. Already issued jobs
+    // keep their exact target revision and remain acceptable.
+    auto& pending_edit = async_field.ensure_resident({0, 0});
+    pending_edit.heights[2] += 0.25F;
+    ++pending_edit.version;
+    pending_edit.edited = true;
+    async_field.notify_render_content_changed();
+    auto pending = async_cache.plan_async(async_field, nullptr, 1U, 1U, 1U, nullptr, {}, 1U);
+    CHECK(pending.size() == 1U);
+    const auto retained_ticket = pending.front();
+    auto retained_page = build_ticket_page(async_field, retained_ticket);
+    (void)async_field.ensure_resident({100, 100});
+    (void)async_cache.plan_async(async_field, nullptr, 1U, 1U, 1U, nullptr, {}, 32U);
+    CHECK(async_cache.accept_async(retained_ticket, std::move(retained_page)));
+    CHECK(async_field.release({100, 100}));
+    (void)async_cache.plan_async(async_field, nullptr, 1U, 1U, 1U, nullptr, {}, 32U);
+
+    // Presentation and hydrology inputs are part of each target signature;
+    // results built against either prior snapshot are rejected.
+    TerrainRenderCutout first_cutout{};
+    first_cutout.center_x = 1.0;
+    first_cutout.center_z = 1.0;
+    first_cutout.half_length = 0.5;
+    first_cutout.half_width = 0.5;
+    const std::span<const TerrainRenderCutout> first_cutout_span(&first_cutout, 1U);
+    auto cutout_tickets = async_cache.plan_async(
+        async_field, nullptr, 1U, 1U, 1U, nullptr, first_cutout_span, 1U);
+    CHECK(cutout_tickets.size() == 1U);
+    const auto cutout_stale_ticket = cutout_tickets.front();
+    auto cutout_stale_page = build_ticket_page(
+        async_field, cutout_stale_ticket, nullptr, first_cutout_span);
+    first_cutout.half_width = 0.75;
+    (void)async_cache.plan_async(
+        async_field, nullptr, 1U, 1U, 1U, nullptr,
+        std::span<const TerrainRenderCutout>(&first_cutout, 1U), 32U);
+    CHECK(!async_cache.accept_async(cutout_stale_ticket, std::move(cutout_stale_page)));
+
+    const auto hydrology_a = metroplex::terrain::HydrologySnapshot::build(async_field);
+    auto hydrology_tickets = async_cache.plan_async(
+        async_field, &hydrology_a, 1U, 1U, 1U, nullptr,
+        std::span<const TerrainRenderCutout>(&first_cutout, 1U), 1U);
+    CHECK(hydrology_tickets.size() == 1U);
+    const auto hydrology_stale_ticket = hydrology_tickets.front();
+    auto hydrology_stale_page = build_ticket_page(async_field, hydrology_stale_ticket,
+        &hydrology_a, std::span<const TerrainRenderCutout>(&first_cutout, 1U));
+    pending_edit.heights[3] += 0.5F;
+    ++pending_edit.version;
+    async_field.notify_render_content_changed();
+    const auto hydrology_b = metroplex::terrain::HydrologySnapshot::build(async_field);
+    (void)async_cache.plan_async(
+        async_field, &hydrology_b, 1U, 1U, 1U, nullptr,
+        std::span<const TerrainRenderCutout>(&first_cutout, 1U), 32U);
+    CHECK(!async_cache.accept_async(hydrology_stale_ticket, std::move(hydrology_stale_page)));
+
+    // Releasing a queue-rejected/error ticket makes precisely that target
+    // eligible again without invalidating unrelated completed targets.
+    auto& changed_page = async_field.ensure_resident({0, 0});
+    changed_page.heights.front() += 1.0F;
+    changed_page.edited = true;
+    ++changed_page.version;
+    async_field.notify_render_content_changed();
+    auto changed_tickets = async_cache.plan_async(async_field, nullptr, 1U, 1U, 1U, nullptr, {}, 32U);
+    CHECK(!changed_tickets.empty());
+    const auto released_ticket = changed_tickets.front();
+    async_cache.release_async_ticket(released_ticket);
+    const auto retried_tickets = async_cache.plan_async(async_field, nullptr, 1U, 1U, 1U, nullptr, {}, 32U);
+    CHECK(std::any_of(retried_tickets.begin(), retried_tickets.end(), [&](const auto& ticket) {
+        return ticket.id == released_ticket.id && ticket.target_revision == released_ticket.target_revision;
+    }));
+    // Replanning after another edit changes only dependent target revisions;
+    // the old result must be rejected even though world/layout epoch is stable.
+    const auto stale_ticket = retried_tickets.front();
+    auto stale_page = build_ticket_page(async_field, stale_ticket);
+    changed_page.heights[1] += 1.0F;
+    ++changed_page.version;
+    async_field.notify_render_content_changed();
+    (void)async_cache.plan_async(async_field, nullptr, 1U, 1U, 1U, nullptr, {}, 32U);
+    CHECK(!async_cache.accept_async(stale_ticket, std::move(stale_page)));
+    async_cache.cancel_async_before_epoch(2U);
+    CHECK(async_cache.plan_async(async_field, nullptr, 1U, 1U, 1U, nullptr, {}, 32U).empty());
+
+    TerrainHeightfield incremental_field(config);
+    (void)incremental_field.ensure_resident({0, 0});
+    TerrainRenderPageCache incremental_cache;
+    auto incremental = incremental_cache.plan_async(
+        incremental_field, nullptr, 1U, 1U, 1U, nullptr, {}, 8U);
+    CHECK(incremental.size() == 1U && incremental_cache.accept_async(
+        incremental.front(), build_ticket_page(incremental_field, incremental.front())));
+    (void)incremental_field.ensure_resident({1, 0});
+    incremental = incremental_cache.plan_async(
+        incremental_field, nullptr, 1U, 1U, 1U, nullptr, {}, 8U);
+    const TerrainPageCoord incremental_second{1, 0};
+    CHECK(incremental.size() == 1U && incremental.front().id == incremental_second);
+    CHECK(incremental_cache.pages().size() == 1U);
+    CHECK(incremental_cache.accept_async(
+        incremental.front(), build_ticket_page(incremental_field, incremental.front())));
+    CHECK(incremental_cache.pages().size() == 2U);
+    CHECK(incremental_field.release({1, 0}));
+    (void)incremental_cache.plan_async(
+        incremental_field, nullptr, 1U, 1U, 1U, nullptr, {}, 8U);
+    CHECK(incremental_cache.pages().size() == 1U);
+
+    // Empty desired residency publishes an empty cache immediately, without
+    // leaving an impossible atomic transition pending.
+    CHECK(incremental_field.release({0, 0}));
+    CHECK(incremental_cache.plan_async(
+        incremental_field, nullptr, 1U, 1U, 1U, nullptr, {}, 8U).empty());
+    CHECK(incremental_cache.pages().empty());
+
+    // After cancel and a synchronous layout change, planning consults the
+    // actual published pages rather than a stale async identity.
+    async_cache.cancel_async_before_epoch(2U);
+    (void)async_cache.synchronize(async_field, nullptr, 4U, 4U, 8U);
+    CHECK(async_cache.plan_async(async_field, nullptr, 4U, 4U, 2U, nullptr, {}, 32U).empty());
 
     // The first 4 of 16 target pages are built off-screen. The published
     // coarse tile stays intact and does not cause a renderer upload yet.
@@ -170,15 +553,86 @@ int main() {
     blueprint_config.seed = 1'000U;
     blueprint_config.generator_version = metroplex::terrain::terrain_generator_blueprint_version;
     TerrainHeightfield blueprint_field(blueprint_config);
-    for (std::int32_t z = -1; z <= 0; ++z) {
-        for (std::int32_t x = -1; x <= 0; ++x) blueprint_field.ensure_resident({x, z});
+    CHECK(blueprint_field.sample_authored_surface(0.0,0.0).available);
+    const auto authored_material=metroplex::graphics::build_terrain_material_field(
+        blueprint_field,0.0,0.0,64.0,16.0);
+    CHECK((authored_material[8U+(4U*9U+4U)*3U]&0x100U)!=0U);
+    // A focus field can overlap the finite blueprint edge. Both valid and
+    // invalid samples must survive packing so the shader can fade only the
+    // semantic channels while retaining its continuous height normals.
+    double inside_east=0.0, outside_east=0.0;
+    for (int step=1;step<=128;++step) {
+        const double x=step*1024.0;
+        if (!blueprint_field.sample_authored_surface(x,0.0).available) {
+            outside_east=x;
+            break;
+        }
+        inside_east=x;
+    }
+    CHECK(outside_east>inside_east);
+    for (int step=0;step<16;++step) {
+        const double middle=(inside_east+outside_east)*.5;
+        if (blueprint_field.sample_authored_surface(middle,0.0).available)
+            inside_east=middle;
+        else outside_east=middle;
+    }
+    const auto boundary_material=metroplex::graphics::build_terrain_material_field(
+        blueprint_field,(inside_east+outside_east)*.5,0.0,64.0,16.0);
+    std::size_t valid_samples=0U, invalid_samples=0U;
+    for (std::size_t sample=0U;sample<9U*9U;++sample) {
+        if ((boundary_material[8U+sample*3U]&0x100U)!=0U) ++valid_samples;
+        else ++invalid_samples;
+    }
+    CHECK(valid_samples>0U && invalid_samples>0U);
+    const auto waterways = blueprint_field.authored_waterways();
+    CHECK(!waterways.empty() && !waterways.front().centerline.empty());
+    const auto& river_point = waterways.front().centerline[waterways.front().centerline.size() / 2U];
+    const double blueprint_page_extent =
+        (blueprint_config.resolution - 1U) * blueprint_config.sample_spacing;
+    const auto river_page_x = static_cast<std::int32_t>(std::floor(river_point.world_x / blueprint_page_extent));
+    const auto river_page_z = static_cast<std::int32_t>(std::floor(river_point.world_z / blueprint_page_extent));
+    for (std::int32_t z = river_page_z - 1; z <= river_page_z + 1; ++z) {
+        for (std::int32_t x = river_page_x - 1; x <= river_page_x + 1; ++x)
+            blueprint_field.ensure_resident({x, z});
     }
     TerrainRenderPageCache blueprint_render;
     const auto& blueprint_metrics = blueprint_render.synchronize(
         blueprint_field, nullptr, 1U, 1U, 0U);
-    CHECK(blueprint_metrics.pages == 4U);
+    CHECK(blueprint_metrics.pages == 9U);
     CHECK(blueprint_metrics.vertices > 0U && blueprint_metrics.indices > 0U);
     CHECK(pages_are_finite(blueprint_render));
+    bool cached_dry_floodplain_bank = false;
+    for (const auto* page : blueprint_field.resident_pages()) {
+        const auto expected_samples = static_cast<std::size_t>(page->resolution) * page->resolution;
+        CHECK(page->authored_flags.size() == expected_samples);
+        CHECK(page->authored_land_covers.size() == expected_samples);
+        CHECK(page->authored_bank_distances.size() == expected_samples);
+        for (std::size_t index = 0U; index < expected_samples; ++index) {
+            const auto flags = page->authored_flags[index];
+            const auto landform = static_cast<metroplex::terrain::TerrainLandform>(
+                (flags >> 2U) & 0x0FU);
+            cached_dry_floodplain_bank = cached_dry_floodplain_bank ||
+                (flags & 1U) != 0U && (flags & 2U) == 0U &&
+                landform == metroplex::terrain::TerrainLandform::Floodplain &&
+                page->authored_bank_distances[index] >= 0.0F &&
+                page->authored_bank_distances[index] < 36.0F;
+        }
+    }
+    CHECK(cached_dry_floodplain_bank);
+    // Cached authored semantics are a worker-generated acceleration only.
+    // A legacy/edited page without them must produce identical render data
+    // through the canonical sampler fallback.
+    for (std::int32_t z = river_page_z - 1; z <= river_page_z + 1; ++z) {
+        for (std::int32_t x = river_page_x - 1; x <= river_page_x + 1; ++x) {
+            auto& page = blueprint_field.ensure_resident({x, z});
+            page.authored_flags.clear();
+            page.authored_land_covers.clear();
+            page.authored_bank_distances.clear();
+        }
+    }
+    TerrainRenderPageCache blueprint_fallback_render;
+    (void)blueprint_fallback_render.synchronize(blueprint_field, nullptr, 1U, 1U, 0U);
+    CHECK(same_pages(blueprint_render, blueprint_fallback_render));
     float minimum_height = std::numeric_limits<float>::infinity();
     float maximum_height = -std::numeric_limits<float>::infinity();
     for (const auto* page : blueprint_render.pages()) {

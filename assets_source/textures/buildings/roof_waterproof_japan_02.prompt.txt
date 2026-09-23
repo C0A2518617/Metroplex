@@ -1,0 +1,5 @@
+Generator: OpenAI built-in image generation
+Date: 2026-09-20
+Use: seamless Japanese apartment/commercial flat-roof waterproof membrane base color
+Prompt: Photorealistic orthographic pale cool-gray exposed waterproof roof membrane with softly overlapping roller-application variation, very fine mineral aggregate, tiny pores and restrained age; perfectly top-down, seamless on all four edges, neutral diffuse overcast capture. No large stains, puddles, cracks, moss, sheet joints, drains, parapets, equipment, footprints, text, logos, watermark, vignette, border, macro gradient, unique central feature, gloss, or directional streaking.
+Inspection: accepted candidate. Fine aggregate and soft multi-scale application variation add information without a dominant stain, seam, or unique repeating landmark. Runtime seam, mip behavior, and restricted flat-roof routing require renderer QA.

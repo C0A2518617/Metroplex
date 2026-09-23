@@ -1,0 +1,18 @@
+Generator: OpenAI built-in image generation tool
+Generated: 2026-09-18
+Built-in source artifact: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-3ce2c67d-506a-4d88-b0ae-0e0b7f3f1f13.png
+Workspace copy: assets_source/textures/roads/terrain_meadow_lowland_03.png
+Use case: stylized-concept
+Asset type: seamless tileable base-color game texture for Metroplex terrain and Japanese residential parcel ground
+Primary request: photorealistic temperate Japanese lowland meadow floor, with the entire square image representing exactly 3 metres by 3 metres in the real world
+Scene/backdrop: uniform continuous ground surface only
+Subject: short mixed meadow grass blades 2–8 cm long, very small low broadleaf weeds, fine dark gray-brown soil granules visible between growth, subtle sparse tiny straw fragments shorter than 8 cm
+Style/medium: true top-down orthographic material scan, diffuse/base-color albedo only, seamless on all four edges
+Composition/framing: exact square overhead view; evenly distributed but naturally irregular density and colour; multidirectional short blades; no central focal point, no large clumps, no directional sweep
+Lighting/mood: completely soft neutral overcast illumination, flat and shadowless
+Color palette: restrained muted yellow-green, olive, moss and gray-brown soil; low saturation; moderate fine-scale value variation
+Materials/textures: believable 2–8 cm grass and fine soil at a physically honest 3 m square scale; fine texture should remain credible when sampled directly in a game, without using oversized plants to fake detail
+Constraints: visually seamless tiling; no horizon, perspective, border, text, logo, watermark, baked shadows, ambient occlusion halos, specular highlights, depth of field, normal-map colours
+Avoid: any long pale or white dead stems, vines, runners, tangled lines, spiderweb patterns, connected linear networks, star-shaped giant plants, radial rosettes, oversized leaves, flowers, stones, paths, footprints, lawn stripes, repeating motifs, photographic edge seams, sharpening halos, neon green, moss carpet
+
+Inspection: accepted as the v03 candidate. At full resolution the vegetation remains fine and multidirectional with visible soil, no image-spanning pale stems or connected spiderweb network, no giant radial plant, no baked directional shadow, and no text or logo. A few small straw fragments remain local and below the intended 8 cm scale rather than forming the dominant linework seen in v02. Runtime seam and mip behaviour still require the parent renderer QA before manifest hookup.

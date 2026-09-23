@@ -44,6 +44,15 @@ struct AssetMaterialSlot {
     float alpha_cutoff=.5F;
     bool double_sided=false;
 };
+struct AssetAppearanceMaterialOverride {
+    std::uint16_t slot=0;
+    AssetMaterialSlot material{};
+};
+struct AssetAppearanceVariant {
+    std::string id,name;
+    float weight=1.0F;
+    std::vector<AssetAppearanceMaterialOverride> overrides;
+};
 struct AssetObject {
     std::uint32_t id=1;
     AssetObjectKind kind=AssetObjectKind::Box;
@@ -66,6 +75,8 @@ struct AssetDocument {
     GrowableBuildingMetadata growable{};
     AssetTransform transform{};
     std::vector<AssetMaterialSlot> materials;
+    // Optional coherent material sets. Empty keeps the legacy base appearance.
+    std::vector<AssetAppearanceVariant> appearances;
     std::vector<AssetObject> objects;
     AssetPreview preview{};
 };
@@ -74,6 +85,9 @@ AssetUuid make_test_asset_uuid(std::uint64_t seed) noexcept;
 AssetUuid make_asset_uuid() noexcept;
 std::string to_string(const AssetUuid&); bool parse_uuid(const std::string&,AssetUuid&);
 bool validate(const AssetDocument&,std::string* error=nullptr); std::uint64_t deterministic_hash(const AssetDocument&) noexcept;
+struct ResolvedAssetAppearance { AssetDocument document; std::string id,name; };
+[[nodiscard]] const AssetAppearanceVariant* select_asset_appearance(const AssetDocument&,std::uint64_t site_seed) noexcept;
+[[nodiscard]] ResolvedAssetAppearance resolve_asset_appearance(const AssetDocument&,std::uint64_t site_seed);
 bool save_document(const std::filesystem::path&,const AssetDocument&,std::string* error=nullptr); bool load_document(const std::filesystem::path&,AssetDocument&,std::string* error=nullptr);
 bool encode_runtime(const AssetDocument&,AssetRevision,std::vector<std::byte>&,std::string* error=nullptr); bool decode_runtime(std::span<const std::byte>,AssetDocument&,AssetRevision&,std::string* error=nullptr);
 class AssetRevisionCatalog { public: bool publish(const AssetDocument&,AssetRevision&,std::string* error=nullptr); const AssetDocument* get(const AssetRevision&) const noexcept; std::size_t size() const noexcept{return records_.size();} private: struct Record{AssetRevision ref;AssetDocument doc;std::uint64_t hash;};std::vector<Record> records_; };

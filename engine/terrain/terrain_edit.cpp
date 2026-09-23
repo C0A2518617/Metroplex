@@ -329,6 +329,7 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
     result.changed_pages.reserve(page_states.size());
     for (const auto& [coord, state] : page_states) { (void)state; result.changed_pages.push_back(coord); }
     std::sort(result.changed_pages.begin(), result.changed_pages.end(), [](auto a, auto b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
+    terrain.notify_render_content_changed();
     return result;
 }
 
@@ -382,6 +383,7 @@ TerrainEditResult apply_terrain_delta(
         return result;
     }
     result.success = true;
+    terrain.notify_render_content_changed();
     return result;
 }
 

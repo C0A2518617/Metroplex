@@ -122,12 +122,246 @@
       "double_sided": false
     },
     {
+      "op": "upsert_material",
+      "name": "Steel",
+      "texture": "iron_plate",
+      "reflectivity": 0.34,
+      "roughness": 0.56,
+      "emission": 0,
+      "color": [
+        0.6,
+        0.64,
+        0.65,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Dark",
+      "texture": "",
+      "reflectivity": 0.15,
+      "roughness": 0.7,
+      "emission": 0,
+      "color": [
+        0.11,
+        0.15,
+        0.16,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Glass",
+      "texture": "window03_dark",
+      "reflectivity": 0.48,
+      "roughness": 0.25,
+      "emission": 0,
+      "color": [
+        0.28,
+        0.42,
+        0.48,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Cladding",
+      "texture": "wall_corrugated_zinc_bluegrey_02",
+      "reflectivity": 0.12,
+      "roughness": 0.75,
+      "emission": 0,
+      "color": [
+        0.73,
+        0.75,
+        0.72,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Pipe",
+      "texture": "",
+      "reflectivity": 0.28,
+      "roughness": 0.54,
+      "emission": 0,
+      "color": [
+        0.29,
+        0.43,
+        0.43,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "White",
+      "texture": "",
+      "reflectivity": 0.2,
+      "roughness": 0.5,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.79,
+        0.77,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Yard",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.97,
+      "emission": 0,
+      "color": [
+        0.36,
+        0.37,
+        0.34,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Water",
+      "texture": "",
+      "reflectivity": 0.35,
+      "roughness": 0.24,
+      "emission": 0,
+      "color": [
+        0.15,
+        0.28,
+        0.29,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Earth",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.35,
+        0.29,
+        0.21,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "SoilCap",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.37,
+        0.4,
+        0.26,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Coal",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.96,
+      "emission": 0,
+      "color": [
+        0.1,
+        0.11,
+        0.11,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Ceramic",
+      "texture": "",
+      "reflectivity": 0.18,
+      "roughness": 0.36,
+      "emission": 0,
+      "color": [
+        0.39,
+        0.27,
+        0.19,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Safety",
+      "texture": "",
+      "reflectivity": 0.12,
+      "roughness": 0.68,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.6,
+        0.18,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
       "op": "upsert_object",
-      "name": "Site Apron",
+      "name": "0000 Service yard",
       "kind": "box",
       "position": [
         0,
-        0.1,
+        0.09,
         0
       ],
       "rotation": [
@@ -136,19 +370,3811 @@
         0
       ],
       "dimensions": [
-        32,
-        0.2,
-        26
+        35.6,
+        0.18,
+        29.6
+      ],
+      "materials": "Yard"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0001 Gate fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -10.55,
+        0.62,
+        -14.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        14.699999999999998,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        21.1,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0002 Gate fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -10.55,
+        1.1500000000000001,
+        -14.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        14.699999999999998,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        21.1,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0003 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        -14.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        29.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0004 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        -14.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        10,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6333333333333329,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0005 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        3.200000000000001,
+        0.62,
+        -14.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        10,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6333333333333329,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0006 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        17.9,
+        0.62,
+        -14.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        29.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0007 Rear fence handrail",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        0.62,
+        14.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        35.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5300000000000001,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0008 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        14.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        21,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7899999999999991,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0009 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        29.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0010 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        1.1500000000000001,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        29.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0011 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        -13.147058823529413
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0012 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        -11.394117647058824
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0013 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        -9.641176470588235
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0014 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        -7.8882352941176475
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0015 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        -6.135294117647058
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0016 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        -4.382352941176471
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0017 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        -2.6294117647058837
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0018 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        -0.8764705882352946
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0019 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        0.8764705882352928
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0020 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        2.6294117647058837
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0021 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        4.382352941176469
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0022 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        6.135294117647058
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0023 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        7.8882352941176475
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0024 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        9.641176470588233
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0025 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        11.394117647058822
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0026 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -17.9,
+        0.62,
+        13.147058823529411
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        35.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0027 Entrance road",
+      "kind": "box",
+      "position": [
+        0,
+        0.195,
+        -11.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.6,
+        0.03,
+        6
       ],
       "materials": "Asphalt"
     },
     {
       "op": "upsert_object",
-      "name": "Wet Well",
+      "name": "0028 Sealed wet well ring foundation",
       "kind": "cylinder",
       "position": [
-        -7,
+        -8,
+        0.15,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.56,
+        0.3,
+        9.56
+      ],
+      "materials": "Concrete",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0029 Sealed wet well shell",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        1.3,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.0,
+        2,
+        9.0
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0030 Sealed wet well roof course 0",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.335,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.0,
+        0.045,
+        9.0
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0031 Sealed wet well roof course 1",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.375,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        8.25,
+        0.045,
+        8.25
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0032 Sealed wet well roof course 2",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.415,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.5,
+        0.045,
+        7.5
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0033 Sealed wet well roof course 3",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.455,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.75,
+        0.045,
+        6.75
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0034 Sealed wet well roof course 4",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.495,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.000000000000001,
+        0.045,
+        6.000000000000001
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0035 Sealed wet well roof course 5",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.535,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.249999999999999,
+        0.045,
+        5.249999999999999
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0036 Sealed wet well roof course 6",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.575,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.5,
+        0.045,
+        4.5
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0037 Sealed wet well roof course 7",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.615,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.7499999999999996,
+        0.045,
+        3.7499999999999996
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0038 Sealed wet well roof course 8",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.655,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.0000000000000004,
+        0.045,
+        3.0000000000000004
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0039 Sealed wet well roof course 9",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.695,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.25,
+        0.045,
+        2.25
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0040 Sealed wet well roof course 10",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.735,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.4999999999999996,
+        0.045,
+        1.4999999999999996
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0041 Sealed wet well roof course 11",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.775,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.7500000000000003,
+        0.045,
+        0.7500000000000003
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0042 Sealed wet well circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        0.5,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.07,
+        0.045,
+        9.07
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.45999999999999996,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0043 Sealed wet well circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        1.62,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.07,
+        0.045,
+        9.07
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5599999999999996,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0044 Sealed wet well shell weld",
+      "kind": "cylinder",
+      "position": [
+        -12.51,
+        1.3,
+        2.0000000000000004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        2,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.02,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0045 Sealed wet well shell weld",
+      "kind": "cylinder",
+      "position": [
+        -11.905774571067818,
+        1.3,
+        4.254999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        2,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.811549142135636,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0046 Sealed wet well shell weld",
+      "kind": "cylinder",
+      "position": [
+        -10.254999999999999,
+        1.3,
+        5.905774571067818
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        2,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.51,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0047 Sealed wet well shell weld",
+      "kind": "cylinder",
+      "position": [
+        -8.0,
+        1.3,
+        -2.51
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        2,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        9.02
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0048 Sealed wet well shell weld",
+      "kind": "cylinder",
+      "position": [
+        -11.905774571067818,
+        1.3,
+        -0.25500000000000034
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        2,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.811549142135634,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0049 Sealed wet well shell weld",
+      "kind": "cylinder",
+      "position": [
+        -10.255000000000003,
+        1.3,
+        -1.9057745710678176
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        2,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.510000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0050 Sealed wet well ladder rail",
+      "kind": "cylinder",
+      "position": [
+        -8.34,
+        1.6999999999999997,
+        -2.72
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        2.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0051 Sealed wet well ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        -8.0,
+        0.3,
+        -2.72
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        7,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.3,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0052 Sealed wet well roof vent",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.9499999999999997,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.32,
+        0.42,
+        0.32
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0053 Sealed wet well access hatch",
+      "kind": "cylinder",
+      "position": [
+        -7.5,
+        2.65,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.76,
+        0.12,
+        0.76
+      ],
+      "materials": "Dark",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0054 Sealed wet well outlet",
+      "kind": "cylinder",
+      "position": [
+        -8.0,
+        0.8500000000000001,
+        -3.0
+      ],
+      "rotation": [
+        90.0,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.0,
+        0.4
+      ],
+      "materials": "Pipe",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0055 Wet well removable cover",
+      "kind": "cylinder",
+      "position": [
+        -9.5,
+        2.88,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.6,
+        0.1,
+        1.6
+      ],
+      "materials": "Dark",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0056 Sewage pump building foundation",
+      "kind": "box",
+      "position": [
+        7,
+        0.25,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10.3,
+        0.5,
+        10.3
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0057 Sewage pump building walls",
+      "kind": "box",
+      "position": [
+        7,
+        3.4000000000000004,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10,
+        6.0,
+        10
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0058 Sewage pump building roof membrane",
+      "kind": "box",
+      "position": [
+        7,
+        6.48,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10,
+        0.16,
+        10
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0059 Sewage pump building parapet",
+      "kind": "box",
+      "position": [
+        7,
+        6.630000000000001,
+        -3.9000000000000004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10,
+        0.46,
+        0.2
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        9.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0060 Sewage pump building parapet end",
+      "kind": "box",
+      "position": [
+        2.0999999999999996,
+        6.630000000000001,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        0.46,
+        10
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0061 Sewage pump building recessed window",
+      "kind": "box",
+      "position": [
+        3.666666666666667,
+        3.84,
+        -4.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.166666666666667,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0062 Sewage pump building window mullion",
+      "kind": "box",
+      "position": [
+        3.666666666666667,
+        3.84,
+        -4.09
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0063 Sewage pump building sill",
+      "kind": "box",
+      "position": [
+        3.666666666666667,
+        3.12,
+        -4.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.4333333333333336,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0064 Sewage pump building recessed window",
+      "kind": "box",
+      "position": [
+        3.666666666666667,
+        3.84,
+        6.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.166666666666667,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0065 Sewage pump building window mullion",
+      "kind": "box",
+      "position": [
+        3.666666666666667,
+        3.84,
+        6.09
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0066 Sewage pump building sill",
+      "kind": "box",
+      "position": [
+        3.666666666666667,
+        3.12,
+        6.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.4333333333333336,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0067 Sewage pump building column bay",
+      "kind": "box",
+      "position": [
         2.0,
+        3.4,
+        -4.08
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        6.0,
+        0.17
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333334,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0068 Sewage pump building AHU plinth",
+      "kind": "box",
+      "position": [
+        4.699999999999999,
+        6.630000000000001,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        0.3,
+        1.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0069 Sewage pump building AHU",
+      "kind": "box",
+      "position": [
+        4.699999999999999,
+        7.25,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.8,
+        1.1,
+        1.5
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0070 Sewage pump building AHU louvre",
+      "kind": "box",
+      "position": [
+        4.699999999999999,
+        6.890000000000001,
+        0.21999999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0071 Sewage pump building AHU louvre",
+      "kind": "box",
+      "position": [
+        4.699999999999999,
+        7.0600000000000005,
+        0.21999999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0072 Sewage pump building AHU louvre",
+      "kind": "box",
+      "position": [
+        4.699999999999999,
+        7.23,
+        0.21999999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0073 Sewage pump building AHU louvre",
+      "kind": "box",
+      "position": [
+        4.699999999999999,
+        7.4,
+        0.21999999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0074 Sewage pump building AHU louvre",
+      "kind": "box",
+      "position": [
+        4.699999999999999,
+        7.57,
+        0.21999999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0075 Sewage pump building service door",
+      "kind": "box",
+      "position": [
+        7,
+        1.75,
+        -4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3,
+        3,
+        0.12
+      ],
+      "materials": "Dark"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0076 Sewage pump building shutter slat",
+      "kind": "box",
+      "position": [
+        7,
+        0.4,
+        -4.18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.25,
+        0.04,
+        0.05
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        12,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.24,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0077 Sewage pump building door hood",
+      "kind": "box",
+      "position": [
+        7,
+        3.4,
+        -4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.8,
+        0.16,
+        1.1
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0078 Sewage pump building rainwater pipe",
+      "kind": "cylinder",
+      "position": [
+        2.2,
+        3.2,
+        6.12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.16,
+        6.4,
+        0.16
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0079 Odour scrubber ring foundation",
+      "kind": "cylinder",
+      "position": [
+        13,
+        0.15,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.86,
+        0.3,
+        3.86
+      ],
+      "materials": "Concrete",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0080 Odour scrubber shell",
+      "kind": "cylinder",
+      "position": [
+        13,
+        3.15,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.3,
+        5.7,
+        3.3
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0081 Odour scrubber roof course 0",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.035,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.3,
+        0.045,
+        3.3
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0082 Odour scrubber roof course 1",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.075,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.025,
+        0.045,
+        3.025
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0083 Odour scrubber roof course 2",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.115,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.75,
+        0.045,
+        2.75
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0084 Odour scrubber roof course 3",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.155,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.4749999999999996,
+        0.045,
+        2.4749999999999996
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0085 Odour scrubber roof course 4",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.195,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.2,
+        0.045,
+        2.2
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0086 Odour scrubber roof course 5",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.235,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9249999999999996,
+        0.045,
+        1.9249999999999996
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0087 Odour scrubber roof course 6",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.275,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.65,
+        0.045,
+        1.65
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0088 Odour scrubber roof course 7",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.315,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.3749999999999998,
+        0.045,
+        1.3749999999999998
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0089 Odour scrubber roof course 8",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.355,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.1,
+        0.045,
+        1.1
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0090 Odour scrubber roof course 9",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.3950000000000005,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.825,
+        0.045,
+        0.825
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0091 Odour scrubber roof course 10",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.4350000000000005,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.5499999999999998,
+        0.045,
+        0.5499999999999998
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0092 Odour scrubber roof course 11",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.4750000000000005,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.27500000000000013,
+        0.045,
+        0.27500000000000013
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0093 Odour scrubber circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        13,
+        0.5,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.3699999999999997,
+        0.045,
+        3.3699999999999997
+      ],
+      "materials": "Dark",
+      "segments": 16,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        1.681,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0094 Odour scrubber circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        13,
+        4.062,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.3699999999999997,
+        0.045,
+        3.3699999999999997
+      ],
+      "materials": "Dark",
+      "segments": 16,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        1.8179999999999996,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0095 Odour scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        11.34,
+        3.15,
+        -8.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        5.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0096 Odour scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        11.562397829717831,
+        3.15,
+        -7.17
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        5.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.8752043405643377,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0097 Odour scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        12.17,
+        3.15,
+        -6.562397829717832
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        5.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0098 Odour scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        13.0,
+        3.15,
+        -9.66
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        5.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        3.3200000000000003
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0099 Odour scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        11.562397829717831,
+        3.15,
+        -8.83
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        5.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.875204340564336,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0100 Odour scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        12.17,
+        3.15,
+        -9.437602170282167
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        5.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0101 Odour scrubber ladder rail",
+      "kind": "cylinder",
+      "position": [
+        12.66,
+        3.55,
+        -9.870000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        6.5,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0102 Odour scrubber ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        13.0,
+        0.3,
+        -9.870000000000001
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        20,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.3,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0103 Odour scrubber roof vent",
+      "kind": "cylinder",
+      "position": [
+        13,
+        6.65,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.32,
+        0.42,
+        0.32
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0104 Odour scrubber access hatch",
+      "kind": "cylinder",
+      "position": [
+        13.5,
+        6.35,
+        -8.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.76,
+        0.12,
+        0.76
+      ],
+      "materials": "Dark",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0105 Odour scrubber outlet",
+      "kind": "cylinder",
+      "position": [
+        13.0,
+        0.8500000000000001,
+        -10.15
+      ],
+      "rotation": [
+        90.0,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.0,
+        0.4
+      ],
+      "materials": "Pipe",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0106 Carbon filter skid",
+      "kind": "box",
+      "position": [
+        8,
+        1,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4,
+        2,
+        3
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0107 Odour extraction duct",
+      "kind": "cylinder",
+      "position": [
+        -8.0,
+        2.8,
+        -1.5
+      ],
+      "rotation": [
+        90.0,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.44,
+        7.0,
+        0.44
+      ],
+      "materials": "Pipe",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0108 Odour extraction duct",
+      "kind": "cylinder",
+      "position": [
+        2.5,
+        2.8,
+        -5.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.44,
+        21.0,
+        0.44
+      ],
+      "materials": "Pipe",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0109 Odour scrubber inlet",
+      "kind": "cylinder",
+      "position": [
+        13.0,
+        2.8,
+        -6.5
+      ],
+      "rotation": [
+        90.0,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.44,
+        3.0,
+        0.44
+      ],
+      "materials": "Pipe",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0110 Force main footing",
+      "kind": "box",
+      "position": [
+        -12.0,
+        0.25,
+        -5.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        0.5,
+        0.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0111 Force main column",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        1.15,
+        -5.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        1.3,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0112 Force main footing",
+      "kind": "box",
+      "position": [
+        -12.0,
+        0.25,
+        -4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        0.5,
+        0.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0113 Force main column",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        1.15,
+        -4.1
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        1.3,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0114 Force main crosshead",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        1.8,
+        -5.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.24,
+        2.3000000000000003,
+        0.24
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0115 Force main header",
+      "kind": "cylinder",
+      "position": [
+        -2.0,
+        1.98,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.3,
+        20.0,
+        0.3
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.6500000000000004
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0116 Pump isolation valve",
+      "kind": "cylinder",
+      "position": [
+        -10,
+        2.2,
+        -5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        0.45,
+        0.8
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0117 Valve actuator",
+      "kind": "cylinder",
+      "position": [
+        -10,
+        2.7,
+        -5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.44,
+        0.5,
+        0.44
+      ],
+      "materials": "Safety",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0118 Ventilation stack footing",
+      "kind": "cylinder",
+      "position": [
+        12,
+        0.4,
+        6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.8,
+        0.8,
+        1.8
+      ],
+      "materials": "Concrete",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0119 Ventilation stack shaft",
+      "kind": "cylinder",
+      "position": [
+        12,
+        5.0,
+        6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.7,
+        10,
+        0.7
+      ],
+      "materials": "Concrete",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0120 Ventilation stack open dark flue",
+      "kind": "cylinder",
+      "position": [
+        12,
+        10.015,
+        6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.5599999999999999,
+        0.03,
+        0.5599999999999999
+      ],
+      "materials": "Dark",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0121 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.671,
+        10.15,
+        6.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6580000000000013,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0122 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.682210403150897,
+        10.15,
+        6.085151465838729
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6355791936982058,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0123 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.71507764215492,
+        10.15,
+        6.1645
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.5698447156901594,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0124 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.767361868989626,
+        10.15,
+        6.232638131010374
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.46527626202074757,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0125 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.8355,
+        10.15,
+        6.284922357845081
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.3290000000000006,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0126 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.91484853416127,
+        10.15,
+        6.317789596849104
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.17030293167745825,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0127 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        12.0,
+        10.15,
+        5.671
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.6579999999999995
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0128 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.682210403150897,
+        10.15,
+        5.914848534161271
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6355791936982058,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0129 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.71507764215492,
+        10.15,
+        5.8355
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.5698447156901594,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0130 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.767361868989626,
+        10.15,
+        5.767361868989626
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.46527626202074757,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0131 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.8355,
+        10.15,
+        5.715077642154919
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.3290000000000006,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0132 Ventilation stack rim",
+      "kind": "cylinder",
+      "position": [
+        11.91484853416127,
+        10.15,
+        5.682210403150896
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.098,
+        0.3,
+        0.098
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.17030293167745825,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0133 Ventilation stack ladder rail",
+      "kind": "cylinder",
+      "position": [
+        11.66,
+        5.300000000000001,
+        5.470000000000001
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        9.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0134 Ventilation stack ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        12.0,
+        0.4,
+        5.470000000000001
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        31,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.29999999999999993,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0135 Maintenance lifting beam",
+      "kind": "box",
+      "position": [
+        -8,
+        5,
         2
       ],
       "rotation": [
@@ -158,427 +4184,42 @@
       ],
       "dimensions": [
         9,
-        4,
-        9
+        0.35,
+        0.35
       ],
-      "materials": "Concrete",
-      "segments": 20
+      "materials": "Safety"
     },
     {
       "op": "upsert_object",
-      "name": "Wet Well Rim",
+      "name": "0136 Crane support",
       "kind": "cylinder",
       "position": [
-        -7,
-        4.15,
-        2
+        -12.0,
+        2.6,
+        2.0
       ],
       "rotation": [
-        0,
-        0,
+        0.0,
+        0.0,
         0
       ],
       "dimensions": [
-        9.8,
-        0.5,
-        9.8
+        0.3,
+        4.8,
+        0.3
       ],
-      "materials": "IronPlate",
-      "segments": 20
-    },
-    {
-      "op": "upsert_object",
-      "name": "Access Covers",
-      "kind": "cylinder",
-      "position": [
-        -8.5,
-        4.45,
-        2
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        2.1,
-        0.25,
-        2.1
-      ],
-      "materials": "Asphalt",
+      "materials": "Steel",
+      "segments": 8,
       "array_count": [
         2,
         1,
         1
       ],
       "array_spacing": [
-        3,
-        0,
-        0
-      ],
-      "segments": 16
-    },
-    {
-      "op": "upsert_object",
-      "name": "Pump House",
-      "kind": "box",
-      "position": [
-        7,
-        3.2,
-        1
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        11,
-        6.4,
-        10
-      ],
-      "materials": "IronPlate"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Pump House Roof",
-      "kind": "box",
-      "position": [
-        7,
-        6.75,
-        1
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        11.8,
-        0.7,
-        10.8
-      ],
-      "materials": "Roof"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Service Door",
-      "kind": "plane",
-      "position": [
-        7,
-        3.1,
-        6.05
-      ],
-      "rotation": [
-        90,
-        0,
-        0
-      ],
-      "dimensions": [
-        3.2,
-        1,
-        4.5
-      ],
-      "materials": "Window"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Inlet Sewer",
-      "kind": "cylinder",
-      "position": [
-        -13,
-        1.4,
-        2
-      ],
-      "rotation": [
-        0,
-        0,
-        90
-      ],
-      "dimensions": [
-        1.2,
-        10,
-        1.2
-      ],
-      "materials": "IronPlate",
-      "segments": 12
-    },
-    {
-      "op": "upsert_object",
-      "name": "Force Main",
-      "kind": "cylinder",
-      "position": [
-        4,
-        4.8,
-        -6
-      ],
-      "rotation": [
-        0,
-        0,
-        90
-      ],
-      "dimensions": [
-        0.8,
-        19,
-        0.8
-      ],
-      "materials": "IronPlate",
-      "segments": 10
-    },
-    {
-      "op": "upsert_object",
-      "name": "Pump Risers",
-      "kind": "cylinder",
-      "position": [
-        -9,
-        4.5,
-        -1
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        0.55,
-        5,
-        0.55
-      ],
-      "materials": "IronPlate",
-      "array_count": [
-        3,
-        1,
-        1
-      ],
-      "array_spacing": [
-        2.0,
-        0,
-        0
-      ],
-      "segments": 8
-    },
-    {
-      "op": "upsert_object",
-      "name": "Valve Chamber",
-      "kind": "box",
-      "position": [
-        -5,
-        1.2,
-        -8
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        10,
-        2.4,
-        5
-      ],
-      "materials": "Concrete"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Valve Actuators",
-      "kind": "cylinder",
-      "position": [
-        -8,
-        2.9,
-        -8
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        1.2,
-        1.0,
-        1.2
-      ],
-      "materials": "Roof",
-      "array_count": [
-        3,
-        1,
-        1
-      ],
-      "array_spacing": [
-        3,
-        0,
-        0
-      ],
-      "segments": 10
-    },
-    {
-      "op": "upsert_object",
-      "name": "Odor Control Tank",
-      "kind": "cylinder",
-      "position": [
-        13,
-        3.0,
-        -7
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        4.5,
-        6,
-        4.5
-      ],
-      "materials": "IronPlate",
-      "segments": 16
-    },
-    {
-      "op": "upsert_object",
-      "name": "Odor Control Skid",
-      "kind": "box",
-      "position": [
-        8,
-        1.2,
-        -8
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        4,
-        2.4,
-        3
-      ],
-      "materials": "Concrete"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Vent Stack",
-      "kind": "cylinder",
-      "position": [
-        12,
         8.0,
-        4
-      ],
-      "rotation": [
-        0,
         0,
         0
-      ],
-      "dimensions": [
-        1.2,
-        12,
-        1.2
-      ],
-      "materials": "IronPlate",
-      "segments": 10
-    },
-    {
-      "op": "upsert_object",
-      "name": "Control Cabinet",
-      "kind": "box",
-      "position": [
-        13,
-        1.5,
-        8
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        2.5,
-        3,
-        1.8
-      ],
-      "materials": "Window"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Fence North",
-      "kind": "plane",
-      "position": [
-        0,
-        1.1,
-        -15.0
-      ],
-      "rotation": [
-        90,
-        0,
-        0
-      ],
-      "dimensions": [
-        36,
-        1,
-        2.2
-      ],
-      "materials": "Fence"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Fence South",
-      "kind": "plane",
-      "position": [
-        0,
-        1.1,
-        15.0
-      ],
-      "rotation": [
-        90,
-        0,
-        0
-      ],
-      "dimensions": [
-        36,
-        1,
-        2.2
-      ],
-      "materials": "Fence"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Fence West",
-      "kind": "plane",
-      "position": [
-        -18.0,
-        1.1,
-        0
-      ],
-      "rotation": [
-        90,
-        90,
-        0
-      ],
-      "dimensions": [
-        30,
-        1,
-        2.2
-      ],
-      "materials": "Fence"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Fence East",
-      "kind": "plane",
-      "position": [
-        18.0,
-        1.1,
-        0
-      ],
-      "rotation": [
-        90,
-        90,
-        0
-      ],
-      "dimensions": [
-        30,
-        1,
-        2.2
-      ],
-      "materials": "Fence"
+      ]
     }
   ]
 }

@@ -302,15 +302,43 @@ window.applySystemScreens = state => {
   paintTerrainSeedPreview(newWorld.preview);
   document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
     button.classList.toggle('selected', button.dataset.newGameDifficulty === (newWorld.difficulty || 'Normal')));
+  const difficulty = newWorld.difficulty || 'Normal';
+  const difficultyNotes = {
+    Easy:uiString('Easy：開始資金 $650,000。建設費・維持費が低く、需要と復旧に余裕があります。',
+      'Easy: Start with $650,000. Construction and upkeep cost less, with more forgiving demand and recovery.'),
+    Normal:uiString('Normal：開始資金 $500,000。標準の建設費・維持費・需要・イベントです。',
+      'Normal: Start with $500,000 and standard construction, upkeep, demand, and events.'),
+    Hard:uiString('Hard：開始資金 $400,000。建設費・維持費・金利とイベントが厳しく、需要と復旧の余裕が減ります。',
+      'Hard: Start with $400,000. Construction, upkeep, interest, and events are harsher, with less demand and recovery margin.')
+  };
+  document.getElementById('newWorldDifficultyNote').textContent = difficultyNotes[difficulty] || difficultyNotes.Normal;
+  const gameMode = newWorld.mode || 'Standard';
+  document.getElementById('newWorldMode').textContent = gameMode;
+  document.getElementById('newWorldModeNote').textContent = gameMode === 'Demo'
+    ? uiString('DemoはStandardの資金・解禁を使い、実時間1時間で終了します。',
+      'Demo uses Standard money and unlock progression and ends after one real-time hour.')
+    : uiString(
+      'Standardは資金・解禁・都市失敗があります。Sandboxは全解禁・失敗なしですが、この通常の新規開始では選択できません。',
+      'Standard uses money, unlocks, and city failure. Sandbox unlocks everything and disables failure, but is not selectable from this normal New Game flow.');
   document.querySelectorAll('[data-new-game-preset]').forEach(button =>
     button.classList.toggle('selected', button.dataset.newGamePreset === (newWorld.startPreset || 'Empty')));
   const presetNote = document.getElementById('newWorldPresetNote');
   if (presetNote) presetNote.textContent = newWorld.startPreset === 'RailReady'
-    ? '小さな道路、住宅ゾーン、電力・上水・下水と2か所の駅前候補を含みます。通常の資金・経済・解放条件で鉄道を目指します。'
-    : '空の土地からすべてを建設します。';
+    ? uiString(
+      '小さな道路、住宅ゾーン、電力・上水・下水と2か所の駅前候補を含みます。通常の資金・経済・解放条件で鉄道を目指します。',
+      'Includes a small road, residential zoning, power, water, sewage, and two candidate station areas. Reach rail using normal money, economy, and unlock progression.')
+    : uiString('空の土地からすべてを建設します。', 'Build everything from empty land.');
   const authoredRiverTerrace = Number(newWorld.terrainGenerator || 0) === 4;
   const mountainBasin = newWorld.blueprintPreset === 'MountainBasin';
   const lakesideBasin = newWorld.blueprintPreset === 'LakesideBasin';
+  document.getElementById('newWorldTerrainNote').textContent = lakesideBasin
+    ? uiString('湖畔盆地：広い湖と湿地が建設地を分けます。平坦な下流側から道路と市街地を伸ばす地形です。',
+      'Lakeside Basin: A broad lake and wetlands divide buildable land; expand roads and districts from the flatter downstream side.')
+    : mountainBasin
+      ? uiString('山間盆地：安全な段丘面は限られ、外周は急斜面です。平地を選び、長い勾配で接続する必要があります。',
+        'Mountain Basin: Safe terrace land is limited and the rim is steep; choose flat sites and use long approaches for grades.')
+      : uiString('河川段丘：川沿いの氾濫原、建設しやすい段丘、起伏ある丘陵が共存します。',
+        'River Terrace: Floodplain beside the river, buildable terraces, and rolling hills coexist.');
   document.getElementById('newWorldWater').textContent = authoredRiverTerrace
     ? uiString('自動（河川勾配）', 'Automatic river profile')
     : newWorld.waterEnabled ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : uiString('無効', 'Disabled');
@@ -437,6 +465,7 @@ window.addEventListener('blur', () => {
 
 const heatBtn = document.getElementById('heatBtn');
 const feedBtn = document.getElementById('feedBtn');
+const cityFeedTicker = document.getElementById('cityFeedTicker');
 const mapBtn = document.getElementById('mapBtn');
 const overview = document.getElementById('overview');
 const contextDock = document.getElementById('contextDock');
@@ -460,12 +489,66 @@ heatBtn.onclick = () => {
   }
   togglePanel('heatmapPanel');
 };
-feedBtn.onclick = () => {
+const toggleCityFeed = () => {
   closeRoutePanel();
   const opening = !document.getElementById('feedPanel').classList.contains('open');
   togglePanel('feedPanel');
   if (opening) window.markCityFeedRead?.();
 };
+feedBtn.onclick = toggleCityFeed;
+if (cityFeedTicker) cityFeedTicker.onclick = toggleCityFeed;
+
+const cameraButton = document.getElementById('cameraBtn');
+const cameraMenu = document.getElementById('cameraMenu');
+if (cameraButton && cameraMenu) {
+  const setCameraMenuOpen = open => {
+    cameraMenu.hidden = !open;
+    cameraButton.setAttribute('aria-expanded', String(open));
+    cameraButton.classList.toggle('active', open);
+  };
+  cameraButton.addEventListener('click', event => {
+    event.stopPropagation();
+    setCameraMenuOpen(cameraMenu.hidden);
+  });
+  document.addEventListener('click', () => setCameraMenuOpen(false));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !cameraMenu.hidden) setCameraMenuOpen(false);
+  });
+}
+
+// The lower ticker deliberately excludes crucial items. Those retain the
+// established toast/notification path; the ticker is calm ambient context.
+window.updateCityFeedTicker = items => {
+  const text = document.getElementById('cityFeedTickerText');
+  if (!text || !Array.isArray(items)) return;
+  const english = (window.MetroplexI18n?.locale || 'ja').toLowerCase().startsWith('en');
+  // Headlines may be shared by distinct archived articles. Deduplicate only
+  // this ambient summary; the feed and unread/history model keep every article.
+  const seenHeadlines = new Set();
+  const ambient = items.filter(item => {
+    if (!item || item.archived || item.tier === 'crucial') return false;
+    const title = String(item.title || '').trim().replace(/\s+/g, ' ');
+    if (!title || seenHeadlines.has(title)) return false;
+    seenHeadlines.add(title);
+    return true;
+  }).slice(0, 6);
+  const headline = ambient.length ? ambient.map(item => item.title ||
+    (english ? 'City update' : '都市の変化')).join('   •   ') :
+    (english ? 'Waiting for city updates' : '都市の変化を待っています');
+  if (text.textContent !== headline) text.textContent = headline;
+};
+const legacyFeedBadge = document.getElementById('feedBadge');
+const tickerFeedBadge = document.getElementById('cityFeedTickerBadge');
+if (legacyFeedBadge && tickerFeedBadge) {
+  const syncTickerBadge = () => {
+    tickerFeedBadge.textContent = legacyFeedBadge.textContent;
+    tickerFeedBadge.hidden = legacyFeedBadge.hidden;
+  };
+  new MutationObserver(syncTickerBadge).observe(legacyFeedBadge, {
+    attributes:true, childList:true, characterData:true, subtree:true
+  });
+  syncTickerBadge();
+}
 
 function pushToast({ title, tag, tier, feed, liveItem, linger }) {
   const stack = document.getElementById('toastStack');
@@ -604,6 +687,11 @@ window.updateConstructionAvailability = unlocks => {
     if (!button) return;
     button.disabled = !constructionUnlocks.rail;
     button.title = constructionUnlocks.rail ? '' : '集落マイルストーン達成後に利用できます';
+  });
+  document.querySelectorAll('[data-build-category="fire"], [data-build-category="police"], ' +
+    '[data-build-category="healthcare"], [data-build-category="education"]').forEach(button => {
+    button.disabled = !constructionUnlocks.civic;
+    button.title = constructionUnlocks.civic ? '' : '集落マイルストーン達成後に利用できます';
   });
   if (contextDock?.classList.contains('open')) renderContext(activeContextKey);
 };
@@ -881,8 +969,12 @@ document.querySelectorAll('.tool').forEach(btn => {
       return;
     }
     closeModal();
+    const requestedBuildCategory = btn.dataset.buildCategory || '';
+    if (requestedBuildCategory) window.MetroplexBuildCategory = requestedBuildCategory;
     if (window.MetroplexUI?.openFeature(key)) {
       contextDock.classList.remove('open');
+      if (requestedBuildCategory) requestAnimationFrame(() => document.dispatchEvent(
+        new CustomEvent('metroplex:buildcategory', { detail:{ category:requestedBuildCategory } })));
       return;
     }
     renderAssist(key);
@@ -1126,19 +1218,18 @@ function renderRouteInfo() {
   if (!found) { closeRoutePanel(); return; }
   const { line } = found;
 
-  const fg = contrastText(line.color);
   document.getElementById('routePanelBody').innerHTML = `
-    <div class="rinfo-head" style="background:${line.color};color:${fg}">
+    <div class="rinfo-head" style="--route-color:${line.color}">
       <span id="routeInfoName">${escapeHtml(line.name)}</span>
       <div class="rte-modes">
         <button type="button" data-view="line" class="${routeView === 'line' ? 'active' : ''}">直線</button>
         <button type="button" data-view="loop" class="${routeView === 'loop' ? 'active' : ''}">環状</button>
       </div>
-      <button class="close-x" id="routePanelClose" style="color:${fg}">×</button>
+      <button class="close-x" id="routePanelClose" aria-label="閉じる">×</button>
     </div>
     <div class="rte-body">
       <div class="rte-map" id="rteMap">${routeMapSvg(line, routeView)}</div>
-      <div class="rinfo-body">
+      <div class="rinfo-body" tabindex="0" aria-label="${uiString('路線情報', 'Route Details')}">
         <div class="rinfo-kpis">
           <div class="rinfo-kpi"><div class="k">総延長</div><div class="v">${line.km.toFixed(1)} km</div></div>
           <div class="rinfo-kpi"><div class="k">運行周期（計画値・折返し含む）</div><div class="v">${line.cycleMinutes == null ? "—" : line.cycleMinutes.toFixed(1) + " " + uiString("分", "min")}</div><div class="route-meta">${uiString('走行', 'Running')} ${line.runningMinutes.toFixed(1)} · ${uiString('途中停車', 'Stops')} ${line.dwellMinutes.toFixed(1)} · ${uiString('折返し', 'Turnaround')} ${line.turnaroundMinutes.toFixed(1)} · ${uiString("間隔調整", "Holding")} ${line.holdingMinutes.toFixed(1)} ${uiString('分', 'min')}</div></div>
@@ -1298,7 +1389,6 @@ function renderTypeEditor() {
   const found = findLine(inspectId);
   if (!found) { closeRoutePanel(); return; }
   const { line } = found;
-  const fg = contrastText(line.color);
   const typeCatalog = [
     { type:'Local', label:'各駅停車' },
     { type:'Rapid', label:'快速' },
@@ -1339,19 +1429,19 @@ function renderTypeEditor() {
     return `<tr><td>${escapeHtml(name)}</td>${cells}</tr>`;
   }).join('');
   document.getElementById('routePanelBody').innerHTML = `
-    <div class="rte-head" style="background:${line.color};color:${fg}">
-      <button class="close-x" id="rteBack" style="color:${fg}">←</button>
+    <div class="rte-head" style="--route-color:${line.color}">
+      <button class="close-x" id="rteBack" aria-label="戻る">←</button>
       <h3 id="routeEditName">${escapeHtml(line.name)}</h3>
       <div class="rte-modes">
         <button type="button" data-view="line" class="${routeView === 'line' ? 'active' : ''}">直線</button>
         <button type="button" data-view="loop" class="${routeView === 'loop' ? 'active' : ''}">環状</button>
       </div>
       <button type="button" class="rte-delete-line" id="rteDeleteLine">路線を削除</button>
-      <button class="close-x" id="routePanelClose" style="color:${fg}">×</button>
+      <button class="close-x" id="routePanelClose" aria-label="閉じる">×</button>
     </div>
     <div class="rte-body">
       <div class="rte-map" id="rteMap">${routeMapSvg(line, routeView)}</div>
-      <div class="rte-table-wrap">
+      <div class="rte-table-wrap" tabindex="0" aria-label="${uiString('種別・運用・停車駅を編集', 'Edit service types, operation and stops')}">
         <div class="rte-add-row">${addButtons || '<span>追加できる旅客種別はありません</span>'}</div>
         <table class="rte-table">
           <thead><tr>${head}</tr></thead>
@@ -2410,6 +2500,13 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
     return totals.map((value, index) => Math.max(0, value - (index > 0 ? totals[index - 1] : 0)));
   };
   popSeries.population.values = normalized(history.population);
+  const populationDelta = document.getElementById('populationDelta');
+  if (populationDelta) {
+    const values = popSeries.population.values;
+    const delta = values.length > 1 ? Math.round(values[values.length - 1] - values[values.length - 2]) : 0;
+    populationDelta.textContent = `${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(delta).toLocaleString()}`;
+    populationDelta.classList.toggle('negative', delta < 0);
+  }
   popSeries.childPopulation.values = nonnegativeHistory(history.childPopulation);
   popSeries.workingAgePopulation.values = nonnegativeHistory(history.workingAgePopulation);
   popSeries.seniorPopulation.values = nonnegativeHistory(history.seniorPopulation);
@@ -3631,24 +3728,187 @@ function filterAdvisors() {
   });
   document.getElementById('advEmpty').classList.toggle('show', shown === 0);
 }
-window.applyChallengeSnapshot = challenges => {
-  const localized = value => window.MetroplexI18n?.text(value) || value;
+let lastProgressionExperience = null;
+window.applyChallengeSnapshot = (challenges, progression = {}, crisis = {}, events = []) => {
+  // This panel deliberately selects JA/EN here. Progression state arrives as
+  // stable enum keys and numbers, so it never depends on stale translated text
+  // from a save or on entries for features that do not exist in the catalog.
+  const english = (window.MetroplexI18n?.locale || 'ja').toLowerCase().startsWith('en');
+  const pick = (ja, en) => english ? en : ja;
+  lastProgressionExperience = { challenges, progression, crisis, events };
   const list = document.getElementById('challengeList');
   const state = document.getElementById('challengeState');
   if (!list || !state) return;
-  const unlocked = Boolean(challenges?.unlocked);
-  state.textContent = unlocked ? uiString('挑戦中', 'Active') : uiString('Cityで解放', 'Unlocks at City');
-  list.textContent = '';
-  (challenges?.items || []).forEach(item => {
+  const clamp01 = value => Math.max(0, Math.min(1, Number(value) || 0));
+  const percent = value => Math.round(clamp01(value) * 100);
+  const safeNumber = value => Number.isFinite(Number(value)) ? Number(value) : 0;
+  const formatMonths = value => safeNumber(value).toFixed(1);
+  const append = (parent, tag, text, className = '') => {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    element.textContent = String(text ?? '');
+    parent.appendChild(element);
+    return element;
+  };
+  const milestoneCopy = {
+    Settlement:[pick('集落', 'Settlement'), pick('人口1,000人または開発床面積500㎡。達成すると幹線道路・工業・公共施設・鉄道が実際に利用可能になります。', 'Reach 1,000 residents or 500 m² of developed floor area. This actually enables collectors, arterials, industry, civic services, and rail.')],
+    Town:[pick('町', 'Town'), pick('人口5,000人と月間歳入$250。達成すると高速道路と快速列車が利用可能になります。', 'Reach 5,000 residents and $250 monthly revenue. This actually enables highways and rapid rail.')],
+    City:[pick('都市', 'City'), pick('人口20,000人、月間歳入$1,000、公共サービス60%をすべて満たします。', 'Reach 20,000 residents, $1,000 monthly revenue, and 60% service coverage.')],
+    RegionalCenter:[pick('地域中心都市', 'Regional Center'), pick('人口50,000人、鉄道利用500人/時、貨物アクセス60%をすべて満たします。', 'Reach 50,000 residents, 500 rail riders per hour, and 60% freight access.')],
+    Metropolis:[pick('大都市', 'Metropolis'), pick('人口100,000人、雇用80,000人、鉄道利用2,000人/時をすべて満たします。', 'Reach 100,000 residents, 80,000 jobs, and 2,000 rail riders per hour.')]
+  };
+  const objectiveCopy = {
+    ReachPopulation:[pick('人口5,000人', 'Reach 5,000 residents'), pick('人口5,000人に到達', 'Reach a population of 5,000'), pick('成長目標の達成記録', 'Growth goal completion')],
+    MaintainBudget:[pick('健全財政', 'Healthy finances'), pick('現金を非負、財政ストレス65%未満、未払い支出なしで3か月維持', 'Keep cash non-negative, fiscal stress below 65%, and no unfunded expenditure for 3 months'), pick('安定経営の達成記録', 'Stable-management completion')],
+    ReachEmployment:[pick('雇用2,500人', 'Reach 2,500 jobs'), pick('雇用2,500人に到達', 'Reach 2,500 jobs'), pick('雇用目標の達成記録', 'Employment goal completion')],
+    ProvideServiceCoverage:[pick('生活圏再生', 'Service renewal'), pick('公共サービス圏80%以上と健全財政を3か月維持', 'Maintain at least 80% service coverage and healthy finances for 3 months'), pick('建設費 -8%', 'Construction cost -8%')],
+    ReachTransitRidership:[pick('沿線活性化', 'Rail corridor vitality'), pick('鉄道利用500人/時以上と健全財政を3か月維持', 'Maintain at least 500 rail riders per hour and healthy finances for 3 months'), pick('地域需要 +5%', 'Regional demand +5%')],
+    ReduceCongestion:[pick('交通再編', 'Traffic restructuring'), pick('最大道路混雑70%以下と健全財政を3か月維持', 'Keep maximum road congestion at or below 70% with healthy finances for 3 months'), pick('域外輸送力 +8%', 'External transport capacity +8%')]
+  };
+  const failureStateCopy = {
+    Healthy:pick('健全', 'Healthy'), Warning:pick('早期警告', 'Early warning'),
+    FiscalDistress:pick('財政難', 'Fiscal distress'), Critical:pick('危機', 'Critical'),
+    FailureCandidate:pick('失敗寸前', 'Near failure'), Failed:pick('都市運営失敗', 'City failed')
+  };
+  const crisisCopy = {
+    None:[pick('進行中の危機はありません。', 'There is no active crisis.'), pick('財政、サービス、移住を引き続き確認してください。', 'Continue monitoring finances, services, and migration.')],
+    Insolvency:[pick('財政ストレスが80%を超え、かつ現金がマイナスまたは未払い支出があります。', 'Fiscal stress exceeds 80% while either cash is below zero or expenditure is unfunded.'), pick('財政ストレスを80%以下へ戻すか、現金を非負かつ未払い支出をゼロにしてください。', 'Either bring fiscal stress to 80% or less, or restore nonnegative cash with fully funded expenditure.')],
+    ExcessiveDebt:[pick('市債残高が「歳入の4倍」と$1,000の大きい方を超え、財政ストレスも90%を超えています。', 'Debt exceeds the greater of four times municipal revenue or $1,000, while fiscal stress also exceeds 90%.'), pick('新規借入を止め、債務を基準以下へ返済するか、財政ストレスを90%以下へ戻してください。', 'Stop new borrowing and either repay debt to the supported limit or bring fiscal stress to 90% or less.')],
+    PopulationLoss:[pick('人口が一度25人以上に達した開発済み都市で、住民が0人になりました。', 'A developed city that once reached at least 25 residents has fallen to zero population.'), pick('外部接続、空き住宅、到達可能な雇用、電力・上水・下水を順に確認し、住民を呼び戻してください。', 'Check external access, vacant housing, reachable jobs, power, water, and sewage in that order, then restore population.')]
+  };
+  const eventCopy = {
+    RegionalRecession:[pick('地域不況', 'Regional recession'), pick('月4回のイベント判定時に、失業率が14%を超えました。', 'Unemployment exceeded 14% at one of the four event checks per city month.'), pick('到達可能な雇用を増やしてください。失業率10%以下を都市時間で0.25か月連続維持すると早期終了します。', 'Create reachable jobs; the event ends early after unemployment stays at or below 10% for 0.25 city months.')],
+    IndustrialBoom:[pick('産業好況', 'Industrial boom'), pick('雇用2,000人超かつ失業率6%未満です。', 'Employment exceeded 2,000 while unemployment stayed below 6%.'), pick('一時的な需要・輸出増加を活用できます。期間満了で終了します。', 'Use the temporary demand and export boost; it ends when its duration expires.')],
+    CommercialDemandShift:[pick('商業需要の変化', 'Commercial demand shift'), pick('旧セーブから復元された商業需要イベントです。現行ルールでは自動発生しません。', 'This commercial-demand event was restored from an older save and is not generated by the current rules.'), pick('需要グラフと商業ゾーンの空室を確認してください。保存済みの残期間が満了すると終了します。', 'Check the demand graph and commercial vacancy. The event ends when its saved remaining duration expires.')],
+    UtilityIncident:[pick('供給障害', 'Utility capacity incident'), pick('月4回のイベント判定時に、成立済み都市の供給率が55%未満でした。', 'Utility coverage fell below 55% in an established city at one of the four event checks per city month.'), pick('網を再接続するか容量を増やしてください。供給率75%以上を都市時間で0.25か月連続維持すると早期終了します。', 'Reconnect the network or add capacity; the event ends early after coverage stays at or above 75% for 0.25 city months.')],
+    RailDisruption:[pick('鉄道運行障害', 'Rail disruption'), pick('旧セーブから復元された鉄道イベントです。現行ルールでは自動発生しません。', 'This rail event was restored from an older save and is not generated by the current rules.'), pick('線路接続、駅、車庫、運行中の系統を確認してください。保存済みの残期間が満了すると終了します。', 'Check track connectivity, stations, depots, and operating services. The event ends when its saved remaining duration expires.')],
+    MajorRoadDisruption:[pick('道路混乱', 'Major road disruption'), pick('月4回のイベント判定時に、最大道路混雑が110%を超えました。', 'Maximum road volume/capacity exceeded 110% at one of the four event checks per city month.'), pick('道路容量または鉄道代替を増やしてください。混雑85%以下を都市時間で0.25か月連続維持すると早期終了します。', 'Add road capacity or rail alternatives; the event ends early after congestion stays at or below 85% for 0.25 city months.')],
+    MigrationSurge:[pick('移住増加', 'Migration surge'), pick('旧セーブから復元された移住イベントです。現行ルールでは自動発生しません。', 'This migration event was restored from an older save and is not generated by the current rules.'), pick('空き住宅、道路接続、電力・上水・下水の余力を確認してください。保存済みの残期間が満了すると終了します。', 'Check vacant housing, road access, and spare power, water, and sewage capacity. The event ends when its saved remaining duration expires.')],
+    PopulationDecline:[pick('人口減少', 'Population decline'), pick('旧セーブから復元された人口イベントです。現行ルールでは自動発生しません。', 'This population event was restored from an older save and is not generated by the current rules.'), pick('外部接続、空き住宅、到達可能な雇用、生活インフラを確認してください。保存済みの残期間が満了すると終了します。', 'Check external access, vacant housing, reachable jobs, and utilities. The event ends when its saved remaining duration expires.')],
+    InvestmentBoom:[pick('投資好況', 'Investment boom'), pick('旧セーブから復元された投資イベントです。現行ルールでは自動発生しません。', 'This investment event was restored from an older save and is not generated by the current rules.'), pick('一時的な効果と建設余力を確認してください。保存済みの残期間が満了すると終了します。', 'Review its temporary effects and construction capacity. The event ends when its saved remaining duration expires.')],
+    TradeOpportunity:[pick('交易機会', 'Trade opportunity'), pick('鉄道利用500人/時超かつ道路混雑80%未満です。', 'Rail ridership exceeded 500 per hour while road congestion stayed below 80%.'), pick('鉄道サービスを維持すると、一時的な交易効果を活用できます。', 'Maintain rail service to benefit from the temporary trade boost.')],
+    RegionalInflow:[pick('地域流入', 'Regional inflow'), pick('旧セーブから復元された地域流入イベントです。現行ルールでは自動発生しません。', 'This regional-inflow event was restored from an older save and is not generated by the current rules.'), pick('住宅容量、雇用、生活インフラの余力を確認してください。保存済みの残期間が満了すると終了します。', 'Check spare housing, jobs, and utility capacity. The event ends when its saved remaining duration expires.')]
+  };
+  const automaticEventTypes = new Set([
+    'RegionalRecession', 'IndustrialBoom', 'UtilityIncident',
+    'MajorRoadDisruption', 'TradeOpportunity'
+  ]);
+
+  document.getElementById('progressionPanelTitle').textContent = pick('都市の進捗', 'City progress');
+  document.getElementById('objectiveListTitle').textContent = pick('都市目標', 'City goals');
+  const progressionProgress = percent(progression?.progress);
+  const progressionHeadline = document.getElementById('progressionHeadline');
+  const progressionDetail = document.getElementById('progressionDetail');
+  const progressionPercent = document.getElementById('progressionPercent');
+  if (progression?.track === 'freeBuild') {
+    progressionHeadline.textContent = pick('全目標達成', 'All goals complete');
+    progressionDetail.textContent = pick('都市は完成後も終了しません。このまま自由に運営・建設を続けられます。', 'The city does not end here. Continue operating and building freely.');
+    progressionPercent.textContent = pick('自由継続', 'Free build');
+    state.textContent = pick('自由継続', 'Free build');
+  } else if (progression?.track === 'objective') {
+    const copy = objectiveCopy[progression.objective] || [progression.objective || pick('都市目標', 'City goal'), '', ''];
+    progressionHeadline.textContent = copy[0];
+    progressionDetail.textContent = copy[1];
+    progressionPercent.textContent = `${progressionProgress}%`;
+    state.textContent = pick('次の目標', 'Next goal');
+  } else {
+    const copy = milestoneCopy[progression?.milestone] || milestoneCopy.Settlement;
+    progressionHeadline.textContent = `${pick('次のマイルストーン：', 'Next milestone: ')}${copy[0]}`;
+    progressionDetail.textContent = copy[1];
+    progressionPercent.textContent = `${progressionProgress}%`;
+    state.textContent = pick('次のマイルストーン', 'Next milestone');
+  }
+  document.getElementById('progressionBar').style.width = `${progression?.track === 'freeBuild' ? 100 : progressionProgress}%`;
+
+  const crisisPanel = document.getElementById('crisisPanel');
+  const crisisActive = crisis && crisis.state && crisis.state !== 'Healthy';
+  crisisPanel.hidden = !crisisActive;
+  if (crisisActive) {
+    const copy = crisisCopy[crisis.cause] || crisisCopy.None;
+    const crisisPercent = percent(crisis.severity);
+    document.getElementById('crisisTitle').textContent = `${pick('都市危機：', 'City crisis: ')}${failureStateCopy[crisis.state] || crisis.state}`;
+    document.getElementById('crisisDetail').textContent = copy[0];
+    document.getElementById('crisisAction').textContent = `${pick('立て直し：', 'Recovery: ')}${copy[1]}`;
+    const crisisGrace = `${pick('失敗まで残り', 'Until failure')} ${formatMonths(Math.max(0, safeNumber(crisis.monthsUntilFailure)))}${pick('か月', ' months')}`;
+    document.getElementById('crisisDeadline').textContent = crisis.terminal ? pick('失敗確定', 'Failed') :
+      crisis.recovering ? `${pick('回復中', 'Recovering')} · ${crisisGrace}` : crisisGrace;
+    document.getElementById('crisisBar').style.width = `${crisisPercent}%`;
+  }
+
+  const eventList = document.getElementById('activeEventList');
+  eventList.textContent = '';
+  (events || []).forEach(event => {
+    const copy = eventCopy[event.type] || [
+      event.name || event.type || pick('不明なイベント', 'Unknown event'),
+      pick('この保存データには現行UIが認識しないイベントが含まれています。', 'This save contains an event that the current UI does not recognize.'),
+      pick('表示された影響と残期間を確認してください。', 'Review the displayed effects and remaining duration.')
+    ];
     const card = document.createElement('article');
-    card.className = `challenge-card${item.completed ? ' complete' : ''}${unlocked ? '' : ' locked'}`;
-    const progress = Math.round(Math.max(0, Math.min(1, Number(item.progress) || 0)) * 100);
-    const status = item.completed ? localized('達成') : unlocked ?
-      `${progress}% · ${Number(item.sustainedMonths || 0).toFixed(1)}/${localized('3か月')}` : localized('未解放');
-    card.innerHTML = `<div><strong>${localized(item.name)}</strong><span>${status}</span></div><p>${localized(item.condition)}</p><em>${localized('報酬')}: ${localized(item.reward)}</em><i style="width:${progress}%"></i>`;
+    card.className = 'challenge-card';
+    const heading = append(card, 'div', '');
+    append(heading, 'strong', copy[0]);
+    append(heading, 'span', `${event.adverse ? pick('悪影響', 'Adverse') : pick('好機', 'Opportunity')} · ${pick('強度', 'Severity')} ${Math.max(1, safeNumber(event.severity))}`);
+    append(card, 'p', copy[1]);
+    const modifierLabels = {
+      demand:pick('需要', 'demand'), exportCapacity:pick('輸出力', 'export'),
+      unemployment:pick('失業', 'unemployment'), constructionCost:pick('建設費', 'construction'),
+      maintenanceCost:pick('維持費', 'upkeep')
+    };
+    const effects = Object.entries(modifierLabels).flatMap(([key, label]) => {
+      const value = safeNumber(event.modifier?.[key]);
+      if (Math.abs(value) < 0.0001) return [];
+      return [`${label} ${value > 0 ? '+' : ''}${Math.round(value * 100)}%`];
+    });
+    let triggerSummary = pick(
+      '発生条件：旧セーブ互換（現行ルールでは自動発生しません）',
+      'Trigger: legacy-save compatibility (not generated by current rules)');
+    if (automaticEventTypes.has(event.type)) {
+      const countTrigger = event.type === 'IndustrialBoom' || event.type === 'TradeOpportunity';
+      const triggerValue = countTrigger ? Math.round(safeNumber(event.triggerValue)).toLocaleString() :
+        `${Math.round(safeNumber(event.triggerValue) * 100)}%`;
+      const triggerThreshold = countTrigger ? Math.round(safeNumber(event.triggerThreshold)).toLocaleString() :
+        `${Math.round(safeNumber(event.triggerThreshold) * 100)}%`;
+      triggerSummary = `${pick('発生値', 'Trigger')} ${triggerValue} / ${pick('判定値', 'threshold')} ${triggerThreshold}`;
+    }
+    append(card, 'p', `${triggerSummary}${effects.length ? ` · ${pick('影響', 'Effects')}: ${effects.join(', ')}` : ''}`);
+    const remaining = formatMonths(event.remainingMonths);
+    const recovery = safeNumber(event.recoveryMonths);
+    append(card, 'em', `${copy[2]} ${pick('残り', 'Remaining')} ${remaining}${pick('か月', ' months')}${recovery > 0 ? ` · ${pick('回復継続', 'Recovery held')} ${formatMonths(recovery)}${pick('か月', ' months')}` : ''}`);
+    const durationProgress = safeNumber(event.durationMonths) > 0 ?
+      1 - safeNumber(event.remainingMonths) / safeNumber(event.durationMonths) : 0;
+    const bar = append(card, 'i', '');
+    bar.style.width = `${percent(durationProgress)}%`;
+    eventList.appendChild(card);
+  });
+
+  list.textContent = '';
+  const items = challenges?.items || [];
+  const completedCount = items.filter(item => item.completed).length;
+  document.getElementById('objectiveCount').textContent = `${completedCount} / ${items.length || safeNumber(progression?.totalObjectives) || 6}`;
+  items.forEach(item => {
+    const available = item.available !== false;
+    const copy = objectiveCopy[item.type] || [item.name || item.type, item.condition || '', item.reward || ''];
+    const card = document.createElement('article');
+    card.className = `challenge-card${item.completed ? ' complete' : ''}${available ? '' : ' locked'}`;
+    const itemProgress = percent(item.progress);
+    const heading = append(card, 'div', '');
+    append(heading, 'strong', copy[0]);
+    const requiredMonths = safeNumber(item.requiredMonths);
+    const status = item.completed ? pick('達成', 'Complete') : !available ? pick('未解放', 'Locked') :
+      requiredMonths > 0 ? `${itemProgress}% · ${formatMonths(item.sustainedMonths)}/${formatMonths(requiredMonths)} ${pick('か月', 'months')}` : `${itemProgress}%`;
+    append(heading, 'span', status);
+    append(card, 'p', copy[1]);
+    append(card, 'em', `${pick('報酬：', 'Reward: ')}${copy[2]}`);
+    const bar = append(card, 'i', '');
+    bar.style.width = `${itemProgress}%`;
     list.appendChild(card);
   });
 };
+document.addEventListener('metroplex:localechange', () => {
+  if (lastProgressionExperience) window.applyChallengeSnapshot(
+    lastProgressionExperience.challenges, lastProgressionExperience.progression,
+    lastProgressionExperience.crisis, lastProgressionExperience.events);
+});
 document.getElementById('advRegion').onchange = filterAdvisors;
 document.querySelectorAll('.modal-window[data-win="advisor"] .side-tab').forEach(tab => {
   tab.onclick = () => {
@@ -3794,13 +4054,54 @@ function openStatsChart(key) {
   setStatsSubs(key);
   drawChart(key);
 }
+function updateUnifiedHudTooltips() {
+  const english = (window.MetroplexI18n?.locale || 'ja').toLowerCase().startsWith('en');
+  const demand = document.getElementById('demandBlock');
+  if (demand) {
+    demand.title = english ?
+      'Current development pressure by use. Click to open monthly demand history in Graphs.' :
+      '用途別の現在の開発圧力です。クリックするとグラフの月次需要履歴を直接開きます。';
+    demand.setAttribute('aria-label', english ? 'Open monthly demand graphs' : '月次需要グラフを開く');
+  }
+  const population = document.querySelector('.metric[data-chart="pop"]');
+  if (population) {
+    population.title = english ?
+      'Current population; the smaller figure is the change from the previous monthly history point. Click for population graphs.' :
+      '現在人口と、前回の月次履歴点からの増減です。クリックすると人口グラフを開きます。';
+    population.setAttribute('aria-label', english ? 'Open monthly population graphs' : '月次人口グラフを開く');
+  }
+  const cash = document.querySelector('.metric[data-chart="money"]');
+  if (cash) {
+    cash.title = english ?
+      'Current cash balance. Click to open monthly cash history.' :
+      '現在の手元資金残高です。クリックすると月次の資金推移を開きます。';
+    cash.setAttribute('aria-label', english ? 'Open monthly cash graph' : '月次資金グラフを開く');
+  }
+  const balance = document.querySelector('.metric[data-chart="net"]');
+  if (balance) {
+    balance.title = english ?
+      'Current monthly revenue minus expenses. Click to open the monthly balance graph.' :
+      '現在の月次歳入から月次支出を引いた収支です。クリックすると月次収支グラフを開きます。';
+    balance.setAttribute('aria-label', english ? 'Open monthly balance graph' : '月次収支グラフを開く');
+  }
+  const clock = document.querySelector('.city-clock');
+  if (clock) clock.title = english ?
+    'Simulation calendar, city time, and day/night phase. This clock advances with the city simulation and is independent of the computer clock.' :
+    'シミュレーションの年月・都市時刻・昼夜区分です。都市の進行に連動し、PCの時計とは独立しています。';
+  const feed = document.getElementById('cityFeedTicker');
+  if (feed) feed.title = english ?
+    'Ambient non-critical city news. Critical news still uses notifications. Click to open City Feed.' :
+    '緊急以外の都市ニュースを自動表示します。重大ニュースは従来どおり通知されます。クリックでCity Feedを開きます。';
+}
+updateUnifiedHudTooltips();
+document.addEventListener('metroplex:localechange', updateUnifiedHudTooltips);
 document.querySelectorAll('.metric[data-chart]').forEach(el => {
   el.onclick = () => openStatsChart(el.dataset.chart);
 });
 
 const demandData = Object.fromEntries([
   ['住宅', '#50d47b'], ['商業', '#6fd18c'],
-  ['工業', '#a9e65f'], ['オフィス', '#37c7ff']
+  ['工業', '#e1b856'], ['オフィス', '#9b63e6']
 ].map(([name, color]) => [name, {
   pct:0, delta:'履歴蓄積中', tone:'シミュレーションと同期中',
   hint:'開発条件を計算しています', color, values:[0, 0],
@@ -3881,12 +4182,7 @@ function renderDemand(key) {
     <polyline points="${pts}" fill="none" stroke="${d.color}" stroke-width="2.2" stroke-linejoin="round"></polyline>
   </svg>`;
 }
-document.getElementById('demandBlock').onclick = () => {
-  document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
-  contextDock.classList.remove('open');
-  closeArticle();
-  openModal('demand');
-};
+document.getElementById('demandBlock').onclick = () => openStatsChart('demand');
 
 const menuLayer = document.getElementById('menuLayer');
 const loadLayer = document.getElementById('loadLayer');
@@ -4170,3 +4466,47 @@ menuLayer.addEventListener('click', e => {
     window.chrome?.webview?.postMessage({ type:'control', name:'PauseResume' });
   }
 });
+
+
+// One floating label escapes the construction strip's horizontal-scroll clip.
+// The same copy names each icon control for keyboard and assistive users.
+(() => {
+  const controls = Array.from(document.querySelectorAll('.bottom .icon-btn, .corner-right .icon-btn'));
+  const tooltip = document.createElement('div');
+  tooltip.className = 'hud-control-tooltip';
+  tooltip.id = 'hudControlTooltip';
+  tooltip.setAttribute('role', 'tooltip');
+  tooltip.hidden = true;
+  document.body.appendChild(tooltip);
+  const label = button => {
+    const text = button.querySelector('.tip')?.textContent?.trim() || '';
+    return window.MetroplexI18n?.text(text) || text;
+  };
+  const refresh = () => controls.forEach(button => {
+    const text = label(button);
+    if (text) button.setAttribute('aria-label', text);
+  });
+  const show = button => {
+    const text = label(button);
+    if (!text) return;
+    tooltip.textContent = text;
+    tooltip.hidden = false;
+    const rect = button.getBoundingClientRect();
+    const width = tooltip.getBoundingClientRect().width;
+    tooltip.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, rect.left + rect.width / 2 - width / 2))}px`;
+    tooltip.style.top = `${rect.top > window.innerHeight / 2 ? rect.top - tooltip.getBoundingClientRect().height - 10 : rect.bottom + 10}px`;
+    button.setAttribute('aria-describedby', tooltip.id);
+  };
+  const hide = button => { tooltip.hidden = true; button.removeAttribute('aria-describedby'); };
+  controls.forEach(button => {
+    button.addEventListener('pointerenter', () => show(button));
+    button.addEventListener('pointerleave', () => hide(button));
+    button.addEventListener('focus', () => show(button));
+    button.addEventListener('blur', () => hide(button));
+    button.addEventListener('click', () => hide(button));
+  });
+  document.addEventListener('metroplex:localechange', refresh);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') tooltip.hidden = true; });
+  window.addEventListener('resize', () => { tooltip.hidden = true; });
+  refresh();
+})();

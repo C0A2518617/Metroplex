@@ -28,13 +28,13 @@ constexpr std::array<TutorialText, 13> texts{{
     {"下水を接続", "下水ビューで住宅地の処理状況を確認してください。",
         "外部契約の処理容量にも上限があります。", "下水は上水と別の幹線です。容量不足なら下水処理場を道路沿いに増設します。", TutorialHighlightTarget::SewageTool},
     {"最初の住民", "時間を進め、住宅の着工・完成と最初の住民の入居を待ってください。",
-        "右下の1倍または10倍を選ぶと時間が進みます。", "建設が始まらない場合は道路沿いの住宅ゾーンと3種類のインフラ接続を確認します。", TutorialHighlightTarget::SimulationControls},
-    {"都市を調査", "調査ツールを選び、建物・道路・施設・インフラのいずれかを選択してください。",
-        "疑問符の付いた調査ツールを選びます。", "何もない地面ではなく、既存の対象をクリックして詳細を開きます。", TutorialHighlightTarget::InspectTool},
+        "画面下端の1倍または10倍を選ぶと時間が進みます。", "着工しないときは、住宅ゾーンの道路接道、電力・上水・下水、住宅需要の順に確認します。対象を直接クリックすると個別の原因を確認できます。", TutorialHighlightTarget::SimulationControls},
+    {"都市を調査", "Escで建設を終了し、建物・道路・施設・インフラのいずれかを直接クリックしてください。",
+        "建設トレイや配置モードが開いている場合はEscで閉じます。", "何もない地面ではなく、既存の対象をクリックして詳細を開きます。", TutorialHighlightTarget::InspectTool},
     {"情報ビュー", "情報ビューを開き、利用可能な診断オーバーレイを1つ有効にしてください。",
-        "左上の情報ビューボタンを使います。", "開発、インフラ、交通、地価から確認するのがおすすめです。", TutorialHighlightTarget::DataViewButton},
-    {"都市財政", "財政画面を開いてください。画面内を順番に案内します。",
-        "下部メニューから財政を選びます。", "収支、税率、サービス予算、市債を順に確認します。数値を変更する必要はありません。", TutorialHighlightTarget::FinanceButton},
+        "下端バー上段の「情報ビュー」を使います。", "開発、インフラ、交通、地価から確認するのがおすすめです。", TutorialHighlightTarget::DataViewButton},
+    {"都市財政", "財政画面を開き、予算・税率・維持費・債務を任意の順で確認してください。",
+        "下部メニューから財政を選びます。", "4つのタブは好きな順で確認できます。数値を変更する必要はありません。", TutorialHighlightTarget::FinanceButton},
     {"公共サービス", "公共施設を1つ建設してください。到達範囲と処理能力は別の指標です。",
         "公共施設を開き、消防・警察・医療・教育から建設可能な施設を選びます。", "範囲内でも、利用者が多すぎると処理能力不足になります。", TutorialHighlightTarget::CivicMenu},
     {"鉄道路線を開設", "2駅と車両基地を先に配置し、接続口どうしを線路で結んで普通列車の路線を作成してください。",
@@ -111,7 +111,9 @@ TutorialSnapshot build_tutorial_snapshot(const game::TutorialState& state,
         state.current == game::TutorialStepId::Water || state.current == game::TutorialStepId::Sewage)) {
         snapshot.instruction = text.instruction;
         snapshot.hint = text.hint_two;
-        snapshot.waiting_for_simulation = true;
+        // The player still needs to open the highlighted diagnostic view.
+        // Supply is checked by simulation, but this card is not passive wait.
+        snapshot.waiting_for_simulation = false;
     } else if (state.current == game::TutorialStepId::Electricity) {
         if (state.substep == 1U) snapshot.instruction = "発電所の接続点から住宅地へ送電線を延ばしてください。";
         else if (state.substep == 2U) {
@@ -137,28 +139,29 @@ TutorialSnapshot build_tutorial_snapshot(const game::TutorialState& state,
         snapshot.waiting_for_simulation = true;
         if (state.substep == 1U) snapshot.instruction = "住宅が着工しました。時間を進めて完成を待ってください。";
         else if (state.substep == 2U) snapshot.instruction = "住宅が完成しました。最初の住民が入居するまで時間を進めてください。";
+        else snapshot.hint = "着工しないときは、住宅ゾーンの道路接道、電力・上水・下水、住宅需要の順に確認します。対象を直接クリックすると個別の原因を確認できます。";
     } else if (state.current == game::TutorialStepId::Finance) {
         if (state.substep == 1U) {
-            snapshot.instruction = "予算タブでは、今期の収入と支出、手元資金、準備金を確認できます。次に「税率」を開いてください。";
+            snapshot.instruction = "予算タブでは、今期の収入と支出、手元資金、準備金を確認できます。ほかの未確認タブも開いてください。";
             snapshot.hint = "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。";
         } else if (state.substep == 2U) {
-            snapshot.instruction = "税率タブでは住宅・商業・工業・オフィスの税率を調整できます。次に「維持費」を開いてください。";
+            snapshot.instruction = "税率タブでは住宅・商業・工業・オフィスの税率を調整できます。ほかの未確認タブも開いてください。";
             snapshot.hint = "税率は用途ごとの需要と税収へ反映されます。ここでは確認だけで進められます。";
         } else if (state.substep == 3U) {
-            snapshot.instruction = "維持費タブのサービス予算は、消防・警察・医療・教育の能力と運営費を調整します。次に「債務」を開いてください。";
+            snapshot.instruction = "維持費タブのサービス予算は、消防・警察・医療・教育の能力と運営費を調整します。ほかの未確認タブも開いてください。";
             snapshot.hint = "予算を下げると支出は減りますが、施設の処理能力も下がります。到達範囲とは別の指標です。";
         } else if (state.substep == 4U) {
             snapshot.instruction = "債務タブでは市債の発行、利払い、満期、繰上償還を管理できます。確認できたら財政画面を閉じてください。";
             snapshot.hint = "市債は建設資金を先に得る手段です。返済額と利払いは将来の会計へ反映されます。";
         }
     } else if (state.current == game::TutorialStepId::Civic && !context.civic_unlocked) {
-        snapshot.instruction = "公共施設はSettlement到達で解禁されます。人口または開発床面積を増やしてください。";
-        snapshot.hint = "住宅を増やしてSettlementの解禁進捗を100%にします。";
+        snapshot.instruction = "公共施設は集落マイルストーン到達で解禁されます。人口または開発床面積を増やしてください。";
+        snapshot.hint = "住宅を増やして集落マイルストーンの解禁進捗を100%にします。";
         snapshot.waiting_for_unlock = true;
         snapshot.unlock_progress = std::clamp(context.settlement_progress, 0.0F, 1.0F);
     } else if (state.current == game::TutorialStepId::Rail && !context.rail_unlocked) {
-        snapshot.instruction = "鉄道はSettlement到達で解禁されます。人口または開発床面積を増やしてください。";
-        snapshot.hint = "住宅を増やしてSettlementの解禁進捗を100%にします。";
+        snapshot.instruction = "鉄道は集落マイルストーン到達で解禁されます。人口または開発床面積を増やしてください。";
+        snapshot.hint = "住宅を増やして集落マイルストーンの解禁進捗を100%にします。";
         snapshot.waiting_for_unlock = true;
         snapshot.unlock_progress = std::clamp(context.settlement_progress, 0.0F, 1.0F);
     } else if (state.current == game::TutorialStepId::Rail) {

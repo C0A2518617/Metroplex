@@ -55,13 +55,14 @@ TerrainWorldPreview build_terrain_world_preview(const TerrainConfig& config,
     if (width < 16U || height < 9U || width > 128U || height > 128U) {
         throw std::invalid_argument("terrain world preview dimensions are outside the supported range");
     }
-    const bool blueprint_enabled = config.generator_version ==
-        terrain_generator_blueprint_version && config.fixture == TerrainFixture::RiverValley;
+    const bool blueprint_enabled = terrain_generator_is_blueprint(config.generator_version) && config.fixture == TerrainFixture::RiverValley;
     std::optional<TerrainBlueprint> blueprint;
     if (blueprint_enabled) {
         TerrainBlueprintConfig blueprint_config{};
         blueprint_config.seed = config.seed;
         blueprint_config.preset = config.blueprint_preset;
+        blueprint_config.blueprint_version = config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
+            config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
         blueprint = TerrainBlueprint::generate(blueprint_config);
     }
 

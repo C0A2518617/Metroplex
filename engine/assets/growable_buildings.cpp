@@ -2,11 +2,19 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "engine/assets/urban_building_details.h"
 #include "engine/assets/product_building_details.h"
+#include "engine/assets/japan_commercial_buildings.h"
+#include "engine/assets/kansa_building_rebuild.h"
+#include "engine/assets/urban_block_buildings.h"
+#include "engine/assets/urban_architectural_expression.h"
+#include "engine/assets/business_identity.h"
+#include "engine/assets/metropolitan_buildings.h"
 
 namespace metroplex::assets {
 namespace {
@@ -135,6 +143,9 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
     doc.growable = {true, d.use, d.density, d.level, d.width, d.depth,
         d.width, 0.75F, 1.25F, "japan"};
     doc.mesh_path = std::string("models/houses/") + roofs[style] + "_roof.obj";
+    // Imported OBJ coordinates are metre-authored, not scaled by its proxy
+    // object's dimensions. The wider two-tone house needs its matching shell.
+    if(two_tone) doc.mesh_path="models/houses/two_tone_roof.obj";
     doc.materials = {
         {"Roof", style == 1U || style == 5U ? "roof_metal_folded_factory_01" : "kawara",
             .08F,.72F,0.0F,{.60F,.62F,.64F,1},1.0F},
@@ -163,7 +174,9 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
     };
     box("Site gravel", {0,.04F,0}, {d.width-.04F,.08F,d.depth-.04F},7);
     box("House foundation", {0,.12F,-.25F}, {w+.08F,.16F,depth+.08F},2);
-    box("House", {0,(eave+.18F)*.5F,-.25F}, {w,eave-.18F,depth},1);
+    // Keep the opaque room core behind the recessed glass. The outer wall
+    // shell is emitted around the actual openings below, not across them.
+    box("House", {0,(eave+.18F)*.5F,-.25F}, {w-.40F,eave-.18F,depth-.40F},1);
     box(style == 1U || style == 4U ? "Hip roof closed shell" :
         style == 5U ? "Mono-pitch roof closed shell" : "Gable roof closed shell",
         {0,eave+rises[style]*.5F,-.25F}, {w+.36F,rises[style],depth+.36F},0);
@@ -182,27 +195,63 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
     box("Residential roof ridge or high-edge cap",
         {style == 5U ? w*.5F+.16F : 0.0F,eave+rises[style]+.015F,-.25F},
         {.09F,.06F,style == 1U || style == 4U ? depth-w : depth+.36F},0);
-    box("Residential eave fascia", {-w*.5F-.10F,eave-.035F,-.25F},
-        {.10F,.10F,depth+.36F},6,{2,1,1},{w+.20F,0,0});
+    if(style==5U) {
+        // Same six instantiated trim boxes as the other roofs. A mono-pitch
+        // roof cannot share an equal-height pair of fascia/soffit arrays.
+        const float slope=rises[style]/(w+.36F);
+        for(float side:{-1.F,1.F}) {
+            const float fx=side*(w*.5F+.10F),sx=side*(w*.5F+.065F);
+            box("Residential eave fascia",{fx,eave+slope*(fx+w*.5F+.18F)-.055F,-.25F},
+                {.10F,.16F,depth+.36F},6);
+            box("Residential eave soffit",{sx,eave+slope*(sx+w*.5F+.18F)-.11F,-.25F},
+                {.22F,.055F,depth+.30F},1);
+            doc.objects.back().rotation_degrees[2]=std::atan(slope)*57.2957795F;
+        }
+        box("Residential end fascia",{0,eave+rises[style]*.5F-.055F,back-.13F},
+            {(w+.30F)*std::sqrt(1+slope*slope),.16F,.10F},6,{1,1,2},{0,0,depth+.26F});
+        doc.objects.back().rotation_degrees[2]=std::atan(slope)*57.2957795F;
+    } else {
+        box("Residential eave fascia", {-w*.5F-.10F,eave-.055F,-.25F},
+            {.10F,.16F,depth+.36F},6,{2,1,1},{w+.20F,0,0});
+        box("Residential end fascia",{0,eave-.055F,back-.13F},
+            {w+.30F,.16F,.10F},6,{1,1,2},{0,0,depth+.26F});
+        box("Residential eave soffit",{-w*.5F-.065F,eave-.11F,-.25F},
+            {.22F,.055F,depth+.30F},1,{2,1,1},{w+.13F,0,0});
+    }
     // Explicit roof geometry supplies its own ridge/high edge and closed ends.
     box("Foundation drip edge", {-w*.5F-.025F,.26F,-.25F},
         {.05F,.045F,depth},4,{2,1,1},{w+.05F,0,0});
     const float door_x = row ? -w*.25F : -w*.28F;
-    box("Timber entrance door", {door_x,1.17F,front+.025F},
-        {row ? .68F : .78F,1.98F,.075F},3,{row ? 2U : 1U,1,1},{w*.5F,0,0});
-    box("Entrance door pull", {door_x+.22F,1.22F,front+.08F},
+    const float door_width=roof_terrace ? .94F : row ? .68F : .78F;
+    box("Timber entrance door", {door_x,1.17F,front-.09F},
+        {door_width,1.98F,.075F},3,{row ? 2U : 1U,1,1},{w*.5F,0,0});
+    box("Entrance door pull", {door_x+.22F,1.22F,front-.03F},
         {.04F,.32F,.06F},4,{row ? 2U : 1U,1,1},{w*.5F,0,0});
     box("Entrance step", {door_x,.13F,front+.35F},
         {row ? .88F : 1.02F,.14F,.60F},2,{row ? 2U : 1U,1,1},{w*.5F,0,0});
+    box("Entrance raised threshold",{door_x,.215F,front+.09F},
+        {door_width+.08F,.07F,.24F},2,{row ? 2U : 1U,1,1},{w*.5F,0,0});
+    for(unsigned entrance=0;entrance<(row ? 2U : 1U);++entrance) {
+        const float dx=door_x+entrance*w*.5F;
+        box("Entrance reveal jambs",{dx-door_width*.5F-.025F,1.20F,front-.025F},
+            {.05F,2.10F,.19F},4,{2,1,1},{door_width+.05F,0,0});
+        box("Entrance reveal head",{dx,2.205F,front-.025F},
+            {door_width,.09F,.19F},4);
+    }
     box("Entrance canopy", {door_x,2.28F,front+.24F},
-        {row ? 1.02F : 1.15F,.09F,.52F},0,{row ? 2U : 1U,1,1},{w*.5F,0,0});
-    // Each opening has a shallow surround, glass and a physical meeting rail.
+        {row ? 1.02F : 1.15F,.14F,.52F},0,{row ? 2U : 1U,1,1},{w*.5F,0,0});
+    box("Entrance canopy underside",{door_x,2.20F,front+.23F},
+        {row ? .92F : 1.05F,.035F,.44F},4,{row ? 2U : 1U,1,1},{w*.5F,0,0});
+    // 5 cm joinery, 13 cm reveal: the glass is behind the wall's outer face.
     const auto front_window = [&](std::string name, float x, float y, float width,
         float height, float z, bool rear = false) {
         const float outward = rear ? -1.0F : 1.0F;
-        box(name+" surround",{x,y,z+outward*.025F},{width+.12F,height+.12F,.07F},4);
-        box(name+" glazing",{x,y,z+outward*.068F},{width,height,.025F},5);
-        box(name+" meeting rail",{x,y,z+outward*.09F},{.045F,height,.03F},4);
+        box(name+" surround jambs",{x-width*.5F-.025F,y,z-outward*.035F},
+            {.05F,height+.10F,.17F},4,{2,1,1},{width+.05F,0,0});
+        box(name+" surround rails",{x,y-height*.5F-.025F,z-outward*.035F},
+            {width,.05F,.17F},4,{1,2,1},{0,height+.05F,0});
+        box(name+" glazing",{x,y,z-outward*.095F},{width,height,.025F},5);
+        box(name+" meeting rail",{x,y,z-outward*.025F},{.035F,height,.04F},4);
         box(name+" sill",{x,y-height*.5F-.045F,z+outward*.075F},
             {width+.18F,.06F,.19F},4);
     };
@@ -226,12 +275,19 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
     if (two_storey) front_window("Rear upper window",0,eave-1.02F,w*.50F,1.02F,back,true);
     const std::uint32_t floors = two_storey ? 2U : 1U;
     const float floor_spacing = two_storey ? eave-2.52F : 0.0F;
-    box("Side window surrounds",{-w*.5F-.025F,1.5F,-depth*.25F-.25F},
-        {.075F,1.02F,1.02F},4,{2,floors,2},{w+.05F,floor_spacing,depth*.5F});
-    box("Side window glazing",{-w*.5F-.068F,1.5F,-depth*.25F-.25F},
-        {.025F,.90F,.90F},5,{2,floors,2},{w+.136F,floor_spacing,depth*.5F});
-    box("Side window meeting rails",{-w*.5F-.09F,1.5F,-depth*.25F-.25F},
-        {.025F,.90F,.04F},4,{2,floors,2},{w+.18F,floor_spacing,depth*.5F});
+    for(const float side : {-1.F,1.F}) {
+        box("Side window surround jambs",{side*(w*.5F-.035F),1.5F,-depth*.25F-.725F},
+            {.17F,1.0F,.05F},4,{1,floors,2},{0,floor_spacing,.95F});
+        box("Side window rear surround jambs",{side*(w*.5F-.035F),1.5F,depth*.25F-.725F},
+            {.17F,1.0F,.05F},4,{1,floors,2},{0,floor_spacing,.95F});
+        for(const float level : {1.025F,1.975F})
+            box("Side window surround rails",{side*(w*.5F-.035F),level,-depth*.25F-.25F},
+                {.17F,.05F,.90F},4,{1,floors,2},{0,floor_spacing,depth*.5F});
+    }
+    box("Side window glazing",{-w*.5F+.095F,1.5F,-depth*.25F-.25F},
+        {.025F,.90F,.90F},5,{2,floors,2},{w-.190F,floor_spacing,depth*.5F});
+    box("Side window meeting rails",{-w*.5F+.025F,1.5F,-depth*.25F-.25F},
+        {.04F,.90F,.035F},4,{2,floors,2},{w-.05F,floor_spacing,depth*.5F});
     box("Side window sills",{-w*.5F-.06F,.98F,-depth*.25F-.25F},
         {.20F,.06F,1.12F},4,{2,floors,2},{w+.12F,floor_spacing,depth*.5F});
     box("Rain downpipes",{-w*.5F-.07F,eave*.5F,back+.14F},
@@ -259,27 +315,34 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
         {.23F,eave,.05F},3);
     // A Japanese narrow lot has a deliberate boundary, not an unbroken lawn.
     // Stay inside the declared envelope and leave the entrance side open.
-    box("House side boundary wall",{d.width*.5F-.09F,.42F,0},
-        {.12F,.72F,d.depth-.12F},2);
-    box("House boundary coping",{d.width*.5F-.09F,.80F,0},
-        {.17F,.06F,d.depth-.12F},4);
+    const bool modern_boundary=index==37U || index==38U || roof_terrace || two_tone;
+    const auto boundary_material=static_cast<std::uint16_t>(doc.materials.size());
+    doc.materials.push_back({modern_boundary?"Clean residential boundary":"Weathered residential boundary",
+        modern_boundary?"wall_mortar_light_01":"wall_concrete_stained_01",
+        .02F,.88F,0,modern_boundary?std::array<float,4>{.84F,.83F,.79F,1}:
+        std::array<float,4>{.83F,.81F,.76F,1},1.3F});
+    box("House side boundary wall",{d.width*.5F-.09F,modern_boundary?.24F:.42F,0},
+        {.12F,modern_boundary?.36F:.72F,d.depth-.12F},boundary_material);
+    box("House boundary coping",{d.width*.5F-.09F,modern_boundary?.45F:.80F,0},
+        {.17F,.06F,d.depth-.12F},boundary_material);
     if (style % 2U == 0U) {
         // Narrow houses already own their complete site boundary, so outside
         // parcel dressing cannot safely add a fence here. Attach the grid to
         // the authored wall instead of overlapping the house clearance box.
         const float side = d.width * .5F - .09F;
         const float run = d.depth - .36F;
-        box("House boundary fence posts", {side, 1.12F, -run * .5F},
+        const float fence_drop=modern_boundary?.32F:0.F;
+        box("House boundary fence posts", {side, 1.12F-fence_drop, -run * .5F},
             {.065F,.66F,.065F},6,{1,1,3},{0,0,run*.5F});
-        box("House boundary fence rails", {side, .87F, 0},
+        box("House boundary fence rails", {side, .87F-fence_drop, 0},
             {.035F,.03F,run},6,{1,2,1},{0,.52F,0});
-        box("House boundary fence pickets", {side, 1.13F, -run * .5F + .10F},
+        box("House boundary fence pickets", {side, 1.13F-fence_drop, -run * .5F + .10F},
             {.025F,.52F,.025F},6,{1,1,18},{0,0,(run-.20F)/17.0F});
     }
-    box("House front garden wall",{w*.24F,.43F,d.depth*.5F-.10F},
-        {w*.43F,.70F,.13F},2);
-    box("House front garden coping",{w*.24F,.81F,d.depth*.5F-.10F},
-        {w*.45F,.06F,.18F},4);
+    box("House front garden wall",{w*.24F,modern_boundary?.25F:.43F,d.depth*.5F-.10F},
+        {w*.43F,modern_boundary?.34F:.70F,.13F},boundary_material);
+    box("House front garden coping",{w*.24F,modern_boundary?.45F:.81F,d.depth*.5F-.10F},
+        {w*.45F,.06F,.18F},boundary_material);
     // Aerials and rainwater pipes supply fine silhouettes without textures.
     box("House downpipe",{-w*.5F-.045F,eave*.5F,back+.08F},
         {.065F,eave,.065F},6);
@@ -320,11 +383,113 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
         // Inset dark lower cladding leaves window surrounds and the entrance
         // proud of the skin instead of painting over the glazing.
         doc.materials[2].base_color = {.39F,.42F,.43F,1};
-        box("Two tone lower front cladding",{0,1.37F,front+.008F},
-            {w,2.18F,.012F},2);
-        box("Two tone lower side cladding",{-w*.5F-.008F,1.37F,-.25F},
-            {.012F,2.18F,depth},2,{2,1,1},{w+.016F,0,0});
         box("Two tone storey band",{0,2.51F,front+.04F},{w,.07F,.08F},6);
+    }
+    if(machiya || roof_terrace) {
+        std::erase_if(doc.objects,[&](const auto& o) {
+            return (machiya && (o.name=="Entrance canopy" || o.name=="Entrance canopy underside")) ||
+                (roof_terrace && o.name=="House downpipe");
+        });
+        for(std::size_t object_index=0;object_index<doc.objects.size();++object_index)
+            doc.objects[object_index].id=static_cast<std::uint32_t>(object_index+1U);
+    }
+    if(index==0U) {
+        // One shallow continuous lean-to replaces the two unrelated porch and
+        // window hoods. The original underside becomes its full-width soffit.
+        std::erase_if(doc.objects,[](const auto& o){return o.name=="Cottage window hood";});
+        for(auto& o:doc.objects) {
+            if(o.name=="Entrance canopy" || o.name=="Entrance canopy underside") {
+                const bool underside=o.name=="Entrance canopy underside";
+                o.position={0,underside?2.325F:2.40F,front+.20F};
+                o.dimensions={w+.12F,underside?.035F:.12F,underside?.57F:.62F};
+                o.rotation_degrees[0]=8.F;
+            }
+            if(o.name=="Residential eave fascia") {
+                o.position[0]=-w*.5F-.22F;o.array_spacing[0]=w+.44F;
+            }
+            if(o.name=="Residential end fascia") o.dimensions[0]=w+.54F;
+            if(o.name=="Residential eave soffit") {
+                o.position[0]=-w*.5F-.13F;o.dimensions[0]=.36F;o.array_spacing[0]=w+.26F;
+            }
+            if(o.name=="Gable roof closed shell") o.dimensions[0]=w+.54F;
+        }
+        for(std::size_t object_index=0;object_index<doc.objects.size();++object_index)
+            doc.objects[object_index].id=static_cast<std::uint32_t>(object_index+1U);
+    }
+    if(index==1U) {
+        constexpr float porch_recess=.30F;
+        for(auto& o:doc.objects) {
+            if(o.name=="House") {
+                // The opaque core must end BEHIND the relocated door, not
+                // merely behind the original front window plane.
+                o.dimensions[2]-=porch_recess;o.position[2]-=porch_recess*.5F;
+            }
+            if(o.name=="Timber entrance door" || o.name=="Entrance door pull")
+                o.position[2]-=porch_recess;
+            if(o.name=="Entrance reveal jambs" || o.name=="Entrance reveal head") {
+                o.position[2]-=porch_recess*.5F;o.dimensions[2]+=porch_recess;
+            }
+            if(o.name=="Entrance raised threshold") {
+                o.position[2]-=porch_recess*.5F;o.dimensions[2]+=porch_recess;
+            }
+        }
+    }
+    // Partition each wall around its real apertures. Four independent planes
+    // preserve the catalogue envelope; no full opaque board crosses the glass.
+    struct Opening { float lo,hi,bottom,top; };
+    std::array<std::vector<Opening>,4> openings;
+    for(const auto& o:doc.objects) {
+        if(o.name.find("glazing")==std::string::npos) continue;
+        for(unsigned x=0;x<o.array_count[0];++x)
+        for(unsigned y=0;y<o.array_count[1];++y)
+        for(unsigned z=0;z<o.array_count[2];++z) {
+            const std::array<float,3> p{o.position[0]+x*o.array_spacing[0],
+                o.position[1]+y*o.array_spacing[1],o.position[2]+z*o.array_spacing[2]};
+            const bool side=o.name=="Side window glazing";
+            const unsigned face=side ? (p[0]<0?2U:3U) : (p[2]<-.25F?1U:0U);
+            const float u=side?p[2]+.25F:p[0], half=o.dimensions[side?2:0]*.5F+.05F;
+            openings[face].push_back({u-half,u+half,p[1]-o.dimensions[1]*.5F-.05F,
+                p[1]+o.dimensions[1]*.5F+.05F});
+        }
+    }
+    for(unsigned entrance=0;entrance<(row?2U:1U);++entrance) {
+        const float x=door_x+entrance*w*.5F;
+        openings[0].push_back({x-door_width*.5F-.05F,x+door_width*.5F+.05F,.18F,2.25F});
+    }
+    const auto wall=[&](unsigned face,float bottom,float top,float thickness,float offset,
+                        std::uint16_t material,const char* name) {
+        const float half=(face<2?w:depth)*.5F;
+        std::vector<float> cuts{bottom,top};
+        for(const auto& h:openings[face]) {
+            cuts.push_back(std::clamp(h.bottom,bottom,top));
+            cuts.push_back(std::clamp(h.top,bottom,top));
+        }
+        std::sort(cuts.begin(),cuts.end());
+        cuts.erase(std::unique(cuts.begin(),cuts.end()),cuts.end());
+        for(std::size_t band=1;band<cuts.size();++band) {
+            const float low=cuts[band-1],high=cuts[band],mid=(low+high)*.5F;
+            if(high-low<.001F) continue;
+            std::vector<std::array<float,2>> blocked;
+            for(const auto& h:openings[face]) if(mid>h.bottom && mid<h.top)
+                blocked.push_back({std::clamp(h.lo,-half,half),std::clamp(h.hi,-half,half)});
+            std::sort(blocked.begin(),blocked.end());
+            const auto panel=[&](float a,float b) {
+                if(b-a<.001F) return;
+                const float u=(a+b)*.5F,sign=(face==1||face==2)?-1.F:1.F;
+                if(face<2) box(name,{u,mid,-.25F+sign*(depth*.5F+offset)},
+                    {b-a,high-low,thickness},material);
+                else box(name,{sign*(w*.5F+offset),mid,u-.25F},
+                    {thickness,high-low,b-a},material);
+            };
+            float cursor=-half;
+            for(const auto& h:blocked) {panel(cursor,h[0]);cursor=std::max(cursor,h[1]);}
+            panel(cursor,half);
+        }
+    };
+    for(unsigned face=0;face<4;++face) {
+        wall(face,.18F,eave,.16F,-.08F,1,face<2?"Residential aperture wall":"Residential aperture wall side");
+        if(two_tone && face!=1) wall(face,.28F,2.46F,.012F,.008F,2,
+            face==0?"Two tone lower front cladding":"Two tone lower side cladding");
     }
     return doc;
 }
@@ -1049,15 +1214,194 @@ std::uint64_t mix64(std::uint64_t value) noexcept {
     return value ^ (value >> 31U);
 }
 
+void apply_urban_surface_materials(AssetDocument& document) {
+    // Preserve the individually approved small houses, including their roofs.
+    if (document.growable.use==GrowableBuildingUse::Residential &&
+        document.growable.density==GrowableBuildingDensity::Low) return;
+    for (auto& material:document.materials) {
+        if (material.texture=="wall_mortar_light_01") {
+            material.texture="wall_sprayed_mortar_japan_02";
+            material.texture_scale_m=2.4F;
+        } else if (material.texture=="wall_microtile_warm_02" ||
+                   material.texture=="wall_tile_beige_01") {
+            material.texture="wall_small_tile_japan_02";
+            // About nine 95 mm units plus 5 mm joints span this atlas: keep the
+            // facade at Japanese small-mosaic scale, not 260 mm blockwork.
+            material.texture_scale_m=.90F;
+        } else if (material.texture=="roof_waterproof_concrete_01") {
+            // Only existing flat mineral roofs opt in. Approved detached
+            // homes returned above; kawara and industrial metal stay intact.
+            material.texture="roof_waterproof_japan_02";
+            material.texture_scale_m=4.0F;
+        }
+    }
+}
+
+void apply_metropolitan_material_expression(AssetDocument& document) {
+    // The tower glazing is an untextured pane. Below 0.05 emission the
+    // authored shader treats it as opaque paint and loses its sky reflection.
+    // This value also leaves the existing per-room night schedule in charge.
+    auto& tower_glass=document.materials[6];
+    tower_glass.emission=.12F;
+
+    // A separate, warm ground-floor pane makes the recessed public arcade
+    // legible after dusk without lighting the full height of every tower.
+    auto lobby_glass=tower_glass;
+    lobby_glass.name="Metropolitan lobby glazing";
+    lobby_glass.base_color={.55F,.41F,.29F,1};
+    lobby_glass.emission=.48F;
+    const auto lobby_slot=static_cast<std::uint16_t>(document.materials.size());
+    document.materials.push_back(std::move(lobby_glass));
+    for(auto& object:document.objects) {
+        if(object.name!="Ground floor shop glazing [face +Z]" &&
+            object.name!="Rounded corner entrance drum") continue;
+        for(auto& face:object.face_materials)
+            if(face==6U) face=lobby_slot;
+    }
+}
+
+void apply_builtin_appearance_presets(AssetDocument& document) {
+    // Preserve the approved detached-home palettes and roofs. Structured
+    // urban buildings share these complete, named material sets; no per-face
+    // random tint may pull the wall, roof, glazing and trim apart at runtime.
+    if (document.growable.use==GrowableBuildingUse::Residential &&
+        document.growable.density==GrowableBuildingDensity::Low) return;
+    if (document.materials.empty()) return;
+    struct Palette {
+        const char* id; const char* name; float weight;
+        std::array<float,4> primary,secondary,roof,glass,trim,accent,podium;
+    };
+    constexpr std::array<Palette,5> urban_palettes{{
+        {"ivory-teal","Ivory and teal",1.0F,
+            {.89F,.87F,.77F,1},{.58F,.75F,.76F,1},{.43F,.53F,.55F,1},
+            {.24F,.40F,.46F,1},{.46F,.61F,.61F,1},{.18F,.46F,.49F,1},
+            {.86F,.82F,.70F,1}},
+        {"terra-cream","Terracotta and cream",.85F,
+            {.75F,.48F,.35F,1},{.92F,.84F,.69F,1},{.36F,.38F,.36F,1},
+            {.26F,.36F,.39F,1},{.66F,.58F,.46F,1},{.83F,.68F,.48F,1},
+            {.91F,.84F,.70F,1}},
+        {"charcoal-champagne","Charcoal and champagne",.70F,
+            {.38F,.41F,.42F,1},{.82F,.75F,.59F,1},{.64F,.63F,.57F,1},
+            {.23F,.33F,.40F,1},{.82F,.73F,.56F,1},{.86F,.73F,.50F,1},
+            {.86F,.79F,.65F,1}},
+        {"sage-offwhite","Sage and off-white",1.0F,
+            {.62F,.73F,.64F,1},{.90F,.89F,.80F,1},{.44F,.50F,.46F,1},
+            {.29F,.42F,.44F,1},{.62F,.70F,.61F,1},{.73F,.80F,.67F,1},
+            {.88F,.88F,.77F,1}},
+        {"pale-blue-brick","Pale blue and brick",.80F,
+            {.70F,.81F,.84F,1},{.71F,.49F,.39F,1},{.35F,.42F,.47F,1},
+            {.26F,.39F,.47F,1},{.58F,.68F,.72F,1},{.80F,.52F,.36F,1},
+            {.83F,.86F,.81F,1}},
+    }};
+    // Factories keep painted steel, zinc and weathered concrete families;
+    // ceramic urban accent colors would read as implausible factory cladding.
+    constexpr std::array<Palette,5> industrial_palettes{{
+        {"blue-steel","Blue steel",1.0F,
+            {.57F,.68F,.72F,1},{.77F,.81F,.78F,1},{.37F,.48F,.56F,1},
+            {.28F,.39F,.43F,1},{.35F,.48F,.52F,1},{.34F,.55F,.61F,1},
+            {.76F,.81F,.80F,1}},
+        {"oxidized-clay","Oxidized metal",.80F,
+            {.69F,.55F,.43F,1},{.82F,.78F,.68F,1},{.48F,.43F,.38F,1},
+            {.29F,.35F,.37F,1},{.48F,.43F,.37F,1},{.68F,.47F,.31F,1},
+            {.78F,.74F,.66F,1}},
+        {"charcoal-zinc","Charcoal zinc",.75F,
+            {.48F,.52F,.53F,1},{.75F,.77F,.74F,1},{.35F,.38F,.39F,1},
+            {.25F,.33F,.38F,1},{.43F,.46F,.46F,1},{.62F,.66F,.62F,1},
+            {.75F,.77F,.74F,1}},
+        {"sage-cladding","Sage cladding",.90F,
+            {.59F,.69F,.61F,1},{.83F,.84F,.75F,1},{.40F,.49F,.43F,1},
+            {.28F,.39F,.41F,1},{.40F,.52F,.43F,1},{.62F,.72F,.55F,1},
+            {.83F,.84F,.75F,1}},
+        {"sand-concrete","Sand concrete",.75F,
+            {.79F,.75F,.64F,1},{.55F,.62F,.65F,1},{.48F,.53F,.54F,1},
+            {.30F,.39F,.43F,1},{.52F,.54F,.49F,1},{.70F,.64F,.48F,1},
+            {.79F,.75F,.64F,1}},
+    }};
+    const auto lower=[](std::string text) {
+        std::transform(text.begin(),text.end(),text.begin(),[](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        return text;
+    };
+    const auto& palettes=document.growable.use==GrowableBuildingUse::Industrial ?
+        industrial_palettes : urban_palettes;
+    for (const auto& palette:palettes) {
+        AssetAppearanceVariant variant;
+        variant.id=palette.id;
+        variant.name=palette.name;
+        variant.weight=palette.weight;
+        for (std::size_t slot=0U;slot<document.materials.size();++slot) {
+            const auto& base=document.materials[slot];
+            const auto name=lower(base.name);
+            const auto has=[&name](std::string_view token) {
+                return name.find(token)!=std::string::npos;
+            };
+            if (has("sign") || has("brand") || has("letter") ||
+                has("advert") || has("lobby glazing")) continue;
+            // Business identity and the deliberately warm street lobby stay
+            // authored; the main mass still follows its coherent palette.
+            const std::array<float,4>* color=nullptr;
+            if (has("podium stone")) color=&palette.podium;
+            else if (has("roof") || has("waterproof")) color=&palette.roof;
+            else if (has("frame") || has("sash") || has("mullion")) color=&palette.trim;
+            else if (has("glass") || has("glazing") || has("window")) color=&palette.glass;
+            else if (has("secondary") && (has("facade") || has("wall") ||
+                has("cladding"))) color=&palette.secondary;
+            else if (has("facade") || has("wall") || has("cladding") ||
+                has("brick")) color=&palette.primary;
+            else if (has("accent") || has("ceramic")) color=&palette.accent;
+            else if (has("trim") || has("metal")) color=&palette.trim;
+            if (color==nullptr) continue;
+            auto material=base;
+            const float blend=has("accent") || has("ceramic") ? .45F : 1.0F;
+            for (unsigned channel=0U;channel<3U;++channel)
+                material.base_color[channel]=std::lerp(base.base_color[channel],
+                    (*color)[channel],blend);
+            variant.overrides.push_back({static_cast<std::uint16_t>(slot),
+                std::move(material)});
+        }
+        if (!variant.overrides.empty())
+            document.appearances.push_back(std::move(variant));
+    }
+}
+
 } // namespace
 
 std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     std::vector<PublishedBuildingAsset> result;
-    result.reserve(definitions.size());
+    result.reserve(definitions.size()+23U);
     for (std::size_t index = 0U; index < definitions.size(); ++index) {
         auto document = make_document(definitions[index], index);
+        rebuild_kansa_building(document, index);
+        detail_urban_sidewalls(document,index);
+        detail_urban_expression(document,index);
+        apply_urban_surface_materials(document);
+        apply_business_identity(document,index);
         result.push_back({{document.id, 1U}, std::move(document)});
     }
+    for(std::size_t index=58U;index<=60U;++index) {
+        auto document=make_japan_commercial_anchor(index);
+        rebuild_kansa_building(document, index);
+        detail_urban_expression(document,index);
+        apply_urban_surface_materials(document);
+        apply_business_identity(document,index);
+        result.push_back({{document.id,1U},std::move(document)});
+    }
+    for(std::size_t index=61U;index<=72U;++index) {
+        auto document=make_urban_block_building(index);
+        detail_urban_expression(document,index);
+        apply_urban_surface_materials(document);
+        apply_business_identity(document,index);
+        result.push_back({{document.id,1U},std::move(document)});
+    }
+    for(std::size_t index=73U;index<=80U;++index) {
+        auto document=make_metropolitan_building(index);
+        apply_urban_surface_materials(document);
+        apply_metropolitan_material_expression(document);
+        result.push_back({{document.id,1U},std::move(document)});
+    }
+    for (auto& asset:result)
+        apply_builtin_appearance_presets(asset.document);
     return result;
 }
 
@@ -1094,8 +1438,10 @@ void GrowableBuildingCatalog::rebuild_revision_index() {
 
 std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
     GrowableBuildingUse use, GrowableBuildingDensity density, std::uint8_t level,
-    float site_width, float site_depth, std::uint64_t variation_seed) const {
+    float site_width, float site_depth, std::uint64_t variation_seed,
+    float site_x, float site_z) const {
     struct Candidate { const PublishedBuildingAsset* asset; float scale; };
+    const bool located = std::isfinite(site_x) && std::isfinite(site_z);
     std::vector<Candidate> candidates;
     for (const auto& asset : assets_) {
         const auto& metadata = asset.document.growable;
@@ -1113,6 +1459,7 @@ std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
     }
     if (candidates.empty()) return {};
     if ((density == GrowableBuildingDensity::Medium ||
+            (located && density == GrowableBuildingDensity::High) ||
             (density == GrowableBuildingDensity::Low &&
                 (use == GrowableBuildingUse::Commercial || use == GrowableBuildingUse::Office))) &&
         site_width > site_depth * 1.10F) {
@@ -1126,7 +1473,9 @@ std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
         // Keep variation among similarly fitting assets, not a narrow plan
         // leaving half a broad urban lot empty. Existing bindings stay saved.
         candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
-            [&](const Candidate& c) { return occupied_area(c) < best_area * .78F; }),
+            [&](const Candidate& c) {
+                return occupied_area(c) < best_area * (located ? .84F : .78F);
+            }),
             candidates.end());
     }
     std::sort(candidates.begin(), candidates.end(), [](const auto& left, const auto& right) {
@@ -1134,11 +1483,46 @@ std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
             return left.asset->revision.id.words < right.asset->revision.id.words;
         return left.asset->revision.revision < right.asset->revision.revision;
     });
+    // Stable address phases favour different families on nearby frontages.
+    // Every compatible candidate keeps a nonzero ticket weight: rare authored
+    // shops remain reachable, even at one fixed address across world seeds.
+    // Incommensurate cell sizes avoid aliasing with common 10/15/20 m lots.
+    const auto pool_count = std::min<std::size_t>(3U, candidates.size());
+    const auto phase = located && pool_count > 1U ? static_cast<std::size_t>(
+        (static_cast<std::uint64_t>(static_cast<std::int64_t>(
+            std::floor(static_cast<double>(site_x) / 7.0))) +
+            2U * static_cast<std::uint64_t>(static_cast<std::int64_t>(
+            std::floor(static_cast<double>(site_z) / 11.0)))) % pool_count) : 0U;
     // Most ordinary mid-rise frontages should read as a continuous street
     // wall. Keep sculpted/paired/stepped families available as accents instead
     // of giving every silhouette equal visual prominence. Existing bindings
     // remain authoritative; only newly selected assets use these weights.
-    const auto street_weight = [density](const Candidate& candidate) -> std::size_t {
+    // Stable neighbourhoods prefer one of several silhouette families, while
+    // the parcel seed keeps adjacent buildings from becoming a copied row.
+    // These coordinates choose a persisted asset binding without altering lots.
+    const auto district_key = located ? mix64(
+        static_cast<std::uint64_t>(static_cast<std::int64_t>(
+            std::floor(static_cast<double>(site_x) / 180.0))) *
+            0x9E3779B97F4A7C15ULL ^
+        static_cast<std::uint64_t>(static_cast<std::int64_t>(
+            std::floor(static_cast<double>(site_z) / 180.0))) *
+            0xBF58476D1CE4E5B9ULL) : 0U;
+    const auto neighbourhood = static_cast<unsigned>(district_key % 3U);
+    const auto street_weight = [density, site_width, site_depth, neighbourhood, located](
+        const Candidate& candidate) -> std::size_t {
+        if (!located && density != GrowableBuildingDensity::Medium) return 1U;
+        const auto& g = candidate.asset->document.growable;
+        const float occupied_width = g.footprint_width * candidate.scale;
+        const float occupied_depth = g.footprint_depth * candidate.scale;
+        const float coverage = occupied_width * occupied_depth /
+            std::max(1.0F, site_width * site_depth);
+        const bool broad = occupied_width >= 12.0F &&
+            occupied_width >= occupied_depth * 1.08F;
+        if (density == GrowableBuildingDensity::High) {
+            if (neighbourhood == 0U) return broad ? 5U : 2U;
+            if (neighbourhood == 1U) return broad ? 3U : 4U;
+            return coverage >= .60F ? 5U : 1U;
+        }
         if (density != GrowableBuildingDensity::Medium) return 1U;
         const auto& objects=candidate.asset->document.objects;
         const auto has=[&objects](const char* name) {
@@ -1151,14 +1535,33 @@ std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
             !has("Commercial rounded corner core") && !has("Commercial medium side wing");
         const bool calm_office=has("Office tower") && !has("Office crown") &&
             !has("Office medium paired wing") && !has("Office service spine");
+        if (located && neighbourhood == 0U && broad) return 6U;
+        if (located && neighbourhood == 2U && coverage >= .60F) return 5U;
         return calm_commercial || calm_office ? 4U : 1U;
     };
+    const auto selection_weight = [&](const Candidate& candidate,
+        std::size_t index) -> std::size_t {
+        const bool metropolitan_landmark = located &&
+            density == GrowableBuildingDensity::High &&
+            candidate.asset->document.provenance.starts_with(
+                "Metroplex metropolitan architecture ");
+        // The eight metropolitan models are named landmarks. Their broad
+        // footprints and the ordinary address-phase bonus together make an
+        // identical brand repeat on adjacent CBD lots. Keep each compatible
+        // model reachable with one ticket; give the street-wall bonus only to
+        // unbranded buildings that can fill the rest of the grid.
+        if (metropolitan_landmark) return 1U;
+        return street_weight(candidate) *
+            (located && index % pool_count == phase ? 6U : 1U);
+    };
     std::size_t total_weight=0U;
-    for (const auto& candidate:candidates) total_weight+=street_weight(candidate);
+    for (std::size_t index=0U; index<candidates.size(); ++index)
+        total_weight += selection_weight(candidates[index],index);
     auto ticket=static_cast<std::size_t>(mix64(variation_seed)%total_weight);
     const Candidate* selected_candidate=&candidates.back();
-    for (const auto& candidate:candidates) {
-        const auto weight=street_weight(candidate);
+    for (std::size_t index=0U; index<candidates.size(); ++index) {
+        const auto& candidate=candidates[index];
+        const auto weight=selection_weight(candidate,index);
         if (ticket<weight) { selected_candidate=&candidate; break; }
         ticket-=weight;
     }

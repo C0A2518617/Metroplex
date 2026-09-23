@@ -3107,11 +3107,20 @@ transport::RoadWorldPosition RoadCamera::screen_to_world(double x, double y, std
     return {origin[0] + direction[0] * t, origin[2] + direction[2] * t};
 }
 
+double RoadCamera::near_clip_distance() const noexcept {
+    // Forward-Z precision is dominated by the near plane. The old 0.1% orbit
+    // distance left centimetre-separated facade/parcel layers sharing depth
+    // values in aerial views. 0.8% remains safely behind the closest possible
+    // view volume corner while yielding eight times the useful precision.
+    if (safe_camera_world_height(*this) <= 64.0) return 0.1;
+    return std::max(0.1, effective_camera_distance(*this) * 0.008);
+}
+
 double RoadCamera::detail_far_clip_distance() const noexcept {
     const double safe_distance = effective_camera_distance(*this);
     const double safe_height = safe_camera_world_height(*this);
     if (projection == CameraProjection::Perspective) {
-        const double near_plane = std::max(0.1, safe_distance * 0.001);
+        const double near_plane = near_clip_distance();
         return std::max(near_plane + 1.0,
             safe_distance + std::max(1024.0, safe_height * 16.0) * detail_distance_scale());
     }
@@ -3142,7 +3151,7 @@ std::array<float, 16> RoadCamera::clip_rows(double aspect, bool detail_frustum) 
         const double safe_vertical_fov = safe_camera_fov(*this);
         const double y_scale = 1.0 / std::tan(safe_vertical_fov * 0.5);
         const double x_scale = y_scale / safe_aspect;
-        const double near_plane = std::max(0.1, safe_distance * 0.001);
+        const double near_plane = near_clip_distance();
         const double far_plane = detail_frustum ? detail_far_clip_distance() : far_clip_distance();
         const double depth_scale = far_plane / (far_plane - near_plane);
         const double view_translation = translation(basis.forward) + safe_distance;

@@ -1,0 +1,5 @@
+Generator: OpenAI built-in image generation
+Date: 2026-09-20
+Use: seamless Japanese apartment/office small-tile facade base color
+Prompt: Photorealistic straight-on warm greige 45 x 95 mm ceramic exterior tiles with narrow gray-beige grout, subtle tile-to-tile variation and tiny matte grain; regular running-bond grid aligned for seamless tiling; neutral diffuse daylight with no baked shadow. No windows, corners, cracks, rust streaks, text, logos, watermark, vignette, border, gloss, deep emboss, dramatic stain, or edge discontinuity.
+Inspection: accepted candidate. Regular joint structure and restrained greige variation read clearly without embedded facade objects. Runtime seam, scale, and mip behavior require renderer QA.

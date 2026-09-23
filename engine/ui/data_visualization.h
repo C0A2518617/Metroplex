@@ -214,6 +214,9 @@ public:
     [[nodiscard]] std::vector<double> series(HistoryMetric metric) const;
     [[nodiscard]] GraphRange range(std::span<const HistoryMetric> metrics, bool include_zero = true) const noexcept;
     [[nodiscard]] std::span<const HistorySnapshot> samples() const noexcept { return samples_; }
+    // Runtime-only chart dates/values identity, including replacement/restore.
+    // Advancing the tick of an unchanged current-month point preserves it.
+    [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
     [[nodiscard]] std::size_t capacity() const noexcept { return capacity_; }
 
 private:
@@ -221,6 +224,7 @@ private:
     std::uint64_t cadence_ = 8U;
     std::uint64_t last_tick_ = 0;
     bool has_tick_ = false;
+    std::uint64_t revision_ = 0;
     std::vector<HistorySnapshot> samples_;
 };
 

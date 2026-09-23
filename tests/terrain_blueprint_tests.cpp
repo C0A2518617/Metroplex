@@ -1,15 +1,19 @@
 #include "engine/terrain/terrain_blueprint.h"
 #include "engine/terrain/terrain_blueprint_diagnostics.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/terrain_geomorphology.h"
+#include "engine/terrain/hachiyo_region.h"
 #include "engine/terrain/terrain_world_preview.h"
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/water_geography.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
@@ -70,7 +74,66 @@ void deterministic_feature_tests() {
     const auto start = first.sample_preview(first.start_site().center.x, first.start_site().center.z);
     CHECK(!start.water);
     CHECK(start.landform == TerrainLandform::Terrace);
+    CHECK(start.land_cover != TerrainLandCover::Forest);
+    CHECK(start.land_cover != TerrainLandCover::SparseForest);
     CHECK(std::isfinite(start.design_height));
+
+    // Ecology is seeded in world space, not inferred from camera distance or
+    // fixed river bands. A broad sample must contain connected forest cores,
+    // sparse edges and open land while preserving the accessible start plain.
+    std::size_t forest_samples = 0U, sparse_samples = 0U, open_samples = 0U;
+    std::size_t adjacent_forest_samples = 0U;
+    constexpr int ecology_grid = 49;
+    constexpr double ecology_step = 220.0;
+    std::array<bool, ecology_grid * ecology_grid> forest_mask{};
+    for (int z = 0; z < ecology_grid; ++z) {
+        for (int x = 0; x < ecology_grid; ++x) {
+            const auto sample = first.sample_preview(
+                first.start_site().center.x + (x - ecology_grid / 2) * ecology_step,
+                first.start_site().center.z + (z - ecology_grid / 2) * ecology_step);
+            const auto index = static_cast<std::size_t>(z * ecology_grid + x);
+            forest_mask[index] = sample.land_cover == TerrainLandCover::Forest;
+            forest_samples += forest_mask[index] ? 1U : 0U;
+            sparse_samples += sample.land_cover == TerrainLandCover::SparseForest ? 1U : 0U;
+            open_samples += sample.land_cover == TerrainLandCover::OpenLand ||
+                sample.land_cover == TerrainLandCover::Grassland ? 1U : 0U;
+        }
+    }
+    for (int z = 1; z + 1 < ecology_grid; ++z) {
+        for (int x = 1; x + 1 < ecology_grid; ++x) {
+            const auto index = static_cast<std::size_t>(z * ecology_grid + x);
+            if (!forest_mask[index]) continue;
+            const bool neighbor = forest_mask[index - 1U] || forest_mask[index + 1U] ||
+                forest_mask[index - ecology_grid] || forest_mask[index + ecology_grid];
+            adjacent_forest_samples += neighbor ? 1U : 0U;
+        }
+    }
+    CHECK(forest_samples > 20U);
+    CHECK(sparse_samples > 20U);
+    CHECK(open_samples > 100U);
+    CHECK(adjacent_forest_samples * 2U > forest_samples);
+
+    auto revised_ecology_config=config;
+    revised_ecology_config.blueprint_version=2U;
+    const auto revised_ecology=TerrainBlueprint::generate(revised_ecology_config);
+    std::size_t revised_scarps=0U,wooded_scarps=0U,open_scarps=0U;
+    for(int z=-64;z<=64;++z) for(int x=-64;x<=64;++x) {
+        const double px=first.start_site().center.x+x*64.0;
+        const double pz=first.start_site().center.z+z*64.0;
+        const auto legacy=first.sample_preview(px,pz);
+        if(legacy.landform==TerrainLandform::TerraceScarp)
+            CHECK(legacy.land_cover==TerrainLandCover::Forest ||
+                legacy.land_cover==TerrainLandCover::RiparianForest);
+        const auto revised=revised_ecology.sample_preview(px,pz);
+        if(revised.landform!=TerrainLandform::TerraceScarp) continue;
+        ++revised_scarps;
+        wooded_scarps+=(revised.land_cover==TerrainLandCover::Forest ||
+            revised.land_cover==TerrainLandCover::RiparianForest) ? 1U : 0U;
+        open_scarps+=(revised.land_cover==TerrainLandCover::Grassland ||
+            revised.land_cover==TerrainLandCover::SparseForest) ? 1U : 0U;
+    }
+    CHECK(revised_scarps>20U);
+    CHECK(wooded_scarps>5U && open_scarps>5U);
 
     auto mountain_config = config;
     mountain_config.preset = TerrainBlueprintPreset::MountainBasin;
@@ -165,6 +228,223 @@ void deterministic_feature_tests() {
     CHECK(paired_internal_contracts % 2U == 0U);
 }
 
+void authoritative_channel_shape_tests() {
+    using namespace metroplex::terrain;
+    constexpr std::array seeds{1'000ULL, 2'731ULL, 9'001ULL,
+        16'231'986'488'583'229'752ULL};
+    for (const auto seed : seeds) {
+        TerrainBlueprintConfig config{};
+        config.seed = seed;
+        const auto blueprint = TerrainBlueprint::generate(config);
+        std::string error;
+        CHECK(blueprint.validate(&error));
+        const auto& river = blueprint.rivers().front();
+        const auto& valley = blueprint.valleys().front();
+        CHECK(river.centerline.size() == valley.centerline.size());
+
+        double minimum_width = std::numeric_limits<double>::infinity();
+        double maximum_width = 0.0;
+        double maximum_migration = 0.0;
+        bool migration_changes_side = false;
+        double previous_migration = 0.0;
+        std::size_t asymmetric_sections = 0U;
+        std::size_t continuous_shores = 0U;
+        for (std::size_t index = 2U; index + 2U < river.centerline.size(); index += 7U) {
+            const auto& point = river.centerline[index];
+            minimum_width = std::min(minimum_width, point.width);
+            maximum_width = std::max(maximum_width, point.width);
+            const auto& guide = valley.centerline[index];
+            const auto& before = valley.centerline[index - 1U].position;
+            const auto& after = valley.centerline[index + 1U].position;
+            const double dx = after.x - before.x, dz = after.z - before.z;
+            const double tangent_length = std::max(1.0, std::hypot(dx, dz));
+            const double nx = -dz / tangent_length, nz = dx / tangent_length;
+            const double migration = (point.position.x - guide.position.x) * nx +
+                (point.position.z - guide.position.z) * nz;
+            maximum_migration = std::max(maximum_migration, std::abs(migration));
+            migration_changes_side |= migration * previous_migration < -1.0;
+            if (std::abs(migration) > 1.0) previous_migration = migration;
+
+            const auto sample_lateral = [&](double scale) {
+                return blueprint.sample_preview(point.position.x + nx * point.width * scale,
+                    point.position.z + nz * point.width * scale);
+            };
+            const auto left = sample_lateral(0.31);
+            const auto right = sample_lateral(-0.31);
+            if (left.water && right.water &&
+                std::abs(left.design_height - right.design_height) > 0.08) {
+                ++asymmetric_sections;
+            }
+            const auto left_edge_in = sample_lateral(0.4999);
+            const auto left_edge_out = sample_lateral(0.5001);
+            const auto right_edge_in = sample_lateral(-0.4999);
+            const auto right_edge_out = sample_lateral(-0.5001);
+            if (std::abs(left_edge_in.design_height - left_edge_out.design_height) < 0.10 &&
+                std::abs(right_edge_in.design_height - right_edge_out.design_height) < 0.10) {
+                ++continuous_shores;
+            }
+        }
+        CHECK(maximum_width - minimum_width > 24.0);
+        CHECK(maximum_migration > 7.0);
+        CHECK(migration_changes_side);
+        CHECK(asymmetric_sections > 8U);
+        CHECK(continuous_shores > 30U);
+
+        // The final dry-bank pass must remain authoritative even where a
+        // mountain or ridge overlaps the channel.  Exercise both banks across
+        // many longitudinal sections, including the originally reported seed.
+        // Near-water slopes are intentionally strict; the outer-apron checks
+        // guard both blend joins against a discontinuous retaining wall.
+        std::size_t graded_sections = 0U;
+        for (std::size_t index = 3U; index + 3U < river.centerline.size(); index += 11U) {
+            const auto& point = river.centerline[index];
+            const auto& before = river.centerline[index - 1U].position;
+            const auto& after = river.centerline[index + 1U].position;
+            const double dx = after.x - before.x, dz = after.z - before.z;
+            const double length = std::max(1.0, std::hypot(dx, dz));
+            const double nx = -dz / length, nz = dx / length;
+            for (const double side : {-1.0, 1.0}) {
+                const auto sample_bank = [&](double dry_distance) {
+                    const double offset = point.width * 0.5 + dry_distance;
+                    return blueprint.sample_preview(point.position.x + nx * side * offset,
+                        point.position.z + nz * side * offset);
+                };
+                const auto edge = sample_bank(0.05);
+                const auto near = sample_bank(2.05);
+                const auto inner = sample_bank(18.05);
+                if (edge.water || near.water || inner.water) continue;
+                CHECK(std::abs(edge.design_height - edge.water_surface) < 0.08);
+                CHECK(std::abs(near.design_height - edge.design_height) / 2.0 < 0.12);
+                CHECK(std::abs(inner.design_height - near.design_height) / 16.0 < 0.20);
+
+                // Sampling either side of the nominal minimum apron and of
+                // the local shelf end catches jumps independently of noise.
+                for (const double boundary : {96.0, 144.0}) {
+                    const auto lhs = sample_bank(boundary - 0.02);
+                    const auto rhs = sample_bank(boundary + 0.02);
+                    CHECK(std::abs(lhs.design_height - rhs.design_height) < 0.25);
+                }
+                ++graded_sections;
+            }
+        }
+        CHECK(graded_sections > 45U);
+
+        // Tributaries must curve without losing their exact, wet confluence.
+        for (std::size_t valley_index = 1U; valley_index < blueprint.valleys().size(); ++valley_index) {
+            const auto& tributary = blueprint.valleys()[valley_index].centerline;
+            double accumulated_turn = 0.0;
+            for (std::size_t index = 2U; index < tributary.size(); ++index) {
+                const double ax = tributary[index - 1U].position.x - tributary[index - 2U].position.x;
+                const double az = tributary[index - 1U].position.z - tributary[index - 2U].position.z;
+                const double bx = tributary[index].position.x - tributary[index - 1U].position.x;
+                const double bz = tributary[index].position.z - tributary[index - 1U].position.z;
+                accumulated_turn += std::abs(ax * bz - az * bx) /
+                    std::max(1.0, std::hypot(ax, az) * std::hypot(bx, bz));
+            }
+            CHECK(accumulated_turn > 0.08);
+            const auto mouth = blueprint.sample_preview(tributary.back().position.x,
+                tributary.back().position.z);
+            CHECK(mouth.water);
+            CHECK(mouth.water_kind == TerrainWaterKind::River);
+        }
+    }
+}
+
+void physical_relief_tests() {
+    using namespace metroplex::terrain;
+    constexpr std::array seeds{1'000ULL,2'731ULL,9'001ULL};
+    constexpr std::array presets{TerrainBlueprintPreset::RiverTerrace,
+        TerrainBlueprintPreset::MountainBasin,TerrainBlueprintPreset::LakesideBasin};
+    for(const auto seed:seeds) for(const auto preset:presets) {
+        TerrainBlueprintConfig config{};config.seed=seed;config.preset=preset;
+        const auto blueprint=TerrainBlueprint::generate(config);
+        const auto repeat=TerrainBlueprint::generate(config);
+        CHECK(blueprint.state_hash()==repeat.state_hash());
+
+        double start_min=std::numeric_limits<double>::infinity();
+        double start_max=-std::numeric_limits<double>::infinity();
+        double start_min_x=0.0,start_min_z=0.0,start_max_x=0.0,start_max_z=0.0;
+        TerrainLandform start_min_landform{},start_max_landform{};
+        for(int z=-2;z<=2;++z) for(int x=-2;x<=2;++x) {
+            const double wx=blueprint.start_site().center.x+x*80.0;
+            const double wz=blueprint.start_site().center.z+z*80.0;
+            const auto sample=blueprint.sample_preview(wx,wz);
+            CHECK(!sample.water);
+            if(sample.design_height<start_min) {start_min=sample.design_height;
+                start_min_x=wx;start_min_z=wz;start_min_landform=sample.landform;}
+            if(sample.design_height>start_max) {start_max=sample.design_height;
+                start_max_x=wx;start_max_z=wz;start_max_landform=sample.landform;}
+        }
+        // The new relief mask is exactly zero across the central buildable pad.
+        if(!(start_max-start_min<2.5)) std::cerr<<"start relief seed="<<seed<<
+            " preset="<<static_cast<int>(preset)<<" min="<<start_min<<
+            " at "<<start_min_x<<','<<start_min_z<<" landform="<<
+            static_cast<int>(start_min_landform)<<" max="<<start_max<<" at "<<
+            start_max_x<<','<<start_max_z<<" landform="<<
+            static_cast<int>(start_max_landform)<<'\n';
+        CHECK(start_max-start_min<2.5);
+
+        std::size_t protected_dry=0U,curved_plain=0U;
+        constexpr double step=96.0;
+        for(int z=-42;z<=42;z+=2) for(int x=-42;x<=42;x+=2) {
+            const double wx=blueprint.start_site().center.x+x*step;
+            const double wz=blueprint.start_site().center.z+z*step;
+            const auto center=blueprint.sample_preview(wx,wz);
+            const auto east=blueprint.sample_preview(wx+step,wz);
+            const auto west=blueprint.sample_preview(wx-step,wz);
+            const auto north=blueprint.sample_preview(wx,wz-step);
+            const auto south=blueprint.sample_preview(wx,wz+step);
+            for(const auto& sample:{center,east,west,north,south}) if(!sample.water) {
+                CHECK(sample.design_height>=sample.water_surface+0.009);
+                ++protected_dry;
+            }
+            const bool plain=center.landform==TerrainLandform::Floodplain ||
+                center.landform==TerrainLandform::Terrace ||
+                center.landform==TerrainLandform::Foothill;
+            const auto same_plain=[&](const TerrainBlueprintSample& sample) {
+                return !sample.water && (sample.landform==TerrainLandform::Floodplain ||
+                    sample.landform==TerrainLandform::Terrace ||
+                    sample.landform==TerrainLandform::Foothill);
+            };
+            if(!center.water && plain && same_plain(east)&&same_plain(west)&&
+                same_plain(north)&&same_plain(south)&&center.river_bank_distance>450.0) {
+                const double slope=std::max({std::abs(east.design_height-west.design_height),
+                    std::abs(north.design_height-south.design_height)})/(2.0*step);
+                if(!(slope<0.65)) std::cerr<<"plain slope seed="<<seed<<
+                    " preset="<<static_cast<int>(preset)<<" x="<<wx<<" z="<<wz<<
+                    " h="<<center.design_height<<" e="<<east.design_height<<
+                    " w="<<west.design_height<<" n="<<north.design_height<<
+                    " s="<<south.design_height<<" landform="<<
+                    static_cast<int>(center.landform)<<" neighborLandforms="<<
+                    static_cast<int>(east.landform)<<','<<static_cast<int>(west.landform)<<','<<
+                    static_cast<int>(north.landform)<<','<<static_cast<int>(south.landform)<<
+                    " slope="<<slope<<'\n';
+                CHECK(slope<0.65);
+                const double curvature=std::abs(east.design_height+west.design_height+
+                    north.design_height+south.design_height-4.0*center.design_height);
+                curved_plain+=curvature>0.08?1U:0U;
+            }
+        }
+        CHECK(protected_dry>500U);
+        CHECK(curved_plain>20U);
+
+        const auto& mountain=blueprint.mountains().front();
+        double radial_min=std::numeric_limits<double>::infinity();
+        double radial_max=-std::numeric_limits<double>::infinity();
+        for(int direction=0;direction<16;++direction) {
+            const double angle=direction*6.283185307179586/16.0;
+            const double local_x=std::cos(angle)*mountain.major_radius*.58;
+            const double local_z=std::sin(angle)*mountain.minor_radius*.58;
+            const double c=std::cos(mountain.rotation),s=std::sin(mountain.rotation);
+            const auto sample=blueprint.sample_preview(mountain.center.x+local_x*c-local_z*s,
+                mountain.center.z+local_x*s+local_z*c);
+            radial_min=std::min(radial_min,sample.design_height);
+            radial_max=std::max(radial_max,sample.design_height);
+        }
+        CHECK(radial_max-radial_min>4.0);
+    }
+}
+
 void diagnostic_tests() {
     using namespace metroplex::terrain;
     for (std::uint64_t seed = 1'000U; seed < 1'008U; ++seed) {
@@ -217,7 +497,9 @@ void compatibility_boundary_tests() {
     // New World explicitly selects V6 without mutating this compatibility
     // boundary.
     CHECK(terrain_generator_current_version == 3U);
-    CHECK(terrain_generator_max_supported_version == terrain_generator_blueprint_version);
+    CHECK(terrain_generator_max_supported_version == terrain_generator_alpine_hachiyo_version);
+    CHECK(terrain_generator_alpine_blueprint_version == 9U);
+    CHECK(terrain_generator_alpine_hachiyo_version == 10U);
     CHECK(terrain_generator_blueprint_version == 6U);
     TerrainConfig obsolete{};
     obsolete.generator_version = 4U;
@@ -465,6 +747,10 @@ void heightfield_v6_tests() {
     const float outside_height = field.sample_generated_height(authored_east_world + 1.0, 0.0);
     CHECK(std::isfinite(boundary_height));
     CHECK(std::isfinite(outside_height));
+    if(!(std::abs(outside_height-boundary_height)<0.1F))
+        std::cerr<<"atlas boundary seed="<<config.seed<<" preset="<<
+            static_cast<int>(config.blueprint_preset)<<" x="<<authored_east_world<<
+            " boundary="<<boundary_height<<" outside="<<outside_height<<'\n';
     CHECK(std::abs(outside_height - boundary_height) < 0.1F);
 
     const auto river_page = field.page_coord(river_x, river_z);
@@ -548,15 +834,350 @@ void heightfield_v6_tests() {
     CHECK(rejected);
 }
 
+void connected_drainage_tests() {
+    using namespace metroplex::terrain;
+    constexpr double phase = 0.42;
+    for (int index=0;index<5;++index) for (int side : {-1,1}) {
+        const double parent = radial_parent_angle(index,0.72,phase);
+        CHECK(std::abs(drainage_angular_distance(
+            radial_branch_angle(index,side,0.72,phase),parent)) < 1e-12);
+        CHECK(std::abs(drainage_angular_distance(
+            radial_tertiary_angle(index,side,0.43,phase),
+            radial_branch_angle(index,side,0.43,phase))) < 1e-12);
+        const auto upstream = radial_drainage(0.50,
+            radial_branch_angle(index,side,0.50,phase),phase,850.0);
+        CHECK(upstream.incision > 0.05);
+        const auto left = radial_drainage(0.72-1e-5,
+            radial_branch_angle(index,side,0.72-1e-5,phase),phase,850.0);
+        const auto right = radial_drainage(0.72+1e-5,
+            radial_parent_angle(index,0.72+1e-5,phase),phase,850.0);
+        CHECK(std::abs(left.incision-right.incision) < 0.01);
+    }
+    for (int index=0;index<5;++index) for (int side : {-1,1}) {
+        const double parent=radial_parent_angle(index,0.80,phase,true);
+        CHECK(std::abs(drainage_angular_distance(
+            radial_branch_angle(index,side,0.80,phase,true),parent)) < 1e-12);
+        const auto tributary=radial_drainage(0.50,
+            radial_branch_angle(index,side,0.50,phase,true),phase,850.0,true);
+        CHECK(tributary.incision > 0.15);
+    }
+    CHECK(std::abs(radial_parent_angle(0,0.50,phase,true)-
+        radial_parent_angle(0,0.50,phase,false)) > 0.001);
+    const auto fan = radial_drainage(1.0,radial_parent_angle(0,1.0,phase),phase,850.0);
+    CHECK(fan.deposition > 0.1);
+    const auto hachiyo_parent = linear_parent_center(2,0.77,121.0,670.0);
+    CHECK(std::abs(linear_branch_center(2,1,0.77,121.0,670.0)-hachiyo_parent)<1e-10);
+    const auto hachiyo_fan=linear_drainage(1.0,
+        linear_parent_center(2,1.0,121.0,670.0),121.0,670.0);
+    CHECK(hachiyo_fan.deposition > 0.1);
+}
+
+void landform_version_tests() {
+    using namespace metroplex::terrain;
+    TerrainBlueprintConfig legacy_config{};
+    legacy_config.seed = 1701U;
+    const auto legacy = TerrainBlueprint::generate(legacy_config);
+    legacy_config.blueprint_version = 2U;
+    const auto revised = TerrainBlueprint::generate(legacy_config);
+    CHECK(revised.validate());
+    CHECK(revised.state_hash() != legacy.state_hash());
+    legacy_config.blueprint_version = 3U;
+    const auto alpine = TerrainBlueprint::generate(legacy_config);
+    CHECK(alpine.validate());
+    CHECK(alpine.state_hash() != revised.state_hash());
+    const double trunk_angle = 0.31 + 0.105 * std::sin(0.31) +
+        0.085 * std::sin(0.55 * 3.7);
+    const auto trunk = alpine_radial_drainage(0.55, trunk_angle, 0.31, 3200.0);
+    const auto interfluve = alpine_radial_drainage(0.55, trunk_angle + 0.33, 0.31, 3200.0);
+    CHECK(trunk.incision > interfluve.incision);
+    CHECK(trunk.incision > 0.2);
+    // V9 watershed sections must remain broad enough for a continuous
+    // mountainside at the 32 m near mesh spacing. This isolates the erosion
+    // contribution from the pre-existing mountain slope.
+    for (double q : {0.20, 0.35, 0.55, 0.75, 0.95}) {
+        const double radius = q * 3200.0;
+        double preceding = 0.0;
+        for (int i = 0; i <= 448; ++i) {
+            const double angle = 0.31 - 0.70 + i * 0.003125;
+            const double incision = 92.0 *
+                alpine_radial_drainage(q, angle, 0.31, 3200.0).incision;
+            CHECK(incision <= 92.01);
+            if (i != 0) CHECK(std::abs(incision - preceding) /
+                (radius * 0.003125) < 0.50);
+            preceding = incision;
+        }
+    }
+    std::array<double,1024> tributary_section{};
+    for (int i = 0; i < 1024; ++i) {
+        const double angle = 2.0 * std::numbers::pi * i / 1024.0;
+        tributary_section[i] = 92.0 *
+            alpine_radial_drainage(0.55, angle, 0.31, 3200.0).incision;
+    }
+    int resolved_valleys = 0;
+    for (int i = 0; i < 1024; ++i) {
+        const auto at = [&](int offset) {
+            return tributary_section[(i + offset + 1024) % 1024];
+        };
+        if (at(0) > at(-1) && at(0) >= at(1) &&
+            at(0) > at(-12) + 8.0 && at(0) > at(12) + 8.0)
+            ++resolved_valleys;
+    }
+    CHECK(resolved_valleys >= 20);
+    const auto& mountain = revised.mountains().front();
+    CHECK(alpine.sample_preview(mountain.center.x, mountain.center.z).design_height >=
+        revised.sample_preview(mountain.center.x, mountain.center.z).design_height - 50.0);
+    double largest_difference = 0.0;
+    double alpine_difference = 0.0;
+    for (const auto& mass : revised.mountains()) {
+        for (const double q : {0.42, 0.65, 0.90}) {
+            for (int i = 0; i < 32; ++i) {
+                const double angle = static_cast<double>(i) * 6.283185307179586 / 32.0;
+                const double local_x = q * mass.major_radius * std::cos(angle);
+                const double local_z = q * mass.minor_radius * std::sin(angle);
+                const double x = mass.center.x + local_x * std::cos(mass.rotation) -
+                    local_z * std::sin(mass.rotation);
+                const double z = mass.center.z + local_x * std::sin(mass.rotation) +
+                    local_z * std::cos(mass.rotation);
+                largest_difference = std::max(largest_difference,
+                    std::abs(revised.sample_preview(x, z).design_height -
+                        legacy.sample_preview(x, z).design_height));
+                alpine_difference = std::max(alpine_difference,
+                    std::abs(alpine.sample_preview(x, z).design_height -
+                        revised.sample_preview(x, z).design_height));
+            }
+        }
+    }
+    CHECK(largest_difference > 1.0);
+    CHECK(alpine_difference > 10.0);
+    auto basin_config = legacy_config;
+    basin_config.preset = TerrainBlueprintPreset::MountainBasin;
+    const auto alpine_basin = TerrainBlueprint::generate(basin_config);
+    basin_config.blueprint_version = 2U;
+    const auto prior_basin = TerrainBlueprint::generate(basin_config);
+    const auto& diagnostic_mountain = *std::max_element(
+        alpine_basin.mountains().begin(), alpine_basin.mountains().end(),
+        [](const auto& a, const auto& b) {
+            return a.summit_height < b.summit_height;
+        });
+    const auto prior_mountain = std::find_if(prior_basin.mountains().begin(),
+        prior_basin.mountains().end(), [&](const auto& mass) {
+            return mass.id == diagnostic_mountain.id;
+        });
+    CHECK(prior_mountain != prior_basin.mountains().end());
+    if (prior_mountain != prior_basin.mountains().end()) {
+        CHECK(std::abs(diagnostic_mountain.summit_height /
+            prior_mountain->summit_height - 1.30) < 1.0e-12);
+        CHECK(diagnostic_mountain.shoulder_height == prior_mountain->shoulder_height);
+        const auto sample_on_slope = [&](const TerrainBlueprint& blueprint, double q) {
+            const double x = q * diagnostic_mountain.major_radius;
+            const double wx = diagnostic_mountain.center.x +
+                x * std::cos(diagnostic_mountain.rotation);
+            const double wz = diagnostic_mountain.center.z +
+                x * std::sin(diagnostic_mountain.rotation);
+            return blueprint.sample_preview(wx, wz).design_height;
+        };
+        const double summit_gain = sample_on_slope(alpine_basin, 0.0) -
+            sample_on_slope(prior_basin, 0.0);
+        const double upper_gain = sample_on_slope(alpine_basin, 0.30) -
+            sample_on_slope(prior_basin, 0.30);
+        // At q=1.32 this mass's summit profile and both drainage envelopes
+        // have ended. Choose a clear azimuth: the +major-axis toe overlaps a
+        // neighboring mountain and measures that peak's intentional increase.
+        bool isolated_toe_found = false;
+        double toe_gain = 0.0;
+        for (int i = 0; i < 128 && !isolated_toe_found; ++i) {
+            const double angle = 2.0 * std::numbers::pi * i / 128.0;
+            const double x = 1.32 * diagnostic_mountain.major_radius * std::cos(angle);
+            const double z = 1.32 * diagnostic_mountain.minor_radius * std::sin(angle);
+            const double wx = diagnostic_mountain.center.x +
+                x * std::cos(diagnostic_mountain.rotation) -
+                z * std::sin(diagnostic_mountain.rotation);
+            const double wz = diagnostic_mountain.center.z +
+                x * std::sin(diagnostic_mountain.rotation) +
+                z * std::cos(diagnostic_mountain.rotation);
+            bool clear = true;
+            for (const auto& other : alpine_basin.mountains()) {
+                if (other.id == diagnostic_mountain.id) continue;
+                const double dx = wx - other.center.x;
+                const double dz = wz - other.center.z;
+                const double local_x = dx * std::cos(other.rotation) +
+                    dz * std::sin(other.rotation);
+                const double local_z = -dx * std::sin(other.rotation) +
+                    dz * std::cos(other.rotation);
+                if (std::hypot(local_x / other.major_radius,
+                    local_z / other.minor_radius) < 1.35) {
+                    clear = false;
+                    break;
+                }
+            }
+            if (!clear) continue;
+            isolated_toe_found = true;
+            toe_gain = alpine_basin.sample_preview(wx, wz).design_height -
+                prior_basin.sample_preview(wx, wz).design_height;
+        }
+        std::cout << "Alpine peak revision summit=" << summit_gain <<
+            " upper=" << upper_gain << " toe=" << toe_gain << '\n';
+        CHECK(summit_gain > 100.0);
+        CHECK(upper_gain > 15.0);
+        CHECK(isolated_toe_found);
+        CHECK(std::abs(toe_gain) < 1.0e-6);
+    }
+    // Inspect the complete authored height after mountain/ridge composition,
+    // drainage, bank protection and landform blending. The diagnostic is
+    // sampled in world coordinates at roughly 30-50 m spacing, matching the
+    // near mountain mesh rather than only testing the analytic incision term.
+    for (const double q : {0.48, 0.66}) {
+        constexpr int sections = 256;
+        std::array<double,sections> heights{};
+        std::array<bool,sections> exposed{};
+        double minimum = std::numeric_limits<double>::infinity();
+        double maximum = -std::numeric_limits<double>::infinity();
+        double maximum_grade = 0.0;
+        int valleys = 0;
+        int valid_samples = 0;
+        for (int i = 0; i < sections; ++i) {
+            const double angle = 2.0 * std::numbers::pi * i / sections;
+            const double x = q * diagnostic_mountain.major_radius * std::cos(angle);
+            const double z = q * diagnostic_mountain.minor_radius * std::sin(angle);
+            const double wx = diagnostic_mountain.center.x +
+                x * std::cos(diagnostic_mountain.rotation) -
+                z * std::sin(diagnostic_mountain.rotation);
+            const double wz = diagnostic_mountain.center.z +
+                x * std::sin(diagnostic_mountain.rotation) +
+                z * std::cos(diagnostic_mountain.rotation);
+            const auto sample = alpine_basin.sample_preview(wx, wz);
+            heights[i] = sample.design_height;
+            exposed[i] = !sample.water && sample.river_bank_distance > 250.0 &&
+                sample.design_height > sample.water_surface + 90.0;
+            if (exposed[i]) {
+                ++valid_samples;
+                minimum = std::min(minimum, heights[i]);
+                maximum = std::max(maximum, heights[i]);
+            }
+            CHECK(std::isfinite(heights[i]));
+        }
+        for (int i = 0; i < sections; ++i) {
+            const int before = (i + sections - 1) % sections;
+            const int after = (i + 1) % sections;
+            if (!exposed[i] || !exposed[before] || !exposed[after]) continue;
+            const double angle = 2.0 * std::numbers::pi * i / sections;
+            const double next_angle = 2.0 * std::numbers::pi * after / sections;
+            const double dx = q * diagnostic_mountain.major_radius *
+                (std::cos(next_angle) - std::cos(angle));
+            const double dz = q * diagnostic_mountain.minor_radius *
+                (std::sin(next_angle) - std::sin(angle));
+            maximum_grade = std::max(maximum_grade,
+                std::abs(heights[after] - heights[i]) / std::hypot(dx, dz));
+            const int flank_left = (i + sections - 4) % sections;
+            const int flank_right = (i + 4) % sections;
+            if (exposed[flank_left] && exposed[flank_right] &&
+                heights[i] < heights[before] && heights[i] <= heights[after] &&
+                heights[i] + 8.0 < heights[flank_left] &&
+                heights[i] + 8.0 < heights[flank_right]) ++valleys;
+        }
+        std::cout << "Alpine final cross section q=" << q <<
+            " min=" << minimum << " max=" << maximum <<
+            " grade=" << maximum_grade << " gullies=" << valleys <<
+            " valid=" << valid_samples << '\n';
+        CHECK(std::isfinite(minimum) && std::isfinite(maximum));
+        CHECK(valid_samples >= sections / 4);
+        CHECK(maximum - minimum > 80.0);
+        CHECK(valleys >= 12);
+        CHECK(maximum_grade < 1.5);
+    }
+    TerrainConfig old_map{};
+    old_map.fixture = TerrainFixture::RiverValley;
+    old_map.seed = 1701U;
+    old_map.generator_version = terrain_generator_blueprint_version;
+    TerrainConfig new_map = old_map;
+    new_map.generator_version = terrain_generator_landform_blueprint_version;
+    const auto old_height = procedural_height(old_map, mountain.center.x, mountain.center.z);
+    const auto new_height = procedural_height(new_map, mountain.center.x, mountain.center.z);
+    CHECK(std::isfinite(old_height) && std::isfinite(new_height));
+    CHECK(hachiyo_landform_height(3000.0, 3000.0) == hachiyo_height(3000.0, 3000.0));
+    CHECK(std::abs(hachiyo_landform_height(120.0, 1500.0) -
+        hachiyo_height(120.0, 1500.0)) > 0.1);
+    CHECK(hachiyo_alpine_height(3000.0, 3000.0) == hachiyo_height(3000.0, 3000.0));
+    CHECK(std::abs(hachiyo_alpine_height(120.0, 1500.0) -
+        hachiyo_landform_height(120.0, 1500.0)) > 0.1);
+    // The western and northern drainage systems overlap in the northwest.
+    // Probe the west==north line from both sides at sub-metre separation;
+    // a hard orientation switch would create a height step here.
+    for (const double x : {200.0,300.0,400.0}) {
+        const double z=440.0-760.0*(660.0-x)/900.0;
+        const double west_side=hachiyo_landform_height(x-0.01,z);
+        const double north_side=hachiyo_landform_height(x+0.01,z);
+        CHECK(std::isfinite(west_side) && std::isfinite(north_side));
+        CHECK(std::abs(west_side-north_side)<0.1);
+    }
+    for (const auto version : {terrain_generator_hachiyo_version,
+             terrain_generator_landform_hachiyo_version,
+             terrain_generator_alpine_hachiyo_version}) {
+        TerrainConfig hachiyo_config{};
+        hachiyo_config.fixture = TerrainFixture::RiverValley;
+        hachiyo_config.generator_version = version;
+        TerrainHeightfield source(hachiyo_config);
+        const float expected = version == terrain_generator_hachiyo_version ?
+            static_cast<float>(hachiyo_height(120.0, 1500.0)) :
+            version == terrain_generator_landform_hachiyo_version ?
+            static_cast<float>(hachiyo_landform_height(120.0, 1500.0)) :
+            static_cast<float>(hachiyo_alpine_height(120.0, 1500.0));
+        CHECK(source.sample_generated_height(120.0, 1500.0) == expected);
+        // Dry western hills must not inherit the zero-distance shoreline
+        // default. Both geographic banks cross zero at the actual waterline.
+        const auto hill_bank=source.sample_authored_surface(-2000.0,1500.0);
+        CHECK(hill_bank.available && !hill_bank.water);
+        CHECK(hill_bank.river_bank_distance>1000.0);
+        const double river_edge=hachiyo_river_x(1500.0)+hachiyo_river_water_bank_radius;
+        const auto river_inner=source.sample_authored_surface(river_edge-1.0,1500.0);
+        const auto river_outer=source.sample_authored_surface(river_edge+1.0,1500.0);
+        CHECK(river_inner.water && !river_outer.water);
+        CHECK(river_inner.river_bank_distance<0.0 && river_outer.river_bank_distance>0.0);
+        CHECK(std::abs(source.sample_authored_surface(river_edge,1500.0).river_bank_distance)<1.0e-8);
+        const double coast_edge=hachiyo_coast_x(1500.0)-hachiyo_coast_water_bank_offset;
+        const auto coast_inner=source.sample_authored_surface(coast_edge+1.0,1500.0);
+        const auto coast_outer=source.sample_authored_surface(coast_edge-1.0,1500.0);
+        CHECK(coast_inner.water && !coast_outer.water);
+        CHECK(coast_inner.river_bank_distance<0.0 && coast_outer.river_bank_distance>0.0);
+        CHECK(std::abs(source.sample_authored_surface(coast_edge,1500.0).river_bank_distance)<1.0e-8);
+        TerrainHeightfield restored;
+        const auto saved = source.capture_persistent_state();
+        std::string error;
+        CHECK(restored.restore_persistent_state(saved, &error));
+        CHECK(restored.config().generator_version == version);
+        CHECK(restored.sample_generated_height(120.0, 1500.0) == expected);
+    }
+    for (const auto version : {terrain_generator_blueprint_version,
+             terrain_generator_landform_blueprint_version,
+             terrain_generator_alpine_blueprint_version}) {
+        TerrainConfig blueprint_config{};
+        blueprint_config.fixture = TerrainFixture::RiverValley;
+        blueprint_config.seed = 1701U;
+        blueprint_config.generator_version = version;
+        TerrainHeightfield source(blueprint_config), restored;
+        const auto before = source.sample_generated_height(900.0, 1200.0);
+        std::string error;
+        CHECK(restored.restore_persistent_state(source.capture_persistent_state(), &error));
+        CHECK(restored.config().generator_version == version);
+        CHECK(restored.sample_generated_height(900.0, 1200.0) == before);
+        CHECK(overview_height(restored.config(), 900.0, 1200.0) ==
+            overview_height(blueprint_config, 900.0, 1200.0));
+    }
+}
+
 } // namespace
 
 int main() {
     deterministic_feature_tests();
+    authoritative_channel_shape_tests();
+    physical_relief_tests();
     diagnostic_tests();
     macro_addressing_tests();
     compatibility_boundary_tests();
     world_preview_tests();
     heightfield_v6_tests();
+    connected_drainage_tests();
+    landform_version_tests();
     if (failures == 0) std::cout << "metroplex_terrain_blueprint_tests: all checks passed\n";
     else std::cout << "metroplex_terrain_blueprint_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

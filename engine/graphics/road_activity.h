@@ -3,8 +3,10 @@
 #include "engine/graphics/road_render.h"
 #include "engine/transport/road_network_source.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <memory>
 
@@ -30,17 +32,45 @@ struct RoadActivityVisibility {
 [[nodiscard]] RoadActivityVisibility road_activity_visibility_for_camera(
     double world_height) noexcept;
 
+// Vertex-to-vertex GPU interpolation is valid only when both snapshots retain
+// the exact topology and semantic stream. Otherwise the renderer snaps to the
+// new snapshot rather than morphing unrelated actors through the city.
+[[nodiscard]] inline bool road_activity_meshes_interpolate(
+    const RoadRenderMesh& previous, const RoadRenderMesh& current) noexcept {
+    return !previous.vertices.empty() && previous.vertices.size() == current.vertices.size() &&
+        previous.indices == current.indices &&
+        previous.structural_values == current.structural_values;
+}
+
+[[nodiscard]] std::uint64_t road_activity_topology_hash(const RoadRenderMesh& mesh) noexcept;
+// Hashes the final, ordered semantic actor keys. Geometry topology alone cannot
+// distinguish two different actors that happen to use the same model/style.
+[[nodiscard]] std::uint64_t road_activity_actor_identity_signature(
+    std::span<const std::uint64_t> ordered_actor_keys) noexcept;
+
 struct RoadActivityConfig {
     friend bool operator==(const RoadActivityConfig&, const RoadActivityConfig&) = default;
     // Bounded geometry/route reuse; false retains the reference path for A/B tests.
     bool cache_centerlines = true;
-    std::size_t maximum_vehicles = 320U;
-    std::size_t maximum_pedestrians = 192U;
-    std::size_t maximum_flow_ribbons = 1024U;
-    // Slightly above the combined default actor budget: enough origins to
-    // fill it without paying to construct routes that cannot be drawn.
-    std::size_t maximum_origin_segments = 640U;
+    bool compact_instances = false;
+    // The guard-bounds centre can move kilometres toward the horizon in a
+    // shallow view. Keep nearby actors detailed using the camera's ground
+    // position as a second LOD reference, without changing their simulation.
+    bool camera_lod_reference_valid = false;
+    double camera_lod_x = 0.0;
+    double camera_lod_z = 0.0;
+    // Default play has no arbitrary object-count truncation after the spatial
+    // visibility query. Tests and deterministic captures may still opt into a
+    // finite count explicitly; GPU/index/memory limits remain authoritative.
+    std::size_t maximum_vehicles = std::numeric_limits<std::size_t>::max();
+    std::size_t maximum_pedestrians = std::numeric_limits<std::size_t>::max();
+    std::size_t maximum_flow_ribbons = std::numeric_limits<std::size_t>::max();
+    std::size_t maximum_origin_segments = std::numeric_limits<std::size_t>::max();
     std::size_t maximum_route_legs = 8U;
+    // The synchronous/capture fallback expands bodies instead of instancing
+    // them. Bound its actual vertex/index/semantic payload, prioritizing actors
+    // nearest the camera before distant representatives. Simulation is unchanged.
+    std::size_t maximum_baked_geometry_bytes = 128U * 1024U * 1024U;
     // Zero-flow playable fixtures may still request a bounded inhabited-city
     // presentation baseline before the first aggregate assignment cadence.
     // Ordinary simulation keeps the existing one-car/no-pedestrian minimum;
@@ -60,6 +90,7 @@ struct RoadActivityConfig {
 };
 
 struct RoadActivityMetrics {
+    double candidate_ms = 0.0, separation_ms = 0.0, geometry_ms = 0.0;
     std::size_t centerline_builds = 0U;
     std::size_t centerline_cache_hits = 0U;
     std::size_t route_builds = 0U, route_cache_hits = 0U, resident_routes = 0U;
@@ -80,7 +111,49 @@ struct RoadActivityMetrics {
     // where a complete car snapped sideways at the exact junction centre.
     std::size_t turning_vehicle_count = 0U;
     std::size_t flow_ribbon_count = 0U;
+    std::uint64_t actor_identity_signature = 0U;
+    std::array<std::size_t, 3U> instance_lod_counts{};
+    std::size_t baked_budget_rejected_actor_count = 0U;
+    std::size_t baked_distance_culled_actor_count = 0U;
 };
+
+struct RoadActorInstance {
+    std::uint64_t stable_id = 0U;
+    std::array<float, 3> position{};
+    float yaw = 0.0F;
+    std::array<float, 3> previous_position{};
+    float previous_yaw = 0.0F;
+    std::array<float, 4> tint{1, 1, 1, 1};
+};
+
+struct RoadActorInstanceGroup {
+    std::uint32_t template_key = 0U;
+    std::shared_ptr<const RoadRenderMesh> geometry; // localized, immutable and shared across snapshots
+    std::vector<RoadActorInstance> instances;
+};
+
+struct RoadActorInstanceScene {
+    std::vector<RoadActorInstanceGroup> groups;
+    std::size_t actor_count = 0U;
+};
+
+[[nodiscard]] inline constexpr std::uint32_t road_actor_instance_lod(
+    double distance, bool pedestrian) noexcept {
+    return pedestrian ? (distance > 140.0 ? 2U : distance > 50.0 ? 1U : 0U) :
+        (distance > 300.0 ? 2U : distance > 100.0 ? 1U : 0U);
+}
+
+[[nodiscard]] inline constexpr std::uint32_t road_actor_instance_lod_near_camera(
+    double bounds_center_distance, double camera_ground_distance,
+    bool pedestrian) noexcept {
+    return road_actor_instance_lod(
+        std::min(bounds_center_distance,camera_ground_distance),pedestrian);
+}
+
+[[nodiscard]] inline constexpr bool road_actor_instance_template_is_vehicle(
+    std::uint32_t template_key) noexcept {
+    return template_key < 216U && template_key % 72U < 24U;
+}
 
 class RoadActivityCache {
 public:
@@ -94,7 +167,7 @@ private:
     friend RoadRenderMesh build_representative_road_activity(
         const transport::RoadNetworkSource&, std::span<const transport::RoadSegmentTrafficStats>,
         double, const terrain::TerrainHeightfield*, const RoadRenderBounds*,
-        RoadActivityConfig, RoadActivityMetrics*, RoadActivityCache*);
+        RoadActivityConfig, RoadActivityMetrics*, RoadActivityCache*, RoadActorInstanceScene*);
 };
 
 // The transport simulation remains aggregate. This creates a bounded,
@@ -112,6 +185,15 @@ private:
     const RoadRenderBounds* render_bounds = nullptr,
     RoadActivityConfig config = {},
     RoadActivityMetrics* output_metrics = nullptr,
-    RoadActivityCache* cache = nullptr);
+    RoadActivityCache* cache = nullptr,
+    RoadActorInstanceScene* output_instances = nullptr);
+
+[[nodiscard]] RoadRenderMesh build_road_vehicle_style_specimen(std::uint8_t style);
+
+// Parked dressing uses the exact moving actor, centered at the supplied pose.
+// Elevation is tyre contact height; heading zero points the cab along +X.
+[[nodiscard]] RoadRenderMesh build_parked_road_vehicle_visual(std::uint8_t style,
+    double x, double z, double elevation, double heading,
+    const std::array<float,4>& color = {.42F,.46F,.49F,1.0F});
 
 } // namespace metroplex::graphics

@@ -87,9 +87,9 @@ def main() -> int:
         )
     markdown.extend([
         "",
-        "The probe checks an initially empty Standard city, non-Sandbox unlocks, road and residential zoning, independently placed power/water/sewage facilities and lines, connected service, residential construction start/completion, residents, live municipal revenue, Settlement, civic unlock, two stations, depot, active local service, tutorial completion, city save, and subsystem reconstruction after load.",
+        "The probe checks an initially empty Standard city, non-Sandbox unlocks, road and residential zoning, independently placed power/water/sewage facilities and lines, connected service, default-duration parcel construction, production migration into completed homes without population injection, live municipal revenue, normal Settlement progression, civic unlock, two stations, depot, active local service, tutorial completion, city save, and subsystem reconstruction after load.",
         "",
-        "Physical WebView clicks and the independent five-person novice study remain manual acceptance items.",
+        "Tutorial record_action calls are semantic API adapters for scenario events; they are not evidence of DOM input delivery. Physical WebView clicks are covered by the separate real-app acceptance path, and the independent five-person novice study remains a manual acceptance item.",
     ])
     (output_dir / "p1_03_acceptance.md").write_text(
         "\n".join(markdown) + "\n", encoding="utf-8"

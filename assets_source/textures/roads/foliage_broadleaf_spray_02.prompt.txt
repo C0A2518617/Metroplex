@@ -1,0 +1,12 @@
+Generator: OpenAI built-in image generation tool
+Generated: 2026-09-17
+Initial source artifact: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-e851d2b5-6cde-4540-9ef0-b7e85ffd2259.png
+Final edited artifact: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-b83c7db0-7d02-4f82-ab01-6c04e00b1651.png
+Workspace copy: assets_source/textures/roads/foliage_broadleaf_spray_02.png
+Use case: photorealistic-natural, followed by precise-object-edit
+Asset type: transparent RGBA game foliage-card atlas
+Primary request: natural Japanese lowland broadleaf branchlet with varied small leaves, fine branching twigs, desaturated greens, vein and edge detail, and transparent negative space
+Edit: increase true alpha coverage by adding small leaves and branchlets without enlarging the original leaves
+Lighting: flat neutral overcast diffuse color
+Constraints: genuine transparent alpha; clean edges; no baked shadow or specular; no text, logo, watermark, border, background, fern rows, radial rosette, or vivid plastic green
+Measured alpha coverage: 34.85 percent at alpha 128; 45.64 percent at alpha greater than zero

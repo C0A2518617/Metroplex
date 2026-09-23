@@ -1,8 +1,14 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startRailService, undoLastRailLineStop } from "./TransportTray";
+import { authoritativeSnapshotStore } from "../../bridge/webViewBridge";
+import { patchUiSession } from "../../state/uiSessionStore";
+import { activateTransportCategory, setRailServiceRunning, startRailService, TransportTray, undoLastRailLineStop } from "./TransportTray";
 
 describe("rail line editor commands", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    authoritativeSnapshotStore.set(null);
+    vi.unstubAllGlobals();
+  });
 
   it("uses the native back action for Undo stop", () => {
     const postMessage = vi.fn();
@@ -16,6 +22,46 @@ describe("rail line editor commands", () => {
     }));
   });
 
+  it("activates the native track cursor when switching back from stations", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
+
+    expect(activateTransportCategory("station", "Surface", 0)?.id).toBe("rail.station.local");
+    expect(activateTransportCategory("track", "Surface", 0)?.id).toBe("rail.track.double");
+
+    expect(postMessage).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      type:"control", name:"RailStationLocal",
+    }));
+    expect(postMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      type:"railTrackConfig", tracks:2, elevation:"Surface", height:0,
+    }));
+  });
+
+  it("retains station height in the track config and leaves service start explicit", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
+
+    activateTransportCategory("track", "Elevated", 9);
+    activateTransportCategory("service", "Elevated", 9);
+
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type:"railTrackConfig", elevation:"Elevated", height:9,
+    }));
+  });
+
+  it("restores the authoritative single-track choice after visiting Stations", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
+
+    activateTransportCategory("station", "Underground", -6, false, 1);
+    expect(activateTransportCategory("track", "Underground", -6, false, 1)?.id)
+      .toBe("rail.track.single");
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      type:"railTrackConfig", tracks:1, elevation:"Underground", height:-6,
+    }));
+  });
+
   it("starts route editing as an action rather than selecting a service object", () => {
     const postMessage = vi.fn();
     vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
@@ -26,5 +72,49 @@ describe("rail line editor commands", () => {
       type: "control",
       name: "RailService",
     }));
+  });
+
+  it("uses explicit start and suspend actions so stale snapshots cannot invert intent", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("window", { chrome: { webview: { postMessage } } });
+
+    setRailServiceRunning(42, true);
+    setRailServiceRunning(42, false);
+
+    expect(postMessage).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      type: "railService", action: "start", serviceId: 42,
+    }));
+    expect(postMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      type: "railService", action: "suspend", serviceId: 42,
+    }));
+  });
+
+  it("explains native hourly values, readiness and non-comparative demand in Japanese", () => {
+    vi.stubGlobal("window", { MetroplexI18n: { locale:"ja" } });
+    patchUiSession({ transportCategory:"service" });
+    authoritativeSnapshotStore.set({
+      type:"snapshot", unlocks:{ rail:true },
+      rail:{
+        line:{ active:false },
+        services:[{
+          id:7, name:"環状線", state:"Suspended", fare:2,
+          riders:60, fareRevenue:120, operatingCost:80, operatingBalance:40,
+          readiness:"RouteDisconnected",
+        }],
+        impact:{
+          servedTripsPerHour:60, unservedTripsPerHour:5, modeShare:0.25,
+          transportFeedbackAvailable:true, roadMaxVolumeCapacity:1.2,
+          jobAccessibility:0.8,
+        },
+      },
+    });
+
+    const markup = renderToStaticMarkup(<TransportTray close={() => {}} />);
+
+    expect(markup).toContain("線路・駅の維持費");
+    expect(markup).toContain("線路を選択した駅ホームまで接続してください");
+    expect(markup).toContain("最混雑道路の交通量 / 容量");
+    expect(markup).toContain("条件を固定した整備前後比較ではありません");
+    expect(markup).toContain("路線収支 / 時");
   });
 });

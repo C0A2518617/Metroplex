@@ -399,10 +399,14 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         base.sales = nonnegative(e.household_demand) + nonnegative(e.sectors[static_cast<std::size_t>(economy::Sector::Services)].sales);
         base.total = base.residential + base.commercial + base.industrial + base.office + base.income + base.sales;
         const auto capacity = std::max(1.0, static_cast<double>(world.chunks()[i].aggregate().population) * 100.0 + base.residential);
-        base.residential_burden += (std::clamp(effective_tax_rates_[0] * base.residential / capacity * 12.0, 0.0, 1.0) - base.residential_burden) * config_.burden_smoothing;
-        base.commercial_burden += (std::clamp(effective_tax_rates_[1] * base.commercial / std::max(1.0, base.commercial + base.income) * 12.0, 0.0, 1.0) - base.commercial_burden) * config_.burden_smoothing;
-        base.industrial_burden += (std::clamp(effective_tax_rates_[2] * base.industrial / std::max(1.0, base.industrial + base.income) * 12.0, 0.0, 1.0) - base.industrial_burden) * config_.burden_smoothing;
-        base.office_burden += (std::clamp(effective_tax_rates_[3] * base.office / std::max(1.0, base.office + base.income) * 12.0, 0.0, 1.0) - base.office_burden) * config_.burden_smoothing;
+        // Preserve the normal/default calibration while actually applying the
+        // configured tax tolerance (Easy/Hard adjust this scale). Apply once,
+        // before smoothing, so every downstream market sees the same burden.
+        const double burden_factor = 12.0 * config_.tax_burden_scale / 0.08;
+        base.residential_burden += (std::clamp(effective_tax_rates_[0] * base.residential / capacity * burden_factor, 0.0, 1.0) - base.residential_burden) * config_.burden_smoothing;
+        base.commercial_burden += (std::clamp(effective_tax_rates_[1] * base.commercial / std::max(1.0, base.commercial + base.income) * burden_factor, 0.0, 1.0) - base.commercial_burden) * config_.burden_smoothing;
+        base.industrial_burden += (std::clamp(effective_tax_rates_[2] * base.industrial / std::max(1.0, base.industrial + base.income) * burden_factor, 0.0, 1.0) - base.industrial_burden) * config_.burden_smoothing;
+        base.office_burden += (std::clamp(effective_tax_rates_[3] * base.office / std::max(1.0, base.office + base.income) * burden_factor, 0.0, 1.0) - base.office_burden) * config_.burden_smoothing;
         const auto rate_factor = [&](double rate) { return config_.collection_efficiency * std::max(0.10, 1.0 - config_.high_rate_base_decay * std::pow(rate / 0.20, 1.4)); };
         revenue_.categories[0] += effective_tax_rates_[0] * base.residential * rate_factor(effective_tax_rates_[0]);
         revenue_.categories[1] += effective_tax_rates_[1] * base.commercial * rate_factor(effective_tax_rates_[1]);
@@ -426,7 +430,16 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     }
     for (const auto& facility : civic.facilities()) {
         const auto service = static_cast<std::size_t>(facility.service);
-        if (service < 4U && facility.enabled) expenditure_.operating[service] += facility.capacity * config_.civic_cost_per_capacity[service] * effective_civic_funding_[service];
+        constexpr std::array operating_category_by_civic_service{
+            OperatingCategory::Fire, OperatingCategory::Police,
+            OperatingCategory::Healthcare, OperatingCategory::Education};
+        if (service < operating_category_by_civic_service.size() && facility.enabled) {
+            const auto category = static_cast<std::size_t>(
+                operating_category_by_civic_service[service]);
+            expenditure_.operating[category] += facility.capacity *
+                config_.civic_cost_per_capacity[service] *
+                effective_civic_funding_[service];
+        }
     }
     const auto healthcare_index = static_cast<std::size_t>(civic::CivicServiceType::Healthcare);
     const auto& healthcare = civic.services()[healthcare_index];

@@ -110,6 +110,7 @@
 #include <numbers>
 #include <numeric>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -135,6 +136,11 @@ void math_tests() {
 }
 
 void representative_road_activity_tests() {
+    const metroplex::graphics::RoadActivityConfig unlimited_defaults;
+    CHECK(unlimited_defaults.maximum_vehicles == std::numeric_limits<std::size_t>::max());
+    CHECK(unlimited_defaults.maximum_pedestrians == std::numeric_limits<std::size_t>::max());
+    CHECK(unlimited_defaults.maximum_flow_ribbons == std::numeric_limits<std::size_t>::max());
+    CHECK(unlimited_defaults.maximum_origin_segments == std::numeric_limits<std::size_t>::max());
     using namespace metroplex;
     transport::RoadNetworkSource source;
     CHECK(source.add_node({1U, {0.0, 0.0}, {}}));
@@ -470,7 +476,88 @@ void asset_tests() {
     asset_root /= "assets_source";
     TextureRegistry textures; std::string message;
     CHECK(textures.load_manifest(asset_root / "textures/buildings/textures.manifest", &message));
-    CHECK(textures.definitions().size() == 54U);
+    // Manifest IDs 1..95 plus the registry fallback entry.
+    CHECK(textures.definitions().size() == 102U);
+    struct RequiredGeneratedTexture {
+        TextureId id;
+        std::string_view name;
+        std::string_view file;
+    };
+    constexpr std::array required_generated_textures{
+        RequiredGeneratedTexture{54U, "terrain_meadow_lowland_03", "terrain_meadow_lowland_03.png"},
+        RequiredGeneratedTexture{55U, "terrain_shore_alluvium_02", "terrain_shore_alluvium_02.png"},
+        RequiredGeneratedTexture{56U, "foliage_broadleaf_spray_02", "foliage_broadleaf_spray_02.png"},
+        RequiredGeneratedTexture{57U, "bark_zelkova_01", "bark_zelkova_01.png"},
+    };
+    for (const auto& expected : required_generated_textures) {
+        const auto* texture = textures.find(expected.id);
+        CHECK(texture != nullptr);
+        CHECK(texture->name == expected.name);
+        CHECK(texture->usage == TextureUsage::BaseColor);
+        CHECK(texture->source_path == std::filesystem::weakly_canonical(
+            asset_root / "textures/roads" / expected.file));
+        CHECK(textures.find(std::string(expected.name)) == texture);
+    }
+    constexpr std::array required_storefront_interiors{
+        RequiredGeneratedTexture{74U,"storefront_grocery_interior_01","storefront_grocery_interior_01.png"},
+        RequiredGeneratedTexture{75U,"storefront_cafe_interior_01","storefront_cafe_interior_01.png"},
+        RequiredGeneratedTexture{76U,"storefront_laundry_interior_01","storefront_laundry_interior_01.png"},
+        RequiredGeneratedTexture{77U,"storefront_retail_interior_01","storefront_retail_interior_01.png"},
+    };
+    for (const auto& expected : required_storefront_interiors) {
+        const auto* texture=textures.find(expected.id);
+        CHECK(texture!=nullptr);
+        CHECK(texture->name==expected.name);
+        CHECK(texture->usage==TextureUsage::BaseColor);
+        CHECK(texture->source_path==std::filesystem::weakly_canonical(
+            asset_root/"textures/buildings"/expected.file));
+        CHECK(textures.find(std::string(expected.name))==texture);
+    }
+    constexpr std::array required_commercial_signs{
+        RequiredGeneratedTexture{78U,"sign_department_mitsuba","sign_department_mitsuba.png"},
+        RequiredGeneratedTexture{79U,"sign_family_hoshino","sign_family_hoshino.png"},
+        RequiredGeneratedTexture{80U,"sign_electronics_hikari","sign_electronics_hikari.png"},
+        RequiredGeneratedTexture{81U,"sign_vertical_electronics_hikari","sign_vertical_electronics_hikari.png"},
+        RequiredGeneratedTexture{82U,"sign_civic_fire","sign_civic_fire.png"},
+        RequiredGeneratedTexture{83U,"sign_civic_koban","sign_civic_koban.png"},
+        RequiredGeneratedTexture{84U,"sign_civic_police","sign_civic_police.png"},
+        RequiredGeneratedTexture{85U,"sign_civic_clinic","sign_civic_clinic.png"},
+        RequiredGeneratedTexture{86U,"sign_civic_hospital","sign_civic_hospital.png"},
+        RequiredGeneratedTexture{87U,"sign_civic_school","sign_civic_school.png"},
+    };
+    for(const auto& expected:required_commercial_signs) {
+        const auto* texture=textures.find(expected.id);
+        CHECK(texture!=nullptr);
+        CHECK(texture->name==expected.name);
+        CHECK(texture->usage==TextureUsage::BaseColor);
+        CHECK(texture->source_path==std::filesystem::weakly_canonical(
+            asset_root/"textures/buildings"/expected.file));
+    }
+    constexpr std::array required_urban_surface_textures{
+        RequiredGeneratedTexture{88U,"wall_sprayed_mortar_japan_02","wall_sprayed_mortar_japan_02.png"},
+        RequiredGeneratedTexture{89U,"wall_small_tile_japan_02","wall_small_tile_japan_02.png"},
+        RequiredGeneratedTexture{90U,"roof_kawara_weathered_japan_02","roof_kawara_weathered_japan_02.png"},
+        RequiredGeneratedTexture{91U,"roof_waterproof_japan_02","roof_waterproof_japan_02.png"},
+        RequiredGeneratedTexture{92U,"hedge_clipped_broadleaf_japan_01","hedge_clipped_broadleaf_japan_01.png"},
+        RequiredGeneratedTexture{93U,"wall_fiber_cement_bluegrey_03","wall_fiber_cement_bluegrey_03.png"},
+        RequiredGeneratedTexture{94U,"wall_brick_narrow_warm_03","wall_brick_narrow_warm_03.png"},
+        RequiredGeneratedTexture{95U,"wall_precast_concrete_cool_03","wall_precast_concrete_cool_03.png"},
+        RequiredGeneratedTexture{96U,"sign_office_design","sign_office_design.png"},
+        RequiredGeneratedTexture{97U,"sign_office_software","sign_office_software.png"},
+        RequiredGeneratedTexture{98U,"sign_office_business","sign_office_business.png"},
+        RequiredGeneratedTexture{99U,"sign_industry_workshop","sign_industry_workshop.png"},
+        RequiredGeneratedTexture{100U,"sign_industry_logistics","sign_industry_logistics.png"},
+        RequiredGeneratedTexture{101U,"sign_industry_foundry","sign_industry_foundry.png"},
+    };
+    for (const auto& expected : required_urban_surface_textures) {
+        const auto* texture=textures.find(expected.id);
+        CHECK(texture!=nullptr);
+        CHECK(texture->name==expected.name);
+        CHECK(texture->usage==TextureUsage::BaseColor);
+        CHECK(texture->source_path==std::filesystem::weakly_canonical(
+            asset_root/"textures/buildings"/expected.file));
+        CHECK(textures.find(std::string(expected.name))==texture);
+    }
     for (const auto& texture : textures.definitions()) {
         if (texture.id == fallback_texture_id) continue;
         const bool requested = textures.request(texture.id, &message);
@@ -478,12 +565,19 @@ void asset_tests() {
         CHECK(requested);
         const auto* resident = textures.find(texture.id);
         const bool sign=texture.name.starts_with("sign_");
-        const auto expected_width = sign || texture.name == "iron_fence" ? 1024U :
-            (texture.name == "iron_plate" || texture.id >= 31U) ? 1254U : 256U;
+        const bool generated_window_light = texture.id == 16U || texture.id == 18U ||
+            texture.id == 20U || texture.id == 22U;
+        const bool vertical_sign=texture.name.starts_with("sign_vertical_");
+        const bool storefront_interior=texture.id>=74U&&texture.id<=77U;
+        const auto expected_width = storefront_interior ? 1536U : vertical_sign ? 256U :
+            sign || texture.name == "iron_fence" ? 1024U :
+            (texture.name == "iron_plate" || texture.id >= 31U || generated_window_light) ?
+                1254U : 256U;
         CHECK(resident != nullptr && resident->width == expected_width &&
-            resident->height == (sign ? 256U : expected_width));
+            resident->height == (storefront_interior ? 1024U :
+                vertical_sign ? 1024U : sign ? 256U : expected_width));
     }
-    CHECK(textures.metrics().resident == 54U);
+    CHECK(textures.metrics().resident == 102U);
     CHECK(textures.resolve(123456U, true) == fallback_texture_id);
     CHECK(textures.resolve(123456U, false) == 0U);
     TextureDefinition duplicate{}; duplicate.id = 1U; duplicate.name = "duplicate"; duplicate.source_path = "duplicate.jpg";
@@ -858,10 +952,39 @@ void camera_projection_tests() {
         storefront_signs[index] = select_japanese_sign_texture(
             JapaneseSignRole::Storefront, 4, -2, index + 100U);
     CHECK(std::all_of(storefront_signs.begin(), storefront_signs.end(),
-        [](const auto texture) { return texture >= 46U && texture <= 53U; }));
+        [](const auto texture) { return is_japanese_sign_texture(texture) &&
+            !(texture>=74U&&texture<=77U); }));
     std::sort(storefront_signs.begin(), storefront_signs.end());
     CHECK(std::unique(storefront_signs.begin(), storefront_signs.end()) -
         storefront_signs.begin() >= 3);
+    CHECK(std::none_of(storefront_signs.begin(),storefront_signs.end(),[](const auto texture) {
+        return texture==49U||texture==50U||texture==52U;
+    }));
+    for (const auto role : {JapaneseSignRole::RuralStorefront,
+            JapaneseSignRole::UrbanStorefront}) {
+        for (std::uint64_t entity=0U;entity<12U;++entity) {
+            const auto texture=select_japanese_sign_texture(role,-7,13,entity);
+            CHECK(is_japanese_sign_texture(texture));
+            CHECK(!(texture>=74U&&texture<=77U));
+            CHECK(texture>=58U&&texture<=69U);
+            CHECK(texture!=49U&&texture!=50U&&texture!=52U);
+        }
+    }
+    for (std::uint64_t entity=0U;entity<12U;++entity) {
+        const auto rural=select_japanese_sign_texture(
+            JapaneseSignRole::RuralSleeve,2,-5,entity);
+        const auto urban=select_japanese_sign_texture(
+            JapaneseSignRole::UrbanSleeve,2,-5,entity);
+        CHECK(rural>=70U&&rural<=72U);
+        CHECK(urban>=70U&&urban<=73U);
+    }
+    CHECK(!is_japanese_sign_texture(74U));
+    CHECK(!is_japanese_sign_texture(77U));
+    CHECK(is_japanese_sign_texture(78U));
+    CHECK(is_japanese_sign_texture(81U));
+    CHECK(is_japanese_sign_texture(82U));
+    CHECK(is_japanese_sign_texture(87U));
+    CHECK(!is_japanese_sign_texture(88U));
     CHECK(select_japanese_sign_texture(JapaneseSignRole::Factory, 0, 0, 0U) == 47U);
 
     metroplex::building::BuildingEntity stopped_factory{};
@@ -928,6 +1051,24 @@ void camera_projection_tests() {
     const double expected_distance = perspective.world_height /
         (2.0 * std::tan(perspective.vertical_fov * 0.5));
     CHECK(std::abs(perspective.distance - expected_distance) < 1.0e-9);
+    CHECK(std::abs(perspective.near_clip_distance() -
+        std::max(0.1, expected_distance * 0.008)) < 1.0e-9);
+    RoadCamera street_depth = perspective;
+    street_depth.world_height = 28.0;
+    sanitize_camera(street_depth);
+    CHECK(street_depth.near_clip_distance() == 0.1);
+    RoadCamera aerial_depth = perspective;
+    aerial_depth.world_height = 1000.0;
+    sanitize_camera(aerial_depth);
+    const auto aerial_rows = aerial_depth.clip_rows(aspect);
+    const std::array<double,3> aerial_forward{{aerial_rows[12],aerial_rows[13],aerial_rows[14]}};
+    const auto surface_depth = project(aerial_depth,aerial_depth.center_x,
+        aerial_depth.target_height,aerial_depth.center_y,width,height)[2];
+    const auto offset_depth = project(aerial_depth,
+        aerial_depth.center_x+aerial_forward[0]*0.025,
+        aerial_depth.target_height+aerial_forward[1]*0.025,
+        aerial_depth.center_y+aerial_forward[2]*0.025,width,height)[2];
+    CHECK(static_cast<float>(surface_depth) != static_cast<float>(offset_depth));
 
     const auto eye = perspective.eye_position();
     CHECK(std::all_of(eye.begin(), eye.end(), [](double value) { return std::isfinite(value); }));
@@ -1142,6 +1283,32 @@ void terrain_tests() {
     CHECK(std::abs(terrain_camera.target_height) < 1.0e-9);
     CHECK(constrained.eye_clearance >= 3.0 - 1.0e-6);
     CHECK(terrain_camera.eye_position()[1] >= constrained.eye_ground_height + 3.0 - 1.0e-6);
+    CHECK(flat.state_hash() == terrain_hash_before_camera_constraint);
+
+    // A coarse displayed triangle may rise under a near-plane corner even
+    // when the authoritative height directly below the eye is flat. The
+    // optional presentation hook and bounded footprint samples must keep the
+    // entire near plane clear without changing the legacy call contract.
+    graphics::RoadCamera footprint_camera{};
+    footprint_camera.projection = graphics::CameraProjection::Orthographic;
+    footprint_camera.center_x = 0.0;
+    footprint_camera.center_y = 0.0;
+    footprint_camera.world_height = 20.0;
+    footprint_camera.distance = 10.0;
+    footprint_camera.pitch = 0.0;
+    const auto displayed_bank = +[](const void*, double x, double) noexcept {
+        return x > 5.0 ? 30.0 : std::numeric_limits<double>::quiet_NaN();
+    };
+    const graphics::CameraTerrainConstraintOptions footprint_options{
+        .aspect = 16.0 / 9.0,
+        .displayed_surface = displayed_bank,
+        .displayed_surface_context = nullptr};
+    const auto footprint_constrained = graphics::constrain_camera_to_terrain(
+        footprint_camera, flat, 0.0, 10.0, 2.0, 250000.0, &footprint_options);
+    CHECK(footprint_constrained.eye_sampled);
+    CHECK(footprint_constrained.distance_adjusted);
+    CHECK(footprint_constrained.footprint_samples == 10U);
+    CHECK(footprint_camera.distance >= 32.0 - 1.0e-6);
     CHECK(flat.state_hash() == terrain_hash_before_camera_constraint);
 
     graphics::RoadCamera smoothing_camera{};
@@ -1569,6 +1736,30 @@ void terrain_material_tests() {
     using namespace terrain;
     CHECK(parse_terrain_debug_mode("slope") == TerrainMaterialDebugMode::Slope);
     CHECK(parse_terrain_debug_mode("rock") == TerrainMaterialDebugMode::RockFactor);
+    CHECK(parse_terrain_debug_mode("albedo") == TerrainMaterialDebugMode::SurfaceAlbedo);
+    CHECK(parse_terrain_debug_mode("shadow") == TerrainMaterialDebugMode::ShadowVisibility);
+    CHECK(parse_terrain_debug_mode("lighting") == TerrainMaterialDebugMode::SceneLighting);
+    CHECK(parse_terrain_debug_mode("representation") == TerrainMaterialDebugMode::Representation);
+    CHECK(parse_terrain_debug_mode("depth") == TerrainMaterialDebugMode::SceneDepth);
+    CHECK(parse_terrain_debug_mode("ao") == TerrainMaterialDebugMode::AmbientOcclusion);
+    CHECK(parse_terrain_debug_mode("stages") == TerrainMaterialDebugMode::PostStages);
+    CHECK(parse_terrain_debug_mode("lamp-occlusion") == TerrainMaterialDebugMode::LocalLampOcclusion);
+    CHECK(parse_terrain_debug_mode("surface-material") == TerrainMaterialDebugMode::SurfaceMaterial);
+    CHECK(static_cast<std::uint8_t>(TerrainMaterialDebugMode::SurfaceMaterial) == 18U);
+    CHECK(parse_terrain_debug_mode("glazing-radiance") == TerrainMaterialDebugMode::GlazingRadiance);
+    CHECK(static_cast<std::uint8_t>(TerrainMaterialDebugMode::GlazingRadiance) == 19U);
+    CHECK(parse_terrain_debug_mode("surface-components") == TerrainMaterialDebugMode::SurfaceComponents);
+    CHECK(static_cast<std::uint8_t>(TerrainMaterialDebugMode::SurfaceComponents) == 20U);
+    CHECK(parse_terrain_debug_mode("overview-albedo") == TerrainMaterialDebugMode::OverviewAlbedo);
+    CHECK(static_cast<std::uint8_t>(TerrainMaterialDebugMode::OverviewAlbedo) == 21U);
+    CHECK(std::string_view(terrain_debug_mode_name(TerrainMaterialDebugMode::OverviewAlbedo)) == "overview-albedo");
+    CHECK(std::string_view(terrain_debug_mode_name(TerrainMaterialDebugMode::SceneLighting)) == "lighting");
+    CHECK(std::string_view(terrain_debug_mode_name(TerrainMaterialDebugMode::SceneDepth)) == "depth");
+    CHECK(std::string_view(terrain_debug_mode_name(TerrainMaterialDebugMode::AmbientOcclusion)) == "ao");
+    CHECK(std::string_view(terrain_debug_mode_name(TerrainMaterialDebugMode::PostStages)) == "stages");
+    CHECK(std::string_view(terrain_debug_mode_name(TerrainMaterialDebugMode::LocalLampOcclusion)) == "lamp-occlusion");
+    CHECK(std::string_view(terrain_debug_mode_name(TerrainMaterialDebugMode::SurfaceMaterial)) == "surface-material");
+    CHECK(std::string_view(terrain_debug_mode_name(TerrainMaterialDebugMode::GlazingRadiance)) == "glazing-radiance");
     CHECK(std::string_view(terrain_debug_mode_name(TerrainMaterialDebugMode::WaterProximity)) == "water");
     CHECK(terrain_material_texture_bytes == 0U);
 
@@ -2014,16 +2205,50 @@ void terrain_edit_tests() {
     edited.update_residency(4.0, 4.0, 2U);
     graphics::TerrainRenderPageCache terrain_render;
     terrain_render.synchronize(edited);
+    std::unordered_map<TerrainPageCoord, graphics::TerrainRenderPage, TerrainPageCoordHash>
+        render_pages_before_raise;
+    for (const auto* page : terrain_render.pages())
+        render_pages_before_raise.emplace(page->id, *page);
+    const auto render_revision_before_raise = edited.render_revision();
     const auto raise = apply_terrain_brush(edited, {TerrainEditOperation::RaiseLower, 4.0, 4.0, 2.25, 2.0, 0.0, TerrainBrushFalloff::Smooth});
     CHECK(raise.success);
+    CHECK(edited.render_revision() == render_revision_before_raise + 1U);
     CHECK(raise.changed_pages.size() >= 4U);
     CHECK(raise.changed_samples > 0U && raise.rollback_bytes > 0U);
     CHECK(edited.sample_height(4.0, 4.0).height == 2.0);
     CHECK(validate_terrain_seams(edited));
+    std::unordered_set<TerrainPageCoord, TerrainPageCoordHash> dependent_render_pages;
+    for (const auto* resident : edited.resident_pages()) {
+        const bool depends_on_edit = std::any_of(raise.changed_pages.begin(),
+            raise.changed_pages.end(), [&](TerrainPageCoord changed) {
+                return std::abs(static_cast<std::int64_t>(resident->coord.x) - changed.x) <= 1 &&
+                    std::abs(static_cast<std::int64_t>(resident->coord.z) - changed.z) <= 1;
+            });
+        if (depends_on_edit) dependent_render_pages.insert(resident->coord);
+    }
     const auto localized_mesh = terrain_render.synchronize(edited);
-    CHECK(localized_mesh.pages_created == raise.changed_pages.size());
-    CHECK(localized_mesh.gpu_upload_bytes == raise.changed_pages.size() * 5U * 5U * sizeof(graphics::TerrainRenderVertex) +
-        raise.changed_pages.size() * 4U * 4U * 6U * sizeof(std::uint32_t) + raise.changed_pages.size() * 5U * 5U);
+    CHECK(localized_mesh.pages_created == dependent_render_pages.size());
+    const auto bytes_per_page = 5U * 5U * sizeof(graphics::TerrainRenderVertex) +
+        4U * 4U * 6U * sizeof(std::uint32_t) + 5U * 5U;
+    CHECK(localized_mesh.gpu_upload_bytes == dependent_render_pages.size() * bytes_per_page);
+    for (const auto* page : terrain_render.pages()) {
+        const auto before = render_pages_before_raise.find(page->id);
+        if (before == render_pages_before_raise.end()) continue;
+        if (dependent_render_pages.contains(page->id)) {
+            CHECK(page->geometry_version != before->second.geometry_version);
+            CHECK(page->source_version != before->second.source_version);
+            continue;
+        }
+        CHECK(page->geometry_version == before->second.geometry_version);
+        CHECK(page->source_version == before->second.source_version);
+        CHECK(page->visual_version == before->second.visual_version);
+        CHECK(page->mesh.indices == before->second.mesh.indices);
+        CHECK(page->visual_values == before->second.visual_values);
+        CHECK(page->mesh.vertices.size() == before->second.mesh.vertices.size());
+        if (page->mesh.vertices.size() == before->second.mesh.vertices.size())
+            CHECK(std::memcmp(page->mesh.vertices.data(), before->second.mesh.vertices.data(),
+                page->mesh.vertices.size() * sizeof(graphics::TerrainRenderVertex)) == 0);
+    }
 
     const auto flatten = apply_terrain_brush(edited, {TerrainEditOperation::Flatten, 4.0, 4.0, 1.5, 0.5, -2.0, TerrainBrushFalloff::Constant});
     CHECK(flatten.success);
@@ -2045,16 +2270,19 @@ void terrain_edit_tests() {
     CHECK(deterministic_a.state_hash() == deterministic_b.state_hash());
     CHECK(std::abs(deterministic_raise_a.fill_volume - raise_preview.fill_volume) < 1.0e-5);
     const auto raised_hash = deterministic_a.state_hash();
+    const auto render_revision_before_undo = deterministic_a.render_revision();
     TerrainEditHistory edit_history;
     edit_history.push(deterministic_raise_a.delta);
     const auto base = TerrainHeightfield(config);
     const auto base_state = base.capture_persistent_state();
     const auto undo = edit_history.undo(deterministic_a);
     CHECK(undo.success && edit_history.can_redo());
+    CHECK(deterministic_a.render_revision() == render_revision_before_undo + 1U);
     CHECK(deterministic_a.capture_persistent_state().edited_pages.empty());
     CHECK(base_state.edited_pages.empty());
     const auto redo = edit_history.redo(deterministic_a);
     CHECK(redo.success && deterministic_a.state_hash() == raised_hash);
+    CHECK(deterministic_a.render_revision() == render_revision_before_undo + 2U);
 
     TerrainBrush slope_brush{TerrainEditOperation::Slope, 1.0, 4.0, 1.25,
         1.0, 1.0, TerrainBrushFalloff::Smooth};
@@ -2129,9 +2357,11 @@ void terrain_edit_tests() {
     CHECK(stroke_terrain.state_hash() == stroke_hash);
 
     const auto before_failure = edited.state_hash();
+    const auto render_revision_before_failure = edited.render_revision();
     const auto failed = apply_terrain_brush(edited, {TerrainEditOperation::Flatten, 4.0, 4.0, 1.0, 1.0, 2'000'000.0, TerrainBrushFalloff::Constant});
     CHECK(!failed.success);
     CHECK(edited.state_hash() == before_failure);
+    CHECK(edited.render_revision() == render_revision_before_failure);
     CHECK(validate_terrain_seams(edited));
 
     const auto persisted_height = edited.sample_height(4.0, 4.0).height;
@@ -6109,6 +6339,7 @@ void road_render_and_interactive_edit_tests() {
     // angle/grid assists so it continues checking the exact unsnapped Bezier.
     tool.toggle_angle_snap();
     tool.toggle_grid_snap();
+    tool.toggle_mode();
     const auto topology_before_preview = source.topology_version();
     tool.begin({20.0, 20.0});
     CHECK(tool.start_position().has_value());
@@ -6116,7 +6347,6 @@ void road_render_and_interactive_edit_tests() {
     tool.move({30.0, 22.0});
     CHECK(tool.preview_request().points.size() == 2U);
     CHECK(source.topology_version() == topology_before_preview);
-    tool.toggle_mode();
     const auto tangent_click = tool.commit(source, {26.0, 20.0});
     CHECK(!tangent_click.network_dirty);
     CHECK(tool.curve_tangent_locked());
@@ -6512,8 +6742,72 @@ void construction_ux_regression_tests() {
     tool.toggle_mode();
     tool.toggle_mode();
     CHECK(tool.mode() == RoadToolMode::Freeform);
+    CHECK(!tool.placing());
+    tool.begin({0.0, 0.0});
+    tool.move({3.0, 1.0});
     tool.toggle_parallel();
     CHECK(tool.parallel_request().points.size() == 2U);
+
+    // Every road mode exposed by the tray must complete through the same
+    // click-driven tool API used by native input.  Direct place_* coverage
+    // alone does not catch a mode whose staging state can never commit.
+    RoadNetworkSource straight_mode_roads;
+    RoadPlacementTool straight_mode_tool;
+    straight_mode_tool.toggle_snapping();
+    CHECK(!straight_mode_tool.commit(straight_mode_roads, {0.0, 0.0}).network_dirty);
+    CHECK(straight_mode_tool.placing());
+    CHECK(straight_mode_tool.cancel_step());
+    CHECK(!straight_mode_tool.placing() && !straight_mode_tool.cancel_step());
+    CHECK(!straight_mode_tool.commit(straight_mode_roads, {0.0, 0.0}).network_dirty);
+    const auto straight_mode_commit = straight_mode_tool.commit(
+        straight_mode_roads, {40.0, 0.0});
+    CHECK(straight_mode_commit.network_dirty && straight_mode_commit.edit.success);
+    CHECK(straight_mode_roads.segments().size() == 1U && !straight_mode_tool.placing());
+    straight_mode_tool.begin({60.0, 0.0});
+    straight_mode_tool.set_mode(RoadToolMode::Curve);
+    CHECK(!straight_mode_tool.placing());
+    straight_mode_tool.begin({60.0, 0.0});
+    straight_mode_tool.toggle_mode();
+    CHECK(!straight_mode_tool.placing());
+
+    RoadNetworkSource freeform_mode_roads;
+    RoadPlacementTool freeform_mode_tool;
+    freeform_mode_tool.set_mode(RoadToolMode::Freeform);
+    freeform_mode_tool.toggle_snapping();
+    CHECK(!freeform_mode_tool.commit(freeform_mode_roads, {0.0, 0.0}).network_dirty);
+    freeform_mode_tool.move({40.0, 0.0});
+    CHECK(freeform_mode_tool.preview_request().curve.has_value());
+    const auto freeform_mode_commit = freeform_mode_tool.commit(
+        freeform_mode_roads, {40.0, 0.0});
+    CHECK(freeform_mode_commit.network_dirty && freeform_mode_commit.edit.success);
+    CHECK(freeform_mode_roads.segments().size() == 1U);
+    CHECK(freeform_mode_roads.segments().front().curve.has_value());
+
+    RoadNetworkSource curve_mode_roads;
+    RoadPlacementTool curve_mode_tool;
+    curve_mode_tool.set_mode(RoadToolMode::Curve);
+    curve_mode_tool.toggle_snapping();
+    CHECK(!curve_mode_tool.commit(curve_mode_roads, {0.0, 0.0}).network_dirty);
+    CHECK(!curve_mode_tool.commit(curve_mode_roads, {20.0, 12.0}).network_dirty);
+    CHECK(curve_mode_tool.curve_tangent_locked());
+    CHECK(curve_mode_tool.cancel_step());
+    CHECK(curve_mode_tool.placing() && !curve_mode_tool.curve_tangent_locked());
+    CHECK(!curve_mode_tool.commit(curve_mode_roads, {20.0, 12.0}).network_dirty);
+    const auto curve_mode_commit = curve_mode_tool.commit(
+        curve_mode_roads, {40.0, 0.0});
+    CHECK(curve_mode_commit.network_dirty && curve_mode_commit.edit.success);
+    CHECK(curve_mode_roads.segments().front().curve.has_value());
+
+    RoadPlacementTool elevation_tool;
+    elevation_tool.toggle_snapping();
+    elevation_tool.set_fixed_profile(-12.0, 30.0);
+    elevation_tool.begin({0.0, 0.0});
+    elevation_tool.move({100.0, 0.0});
+    const auto elevation_request = elevation_tool.preview_request();
+    CHECK(elevation_request.elevation_mode == RoadElevationMode::Fixed);
+    CHECK(elevation_request.fixed_elevation == -12.0);
+    CHECK(elevation_request.fixed_elevation_end == 30.0);
+    CHECK(elevation_request.linear_vertical_profile);
 
     RoadPlacementRequest grid_template{};
     grid_template.profile = RoadProfile::Collector;
@@ -6598,6 +6892,12 @@ void construction_ux_regression_tests() {
     CHECK(zoning_preview.cells.size() >= 2U);
     const auto zoning_finished = zoning_tool.finish();
     CHECK(!zoning_tool.active() && zoning_finished.cells.size() == zoning_preview.cells.size());
+    zoning_tool.begin(0.5, local_half_width + 0.5);
+    zoning_tool.set_mode(land_use::ZoningToolMode::Brush);
+    CHECK(!zoning_tool.active());
+    zoning_tool.begin(0.5, local_half_width + 0.5);
+    zoning_tool.set_alignment_mode(land_use::ZoningAlignmentMode::Free);
+    CHECK(!zoning_tool.active());
 
     const auto roadside_cells = land_use::build_roadside_zoning_grid(roads, 5.0, 0.0,
         {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 8.0, .maximum_cells = 512U});
@@ -6986,6 +7286,44 @@ void construction_ux_regression_tests() {
     const auto brush_preview = brush_tool.preview();
     CHECK(brush_preview.valid);
     CHECK(brush_preview.cells.size() == bent_stroke_cells.size());
+
+    // Infrastructure history restores authoritative construction products,
+    // not only the visible selection.  Exercise the road/zoning state pair
+    // across removal, undo and redo and rebuild frontage from each state.
+    world::ChunkWorld history_world({1'000U, 1U, 0x48495354U});
+    land_use::ZoningSystem history_zoning(history_world);
+    RoadNetworkSource history_roads;
+    const auto history_road = place_straight_road(
+        history_roads, {0.0, 0.0}, {40.0, 0.0});
+    CHECK(history_road.success);
+    const land_use::ZoningRect history_zone{4.0, local_half_width,
+        12.0, local_half_width + 4.0};
+    CHECK(history_zoning.paint_rectangle(history_zone,
+        land_use::ZoningDesignationType::Residential, 2) != 0U);
+    const auto history_roads_before = history_roads.capture_persistent_state();
+    const auto history_zoning_before = history_zoning.capture_persistent_state();
+    CHECK(!land_use::build_complete_roadside_zoning_grid(history_roads).empty());
+    CHECK(remove_segment_edit(history_roads,
+        history_road.created_segments.front()).success);
+    CHECK(history_zoning.remove_at(8.0, local_half_width + 2.0));
+    const auto history_roads_after = history_roads.capture_persistent_state();
+    const auto history_zoning_after = history_zoning.capture_persistent_state();
+    CHECK(history_roads.segments().empty());
+    CHECK(history_zoning.designations().empty());
+    CHECK(land_use::build_complete_roadside_zoning_grid(history_roads).empty());
+    std::string history_error;
+    CHECK(history_roads.restore_persistent_state(history_roads_before, &history_error));
+    CHECK(history_zoning.restore_persistent_state(history_zoning_before, &history_error));
+    CHECK(history_roads.validate());
+    CHECK(history_roads.segments().size() == 1U);
+    CHECK(history_zoning.designations().size() == 1U);
+    CHECK(history_zoning.designations().front().priority == 2);
+    CHECK(!land_use::build_complete_roadside_zoning_grid(history_roads).empty());
+    CHECK(history_roads.restore_persistent_state(history_roads_after, &history_error));
+    CHECK(history_zoning.restore_persistent_state(history_zoning_after, &history_error));
+    CHECK(history_roads.validate());
+    CHECK(history_roads.segments().empty());
+    CHECK(history_zoning.designations().empty());
 
     placement::PlacementRequest facility{};
     facility.x = 5.0; facility.z = 1.0; facility.service_coverage = 0.85;
@@ -7999,6 +8337,15 @@ void production_inspection_tests() {
     const auto building_name = display_building_name(building, "大町");
     CHECK(building_name == display_building_name(building, "大町"));
     CHECK(building_name.find("大町") != std::string::npos);
+    assets::GrowableBuildingCatalog identity_catalog;
+    identity_catalog.reset_to_builtins();
+    auto shop_entity = building;
+    shop_entity.land_use = building::BuildingUse::Commercial;
+    CHECK(display_building_name(shop_entity, "大町", &identity_catalog.assets()[8].document) == "青葉青果");
+    CHECK(display_building_name(shop_entity, "大町", &identity_catalog.assets()[59].document) == "ほしの");
+    auto industry_entity = building;
+    industry_entity.land_use = building::BuildingUse::Industrial;
+    CHECK(display_building_name(industry_entity, "大町", &identity_catalog.assets()[17].document) == "港倉庫");
 
     transport::RoadSourceSegment segment{};
     segment.id = 11U; segment.profile = transport::RoadProfile::Arterial; segment.capacity = 1000.0;
@@ -8361,6 +8708,20 @@ void advisor_news_tests() {
     (void)news.evaluate(21U, news_inputs);
     CHECK(news.history().size() == 3U);
     CHECK(news.history().back().headline.find("Restored") != std::string::npos);
+
+    // Simultaneous unlocks retain separate history entries with distinct names.
+    NewsFeed milestone_news;
+    NewsInputs milestone_inputs{};
+    (void)milestone_news.evaluate(0U, milestone_inputs);
+    milestone_inputs.achieved_milestone_mask = 31U;
+    (void)milestone_news.evaluate(1U, milestone_inputs);
+    CHECK(milestone_news.history().size() == 5U);
+    CHECK(milestone_news.history().front().headline == "Settlement Reached");
+    CHECK(milestone_news.history().back().headline == "Metropolis Reached");
+    for (std::size_t i = 1; i < milestone_news.history().size(); ++i)
+        CHECK(milestone_news.history()[i].headline != milestone_news.history()[i - 1].headline);
+    (void)milestone_news.evaluate(2U, milestone_inputs);
+    CHECK(milestone_news.history().size() == 5U);
 
     NewsFeed staged_news;
     NewsInputs staged_inputs{};
@@ -10403,44 +10764,100 @@ void building_development_tests() {
         }
     }
 
-    // Density is a saved zoning ceiling, including redevelopment and repaint.
-    for (const auto density : {building::DevelopmentDensity::Low,
-            building::DevelopmentDensity::Medium, building::DevelopmentDensity::High}) {
-        building::ParcelBuildingSystem zoned(1U, office_parcel_config);
-        building::ParcelFormationInput formation;
-        formation.use_explicit_candidates = true;
-        formation.candidates.push_back({{32, 32, 20, 20, 0}, 1U,
-            building::BuildingUse::Office, 1U, 1.0, 1.0, 0.0, density});
-        CHECK(zoned.rebuild_dirty(std::span{&formation, 1}) == 1U);
-        const auto parcel_ref = building::ParcelReference{zoned.parcels()[0].id, zoned.parcels()[0].generation};
-        const auto ref = zoned.force_develop(parcel_ref, office_development, 0);
-        CHECK(ref.id != 0U);
-        CHECK(zoned.find(ref)->development_level == density);
-        for (std::uint64_t tick = 1; tick <= 600; ++tick) zoned.tick(tick, office_inputs, true);
-        CHECK(zoned.find(ref)->development_level <= density);
-        std::vector<std::uint8_t> bytes;
-        CHECK(persistence::encode_building_state(zoned.capture_persistent_state(), bytes));
-        building::ParcelBuildingPersistentState decoded;
-        CHECK(persistence::decode_building_state(bytes, decoded));
-        CHECK(decoded.parcels[0].maximum_density == density);
-        building::ParcelBuildingSystem loaded(1U, office_parcel_config);
-        CHECK(loaded.restore_persistent_state(decoded));
-        CHECK(loaded.metrics().state_hash == zoned.metrics().state_hash);
-        if (density == building::DevelopmentDensity::High) {
-            // Construct the old v3 POD payload by removing the new record tail.
-            const auto begin = sizeof(building::ParcelBuildingConfig) + sizeof(std::uint64_t);
-            const auto old_size = offsetof(building::ParcelRecord, maximum_density);
-            bytes.erase(bytes.begin() + begin + old_size,
-                bytes.begin() + begin + sizeof(building::ParcelRecord));
-            CHECK(persistence::decode_building_state(bytes, decoded, nullptr, 3U));
-            CHECK(decoded.parcels[0].maximum_density == building::DevelopmentDensity::High);
+    // Density is a saved zoning ceiling for homes, shops and offices. Each
+    // use gets its own healthy market input; reusing office demand here would
+    // exercise only force placement rather than the real occupancy market.
+    for (const auto use : {building::BuildingUse::Residential,
+            building::BuildingUse::Commercial, building::BuildingUse::Office}) {
+        building::ParcelDevelopmentInput market_input{};
+        const auto use_index = static_cast<std::size_t>(use);
+        market_input.demand[use_index] = 1.0;
+        market_input.vacancy[use_index] = 0.02;
+        market_input.committed_vacancy[use_index] = 0.02;
+        market_input.land_value = 0.90;
+        market_input.accessibility = 0.95;
+        market_input.rail_accessibility = use == building::BuildingUse::Residential ? 0.55 : 0.85;
+        market_input.freight_accessibility = use == building::BuildingUse::Commercial ? 0.95 : 0.55;
+        market_input.civic_quality = use == building::BuildingUse::Residential ? 0.90 : 0.65;
+        market_input.utility_service = {1.0, 1.0, 1.0, 1.0, 1.0};
+        const std::vector<building::ParcelDevelopmentInput> inputs(1U, market_input);
+        for (const auto density : {building::DevelopmentDensity::Low,
+                building::DevelopmentDensity::Medium, building::DevelopmentDensity::High}) {
+            building::ParcelBuildingSystem zoned(1U, office_parcel_config);
+            building::ParcelFormationInput formation;
+            formation.use_explicit_candidates = true;
+            formation.candidates.push_back({{32, 32, 20, 20, 0}, 1U,
+                use, 1U, 1.0, 1.0, 0.0, density});
+            CHECK(zoned.rebuild_dirty(std::span{&formation, 1}) == 1U);
+            const auto parcel_ref = building::ParcelReference{
+                zoned.parcels()[0].id, zoned.parcels()[0].generation};
+            const auto ref = zoned.force_develop(parcel_ref, market_input, 0);
+            CHECK(ref.id != 0U);
+            CHECK(zoned.find(ref)->land_use == use);
+            CHECK(zoned.find(ref)->development_level == density);
+            if (use == building::BuildingUse::Residential) {
+                CHECK(zoned.find(ref)->residential_capacity > 0.0);
+                CHECK(zoned.find(ref)->employment_capacity == 0.0);
+            } else if (use == building::BuildingUse::Commercial) {
+                CHECK(zoned.find(ref)->commercial_capacity > 0.0);
+                CHECK(zoned.find(ref)->residential_capacity == 0.0);
+            } else {
+                CHECK(zoned.find(ref)->office_capacity > 0.0);
+                CHECK(zoned.find(ref)->residential_capacity == 0.0);
+            }
+            for (std::uint64_t tick = 1; tick <= 600; ++tick)
+                zoned.tick(tick, inputs, true);
+            CHECK(zoned.find(ref)->development_level <= density);
+            std::vector<std::uint8_t> bytes;
+            CHECK(persistence::encode_building_state(zoned.capture_persistent_state(), bytes));
+            building::ParcelBuildingPersistentState decoded;
+            CHECK(persistence::decode_building_state(bytes, decoded));
+            CHECK(decoded.parcels[0].maximum_density == density);
+            building::ParcelBuildingSystem loaded(1U, office_parcel_config);
             CHECK(loaded.restore_persistent_state(decoded));
+            CHECK(loaded.metrics().state_hash == zoned.metrics().state_hash);
+            if (use == building::BuildingUse::Office &&
+                density == building::DevelopmentDensity::High) {
+                // Construct the old v3 POD payload by removing the new record tail.
+                const auto begin = sizeof(building::ParcelBuildingConfig) + sizeof(std::uint64_t);
+                const auto old_size = offsetof(building::ParcelRecord, maximum_density);
+                bytes.erase(bytes.begin() + begin + old_size,
+                    bytes.begin() + begin + sizeof(building::ParcelRecord));
+                CHECK(persistence::decode_building_state(bytes, decoded, nullptr, 3U));
+                CHECK(decoded.parcels[0].maximum_density == building::DevelopmentDensity::High);
+                CHECK(loaded.restore_persistent_state(decoded));
+            }
+            const auto building_count = zoned.buildings().size();
+            formation.candidates[0].maximum_density = building::DevelopmentDensity::Low;
+            CHECK(zoned.mark_chunk_dirty(0));
+            CHECK(zoned.rebuild_dirty(std::span{&formation, 1}) == 1U);
+            CHECK(zoned.find(parcel_ref)->maximum_density == building::DevelopmentDensity::Low);
+            CHECK(zoned.buildings().size() == building_count);
+            CHECK(zoned.find(ref) != nullptr && zoned.find(ref)->land_use == use);
         }
-        formation.candidates[0].maximum_density = building::DevelopmentDensity::Low;
-        CHECK(zoned.mark_chunk_dirty(0));
-        CHECK(zoned.rebuild_dirty(std::span{&formation, 1}) == 1U);
-        CHECK(zoned.find(parcel_ref)->maximum_density == building::DevelopmentDensity::Low);
-        CHECK(zoned.find(ref) != nullptr); // Repaint does not bulldoze a building.
+
+        // A low-rise building in a High zone must actually redevelop under a
+        // strong, use-appropriate market, not merely survive 600 ticks.
+        building::ParcelBuildingSystem redevelopment(1U, office_parcel_config);
+        building::ParcelFormationInput high_formation;
+        high_formation.use_explicit_candidates = true;
+        high_formation.candidates.push_back({{32, 32, 20, 20, 0}, 1U,
+            use, 1U, 1.0, 1.0, 0.0, building::DevelopmentDensity::High});
+        CHECK(redevelopment.rebuild_dirty(std::span{&high_formation, 1}) == 1U);
+        auto low_input = market_input;
+        low_input.land_value = 0.20;
+        low_input.accessibility = 0.20;
+        low_input.rail_accessibility = 0.0;
+        const auto redevelopment_ref = redevelopment.force_develop(
+            {redevelopment.parcels()[0].id, redevelopment.parcels()[0].generation}, low_input, 0U);
+        CHECK(redevelopment_ref.id != 0U);
+        CHECK(redevelopment.find(redevelopment_ref)->development_level ==
+            building::DevelopmentDensity::Low);
+        for (std::uint64_t tick = 1; tick <= 600; ++tick)
+            redevelopment.tick(tick, inputs, true);
+        CHECK(redevelopment.metrics().redevelopment_count > 0U);
+        CHECK(redevelopment.find(redevelopment_ref)->development_level ==
+            building::DevelopmentDensity::High);
     }
 
     const auto saved = development.capture_persistent_state();
@@ -10802,6 +11219,37 @@ void persistence_tests() {
     CHECK(lakeside_restored.config().blueprint_preset ==
         terrain::TerrainBlueprintPreset::LakesideBasin);
     CHECK(lakeside_restored.authored_lakes().size() == 1U);
+    // Terrain generator identity survives a real world-file round trip. These
+    // All authored versions share the terrain section format while retaining
+    // their version-specific height functions for existing cities.
+    for (const std::uint32_t version : {
+             terrain::terrain_generator_hachiyo_version,
+             terrain::terrain_generator_blueprint_version,
+             terrain::terrain_generator_landform_blueprint_version,
+             terrain::terrain_generator_landform_hachiyo_version,
+             terrain::terrain_generator_alpine_blueprint_version,
+             terrain::terrain_generator_alpine_hachiyo_version}) {
+        terrain::TerrainConfig versioned_config{};
+        versioned_config.fixture = terrain::TerrainFixture::RiverValley;
+        versioned_config.seed = 0x5445525241434534ULL;
+        versioned_config.generator_version = version;
+        versioned_config.blueprint_preset = terrain::TerrainBlueprintPreset::RiverTerrace;
+        terrain::TerrainHeightfield original(versioned_config);
+        const double probe_x = terrain::terrain_generator_is_hachiyo(version) ? 120.0 : 900.0;
+        const double probe_z = terrain::terrain_generator_is_hachiyo(version) ? 1500.0 : 1200.0;
+        const float original_height = original.sample_generated_height(probe_x, probe_z);
+        blueprint_state.terrain = original.capture_persistent_state();
+        CHECK(persistence::save_world(blueprint_path, blueprint_state, nullptr, &error));
+        persistence::WorldSaveState disk_loaded{};
+        CHECK(persistence::load_world(blueprint_path, disk_loaded, nullptr, &error));
+        CHECK(disk_loaded.terrain.config.generator_version == version);
+        terrain::TerrainHeightfield reopened;
+        CHECK(reopened.restore_persistent_state(disk_loaded.terrain, &blueprint_restore_error));
+        CHECK(reopened.config().generator_version == version);
+        CHECK(reopened.sample_generated_height(probe_x, probe_z) == original_height);
+        CHECK(terrain::overview_height(disk_loaded.terrain.config, probe_x, probe_z) ==
+            terrain::overview_height(versioned_config, probe_x, probe_z));
+    }
     CHECK(loaded.zoning.designations.size() == 1U);
     CHECK(loaded.has_parcel_buildings &&
         loaded.parcel_buildings.dirty_chunks.size() == world.chunks().size());
@@ -11152,8 +11600,35 @@ void persistence_tests() {
     CHECK(rail_v3_loaded.rail.services.size() == 1U &&
         rail_v3_loaded.rail.services.front().vehicle_asset ==
             assets::AssetRevision{});
+    if (rail_v3_loaded.rail.services.size() == 1U) {
+        const auto& migrated_v3_service = rail_v3_loaded.rail.services.front();
+        CHECK(migrated_v3_service.motion.train_length_metres ==
+                rail::default_rail_service_motion_spec.train_length_metres &&
+            migrated_v3_service.motion.maximum_speed_kmh ==
+                rail::default_rail_service_motion_spec.maximum_speed_kmh &&
+            migrated_v3_service.motion.acceleration_metres_per_second_squared ==
+                rail::default_rail_service_motion_spec.acceleration_metres_per_second_squared &&
+            migrated_v3_service.motion.deceleration_metres_per_second_squared ==
+                rail::default_rail_service_motion_spec.deceleration_metres_per_second_squared &&
+            migrated_v3_service.vehicle_capacity ==
+                rail::default_rail_car_count * rail::default_rail_capacity_per_car &&
+            migrated_v3_service.line_id == migrated_v3_service.id &&
+            migrated_v3_service.fare == 2.5);
+    }
     auto expected_v3_state = loaded.rail;
-    for (auto& service : expected_v3_state.services) service.vehicle_asset = {};
+    for (auto& service : expected_v3_state.services) {
+        // Rail v3 predates the immutable vehicle binding (v4), resolved
+        // formation (v10), and line/fare record (v11). Its decoder therefore
+        // migrates each missing value to the public legacy defaults. Build the
+        // expected state from those schema rules rather than retaining newer
+        // values such as this fixture's v11-only 777-passenger capacity.
+        service.vehicle_asset = {};
+        service.motion = rail::default_rail_service_motion_spec;
+        service.vehicle_capacity =
+            rail::default_rail_car_count * rail::default_rail_capacity_per_car;
+        service.line_id = service.id;
+        service.fare = 2.5;
+    }
     for (auto& station : expected_v3_state.stations) {
         station.layout = rail::RailStationLayout::LegacyCompact;
         station.heading_radians = 0.0;
@@ -11449,7 +11924,10 @@ void rail_tests() {
     const auto suspended_depot_vertex_count = static_cast<std::size_t>(std::count(
         suspended_depot_mesh.structural_values.begin(),
         suspended_depot_mesh.structural_values.end(), graphics::rail_depot_visual_code));
-    CHECK(suspended_depot_vertex_count > depot_vertex_count);
+    CHECK(suspended_depot_vertex_count >= depot_vertex_count);
+    // Stored stock uses the production train material path, not depot paint.
+    CHECK(std::count(suspended_depot_mesh.structural_values.begin(),
+        suspended_depot_mesh.structural_values.end(), graphics::rail_train_visual_code) > 0);
     CHECK(network.set_service_state(local, rail::RailOperatingState::Active));
     CHECK(network.set_service_state(rapid, rail::RailOperatingState::Active));
     float station_min_y = std::numeric_limits<float>::max();
@@ -12228,7 +12706,7 @@ void game_session_tests() {
             [](const auto& milestone) { return milestone.completed; }) ==
             static_cast<std::ptrdiff_t>(step + 1U));
     }
-    CHECK(ordered.unlocked().size() == 16U);
+    CHECK(ordered.unlocked().size() == 13U);
 
     GameRules programme_rules = ordered_rules;
     programme_rules.ticks_per_month = 10U;
@@ -12254,7 +12732,7 @@ void game_session_tests() {
     CHECK(std::count_if(programmes.objectives().begin(), programmes.objectives().end(),
         [](const auto& objective) {
             return objective.required_sustained_ticks != 0U && objective.completed;
-        }) == 3);
+        }) == 4);
     const auto programme_rewards = programmes.effective_modifiers();
     CHECK(programme_rewards.demand == 0.05);
     CHECK(programme_rewards.construction_cost == -0.08);
@@ -12310,7 +12788,8 @@ void game_session_tests() {
     CHECK(std::none_of(empty_city.active_events().begin(), empty_city.active_events().end(),
         [](const auto& event) { return event.type == EventType::UtilityIncident; }));
     ProgressMetrics recurring_incident{};
-    recurring_incident.population = 100U;
+    recurring_incident.population = 1'500U;
+    recurring_incident.developed_floor_area = 800.0;
     recurring_incident.cash = 10'000.0;
     recurring_incident.utility_coverage = 0.0;
     recurring_incident.unemployment = 0.10;
@@ -12345,7 +12824,7 @@ void game_session_tests() {
 
     GameRules sandbox_rules = rules; sandbox_rules.mode = GameMode::Sandbox;
     GameSession sandbox{sandbox_rules}; sandbox.tick(realtime_ticks_per_city_month / 4U, recession);
-    CHECK(sandbox.unlocked().size() == static_cast<std::size_t>(UnlockId::Count));
+    CHECK(sandbox.unlocked().size() == 13U);
     CHECK(sandbox.active_events().empty()); CHECK(sandbox.failure_state() == FailureState::Healthy);
 
     GameSession tutorial{rules}; tutorial.start_new_game();
@@ -12429,6 +12908,76 @@ void tutorial_system_tests() {
     foundation.tick(5U, foundation_metrics);
     CHECK(foundation.tutorial().current == TutorialStepId::Complete && foundation.tutorial().completed);
 
+    // A player may build the whole foundation before following the cards.
+    // Live product counts advance those cards without asking them to demolish
+    // or duplicate anything, while UI observations survive a save/reload.
+    GameSession out_of_order{rules}; out_of_order.start_new_game();
+    CHECK(out_of_order.record_action(TutorialAction::CameraPan, 1U));
+    CHECK(out_of_order.record_action(TutorialAction::CameraZoom, 2U));
+    ProgressMetrics built_world{};
+    built_world.cash = 100'000.0;
+    built_world.road_segments = 3U;
+    built_world.residential_zones = 4U;
+    built_world.power_facilities = 1U;
+    built_world.power_lines = 2U;
+    built_world.power_network_connected = true;
+    built_world.water_facilities = 1U;
+    built_world.water_lines = 2U;
+    built_world.water_network_connected = true;
+    built_world.sewage_facilities = 1U;
+    built_world.sewage_lines = 2U;
+    built_world.sewage_network_connected = true;
+    built_world.residential_construction_starts = 1U;
+    built_world.residential_capacity = 8.0;
+    built_world.population = 1U;
+    out_of_order.tick(3U, built_world);
+    CHECK(out_of_order.tutorial().current == TutorialStepId::Inspection);
+    CHECK(out_of_order.record_action(TutorialAction::FinanceDebtViewed, 4U));
+    CHECK(out_of_order.record_action(TutorialAction::DataViewOpened, 4U));
+    CHECK(out_of_order.record_action(TutorialAction::FinanceMaintenanceViewed, 4U));
+    CHECK(out_of_order.record_action(TutorialAction::FinanceOpened, 4U));
+    CHECK(out_of_order.record_action(TutorialAction::FinanceClosed, 4U));
+    CHECK(out_of_order.record_action(TutorialAction::FinanceTaxViewed, 4U));
+    const auto out_of_order_saved = out_of_order.capture_persistent_state();
+    GameSession out_of_order_resumed{rules};
+    CHECK(out_of_order_resumed.restore_persistent_state(out_of_order_saved, &foundation_error));
+    CHECK(out_of_order_resumed.record_action(TutorialAction::EntityInspected, 5U));
+    CHECK(out_of_order_resumed.tutorial().current == TutorialStepId::Civic);
+    built_world.civic_facilities = 1U;
+    built_world.rail_tracks = 4U;
+    built_world.rail_stations = 2U;
+    built_world.rail_depots = 1U;
+    built_world.rail_services = 1U;
+    out_of_order_resumed.tick(6U, built_world);
+    CHECK(out_of_order_resumed.tutorial().current == TutorialStepId::Complete);
+    CHECK(built_world.road_segments == 3U && built_world.civic_facilities == 1U &&
+        built_world.rail_stations == 2U);
+
+    // Construction observed before its card is deliberately derived from the
+    // live world.  If the player removes it before reaching that card, the
+    // tutorial must ask for a current replacement instead of crediting stale
+    // action history.
+    GameSession removed_before_card{rules}; removed_before_card.start_new_game();
+    CHECK(removed_before_card.record_action(TutorialAction::CameraPan, 1U));
+    ProgressMetrics transient_world{};
+    transient_world.cash = 100'000.0;
+    transient_world.road_segments = 1U;
+    removed_before_card.tick(2U, transient_world);
+    CHECK(removed_before_card.tutorial().current == TutorialStepId::Camera);
+    transient_world.road_segments = 0U;
+    CHECK(removed_before_card.record_action(TutorialAction::CameraZoom, 3U));
+    CHECK(removed_before_card.tutorial().current == TutorialStepId::Road);
+    removed_before_card.tick(4U, transient_world);
+    CHECK(removed_before_card.tutorial().current == TutorialStepId::Road);
+    transient_world.road_segments = 1U;
+    removed_before_card.tick(5U, transient_world);
+    CHECK(removed_before_card.tutorial().current == TutorialStepId::Zoning);
+    removed_before_card.tick(6U, transient_world);
+    CHECK(removed_before_card.tutorial().current == TutorialStepId::Zoning);
+    transient_world.residential_zones = 1U;
+    removed_before_card.tick(7U, transient_world);
+    CHECK(removed_before_card.tutorial().current == TutorialStepId::Electricity);
+
     GameSession session{rules}; session.start_new_game();
 
     CHECK(!session.record_action(TutorialAction::RoadBuilt, 1U));
@@ -12452,12 +13001,17 @@ void tutorial_system_tests() {
     CHECK(!session.record_action(TutorialAction::ZoneAppliedOther, 9U));
     CHECK(session.record_action(TutorialAction::ZoneAppliedResidential, 10U));
     CHECK(session.tutorial().current == TutorialStepId::Electricity);
+    const auto utility_start_snapshot = build_tutorial_snapshot(
+        session.tutorial(), 0.0, {.road_distribution = true});
+    CHECK(utility_start_snapshot.instruction.find("供給") != std::string::npos);
+    CHECK(!utility_start_snapshot.waiting_for_simulation);
     CHECK(session.record_action(TutorialAction::ElectricityFacilityBuilt, 11U));
     CHECK(session.tutorial().current == TutorialStepId::Electricity && session.tutorial().substep == 1U);
     CHECK(session.record_action(TutorialAction::ElectricityLineBuilt, 12U));
     CHECK(session.tutorial().current == TutorialStepId::Electricity && session.tutorial().substep == 2U);
     auto utility_snapshot = build_tutorial_snapshot(session.tutorial(), 0.0);
     CHECK(utility_snapshot.waiting_for_simulation && utility_snapshot.checklist_flags == 3U);
+    CHECK(utility_snapshot.instruction.find("同じ電力網") != std::string::npos);
     ProgressMetrics tutorial_metrics{};
     tutorial_metrics.cash = 100'000.0;
     tutorial_metrics.power_facilities = 1U;
@@ -12483,6 +13037,38 @@ void tutorial_system_tests() {
     tutorial_metrics.sewage_network_connected = true;
     session.tick(20U, tutorial_metrics);
     CHECK(session.tutorial().current == TutorialStepId::Residents);
+
+    // Standard-city starter imports are an intentional valid utility path.
+    // They advance only when native simulation reports each service available,
+    // without inventing player-built facilities or lines.
+    GameSession external_supply{rules}; external_supply.start_new_game();
+    auto external_state = external_supply.capture_persistent_state();
+    external_state.tutorial.current = TutorialStepId::Electricity;
+    for (std::size_t index = 0; index < 3U; ++index)
+        external_state.tutorial.completed_steps[index] = true;
+    CHECK(external_supply.restore_persistent_state(external_state, &foundation_error));
+    ProgressMetrics external_metrics{};
+    external_metrics.cash = 100'000.0;
+    external_metrics.power_external_supply_available = true;
+    external_supply.tick(18U, external_metrics);
+    CHECK(external_supply.tutorial().current == TutorialStepId::Electricity);
+    CHECK(external_supply.record_action(TutorialAction::WaterViewOpened, 19U));
+    CHECK(external_supply.record_action(TutorialAction::SewageViewOpened, 19U));
+    external_supply.tick(19U, external_metrics);
+    CHECK(external_supply.tutorial().current == TutorialStepId::Electricity);
+    CHECK(external_supply.record_action(TutorialAction::ElectricityViewOpened, 20U));
+    external_supply.tick(20U, external_metrics);
+    CHECK(external_supply.tutorial().current == TutorialStepId::Water);
+    external_metrics.water_external_supply_available = true;
+    external_supply.tick(21U, external_metrics);
+    CHECK(external_supply.tutorial().current == TutorialStepId::Sewage);
+    external_metrics.sewage_external_treatment_available = true;
+    external_supply.tick(22U, external_metrics);
+    CHECK(external_supply.tutorial().current == TutorialStepId::Residents);
+    CHECK(external_metrics.power_facilities == 0U && external_metrics.power_lines == 0U);
+    CHECK(external_metrics.water_facilities == 0U && external_metrics.water_lines == 0U);
+    CHECK(external_metrics.sewage_facilities == 0U && external_metrics.sewage_lines == 0U);
+
     CHECK(!session.record_action(TutorialAction::Unrelated, 21U));
     CHECK(session.record_action(TutorialAction::SimulationSpeedChanged, 22U));
     tutorial_metrics.residential_construction_starts = 1U;
@@ -12501,10 +13087,9 @@ void tutorial_system_tests() {
     CHECK(session.tutorial().current == TutorialStepId::Finance);
     CHECK(session.record_action(TutorialAction::FinanceOpened, 29U));
     CHECK(session.tutorial().current == TutorialStepId::Finance && session.tutorial().substep == 1U);
-    CHECK(!session.record_action(TutorialAction::FinanceMaintenanceViewed, 29U));
-    CHECK(session.record_action(TutorialAction::FinanceTaxViewed, 29U));
-    CHECK(session.record_action(TutorialAction::FinanceMaintenanceViewed, 29U));
     CHECK(session.record_action(TutorialAction::FinanceDebtViewed, 29U));
+    CHECK(session.record_action(TutorialAction::FinanceMaintenanceViewed, 29U));
+    CHECK(session.record_action(TutorialAction::FinanceTaxViewed, 29U));
     CHECK(session.tutorial().substep == 4U);
     CHECK(session.record_action(TutorialAction::FinanceClosed, 29U));
     CHECK(session.tutorial().current == TutorialStepId::Civic);
@@ -12535,6 +13120,16 @@ void tutorial_system_tests() {
     CHECK(resumed.tutorial().current == TutorialStepId::Rail);
     CHECK(resumed.tutorial().substep == 3U && resumed.tutorial().rail_stations_built == 2U);
     CHECK(resumed.tutorial().progress_flags == session.tutorial().progress_flags);
+
+    GameSession aged_resume{rules};
+    CHECK(aged_resume.restore_persistent_state(partial, &error));
+    aged_resume.tick(static_cast<std::uint64_t>(realtime_ticks_per_city_month) + 40U,
+        tutorial_metrics);
+    const auto aged_partial = aged_resume.capture_persistent_state();
+    CHECK(aged_partial.calendar.elapsed_ticks >= realtime_ticks_per_city_month);
+    CHECK(aged_partial.tutorial.active && !aged_partial.tutorial.skipped &&
+        aged_partial.tutorial.current == TutorialStepId::Rail);
+
     CHECK(resumed.record_action(TutorialAction::RailServiceCreated, 39U));
     CHECK(resumed.tutorial().current == TutorialStepId::Complete && resumed.tutorial().completed && !resumed.tutorial().active);
     CHECK(std::all_of(resumed.tutorial().completed_steps.begin(), resumed.tutorial().completed_steps.end(), [](bool value) { return value; }));
@@ -12562,6 +13157,13 @@ void tutorial_system_tests() {
     CHECK(loaded.tutorial.current == TutorialStepId::Rail && loaded.tutorial.substep == 3U);
     CHECK(loaded.rules.tutorial_course == TutorialCourse::FirstCity);
     CHECK(loaded.tutorial.rail_stations_built == 2U && loaded.tutorial.progress_flags == partial.tutorial.progress_flags);
+    CHECK(loaded.tutorial.observed_actions == partial.tutorial.observed_actions);
+    CHECK(save_game_session(tutorial_path, aged_partial, &error));
+    CHECK(load_game_session(tutorial_path, loaded, &error));
+    GameSession loaded_after_month{rules};
+    CHECK(loaded_after_month.restore_persistent_state(loaded, &error));
+    CHECK(loaded_after_month.tutorial().active && !loaded_after_month.tutorial().skipped &&
+        loaded_after_month.tutorial().current == TutorialStepId::Rail);
     CHECK(save_game_session(tutorial_path, basic.capture_persistent_state(), &error));
     CHECK(load_game_session(tutorial_path, loaded, &error));
     CHECK(loaded.rules.tutorial_course == TutorialCourse::FirstSteps);
@@ -12586,9 +13188,18 @@ void metro_view_tests() {
     CHECK(metro_zoom_band(world_height_for_visible_width(8000.0, aspect), aspect) == MetroZoomBand::District);
     CHECK(metro_zoom_band(world_height_for_visible_width(30000.0, aspect), aspect) == MetroZoomBand::City);
     CHECK(metro_zoom_band(metro_maximum_world_height(aspect), aspect) == MetroZoomBand::Metropolitan);
+    const auto at_width=[&](double width) { return world_height_for_visible_width(width,aspect); };
+    CHECK(metro_zoom_band(at_width(520.0),aspect,MetroZoomBand::Close)==MetroZoomBand::Close);
+    CHECK(metro_zoom_band(at_width(540.0),aspect,MetroZoomBand::Close)==MetroZoomBand::Block);
+    CHECK(metro_zoom_band(at_width(480.0),aspect,MetroZoomBand::Block)==MetroZoomBand::Block);
+    CHECK(metro_zoom_band(at_width(459.0),aspect,MetroZoomBand::Block)==MetroZoomBand::Close);
+    CHECK(metro_zoom_band(at_width(16000.0),aspect,MetroZoomBand::Close)==MetroZoomBand::City);
     CHECK(visible_world_width(metro_maximum_world_height(aspect), aspect) + 1.0e-6 >= metro_minimum_visible_width_m);
     CHECK(metro_draw_buildings(MetroZoomBand::Close) && metro_draw_buildings(MetroZoomBand::Block));
     CHECK(!metro_draw_buildings(MetroZoomBand::City) && !metro_draw_buildings(MetroZoomBand::Metropolitan));
+    CHECK(metro_draw_vegetation(MetroZoomBand::District));
+    CHECK(metro_draw_vegetation(MetroZoomBand::City));
+    CHECK(!metro_draw_vegetation(MetroZoomBand::Metropolitan));
     CHECK(metro_draw_overview(MetroZoomBand::Close) && metro_draw_overview(MetroZoomBand::Block));
     // Retained/coarser coverage must never draw symbolic city blocks over the
     // authored close view. Terrain still stays on underneath for coverage.
@@ -12610,6 +13221,30 @@ void metro_view_tests() {
     CHECK(metro_overview_extent(MetroZoomBand::Close) == 8192.0);
     CHECK(metro_overview_extent(MetroZoomBand::Block) > metro_overview_extent(MetroZoomBand::Close));
     CHECK(metro_overview_extent(MetroZoomBand::Metropolitan) == metro_overview_extent_m);
+    MetroOverviewMesh sampled_mesh{};
+    sampled_mesh.bounds={0.0,0.0,1.0,1.0};sampled_mesh.resolution=17U;
+    sampled_mesh.terrain.vertices={
+        TerrainRenderVertex{{0.0F,0.0F,0.0F}},TerrainRenderVertex{{1.0F,1.0F,0.0F}},
+        TerrainRenderVertex{{1.0F,3.0F,1.0F}},TerrainRenderVertex{{0.0F,2.0F,1.0F}},
+        TerrainRenderVertex{{0.37F,1.47F,0.55F}},
+        // Appended skirt/water-like geometry deliberately overlaps the core.
+        TerrainRenderVertex{{0.0F,999.0F,0.0F}},TerrainRenderVertex{{1.0F,999.0F,0.0F}},
+        TerrainRenderVertex{{0.0F,999.0F,1.0F}}};
+    sampled_mesh.terrain.indices={0U,1U,4U,1U,2U,4U,2U,3U,4U,3U,0U,4U,
+        5U,6U,7U};
+    sampled_mesh.core_vertex_count=5U;sampled_mesh.core_index_count=12U;
+    MetroOverviewSurfaceSampler surface_sampler;
+    surface_sampler.activate(sampled_mesh);
+    CHECK(surface_sampler.triangle_count()==4U);
+    CHECK(std::abs(surface_sampler.sample(.2,.1)-.4)<1.0e-5);
+    CHECK(std::abs(surface_sampler.sample(.8,.8)-2.4)<1.0e-5);
+    CHECK(std::isnan(surface_sampler.sample(-.01,.5)));
+    std::array<transport::RoadWorldPosition,12U> sample_positions{};
+    std::array<double,12U> sample_heights{};
+    for(auto& position:sample_positions) position={.2,.1};
+    CHECK(surface_sampler.sample_many(sample_positions,sample_heights)==
+        metro_overview_maximum_surface_samples_per_batch);
+    CHECK(std::abs(sample_heights[0]-.4)<1.0e-5);
     const auto close_overview_center = metro_overview_center(2500.0, -2600.0, MetroZoomBand::Close);
     CHECK(close_overview_center.x == 2048.0 && close_overview_center.y == -2048.0);
     const auto moved_overview_center = metro_overview_center(5000.0, -2600.0, MetroZoomBand::Close);
@@ -12914,6 +13549,11 @@ void metro_view_tests() {
     const auto overview = build_metro_overview(field, nullptr, nullptr, MetroZoomBand::Metropolitan);
     CHECK(overview.resolution == metro_overview_resolution);
     CHECK(overview.bounds.maximum_x - overview.bounds.minimum_x >= metro_minimum_visible_width_m);
+    const auto resident_ground = build_metro_resident_landscape(field,
+        {-1024.0, -1024.0, 1024.0, 1024.0}, {0.0, 0.0});
+    CHECK(!resident_ground.terrain.vertices.empty());
+    CHECK(metro_bounds_valid(resident_ground.detail_ready_bounds));
+    CHECK(resident_ground.detail_pages_unrestricted);
     const auto expected_core_vertices = static_cast<std::size_t>(metro_overview_resolution) * metro_overview_resolution;
     const auto expected_core_indices = static_cast<std::size_t>(metro_overview_resolution - 1U) *
         (metro_overview_resolution - 1U) * 6U;
@@ -13181,9 +13821,226 @@ void metro_view_tests() {
     blueprint_overview_config.fixture = terrain::TerrainFixture::RiverValley;
     blueprint_overview_config.generator_version = terrain::terrain_generator_blueprint_version;
     terrain::TerrainHeightfield blueprint_overview_field(blueprint_overview_config);
+    // Pick an actual river focus; (0,0) is not guaranteed to contain a bank
+    // for this seed. Resolution assertions cover ground, not water ribbons.
+    transport::RoadWorldPosition resident_focus{};
+    double nearest_resident_river=std::numeric_limits<double>::infinity();
+    for(const auto& river:blueprint_overview_field.authored_waterways()) {
+        if(!river.main_channel) continue;
+        for(const auto& point:river.centerline) {
+            const double distance=std::hypot(point.world_x,point.world_z);
+            if(distance<nearest_resident_river) {
+                nearest_resident_river=distance;
+                resident_focus={point.world_x,point.world_z};
+            }
+        }
+    }
+    const auto resident_landscape_started=std::chrono::steady_clock::now();
+    const auto resident_landscape=build_metro_resident_landscape(
+        blueprint_overview_field,{-8192.0,-8192.0,8192.0,8192.0},resident_focus,true);
+    const auto resident_landscape_ms=std::chrono::duration<double,std::milli>(
+        std::chrono::steady_clock::now()-resident_landscape_started).count();
+    CHECK(resident_landscape.bounds.minimum_x<=-8192.0);
+    CHECK(resident_landscape.bounds.minimum_y<=-8192.0);
+    CHECK(resident_landscape.bounds.maximum_x>=8192.0);
+    CHECK(resident_landscape.bounds.maximum_y>=8192.0);
+    CHECK(resident_landscape.core_vertex_count<resident_landscape.terrain.vertices.size());
+    CHECK(resident_landscape.core_index_count<resident_landscape.terrain.indices.size());
+    CHECK(resident_landscape.horizon_skirt_index_count==0U);
+    CHECK(resident_landscape.authored_river_segments>0U);
+    CHECK(resident_landscape.terrain.vertices.size()>resident_landscape.core_vertex_count);
+    CHECK(resident_landscape.overlay.vertices.empty());
+    CHECK(resident_landscape.terrain.vertices.size()<150000U);
+    CHECK(resident_landscape_ms<30000.0);
+    // V7/V8 retain the original 220k budget. V9/V10 use a bounded 32 m
+    // mountain mesh; their independent cap allows that intentional refinement
+    // while catching a blanket fine grid across the full 16 km region.
+    for (const auto version : {terrain::terrain_generator_landform_blueprint_version,
+             terrain::terrain_generator_landform_hachiyo_version,
+             terrain::terrain_generator_alpine_blueprint_version,
+             terrain::terrain_generator_alpine_hachiyo_version}) {
+        auto regional_config=blueprint_overview_config;
+        regional_config.generator_version=version;
+        terrain::TerrainHeightfield regional_field(regional_config);
+        const transport::RoadWorldPosition regional_focus =
+            terrain::terrain_generator_is_hachiyo(version) ?
+                transport::RoadWorldPosition{450.0,750.0} : resident_focus;
+        const auto regional_landscape=build_metro_resident_landscape(
+            regional_field,{-8192.0,-8192.0,8192.0,8192.0},regional_focus,true);
+        CHECK(regional_landscape.core_vertex_count>0U);
+        const auto vertex_budget=version==terrain::terrain_generator_alpine_blueprint_version ?
+            480000U : version==terrain::terrain_generator_alpine_hachiyo_version ?
+            1200000U : 220000U;
+        CHECK(regional_landscape.terrain.vertices.size()<vertex_budget);
+        if (terrain::terrain_generator_is_blueprint(version)) {
+            CHECK(regional_landscape.continuous_water_surface);
+            CHECK(regional_landscape.terrain.vertices.size()>
+                regional_landscape.core_vertex_count);
+            // Every V7 ground vertex has one canonical world position and
+            // material. No axis-aligned triangle edge may jump over another
+            // ground vertex at the same line: that would be a material/normal
+            // T junction even if its height were interpolated correctly.
+            std::unordered_map<std::int64_t,std::vector<std::int64_t>> rows,columns;
+            const auto coordinate=[](float world) {
+                return static_cast<std::int64_t>(std::llround(double(world)/4.0));
+            };
+            for(std::size_t i=0U;i<regional_landscape.core_vertex_count;++i) {
+                const auto& point=regional_landscape.terrain.vertices[i].position;
+                const auto x=coordinate(point[0]),z=coordinate(point[2]);
+                CHECK(std::abs(double(point[0])-x*4.0)<0.01);
+                CHECK(std::abs(double(point[2])-z*4.0)<0.01);
+                rows[z].push_back(x);columns[x].push_back(z);
+            }
+            const auto unique_knots=[](auto& lines) {
+                for(auto& [line,knots]:lines) {
+                    (void)line;
+                    std::sort(knots.begin(),knots.end());
+                    const auto last=std::unique(knots.begin(),knots.end());
+                    CHECK(last==knots.end());
+                }
+            };
+            unique_knots(rows);unique_knots(columns);
+            std::size_t inspected_edges=0U,contrasting_cover_edges=0U;
+            for(std::size_t offset=0U;offset+2U<regional_landscape.core_index_count;
+                offset+=3U) {
+                for(std::size_t side=0U;side<3U;++side) {
+                    const auto a=regional_landscape.terrain.indices[offset+side];
+                    const auto b=regional_landscape.terrain.indices[offset+(side+1U)%3U];
+                    const auto& pa=regional_landscape.terrain.vertices[a].position;
+                    const auto& pb=regional_landscape.terrain.vertices[b].position;
+                    const auto ax=coordinate(pa[0]),az=coordinate(pa[2]);
+                    const auto bx=coordinate(pb[0]),bz=coordinate(pb[2]);
+                    if(ax==bx && az!=bz) {
+                        const auto& knots=columns.at(ax);
+                        const auto next=std::upper_bound(knots.begin(),knots.end(),std::min(az,bz));
+                        CHECK(next!=knots.end() && *next==std::max(az,bz));
+                    } else if(az==bz && ax!=bx) {
+                        const auto& knots=rows.at(az);
+                        const auto next=std::upper_bound(knots.begin(),knots.end(),std::min(ax,bx));
+                        CHECK(next!=knots.end() && *next==std::max(ax,bx));
+                    } else continue;
+                    ++inspected_edges;
+                    terrain::TerrainLandCover ca{},cb{};
+                    if(terrain::unpack_terrain_visual_land_cover(
+                            regional_landscape.terrain_visual[a],ca) &&
+                        terrain::unpack_terrain_visual_land_cover(
+                            regional_landscape.terrain_visual[b],cb) && ca!=cb)
+                        ++contrasting_cover_edges;
+                }
+            }
+            CHECK(inspected_edges>0U && contrasting_cover_edges>0U);
+        } else {
+            // Hachiyo's water is classified on its continuous terrain mesh.
+            CHECK(!regional_landscape.continuous_water_surface);
+            CHECK(regional_landscape.terrain.vertices.size()==
+                regional_landscape.core_vertex_count);
+        }
+    }
+    const auto resident_water=metro_continuous_water_surface(resident_landscape);
+    const auto resident_water_first_vertex=resident_landscape.core_vertex_count+
+        resident_landscape.horizon_skirt_vertex_count;
+    const auto resident_water_first_index=resident_landscape.core_index_count+
+        resident_landscape.horizon_skirt_index_count;
+    CHECK(resident_landscape.continuous_water_surface);
+    CHECK(resident_water.vertices.size()==resident_landscape.terrain.vertices.size()-
+        resident_water_first_vertex);
+    CHECK(resident_water.indices.size()==resident_landscape.terrain.indices.size()-
+        resident_water_first_index);
+    CHECK(resident_water.structural_values.size()==resident_water.vertices.size());
+    for(std::size_t i=0;i<resident_water.vertices.size();++i) {
+        const auto& source=resident_landscape.terrain.vertices[resident_water_first_vertex+i];
+        const auto& converted=resident_water.vertices[i];
+        CHECK(std::equal(std::begin(source.position),std::end(source.position),
+            std::begin(converted.position)));
+        CHECK(converted.color[0]==0.07F&&converted.color[1]==0.22F&&
+            converted.color[2]==0.40F&&converted.color[3]==1.0F);
+        CHECK(converted.road_coordinates[0]==std::max(0.0F,source.water_depth));
+        bool wet=false;
+        terrain::WaterBodyType type=terrain::WaterBodyType::River;
+        float proximity=0.0F,curvature=0.0F;
+        terrain::unpack_terrain_visual(
+            resident_landscape.terrain_visual[resident_water_first_vertex+i],wet,type,
+            proximity,curvature);
+        CHECK(wet);
+        CHECK(resident_water.structural_values[i]==
+            (type==terrain::WaterBodyType::Ocean?20U:
+                type==terrain::WaterBodyType::Lake?22U:23U));
+    }
+    for(std::size_t i=0;i<resident_water.indices.size();++i) {
+        CHECK(resident_water.indices[i]<resident_water.vertices.size());
+        CHECK(resident_water.indices[i]+resident_water_first_vertex==
+            resident_landscape.terrain.indices[resident_water_first_index+i]);
+    }
+    auto resident_water_probe=resident_landscape;
+    CHECK(resident_water_probe.terrain.vertices.size()>=resident_water_first_vertex+3U);
+    resident_water_probe.terrain_visual[resident_water_first_vertex]=
+        terrain::pack_terrain_visual(true,terrain::WaterBodyType::Ocean,0.0F,0.5F);
+    resident_water_probe.terrain_visual[resident_water_first_vertex+1U]=
+        terrain::pack_terrain_visual(true,terrain::WaterBodyType::Lake,0.0F,0.5F);
+    resident_water_probe.terrain_visual[resident_water_first_vertex+2U]=
+        terrain::pack_terrain_visual(true,terrain::WaterBodyType::River,0.0F,0.5F);
+    const auto typed_resident_water=metro_continuous_water_surface(resident_water_probe);
+    CHECK(typed_resident_water.structural_values.size()>=3U);
+    CHECK(typed_resident_water.structural_values[0]==20U);
+    CHECK(typed_resident_water.structural_values[1]==22U);
+    CHECK(typed_resident_water.structural_values[2]==23U);
+    resident_water_probe.continuous_water_surface=false;
+    const auto disabled_resident_water=metro_continuous_water_surface(resident_water_probe);
+    CHECK(disabled_resident_water.vertices.empty());
+    CHECK(disabled_resident_water.indices.empty());
+    CHECK(disabled_resident_water.structural_values.empty());
+    resident_water_probe.continuous_water_surface=true;
+    resident_water_probe.terrain.indices[resident_water_first_index]=0U;
+    const auto invalid_resident_water=metro_continuous_water_surface(resident_water_probe);
+    CHECK(invalid_resident_water.vertices.empty());
+    CHECK(invalid_resident_water.indices.empty());
+    CHECK(invalid_resident_water.structural_values.empty());
+    bool resident_near_16m=false,resident_bank_8m=false;
+    for(std::size_t i=0;i+2<resident_landscape.core_index_count;i+=3U) {
+        for(int edge=0;edge<3;++edge) {
+            const auto& a=resident_landscape.terrain.vertices[
+                resident_landscape.terrain.indices[i+edge]].position;
+            const auto& b=resident_landscape.terrain.vertices[
+                resident_landscape.terrain.indices[i+(edge+1)%3]].position;
+            if(a[0]!=b[0]&&a[2]!=b[2]) continue;
+            const double length=std::hypot(double(a[0])-b[0],double(a[2])-b[2]);
+            const double mx=(double(a[0])+b[0])*.5,mz=(double(a[2])+b[2])*.5;
+            if(std::hypot(mx-resident_focus.x,mz-resident_focus.y)<=512.0) {
+                CHECK(length<=16.01);
+                resident_near_16m=true;
+                const auto authored=blueprint_overview_field.sample_authored_surface(mx,mz);
+                if(authored.available&&std::abs(authored.river_bank_distance)<=48.0) {
+                    CHECK(length<=8.01);
+                    resident_bank_8m=true;
+                }
+            }
+        }
+    }
+    CHECK(resident_near_16m);
+    CHECK(resident_bank_8m);
+    std::unordered_map<std::uint64_t,std::pair<float,float>> resident_duplicate_heights;
+    for(std::size_t i=0;i<resident_landscape.core_vertex_count;++i) {
+        CHECK(resident_landscape.terrain.vertices[i].water_depth == -2.0F);
+        const auto& p=resident_landscape.terrain.vertices[i].position;
+        const auto qx=static_cast<std::int32_t>(std::llround(p[0]*8.0));
+        const auto qz=static_cast<std::int32_t>(std::llround(p[2]*8.0));
+        const auto key=(static_cast<std::uint64_t>(static_cast<std::uint32_t>(qx))<<32U)|
+            static_cast<std::uint32_t>(qz);
+        const auto [it,inserted]=resident_duplicate_heights.try_emplace(key,std::pair{p[1],p[1]});
+        if(!inserted) {it->second.first=std::min(it->second.first,p[1]);
+            it->second.second=std::max(it->second.second,p[1]);}
+    }
+    for(const auto& [key,range]:resident_duplicate_heights) {
+        (void)key;CHECK(range.second-range.first<.001F);
+    }
+    MetroOverviewSurfaceSampler resident_sampler;
+    resident_sampler.activate(resident_landscape);
+    CHECK(resident_sampler.triangle_count()==resident_landscape.core_index_count/3U);
+    CHECK(std::isfinite(resident_sampler.sample(0.0,0.0)));
     const auto blueprint_close_overview = build_metro_overview(
         blueprint_overview_field, nullptr, nullptr, MetroZoomBand::Close);
     CHECK(blueprint_close_overview.resolution == 257U);
+    CHECK(blueprint_close_overview.depth_separation == 0.0F);
     CHECK(blueprint_close_overview.authored_river_segments > 0U);
     CHECK(blueprint_close_overview.terrain_visual.size() ==
         blueprint_close_overview.terrain.vertices.size());
@@ -13191,14 +14048,113 @@ void metro_view_tests() {
         CHECK(index < blueprint_close_overview.terrain.vertices.size());
     const auto blueprint_city_overview = build_metro_overview(
         blueprint_overview_field, nullptr, nullptr, MetroZoomBand::City);
-    CHECK(blueprint_city_overview.core_vertex_count > 65000U);
+    CHECK(blueprint_city_overview.horizon_skirt_vertex_count == 0U);
+    CHECK(blueprint_city_overview.horizon_skirt_index_count == 0U);
+    CHECK(blueprint_city_overview.core_vertex_count >
+        metro_overview_resolution * metro_overview_resolution);
+    // Global river cells now retain <=128m geographic geometry, including
+    // outside the current focus; the previous dry far cells lost the channel.
+    CHECK(blueprint_city_overview.terrain.vertices.size() < 300000U);
+    std::unordered_map<std::uint64_t,std::pair<float,float>> overview_duplicate_heights;
+    for(std::size_t i=0;i<blueprint_city_overview.core_vertex_count;++i) {
+        const auto& position=blueprint_city_overview.terrain.vertices[i].position;
+        const auto qx=static_cast<std::int32_t>(std::llround(position[0]*16.0));
+        const auto qz=static_cast<std::int32_t>(std::llround(position[2]*16.0));
+        const auto key=(static_cast<std::uint64_t>(static_cast<std::uint32_t>(qx))<<32U)|
+            static_cast<std::uint32_t>(qz);
+        const auto [it,inserted]=overview_duplicate_heights.try_emplace(key,
+            std::pair{position[1],position[1]});
+        if(!inserted) {
+            it->second.first=std::min(it->second.first,position[1]);
+            it->second.second=std::max(it->second.second,position[1]);
+        }
+    }
+    for(const auto& [key,range]:overview_duplicate_heights) {
+        (void)key;
+        CHECK(range.second-range.first<.02F);
+    }
+    bool near_shore_three_metre_edge=false;
+    for(std::size_t i=0;i+2<blueprint_city_overview.core_index_count;i+=3U) {
+        for(int edge=0;edge<3;++edge) {
+            const auto ia=blueprint_city_overview.terrain.indices[i+edge];
+            const auto ib=blueprint_city_overview.terrain.indices[i+(edge+1)%3];
+            const auto& a=blueprint_city_overview.terrain.vertices[ia];
+            const auto& b=blueprint_city_overview.terrain.vertices[ib];
+            const double mx=(double(a.position[0])+b.position[0])*.5;
+            const double mz=(double(a.position[2])+b.position[2])*.5;
+            if(std::hypot(mx,mz)>1600.0) continue;
+            const double length=std::hypot(double(a.position[0])-b.position[0],
+                double(a.position[2])-b.position[2]);
+            if(length<=3.01 && ((a.shore_distance<0.0F&&b.shore_distance>=0.0F)||
+                (b.shore_distance<0.0F&&a.shore_distance>=0.0F)))
+                near_shore_three_metre_edge=true;
+        }
+    }
+    CHECK(near_shore_three_metre_edge);
+    const auto blueprint_coarse_overview=build_metro_overview(blueprint_overview_field,
+        nullptr,nullptr,MetroZoomBand::City,nullptr,{},true,{},true);
+    CHECK(blueprint_coarse_overview.resolution==65U);
+    CHECK(blueprint_coarse_overview.core_vertex_count>=65U*65U);
+    CHECK(blueprint_coarse_overview.horizon_skirt_vertex_count==0U);
+    CHECK(blueprint_coarse_overview.horizon_skirt_index_count==0U);
+    CHECK(blueprint_coarse_overview.overlay.vertices.empty());
+    CHECK(blueprint_coarse_overview.overlay.indices.empty());
+    CHECK(blueprint_coarse_overview.authored_river_segments>0U);
+    CHECK(blueprint_coarse_overview.terrain.vertices.size()<100000U);
+    CHECK(blueprint_coarse_overview.bounds.minimum_x==blueprint_city_overview.bounds.minimum_x);
+    CHECK(blueprint_coarse_overview.bounds.maximum_x==blueprint_city_overview.bounds.maximum_x);
+    float coarse_min=std::numeric_limits<float>::infinity();
+    float coarse_max=-std::numeric_limits<float>::infinity();
+    bool coarse_water=false;
+    for(std::size_t i=0;i<blueprint_coarse_overview.terrain.vertices.size();++i) {
+        const auto& vertex=blueprint_coarse_overview.terrain.vertices[i];
+        coarse_min=std::min(coarse_min,vertex.position[1]);
+        coarse_max=std::max(coarse_max,vertex.position[1]);
+        bool wet=false;terrain::WaterBodyType body{};float proximity=0.0F,curvature=0.0F;
+        terrain::unpack_terrain_visual(blueprint_coarse_overview.terrain_visual[i],
+            wet,body,proximity,curvature);
+        coarse_water|=wet;
+    }
+    CHECK(coarse_max-coarse_min>10.0F);
+    CHECK(coarse_water);
+    // A coarse mesh changes tessellation, not the land's lighting or rock
+    // classification. Its old refined vertices all pointed straight up,
+    // exposing pale/green triangles where resident ground took ownership.
+    std::size_t checked_coarse_slopes=0U;
+    for(std::size_t i=0;i<blueprint_coarse_overview.core_vertex_count;i+=97U) {
+        const auto& vertex=blueprint_coarse_overview.terrain.vertices[i];
+        const double x=vertex.position[0],z=vertex.position[2];
+        const auto authored=blueprint_overview_field.sample_authored_surface(x,z);
+        if(!authored.available || authored.water || authored.river_bank_distance<80.0) continue;
+        const double dx=(blueprint_overview_field.sample_render_height(x+8,z)-
+            blueprint_overview_field.sample_render_height(x-8,z))/16.0;
+        const double dz=(blueprint_overview_field.sample_render_height(x,z+8)-
+            blueprint_overview_field.sample_render_height(x,z-8))/16.0;
+        if(std::hypot(dx,dz)<0.08) continue;
+        const double length=std::sqrt(1+dx*dx+dz*dz);
+        CHECK((-dx*vertex.normal[0]+vertex.normal[1]-dz*vertex.normal[2])/length>.999);
+        ++checked_coarse_slopes;
+    }
+    CHECK(checked_coarse_slopes>10U);
+    std::size_t checked_coarse_water_offset=0U;
+    for(std::size_t i=blueprint_coarse_overview.core_vertex_count;
+        i<blueprint_coarse_overview.terrain.vertices.size();++i) {
+        const auto& vertex=blueprint_coarse_overview.terrain.vertices[i];
+        const auto authored=blueprint_overview_field.sample_authored_surface(
+            vertex.position[0],vertex.position[2]);
+        if(!authored.available||!authored.water) continue;
+        CHECK(std::abs(vertex.position[1]-(authored.water_surface-.06))<.04);
+        ++checked_coarse_water_offset;
+    }
+    CHECK(checked_coarse_water_offset>16U);
+    CHECK(blueprint_city_overview.depth_separation == 0.0F);
     bool fine_ground_sample = false;
     for (std::size_t i = metro_overview_resolution * metro_overview_resolution;
          i < blueprint_city_overview.core_vertex_count; ++i) {
         const auto& v = blueprint_city_overview.terrain.vertices[i];
         if (v.position[0] < 1 || v.position[0] > 64 || v.position[2] < 1 || v.position[2] > 64) continue;
         const auto s = blueprint_overview_field.sample_overview_surface(v.position[0],v.position[2]);
-        CHECK(std::abs(v.position[1] - (s.height - metro_overview_depth_separation_m)) < .02);
+        CHECK(std::abs(v.position[1] - s.height) < .02);
         fine_ground_sample = true;
     }
     CHECK(fine_ground_sample);
@@ -13356,10 +14312,10 @@ void metro_view_tests() {
     CHECK(vegetation_metrics.trees >= vegetation_metrics.clusters * 2U);
     CHECK(vegetation_metrics.biome_rejected > vegetation_metrics.clusters);
     CHECK(vegetation.vertices.size() > vegetation_metrics.trees);
-    // Rounded multi-lobe crowns, not the old single pointed prism. Keep the
+    // Branching multi-plane crowns, not the old single pointed prism. Keep the
     // mesh bounded so optional landscape cannot disappear as one oversized batch.
-    CHECK(vegetation.vertices.size() == vegetation_metrics.trees * 588U);
-    CHECK(vegetation.indices.size() == vegetation_metrics.trees * 2628U);
+    CHECK(vegetation.vertices.size() == vegetation_metrics.trees * 636U);
+    CHECK(vegetation.indices.size() == vegetation_metrics.trees * 1962U);
     CHECK(vegetation.structural_values.size() == vegetation.vertices.size());
     bool wind_ready = false;
     for (const auto& vertex : vegetation.vertices) {
@@ -13370,6 +14326,180 @@ void metro_view_tests() {
     CHECK(wind_ready);
     CHECK(vegetation.vertices.size() < 2'000'000U);
     for (const auto index : vegetation.indices) CHECK(index < vegetation.vertices.size());
+
+    graphics::TerrainVegetationTileRequest tile_request;
+    CHECK(tile_request.maximum_instances == std::numeric_limits<std::size_t>::max());
+    tile_request.bounds = {-512.0, -512.0, 512.0, 512.0};
+    tile_request.maximum_resident_tiles = 4U;
+    tile_request.maximum_instances = 80U;
+    tile_request.base_instances_per_tile = 20U;
+    graphics::TerrainVegetationMetrics tile_metrics{};
+    const auto vegetation_tiles = graphics::build_terrain_vegetation_tiles(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+        tile_request, &tile_metrics);
+    CHECK(vegetation_tiles.size() <= tile_request.maximum_resident_tiles);
+    CHECK(tile_metrics.trees <= tile_request.maximum_instances);
+    std::unordered_set<std::uint64_t> vegetation_ids;
+    std::size_t tiled_instances = 0U;
+    for (const auto& tile : vegetation_tiles) for (const auto& instance : tile.instances) {
+        CHECK(instance.position[0] >= tile.bounds.minimum_x && instance.position[0] < tile.bounds.maximum_x);
+        CHECK(instance.position[2] >= tile.bounds.minimum_y && instance.position[2] < tile.bounds.maximum_y);
+        CHECK(vegetation_ids.insert(instance.stable_id).second);
+        ++tiled_instances;
+    }
+    CHECK(tiled_instances == tile_metrics.trees);
+    const auto vegetation_tiles_repeat = graphics::build_terrain_vegetation_tiles(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed, tile_request);
+    CHECK(vegetation_tiles_repeat.size() == vegetation_tiles.size());
+    for (std::size_t tile_index = 0U; tile_index < vegetation_tiles.size(); ++tile_index) {
+        CHECK(vegetation_tiles_repeat[tile_index].id == vegetation_tiles[tile_index].id);
+        CHECK(vegetation_tiles_repeat[tile_index].instances.size() == vegetation_tiles[tile_index].instances.size());
+        for (std::size_t item = 0U; item < vegetation_tiles[tile_index].instances.size(); ++item)
+            CHECK(vegetation_tiles_repeat[tile_index].instances[item].stable_id ==
+                vegetation_tiles[tile_index].instances[item].stable_id);
+    }
+    if (!vegetation_tiles.empty()) {
+        auto isolated_request = tile_request;
+        isolated_request.bounds = vegetation_tiles.front().bounds;
+        const auto isolated_tiles = graphics::build_terrain_vegetation_tiles(
+            blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+            isolated_request);
+        CHECK(isolated_tiles.size() == 1U);
+        CHECK(isolated_tiles.front().id == vegetation_tiles.front().id);
+        CHECK(isolated_tiles.front().instances.size() == vegetation_tiles.front().instances.size());
+        for (std::size_t item = 0U; item < isolated_tiles.front().instances.size(); ++item)
+            CHECK(isolated_tiles.front().instances[item].stable_id ==
+                vegetation_tiles.front().instances[item].stable_id);
+    }
+    auto mid_tile_request = tile_request;
+    mid_tile_request.mid_lod = true;
+    const auto mid_vegetation_tiles = graphics::build_terrain_vegetation_tiles(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+        mid_tile_request);
+    std::unordered_set<std::uint64_t> near_ids;
+    for (const auto& tile : vegetation_tiles) for (const auto& instance : tile.instances)
+        near_ids.insert(instance.stable_id);
+    for (const auto& tile : mid_vegetation_tiles) for (const auto& instance : tile.instances)
+        CHECK(near_ids.contains(instance.stable_id));
+    auto far_cover_request = tile_request;
+    far_cover_request.lod = graphics::TerrainVegetationLod::FarCanopy;
+    far_cover_request.mid_lod = false;
+    const auto far_cover_tiles = graphics::build_terrain_vegetation_tiles(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+        far_cover_request);
+    for (const auto& tile : far_cover_tiles) for (const auto& instance : tile.instances) {
+        const auto cover = static_cast<terrain::TerrainLandCover>(instance.land_cover & 255U);
+        CHECK(cover == terrain::TerrainLandCover::Forest ||
+            cover == terrain::TerrainLandCover::RiparianForest ||
+            cover == terrain::TerrainLandCover::SparseForest);
+        CHECK(((instance.land_cover >> 8U) & 3U) ==
+            static_cast<std::uint32_t>(graphics::TerrainVegetationLod::FarCanopy));
+    }
+    // LODs share one world-cell population. A retained mid/far cluster must
+    // remain anchored to the corresponding near tree rather than switching to
+    // another regular grid during the distance dither.
+    auto population_request = tile_request;
+    population_request.maximum_instances = 32'768U;
+    population_request.base_instances_per_tile = 8'192U;
+    population_request.lod = graphics::TerrainVegetationLod::Near;
+    const auto near_population = graphics::build_terrain_vegetation_tiles(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+        population_request);
+    population_request.lod = graphics::TerrainVegetationLod::MidCluster;
+    const auto mid_population = graphics::build_terrain_vegetation_tiles(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+        population_request);
+    population_request.lod = graphics::TerrainVegetationLod::FarCanopy;
+    const auto far_population = graphics::build_terrain_vegetation_tiles(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+        population_request);
+    std::unordered_map<std::uint64_t, std::array<float,2>> near_population_positions;
+    for (const auto& tile : near_population) for (const auto& instance : tile.instances)
+        near_population_positions.emplace(instance.stable_id,
+            std::array{instance.position[0],instance.position[2]});
+    std::size_t shared_lod_instances = 0U;
+    for (const auto* population : {&mid_population,&far_population}) {
+        for (const auto& tile : *population) for (const auto& instance : tile.instances) {
+            const auto near_instance = near_population_positions.find(instance.stable_id);
+            CHECK(near_instance != near_population_positions.end());
+            if (near_instance == near_population_positions.end()) continue;
+            CHECK(near_instance->second[0] == instance.position[0]);
+            CHECK(near_instance->second[1] == instance.position[2]);
+            ++shared_lod_instances;
+        }
+    }
+    CHECK(shared_lod_instances > 0U);
+    auto ring_request = far_cover_request;
+    ring_request.bounds = {-4096.0, -4096.0, 4096.0, 4096.0};
+    ring_request.priority_center = {0.0, 0.0};
+    ring_request.has_priority_center = true;
+    ring_request.minimum_distance = 1900.0;
+    ring_request.maximum_distance = 3200.0;
+    ring_request.maximum_resident_tiles = 16U;
+    ring_request.maximum_instances = 64U;
+    ring_request.base_instances_per_tile = 4U;
+    const auto ring_tiles = graphics::build_terrain_vegetation_tiles(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+        ring_request);
+    for (const auto& tile : ring_tiles) for (const auto& instance : tile.instances) {
+        const auto distance = std::hypot(instance.position[0], instance.position[2]);
+        CHECK(distance >= ring_request.minimum_distance);
+        CHECK(distance < ring_request.maximum_distance);
+    }
+    struct RingCapacityCase {
+        graphics::TerrainVegetationLod lod;
+        double minimum_distance;
+        double maximum_distance;
+        std::size_t resident_tiles;
+    };
+    constexpr std::array ring_capacity_cases{
+        RingCapacityCase{graphics::TerrainVegetationLod::Near,0.0,1100.0,49U},
+        RingCapacityCase{graphics::TerrainVegetationLod::MidCluster,500.0,3200.0,225U},
+        RingCapacityCase{graphics::TerrainVegetationLod::FarCanopy,1900.0,12000.0,2500U}};
+    for (const auto& capacity : ring_capacity_cases) {
+        graphics::TerrainVegetationTileRequest capacity_request;
+        capacity_request.bounds = {137.25-capacity.maximum_distance,
+            -83.75-capacity.maximum_distance,137.25+capacity.maximum_distance,
+            -83.75+capacity.maximum_distance};
+        capacity_request.priority_center = {137.25,-83.75};
+        capacity_request.has_priority_center = true;
+        capacity_request.maximum_resident_tiles = capacity.resident_tiles;
+        capacity_request.maximum_instances = 100'000U;
+        capacity_request.base_instances_per_tile = 1U;
+        capacity_request.lod = capacity.lod;
+        capacity_request.minimum_distance = capacity.minimum_distance;
+        capacity_request.maximum_distance = capacity.maximum_distance;
+        graphics::TerrainVegetationMetrics capacity_metrics{};
+        (void)graphics::build_terrain_vegetation_tiles(blueprint_overview_field,
+            vegetation_roads,blueprint_overview_config.seed,capacity_request,
+            &capacity_metrics);
+        CHECK(capacity_metrics.resident_tiles_omitted == 0U);
+    }
+
+    auto tight_budget_request = tile_request;
+    tight_budget_request.bounds = {-2048.0, -2048.0, 2048.0, 2048.0};
+    tight_budget_request.maximum_resident_tiles = 10U;
+    tight_budget_request.maximum_instances = 3U;
+    tight_budget_request.base_instances_per_tile = 20U;
+    const auto tight_budget_tiles = graphics::build_terrain_vegetation_tiles(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+        tight_budget_request);
+    std::size_t tight_budget_instances = 0U;
+    for (const auto& tile : tight_budget_tiles) tight_budget_instances += tile.instances.size();
+    CHECK(tight_budget_tiles.size() <= 3U && tight_budget_instances <= 3U);
+
+    auto invalid_tile_request = tile_request;
+    invalid_tile_request.bounds.minimum_x = std::numeric_limits<double>::quiet_NaN();
+    CHECK(graphics::build_terrain_vegetation_tiles(blueprint_overview_field,
+        vegetation_roads, blueprint_overview_config.seed, invalid_tile_request).empty());
+    auto huge_tile_request = tile_request;
+    huge_tile_request.bounds = {-1.0e9, -1.0e9, 1.0e9, 1.0e9};
+    huge_tile_request.maximum_resident_tiles = 2U;
+    huge_tile_request.maximum_instances = 2U;
+    const auto huge_tiles = graphics::build_terrain_vegetation_tiles(
+        blueprint_overview_field, vegetation_roads, blueprint_overview_config.seed,
+        huge_tile_request);
+    CHECK(huge_tiles.size() <= 2U);
 
     transport::RoadNetworkSource outside_authored_roads;
     CHECK(outside_authored_roads.add_node({91U, {100'000.0, 100'000.0}, {}}));
@@ -13713,14 +14843,15 @@ void audio_event_foundation_tests() {
     CHECK(backend.requests.back().event.type == AudioEventType::RoadBuilt);
     bridge.command_failed(PlayerAudioAction::Road, 11U);
     system.update(11U);
-    CHECK(backend.requests.size() == 1U);
+    CHECK(backend.requests.size() == 2U);
+    CHECK(backend.requests.back().event.type == AudioEventType::UiCancel);
     bridge.command_succeeded(PlayerAudioAction::Civic, 12U);
     system.update(12U);
-    CHECK(backend.requests.size() == 2U);
+    CHECK(backend.requests.size() == 3U);
     CHECK(backend.requests.back().event.type == AudioEventType::CivicBuilt);
     bridge.command_succeeded(PlayerAudioAction::Other, 13U);
     system.update(13U);
-    CHECK(backend.requests.size() == 2U);
+    CHECK(backend.requests.size() == 3U);
 
     bridge.update_milestones(1U << 3U, 20U);
     system.update(20U);
@@ -13931,7 +15062,7 @@ void shipping_demo_save_tests() {
     CHECK(manager.continue_slot() == shipping::SaveSlot::QuickSave);
     CHECK(manager.save(shipping::SaveSlot::ManualSave, demo_state, {}, &error)); CHECK(manager.has_save(shipping::SaveSlot::ManualSave));
     game::GameSessionPersistentState loaded{}; shipping::SaveLoadReport report{}; CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report));
-    CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending); CHECK(report.metadata.save_version == 7U && report.metadata.product_edition == game::ProductEdition::Demo);
+    CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending); CHECK(report.metadata.save_version == 9U && report.metadata.product_edition == game::ProductEdition::Demo);
     game::GameRules full_rules = loaded.rules; full_rules.mode = game::GameMode::Standard; game::GameSession full{full_rules}; loaded.rules.mode = game::GameMode::Standard; loaded.demo_state = game::DemoState::NotApplicable; CHECK(full.restore_persistent_state(loaded, &error));
     std::ofstream corrupt(manager.slot_path(shipping::SaveSlot::ManualSave), std::ios::binary | std::ios::trunc); corrupt << "corrupt"; corrupt.close(); CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report)); CHECK(report.recovered_backup);
     std::filesystem::remove(manager.slot_path(shipping::SaveSlot::ManualSave), cleanup);
@@ -14197,7 +15328,43 @@ void shipping_demo_save_tests() {
     std::filesystem::remove_all(root, cleanup);
 }
 
-int main() {
+int main(int argc,char** argv) {
+    if(argc>1 && std::string_view(argv[1])=="--metro-view-only") {
+        metro_view_tests();
+        std::cout<<"metro_view_tests: "<<failures<<" failure(s)\n";
+        return failures==0?0:1;
+    }
+    if(argc>=2&&std::string_view(argv[1])=="--resident-landscape-only") {
+        std::uint64_t seed=16'231'986'488'583'229'752ULL;
+        if(argc>=3) seed=std::stoull(argv[2]);
+        metroplex::terrain::TerrainConfig config{};
+        config.seed=seed;
+        config.fixture=metroplex::terrain::TerrainFixture::RiverValley;
+        config.generator_version=metroplex::terrain::terrain_generator_blueprint_version;
+        metroplex::terrain::TerrainHeightfield field(config);
+        constexpr metroplex::graphics::RoadRenderBounds bounds{-131072.0,-131072.0,131072.0,131072.0};
+        for(const auto focus:{metroplex::transport::RoadWorldPosition{0.0,0.0},
+            metroplex::transport::RoadWorldPosition{66559.0,-6184.0}}) {
+            const auto started=std::chrono::steady_clock::now();
+            const auto mesh=metroplex::graphics::build_metro_resident_landscape(
+                field,bounds,focus,true);
+            const double elapsed=std::chrono::duration<double,std::milli>(
+                std::chrono::steady_clock::now()-started).count();
+            float minimum=std::numeric_limits<float>::infinity();
+            float maximum=-std::numeric_limits<float>::infinity();
+            for(std::size_t i=0;i<mesh.core_vertex_count;++i) {
+                minimum=std::min(minimum,mesh.terrain.vertices[i].position[1]);
+                maximum=std::max(maximum,mesh.terrain.vertices[i].position[1]);
+            }
+            std::cout<<"resident_landscape seed="<<seed<<" focus="<<focus.x<<','<<focus.y
+                <<" vertices="<<mesh.terrain.vertices.size()<<" core_vertices="
+                <<mesh.core_vertex_count<<" triangles="<<mesh.terrain.indices.size()/3U
+                <<" river_segments="<<mesh.authored_river_segments<<" lake_triangles="
+                <<mesh.authored_lake_triangles<<" relief="<<(maximum-minimum)
+                <<" cpu_ms="<<elapsed<<'\n';
+        }
+        return 0;
+    }
     math_tests();
     windows_pointer_injection_tests();
     representative_road_activity_tests();

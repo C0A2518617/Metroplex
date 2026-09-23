@@ -122,12 +122,246 @@
       "double_sided": false
     },
     {
+      "op": "upsert_material",
+      "name": "Steel",
+      "texture": "iron_plate",
+      "reflectivity": 0.34,
+      "roughness": 0.56,
+      "emission": 0,
+      "color": [
+        0.6,
+        0.64,
+        0.65,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Dark",
+      "texture": "",
+      "reflectivity": 0.15,
+      "roughness": 0.7,
+      "emission": 0,
+      "color": [
+        0.11,
+        0.15,
+        0.16,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Glass",
+      "texture": "window03_dark",
+      "reflectivity": 0.48,
+      "roughness": 0.25,
+      "emission": 0,
+      "color": [
+        0.28,
+        0.42,
+        0.48,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Cladding",
+      "texture": "wall_corrugated_zinc_bluegrey_02",
+      "reflectivity": 0.12,
+      "roughness": 0.75,
+      "emission": 0,
+      "color": [
+        0.73,
+        0.75,
+        0.72,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Pipe",
+      "texture": "",
+      "reflectivity": 0.28,
+      "roughness": 0.54,
+      "emission": 0,
+      "color": [
+        0.29,
+        0.43,
+        0.43,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "White",
+      "texture": "",
+      "reflectivity": 0.2,
+      "roughness": 0.5,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.79,
+        0.77,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Yard",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.97,
+      "emission": 0,
+      "color": [
+        0.36,
+        0.37,
+        0.34,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Water",
+      "texture": "",
+      "reflectivity": 0.35,
+      "roughness": 0.24,
+      "emission": 0,
+      "color": [
+        0.15,
+        0.28,
+        0.29,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Earth",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.35,
+        0.29,
+        0.21,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "SoilCap",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.37,
+        0.4,
+        0.26,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Coal",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.96,
+      "emission": 0,
+      "color": [
+        0.1,
+        0.11,
+        0.11,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Ceramic",
+      "texture": "",
+      "reflectivity": 0.18,
+      "roughness": 0.36,
+      "emission": 0,
+      "color": [
+        0.39,
+        0.27,
+        0.19,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Safety",
+      "texture": "",
+      "reflectivity": 0.12,
+      "roughness": 0.68,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.6,
+        0.18,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
       "op": "upsert_object",
-      "name": "Site Apron",
+      "name": "0000 Service yard",
       "kind": "box",
       "position": [
         0,
-        0.12,
+        0.09,
         0
       ],
       "rotation": [
@@ -136,19 +370,1096 @@
         0
       ],
       "dimensions": [
-        46,
-        0.24,
-        38
+        49.6,
+        0.18,
+        41.6
+      ],
+      "materials": "Yard"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0001 Gate fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -14.05,
+        0.62,
+        -20.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        21.699999999999996,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        28.1,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0002 Gate fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -14.05,
+        1.1500000000000001,
+        -20.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        21.699999999999996,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        28.1,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0003 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -20.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        41.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0004 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -20.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        14,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6692307692307686,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0005 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        3.200000000000001,
+        0.62,
+        -20.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        14,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6692307692307686,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0006 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        24.9,
+        0.62,
+        -20.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        41.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0007 Rear fence handrail",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        0.62,
+        20.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        49.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5300000000000001,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0008 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        20.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        29,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7785714285714285,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0009 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        41.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0010 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        1.1500000000000001,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        41.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0011 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -19.15833333333333
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0012 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -17.416666666666664
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0013 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -15.674999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0014 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -13.933333333333334
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0015 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -12.191666666666665
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0016 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -10.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0017 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -8.708333333333334
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0018 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -6.966666666666667
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0019 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -5.225
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0020 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -3.4833333333333307
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0021 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        -1.7416666666666671
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0022 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        0.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0023 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        1.7416666666666671
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0024 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        3.4833333333333307
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0025 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        5.225000000000001
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0026 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        6.966666666666665
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0027 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        8.708333333333332
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0028 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        10.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0029 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        12.191666666666663
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0030 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        13.933333333333337
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0031 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        15.674999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0032 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        17.416666666666664
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0033 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -24.9,
+        0.62,
+        19.15833333333333
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        49.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0034 Entrance road",
+      "kind": "box",
+      "position": [
+        0,
+        0.195,
+        -17.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.6,
+        0.03,
+        6
       ],
       "materials": "Asphalt"
     },
     {
       "op": "upsert_object",
-      "name": "Turbine Hall",
+      "name": "0035 Turbine hall foundation",
       "kind": "box",
       "position": [
-        -7,
-        5,
+        -9,
+        0.25,
         -1
       ],
       "rotation": [
@@ -157,82 +1468,19 @@
         0
       ],
       "dimensions": [
-        20,
-        10,
-        16
-      ],
-      "materials": "IronPlate"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Turbine Hall Roof",
-      "kind": "box",
-      "position": [
-        -7,
-        10.4,
-        -1
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        21,
-        0.8,
-        17
-      ],
-      "materials": "Roof"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Turbine Window Ribbon",
-      "kind": "plane",
-      "position": [
-        -7,
-        5.3,
-        7.05
-      ],
-      "rotation": [
-        90,
-        0,
-        0
-      ],
-      "dimensions": [
-        14,
-        1,
-        4.2
-      ],
-      "materials": "Window"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Boiler House",
-      "kind": "box",
-      "position": [
-        10,
-        8,
-        -1
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        11,
-        16,
-        14
+        18.3,
+        0.5,
+        15.3
       ],
       "materials": "Concrete"
     },
     {
       "op": "upsert_object",
-      "name": "Boiler House Roof",
+      "name": "0036 Turbine hall walls",
       "kind": "box",
       "position": [
-        10,
-        16.4,
+        -9,
+        5.2,
         -1
       ],
       "rotation": [
@@ -241,18 +1489,1490 @@
         0
       ],
       "dimensions": [
-        12,
-        0.8,
+        18,
+        9.6,
+        15
+      ],
+      "materials": "Cladding"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0037 Turbine hall roof membrane",
+      "kind": "box",
+      "position": [
+        -9,
+        10.08,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        18,
+        0.16,
         15
       ],
       "materials": "Roof"
     },
     {
       "op": "upsert_object",
-      "name": "Coal Bunker",
+      "name": "0038 Turbine hall parapet",
       "kind": "box",
       "position": [
-        -11,
+        -9,
+        10.23,
+        -8.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        18,
+        0.46,
+        0.2
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        14.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0039 Turbine hall parapet end",
+      "kind": "box",
+      "position": [
+        -17.9,
+        10.23,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        0.46,
+        15
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        17.799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0040 Turbine hall recessed window",
+      "kind": "box",
+      "position": [
+        -16.5,
+        6.0,
+        -8.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9500000000000002,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0041 Turbine hall window mullion",
+      "kind": "box",
+      "position": [
+        -16.5,
+        6.0,
+        -8.59
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0042 Turbine hall sill",
+      "kind": "box",
+      "position": [
+        -16.5,
+        5.28,
+        -8.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.19,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0043 Turbine hall recessed window",
+      "kind": "box",
+      "position": [
+        -16.5,
+        6.0,
+        6.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9500000000000002,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0044 Turbine hall window mullion",
+      "kind": "box",
+      "position": [
+        -16.5,
+        6.0,
+        6.59
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0045 Turbine hall sill",
+      "kind": "box",
+      "position": [
+        -16.5,
+        5.28,
+        6.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.19,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0046 Turbine hall column bay",
+      "kind": "box",
+      "position": [
+        -18.0,
+        5.2,
+        -8.58
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        9.6,
+        0.17
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0047 Turbine hall AHU plinth",
+      "kind": "box",
+      "position": [
+        -13.14,
+        10.23,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        0.3,
+        1.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.280000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0048 Turbine hall AHU",
+      "kind": "box",
+      "position": [
+        -13.14,
+        10.85,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.8,
+        1.1,
+        1.5
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.280000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0049 Turbine hall AHU louvre",
+      "kind": "box",
+      "position": [
+        -13.14,
+        10.49,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.280000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0050 Turbine hall AHU louvre",
+      "kind": "box",
+      "position": [
+        -13.14,
+        10.66,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.280000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0051 Turbine hall AHU louvre",
+      "kind": "box",
+      "position": [
+        -13.14,
+        10.83,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.280000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0052 Turbine hall AHU louvre",
+      "kind": "box",
+      "position": [
+        -13.14,
+        11.0,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.280000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0053 Turbine hall AHU louvre",
+      "kind": "box",
+      "position": [
+        -13.14,
+        11.17,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.280000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0054 Turbine hall service door",
+      "kind": "box",
+      "position": [
+        -9,
+        1.75,
+        -8.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3,
+        3,
+        0.12
+      ],
+      "materials": "Dark"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0055 Turbine hall shutter slat",
+      "kind": "box",
+      "position": [
+        -9,
+        0.4,
+        -8.68
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.25,
+        0.04,
+        0.05
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        12,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.24,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0056 Turbine hall door hood",
+      "kind": "box",
+      "position": [
+        -9,
+        3.4,
+        -9.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.8,
+        0.16,
+        1.1
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0057 Turbine hall rainwater pipe",
+      "kind": "cylinder",
+      "position": [
+        -17.8,
+        5.0,
+        6.62
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.16,
+        10,
+        0.16
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        17.6,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0058 Boiler house foundation",
+      "kind": "box",
+      "position": [
+        10,
+        0.25,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10.3,
+        0.5,
+        13.3
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0059 Boiler house walls",
+      "kind": "box",
+      "position": [
+        10,
+        8.7,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10,
+        16.6,
+        13
+      ],
+      "materials": "Cladding"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0060 Boiler house roof membrane",
+      "kind": "box",
+      "position": [
+        10,
+        17.08,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10,
+        0.16,
+        13
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0061 Boiler house parapet",
+      "kind": "box",
+      "position": [
+        10,
+        17.23,
+        -7.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10,
+        0.46,
+        0.2
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        12.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0062 Boiler house parapet end",
+      "kind": "box",
+      "position": [
+        5.1,
+        17.23,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        0.46,
+        13
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0063 Boiler house recessed window",
+      "kind": "box",
+      "position": [
+        6.666666666666667,
+        10.2,
+        -7.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.166666666666667,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0064 Boiler house window mullion",
+      "kind": "box",
+      "position": [
+        6.666666666666667,
+        10.2,
+        -7.59
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0065 Boiler house sill",
+      "kind": "box",
+      "position": [
+        6.666666666666667,
+        9.479999999999999,
+        -7.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.4333333333333336,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0066 Boiler house recessed window",
+      "kind": "box",
+      "position": [
+        6.666666666666667,
+        10.2,
+        5.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.166666666666667,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0067 Boiler house window mullion",
+      "kind": "box",
+      "position": [
+        6.666666666666667,
+        10.2,
+        5.59
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0068 Boiler house sill",
+      "kind": "box",
+      "position": [
+        6.666666666666667,
+        9.479999999999999,
+        5.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.4333333333333336,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333333,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0069 Boiler house column bay",
+      "kind": "box",
+      "position": [
+        5.0,
+        8.700000000000001,
+        -7.58
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        16.6,
+        0.17
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.333333333333334,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0070 Boiler house AHU plinth",
+      "kind": "box",
+      "position": [
+        7.699999999999999,
+        17.23,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        0.3,
+        1.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0071 Boiler house AHU",
+      "kind": "box",
+      "position": [
+        7.699999999999999,
+        17.85,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.8,
+        1.1,
+        1.5
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0072 Boiler house AHU louvre",
+      "kind": "box",
+      "position": [
+        7.699999999999999,
+        17.49,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0073 Boiler house AHU louvre",
+      "kind": "box",
+      "position": [
+        7.699999999999999,
+        17.66,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0074 Boiler house AHU louvre",
+      "kind": "box",
+      "position": [
+        7.699999999999999,
+        17.83,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0075 Boiler house AHU louvre",
+      "kind": "box",
+      "position": [
+        7.699999999999999,
+        18.0,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0076 Boiler house AHU louvre",
+      "kind": "box",
+      "position": [
+        7.699999999999999,
+        18.169999999999998,
+        -1.78
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0077 Boiler house service door",
+      "kind": "box",
+      "position": [
+        10,
+        1.75,
+        -7.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3,
+        3,
+        0.12
+      ],
+      "materials": "Dark"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0078 Boiler house shutter slat",
+      "kind": "box",
+      "position": [
+        10,
+        0.4,
+        -7.68
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.25,
+        0.04,
+        0.05
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        12,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.24,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0079 Boiler house door hood",
+      "kind": "box",
+      "position": [
+        10,
+        3.4,
+        -8.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.8,
+        0.16,
+        1.1
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0080 Boiler house rainwater pipe",
+      "kind": "cylinder",
+      "position": [
+        5.2,
+        8.5,
+        5.62
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.16,
+        17,
+        0.16
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0081 Coal cell floor",
+      "kind": "box",
+      "position": [
+        -14.0,
+        0.4,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.5,
+        0.5,
+        8
+      ],
+      "materials": "Dark",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.800000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0082 Coal cell divider",
+      "kind": "box",
+      "position": [
+        -16.7,
+        1.6,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.25,
+        3,
+        8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.800000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0083 Coal heap course",
+      "kind": "box",
+      "position": [
+        -14.0,
+        0.8,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.0,
+        0.4,
+        7.0
+      ],
+      "materials": "Coal",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.800000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0084 Coal heap course",
+      "kind": "box",
+      "position": [
+        -14.0,
+        1.15,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.35,
+        0.4,
+        6.1
+      ],
+      "materials": "Coal",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.800000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0085 Coal heap course",
+      "kind": "box",
+      "position": [
+        -14.0,
+        1.5,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.7,
+        0.4,
+        5.2
+      ],
+      "materials": "Coal",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.800000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0086 Coal heap course",
+      "kind": "box",
+      "position": [
+        -14.0,
+        1.8499999999999999,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.05,
+        0.4,
+        4.3
+      ],
+      "materials": "Coal",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.800000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0087 Coal heap course",
+      "kind": "box",
+      "position": [
+        -14.0,
         2.2,
         13
       ],
@@ -262,19 +2982,29 @@
         0
       ],
       "dimensions": [
-        18,
-        4.4,
-        8
+        2.4,
+        0.4,
+        3.4
       ],
-      "materials": "Asphalt"
+      "materials": "Coal",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.800000000000001,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Coal Conveyor Gallery",
+      "name": "0088 Enclosed conveyor",
       "kind": "box",
       "position": [
         0,
-        9,
+        8.9,
         8
       ],
       "rotation": [
@@ -284,19 +3014,19 @@
       ],
       "dimensions": [
         23,
-        1.5,
-        2.2
+        1.3,
+        2
       ],
-      "materials": "IronPlate"
+      "materials": "Cladding"
     },
     {
       "op": "upsert_object",
-      "name": "Conveyor Supports",
-      "kind": "cylinder",
+      "name": "0089 Conveyor truss footing",
+      "kind": "box",
       "position": [
-        -8,
-        4.5,
-        8
+        -11.5,
+        0.25,
+        7.1
       ],
       "rotation": [
         0,
@@ -304,30 +3034,284 @@
         0
       ],
       "dimensions": [
-        0.6,
-        9,
-        0.6
+        0.8,
+        0.5,
+        0.8
       ],
-      "materials": "IronPlate",
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        11.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0090 Conveyor truss column",
+      "kind": "cylinder",
+      "position": [
+        -11.5,
+        4.35,
+        7.1
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        7.699999999999999,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        11.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0091 Conveyor truss footing",
+      "kind": "box",
+      "position": [
+        -11.5,
+        0.25,
+        8.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        0.5,
+        0.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        11.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0092 Conveyor truss column",
+      "kind": "cylinder",
+      "position": [
+        -11.5,
+        4.35,
+        8.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        7.699999999999999,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        11.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0093 Conveyor truss crosshead",
+      "kind": "cylinder",
+      "position": [
+        -11.5,
+        8.2,
+        8.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.24,
+        2.3000000000000007,
+        0.24
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        11.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0094 Conveyor truss header",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        8.379999999999999,
+        7.35
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.3,
+        23.0,
+        0.3
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.6500000000000004
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0095 Conveyor maintenance handrail",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        9.52,
+        9.2
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        23.0,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5300000000000011,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0096 Conveyor maintenance stanchion",
+      "kind": "cylinder",
+      "position": [
+        -11.5,
+        9.52,
+        9.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        14,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.76923076923077,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0097 Conveyor diagonal",
+      "kind": "cylinder",
+      "position": [
+        -9.0,
+        4.6,
+        8.0
+      ],
+      "rotation": [
+        29.054604099077146,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        8.2365041127896,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
       "array_count": [
         4,
         1,
         1
       ],
       "array_spacing": [
-        5.3,
+        6.0,
         0,
         0
-      ],
-      "segments": 8
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Flue Stack",
+      "name": "0098 Flue stack footing",
       "kind": "cylinder",
       "position": [
-        18,
-        15,
+        19,
+        0.4,
         7
       ],
       "rotation": [
@@ -336,42 +3320,20 @@
         0
       ],
       "dimensions": [
-        3.2,
-        30,
-        3.2
-      ],
-      "materials": "IronPlate",
-      "segments": 16
-    },
-    {
-      "op": "upsert_object",
-      "name": "Flue Stack Cap",
-      "kind": "cylinder",
-      "position": [
-        18,
-        30.4,
-        7
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        4.0,
+        3.7,
         0.8,
-        4.0
+        3.7
       ],
-      "materials": "Roof",
+      "materials": "Concrete",
       "segments": 16
     },
     {
       "op": "upsert_object",
-      "name": "Flue Stack Bands",
+      "name": "0099 Flue stack shaft",
       "kind": "cylinder",
       "position": [
-        18,
-        7,
+        19,
+        15.0,
         7
       ],
       "rotation": [
@@ -380,31 +3342,2825 @@
         0
       ],
       "dimensions": [
-        3.55,
-        0.65,
-        3.55
+        2.6,
+        30,
+        2.6
       ],
-      "materials": "Roof",
+      "materials": "Concrete",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0100 Flue stack open dark flue",
+      "kind": "cylinder",
+      "position": [
+        19,
+        30.015,
+        7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.08,
+        0.03,
+        2.08
+      ],
+      "materials": "Dark",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0101 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        17.778,
+        30.15,
+        7.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.4440000000000026,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0102 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        17.819638640274757,
+        30.15,
+        7.316276873115281
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.360722719450486,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0103 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        17.941716956575416,
+        30.15,
+        7.611
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.1165660868491685,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0104 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        18.13591551339004,
+        30.15,
+        7.864084486609961
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7281689732199226,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0105 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        18.389,
+        30.15,
+        8.058283043424584
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.2220000000000013,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0106 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        18.68372312688472,
+        30.15,
+        8.180361359725241
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6325537462305633,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0107 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        30.15,
+        5.7780000000000005
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
       "array_count": [
         1,
-        3,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        2.443999999999999
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0108 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        17.819638640274757,
+        30.15,
+        6.683723126884719
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3607227194504823,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0109 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        17.941716956575416,
+        30.15,
+        6.389
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.1165660868491685,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0110 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        18.13591551339004,
+        30.15,
+        6.13591551339004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7281689732199226,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0111 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        18.389,
+        30.15,
+        5.941716956575416
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.2220000000000013,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0112 Flue stack rim",
+      "kind": "cylinder",
+      "position": [
+        18.68372312688472,
+        30.15,
+        5.819638640274759
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.36400000000000005,
+        0.3,
+        0.36400000000000005
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6325537462305597,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0113 Flue stack ladder rail",
+      "kind": "cylinder",
+      "position": [
+        18.66,
+        15.299999999999999,
+        5.5200000000000005
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        29.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0114 Flue stack ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        0.4,
+        5.5200000000000005
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        64,
         1
       ],
       "array_spacing": [
         0,
-        7,
+        0.29999999999999993,
         0
-      ],
-      "segments": 16
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Cooling Fan Casings",
+      "name": "0115 Flue stack ladder rung 64",
       "kind": "cylinder",
+      "position": [
+        19.0,
+        19.599999999999998,
+        5.5200000000000005
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        33,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.3000000000000007,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0116 Flue scrubber ring foundation",
+      "kind": "cylinder",
+      "position": [
+        19,
+        0.15,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.96,
+        0.3,
+        3.96
+      ],
+      "materials": "Concrete",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0117 Flue scrubber shell",
+      "kind": "cylinder",
+      "position": [
+        19,
+        3.8,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.4,
+        7,
+        3.4
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0118 Flue scrubber roof course 0",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.335,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.4,
+        0.045,
+        3.4
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0119 Flue scrubber roof course 1",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.375,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.1166666666666663,
+        0.045,
+        3.1166666666666663
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0120 Flue scrubber roof course 2",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.415,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.8333333333333335,
+        0.045,
+        2.8333333333333335
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0121 Flue scrubber roof course 3",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.455,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.55,
+        0.045,
+        2.55
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0122 Flue scrubber roof course 4",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.495,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.266666666666667,
+        0.045,
+        2.266666666666667
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0123 Flue scrubber roof course 5",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.535,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.983333333333333,
+        0.045,
+        1.983333333333333
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0124 Flue scrubber roof course 6",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.575,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.7,
+        0.045,
+        1.7
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0125 Flue scrubber roof course 7",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.615,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.4166666666666665,
+        0.045,
+        1.4166666666666665
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0126 Flue scrubber roof course 8",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.655,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.1333333333333335,
+        0.045,
+        1.1333333333333335
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0127 Flue scrubber roof course 9",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.695,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.85,
+        0.045,
+        0.85
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0128 Flue scrubber roof course 10",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.735,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.5666666666666665,
+        0.045,
+        0.5666666666666665
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0129 Flue scrubber roof course 11",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.775,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28333333333333344,
+        0.045,
+        0.28333333333333344
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0130 Flue scrubber circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        19,
+        0.5,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.4699999999999998,
+        0.045,
+        3.4699999999999998
+      ],
+      "materials": "Dark",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0131 Flue scrubber circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        19,
+        2.61,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.4699999999999998,
+        0.045,
+        3.4699999999999998
+      ],
+      "materials": "Dark",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0132 Flue scrubber circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        19,
+        4.92,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.4699999999999998,
+        0.045,
+        3.4699999999999998
+      ],
+      "materials": "Dark",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0133 Flue scrubber circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.18,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.4699999999999998,
+        0.045,
+        3.4699999999999998
+      ],
+      "materials": "Dark",
+      "segments": 16,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0134 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        17.29,
+        3.8,
+        -7.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.4200000000000017,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0135 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        17.51909655952861,
+        3.8,
+        -6.1450000000000005
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.961806880942781,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0136 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        18.145,
+        3.8,
+        -5.5190965595286094
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7100000000000009,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0137 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        3.8,
+        -8.71
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        3.420000000000001
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0138 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        3.8,
+        -3.71
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        3.42
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0139 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        3.8,
+        1.29
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        3.42
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0140 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        17.51909655952861,
+        3.8,
+        -7.855
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.961806880942781,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0141 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        18.145,
+        3.8,
+        -8.48090344047139
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7100000000000009,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0142 Flue scrubber ladder rail",
+      "kind": "cylinder",
+      "position": [
+        18.66,
+        4.2,
+        -8.92
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        7.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0143 Flue scrubber ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        0.3,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0144 Flue scrubber ladder rung 1",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        0.6,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0145 Flue scrubber ladder rung 2",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        0.8999999999999999,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0146 Flue scrubber ladder rung 3",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        1.2,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0147 Flue scrubber ladder rung 4",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        1.5,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0148 Flue scrubber ladder rung 5",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        1.8,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0149 Flue scrubber ladder rung 6",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        2.0999999999999996,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0150 Flue scrubber ladder rung 7",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        2.4,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0151 Flue scrubber ladder rung 8",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        2.6999999999999997,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0152 Flue scrubber ladder rung 9",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        2.9999999999999996,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0153 Flue scrubber ladder rung 10",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        3.3,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0154 Flue scrubber ladder rung 11",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        3.5999999999999996,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0155 Flue scrubber ladder rung 12",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        3.8999999999999995,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0156 Flue scrubber ladder rung 13",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        4.2,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0157 Flue scrubber ladder rung 14",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        4.5,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0158 Flue scrubber ladder rung 15",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        4.8,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0159 Flue scrubber ladder rung 16",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        5.1,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0160 Flue scrubber ladder rung 17",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        5.3999999999999995,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0161 Flue scrubber ladder rung 18",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        5.699999999999999,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0162 Flue scrubber ladder rung 19",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        6.0,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0163 Flue scrubber ladder rung 20",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        6.3,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0164 Flue scrubber ladder rung 21",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        6.6,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0165 Flue scrubber ladder rung 22",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        6.8999999999999995,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0166 Flue scrubber ladder rung 23",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        7.199999999999999,
+        -8.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0167 Flue scrubber roof vent",
+      "kind": "cylinder",
+      "position": [
+        19,
+        7.95,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.32,
+        0.42,
+        0.32
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0168 Flue scrubber access hatch",
+      "kind": "cylinder",
+      "position": [
+        19.5,
+        7.6499999999999995,
+        -7.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.76,
+        0.12,
+        0.76
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0169 Flue scrubber outlet",
+      "kind": "cylinder",
+      "position": [
+        19.0,
+        0.8500000000000001,
+        -9.2
+      ],
+      "rotation": [
+        90.0,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.0,
+        0.4
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4.999999999999999
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0170 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        17.29,
+        3.8,
+        -1.9999999999999998
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.4200000000000017,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0171 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        17.51909655952861,
+        3.8,
+        -1.145
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.961806880942781,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0172 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        18.145,
+        3.8,
+        -0.5190965595286099
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7100000000000009,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0173 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        17.51909655952861,
+        3.8,
+        -2.8550000000000004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.961806880942781,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0174 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        18.145,
+        3.8,
+        -3.4809034404713897
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7100000000000009,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0175 Flue scrubber ladder rail",
+      "kind": "cylinder",
+      "position": [
+        18.66,
+        4.2,
+        -3.9200000000000004
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        7.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0176 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        17.29,
+        3.8,
+        3.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.4200000000000017,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0177 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        17.51909655952861,
+        3.8,
+        3.855
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.961806880942781,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0178 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        18.145,
+        3.8,
+        4.4809034404713906
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7100000000000009,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0179 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        17.51909655952861,
+        3.8,
+        2.1449999999999996
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.961806880942781,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0180 Flue scrubber shell weld",
+      "kind": "cylinder",
+      "position": [
+        18.145,
+        3.8,
+        1.5190965595286101
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7100000000000009,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0181 Flue scrubber ladder rail",
+      "kind": "cylinder",
+      "position": [
+        18.66,
+        4.2,
+        1.08
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        7.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0182 Steam main footing",
+      "kind": "box",
+      "position": [
+        -15.0,
+        0.25,
+        -9.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        0.5,
+        0.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        15.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0183 Steam main column",
+      "kind": "cylinder",
+      "position": [
+        -15.0,
+        2.75,
+        -9.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        4.5,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        15.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0184 Steam main footing",
+      "kind": "box",
+      "position": [
+        -15.0,
+        0.25,
+        -8.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        0.5,
+        0.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        15.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0185 Steam main column",
+      "kind": "cylinder",
+      "position": [
+        -15.0,
+        2.75,
+        -8.1
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        4.5,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        15.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0186 Steam main crosshead",
+      "kind": "cylinder",
+      "position": [
+        -15.0,
+        5.0,
+        -9.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.24,
+        2.3000000000000007,
+        0.24
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        15.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0187 Steam main header",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        5.18,
+        -9.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.3,
+        30.0,
+        0.3
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.6500000000000004
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0188 Cooling bank base",
+      "kind": "box",
       "position": [
         -16,
-        2.0,
-        -14
+        0.6,
+        -15
       ],
       "rotation": [
         0,
@@ -412,9 +6168,9 @@
         0
       ],
       "dimensions": [
-        3.5,
         4,
-        3.5
+        1.2,
+        5
       ],
       "materials": "Concrete",
       "array_count": [
@@ -426,17 +6182,16 @@
         5,
         0,
         0
-      ],
-      "segments": 12
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Transformer Yard",
+      "name": "0189 Cooling bank housing",
       "kind": "box",
       "position": [
-        8,
-        1.3,
-        -14
+        -16,
+        2,
+        -15
       ],
       "rotation": [
         0,
@@ -444,52 +6199,62 @@
         0
       ],
       "dimensions": [
-        3.0,
-        2.6,
-        2.5
+        3.6,
+        2,
+        4.6
       ],
-      "materials": "IronPlate",
+      "materials": "Steel",
       "array_count": [
         3,
         1,
         1
       ],
       "array_spacing": [
-        4.0,
+        5,
         0,
         0
       ]
     },
     {
       "op": "upsert_object",
-      "name": "Steam Header",
+      "name": "0190 Cooling fan aperture",
       "kind": "cylinder",
       "position": [
-        0,
-        11.5,
-        -7
+        -16,
+        3.05,
+        -15
       ],
       "rotation": [
         0,
         0,
-        90
+        0
       ],
       "dimensions": [
-        0.9,
-        25,
-        0.9
+        2.8,
+        0.12,
+        2.8
       ],
-      "materials": "IronPlate",
-      "segments": 10
+      "materials": "Dark",
+      "segments": 16,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Control Room",
+      "name": "0191 Fan guard",
       "kind": "box",
       "position": [
-        -18,
-        2.6,
-        -5
+        -16,
+        3.14,
+        -15
       ],
       "rotation": [
         0,
@@ -497,95 +6262,1400 @@
         0
       ],
       "dimensions": [
-        6,
-        5.2,
-        7
+        2.8,
+        0.04,
+        0.06
       ],
-      "materials": "Window"
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence North",
-      "kind": "plane",
+      "name": "0192 Fan guard",
+      "kind": "box",
       "position": [
-        0,
-        1.1,
-        -21.0
+        -16,
+        3.14,
+        -15
       ],
       "rotation": [
-        90,
         0,
+        45,
         0
       ],
       "dimensions": [
-        50,
-        1,
-        2.2
+        2.8,
+        0.04,
+        0.06
       ],
-      "materials": "Fence"
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence South",
-      "kind": "plane",
+      "name": "0193 Fan guard",
+      "kind": "box",
       "position": [
-        0,
-        1.1,
-        21.0
+        -16,
+        3.14,
+        -15
       ],
       "rotation": [
-        90,
         0,
+        90,
         0
       ],
       "dimensions": [
-        50,
-        1,
-        2.2
+        2.8,
+        0.04,
+        0.06
       ],
-      "materials": "Fence"
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence West",
-      "kind": "plane",
+      "name": "0194 Fan guard",
+      "kind": "box",
       "position": [
-        -25.0,
-        1.1,
-        0
+        -16,
+        3.14,
+        -15
       ],
       "rotation": [
-        90,
-        90,
+        0,
+        135,
         0
       ],
       "dimensions": [
-        42,
-        1,
-        2.2
+        2.8,
+        0.04,
+        0.06
       ],
-      "materials": "Fence"
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence East",
-      "kind": "plane",
+      "name": "0195 Generator transformer plinth",
+      "kind": "box",
       "position": [
-        25.0,
-        1.1,
-        0
+        4,
+        0.25,
+        -16
       ],
       "rotation": [
-        90,
-        90,
+        0,
+        0,
         0
       ],
       "dimensions": [
-        42,
-        1,
-        2.2
+        3.4,
+        0.5,
+        3
       ],
-      "materials": "Fence"
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0196 Generator transformer core",
+      "kind": "box",
+      "position": [
+        4,
+        1.35,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        2.2,
+        1.5
+      ],
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0197 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        2.84,
+        1.4,
+        -16.72
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0198 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        7.84,
+        1.4,
+        -16.72
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0199 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        12.84,
+        1.4,
+        -16.72
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0200 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        2.84,
+        1.4,
+        -16.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0201 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        7.84,
+        1.4,
+        -16.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0202 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        12.84,
+        1.4,
+        -16.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0203 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        2.84,
+        1.4,
+        -16.32
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0204 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        7.84,
+        1.4,
+        -16.32
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0205 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        12.84,
+        1.4,
+        -16.32
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0206 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        2.84,
+        1.4,
+        -16.119999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0207 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        7.84,
+        1.4,
+        -16.119999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0208 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        12.84,
+        1.4,
+        -16.119999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0209 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        2.84,
+        1.4,
+        -15.919999999999998
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0210 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        7.84,
+        1.4,
+        -15.919999999999998
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0211 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        12.84,
+        1.4,
+        -15.919999999999998
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0212 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        2.84,
+        1.4,
+        -15.719999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0213 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        7.84,
+        1.4,
+        -15.719999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0214 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        12.84,
+        1.4,
+        -15.719999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0215 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        2.84,
+        1.4,
+        -15.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0216 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        7.84,
+        1.4,
+        -15.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0217 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        12.84,
+        1.4,
+        -15.52
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0218 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        2.84,
+        1.4,
+        -15.319999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0219 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        7.84,
+        1.4,
+        -15.319999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0220 Generator transformer cooling fin",
+      "kind": "box",
+      "position": [
+        12.84,
+        1.4,
+        -15.319999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0221 Generator transformer bushing",
+      "kind": "cylinder",
+      "position": [
+        3.35,
+        2.9,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.24,
+        1,
+        0.24
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6499999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0222 Generator transformer bushing",
+      "kind": "cylinder",
+      "position": [
+        8.35,
+        2.9,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.24,
+        1,
+        0.24
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0223 Generator transformer bushing",
+      "kind": "cylinder",
+      "position": [
+        13.35,
+        2.9,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.24,
+        1,
+        0.24
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0224 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        3.35,
+        2.55,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6499999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0225 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        8.35,
+        2.55,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0226 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        13.35,
+        2.55,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0227 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        3.35,
+        2.77,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6499999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0228 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        8.35,
+        2.77,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0229 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        13.35,
+        2.77,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0230 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        3.35,
+        2.9899999999999998,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6499999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0231 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        8.35,
+        2.9899999999999998,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0232 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        13.35,
+        2.9899999999999998,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0233 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        3.35,
+        3.21,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6499999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0234 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        8.35,
+        3.21,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0235 Generator transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        13.35,
+        3.21,
+        -16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
     }
   ]
 }

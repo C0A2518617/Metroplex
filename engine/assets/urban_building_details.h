@@ -9,6 +9,63 @@
 // Internal authoring components for the built-in catalogue. Positions are
 // metres, +Z is the street. No additional runtime catalogue or renderer.
 namespace metroplex::assets {
+// Applied after catalogue-specific rebuilding. Medium-density side walls
+// retain their original body, roof and opening count; a bounded architectural
+// treatment makes each use legible without hanging roof machinery on it.
+inline void detail_urban_sidewalls(AssetDocument& doc,std::size_t variant) {
+    if(doc.growable.density!=GrowableBuildingDensity::Medium ||
+        doc.growable.use==GrowableBuildingUse::Industrial)return;
+    const auto masses=doc.objects;
+    std::uint32_t next_id=1;
+    for(const auto& object:masses)next_id=std::max(next_id,object.id+1U);
+    const auto add=[&](const char* name,std::array<float,3> p,std::array<float,3> size,
+        std::uint16_t material,std::uint32_t rows=1,float pitch=0) {
+        AssetObject object;object.id=next_id++;
+        object.name=name;object.position=p;object.dimensions=size;object.face_materials.fill(material);
+        object.array_count={1,rows,1};object.array_spacing={0,pitch,0};doc.objects.push_back(std::move(object));
+    };
+    const auto service_material=static_cast<std::uint16_t>(doc.materials.size());
+    auto service=doc.materials[5];service.name="Sidewall service render";
+    service.texture="wall_mortar_light_01";service.texture_scale_m=2.4F;
+    for(unsigned c=0;c<3;++c)service.base_color[c]*=.84F;
+    doc.materials.push_back(service);
+    std::size_t mass_index=0;
+    for(const auto& mass:masses) {
+        if(mass.kind!=AssetObjectKind::Box || mass.dimensions[1]<6 ||
+            mass.dimensions[0]<2.5F || mass.dimensions[2]<3.5F)continue;
+        const float bottom=mass.position[1]-mass.dimensions[1]*.5F;
+        const float top=mass.position[1]+mass.dimensions[1]*.5F;
+        const float height=top-bottom-.30F;
+        for(unsigned side=0;side<2;++side) {
+            const float sign=side==0?-1.F:1.F;
+            const unsigned grammar=static_cast<unsigned>((variant+side+mass_index)%3);
+            const float x=mass.position[0]+sign*(mass.dimensions[0]*.5F+.042F);
+            const float z=mass.position[2]-mass.dimensions[2]*(grammar==1?.34F:.30F);
+            if(grammar==0) {
+                add("Sidewall service spine",{x,bottom+height*.5F+.15F,z},{.075F,height,.78F},service_material);
+                add("Sidewall rainwater leader",{x+sign*.075F,bottom+height*.5F+.12F,z-.23F},
+                    {.085F,height,.085F},7);
+                add("Sidewall pipe clips",{x+sign*.075F,bottom+height*.22F,z-.23F},
+                    {.14F,.065F,.15F},7,2,height*.52F);
+            } else if(grammar==1) {
+                add("Sidewall vertical construction joint",{x,bottom+height*.5F+.15F,z},
+                    {.026F,height,.035F},service_material);
+                const auto rows=static_cast<std::uint32_t>(std::clamp(std::floor(height/5.6F),1.F,3.F));
+                add("Sidewall floor construction joints",{x,bottom+2.85F,mass.position[2]},
+                    {.027F,.025F,mass.dimensions[2]*.94F},service_material,rows,5.6F);
+            } else {
+                add("Sidewall utility reveal",{x,bottom+height*.5F+.15F,z},
+                    {.060F,height,.38F},service_material);
+                add("Sidewall utility head",{x+sign*.025F,top-.32F,z},
+                    {.11F,.11F,.58F},7);
+                add("Sidewall utility access panel",{x+sign*.025F,bottom+1.12F,z},
+                    {.10F,.65F,.34F},7);
+            }
+        }
+        ++mass_index;
+    }
+}
+
 inline void detail_industrial_building(AssetDocument& doc) {
     doc.growable.theme = "japan";
     doc.provenance = "Metroplex Japanese industrial set v12; supported services and opaque process walls";
@@ -340,10 +397,12 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
         }
         for (std::uint32_t tenant=0;tenant<tenants;++tenant) {
             const float x=-w*.45F+tenant_pitch*(static_cast<float>(tenant)+.5F);
-            box("Tenant sign backing",{x,3.12F,front+.21F},
-                {tenant_pitch-.24F,.38F,.12F},awning_material);
-            box("Tenant sign face",{x,3.12F,front+.278F},
-                {tenant_pitch-.42F,.27F,.018F},sign_material);
+            const float sign_width=std::min(tenant_pitch-.42F,3.36F);
+            const float sign_height=sign_width*.25F;
+            box("Tenant sign backing",{x,3.02F+sign_height*.5F,front+.21F},
+                {sign_width+.08F,sign_height+.06F,.12F},awning_material);
+            box("Tenant sign face",{x,3.02F+sign_height*.5F,front+.278F},
+                {sign_width,sign_height,.018F},sign_material);
             if (tenant>0) {
                 box("Tenant awning",{x,2.88F,front+.43F},
                     {tenant_pitch-.16F,.12F,.84F},awning_material);
@@ -386,15 +445,27 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
     }
     if (roof) {
         const float top=roof->position[1]+roof->dimensions[1]*.5F;
+        // A roof is its own mineral/waterproof surface, never the facade tint.
+        // Keep real-world UV scale while varying membrane colour by building.
+        if (!low) {
+            constexpr std::array<std::array<float,4>,4> membranes{{
+                {.50F,.55F,.53F,1}, {.60F,.60F,.55F,1},
+                {.43F,.49F,.51F,1}, {.63F,.62F,.58F,1}}};
+            doc.materials[1]={"Roof","roof_waterproof_concrete_01",.03F,.93F,0,
+                membranes[variant%membranes.size()],2.4F};
+        }
         const float rw=std::min(1.6F,roof->dimensions[0]*.42F);
         const float rd=std::min(1.3F,roof->dimensions[2]*.40F);
+        const float plant_x=roof->position[0]+(!low ? roof->dimensions[0]*
+            (residential && variant%3==0 ? -.20F : variant%2 ? .19F : -.17F) : 0);
+        const float plant_z=roof->position[2]+(!low ? roof->dimensions[2]*.13F : 0);
         for (auto& o : doc.objects) if (o.name=="Roof equipment") {
-            o.position={roof->position[0],top+.55F,roof->position[2]};
+            o.position={plant_x,top+.55F,plant_z};
             o.dimensions={rw,.70F,rd}; o.face_materials.fill(7);
         }
-        box("Urban roof service plinth",{roof->position[0],top+.10F,roof->position[2]},
+        box("Urban roof service plinth",{plant_x,top+.10F,plant_z},
             {rw+.15F,.20F,rd+.15F},2);
-        box("Urban roof service louvers",{roof->position[0],top+.32F,roof->position[2]+rd*.5F+.015F},
+        box("Urban roof service louvers",{plant_x,top+.32F,plant_z+rd*.5F+.015F},
             {rw*.8F,.035F,.03F},4,{1,5,1},{0,.10F,0});
         if (!low) {
             // A compact service cluster leaves readable roof space between
@@ -404,20 +475,19 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
             const float cx = roof->position[0];
             const float cz = roof->position[2];
             if (sx > 5.0F && sz > 5.0F) {
-                const float ax = cx - sx * .28F;
+                const float ax = cx + sx * (variant%2 ? -.28F : .28F);
                 const float az = cz - sz * .25F;
                 box("Roof stair access house",{ax,top+.95F,az},{1.35F,1.90F,1.65F},2);
                 box("Roof access cap",{ax,top+1.95F,az},{1.48F,.12F,1.78F},7);
                 box("Roof access steel door",{ax,top+.84F,az+.837F},{.72F,1.65F,.035F},7);
-                box("Roof plant connecting duct",{cx,top+.24F,cz-sz*.18F},
-                    {sx*.46F,.28F,.32F},7);
-                box("Roof duct supports",{cx-sx*.18F,top+.08F,cz-sz*.18F},
-                    {.16F,.16F,.45F},2,{3,1,1},{sx*.18F,0,0});
-                box("Roof exhaust stems",{cx+sx*.29F,top+.45F,cz-sz*.23F},
-                    {.22F,.90F,.22F},7,{1,1,2},{0,0,sz*.24F});
-                box("Roof exhaust rain caps",{cx+sx*.29F,top+.92F,cz-sz*.23F},
-                    {.38F,.08F,.38F},7,{1,1,2},{0,0,sz*.24F});
-                if (variant % 3 == 0) {
+                // Office plant is compact; residential roofs need plumbing
+                // vents and a tank, not the same disconnected factory duct.
+                const float vent_x=cx+sx*(variant%2 ? .29F : -.29F);
+                box("Roof exhaust stems",{vent_x,top+.28F,cz-sz*.23F},
+                    {.16F,.56F,.16F},7);
+                box("Roof exhaust rain caps",{vent_x,top+.60F,cz-sz*.23F},
+                    {.29F,.08F,.29F},7);
+                if (residential && variant % 3 == 0) {
                     box("Roof water tank legs",{cx+sx*.24F-.40F,top+.25F,cz+sz*.24F-.32F},
                         {.10F,.50F,.10F},7,{2,1,2},{.80F,0,.64F});
                     box("Roof water tank",{cx+sx*.24F,top+.93F,cz+sz*.24F},
@@ -464,7 +534,10 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
             {.78F,2.04F,.08F},7);
         box("Shop rear service canopy",{w*.28F,2.22F,-d*.5F-.27F},
             {1.08F,.10F,.54F},1);
-        box("Shop sign backing",{0,3.35F,front+.09F},{w*.80F,.45F,.13F},4);
+        const float fascia_width=std::min(w*.80F,3.6F);
+        const float fascia_height=fascia_width*.25F;
+        box("Shop sign backing",{0,3.14F+fascia_height*.5F,front+.09F},
+            {fascia_width,fascia_height,.13F},4);
         doc.materials.push_back({"Shop identification","sign_shop",0,.85F,0,{1,1,1,1},1});
         doc.objects.back().face_materials[0]=static_cast<std::uint16_t>(doc.materials.size()-1);
         if (variant==8) {

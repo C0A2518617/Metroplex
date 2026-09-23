@@ -1,15 +1,222 @@
 #include "engine/app/population_city_fixture.h"
+#include "engine/assets/growable_buildings.h"
+#include "engine/building/parcel_building.h"
 #include "engine/graphics/metro_view.h"
+#include "engine/graphics/hachiyo_surface_mesh.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/hachiyo_region.h"
 #include "engine/terrain/terrain_material.h"
+#include "engine/transport/road_corridor.h"
+#include "engine/transport/road_geometry.h"
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <iostream>
+#include <iomanip>
 #include <limits>
+#include <map>
 #include <queue>
+#include <set>
+#include <tuple>
 #include <unordered_map>
+
+namespace {
+bool check_quantized_shoreline(const metroplex::terrain::TerrainHeightfield& region) {
+    using namespace metroplex;
+    // Actual far-world cases where float rounding collapses a shoreline tip
+    // or makes three vertices of a clipped quad collinear. The two input
+    // triangles share the vertical XZ edge, which must retain two owners.
+    for(const auto point:{std::array{5472.0F,-112000.0F},
+            std::array{4928.0F,-102560.0F},std::array{7456.0F,-57280.0F}}) {
+        graphics::TerrainRenderMesh mesh;
+        std::vector<std::uint8_t> visual(4U);
+        const auto x=point[0],z=point[1];
+        for(const auto p:{std::array{x,z-32.0F},std::array{x-32.0F,z},
+                std::array{x,z},std::array{x+32.0F,z-32.0F}})
+            mesh.vertices.push_back({{p[0],0.0F,p[1]}});
+        graphics::HachiyoSurfaceMesh surface(mesh,visual,region);
+        surface.append_triangle({0U,1U,2U});
+        surface.append_triangle({0U,2U,3U});
+        using Position=std::array<float,3>;
+        std::map<std::pair<Position,Position>,std::size_t> edges;
+        for(std::size_t i=0;i<mesh.indices.size();i+=3U) {
+            const auto& a=mesh.vertices[mesh.indices[i]].position;
+            const auto& b=mesh.vertices[mesh.indices[i+1U]].position;
+            const auto& c=mesh.vertices[mesh.indices[i+2U]].position;
+            if((double(b[0])-a[0])*(double(c[2])-a[2])-
+                (double(c[0])-a[0])*(double(b[2])-a[2])>=0.0)return false;
+            for(std::size_t j=0;j<3U;++j) {
+                const auto& p=mesh.vertices[mesh.indices[i+j]].position;
+                const auto& q=mesh.vertices[mesh.indices[i+(j+1U)%3U]].position;
+                Position first{p[0],p[1],p[2]},second{q[0],q[1],q[2]};
+                if(second<first)std::swap(first,second);
+                ++edges[{first,second}];
+            }
+        }
+        std::size_t shared=0;
+        for(const auto& [edge,owners]:edges) {
+            if(edge.first[0]!=x || edge.second[0]!=x)continue;
+            if(owners!=2U)return false;
+            ++shared;
+        }
+        if(shared==0U)return false;
+    }
+    return true;
+}
+bool check_regional_ground(const metroplex::graphics::MetroOverviewMesh& mesh,
+    const metroplex::terrain::TerrainHeightfield& region,
+    const metroplex::transport::RoadNetworkSource& roads,
+    std::size_t maximum_core_vertices=500'000U) {
+    using namespace metroplex;
+    const auto fail=[](const char* message) {
+        std::cerr << "Hachiyo ground continuity: " << message << '\n';
+        return false;
+    };
+    const auto coarse_vertices=static_cast<std::size_t>(mesh.resolution)*mesh.resolution;
+    const auto mesh_bytes=mesh.terrain.vertices.size()*sizeof(graphics::TerrainRenderVertex)+
+        mesh.terrain.indices.size()*sizeof(std::uint32_t)+mesh.terrain_visual.size();
+    if (mesh.core_vertex_count<=coarse_vertices)
+        return fail("finite authored depth surface missing");
+    if (mesh.core_vertex_count>maximum_core_vertices || mesh_bytes>40U*1024U*1024U) {
+        std::cerr << "extent=" << mesh.extent << " core_vertices=" << mesh.core_vertex_count
+            << " vertex_budget=" << maximum_core_vertices << " total_vertices="
+            << mesh.terrain.vertices.size() << " triangles=" << mesh.terrain.indices.size()/3U
+            << " mesh_bytes=" << mesh_bytes << '\n';
+        return fail("authored surface exceeds its vertex or 40 MiB upload budget");
+    }
+    graphics::MetroOverviewSurfaceSampler sampler;
+    sampler.activate(mesh);
+    std::size_t lanes=0U,pavements=0U;
+    const auto segments=roads.segments();
+    const auto stride=std::max<std::size_t>(1U,segments.size()/192U);
+    for (std::size_t index=0U;index<segments.size();index+=stride) {
+        const auto& segment=segments[index];
+        const auto* from=roads.find_node(segment.from_node);
+        const auto* to=roads.find_node(segment.to_node);
+        if (from==nullptr || to==nullptr) continue;
+        const auto path=transport::segment_centerline(segment,from->position,to->position);
+        if (path.size()<2U) continue;
+        const auto middle=path.size()/2U;
+        const auto& a=path[middle-1U];const auto& b=path[middle];
+        const double length=std::hypot(b.x-a.x,b.y-a.y);
+        if (length<=1.e-9) continue;
+        const auto& runtime=transport::road_corridor_type(segment.profile);
+        for (const auto& band:runtime.bands) {
+            const bool pavement=band.type==corridor::CorridorElementType::Sidewalk;
+            if (!pavement && band.type!=corridor::CorridorElementType::VehicleLane) continue;
+            const double side=(band.minimum_offset+band.maximum_offset)*.5;
+            const double x=(a.x+b.x)*.5-(b.y-a.y)/length*side;
+            const double z=(a.y+b.y)*.5+(b.x-a.x)/length*side;
+            // Actual road/pavement locations beyond the detailed rectangle in
+            // the reported camera view must survive without resident pages.
+            if (std::abs(x-2581.8)<=768.0 && std::abs(z-3535.7)<=768.0) continue;
+            // Keep these depth probes in the proven flat terrace interior;
+            // curved foothills and river banks have a separate LOD contract.
+            if (x<700.0 || z<400.0) continue;
+            const double support=region.sample_render_height(x,z);
+            if (support!=0.0 || !terrain::hachiyo_buildable_land(x,z,64.0)) continue;
+            const double rendered=sampler.sample(x,z);
+            const double surface=support+graphics::road_surface_render_offset+
+                (pavement?graphics::road_sidewalk_render_height(runtime.total_width):0.0);
+            if (!std::isfinite(rendered) || rendered>surface ||
+                std::abs(rendered-(support-mesh.depth_separation))>1.e-5)
+                return fail("fallback covers a road/pavement or loses its terrace height");
+            if (pavement) ++pavements;else ++lanes;
+        }
+    }
+    if (lanes<100U || pavements<20U)
+        return fail("road/pavement probes did not cover enough of the city");
+    // Preserve the authored river's visible surface while retaining its banks.
+    for (double z=750.0;z<6000.0;z+=750.0) {
+        const double x=terrain::hachiyo_river_x(z);
+        const double rendered=sampler.sample(x,z);
+        if (!std::isfinite(rendered) || std::abs(rendered-
+                (terrain::hachiyo_water_level-mesh.depth_separation))>.02)
+            return fail("regional river fallback was lost");
+    }
+    // The river and coastline continue beyond the old rectangular city patch.
+    // These probes catch both sampled-out channels and the former -18m sea-bed
+    // fallback beside the regional -2m water surface.
+    for (const double z:{-16000.0,-8000.0,14000.0,24000.0}) {
+        const double water_height=terrain::hachiyo_water_level-mesh.depth_separation;
+        const double river=sampler.sample(terrain::hachiyo_river_x(z),z);
+        const double coast=terrain::hachiyo_coast_x(z);
+        const double sea=sampler.sample(coast+256.0,z);
+        const double land=sampler.sample(coast-256.0,z);
+        if (!std::isfinite(river) || river<water_height-.02 || river>water_height+.35 ||
+            !std::isfinite(sea) || std::abs(sea-water_height)>.02 ||
+            !std::isfinite(land) || land<=water_height+.5) {
+            std::cerr << "outside-city water z=" << z << " river=" << river
+                << " sea=" << sea << " land=" << land << '\n';
+            return fail("river/coast loses continuous physical water outside city");
+        }
+    }
+    // Verify the actual indexed topology, including mixed-resolution fans:
+    // every geometric interior edge has two owners and only the horizon is
+    // open. The bank deliberately has coincident wet/dry attribute vertices.
+    std::map<std::array<std::uint32_t,3>,std::uint32_t> positions;
+    std::vector<std::uint32_t> canonical(mesh.core_vertex_count);
+    for(std::uint32_t i=0;i<mesh.core_vertex_count;++i) {
+        const auto& p=mesh.terrain.vertices[i].position;
+        const auto [found,inserted]=positions.emplace(std::array{
+            std::bit_cast<std::uint32_t>(p[0]),std::bit_cast<std::uint32_t>(p[1]),
+            std::bit_cast<std::uint32_t>(p[2])},i);
+        (void)inserted;canonical[i]=found->second;
+    }
+    std::unordered_map<std::uint64_t,std::uint32_t> edges;
+    edges.reserve(mesh.core_index_count);
+    double area=0.0;
+    for (std::size_t i=0U;i<mesh.core_index_count;i+=3U) {
+        const auto ia=mesh.terrain.indices[i],ib=mesh.terrain.indices[i+1U],ic=mesh.terrain.indices[i+2U];
+        if (ia>=mesh.core_vertex_count || ib>=mesh.core_vertex_count || ic>=mesh.core_vertex_count)
+            return fail("adaptive triangle index is invalid");
+        const auto& a=mesh.terrain.vertices[ia].position;
+        const auto& b=mesh.terrain.vertices[ib].position;
+        const auto& c=mesh.terrain.vertices[ic].position;
+        const double twice_area=(double(b[0])-a[0])*(double(c[2])-a[2])-
+            (double(c[0])-a[0])*(double(b[2])-a[2]);
+        if (!(twice_area<0.0)) return fail("adaptive triangle is degenerate or faces downward");
+        area-=twice_area*.5;
+        for (std::size_t corner=0U;corner<3U;++corner) {
+            auto first=canonical[mesh.terrain.indices[i+corner]],second=canonical[mesh.terrain.indices[i+(corner+1U)%3U]];
+            if (second<first) std::swap(first,second);
+            ++edges[(static_cast<std::uint64_t>(first)<<32U)|second];
+        }
+    }
+    const double expected_area=(mesh.bounds.maximum_x-mesh.bounds.minimum_x)*
+        (mesh.bounds.maximum_y-mesh.bounds.minimum_y);
+    if (std::abs(area-expected_area)>expected_area*1.e-6)
+        return fail("adaptive surface does not cover the complete horizon once");
+    std::size_t perimeter=0U;
+    for (const auto& [key,count]:edges) {
+        if (count==2U) continue;
+        if (count!=1U) return fail("adaptive surface has overlapping triangle ownership");
+        const auto& a=mesh.terrain.vertices[static_cast<std::uint32_t>(key>>32U)].position;
+        const auto& b=mesh.terrain.vertices[static_cast<std::uint32_t>(key)].position;
+        const bool boundary=(a[0]==b[0] && (a[0]==static_cast<float>(mesh.bounds.minimum_x) ||
+            a[0]==static_cast<float>(mesh.bounds.maximum_x))) ||
+            (a[2]==b[2] && (a[2]==static_cast<float>(mesh.bounds.minimum_y) ||
+            a[2]==static_cast<float>(mesh.bounds.maximum_y)));
+        if (!boundary) {
+            std::cerr << std::setprecision(12) << "edge owners=" << count << " extent=" << mesh.extent
+                << " a=(" << a[0] << ',' << a[1] << ',' << a[2] << ") b=("
+                << b[0] << ',' << b[1] << ',' << b[2] << ") indices="
+                << (key>>32U) << ',' << static_cast<std::uint32_t>(key) << '\n';
+            return fail("adaptive surface has an unstitched interior edge");
+        }
+        ++perimeter;
+    }
+    if (perimeter<100U || mesh.horizon_skirt_vertex_count!=perimeter*4U ||
+        mesh.horizon_skirt_index_count!=perimeter*12U)
+        return fail("horizon curtain does not follow the actual adaptive perimeter");
+    std::cout << "Hachiyo adaptive ground: vertices=" << mesh.core_vertex_count
+        << " triangles=" << mesh.core_index_count/3U << " lane_probes=" << lanes
+        << " pavement_probes=" << pavements << " extent=" << mesh.extent
+        << " mesh_bytes=" << mesh_bytes << '\n';
+    return true;
+}
+}
 
 int main() {
     using namespace metroplex;
@@ -43,10 +250,20 @@ int main() {
     if (!app::validate_population_city_blueprint(city, &error)) {
         std::cerr << error << '\n'; return 1;
     }
+    if (city.metrics.buildable_parcels < 19'000U) {
+        std::cerr << "Hachiyo building coverage: "
+            << city.metrics.buildable_parcels << " < 19000\n";
+        return 35;
+    }
     const auto settlement = app::make_city_settlement(city);
     const auto repeat = app::make_city_settlement(city);
     if (settlement.residents != 80'000'000U || repeat.residents != settlement.residents) return 2;
     std::array<std::uint64_t, 8> people{}, buildings{}, towers{};
+    std::size_t broad_subcenter_frontages = 0U;
+    std::size_t narrow_subcenter_frontages = 0U;
+    std::size_t central_core_buildings = 0U, central_shoulder_buildings = 0U;
+    std::size_t central_core_towers = 0U, central_core_broad_towers = 0U;
+    std::uint64_t central_core_floors = 0U, central_shoulder_floors = 0U;
     for (std::size_t i = 0; i < city.parcels.size(); ++i) {
         const auto& p = city.parcels[i];
         const auto& s = settlement.parcels[i];
@@ -58,8 +275,178 @@ int main() {
         towers[index] += p.planned_floor_count >= 10;
         if (p.formation.land_use == building::BuildingUse::Residential) people[index] += s.occupied;
         const auto& f = p.formation.footprint;
+        const auto [nearest_centre, centre_distance] =
+            terrain::hachiyo_nearest_settlement(
+                f.center_x / (config.blocks_x * config.block_spacing),
+                f.center_z / (config.blocks_z * config.block_spacing));
+        if (nearest_centre == 0U && centre_distance < .30) {
+            ++central_core_buildings;
+            central_core_floors += p.planned_floor_count;
+            if (p.planned_floor_count >= 20U) {
+                ++central_core_towers;
+                central_core_broad_towers += f.width >= 16.0 && f.depth >= 14.0;
+            }
+        } else if (nearest_centre == 0U &&
+                   centre_distance >= .40 && centre_distance < .65) {
+            ++central_shoulder_buildings;
+            central_shoulder_floors += p.planned_floor_count;
+        }
+        if (p.district == app::CityDistrict::Subcenter) {
+            broad_subcenter_frontages += f.width >= 12.0;
+            narrow_subcenter_frontages += f.width <= 8.0;
+        }
         if (!terrain::hachiyo_buildable_land(f.center_x,f.center_z,std::hypot(f.width,f.depth)*.5)) return 5;
     }
+    if (broad_subcenter_frontages < 20U || narrow_subcenter_frontages < 20U) {
+        std::cerr << "Hachiyo subcenter frontage variety: broad="
+            << broad_subcenter_frontages << " narrow=" << narrow_subcenter_frontages << '\n';
+        return 29;
+    }
+    if (central_core_buildings < 30U || central_shoulder_buildings < 30U ||
+        central_core_towers < 20U || central_core_broad_towers < 12U ||
+        central_core_floors * central_shoulder_buildings <=
+            (central_shoulder_floors + 5U * central_shoulder_buildings) *
+                central_core_buildings) {
+        std::cerr << "Hachiyo centre massing: core=" << central_core_buildings
+            << " towers=" << central_core_towers
+            << " broad_towers=" << central_core_broad_towers
+            << " shoulder=" << central_shoulder_buildings << '\n';
+        return 34;
+    }
+    // Bind the shipped catalogue through the same parcel system as gameplay.
+    // This checks actual Hachiyo lot dimensions, uses and selected revisions;
+    // a catalog-only gallery cannot prove that broad models reach the city.
+    building::ParcelBuildingConfig visual_config{};
+    visual_config.chunk_world_size=32.0;
+    visual_config.minimum_area=20.0;
+    visual_config.minimum_frontage=config.minimum_frontage;
+    visual_config.maximum_frontage=config.maximum_frontage;
+    building::ParcelBuildingSystem visual_runtime(config.chunk_count,visual_config);
+    if (visual_runtime.rebuild_dirty(city.parcel_formation)!=config.chunk_count) return 30;
+    std::map<std::tuple<double,double,transport::RoadSegmentId>,
+        const app::CityParcelBlueprint*> by_site;
+    for (const auto& planned:city.parcels)
+        if (planned.buildable)
+            by_site.emplace(std::make_tuple(planned.formation.footprint.center_x,
+                planned.formation.footprint.center_z,planned.formation.road_id),&planned);
+    std::vector<building::BuildingCreationRequest> visual_requests;
+    visual_requests.reserve(visual_runtime.parcels().size());
+    for (const auto& parcel:visual_runtime.parcels()) {
+        const auto found=by_site.find(std::make_tuple(parcel.footprint.center_x,
+            parcel.footprint.center_z,parcel.road_id));
+        if (found==by_site.end()) return 31;
+        building::BuildingEntity body{};
+        body.land_use=parcel.land_use;
+        body.floor_count=found->second->planned_floor_count;
+        body.development_level=body.floor_count>=10U ?
+            building::DevelopmentDensity::High : body.floor_count>=4U ?
+            building::DevelopmentDensity::Medium : building::DevelopmentDensity::Low;
+        body.asset_id=1U+static_cast<std::uint64_t>(body.land_use)*10U;
+        body.floor_area=parcel.area*.72*body.floor_count;
+        body.use_shares[static_cast<std::size_t>(body.land_use)]=1.0;
+        body.lifecycle=building::BuildingLifecycleState::Active;
+        body.variation_seed=config.seed ^ ((visual_requests.size()+1U)*0x9E3779B97F4A7C15ULL);
+        visual_requests.push_back({{parcel.id,parcel.generation},body});
+    }
+    const auto created_visual=visual_runtime.create_buildings(visual_requests);
+    if (created_visual.size()!=visual_requests.size() ||
+        std::any_of(created_visual.begin(),created_visual.end(),
+            [](const auto ref){return ref.id==0U;})) return 32;
+    assets::GrowableBuildingCatalog visual_catalog;
+    visual_catalog.reset_to_builtins();
+    visual_runtime.set_growable_asset_catalog(&visual_catalog);
+    std::map<std::string,std::size_t> visual_families;
+    struct VisualNeighbor {
+        double x,z;
+        building::BuildingUse use;
+        building::DevelopmentDensity density;
+        assets::AssetRevision revision;
+    };
+    std::map<transport::RoadSegmentId,std::vector<VisualNeighbor>> road_buildings;
+    std::size_t new_urban_blocks=0U, authored_bindings=0U;
+    std::array<std::size_t,3U> eligible_by_use{}, selected_by_use{};
+    std::array<std::size_t,3U> urban_eligible_by_use{}, urban_selected_by_use{};
+    for (const auto& body:visual_runtime.buildings()) {
+        const auto* binding=visual_runtime.asset_binding(body.id);
+        if (!binding) continue;
+        const auto* selected=visual_catalog.resolve(binding->revision);
+        if (!selected) continue;
+        ++authored_bindings;
+        ++visual_families[selected->name];
+        if (const auto* parcel=visual_runtime.find(body.parcel)) {
+            road_buildings[parcel->road_id].push_back({parcel->footprint.center_x,
+                parcel->footprint.center_z,body.land_use,body.development_level,
+                binding->revision});
+            const auto use_index=body.land_use==building::BuildingUse::Residential ? 0U :
+                body.land_use==building::BuildingUse::Commercial ? 1U :
+                body.land_use==building::BuildingUse::Office ? 2U : 3U;
+            if (use_index<3U) {
+                const auto expected_use=use_index==0U ? assets::GrowableBuildingUse::Residential :
+                    use_index==1U ? assets::GrowableBuildingUse::Commercial :
+                    assets::GrowableBuildingUse::Office;
+                const auto expected_density=body.development_level==building::DevelopmentDensity::Low ?
+                    assets::GrowableBuildingDensity::Low :
+                    body.development_level==building::DevelopmentDensity::Medium ?
+                    assets::GrowableBuildingDensity::Medium : assets::GrowableBuildingDensity::High;
+                const bool can_fit_new=std::any_of(visual_catalog.assets().begin()+61U,
+                    visual_catalog.assets().begin()+73U,[&](const auto& asset) {
+                        const auto& g=asset.document.growable;
+                        return g.use==expected_use && g.density==expected_density &&
+                            g.road_frontage*g.minimum_scale<=parcel->footprint.width &&
+                            std::min(parcel->footprint.width/g.footprint_width,
+                                parcel->footprint.depth/g.footprint_depth)>=g.minimum_scale;
+                    });
+                eligible_by_use[use_index]+=can_fit_new;
+                if (body.development_level!=building::DevelopmentDensity::Low)
+                    urban_eligible_by_use[use_index]+=can_fit_new;
+            }
+        }
+        for (std::size_t index=61U;index<=72U;++index)
+            if (binding->revision.id==assets::make_test_asset_uuid(
+                    0x47524F5741424C45ULL+index)) {
+                ++new_urban_blocks;
+                const auto use_index=body.land_use==building::BuildingUse::Residential ? 0U :
+                    body.land_use==building::BuildingUse::Commercial ? 1U :
+                    body.land_use==building::BuildingUse::Office ? 2U : 3U;
+                if (use_index<3U) {
+                    ++selected_by_use[use_index];
+                    if (body.development_level!=building::DevelopmentDensity::Low)
+                        ++urban_selected_by_use[use_index];
+                }
+                break;
+            }
+    }
+    std::size_t neighbor_pairs=0U, repeated_neighbors=0U;
+    std::size_t urban_neighbor_pairs=0U, repeated_urban_neighbors=0U;
+    for (const auto& [road, neighbors]:road_buildings) {
+        (void)road;
+        for (std::size_t first=0U;first<neighbors.size();++first)
+            for (std::size_t second=first+1U;second<neighbors.size();++second) {
+                const auto& a=neighbors[first];
+                const auto& b=neighbors[second];
+                if (a.use!=b.use || a.density!=b.density) continue;
+                const auto distance=std::hypot(a.x-b.x,a.z-b.z);
+                if (distance<4.0 || distance>24.0) continue;
+                ++neighbor_pairs;
+                repeated_neighbors+=a.revision==b.revision;
+                if (a.density!=building::DevelopmentDensity::Low) {
+                    ++urban_neighbor_pairs;
+                    repeated_urban_neighbors+=a.revision==b.revision;
+                }
+            }
+    }
+    std::cout<<"Hachiyo runtime growables: authored="<<authored_bindings
+        <<" new_urban_blocks="<<new_urban_blocks
+        <<" families="<<visual_families.size()
+        <<" eligible_rco="<<eligible_by_use[0]<<','<<eligible_by_use[1]<<','<<eligible_by_use[2]
+        <<" selected_rco="<<selected_by_use[0]<<','<<selected_by_use[1]<<','<<selected_by_use[2]
+        <<" urban_eligible_rco="<<urban_eligible_by_use[0]<<','<<urban_eligible_by_use[1]<<','<<urban_eligible_by_use[2]
+        <<" urban_selected_rco="<<urban_selected_by_use[0]<<','<<urban_selected_by_use[1]<<','<<urban_selected_by_use[2]
+        <<" neighboring_same_use_pairs="<<neighbor_pairs
+        <<" repeated_models="<<repeated_neighbors
+        <<" urban_neighbor_pairs="<<urban_neighbor_pairs
+        <<" repeated_urban_models="<<repeated_urban_neighbors<<'\n';
+    if (new_urban_blocks<20U || visual_families.size()<20U) return 33;
     // Real road connectivity between each city's nearest access node.
     std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> adjacency;
     for (const auto& road : city.roads.segments()) {
@@ -94,6 +481,10 @@ int main() {
     geography.fixture=terrain::TerrainFixture::RiverValley;
     geography.water_level=terrain::hachiyo_water_level;
     terrain::TerrainHeightfield region(geography), restored;
+    if(!check_quantized_shoreline(region)) {
+        std::cerr << "Far-world quantized shoreline has an open or degenerate shared edge\n";
+        return 29;
+    }
     if (terrain::hachiyo_settled_ground(-1,3072) || terrain::hachiyo_settled_ground(3840,6144)) return 22;
     for (double z=350;z<6500;z+=73) for (double x=660;x<6800;x+=97) {
         const double h=terrain::hachiyo_height(x,z);
@@ -135,7 +526,41 @@ int main() {
             ++checked_land;
         }
     }
-    if (checked_land<10 || overview.core_vertex_count>300'000) return 19;
+    if (checked_land<10 || overview.core_vertex_count>500'000) return 19;
+    if (!check_regional_ground(overview,region,city.roads)) return 25;
+    // Production uses coarse_only=true for the permanent V5 fallback. It must
+    // retain the same finite geographic surface after zooming out or panning.
+    for (const transport::RoadWorldPosition center:{transport::RoadWorldPosition{},
+            transport::RoadWorldPosition{8192.0,-8192.0}}) {
+        const auto fallback=graphics::build_metro_overview(region,nullptr,nullptr,
+            graphics::MetroZoomBand::Metropolitan,nullptr,center,false,{},true);
+        // The 262 km fallback retains three accurate shoreline contours, with
+        // separate wet/dry attribute vertices. Captured production meshes use
+        // 517,571--517,576 total vertices (including skirts), versus 325,713
+        // core vertices for City. Allow bounded contour growth when recentered
+        // without relaxing City's 500k limit or the full mesh byte budget.
+        if (!check_regional_ground(fallback,region,city.roads,600'000U)) return 26;
+    }
+    transport::RoadNetworkSource local_roads;
+    if (!local_roads.add_node({1U,{1000.0,1000.0},{}}) ||
+        !local_roads.add_node({2U,{1128.0,1000.0},{}}) ||
+        !local_roads.add_segment({1U,1U,2U,transport::RoadProfile::Local})) return 27;
+    terrain::TerrainConfig flat_config{};
+    flat_config.fixture=terrain::TerrainFixture::Flat;
+    terrain::TerrainHeightfield flat(flat_config);
+    for (const auto band:{graphics::MetroZoomBand::City,graphics::MetroZoomBand::Metropolitan}) {
+        const auto far_roads=graphics::build_metro_overview(flat,&local_roads,nullptr,band);
+        const double physical_width=transport::road_corridor_type(transport::RoadProfile::Local).total_width;
+        if (far_roads.road_segments!=1U || far_roads.major_road_segments!=0U ||
+            far_roads.overlay.vertices.size()!=8U || far_roads.overlay.indices.size()!=12U ||
+            !std::all_of(far_roads.overlay.structural_values.begin(),far_roads.overlay.structural_values.end(),
+                [](auto code) { return code==graphics::metro_overview_road_visual_code; }) ||
+            std::abs(far_roads.overlay.vertices[1].position[2]-
+                far_roads.overlay.vertices[0].position[2]-physical_width)>1.e-4) {
+            std::cerr << "Local road disappeared or changed physical width at overview handoff\n";
+            return 28;
+        }
+    }
     if (old.enable_megaregion || old.blocks_x != 80 || old.blocks_z != 72 || old.target_population != 11'800'000U) return 9;
     std::cout << "Hachiyo: residents=" << settlement.residents << " buildings=" << city.metrics.buildable_parcels
         << " roads=" << city.roads.segments().size() << " civic=" << civic.size() << '\n';

@@ -33,6 +33,7 @@ int main() {
     using metroplex::terrain::TerrainFixture;
     using metroplex::terrain::TerrainHeightfield;
     using metroplex::terrain::sample_footprint_render_height_extrema;
+    using metroplex::terrain::terrain_supports_facility;
 
     TerrainConfig flat_config{};
     flat_config.resolution = 65U;
@@ -49,6 +50,11 @@ int main() {
             nearly_equal(flat_extrema->maximum, 0.0) &&
             nearly_equal(flat_extrema->relief(), 0.0),
             "flat terrain did not produce zero extrema")) {
+        return 1;
+    }
+    if (!require(terrain_supports_facility(
+            flat, {13.25, 21.75, 24.0, 18.0, 0.61}),
+            "flat facility footprint was rejected")) {
         return 1;
     }
 
@@ -78,7 +84,38 @@ int main() {
         !require(nearly_equal(edited_extrema->maximum, 11.0),
             "isolated edited peak was missed") ||
         !require(nearly_equal(edited_extrema->relief(), 18.0),
-            "edited terrain relief is incorrect")) {
+            "edited terrain relief is incorrect") ||
+        !require(terrain_supports_facility(
+            edited, {16.0, 16.0, 10.0, 4.0, quarter_turn}, 18.0),
+            "rotated facility at the relief limit was rejected") ||
+        !require(!terrain_supports_facility(
+            edited, {16.0, 16.0, 10.0, 4.0, quarter_turn}, 17.99),
+            "rotated uneven facility above the relief limit was accepted")) {
+        return 1;
+    }
+
+    // The product limit is inclusive. A footprint with exactly 2.5 metres of
+    // relief remains legal, while both a lower caller limit and terrain just
+    // above the product limit reject it.
+    TerrainHeightfield boundary(flat_config);
+    auto& boundary_page = boundary.ensure_resident({0, 0});
+    set_lattice_height(boundary_page, 10U, 10U, 2.5F);
+    boundary_page.edited = true;
+    boundary_page.dirty = true;
+    ++boundary_page.version;
+    constexpr RotatedTerrainFootprint boundary_footprint{
+        10.0, 10.0, 2.0, 2.0, 0.0};
+    if (!require(terrain_supports_facility(boundary, boundary_footprint),
+            "facility at the exact 2.5 metre relief boundary was rejected") ||
+        !require(!terrain_supports_facility(
+            boundary, boundary_footprint, 2.499),
+            "facility above a caller-supplied relief limit was accepted")) {
+        return 1;
+    }
+    set_lattice_height(boundary_page, 10U, 10U, 2.5001F);
+    ++boundary_page.version;
+    if (!require(!terrain_supports_facility(boundary, boundary_footprint),
+            "facility above the 2.5 metre relief boundary was accepted")) {
         return 1;
     }
 
@@ -107,7 +144,17 @@ int main() {
         !require(!sample_footprint_render_height_extrema(flat, outside_world_bounds),
             "footprint outside the heightfield world bounds was accepted") ||
         !require(!sample_footprint_render_height_extrema(flat, unbounded_work),
-            "pathologically large lattice walk was accepted")) {
+            "pathologically large lattice walk was accepted") ||
+        !require(!terrain_supports_facility(flat, zero_width),
+            "invalid facility footprint was accepted") ||
+        !require(!terrain_supports_facility(flat, outside_world_bounds),
+            "facility footprint outside the terrain was accepted") ||
+        !require(!terrain_supports_facility(flat,
+            {0.0, 0.0, 2.0, 2.0, 0.0}, -1.0),
+            "negative facility relief limit was accepted") ||
+        !require(!terrain_supports_facility(flat,
+            {0.0, 0.0, 2.0, 2.0, 0.0}, nan),
+            "non-finite facility relief limit was accepted")) {
         return 1;
     }
 

@@ -8,8 +8,8 @@ Steamworksで公開済みだが未実装の項目は、2026-11-20の製品版ま
 | パートナーID | 381184 |
 | 会社名? | Infinite Error Industries |
 | ゲームID | 5143900 |
-| リリース日 | 2026/11/20 |
-| 値段 | 9.99USD(ローンチ10%OFF)|
+| リリース日 | 2026-11-20 14:12 JST（Steamworks指定日。顧客表示は「近日登場」） |
+| 値段 | 発売予定 $9.99 / ローンチ10%OFF。ただしSteamworksのPackage価格は未設定・未承認 |
 
 ### 説明(AI用)
 ``` bbCode
@@ -23,16 +23,21 @@ Steamworksで公開済みだが未実装の項目は、2026-11-20の製品版ま
 ```
 
 ### 動作環境
-|部品|最低|最高|
+Steam上の見出しは **Minimum / Recommended** とする。「最高」や「ROM」は使わない。
+
+|部品|Minimum|Recommended|
 |:-|:-|:-|
-|CPU|?|R9 3900X|
-|RAM|8GB|32GB|
-|GPU|?|RTX3080 10GB|
-|ROM|8GB|8GB|
-|操作|KEYBOARD+MOUSE|同様|
-|人口目安|?|8000万人|
-* 目安とは快適(45fps/x1.0以上)検証できた人口のこと
-* Windows11
+|OS|64-bit Windows（具体的な最低バージョンはSteamworks未入力）|Windows 11 64-bit|
+|CPU|Steamworks未入力。コード上は64-bitプロセッサ必須。製品名は最低PC実機試験後に確定する|AMD Ryzen 9 3900X 12-Core|
+|RAM|8 GB|16 GB|
+|GPU|Steamworks未入力。コード上はDirectX 12対応GPU（D3D feature level 11_0以上）必須。製品名は最低PC実機試験後に確定する|NVIDIA GeForce RTX 3080 10 GB|
+|DirectX|12|12|
+|Storage|1 GB available space|4 GB available space|
+
+* Steam公開ページは両欄に「64 ビットプロセッサとオペレーティングシステムが必要です」を表示している。
+* 操作は現状 Keyboard + Mouse。SteamworksのController Supportは未設定。
+* Ryzen 9 3900X / RTX 3080で人口8,000万人を約48 FPS、シミュレーション速度x13.9で動かした値は大都市検証の参考であり、Minimum要件ではない。
+* 本番HUDは Microsoft Edge WebView2 Evergreen Runtime を使用する。現在の配布物はSDKのstatic loaderとライセンス／NOTICEを含むが、Evergreen Runtime本体は同梱しない。Runtimeがない場合はネイティブUIへフォールバックする。リリース前に、Steamの初回セットアップ等でRuntimeを導入するか、フォールバックを正式サポートとして扱うかを決める。
 * 現在の実装: JA / EN
 * Steamworks公開予定: アラビア語を除くSteam対応言語
 * Release blocker: 公開しているInterface言語を11/20までに実装
@@ -52,3 +57,137 @@ Steamworksで公開済みだが未実装の項目は、2026-11-20の製品版ま
 - 日本語
 - 英語
 - Local / Rapid
+
+## Steamworks公開状態監査（2026-09-16 JST）
+
+この節はChromeでApp ID `5143900` のSteamworksと公開ストアページを読み取り確認した結果。Steamworks側の設定変更は行っていない。管理画面には**未公開のストア変更あり**と表示されているため、「公開中」と「保存済みだが未公開」を区別する。
+
+### 1. Steamworks公開状態
+
+|項目|状態|
+|:--|:--|
+|Store Page|**Approved / Coming Soon公開済み**。ランディングは「リリースの承認済み」「ストアプレゼンス：公開中」。公開ページは「近日登場」。保存済みの未公開変更が別途ある|
+|Build|**未アップロード**。SteamPipeには作成済みbuildが0件で、default branch配信もbuild review提出も未実施|
+|Release date|`2026-11-20 14:12 JST`。顧客表示は日付ではなく「近日登場」|
+|Demo|なし。Demo App IDなし、公開状態なし、Demo用Launch Optionもなし|
+|Steam Playtest|使用していない。Playtest Appなし|
+|アプリ状態|`prerelease`。Steamworksの対応OSはWindows / 64-bit only|
+
+### 2. Package / Depot / SteamPipe
+
+|種類|ID / 状態|
+|:--|:--|
+|Store package|`1781300` Metroplex。非表示、リリース日空欄、価格未設定。App `5143900` とDepot `5143901` を含む|
+|Beta Testing package|`1781299` Metroplex for Beta Testing。これはPackageであり、SteamPipeのbeta branchではない|
+|Developer Comp package|`1781298` Metroplex Developer Comp|
+|Depot|`5143901` Metroplex Content。上記3 packageから参照|
+|Depot filter|全言語、**すべてのOS**、すべてのアーキテクチャ、All platform。Steamworksアプリ自体はWindows 64-bit onlyだが、DepotはWindows限定に絞られていない|
+|default / beta branch|buildが0件のため、default branchに載ったbuildなし。beta/private branchに割り当てられたbuildもなし|
+|SteamPipe current build|**なし**。build pageは「このアプリ用に作成されたビルドがありません」|
+
+### 3. Launch Options
+
+* Install folder: `Metroplex`。
+* Launch Optionは0件。通常起動の実行ファイル／コマンド自体がSteamworksに未登録。
+* `--steam` は**未設定**。正本の「`--steam` はダッシュボード作業」は未完了のまま。
+* Demo自体がないためDemo用起動オプションもなし。
+* コード側は通常起動をstandalone、`--steam` をSteam初期化、`--steam-probe` を接続診断として実装済み。これはDashboard登録完了を意味しない。
+
+### 4. Achievements
+
+SteamworksのAchievements pageは**実績数0**。schema未登録・未公開で、公開ストアの「Steam実績」Featureも未選択。コード／登録用アセット側のみ10実績が完成している。
+
+|#|API Name|コード|Steamworks schema|公開|
+|:-:|:--|:--:|:--:|:--:|
+|1|`MP_FIRST_100`|DONE|未登録|未公開|
+|2|`MP_POP_1000`|DONE|未登録|未公開|
+|3|`MP_POP_10000`|DONE|未登録|未公開|
+|4|`MP_POP_100000`|DONE|未登録|未公開|
+|5|`MP_POP_1M`|DONE|未登録|未公開|
+|6|`MP_POP_10M`|DONE|未登録|未公開|
+|7|`MP_POP_80M`|DONE|未登録|未公開|
+|8|`MP_SERVICE_PROGRAM`|DONE|未登録|未公開|
+|9|`MP_RAIL_PROGRAM`|DONE|未登録|未公開|
+|10|`MP_TRAFFIC_PROGRAM`|DONE|未登録|未公開|
+
+正本は `engine/game/achievement_catalog.h`。登録原稿と20個のlocked/unlocked iconは `docs/steam_achievements/` にある。`registration.json` はSteamworksの一括import形式ではない。
+
+### 5. Store assets
+
+|項目|状態|確認内容|
+|:--|:--:|:--|
+|Header Capsule|DONE|920 x 430、英語base assetあり|
+|Small Capsule|DONE|462 x 174、英語base assetあり|
+|Main Capsule|DONE|1232 x 706、英語base assetあり|
+|Vertical Capsule|DONE|748 x 896、英語base assetあり|
+|Library Capsule|DONE|600 x 900、英語base assetあり|
+|Library Header|DONE|920 x 430、英語base assetあり|
+|Library Hero|DONE|3840 x 1240、英語base assetあり|
+|Library Logo|DONE|1280 x 720、英語base assetあり|
+|Screenshots|DONE|11枚、各画像は全年齢対象に設定|
+|Trailer|**TODO**|0件。Build checklistにも「予告編のアップロード」が未完了|
+
+Steamworksのアセットチェックは Store / Screenshot / Library の3区分がすべて `✔`。Broadcast assetsは任意の「推奨」。
+
+### 6. Steam Store設定
+
+* Genre: Indie / Simulation / Strategy。Primary genreはSimulation。
+* Tags（16件）: Management, Transportation, Resource Management, Level Editor, Economy, City Builder, Stylized, 3D, Singleplayer, Sandbox, Moddable, Building, Trains, Simulation, Strategy, Indie（公開ページの日本語表示では「管理、輸送、資源管理、レベルエディター、経済、街づくり、スタイライズド、3D、シングルプレイヤー、サンドボックス、MOD導入可能、建設、鉄道、シミュレーション、ストラテジー、インディー」）。
+* Players: **Single-playerのみ**。
+* Published feature: **Family Sharing**。未リリースのため「プロフィール機能制限」も表示される。
+* Steam Achievements: 未選択。schemaも0件。
+* Steam Cloud: 未選択・未設定。byte quotaは`0`、file quotaは空、Auto-Cloud pathなし。
+* Controller Support: 未設定。公開ページにもcontroller対応表示なし。現在の操作正本はKeyboard + Mouse。
+* Early Access: **OFF**。通常のComing Soon製品であり、Early Access質問も未記入。
+* OS: Windowsのみ、64-bit only。macOS / Linux / AndroidはOFF。
+
+### 7. Content Survey / Rating
+
+* Content Surveyは**提出済み／Active**（ID `798013`、最終更新 8月24日 16:55）。生成レーティングが保存されている。
+* 自動生成レーティング: Brazil `L`、Germany `全年齢`。ゲームがComing Soonのため、レーティングはリリースまでストアページに表示されない。
+* ESRB / PEGI / CERO等の正式なレーティング機関による手動登録はなし。
+* mature content: 暴力、ゴア、ヌード、性的内容、薬物、賭博、ゲーム内購入、チャット等はすべて未申告（該当なし）。Mature Contentの5大カテゴリーもすべてOFF。
+* Generative AI: **Yes**（事前生成コンテンツ、説明 `Used for Textures.`）。ゲームプレイ中のライブ生成はNo、外部AIサービス接続もNo。
+
+### 8. Support
+
+* Steam SupportのSupport website URL / email / phoneはすべて**未入力**。
+* ゲーム内の **Credits & Support** は、診断フォルダーを開く、診断概要をコピー、同梱 `SUPPORT.md` を開く機能を実装済み。診断は自動送信しない。
+* GitHub issue URL: <https://github.com/C0A2518617/Metroplex/issues>
+* TODO: Steam Support website URLに上記Issuesまたは専用support pageを登録する。GitHub Issuesを直接使う場合でも、個人情報を含み得るログを公開issueへ貼る前に確認する注意書きを維持する。Support emailを使う場合は別途運用先を決める。
+
+### 9. Pricing
+
+* 発売計画: base price **$9.99**、launch discount **10%**。
+* Steamworksのlaunch discount設定は10%、期間7日間。
+* 開始予定: `2026-11-20 14:12 JST`（指定release dateと同時）。終了予定: `2026-11-27 14:12 JST`（7日後）。これはrelease dateと期間からの算出で、別個の割引scheduleとして表示されているわけではない。
+* ただしPackage `1781300` の現在価格は**設定なし**で、承認された価格もない。したがって$9.99はまだSteamworks上の有効価格ではない。
+* 価格提案が未作成なので、Steam推奨地域価格か独自地域価格かは**未選択／未確認**。
+
+### 10. System Requirements
+
+公開中のSteam Store値は上の「動作環境」表のとおり。重要な差分と扱いは以下。
+
+* MinimumのCPU / GPU欄はSteamworks上で空。`?`を推測の製品名で埋めず、CPUは64-bit、GPUはDirectX 12 capable / D3D feature level 11_0以上という**コード上の下限**を記録した。発売用の具体的なCPU/GPU名は最低PC実機試験後に入力する。
+* 見出しは **Minimum / Recommended**。Storage表記を使い、ROMとは書かない。
+* DirectX 12と64-bit processor / operating systemは必須。
+* 現在の公開値はMinimum 8 GB RAM / 1 GB Storage、Recommended Windows 11 / Ryzen 9 3900X / 16 GB RAM / RTX 3080 10 GB / 4 GB Storage。旧表のRecommended RAM 32 GB、Storage 8 GBとは一致しないため公開値へ合わせた。
+* WebView2 Evergreenはゲームデータ容量とは別のランタイム依存。full Web UIの必須依存として配布方法を決め、Steam prerequisitesまたは初回起動導線で導入できる状態を検証する。未導入時のnative fallbackがリリース品質を満たすかも確認する。
+
+### 11. 未公開情報 / TODO
+
+- [ ] `web-ui-release`でshipping buildを作成し、SteamPipeへuploadする。
+- [ ] buildをdefault branchへset liveし、必要なら別名のprivate beta branchを作る。
+- [ ] Install/Launch Optionsへ通常起動exeと引数`--steam`を登録する。
+- [ ] ゲームbuild reviewを提出し、承認を得る。
+- [ ] 10実績をSteamworksへ登録してschemaをpublishし、Store FeatureのSteam AchievementsをONにする。
+- [ ] $9.99の価格提案を入力し、地域価格をSteam推奨にするか独自にするか決め、承認を得る。
+- [ ] Trailerをアップロードする。
+- [ ] Steam Support URLまたはemailを登録する。
+- [ ] Minimum CPU/GPUの具体的な製品名を最低PC実機試験で決め、Steamworksへ入力する。
+- [ ] Depot `5143901`をWindows / 64-bit onlyへ絞るか、将来の共通DepotとしてAll OS / all architectureのままにするか決める。現時点のアプリ対応はWindows 64-bit only。
+- [ ] Steam Cloudを製品要件に含めるならquota、file count、Auto-Cloud pathを設定してテストし、Store FeatureをONにする。使わないなら未対応を正本化する。
+- [ ] Controller Supportを実装・テストするまでSteam Storeでは未対応のままにする。
+- [ ] WebView2 Evergreen Runtimeの導入／修復手段とnative fallbackのサポート方針を確定する。
+- [ ] 管理画面の未公開ストア変更をdiff確認し、意図した内容だけpublishする。
+- [ ] 通常descriptionの追加ローカライズはこの監査では変更しない（依頼どおり据え置き）。

@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <iomanip>
+#include <numeric>
 #include <sstream>
 #include <utility>
 
@@ -156,18 +157,121 @@ std::string percent(double value, int precision = 0) {
 std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
     std::vector<AdvisorIssue> out;
     for (std::size_t index = 0; index < in.utility_service.size(); ++index) {
-        if (in.utility_service[index] < 0.85) add(out, utility_keys[index] + std::string{".shortage"}, AdvisorCategory::Utilities,
-            ratio_severity(in.utility_service[index], 0.85, 0.55, true), std::string{utility_names[index]} + " shortage",
-            {"Reachable supply is below demand", "Service ratio is " + std::to_string(static_cast<int>(std::llround(in.utility_service[index] * 100.0))) + "%"},
-            "Inspect the utility stress view and add reachable capacity", data_target(utility_metrics[index]), 1.0 - in.utility_service[index]);
+        const bool disconnected = in.utility_disconnected_by_kind[index] > 0U;
+        if (disconnected || in.utility_service[index] < 0.85) {
+            add(out, utility_keys[index] + std::string{
+                    disconnected ? ".disconnected" : ".shortage"},
+                AdvisorCategory::Utilities,
+                disconnected ?
+                    (in.utility_service[index] < 0.55 ?
+                        NotificationSeverity::Critical :
+                        NotificationSeverity::Warning) :
+                    ratio_severity(in.utility_service[index], 0.85, 0.55, true),
+                std::string{utility_names[index]} +
+                    (disconnected ? " network is disconnected" : " capacity is insufficient"),
+                {disconnected ?
+                    std::to_string(in.utility_disconnected_by_kind[index]) +
+                        " demand area(s) cannot reach the network" :
+                    "Connected supply capacity is below demand",
+                 "Service ratio is " + std::to_string(static_cast<int>(
+                    std::llround(in.utility_service[index] * 100.0))) + "%"},
+                disconnected ? "Connect the isolated area to the utility network" :
+                    "Add capacity reachable from the stressed network",
+                data_target(utility_metrics[index]), 1.0 - in.utility_service[index]);
+        }
         if (in.utility_reliability[index] < 0.80) add(out, utility_keys[index] + std::string{".reliability"}, AdvisorCategory::Utilities,
             ratio_severity(in.utility_reliability[index], 0.80, 0.50, true), std::string{utility_names[index]} + " reliability is low",
             {"Network reliability is below the viable threshold"}, "Inspect disconnected components and redundant capacity",
             data_target(utility_metrics[index]), 1.0 - in.utility_reliability[index]);
     }
-    if (in.utility_disconnected_areas > 0U) add(out, "utility.disconnected", AdvisorCategory::Utilities, NotificationSeverity::Warning,
+    const auto diagnosed_disconnections = std::accumulate(
+        in.utility_disconnected_by_kind.begin(), in.utility_disconnected_by_kind.end(),
+        std::size_t{0});
+    if (in.utility_disconnected_areas > diagnosed_disconnections) add(out, "utility.disconnected", AdvisorCategory::Utilities, NotificationSeverity::Warning,
         "Utility service is disconnected", {std::to_string(in.utility_disconnected_areas) + " area(s) cannot reach a utility network"},
         "Inspect utility coverage and connect isolated areas", data_target(DataMetric::PowerCoverage), 0.5 + 0.1 * static_cast<double>(in.utility_disconnected_areas));
+    if (in.external_utility_import_enabled) {
+        std::vector<std::string> causes{
+            "The regional starter contract costs " +
+                std::to_string(static_cast<std::uint64_t>(std::llround(
+                    std::max(0.0, in.external_utility_import_monthly_cost)))) +
+                " per city month"};
+        if (in.owned_core_utility_facilities > 0U)
+            causes.push_back(std::to_string(in.owned_core_utility_facilities) +
+                " owned power, water, or sewage facility(s) are placed alongside it");
+        add(out, "utility.external_supply", AdvisorCategory::Utilities,
+            NotificationSeverity::Notice, "External utility supply is active",
+            std::move(causes),
+            in.owned_core_utility_facilities == 0U ?
+                "Build connected power, water, and sewage capacity before ending the contract" :
+                "Verify local capacity and connectivity, then disable the contract to remove its fee",
+            screen_target(NavigationTargetKind::OpenFinance, UiScreen::Finance), 0.20);
+    }
+
+    // Growth blockers are ordered by prerequisites. This makes the first-city
+    // advice actionable instead of reporting generic weak demand while the
+    // actual gate is a missing gateway or a home that is still being built.
+    if (!in.external_connection) {
+        add(out, "growth.external_connection", AdvisorCategory::CityPlanning,
+            NotificationSeverity::Warning, "New residents cannot reach the city",
+            {"There is no active connection to the regional market"},
+            "Build a road to activate the starter external connection",
+            data_target(DataMetric::Accessibility), 1.0);
+    } else if (in.available_housing_capacity <= 0.0 &&
+        in.housing_under_construction > 0U) {
+        add(out, "growth.housing_construction", AdvisorCategory::CityPlanning,
+            NotificationSeverity::Notice, "Homes are still under construction",
+            {std::to_string(in.housing_under_construction) +
+                " residential project(s) are not ready for occupancy",
+             "Migration can begin when completed homes have spare capacity"},
+            "Let construction finish, then check housing vacancy",
+            data_target(DataMetric::DevelopmentPressure), 0.25);
+    } else if (in.available_housing_capacity <= 0.0 &&
+        (in.blocked_in_migration > 0.0 || in.desired_in_migration > 0.0)) {
+        add(out, "growth.housing_shortage", AdvisorCategory::CityPlanning,
+            NotificationSeverity::Warning, "New residents need completed housing",
+            {"There is no completed vacant housing capacity",
+             std::to_string(static_cast<std::uint64_t>(std::llround(
+                std::max(0.0, in.blocked_in_migration)))) +
+                " prospective resident(s) were blocked in the latest update"},
+            "Zone serviced residential land and allow construction to complete",
+            data_target(DataMetric::Vacancy),
+            in.completed_housing_capacity <= 0.0 ? 1.0 : 0.7);
+    }
+
+    if (in.population > 0U && in.residential_air_exposure > 0.35) {
+        add(out, "environment.air_exposure", AdvisorCategory::CityPlanning,
+            ratio_severity(in.residential_air_exposure, 0.35, 0.65),
+            "Residents are exposed to air pollution",
+            {"Residential air-pollution exposure is " +
+                percent(in.residential_air_exposure),
+             "Pollution falls gradually with distance downwind from its source",
+             "Exposure is recalculated within 100 simulation ticks after sources change"},
+            "Inspect air pollution and separate homes from emitters to the east",
+            data_target(DataMetric::AirPollution), in.residential_air_exposure);
+    }
+    if (in.population > 0U && in.residential_noise_exposure > 0.35) {
+        add(out, "environment.noise_exposure", AdvisorCategory::CityPlanning,
+            ratio_severity(in.residential_noise_exposure, 0.35, 0.65),
+            "Residents are exposed to excessive noise",
+            {"Residential noise exposure is " +
+                percent(in.residential_noise_exposure),
+             "Noise falls with distance from roads, rail, and noisy facilities",
+             "Exposure is recalculated within 100 simulation ticks after sources change"},
+            "Inspect noise and add distance between homes and the source",
+            data_target(DataMetric::NoisePollution), in.residential_noise_exposure);
+    }
+    if (in.population > 0U && in.drinking_water_quality < 0.85) {
+        add(out, "environment.drinking_water", AdvisorCategory::Utilities,
+            ratio_severity(in.drinking_water_quality, 0.85, 0.55, true),
+            "Drinking-water quality is poor",
+            {"Delivered drinking-water quality is " +
+                percent(in.drinking_water_quality),
+             "Surface pollution follows the terrain toward downstream intakes",
+             "Quality updates after the environment refresh and next utility solve"},
+            "Inspect water pollution, move intake upstream, or remove the source",
+            data_target(DataMetric::WaterPollution), 1.0 - in.drinking_water_quality);
+    }
 
     if (in.maximum_road_volume_capacity > 0.90) add(out, "transport.road_congestion", AdvisorCategory::Transportation,
         ratio_severity(in.maximum_road_volume_capacity, 0.90, 1.10), in.maximum_road_volume_capacity > 1.10 ? "Severe road capacity overload" : "Road congestion is rising",
@@ -348,6 +452,18 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
             screen_target(NavigationTargetKind::OpenStatistics, UiScreen::Statistics), 0.25);
     }
 
+    if (in.operating_balance < 0.0 && in.population > 0U &&
+        in.civic_utilization[0] < 0.35 && in.effective_civic_funding[0] > 0.30) {
+        add(out, "finance.fire.low_utilization", AdvisorCategory::Finance,
+            NotificationSeverity::Notice,
+            "Fire service has substantial unused funded capacity",
+            {"Only " + percent(in.civic_utilization[0]) +
+                " of accessible Fire capacity is serving current demand",
+             "The operating budget is in deficit"},
+            "Consider reducing Fire funding before raising taxes. Effective capacity falls in monthly policy steps, so monitor Fire service after each step",
+            screen_target(NavigationTargetKind::OpenFinance, UiScreen::Finance),
+            1.0 - in.civic_utilization[0]);
+    }
     if (in.operating_balance < 0.0) add(out, "finance.operating_deficit", AdvisorCategory::Finance,
         in.operating_balance < -1000.0 ? NotificationSeverity::Critical : NotificationSeverity::Warning, "The operating budget is in deficit",
         {"Recurring expenditure exceeds recurring revenue"}, "Open Finance and review taxes and service budgets",
@@ -533,7 +649,9 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
     for (std::uint32_t bit = 0; bit < 64U; ++bit) if ((new_milestones & (std::uint64_t{1} << bit)) != 0U) {
         const auto key = "milestone.game." + std::to_string(bit);
         if (one_shot_keys_.insert(key).second) publish(tick, NewsCategory::Milestone, NotificationSeverity::Notice, key,
-            "City Milestone Achieved", "A new stage of city growth has unlocked additional planning options.");
+            (bit < 5U ? std::string{std::array{"Settlement", "Town", "City", "Regional Center", "Metropolis"}[bit]} :
+                "City Milestone " + std::to_string(bit + 1U)) + " Reached",
+            "A new stage of city growth has unlocked additional planning options.");
     }
     if (inputs.rail_service_count > previous_.rail_service_count) publish(tick, NewsCategory::Rail, NotificationSeverity::Notice,
         "rail.new_service." + std::to_string(inputs.rail_service_count), "New Rail Service Begins Operation", "A new passenger service has joined the city rail network.");

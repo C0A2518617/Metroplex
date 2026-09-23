@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <vector>
@@ -74,6 +75,9 @@ struct PopulationCityConfig {
     bool enable_metropolis_hierarchy = false;
     // Separate eight-city showcase; never changes the Shinkyo profile.
     bool enable_megaregion = false;
+    // Optional large, consolidated CBD sites for the metropolitan catalog.
+    // Legacy reference cities retain their original lot layout by default.
+    bool enable_metropolitan_redevelopment = false;
 };
 
 // Selects a physical fixture scale for a requested simulation population.
@@ -388,6 +392,10 @@ struct PopulationCityLandscapeMetrics {
 struct PopulationCityLandscapeResult {
     graphics::RoadRenderMesh mesh;
     PopulationCityLandscapeMetrics metrics{};
+    // Semantic public ground ownership, consumed by the ordinary parcel
+    // surface planner. These are not reconstructed from screenshot geometry.
+    std::vector<building::ParcelFootprint> public_ground_footprints;
+    std::vector<std::vector<std::array<double,2>>> public_ground_polygons;
 };
 
 struct PopulationCityRailCrossing {
@@ -467,16 +475,43 @@ struct PopulationCityLandscapeBudget {
     std::size_t indices;
 };
 
+// The small-city tier retains its pre-upgrade allowance for streets, lots and
+// furniture, plus a bounded reserve for 256 selected mature park trees.
+// Each replaces an 18v/96i trunk and three 34v/192i crown hulls with the
+// 636v/1962i shared branching model. This is geometry capacity, not planting.
+inline constexpr std::size_t landscape_mature_tree_reserve = 256U;
+inline constexpr std::size_t landscape_mature_tree_vertex_delta = 636U-120U;
+inline constexpr std::size_t landscape_mature_tree_index_delta = 1962U-672U;
+inline constexpr PopulationCityLandscapeBudget small_city_landscape_budget{
+    250'000U+landscape_mature_tree_reserve*landscape_mature_tree_vertex_delta,
+    500'000U+landscape_mature_tree_reserve*landscape_mature_tree_index_delta};
+
 // Production and tests must use the same tier. Box-heavy urban dressing needs
 // more indices per vertex than the former 2:1 terrain-ribbon budget allowed.
 [[nodiscard]] constexpr PopulationCityLandscapeBudget population_city_landscape_budget(
     std::uint64_t population) noexcept {
-    if (population >= 80'000'000U) return {3'500'000U, 14'000'000U};
-    if (population >= 5'000'000U) return {1'350'000U, 5'400'000U};
-    if (population >= 750'000U) return {650'000U, 1'300'000U};
-    if (population >= 100'000U) return {350'000U, 1'200'000U};
-    return {250'000U, 500'000U};
+    (void)population;
+    // No population/object quota. RoadRenderMesh uses uint32 indices, so this
+    // is the genuine addressability boundary rather than a visual-content cap.
+    return {std::numeric_limits<std::uint32_t>::max(),
+        std::numeric_limits<std::uint32_t>::max()};
 }
+
+// Total authored presentation budget (required building bodies followed by
+// landscape and optional parcel life).  This is intentionally finite and
+// tiered separately from the landscape-only budget above.
+[[nodiscard]] constexpr PopulationCityLandscapeBudget population_city_authored_mesh_budget(
+    std::uint64_t population, std::size_t building_count = 0U) noexcept {
+    (void)population;
+    (void)building_count;
+    return {std::numeric_limits<std::uint32_t>::max(),
+        std::numeric_limits<std::uint32_t>::max()};
+}
+
+// Exactly one path owns private lot paving. Normal gameplay uses its actual
+// ParcelRecord and ParcelLifeDressing; standalone landscape-only previews can
+// explicitly request the old illustrative pads when no runtime lots exist.
+enum class PopulationCityParcelSurfaceOwner : std::uint8_t { ParcelLife, LandscapePreview };
 
 [[nodiscard]] PopulationCityLandscapeResult build_population_city_landscape_mesh(
     const PopulationCityBlueprint& blueprint,
@@ -484,8 +519,9 @@ struct PopulationCityLandscapeBudget {
     // Playable rendering supplies rail geometry from RailNetwork; standalone
     // landscape captures retain the authored rail option by default.
     bool include_rail_visuals = true,
-    std::size_t maximum_vertices = 250'000U,
-    std::size_t maximum_indices = 500'000U);
+    std::size_t maximum_vertices = std::numeric_limits<std::uint32_t>::max(),
+    std::size_t maximum_indices = std::numeric_limits<std::uint32_t>::max(),
+    PopulationCityParcelSurfaceOwner parcel_surface_owner = PopulationCityParcelSurfaceOwner::ParcelLife);
 
 [[nodiscard]] const char* city_district_name(CityDistrict district) noexcept;
 [[nodiscard]] const char* open_space_type_name(OpenSpaceType type) noexcept;

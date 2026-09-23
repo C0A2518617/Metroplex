@@ -40,6 +40,14 @@ struct MigrationAttractivenessConfig {
     double land_value_weight = 0.10;
 };
 
+// Ordinary Standard-mode migration policy shared by the product executable,
+// acceptance probes, and integration regressions. External rates are fractions
+// per decision interval, not per 20 Hz simulation tick. Twelve decisions per
+// city month keep internal moves and both regional directions on one explicit
+// city-time cadence while the empty-city bootstrap remains available.
+[[nodiscard]] MigrationAttractivenessConfig
+standard_city_migration_config() noexcept;
+
 struct MigrationResidentialInput {
     world::ChunkCoord chunk{};
     double housing_affordability = 0.5;
@@ -107,6 +115,9 @@ public:
     [[nodiscard]] const MigrationAttractivenessConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const MigrationChunkState> states() const noexcept { return states_; }
     [[nodiscard]] std::span<const world::PopulationMigrationFlow> last_flows() const noexcept { return last_flows_; }
+    // Housing consumes the most recent completed decision on every simulation
+    // tick. These destination vectors persist across cadence-idle ticks and are
+    // replaced by the next decision; disabled or invalid updates clear them.
     [[nodiscard]] std::span<const std::uint64_t> last_destination_desired() const noexcept { return last_destination_desired_; }
     [[nodiscard]] std::span<const std::uint64_t> last_destination_realized() const noexcept { return last_destination_realized_; }
     [[nodiscard]] std::span<const std::uint64_t> last_destination_housing_blocked() const noexcept { return last_destination_housing_blocked_; }

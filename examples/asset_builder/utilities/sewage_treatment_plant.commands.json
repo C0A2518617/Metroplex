@@ -122,77 +122,247 @@
       "double_sided": false
     },
     {
-      "op": "upsert_object",
-      "name": "Settling Basins",
-      "kind": "cylinder",
-      "position": [
-        -8,
-        1.5,
-        -6
+      "op": "upsert_material",
+      "name": "Steel",
+      "texture": "iron_plate",
+      "reflectivity": 0.34,
+      "roughness": 0.56,
+      "emission": 0,
+      "color": [
+        0.6,
+        0.64,
+        0.65,
+        1
       ],
-      "rotation": [
-        0,
-        0,
-        0
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Dark",
+      "texture": "",
+      "reflectivity": 0.15,
+      "roughness": 0.7,
+      "emission": 0,
+      "color": [
+        0.11,
+        0.15,
+        0.16,
+        1
       ],
-      "dimensions": [
-        10,
-        3,
-        10
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Glass",
+      "texture": "window03_dark",
+      "reflectivity": 0.48,
+      "roughness": 0.25,
+      "emission": 0,
+      "color": [
+        0.28,
+        0.42,
+        0.48,
+        1
       ],
-      "materials": "Concrete",
-      "array_count": [
-        2,
-        1,
-        2
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Cladding",
+      "texture": "wall_corrugated_zinc_bluegrey_02",
+      "reflectivity": 0.12,
+      "roughness": 0.75,
+      "emission": 0,
+      "color": [
+        0.73,
+        0.75,
+        0.72,
+        1
       ],
-      "array_spacing": [
-        13,
-        0,
-        13
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Pipe",
+      "texture": "",
+      "reflectivity": 0.28,
+      "roughness": 0.54,
+      "emission": 0,
+      "color": [
+        0.29,
+        0.43,
+        0.43,
+        1
       ],
-      "segments": 20
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "White",
+      "texture": "",
+      "reflectivity": 0.2,
+      "roughness": 0.5,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.79,
+        0.77,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Yard",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.97,
+      "emission": 0,
+      "color": [
+        0.36,
+        0.37,
+        0.34,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Water",
+      "texture": "",
+      "reflectivity": 0.35,
+      "roughness": 0.24,
+      "emission": 0,
+      "color": [
+        0.15,
+        0.28,
+        0.29,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Earth",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.35,
+        0.29,
+        0.21,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "SoilCap",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.37,
+        0.4,
+        0.26,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Coal",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.96,
+      "emission": 0,
+      "color": [
+        0.1,
+        0.11,
+        0.11,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Ceramic",
+      "texture": "",
+      "reflectivity": 0.18,
+      "roughness": 0.36,
+      "emission": 0,
+      "color": [
+        0.39,
+        0.27,
+        0.19,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Safety",
+      "texture": "",
+      "reflectivity": 0.12,
+      "roughness": 0.68,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.6,
+        0.18,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
     },
     {
       "op": "upsert_object",
-      "name": "Basin Water",
-      "kind": "cylinder",
-      "position": [
-        -8,
-        3.08,
-        -6
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        8.7,
-        0.12,
-        8.7
-      ],
-      "materials": "Window",
-      "array_count": [
-        2,
-        1,
-        2
-      ],
-      "array_spacing": [
-        13,
-        0,
-        13
-      ],
-      "segments": 20
-    },
-    {
-      "op": "upsert_object",
-      "name": "Basin Service Bridges",
+      "name": "0000 Service yard",
       "kind": "box",
       "position": [
-        -8,
-        3.35,
-        -6
+        0,
+        0.09,
+        0
       ],
       "rotation": [
         0,
@@ -200,126 +370,84 @@
         0
       ],
       "dimensions": [
-        9.4,
-        0.35,
-        0.45
+        47.6,
+        0.18,
+        43.6
       ],
-      "materials": "IronPlate",
+      "materials": "Yard"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0001 Gate fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -13.55,
+        0.62,
+        -21.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        20.699999999999996,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
       "array_count": [
         2,
         1,
-        2
+        1
       ],
       "array_spacing": [
-        13,
+        27.1,
         0,
-        13
+        0
       ]
     },
     {
       "op": "upsert_object",
-      "name": "Treatment Hall",
-      "kind": "box",
-      "position": [
-        14,
-        4,
-        0
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        12,
-        8,
-        20
-      ],
-      "materials": "IronPlate"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Treatment Hall Roof",
-      "kind": "box",
-      "position": [
-        14,
-        8.25,
-        0
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        12.5,
-        0.5,
-        8.5
-      ],
-      "materials": "Roof"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Treatment Vent",
+      "name": "0002 Gate fence handrail",
       "kind": "cylinder",
       "position": [
-        14,
-        12.5,
-        0
+        -13.55,
+        1.1500000000000001,
+        -21.9
       ],
       "rotation": [
-        0,
-        0,
+        90.0,
+        90.0,
         0
       ],
       "dimensions": [
-        1.0,
-        5,
-        1.0
+        0.09,
+        20.699999999999996,
+        0.09
       ],
-      "materials": "IronPlate",
-      "segments": 8
-    },
-    {
-      "op": "upsert_object",
-      "name": "Digesters",
-      "kind": "cylinder",
-      "position": [
-        -1.5,
-        4,
-        16
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        7,
-        8,
-        7
-      ],
-      "materials": "IronPlate",
+      "materials": "Steel",
+      "segments": 8,
       "array_count": [
         2,
         1,
         1
       ],
       "array_spacing": [
-        10,
+        27.1,
         0,
         0
-      ],
-      "segments": 16
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Digester Collars",
+      "name": "0003 Gate fence stanchion",
       "kind": "cylinder",
       "position": [
-        -1.5,
-        8.25,
-        16
+        -23.9,
+        0.62,
+        -21.9
       ],
       "rotation": [
         0,
@@ -327,53 +455,255 @@
         0
       ],
       "dimensions": [
-        7.6,
-        0.5,
-        7.6
+        0.09,
+        1.05,
+        0.09
       ],
-      "materials": "IronPlate",
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        43.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0004 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -21.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        13,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7250000000000014,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0005 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        3.200000000000001,
+        0.62,
+        -21.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        13,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7249999999999996,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0006 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        23.9,
+        0.62,
+        -21.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        43.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0007 Rear fence handrail",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        0.62,
+        21.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        47.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5300000000000001,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0008 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        21.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        28,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7703703703703688,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0009 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        43.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
       "array_count": [
         2,
         1,
         1
       ],
       "array_spacing": [
-        10,
+        47.8,
         0,
         0
-      ],
-      "segments": 16
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Digester Header",
+      "name": "0010 Side fence handrail",
       "kind": "cylinder",
       "position": [
-        3.5,
-        8.8,
-        16
+        -23.9,
+        1.1500000000000001,
+        0.0
       ],
       "rotation": [
-        0,
-        0,
-        90
+        90.0,
+        0.0,
+        0
       ],
       "dimensions": [
-        0.55,
-        9,
-        0.55
+        0.09,
+        43.8,
+        0.09
       ],
-      "materials": "IronPlate",
-      "segments": 10
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Service Yard",
-      "kind": "box",
+      "name": "0011 Side fence stanchion",
+      "kind": "cylinder",
       "position": [
-        8,
-        0.15,
-        -15
+        -23.9,
+        0.62,
+        -20.148
       ],
       "rotation": [
         0,
@@ -381,95 +711,6846 @@
         0
       ],
       "dimensions": [
-        24,
-        0.3,
-        8
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0012 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -18.396
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0013 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -16.644
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0014 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -14.892
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0015 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -13.139999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0016 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -11.388
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0017 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -9.636
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0018 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -7.884
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0019 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -6.132
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0020 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -4.379999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0021 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -2.628
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0022 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -0.8760000000000012
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0023 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        0.8760000000000012
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0024 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        2.628
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0025 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        4.380000000000003
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0026 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        6.131999999999998
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0027 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        7.883999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0028 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        9.636
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0029 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        11.387999999999998
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0030 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        13.14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0031 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        14.892000000000003
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0032 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        16.644
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0033 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        18.396
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0034 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        20.147999999999996
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0035 Entrance road",
+      "kind": "box",
+      "position": [
+        0,
+        0.195,
+        -18.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.6,
+        0.03,
+        6
       ],
       "materials": "Asphalt"
     },
     {
       "op": "upsert_object",
-      "name": "Fence North",
-      "kind": "plane",
+      "name": "0036 Clarifier foundation",
+      "kind": "cylinder",
       "position": [
-        0,
-        1.1,
-        -22.0
+        -16,
+        0.3,
+        -11
       ],
       "rotation": [
-        90,
+        0,
         0,
         0
       ],
       "dimensions": [
-        48,
-        1,
-        2.2
+        9.0,
+        0.6,
+        9.0
       ],
-      "materials": "Fence"
+      "materials": "Concrete",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence South",
-      "kind": "plane",
+      "name": "0037 Clarifier process water",
+      "kind": "cylinder",
       "position": [
-        0,
-        1.1,
-        22.0
+        -16,
+        0.67,
+        -11
       ],
       "rotation": [
-        90,
+        0,
         0,
         0
       ],
       "dimensions": [
-        48,
-        1,
-        2.2
+        8.5,
+        0.05,
+        8.5
       ],
-      "materials": "Fence"
+      "materials": "Water",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence West",
-      "kind": "plane",
+      "name": "0038 Clarifier rim",
+      "kind": "box",
       "position": [
-        -24.0,
-        1.1,
-        0
+        -11.6,
+        0.8,
+        -11.0
       ],
       "rotation": [
-        90,
-        90,
+        0,
+        -0.0,
         0
       ],
       "dimensions": [
-        44,
-        1,
-        2.2
+        0.23,
+        0.45,
+        0.7351326809400116
       ],
-      "materials": "Fence"
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence East",
-      "kind": "plane",
+      "name": "0039 Clarifier rim",
+      "kind": "box",
       "position": [
-        24.0,
-        1.1,
-        0
+        -11.654171301381393,
+        0.8,
+        -10.311688353822984
       ],
       "rotation": [
-        90,
-        90,
+        0,
+        -9.0,
         0
       ],
       "dimensions": [
-        44,
-        1,
-        2.2
+        0.23,
+        0.45,
+        0.7351326809400116
       ],
-      "materials": "Fence"
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0040 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -11.815351328301325,
+        0.8,
+        -9.640325224750232
+      ],
+      "rotation": [
+        0,
+        -18.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0041 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.079571293571181,
+        0.8,
+        -9.002441801145995
+      ],
+      "rotation": [
+        0,
+        -27.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0042 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.44032522475023,
+        0.8,
+        -8.413744889913119
+      ],
+      "rotation": [
+        0,
+        -36.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0043 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.88873016277919,
+        0.8,
+        -7.88873016277919
+      ],
+      "rotation": [
+        0,
+        -45.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0044 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -13.413744889913119,
+        0.8,
+        -7.4403252247502305
+      ],
+      "rotation": [
+        0,
+        -54.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0045 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -14.002441801145993,
+        0.8,
+        -7.079571293571181
+      ],
+      "rotation": [
+        0,
+        -63.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0046 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -14.640325224750232,
+        0.8,
+        -6.8153513283013245
+      ],
+      "rotation": [
+        0,
+        -72.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0047 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -15.311688353822984,
+        0.8,
+        -6.6541713013813935
+      ],
+      "rotation": [
+        0,
+        -81.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0048 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -16.0,
+        0.8,
+        -6.6
+      ],
+      "rotation": [
+        0,
+        -90.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0049 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -16.688311646177013,
+        0.8,
+        -6.6541713013813935
+      ],
+      "rotation": [
+        0,
+        -98.99999999999999,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0050 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -17.35967477524977,
+        0.8,
+        -6.815351328301324
+      ],
+      "rotation": [
+        0,
+        -108.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0051 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -17.997558198854005,
+        0.8,
+        -7.079571293571181
+      ],
+      "rotation": [
+        0,
+        -117.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0052 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -18.58625511008688,
+        0.8,
+        -7.4403252247502305
+      ],
+      "rotation": [
+        0,
+        -126.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0053 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.11126983722081,
+        0.8,
+        -7.88873016277919
+      ],
+      "rotation": [
+        0,
+        -135.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0054 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.559674775249768,
+        0.8,
+        -8.413744889913117
+      ],
+      "rotation": [
+        0,
+        -144.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0055 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.92042870642882,
+        0.8,
+        -9.002441801145993
+      ],
+      "rotation": [
+        0,
+        -153.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0056 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -20.184648671698675,
+        0.8,
+        -9.640325224750232
+      ],
+      "rotation": [
+        0,
+        -162.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0057 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -20.345828698618604,
+        0.8,
+        -10.311688353822984
+      ],
+      "rotation": [
+        0,
+        -171.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0058 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -20.4,
+        0.8,
+        -11.0
+      ],
+      "rotation": [
+        0,
+        -180.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0059 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -20.345828698618607,
+        0.8,
+        -11.688311646177015
+      ],
+      "rotation": [
+        0,
+        -189.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0060 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -20.184648671698678,
+        0.8,
+        -12.359674775249767
+      ],
+      "rotation": [
+        0,
+        -197.99999999999997,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0061 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.92042870642882,
+        0.8,
+        -12.997558198854005
+      ],
+      "rotation": [
+        0,
+        -207.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0062 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.559674775249768,
+        0.8,
+        -13.586255110086881
+      ],
+      "rotation": [
+        0,
+        -216.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0063 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.11126983722081,
+        0.8,
+        -14.11126983722081
+      ],
+      "rotation": [
+        0,
+        -225.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0064 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -18.58625511008688,
+        0.8,
+        -14.559674775249768
+      ],
+      "rotation": [
+        0,
+        -234.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0065 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -17.997558198854005,
+        0.8,
+        -14.920428706428819
+      ],
+      "rotation": [
+        0,
+        -243.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0066 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -17.35967477524977,
+        0.8,
+        -15.184648671698675
+      ],
+      "rotation": [
+        0,
+        -252.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0067 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -16.688311646177016,
+        0.8,
+        -15.345828698618606
+      ],
+      "rotation": [
+        0,
+        -261.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0068 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -16.0,
+        0.8,
+        -15.4
+      ],
+      "rotation": [
+        0,
+        -270.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0069 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -15.311688353822985,
+        0.8,
+        -15.345828698618607
+      ],
+      "rotation": [
+        0,
+        -279.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0070 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -14.640325224750232,
+        0.8,
+        -15.184648671698676
+      ],
+      "rotation": [
+        0,
+        -288.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0071 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -14.002441801145995,
+        0.8,
+        -14.920428706428819
+      ],
+      "rotation": [
+        0,
+        -297.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0072 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -13.413744889913119,
+        0.8,
+        -14.55967477524977
+      ],
+      "rotation": [
+        0,
+        -306.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0073 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.888730162779192,
+        0.8,
+        -14.11126983722081
+      ],
+      "rotation": [
+        0,
+        -315.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0074 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.440325224750232,
+        0.8,
+        -13.586255110086883
+      ],
+      "rotation": [
+        0,
+        -324.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0075 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.079571293571181,
+        0.8,
+        -12.997558198854007
+      ],
+      "rotation": [
+        0,
+        -333.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0076 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -11.815351328301325,
+        0.8,
+        -12.35967477524977
+      ],
+      "rotation": [
+        0,
+        -342.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0077 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -11.654171301381394,
+        0.8,
+        -11.688311646177016
+      ],
+      "rotation": [
+        0,
+        -351.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0078 Clarifier scraper bridge",
+      "kind": "box",
+      "position": [
+        -16,
+        1.12,
+        -11
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.0,
+        0.18,
+        0.7
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0079 Clarifier bridge guard handrail",
+      "kind": "cylinder",
+      "position": [
+        -16.0,
+        1.74,
+        -11.4
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        9.0,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0080 Clarifier bridge guard handrail",
+      "kind": "cylinder",
+      "position": [
+        -16.0,
+        2.27,
+        -11.4
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        9.0,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0081 Clarifier bridge guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        -20.5,
+        1.74,
+        -11.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.8000000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0082 Clarifier bridge guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        -10.5,
+        1.74,
+        -11.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.8000000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0083 Clarifier scraper drive",
+      "kind": "cylinder",
+      "position": [
+        -16,
+        1.5,
+        -11
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.9,
+        0.65,
+        0.9
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0084 Clarifier bridge access rail",
+      "kind": "cylinder",
+      "position": [
+        -21.04,
+        1.1,
+        -11.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0085 Clarifier bridge access rail",
+      "kind": "cylinder",
+      "position": [
+        -11.04,
+        1.1,
+        -11.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0086 Clarifier bridge access rung 0",
+      "kind": "cylinder",
+      "position": [
+        -20.7,
+        0.2,
+        -11.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0087 Clarifier bridge access rung 1",
+      "kind": "cylinder",
+      "position": [
+        -20.7,
+        0.5,
+        -11.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0088 Clarifier bridge access rung 2",
+      "kind": "cylinder",
+      "position": [
+        -20.7,
+        0.8,
+        -11.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0089 Clarifier bridge access rung 3",
+      "kind": "cylinder",
+      "position": [
+        -20.7,
+        1.0999999999999999,
+        -11.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0090 Clarifier foundation",
+      "kind": "cylinder",
+      "position": [
+        -16,
+        0.3,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.0,
+        0.6,
+        9.0
+      ],
+      "materials": "Concrete",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0091 Clarifier process water",
+      "kind": "cylinder",
+      "position": [
+        -16,
+        0.67,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        8.5,
+        0.05,
+        8.5
+      ],
+      "materials": "Water",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0092 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -11.6,
+        0.8,
+        0.0
+      ],
+      "rotation": [
+        0,
+        -0.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0093 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -11.654171301381393,
+        0.8,
+        0.6883116461770159
+      ],
+      "rotation": [
+        0,
+        -9.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0094 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -11.815351328301325,
+        0.8,
+        1.3596747752497687
+      ],
+      "rotation": [
+        0,
+        -18.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0095 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.079571293571181,
+        0.8,
+        1.9975581988540059
+      ],
+      "rotation": [
+        0,
+        -27.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0096 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.44032522475023,
+        0.8,
+        2.586255110086882
+      ],
+      "rotation": [
+        0,
+        -36.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0097 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.88873016277919,
+        0.8,
+        3.1112698372208096
+      ],
+      "rotation": [
+        0,
+        -45.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0098 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -13.413744889913119,
+        0.8,
+        3.559674775249769
+      ],
+      "rotation": [
+        0,
+        -54.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0099 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -14.002441801145993,
+        0.8,
+        3.920428706428819
+      ],
+      "rotation": [
+        0,
+        -63.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0100 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -14.640325224750232,
+        0.8,
+        4.1846486716986755
+      ],
+      "rotation": [
+        0,
+        -72.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0101 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -15.311688353822984,
+        0.8,
+        4.3458286986186065
+      ],
+      "rotation": [
+        0,
+        -81.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0102 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -16.0,
+        0.8,
+        4.4
+      ],
+      "rotation": [
+        0,
+        -90.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0103 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -16.688311646177013,
+        0.8,
+        4.3458286986186065
+      ],
+      "rotation": [
+        0,
+        -98.99999999999999,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0104 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -17.35967477524977,
+        0.8,
+        4.184648671698676
+      ],
+      "rotation": [
+        0,
+        -108.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0105 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -17.997558198854005,
+        0.8,
+        3.9204287064288192
+      ],
+      "rotation": [
+        0,
+        -117.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0106 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -18.58625511008688,
+        0.8,
+        3.559674775249769
+      ],
+      "rotation": [
+        0,
+        -126.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0107 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.11126983722081,
+        0.8,
+        3.1112698372208096
+      ],
+      "rotation": [
+        0,
+        -135.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0108 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.559674775249768,
+        0.8,
+        2.5862551100868827
+      ],
+      "rotation": [
+        0,
+        -144.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0109 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.92042870642882,
+        0.8,
+        1.9975581988540063
+      ],
+      "rotation": [
+        0,
+        -153.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0110 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -20.184648671698675,
+        0.8,
+        1.359674775249769
+      ],
+      "rotation": [
+        0,
+        -162.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0111 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -20.345828698618604,
+        0.8,
+        0.6883116461770163
+      ],
+      "rotation": [
+        0,
+        -171.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0112 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -20.4,
+        0.8,
+        5.388445916248355e-16
+      ],
+      "rotation": [
+        0,
+        -180.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0113 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -20.345828698618607,
+        0.8,
+        -0.6883116461770152
+      ],
+      "rotation": [
+        0,
+        -189.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0114 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -20.184648671698678,
+        0.8,
+        -1.3596747752497664
+      ],
+      "rotation": [
+        0,
+        -197.99999999999997,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0115 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.92042870642882,
+        0.8,
+        -1.9975581988540054
+      ],
+      "rotation": [
+        0,
+        -207.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0116 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.559674775249768,
+        0.8,
+        -2.5862551100868814
+      ],
+      "rotation": [
+        0,
+        -216.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0117 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -19.11126983722081,
+        0.8,
+        -3.111269837220809
+      ],
+      "rotation": [
+        0,
+        -225.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0118 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -18.58625511008688,
+        0.8,
+        -3.5596747752497686
+      ],
+      "rotation": [
+        0,
+        -234.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0119 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -17.997558198854005,
+        0.8,
+        -3.920428706428819
+      ],
+      "rotation": [
+        0,
+        -243.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.999999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0120 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -17.35967477524977,
+        0.8,
+        -4.1846486716986755
+      ],
+      "rotation": [
+        0,
+        -252.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0121 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -16.688311646177016,
+        0.8,
+        -4.345828698618606
+      ],
+      "rotation": [
+        0,
+        -261.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0122 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -16.0,
+        0.8,
+        -4.4
+      ],
+      "rotation": [
+        0,
+        -270.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0123 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -15.311688353822985,
+        0.8,
+        -4.3458286986186065
+      ],
+      "rotation": [
+        0,
+        -279.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0124 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -14.640325224750232,
+        0.8,
+        -4.184648671698676
+      ],
+      "rotation": [
+        0,
+        -288.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0125 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -14.002441801145995,
+        0.8,
+        -3.9204287064288197
+      ],
+      "rotation": [
+        0,
+        -297.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0126 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -13.413744889913119,
+        0.8,
+        -3.5596747752497695
+      ],
+      "rotation": [
+        0,
+        -306.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0127 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.888730162779192,
+        0.8,
+        -3.11126983722081
+      ],
+      "rotation": [
+        0,
+        -315.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0128 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.440325224750232,
+        0.8,
+        -2.586255110086883
+      ],
+      "rotation": [
+        0,
+        -324.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0129 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -12.079571293571181,
+        0.8,
+        -1.9975581988540068
+      ],
+      "rotation": [
+        0,
+        -333.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0130 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -11.815351328301325,
+        0.8,
+        -1.3596747752497698
+      ],
+      "rotation": [
+        0,
+        -342.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0131 Clarifier rim",
+      "kind": "box",
+      "position": [
+        -11.654171301381394,
+        0.8,
+        -0.6883116461770169
+      ],
+      "rotation": [
+        0,
+        -351.0,
+        0
+      ],
+      "dimensions": [
+        0.23,
+        0.45,
+        0.7351326809400116
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0132 Clarifier scraper bridge",
+      "kind": "box",
+      "position": [
+        -16,
+        1.12,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.0,
+        0.18,
+        0.7
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0133 Clarifier bridge guard handrail",
+      "kind": "cylinder",
+      "position": [
+        -16.0,
+        1.74,
+        -0.4
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        9.0,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0134 Clarifier bridge guard handrail",
+      "kind": "cylinder",
+      "position": [
+        -16.0,
+        2.27,
+        -0.4
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        9.0,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0135 Clarifier bridge guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        -20.5,
+        1.74,
+        -0.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.8000000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0136 Clarifier bridge guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        -10.5,
+        1.74,
+        -0.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        6,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.8000000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0137 Clarifier scraper drive",
+      "kind": "cylinder",
+      "position": [
+        -16,
+        1.5,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.9,
+        0.65,
+        0.9
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0138 Clarifier bridge access rail",
+      "kind": "cylinder",
+      "position": [
+        -21.04,
+        1.1,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0139 Clarifier bridge access rail",
+      "kind": "cylinder",
+      "position": [
+        -11.04,
+        1.1,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0140 Clarifier bridge access rung 0",
+      "kind": "cylinder",
+      "position": [
+        -20.7,
+        0.2,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0141 Clarifier bridge access rung 1",
+      "kind": "cylinder",
+      "position": [
+        -20.7,
+        0.5,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0142 Clarifier bridge access rung 2",
+      "kind": "cylinder",
+      "position": [
+        -20.7,
+        0.8,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0143 Clarifier bridge access rung 3",
+      "kind": "cylinder",
+      "position": [
+        -20.7,
+        1.0999999999999999,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0144 Aeration channel",
+      "kind": "box",
+      "position": [
+        3,
+        0.55,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.7,
+        1.1,
+        15
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0145 Aeration water",
+      "kind": "box",
+      "position": [
+        3,
+        1.13,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.1,
+        0.06,
+        14.4
+      ],
+      "materials": "Water",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0146 Aeration service deck",
+      "kind": "box",
+      "position": [
+        3,
+        1.35,
+        -14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.8,
+        0.2,
+        0.7
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0147 Aeration guard handrail",
+      "kind": "cylinder",
+      "position": [
+        3.0,
+        1.97,
+        -14.4
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        5.800000000000001,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0148 Aeration guard handrail",
+      "kind": "cylinder",
+      "position": [
+        3.0,
+        2.5,
+        -14.4
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        5.800000000000001,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0149 Aeration guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        0.10000000000000009,
+        1.97,
+        -14.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        5,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.45,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0150 Aeration guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        7.1,
+        1.97,
+        -14.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        5,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.4499999999999993,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0151 Aeration service deck",
+      "kind": "box",
+      "position": [
+        3,
+        1.35,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.8,
+        0.2,
+        0.7
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0152 Aeration guard handrail",
+      "kind": "cylinder",
+      "position": [
+        3.0,
+        1.97,
+        -9.4
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        5.800000000000001,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0153 Aeration guard handrail",
+      "kind": "cylinder",
+      "position": [
+        3.0,
+        2.5,
+        -9.4
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        5.800000000000001,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0154 Aeration guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        0.10000000000000009,
+        1.97,
+        -9.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        5,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.45,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0155 Aeration guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        7.1,
+        1.97,
+        -9.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        5,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.4499999999999993,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0156 Aeration service deck",
+      "kind": "box",
+      "position": [
+        3,
+        1.35,
+        -4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.8,
+        0.2,
+        0.7
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0157 Aeration guard handrail",
+      "kind": "cylinder",
+      "position": [
+        3.0,
+        1.97,
+        -4.4
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        5.800000000000001,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0158 Aeration guard handrail",
+      "kind": "cylinder",
+      "position": [
+        3.0,
+        2.5,
+        -4.4
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        5.800000000000001,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0159 Aeration guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        0.10000000000000009,
+        1.97,
+        -4.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        5,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.45,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0160 Aeration guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        7.1,
+        1.97,
+        -4.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        5,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.4499999999999993,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0161 Blower and dewatering hall foundation",
+      "kind": "box",
+      "position": [
+        17,
+        0.25,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.3,
+        0.5,
+        12.3
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0162 Blower and dewatering hall walls",
+      "kind": "box",
+      "position": [
+        17,
+        3.7,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9,
+        6.6,
+        12
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0163 Blower and dewatering hall roof membrane",
+      "kind": "box",
+      "position": [
+        17,
+        7.08,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9,
+        0.16,
+        12
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0164 Blower and dewatering hall parapet",
+      "kind": "box",
+      "position": [
+        17,
+        7.23,
+        -0.9000000000000004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9,
+        0.46,
+        0.2
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        11.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0165 Blower and dewatering hall parapet end",
+      "kind": "box",
+      "position": [
+        12.6,
+        7.23,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        0.46,
+        12
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.799999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0166 Blower and dewatering hall recessed window",
+      "kind": "box",
+      "position": [
+        14.0,
+        4.2,
+        -1.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9500000000000002,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0167 Blower and dewatering hall window mullion",
+      "kind": "box",
+      "position": [
+        14.0,
+        4.2,
+        -1.09
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0168 Blower and dewatering hall sill",
+      "kind": "box",
+      "position": [
+        14.0,
+        3.4800000000000004,
+        -1.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.19,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0169 Blower and dewatering hall recessed window",
+      "kind": "box",
+      "position": [
+        14.0,
+        4.2,
+        11.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9500000000000002,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0170 Blower and dewatering hall window mullion",
+      "kind": "box",
+      "position": [
+        14.0,
+        4.2,
+        11.09
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0171 Blower and dewatering hall sill",
+      "kind": "box",
+      "position": [
+        14.0,
+        3.4800000000000004,
+        11.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.19,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0172 Blower and dewatering hall column bay",
+      "kind": "box",
+      "position": [
+        12.5,
+        3.6999999999999997,
+        -1.08
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        6.6,
+        0.17
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0173 Blower and dewatering hall AHU plinth",
+      "kind": "box",
+      "position": [
+        14.93,
+        7.23,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        0.3,
+        1.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.140000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0174 Blower and dewatering hall AHU",
+      "kind": "box",
+      "position": [
+        14.93,
+        7.85,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.8,
+        1.1,
+        1.5
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.140000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0175 Blower and dewatering hall AHU louvre",
+      "kind": "box",
+      "position": [
+        14.93,
+        7.49,
+        4.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.140000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0176 Blower and dewatering hall AHU louvre",
+      "kind": "box",
+      "position": [
+        14.93,
+        7.66,
+        4.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.140000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0177 Blower and dewatering hall AHU louvre",
+      "kind": "box",
+      "position": [
+        14.93,
+        7.83,
+        4.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.140000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0178 Blower and dewatering hall AHU louvre",
+      "kind": "box",
+      "position": [
+        14.93,
+        8.0,
+        4.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.140000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0179 Blower and dewatering hall AHU louvre",
+      "kind": "box",
+      "position": [
+        14.93,
+        8.17,
+        4.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.140000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0180 Blower and dewatering hall service door",
+      "kind": "box",
+      "position": [
+        17,
+        1.75,
+        -1.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3,
+        3,
+        0.12
+      ],
+      "materials": "Dark"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0181 Blower and dewatering hall shutter slat",
+      "kind": "box",
+      "position": [
+        17,
+        0.4,
+        -1.18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.25,
+        0.04,
+        0.05
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        12,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.24,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0182 Blower and dewatering hall door hood",
+      "kind": "box",
+      "position": [
+        17,
+        3.4,
+        -1.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.8,
+        0.16,
+        1.1
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0183 Blower and dewatering hall rainwater pipe",
+      "kind": "cylinder",
+      "position": [
+        12.7,
+        3.5,
+        11.12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.16,
+        7,
+        0.16
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0184 Sludge digester ring foundation",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        0.15,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.960000000000001,
+        0.3,
+        6.960000000000001
+      ],
+      "materials": "Concrete",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0185 Sludge digester shell",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        4.05,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.4,
+        7.5,
+        6.4
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0186 Sludge digester roof course 0",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        7.835,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.4,
+        0.045,
+        6.4
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0187 Sludge digester roof course 1",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        7.875,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.866666666666667,
+        0.045,
+        5.866666666666667
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0188 Sludge digester roof course 2",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        7.915,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.333333333333334,
+        0.045,
+        5.333333333333334
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0189 Sludge digester roof course 3",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        7.955,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.800000000000001,
+        0.045,
+        4.800000000000001
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0190 Sludge digester roof course 4",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        7.995,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.2666666666666675,
+        0.045,
+        4.2666666666666675
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0191 Sludge digester roof course 5",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        8.035,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.733333333333333,
+        0.045,
+        3.733333333333333
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0192 Sludge digester roof course 6",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        8.075,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.2,
+        0.045,
+        3.2
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0193 Sludge digester roof course 7",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        8.115,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.6666666666666665,
+        0.045,
+        2.6666666666666665
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0194 Sludge digester roof course 8",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        8.155,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1333333333333337,
+        0.045,
+        2.1333333333333337
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0195 Sludge digester roof course 9",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        8.195,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.6,
+        0.045,
+        1.6
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0196 Sludge digester roof course 10",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        8.235,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.0666666666666664,
+        0.045,
+        1.0666666666666664
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0197 Sludge digester roof course 11",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        8.275,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.5333333333333335,
+        0.045,
+        0.5333333333333335
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0198 Sludge digester circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        0.5,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.470000000000001,
+        0.045,
+        6.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0199 Sludge digester circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        2.775,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.470000000000001,
+        0.045,
+        6.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0200 Sludge digester circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        5.25,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.470000000000001,
+        0.045,
+        6.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0201 Sludge digester circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        7.68,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.470000000000001,
+        0.045,
+        6.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0202 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        -5.21,
+        4.05,
+        16.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.42,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0203 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        3.79,
+        4.05,
+        16.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.420000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0204 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        -4.779941546148049,
+        4.05,
+        17.605
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.559883092296097,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0205 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        4.220058453851951,
+        4.05,
+        17.605
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.559883092296097,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0206 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        -3.6049999999999995,
+        4.05,
+        18.77994154614805
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.21,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0207 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        5.3950000000000005,
+        4.05,
+        18.77994154614805
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.21,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0208 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        -1.9999999999999998,
+        4.05,
+        19.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0209 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        -4.779941546148048,
+        4.05,
+        14.395
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.559883092296095,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0210 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        4.220058453851952,
+        4.05,
+        14.395
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.5598830922960945,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0211 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        -3.6050000000000013,
+        4.05,
+        13.220058453851951
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.2100000000000017,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0212 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        5.394999999999999,
+        4.05,
+        13.220058453851951
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.2100000000000017,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0213 Sludge digester shell weld",
+      "kind": "cylinder",
+      "position": [
+        -2.0000000000000004,
+        4.05,
+        12.79
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.5,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0214 Sludge digester ladder rail",
+      "kind": "cylinder",
+      "position": [
+        -2.34,
+        4.45,
+        12.58
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        8.299999999999999,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0215 Sludge digester ladder rail",
+      "kind": "cylinder",
+      "position": [
+        6.66,
+        4.45,
+        12.58
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        8.299999999999999,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0216 Sludge digester ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        -2.0,
+        0.3,
+        12.58
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999999,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        26,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.3,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0217 Sludge digester roof vent",
+      "kind": "cylinder",
+      "position": [
+        -2,
+        8.45,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.32,
+        0.42,
+        0.32
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0218 Sludge digester access hatch",
+      "kind": "cylinder",
+      "position": [
+        -1.5,
+        8.15,
+        15.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.76,
+        0.12,
+        0.76
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0219 Sludge digester outlet",
+      "kind": "cylinder",
+      "position": [
+        -2.0,
+        0.8500000000000001,
+        12.3
+      ],
+      "rotation": [
+        90.0,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.0,
+        0.4
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0220 Sludge digester ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        7.0,
+        0.3,
+        12.58
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        26,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.3,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0221 Digester gas line footing",
+      "kind": "box",
+      "position": [
+        -2.0,
+        0.25,
+        11.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        0.5,
+        0.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0222 Digester gas line column",
+      "kind": "cylinder",
+      "position": [
+        -2.0,
+        1.5,
+        11.1
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        2.0,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0223 Digester gas line footing",
+      "kind": "box",
+      "position": [
+        -2.0,
+        0.25,
+        12.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        0.5,
+        0.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0224 Digester gas line column",
+      "kind": "cylinder",
+      "position": [
+        -2.0,
+        1.5,
+        12.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        2.0,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0225 Digester gas line crosshead",
+      "kind": "cylinder",
+      "position": [
+        -2.0,
+        2.5,
+        12.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.24,
+        2.3000000000000007,
+        0.24
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0226 Digester gas line header",
+      "kind": "cylinder",
+      "position": [
+        2.5,
+        2.68,
+        11.35
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.3,
+        9.0,
+        0.3
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.6500000000000004
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0227 Sludge loading canopy",
+      "kind": "box",
+      "position": [
+        -14,
+        4,
+        14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        13,
+        0.3,
+        7
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0228 Loading canopy column",
+      "kind": "cylinder",
+      "position": [
+        -19.0,
+        2.1,
+        11.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.26,
+        3.8,
+        0.26
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0229 Loading canopy column",
+      "kind": "cylinder",
+      "position": [
+        -19.0,
+        2.1,
+        17.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.26,
+        3.8,
+        0.26
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0230 Sludge skip",
+      "kind": "box",
+      "position": [
+        -17,
+        1.1,
+        14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.7,
+        1.8,
+        5
+      ],
+      "materials": "Pipe",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5,
+        0,
+        0
+      ]
     }
   ]
 }

@@ -3,6 +3,8 @@ param(
     [string]$OutputRoot = 'out/p109_ui_soak',
     [string]$SourceSave = '',
     [int]$Population = 50000,
+    [ValidateSet('flat', 'default', 'river-terrace', 'lakeside-basin', 'coastal')]
+    [string]$Terrain = 'flat',
     [switch]$FullAuthoredUploads,
     [switch]$NoAuthoredCulling,
     [switch]$FullSpatialRebuilds,
@@ -13,6 +15,9 @@ param(
     [switch]$StillCamera,
     [switch]$NoShadowCache,
     [switch]$ConstructionCycle,
+    [switch]$ExperienceAcceptance,
+    [switch]$ExperienceCourse,
+    [ValidateSet('Easy', 'Normal', 'Hard')][string]$ExperienceDifficulty = 'Normal',
     [ValidateSet(0, 1, 2, 10, 100)][int]$FixedSpeed = 0,
     [int]$CameraHeight = 0
 )
@@ -27,13 +32,28 @@ $profile = Join-Path $destination 'profile'
 $result = Join-Path $destination 'result.txt'
 $exe = Join-Path $repo 'build/web-ui-release/bin/metroplex.exe'
 $arguments = @('--perf-ui-soak', ('--perf-profile="' + $profile + '"'), ('--perf-capture="' + $result + '"'),
-    ('--perf-seconds=' + $Seconds), '--perf-warmup=120', '--perf-width=1920', '--perf-height=1080', '--flat-terrain')
+    ('--perf-seconds=' + $Seconds), '--perf-warmup=120', '--perf-width=1920', '--perf-height=1080')
+if ($Terrain -eq 'flat') { $arguments += '--flat-terrain' }
+elseif ($Terrain -ne 'default') { $arguments += ('--terrain=' + $Terrain) }
 $arguments += '--perf-verify-authored-uploads'
 if ($CameraHeight -gt 0) { $arguments += ('--perf-camera-height=' + $CameraHeight) }
 if ($StillCamera) { $arguments += '--perf-still-camera' }
 if ($StaticScene) { $arguments += '--perf-static-scene' }
 if ($NoShadowCache) { $arguments += '--perf-no-shadow-cache' }
 if ($ConstructionCycle) { $arguments += '--perf-construction-cycle' }
+if ($ExperienceCourse -and !$ExperienceAcceptance) {
+    throw 'ExperienceCourse requires ExperienceAcceptance'
+}
+if ($ExperienceAcceptance) {
+    if ($SourceSave -or $ConstructionCycle -or $StaticScene -or $FixedSpeed -eq 0) {
+        throw 'ExperienceAcceptance requires an empty running Standard city and FixedSpeed'
+    }
+    $arguments += @('--experience-acceptance', '--perf-fixed-ui', ('--experience-difficulty=' + $ExperienceDifficulty))
+    if ($ExperienceCourse) {
+        if ($Terrain -ne 'flat') { throw 'ExperienceCourse currently requires flat terrain' }
+        $arguments += '--experience-course'
+    }
+}
 if ($Cap60) { $arguments += '--perf-cap-60' }
 if ($FixedSpeed -gt 0) { $arguments += ('--perf-fixed-speed=' + $FixedSpeed) }
 if ($VerifyZoning) { $arguments += '--perf-verify-zoning' }
@@ -48,12 +68,31 @@ if ($SourceSave) {
     if ($source -eq $copy) { throw 'Source must be outside the output directory' }
     Copy-Item -LiteralPath $source -Destination $copy -Force
     $arguments += ('--perf-city-source="' + $copy + '"')
-} else { $arguments += ('--play-city=' + $Population) }
+} elseif (!$ExperienceAcceptance) { $arguments += ('--play-city=' + $Population) }
+$executableHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+$shaderHashes = @(Get-ChildItem (Join-Path (Split-Path $exe) 'shaders') -Filter '*.cso' |
+    ForEach-Object { @{ Name=$_.Name; SHA256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } })
+$runMetadata = [ordered]@{
+    Seconds=$Seconds; Population=$Population; Source=$SourceSave
+    Terrain=$(if ($SourceSave) { 'saved-city' } else { $Terrain })
+    ConstructionCycle=[bool]$ConstructionCycle; FixedSpeed=$FixedSpeed; Cap60=[bool]$Cap60
+    ExperienceAcceptance=[bool]$ExperienceAcceptance; ExperienceCourse=[bool]$ExperienceCourse
+    ExperienceDifficulty=$ExperienceDifficulty
+    Arguments=$arguments; ExecutableSha256=$executableHash; ShaderHashes=$shaderHashes
+    Commit=(git -C $repo rev-parse HEAD).Trim()
+    Dirty=[bool](git -C $repo status --porcelain)
+    Cpu=@(Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors)
+    Gpu=@(Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion)
+    Os=Get-CimInstance Win32_OperatingSystem | Select-Object Caption,TotalVisibleMemorySize
+    Started=(Get-Date).ToString('o')
+}
+$runMetadata | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $destination 'started.json')
 $oldProfile = $env:LOCALAPPDATA
 try {
     $env:LOCALAPPDATA = $profile
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $repo -WindowStyle Hidden -PassThru
 } finally { $env:LOCALAPPDATA = $oldProfile }
+$null = $process.Handle
 $started = Get-Date
 $memoryFile = Join-Path $destination 'process_tree.csv'
 'seconds,processes,working_set,private_bytes,dedicated_gpu_bytes,gpu_3d_percent_sum' | Set-Content -LiteralPath $memoryFile
@@ -95,5 +134,10 @@ while (!$process.WaitForExit(15000)) {
 if ($SourceSave -and (Get-FileHash -LiteralPath $source).Hash -ne $sourceHash) { throw 'Original save changed' }
 if ($process.ExitCode -ne 0) { throw "Soak exit=$($process.ExitCode); see profile logs" }
 if (!(Test-Path -LiteralPath $result)) { throw 'No capture result' }
-@{ Seconds=$Seconds; Population=$Population; Source=$SourceSave; ConstructionCycle=[bool]$ConstructionCycle; ExecutableSha256=(Get-FileHash $exe).Hash; ShaderHashes=@(Get-ChildItem (Join-Path (Split-Path $exe) 'shaders') -Filter '*.cso' | ForEach-Object { @{ Name=$_.Name; SHA256=(Get-FileHash $_.FullName).Hash } }); ExitCode=$process.ExitCode; Completed=(Get-Date).ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $destination 'completed.json')
+if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $executableHash) {
+    throw 'Executable changed while the soak was running'
+}
+$runMetadata['ExitCode'] = $process.ExitCode
+$runMetadata['Completed'] = (Get-Date).ToString('o')
+$runMetadata | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $destination 'completed.json')
 Get-Content -LiteralPath $result -TotalCount 30

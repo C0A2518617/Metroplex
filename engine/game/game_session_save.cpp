@@ -1,5 +1,6 @@
 #include "engine/game/game_session_save.h"
 
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <limits>
@@ -10,7 +11,7 @@
 
 namespace metroplex::game {
 namespace {
-constexpr std::uint32_t kVersion = 7U;
+constexpr std::uint32_t kVersion = 9U;
 constexpr std::array<char, 8> kMagic{'M', 'P', 'G', 'A', 'M', 'E', 'S', '1'};
 
 template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
@@ -21,8 +22,14 @@ template <typename E> bool write_enum(std::ostream& out, E value) { return write
 template <typename E> bool read_enum(std::istream& in, E& value) { std::uint8_t raw{}; if (!read(in, raw)) return false; value = static_cast<E>(raw); return true; }
 bool write_modifier(std::ostream& out, const EventModifier& m) { return write(out, m.demand) && write(out, m.export_capacity) && write(out, m.unemployment) && write(out, m.construction_cost) && write(out, m.maintenance_cost); }
 bool read_modifier(std::istream& in, EventModifier& m) { return read(in, m.demand) && read(in, m.export_capacity) && read(in, m.unemployment) && read(in, m.construction_cost) && read(in, m.maintenance_cost); }
-bool write_event(std::ostream& out, const EventState& e) { return write_enum(out, e.type) && write_enum(out, e.category) && write(out, e.id) && write(out, e.start_tick) && write(out, e.end_tick) && write(out, e.severity) && write_modifier(out, e.modifier) && write(out, e.resolved); }
-bool read_event(std::istream& in, EventState& e) { return read_enum(in, e.type) && read_enum(in, e.category) && read(in, e.id) && read(in, e.start_tick) && read(in, e.end_tick) && read(in, e.severity) && read_modifier(in, e.modifier) && read(in, e.resolved); }
+bool write_event(std::ostream& out, const EventState& e) { return write_enum(out, e.type) && write_enum(out, e.category) && write(out, e.id) && write(out, e.start_tick) && write(out, e.end_tick) && write(out, e.severity) && write_modifier(out, e.modifier) && write(out, e.resolved) && write(out, e.trigger_value) && write(out, e.trigger_threshold) && write(out, e.recovery_ticks); }
+bool read_event(std::istream& in, EventState& e, std::uint32_t version) {
+    if (!(read_enum(in, e.type) && read_enum(in, e.category) && read(in, e.id) &&
+        read(in, e.start_tick) && read(in, e.end_tick) && read(in, e.severity) &&
+        read_modifier(in, e.modifier) && read(in, e.resolved))) return false;
+    return version < 9U || (read(in, e.trigger_value) && read(in, e.trigger_threshold) &&
+        read(in, e.recovery_ticks));
+}
 template <typename T, typename F> bool write_vector(std::ostream& out, const std::vector<T>& values, F fn) { const auto size = static_cast<std::uint32_t>(values.size()); if (size > 256U || !write(out, size)) return false; for (const auto& value : values) if (!fn(out, value)) return false; return true; }
 template <typename T, typename F> bool read_vector(std::istream& in, std::vector<T>& values, F fn) { std::uint32_t size{}; if (!read(in, size) || size > 256U) return false; values.clear(); values.resize(size); for (auto& value : values) if (!fn(in, value)) return false; return true; }
 bool fail(std::string* error, const char* message) { if (error != nullptr) *error = message; return false; }
@@ -88,8 +95,8 @@ bool write_game_session(const std::filesystem::path& path, const GameSessionPers
     if (!write_vector(out, s.objectives, [](auto& o, const ObjectiveState& objective) { return write_enum(o, objective.type) && write(o, objective.target) && write(o, objective.progress) && write(o, objective.completed) && write(o, objective.required_sustained_ticks) && write(o, objective.sustained_ticks) && write(o, objective.completed_tick); })) return fail(error, "cannot write objectives");
     if (!write_enum(out, s.tutorial.current) || !write(out, s.tutorial.enabled) || !write(out, s.tutorial.skipped) || !write(out, s.tutorial.completed) || !write(out, s.tutorial.started_tick) || !write(out, s.tutorial.completed_tick)) return fail(error, "cannot write tutorial");
     for (const auto value : s.tutorial.completed_steps) if (!write(out, value)) return fail(error, "cannot write tutorial steps");
-    if (!write(out, s.tutorial.substep) || !write(out, s.tutorial.active) || !write(out, s.tutorial.progress_flags) || !write(out, s.tutorial.rail_stations_built)) return fail(error, "cannot write tutorial progress");
-    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started) && write(out,s.achievements_eligible) && write(out,s.achievements_earned);
+    if (!write(out, s.tutorial.substep) || !write(out, s.tutorial.active) || !write(out, s.tutorial.progress_flags) || !write(out, s.tutorial.rail_stations_built) || !write(out, s.tutorial.observed_actions)) return fail(error, "cannot write tutorial progress");
+    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started) && write(out,s.achievements_eligible) && write(out,s.achievements_earned) && write_enum(out, s.failure_cause) && write(out, s.peak_population) && write(out, s.crisis_recovering);
 }
 
 bool save_game_session(const std::filesystem::path& path, const GameSessionPersistentState& state, std::string* error, const SaveMetadata& metadata) {
@@ -109,7 +116,11 @@ bool save_game_session(const std::filesystem::path& path, const GameSessionPersi
 
 bool load_game_session(const std::filesystem::path& path, GameSessionPersistentState& s, std::string* error, SaveMetadata* metadata_out) {
     std::ifstream in(path, std::ios::binary); if (!in) return fail(error, "cannot open session save"); std::array<char, 8> magic{}; std::uint32_t version{};
-    if (!in.read(magic.data(), magic.size()) || magic != kMagic || !read(in, version) || version < 1U || version > kVersion) return fail(error, "invalid session save header");
+    if (!in.read(magic.data(), magic.size()) || magic != kMagic)
+        return fail(error, "invalid session save header");
+    if (!read(in, version)) return fail(error, "truncated session save version");
+    if (version < 1U || version > kVersion)
+        return fail(error, "unsupported session save version");
     SaveMetadata metadata{};
     if (version >= 2U && !read_metadata(in, metadata)) return fail(error, "invalid save metadata");
     if (version == 1U) { metadata.save_version = 1U; metadata.build_version = "legacy"; }
@@ -128,8 +139,8 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
     if (!read(in, s.calendar.elapsed_ticks) || !read(in, s.calendar.year) || !read(in, s.calendar.month) || !read(in, s.last_tick) || !read(in, s.event_sequence) || !read(in, s.rng_state)) return fail(error, "invalid calendar");
     if (!read_vector(in, s.milestones, [](auto& i, MilestoneState& m) { return read_enum(i, m.id) && read(i, m.completed) && read(i, m.completion_tick) && read(i, m.progress); })) return fail(error, "invalid milestones");
     if (!read_vector(in, s.unlocked, [](auto& i, UnlockId& id) { return read_enum(i, id); })) return fail(error, "invalid unlocks");
-    if (!read_vector(in, s.active_events, read_event)) return fail(error, "invalid events");
-    if (!read_vector(in, s.event_history, [](auto& i, EventHistoryEntry& h) { return read_event(i, h.event) && read(i, h.resolved_tick); })) return fail(error, "invalid history");
+    if (!read_vector(in, s.active_events, [version](auto& i, EventState& event) { return read_event(i, event, version); })) return fail(error, "invalid events");
+    if (!read_vector(in, s.event_history, [version](auto& i, EventHistoryEntry& h) { return read_event(i, h.event, version) && read(i, h.resolved_tick); })) return fail(error, "invalid history");
     if (!read_vector(in, s.objectives, [version](auto& i, ObjectiveState& objective) {
             if (!(read_enum(i, objective.type) && read(i, objective.target) && read(i, objective.progress) && read(i, objective.completed))) return false;
             return version < 6U || (read(i, objective.required_sustained_ticks) && read(i, objective.sustained_ticks) && read(i, objective.completed_tick));
@@ -153,6 +164,17 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
             }
         }
     }
+    if (version < 9U) {
+        for (auto& objective : s.objectives) {
+            if (objective.type != ObjectiveType::MaintainBudget) continue;
+            objective.required_sustained_ticks =
+                static_cast<std::uint64_t>((std::max)(1U, s.rules.ticks_per_month)) * 3ULL;
+            objective.sustained_ticks = objective.completed ?
+                objective.required_sustained_ticks : 0U;
+            if (objective.completed && objective.completed_tick == 0U)
+                objective.completed_tick = s.last_tick;
+        }
+    }
     if (!read_enum(in, s.tutorial.current) || !read(in, s.tutorial.enabled) || !read(in, s.tutorial.skipped) || !read(in, s.tutorial.completed) || !read(in, s.tutorial.started_tick) || !read(in, s.tutorial.completed_tick)) return fail(error, "invalid tutorial");
     for (auto& value : s.tutorial.completed_steps) if (!read(in, value)) return fail(error, "invalid tutorial steps");
     if (version >= 3U) {
@@ -163,9 +185,19 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
         s.tutorial.progress_flags = 0U;
         s.tutorial.rail_stations_built = 0U;
     }
+    if (version >= 8U) {
+        if (!read(in, s.tutorial.observed_actions)) return fail(error, "invalid tutorial action history");
+    } else {
+        s.tutorial.observed_actions = 0U;
+    }
     if (!read_enum(in, s.failure_state) || !read(in, s.failure_ticks) || !read(in, s.paused_for_critical) || (version >= 2U ? !read_enum(in, s.demo_state) : (s.demo_state = s.rules.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable, false)) || !read(in, s.started)) return fail(error, "invalid failure state");
     s.achievements_eligible=false; s.achievements_earned=0;
     if(version>=7U && (!read(in,s.achievements_eligible) || !read(in,s.achievements_earned))) return fail(error,"invalid achievement state");
+    s.failure_cause = FailureState::Healthy == s.failure_state ? CrisisCause::None : CrisisCause::Insolvency;
+    s.peak_population = 0U;
+    s.crisis_recovering = false;
+    if (version >= 9U && (!read_enum(in, s.failure_cause) || !read(in, s.peak_population) ||
+        !read(in, s.crisis_recovering))) return fail(error, "invalid crisis state");
     if (metadata_out != nullptr) { metadata.game_mode = s.rules.mode; metadata.product_edition = s.rules.mode == GameMode::Demo ? ProductEdition::Demo : ProductEdition::Full; *metadata_out = metadata; }
     return true;
 }

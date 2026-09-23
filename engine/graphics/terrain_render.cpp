@@ -1,4 +1,5 @@
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/hachiyo_surface_mesh.h"
 
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/terrain_material.h"
@@ -35,7 +36,8 @@ std::uint64_t terrain_render_config_hash(const terrain::TerrainHeightfield& heig
     hash = mix_u64(hash, std::bit_cast<std::uint64_t>(config.amplitude));
     hash = mix_u64(hash, std::bit_cast<std::uint64_t>(config.frequency));
     hash = mix_u64(hash, std::bit_cast<std::uint64_t>(config.water_level));
-    return mix_u64(hash, config.generator_version);
+    hash = mix_u64(hash, config.generator_version);
+    return mix_u64(hash, static_cast<std::uint8_t>(config.blueprint_preset));
 }
 
 std::int32_t align_down(std::int32_t value, std::uint32_t tile) noexcept {
@@ -59,7 +61,7 @@ float sample_world_height(const terrain::TerrainHeightfield& heightfield, std::i
 
 float sample_landscape_height(const terrain::TerrainHeightfield& field,
     std::int64_t x, std::int64_t z) noexcept {
-    if (field.config().generator_version != terrain::terrain_generator_blueprint_version)
+    if (!terrain::terrain_generator_is_blueprint(field.config().generator_version))
         return sample_world_height(field, x, z);
     return field.sample_render_height(x * field.config().sample_spacing,
         z * field.config().sample_spacing);
@@ -148,6 +150,29 @@ struct TerrainRenderSampleMemo {
     }
 };
 
+terrain::TerrainAuthoredSurfaceSample authored_source_sample(
+    const terrain::TerrainPage& source, std::uint32_t sample_x, std::uint32_t sample_z,
+    const TerrainRenderSampleMemo& memo) {
+    const auto index = static_cast<std::size_t>(sample_z) * source.resolution + sample_x;
+    if (index < source.authored_flags.size() &&
+        index < source.authored_bank_distances.size() &&
+        index < source.authored_land_covers.size()) {
+        terrain::TerrainAuthoredSurfaceSample result{};
+        result.available = (source.authored_flags[index] & 1U) != 0U;
+        result.water = (source.authored_flags[index] & 2U) != 0U;
+        result.landform = static_cast<terrain::TerrainLandform>(
+            (source.authored_flags[index] >> 2U) & 0x0FU);
+        result.land_cover = static_cast<terrain::TerrainLandCover>(source.authored_land_covers[index]);
+        result.river_bank_distance = source.authored_bank_distances[index];
+        return result;
+    }
+    const auto stride = static_cast<std::int64_t>(source.resolution - 1U);
+    const auto gx = static_cast<std::int64_t>(source.coord.x) * stride + sample_x;
+    const auto gz = static_cast<std::int64_t>(source.coord.z) * stride + sample_z;
+    const double spacing = memo.heightfield.config().sample_spacing;
+    return memo.heightfield.sample_authored_surface(gx * spacing, gz * spacing);
+}
+
 std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     std::uint32_t sample_x, std::uint32_t sample_z, TerrainRenderSampleMemo& memo) {
     const auto resolution = source.resolution;
@@ -162,9 +187,8 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     const auto w = memo.height(gx - 1, gz);
     const auto e = memo.height(gx + 1, gz);
     const float curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 1.5F + 0.5F, 0.0F, 1.0F);
-    if (memo.heightfield.config().generator_version == terrain::terrain_generator_blueprint_version) {
-        const double spacing = memo.heightfield.config().sample_spacing;
-        const auto bank = memo.heightfield.sample_authored_surface(gx * spacing, gz * spacing);
+    if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version)) {
+        const auto bank = authored_source_sample(source, sample_x, sample_z, memo);
         if (bank.available && !bank.water && bank.landform == terrain::TerrainLandform::Floodplain &&
             bank.river_bank_distance >= 0.0 && bank.river_bank_distance < 36.0) {
             // Dry alluvium is never encoded as the fully wet (blue) terrain
@@ -194,9 +218,7 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     const float proximity = near_water ? static_cast<float>(water_distance) /
         static_cast<float>(std::max(1, search_radius)) : 1.0F;
     if (!near_water) {
-        const double spacing = memo.heightfield.config().sample_spacing;
-        const auto authored = memo.heightfield.sample_authored_surface(
-            static_cast<double>(gx) * spacing, static_cast<double>(gz) * spacing);
+        const auto authored = authored_source_sample(source, sample_x, sample_z, memo);
         if (authored.available && !authored.water) {
             return terrain::pack_terrain_visual_land_cover(authored.land_cover, curvature);
         }
@@ -206,10 +228,25 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
 
 std::uint32_t terrain_source_step(const terrain::TerrainPage& source, double extent,
     std::uint32_t render_step, const TerrainRenderSampleMemo& memo) {
-    std::uint32_t step = std::max(1U, render_step);
-    if (memo.heightfield.config().generator_version == terrain::terrain_generator_blueprint_version) {
-        const auto bank = memo.heightfield.sample_authored_surface(
-            (source.coord.x + 0.5) * extent, (source.coord.z + 0.5) * extent);
+    // Edited earthworks are narrow gameplay geometry, not optional scenery.
+    // Decimating a cut to a 4/8-sample grid can bridge its walls and bury a
+    // physically valid rail/road alignment. Keep only those pages at source
+    // precision, for every generator; unedited landscape keeps its normal LOD.
+    std::uint32_t step = source.edited ? 1U : std::max(1U, render_step);
+    if(terrain::terrain_generator_is_hachiyo(memo.heightfield.config().generator_version) &&
+        !source.heights.empty()) {
+        const auto [low,high]=std::minmax_element(source.heights.begin(),source.heights.end());
+        // Preserve the water intersection and edited earthworks at source
+        // precision in every resident LOD. Authored signed-bank distance now
+        // controls material shading, not this geometry refinement.
+        if(source.edited || (*low<-.001F && *high>=HachiyoSurfaceMesh::water_level))step=1U;
+    }
+    if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version)) {
+        const bool center_is_grid_sample = (source.resolution - 1U) % 2U == 0U;
+        const auto center = (source.resolution - 1U) / 2U;
+        const auto bank = center_is_grid_sample ? authored_source_sample(source, center, center, memo) :
+            memo.heightfield.sample_authored_surface(
+                (source.coord.x + 0.5) * extent, (source.coord.z + 0.5) * extent);
         // Spend geometry at the water/ground intersection, not uniformly over
         // the world. Coarse triangles otherwise reintroduce a zigzag contour.
         if (std::abs(bank.river_bank_distance) < extent * 0.75 + 8.0)
@@ -236,8 +273,8 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
     // scales must describe the broad landform rather than one authored terrace
     // riser. Sample the authoritative (including edited) heightfield over a
     // physical macro span, using the same presentation bank grading as vertices.
-    const bool continuous_normals = memo.heightfield.config().generator_version ==
-        terrain::terrain_generator_blueprint_version;
+    const bool hachiyo=terrain::terrain_generator_is_hachiyo(memo.heightfield.config().generator_version);
+    const bool continuous_normals = hachiyo || terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version);
     const double macro_normal_metres = continuous_normals ? 8.0 :
         step >= 8U ? 96.0 : (step >= 4U ? 32.0 : 0.0);
     const auto normal_step = macro_normal_metres > 0.0 ? std::max<std::int64_t>(
@@ -263,15 +300,28 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             const float dz = (south - north) * inv_span;
             const float inv = 1.0F / std::max(1.0e-5F, std::sqrt(dx * dx + 1.0F + dz * dz));
             dest.mesh.vertices.push_back({{world_x, height, world_z}, {-dx * inv, inv, -dz * inv}});
-            if (memo.heightfield.config().generator_version == terrain::terrain_generator_blueprint_version) {
-                const auto bank = memo.heightfield.sample_authored_surface(world_x, world_z);
-                if (bank.available && !bank.water)
+            if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version)) {
+                // Riverbed is ground, even where its wet material uses the
+                // same packed class as water. Only the separate surface reflects.
+                dest.mesh.vertices.back().water_depth = -2.0F;
+                const auto bank = authored_source_sample(source, sample_x, sample_z, memo);
+                if (bank.available)
                     dest.mesh.vertices.back().shore_distance = static_cast<float>(std::max(0.0, bank.river_bank_distance));
             }
             dest.visual_values.push_back(encode_terrain_sample(
                 source, sample_x, sample_z, memo));
         }
     }
+    HachiyoSurfaceMesh shoreline(dest.mesh,dest.visual_values,memo.heightfield);
+    if(hachiyo) {
+        const auto original_end=static_cast<std::uint32_t>(dest.mesh.vertices.size());
+        for(auto index=vertex_offset;index<original_end;++index)
+            shoreline.set_height(index,dest.mesh.vertices[index].position[1]);
+    }
+    const auto emit_triangle=[&](const std::array<std::uint32_t,3>& triangle) {
+        if(hachiyo)shoreline.append_triangle(triangle);
+        else dest.mesh.indices.insert(dest.mesh.indices.end(),triangle.begin(),triangle.end());
+    };
     std::vector<const TerrainRenderCutout*> local_cutouts;
     local_cutouts.reserve(cutouts.size());
     const auto page_minimum_x = static_cast<double>(source.coord.x) * extent;
@@ -334,7 +384,7 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             if (std::abs(along) <= cutout->half_length && std::abs(lateral) <= cutout->half_width)
                 return;
         }
-        dest.mesh.indices.insert(dest.mesh.indices.end(), triangle.begin(), triangle.end());
+        emit_triangle(triangle);
         return;
     };
     for (std::uint32_t z = 0; z + 1U < render_resolution; ++z) {
@@ -344,7 +394,7 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             const auto c = a + render_resolution;
             const auto d = c + 1U;
             if (local_cutouts.empty()) {
-                dest.mesh.indices.insert(dest.mesh.indices.end(), {a, c, b, b, c, d});
+                emit_triangle({a,c,b});emit_triangle({b,c,d});
                 continue;
             }
             append_clipped_triangle({a, c, b});
@@ -461,7 +511,7 @@ std::uint32_t camera_residency_radius(double world_height, double page_extent, d
     if (!std::isfinite(world_height) || !std::isfinite(page_extent) || page_extent <= 0.0 ||
         !std::isfinite(aspect) || aspect <= 0.0) return minimum_radius;
     const auto safe_pitch = std::clamp(std::isfinite(pitch) ? pitch : 0.0,
-        road_camera_minimum_pitch, road_camera_maximum_pitch);
+        road_camera_minimum_pitch, road_camera_horizon_maximum_pitch);
     const auto safe_fov = std::clamp(std::isfinite(vertical_fov) ? vertical_fov :
         road_camera_default_vertical_fov, 0.17453292519943295, 0.9599310885968813);
     const auto tan_half_fov = std::tan(safe_fov * 0.5);
@@ -487,10 +537,65 @@ std::uint32_t camera_residency_radius(double world_height, double page_extent, d
     return std::clamp(required, minimum_radius, maximum_radius);
 }
 
+std::vector<TerrainRenderPageCache::LayoutTarget> TerrainRenderPageCache::collect_targets(
+    const terrain::TerrainHeightfield& heightfield, const terrain::HydrologySnapshot* hydrology,
+    std::uint32_t render_step, std::uint32_t tile_size,
+    const terrain::WaterGeographySnapshot* water,
+    std::span<const TerrainRenderCutout> cutouts) const {
+    std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> candidates;
+    candidates.reserve(heightfield.resident_pages().size());
+    for (const auto* source : heightfield.resident_pages())
+        candidates.insert({align_down(source->coord.x, tile_size), align_down(source->coord.z, tile_size)});
+    std::vector<terrain::TerrainPageCoord> ordered;
+    ordered.reserve(candidates.size());
+    for (const auto tile : candidates) {
+        bool complete = true;
+        for (std::uint32_t dz = 0U; dz < tile_size && complete; ++dz)
+            for (std::uint32_t dx = 0U; dx < tile_size; ++dx)
+                if (heightfield.find_page({tile.x + static_cast<std::int32_t>(dx),
+                        tile.z + static_cast<std::int32_t>(dz)}) == nullptr) { complete = false; break; }
+        if (complete) ordered.push_back(tile);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const auto left, const auto right) {
+        return left.z != right.z ? left.z < right.z : left.x < right.x;
+    });
+    const auto extent = heightfield.page_extent();
+    const auto source_config_hash = terrain_render_config_hash(heightfield);
+    std::vector<LayoutTarget> result;
+    result.reserve(ordered.size());
+    for (const auto tile : ordered) {
+        std::uint64_t geometry = 0x54494C4547454F4DULL;
+        geometry = mix_u64(geometry, render_step);
+        geometry = mix_u64(geometry, tile_size);
+        geometry = mix_u64(geometry, source_config_hash);
+        const auto visual = local_water_content(heightfield, tile, tile_size, hydrology, water);
+        RoadRenderBounds bounds{static_cast<double>(tile.x) * extent,
+            static_cast<double>(tile.z) * extent,
+            static_cast<double>(tile.x + static_cast<std::int32_t>(tile_size)) * extent,
+            static_cast<double>(tile.z + static_cast<std::int32_t>(tile_size)) * extent};
+        geometry = mix_u64(geometry, terrain_cutout_hash(cutouts, bounds));
+        for (std::int32_t dz = -1; dz <= static_cast<std::int32_t>(tile_size); ++dz) {
+            for (std::int32_t dx = -1; dx <= static_cast<std::int32_t>(tile_size); ++dx) {
+                const terrain::TerrainPageCoord coord{tile.x + dx, tile.z + dz};
+                const auto* source = heightfield.find_page(coord);
+                const bool inside = dx >= 0 && dz >= 0 &&
+                    dx < static_cast<std::int32_t>(tile_size) && dz < static_cast<std::int32_t>(tile_size);
+                if (inside) geometry = mix_u64(geometry, source == nullptr ? 0U : source->version);
+                geometry = mix_u64(geometry, heightfield.render_dependency_hash(coord));
+            }
+        }
+        result.push_back({tile, bounds, mix_u64(geometry, visual), geometry, visual});
+    }
+    return result;
+}
+
 const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::TerrainHeightfield& heightfield,
     const terrain::HydrologySnapshot* hydrology, std::uint32_t requested_step, std::uint32_t tile_size,
     std::uint32_t max_rebuilds, const terrain::WaterGeographySnapshot* water,
     std::span<const TerrainRenderCutout> cutouts) {
+    // One cache has one staging owner. Switching back to the synchronous API
+    // invalidates async tickets, but never discards the published pages.
+    abandon_async_staging();
     const auto start = std::chrono::steady_clock::now();
     metrics_ = {};
     const auto resolution = heightfield.config().resolution;
@@ -499,7 +604,6 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     tile_size = std::max(1U, tile_size);
     const auto spacing = heightfield.config().sample_spacing;
     const auto extent = heightfield.page_extent();
-    const auto source_config_hash = terrain_render_config_hash(heightfield);
     const bool active_layout_changed = !pages_.empty() && std::any_of(pages_.begin(), pages_.end(),
         [render_step, tile_size](const auto& entry) {
             return entry.second.visual_step != render_step || entry.second.tile_size != tile_size;
@@ -507,31 +611,11 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     // The dense Close mesh reuses most samples dozens of times. Coarser LODs
     // touch too few vertices per source page to amortize hash-table insertion.
     TerrainRenderSampleMemo sample_memo(heightfield, hydrology, water, render_step);
-    // A streamed tile is only drawable when every source page it covers is
-    // resident. Publishing a partial tile is dangerous when the overview
-    // mesh is clipped to detailed bounds: the mesh may contain one quadrant
-    // while its bounds hide the whole tile area, exposing the clear colour.
-    std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> candidate_tiles;
-    candidate_tiles.reserve(heightfield.resident_pages().size());
-    for (const auto* source : heightfield.resident_pages()) {
-        candidate_tiles.insert({align_down(source->coord.x, tile_size), align_down(source->coord.z, tile_size)});
-    }
+    const auto collected_targets = collect_targets(
+        heightfield, hydrology, render_step, tile_size, water, cutouts);
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> tiles;
-    tiles.reserve(candidate_tiles.size());
-    for (const auto tile : candidate_tiles) {
-        bool complete = true;
-        for (std::uint32_t dz = 0; dz < tile_size && complete; ++dz) {
-            for (std::uint32_t dx = 0; dx < tile_size; ++dx) {
-                const terrain::TerrainPageCoord coord{tile.x + static_cast<std::int32_t>(dx),
-                    tile.z + static_cast<std::int32_t>(dz)};
-                if (heightfield.find_page(coord) == nullptr) {
-                    complete = false;
-                    break;
-                }
-            }
-        }
-        if (complete) tiles.insert(tile);
-    }
+    tiles.reserve(collected_targets.size());
+    for (const auto& target : collected_targets) tiles.insert(target.id);
 
     const auto summarize_published_pages = [&] {
         publish_pages();
@@ -561,37 +645,7 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
         layout_staging_active_ = false;
     }
     if (layout_staging_active_ || (active_layout_changed && max_rebuilds == 0U)) {
-        std::vector<terrain::TerrainPageCoord> ordered_tiles;
-        ordered_tiles.reserve(tiles.size());
-        for (const auto tile : tiles) ordered_tiles.push_back(tile);
-        std::sort(ordered_tiles.begin(), ordered_tiles.end(), [](const auto left, const auto right) {
-            return left.z != right.z ? left.z < right.z : left.x < right.x;
-        });
-        std::vector<LayoutTarget> targets;
-        targets.reserve(ordered_tiles.size());
-        for (const auto tile : ordered_tiles) {
-            std::uint64_t geometry = 0x54494C4547454F4DULL;
-            geometry = mix_u64(geometry, render_step);
-            geometry = mix_u64(geometry, tile_size);
-            geometry = mix_u64(geometry, source_config_hash);
-            const auto visual = local_water_content(heightfield, tile, tile_size, hydrology, water);
-            RoadRenderBounds bounds{
-                static_cast<double>(tile.x) * extent, static_cast<double>(tile.z) * extent,
-                static_cast<double>(tile.x + static_cast<std::int32_t>(tile_size)) * extent,
-                static_cast<double>(tile.z + static_cast<std::int32_t>(tile_size)) * extent};
-            geometry = mix_u64(geometry, terrain_cutout_hash(cutouts, bounds));
-            bool any_source = false;
-            for (std::uint32_t dz = 0; dz < tile_size; ++dz) {
-                for (std::uint32_t dx = 0; dx < tile_size; ++dx) {
-                    const terrain::TerrainPageCoord coord{tile.x + static_cast<std::int32_t>(dx),
-                        tile.z + static_cast<std::int32_t>(dz)};
-                    const auto* source = heightfield.find_page(coord);
-                    geometry = mix_u64(geometry, source == nullptr ? 0U : source->version);
-                    if (source != nullptr) any_source = true;
-                }
-            }
-            if (any_source) targets.push_back({tile, bounds, mix_u64(geometry, visual), geometry, visual});
-        }
+        auto targets = collected_targets;
         const auto target_matches_staging = [&] {
             if (!layout_staging_active_ || layout_staging_render_step_ != render_step ||
                 layout_staging_tile_size_ != tile_size || layout_staging_targets_.size() != targets.size()) return false;
@@ -706,34 +760,19 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     // application path uses zero and therefore takes the staged branch above.
     if (active_layout_changed) max_rebuilds = 0U;
     std::uint32_t rebuilt = 0;
-    for (const auto tile : tiles) {
-        std::uint64_t geometry = 0x54494C4547454F4DULL;
-        geometry = mix_u64(geometry, render_step);
-        geometry = mix_u64(geometry, tile_size);
-        geometry = mix_u64(geometry, source_config_hash);
-        const auto visual = local_water_content(heightfield, tile, tile_size, hydrology, water);
-        RoadRenderBounds bounds{
-            static_cast<double>(tile.x) * extent, static_cast<double>(tile.z) * extent,
-            static_cast<double>(tile.x + static_cast<std::int32_t>(tile_size)) * extent,
-            static_cast<double>(tile.z + static_cast<std::int32_t>(tile_size)) * extent};
-        geometry = mix_u64(geometry, terrain_cutout_hash(cutouts, bounds));
-        bool any_source = false;
-        for (std::uint32_t dz = 0; dz < tile_size; ++dz) {
-            for (std::uint32_t dx = 0; dx < tile_size; ++dx) {
-                const terrain::TerrainPageCoord coord{tile.x + static_cast<std::int32_t>(dx), tile.z + static_cast<std::int32_t>(dz)};
-                const auto* source = heightfield.find_page(coord);
-                geometry = mix_u64(geometry, source == nullptr ? 0U : source->version);
-                if (source != nullptr) any_source = true;
-            }
-        }
-        const auto content = mix_u64(geometry, visual);
-        if (!any_source) continue;
+    for (const auto& target : collected_targets) {
+        const auto tile = target.id;
+        const auto geometry = target.geometry_version;
+        const auto visual = target.visual_version;
+        const auto content = target.source_version;
+        const auto bounds = target.bounds;
         const auto found = pages_.find(tile);
         if (found != pages_.end() && found->second.source_version == content &&
             found->second.visual_step == render_step && found->second.tile_size == tile_size) continue;
         if (max_rebuilds != 0U && rebuilt >= max_rebuilds) continue;
         if (found != pages_.end() && found->second.geometry_version == geometry &&
             found->second.visual_step == render_step && found->second.tile_size == tile_size &&
+            !terrain::terrain_generator_is_hachiyo(heightfield.config().generator_version) &&
             !found->second.mesh.vertices.empty()) {
             auto& page = found->second;
             page.visual_values.clear();
@@ -801,6 +840,315 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
 std::size_t TerrainRenderPageCache::pending_layout_pages() const noexcept {
     if (!layout_staging_active_ || layout_staging_next_target_ >= layout_staging_targets_.size()) return 0U;
     return layout_staging_targets_.size() - layout_staging_next_target_;
+}
+
+std::vector<TerrainRenderPageCache::AsyncTicket> TerrainRenderPageCache::plan_async(
+    const terrain::TerrainHeightfield& heightfield, const terrain::HydrologySnapshot* hydrology,
+    std::uint32_t requested_step, std::uint32_t tile_size, std::uint64_t epoch,
+    const terrain::WaterGeographySnapshot* water, std::span<const TerrainRenderCutout> cutouts,
+    std::size_t maximum_tickets) {
+    // Do not allow a synchronous coherent-layout replacement and an async
+    // replacement to race toward the same published cache.
+    abandon_synchronous_staging();
+    metrics_ = {};
+    if (epoch < async_epoch_) return {};
+    if (epoch > async_epoch_) cancel_async_before_epoch(epoch);
+    const auto resolution = heightfield.config().resolution;
+    const auto render_step = requested_step == 0U ? (resolution >= 33U ? 2U : 1U) :
+        std::max(1U, requested_step);
+    tile_size = std::max(1U, tile_size);
+    std::uint64_t identity = terrain_render_config_hash(heightfield);
+    identity = mix_u64(identity, render_step);
+    identity = mix_u64(identity, tile_size);
+    if (identity != async_layout_identity_) {
+        async_layout_identity_ = identity;
+        ++async_layout_generation_;
+        async_targets_.clear();
+        async_layout_pages_.clear();
+        // Base the transition on the actual published layout, not the last
+        // async identity. This makes sync->async adoption a no-op when the
+        // existing pages already use the requested layout, including after a
+        // cancel followed by synchronous work.
+        async_atomic_layout_ = std::any_of(pages_.begin(), pages_.end(),
+            [render_step, tile_size](const auto& entry) {
+                return entry.second.visual_step != render_step ||
+                    entry.second.tile_size != tile_size;
+            });
+        async_plan_valid_ = false;
+    }
+    const auto hydrology_hash = hydrology == nullptr ? 0U : hydrology->state_hash();
+    const auto water_hash = water == nullptr ? 0U : water->state_hash();
+    std::uint64_t cutout_hash = 0x4153594E43435554ULL;
+    for (const auto& cutout : cutouts) {
+        for (const auto value : {cutout.center_x, cutout.center_z, cutout.tangent_x,
+                cutout.tangent_z, cutout.half_length, cutout.half_width, cutout.maximum_height})
+            cutout_hash = mix_u64(cutout_hash, std::bit_cast<std::uint64_t>(value));
+    }
+    const bool replan = !async_plan_valid_ ||
+        async_last_heightfield_revision_ != heightfield.render_revision() ||
+        async_last_hydrology_hash_ != hydrology_hash || async_last_water_hash_ != water_hash ||
+        async_last_cutout_hash_ != cutout_hash;
+    if (replan) {
+        async_last_heightfield_revision_ = heightfield.render_revision();
+        async_last_hydrology_hash_ = hydrology_hash;
+        async_last_water_hash_ = water_hash;
+        async_last_cutout_hash_ = cutout_hash;
+        async_plan_valid_ = true;
+        const auto desired = collect_targets(
+            heightfield, hydrology, render_step, tile_size, water, cutouts);
+        std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> desired_ids;
+        desired_ids.reserve(desired.size());
+        for (const auto& target : desired) desired_ids.insert(target.id);
+        for (auto iterator = async_targets_.begin(); iterator != async_targets_.end();) {
+            if (desired_ids.contains(iterator->first)) { ++iterator; continue; }
+            async_layout_pages_.erase(iterator->first);
+            if (!async_atomic_layout_ && pages_.erase(iterator->first) != 0U)
+                ++metrics_.pages_destroyed;
+            iterator = async_targets_.erase(iterator);
+        }
+        for (const auto& target : desired) {
+            const auto found = async_targets_.find(target.id);
+            const bool changed = found == async_targets_.end() ||
+                found->second.target.source_version != target.source_version ||
+                found->second.target.geometry_version != target.geometry_version ||
+                found->second.target.visual_version != target.visual_version ||
+                found->second.target.bounds.minimum_x != target.bounds.minimum_x ||
+                found->second.target.bounds.minimum_y != target.bounds.minimum_y ||
+                found->second.target.bounds.maximum_x != target.bounds.maximum_x ||
+                found->second.target.bounds.maximum_y != target.bounds.maximum_y;
+            if (!changed) continue;
+            async_layout_pages_.erase(target.id);
+            async_targets_[target.id] = {target, async_next_target_revision_++, false};
+        }
+        if (desired.empty()) {
+            metrics_.pages_destroyed += pages_.size();
+            pages_.clear();
+            async_layout_pages_.clear();
+            async_atomic_layout_ = false;
+        }
+        if (metrics_.pages_destroyed != 0U) publish_pages();
+    }
+
+    std::vector<AsyncTicket> tickets;
+    tickets.reserve(std::min(maximum_tickets, async_targets_.size()));
+    for (auto& [id, entry] : async_targets_) {
+        const auto ready = [&](const TerrainRenderPage& page) {
+            return page.source_version == entry.target.source_version &&
+                page.geometry_version == entry.target.geometry_version &&
+                page.visual_version == entry.target.visual_version &&
+                page.visual_step == render_step && page.tile_size == tile_size;
+        };
+        const auto staged = async_layout_pages_.find(id);
+        if (staged != async_layout_pages_.end() && ready(staged->second)) continue;
+        if (!async_atomic_layout_) {
+            const auto active = pages_.find(id);
+            if (active != pages_.end() && ready(active->second)) continue;
+        }
+        if (entry.queued || tickets.size() >= maximum_tickets) continue;
+        entry.queued = true;
+        tickets.push_back({async_epoch_, async_layout_generation_, entry.revision, id,
+            entry.target.bounds, entry.target.source_version, entry.target.geometry_version,
+            entry.target.visual_version, render_step, tile_size});
+    }
+    return tickets;
+}
+
+bool TerrainRenderPageCache::accept_async(const AsyncTicket& ticket, TerrainRenderPage page) {
+    if (ticket.epoch != async_epoch_ || ticket.layout_generation != async_layout_generation_) return false;
+    const auto found = async_targets_.find(ticket.id);
+    if (found == async_targets_.end() || found->second.revision != ticket.target_revision) return false;
+    found->second.queued = false;
+    const auto& target = found->second.target;
+    if (page.id != ticket.id || page.source_version != target.source_version ||
+        page.geometry_version != target.geometry_version || page.visual_version != target.visual_version ||
+        page.visual_step != ticket.render_step || page.tile_size != ticket.tile_size ||
+        page.bounds.minimum_x != target.bounds.minimum_x || page.bounds.minimum_y != target.bounds.minimum_y ||
+        page.bounds.maximum_x != target.bounds.maximum_x || page.bounds.maximum_y != target.bounds.maximum_y)
+        return false;
+    metrics_ = {};
+    if (async_atomic_layout_) {
+        async_layout_pages_[page.id] = std::move(page);
+        if (async_layout_pages_.size() != async_targets_.size()) return true;
+        for (const auto& [id, entry] : async_targets_) {
+            const auto staged = async_layout_pages_.find(id);
+            if (staged == async_layout_pages_.end() ||
+                staged->second.source_version != entry.target.source_version ||
+                staged->second.geometry_version != entry.target.geometry_version ||
+                staged->second.visual_version != entry.target.visual_version) return true;
+        }
+        metrics_.pages_created = async_layout_pages_.size();
+        metrics_.pages_destroyed = pages_.size();
+        for (const auto& [id, staged] : async_layout_pages_) {
+            (void)id;
+            metrics_.gpu_upload_bytes += staged.mesh.vertices.size() * sizeof(TerrainRenderVertex) +
+                staged.mesh.indices.size() * sizeof(std::uint32_t) + staged.visual_values.size();
+        }
+        pages_.swap(async_layout_pages_);
+        async_layout_pages_.clear();
+        async_atomic_layout_ = false;
+    } else {
+        const bool created = !pages_.contains(page.id);
+        metrics_.gpu_upload_bytes = page.mesh.vertices.size() * sizeof(TerrainRenderVertex) +
+            page.mesh.indices.size() * sizeof(std::uint32_t) + page.visual_values.size();
+        pages_[page.id] = std::move(page);
+        if (created) ++metrics_.pages_created; else ++metrics_.pages_updated;
+    }
+    publish_pages();
+    metrics_.pages = pages_.size();
+    for (const auto* active : page_views_) {
+        metrics_.vertices += active->mesh.vertices.size();
+        metrics_.indices += active->mesh.indices.size();
+        metrics_.cpu_bytes += active->mesh.vertices.capacity() * sizeof(TerrainRenderVertex) +
+            active->mesh.indices.capacity() * sizeof(std::uint32_t) + active->visual_values.capacity();
+        metrics_.gpu_bytes += active->mesh.vertices.size() * sizeof(TerrainRenderVertex) +
+            active->mesh.indices.size() * sizeof(std::uint32_t) + active->visual_values.size();
+    }
+    return true;
+}
+
+void TerrainRenderPageCache::release_async_ticket(const AsyncTicket& ticket) noexcept {
+    if (ticket.epoch != async_epoch_ || ticket.layout_generation != async_layout_generation_) return;
+    const auto found = async_targets_.find(ticket.id);
+    if (found != async_targets_.end() && found->second.revision == ticket.target_revision)
+        found->second.queued = false;
+}
+
+void TerrainRenderPageCache::cancel_async_before_epoch(std::uint64_t epoch) noexcept {
+    if (epoch <= async_epoch_) return;
+    async_epoch_ = epoch;
+    ++async_layout_generation_;
+    async_targets_.clear();
+    async_layout_pages_.clear();
+    async_atomic_layout_ = false;
+    async_plan_valid_ = false;
+}
+
+void TerrainRenderPageCache::abandon_synchronous_staging() noexcept {
+    layout_staging_pages_.clear();
+    layout_staging_targets_.clear();
+    layout_staging_next_target_ = 0U;
+    layout_staging_active_ = false;
+}
+
+void TerrainRenderPageCache::abandon_async_staging() noexcept {
+    if (async_targets_.empty() && async_layout_pages_.empty() && !async_plan_valid_) return;
+    ++async_layout_generation_;
+    async_targets_.clear();
+    async_layout_pages_.clear();
+    async_atomic_layout_ = false;
+    async_plan_valid_ = false;
+    async_layout_identity_ = 0U;
+}
+
+TerrainRenderAsyncWorker::TerrainRenderAsyncWorker(std::size_t maximum_queued)
+    : maximum_queued_(std::max<std::size_t>(1U, maximum_queued)),
+      thread_([this](std::stop_token stop) { run(stop); }) {}
+
+TerrainRenderAsyncWorker::~TerrainRenderAsyncWorker() {
+    thread_.request_stop();
+    condition_.notify_all();
+}
+
+bool TerrainRenderAsyncWorker::submit(TerrainRenderAsyncRequest request) {
+    if (!request.terrain || request.tile_size == 0U || request.tile_size > 4U ||
+        request.render_step == 0U) return false;
+    std::scoped_lock lock(mutex_);
+    if (request.epoch < minimum_epoch_) return false;
+    const auto same_target = [&](const TerrainRenderAsyncRequest& queued) {
+        return queued.tile == request.tile && queued.tile_size == request.tile_size &&
+            queued.render_step == request.render_step;
+    };
+    if (active_ && active_tile_ == request.tile && active_tile_size_ == request.tile_size &&
+        active_render_step_ == request.render_step) return false;
+    if (const auto existing = std::find_if(queued_.begin(), queued_.end(), same_target);
+        existing != queued_.end()) {
+        // The caller owns request-id -> cache-ticket completion. Replacing a
+        // queued request would silently strand the old id forever. Target
+        // deduplication belongs in TerrainRenderPageCache::plan_async; reject
+        // duplicates so the caller can release the new ticket explicitly.
+        return false;
+    }
+    if (queued_.size() >= maximum_queued_) return false;
+    queued_.push_back(std::move(request));
+    condition_.notify_one();
+    return true;
+}
+
+std::optional<TerrainRenderAsyncResult> TerrainRenderAsyncWorker::poll() {
+    std::scoped_lock lock(mutex_);
+    if (completed_.empty()) return std::nullopt;
+    auto result = std::move(completed_.front());
+    completed_.pop_front();
+    condition_.notify_all();
+    return result;
+}
+
+std::optional<TerrainRenderAsyncResult> TerrainRenderAsyncWorker::wait_for_result(
+    std::chrono::milliseconds timeout) {
+    std::unique_lock lock(mutex_);
+    condition_.wait_for(lock, timeout, [&] { return !completed_.empty(); });
+    if (completed_.empty()) return std::nullopt;
+    auto result = std::move(completed_.front());
+    completed_.pop_front();
+    condition_.notify_all();
+    return result;
+}
+
+void TerrainRenderAsyncWorker::cancel_before_epoch(std::uint64_t epoch) {
+    std::scoped_lock lock(mutex_);
+    minimum_epoch_ = std::max(minimum_epoch_, epoch);
+    std::erase_if(queued_, [epoch](const auto& request) { return request.epoch < epoch; });
+    std::erase_if(completed_, [epoch](const auto& result) { return result.epoch < epoch; });
+    condition_.notify_all();
+}
+
+std::size_t TerrainRenderAsyncWorker::queued() const {
+    std::scoped_lock lock(mutex_);
+    return queued_.size();
+}
+
+void TerrainRenderAsyncWorker::run(std::stop_token stop) {
+    while (!stop.stop_requested()) {
+        TerrainRenderAsyncRequest request;
+        {
+            std::unique_lock lock(mutex_);
+            condition_.wait(lock, stop, [&] { return !queued_.empty(); });
+            if (stop.stop_requested()) return;
+            request = std::move(queued_.front());
+            queued_.pop_front();
+            active_tile_ = request.tile;
+            active_render_step_ = request.render_step;
+            active_tile_size_ = request.tile_size;
+            active_ = true;
+        }
+        TerrainRenderAsyncResult result{request.request_id, request.epoch, request.tile};
+        try {
+            TerrainRenderPageCache cache;
+            (void)cache.synchronize(*request.terrain, request.hydrology.get(), request.render_step,
+                request.tile_size, 0U, request.water.get(), request.cutouts);
+            for (const auto* page : cache.pages()) {
+                if (page != nullptr && page->id == request.tile) {
+                    result.page = *page;
+                    break;
+                }
+            }
+            if (!result.page) result.error = "terrain render worker produced no requested tile";
+        } catch (const std::exception& error) {
+            result.error = error.what();
+        } catch (...) {
+            result.error = "terrain render worker failed with an unknown exception";
+        }
+        {
+            std::unique_lock lock(mutex_);
+            condition_.wait(lock, stop, [&] {
+                return request.epoch < minimum_epoch_ || completed_.size() < maximum_queued_;
+            });
+            if (stop.stop_requested()) return;
+            if (request.epoch >= minimum_epoch_) completed_.push_back(std::move(result));
+            active_ = false;
+        }
+        condition_.notify_all();
+    }
 }
 
 namespace {
@@ -952,9 +1300,9 @@ const WaterRenderMetrics& WaterRenderPageCache::upsert_streamed(
     // classifier ignores accumulation, but still checks the current edited
     // height against the authored surface. Do not extend this shortcut to V4:
     // outside a blueprint's bounds it falls back to drainage classification.
-    if (heightfield.config().generator_version == terrain::terrain_generator_hachiyo_version)
+    if (terrain::terrain_generator_is_hachiyo(heightfield.config().generator_version))
         return upsert(heightfield, coord, {});
-    if (heightfield.config().generator_version == terrain::terrain_generator_blueprint_version && !halo.empty()) {
+    if (terrain::terrain_generator_is_blueprint(heightfield.config().generator_version) && !halo.empty()) {
         // Inside the rectangular authored envelope, classification uses only
         // authored water + edited terrain height, never drainage accumulation.
         // Check the entire halo (including shoreline probes); edge/outside
@@ -1076,7 +1424,8 @@ CameraTerrainConstraintResult constrain_camera_to_terrain(
     double delta_seconds,
     double smoothing_rate,
     double minimum_eye_clearance,
-    double maximum_world_height) noexcept {
+    double maximum_world_height,
+    const CameraTerrainConstraintOptions* options) noexcept {
     CameraTerrainConstraintResult result{};
     const double safe_maximum_world_height = std::isfinite(maximum_world_height) && maximum_world_height >= 2.0 ?
         maximum_world_height : 250000.0;
@@ -1097,21 +1446,85 @@ CameraTerrainConstraintResult constrain_camera_to_terrain(
 
     const double clearance = std::clamp(std::isfinite(minimum_eye_clearance) ? minimum_eye_clearance : 2.0,
         0.25, 1000.0);
-    const auto sample_eye_ground = [&](const std::array<double, 3>& eye, double& ground_height) noexcept {
-        const auto eye_ground = heightfield.sample_height(eye[0], eye[2]);
-        ground_height = eye_ground.height;
-        if (eye_ground.status != terrain::TerrainSampleStatus::Resident || !std::isfinite(ground_height)) {
-            ground_height = static_cast<double>(heightfield.sample_render_height(eye[0], eye[2]));
+    const auto sample_collision_surface = [&](double x, double z, double& surface_height) noexcept {
+        const auto ground = heightfield.sample_height(x, z);
+        surface_height = ground.status == terrain::TerrainSampleStatus::Resident ? ground.height :
+            static_cast<double>(heightfield.sample_render_height(x, z));
+        const auto authored = heightfield.sample_authored_surface(x, z);
+        if (authored.available && authored.water && std::isfinite(authored.water_surface)) {
+            surface_height = std::max(surface_height, authored.water_surface + 0.02);
         }
-        return std::isfinite(ground_height);
+        if (options != nullptr && options->displayed_surface != nullptr) {
+            const double displayed = options->displayed_surface(
+                options->displayed_surface_context, x, z);
+            if (std::isfinite(displayed)) surface_height = std::max(surface_height, displayed);
+        }
+        return std::isfinite(surface_height);
+    };
+    struct FootprintClearance {
+        bool sampled = false;
+        double deficit = 0.0;
+        double eye_surface = 0.0;
+        double eye_clearance = 0.0;
+        std::uint32_t samples = 0U;
+    };
+    const auto sample_footprint = [&](const RoadCamera& sampled_camera) noexcept {
+        FootprintClearance footprint{};
+        const auto eye = sampled_camera.eye_position();
+        const double yaw = sampled_camera.yaw;
+        const double pitch = sampled_camera.pitch;
+        const double sin_yaw = std::sin(yaw), cos_yaw = std::cos(yaw);
+        const double sin_pitch = std::sin(pitch), cos_pitch = std::cos(pitch);
+        const std::array<double, 3> forward{sin_yaw * sin_pitch, -cos_pitch,
+            cos_yaw * sin_pitch};
+        const std::array<double, 3> right{cos_yaw, 0.0, -sin_yaw};
+        const std::array<double, 3> up{sin_yaw * cos_pitch, sin_pitch,
+            cos_yaw * cos_pitch};
+        const double distance = sampled_camera.projection == CameraProjection::Perspective ?
+            sampled_camera.world_height /
+                (2.0 * std::tan(sampled_camera.vertical_fov * 0.5)) :
+            sampled_camera.distance;
+        const double near_distance = std::max(0.1, distance * 0.001);
+        const double half_height = sampled_camera.projection == CameraProjection::Perspective ?
+            near_distance * std::tan(sampled_camera.vertical_fov * 0.5) :
+            sampled_camera.world_height * 0.5;
+        const double aspect = std::clamp(options != nullptr && std::isfinite(options->aspect) ?
+            options->aspect : 16.0 / 9.0, 0.25, 8.0);
+        const double half_width = half_height * aspect;
+        const auto sample_point = [&](double x, double y, double z, bool is_eye) noexcept {
+            double surface = 0.0;
+            if (!sample_collision_surface(x, z, surface)) return;
+            footprint.sampled = true;
+            ++footprint.samples;
+            footprint.deficit = std::max(footprint.deficit, clearance - (y - surface));
+            if (is_eye) {
+                footprint.eye_surface = surface;
+                footprint.eye_clearance = y - surface;
+            }
+        };
+        sample_point(eye[0], eye[1], eye[2], true);
+        const auto plane_point = [&](double horizontal, double vertical) noexcept {
+            sample_point(eye[0] + forward[0] * near_distance + right[0] * horizontal + up[0] * vertical,
+                eye[1] + forward[1] * near_distance + right[1] * horizontal + up[1] * vertical,
+                eye[2] + forward[2] * near_distance + right[2] * horizontal + up[2] * vertical, false);
+        };
+        // Center, four corners, and four edge midpoints bound the near-plane
+        // footprint while keeping collision work deterministic and small.
+        plane_point(0.0, 0.0);
+        for (const double horizontal : {-half_width, half_width}) {
+            plane_point(horizontal, -half_height);
+            plane_point(horizontal, 0.0);
+            plane_point(horizontal, half_height);
+        }
+        plane_point(0.0, -half_height);
+        plane_point(0.0, half_height);
+        return footprint;
     };
     constexpr std::uint32_t maximum_collision_iterations = 8U;
     for (std::uint32_t iteration = 0U; iteration < maximum_collision_iterations; ++iteration) {
-        const auto eye = camera.eye_position();
-        double ground_height = 0.0;
-        if (!sample_eye_ground(eye, ground_height)) break;
-
-        const double deficit = clearance - (eye[1] - ground_height);
+        const auto footprint = sample_footprint(camera);
+        if (!footprint.sampled) break;
+        const double deficit = footprint.deficit;
         if (deficit <= 1.0e-6) break;
 
         // At the horizon, increasing orbit distance cannot raise the eye.
@@ -1148,19 +1561,20 @@ CameraTerrainConstraintResult constrain_camera_to_terrain(
     // higher ridge, a vertical target lift provides a deterministic final
     // clearance without changing the now-sampled XZ position.
     result.eye_sampled = false;
-    const auto final_eye = camera.eye_position();
-    double final_ground_height = 0.0;
-    if (sample_eye_ground(final_eye, final_ground_height)) {
+    auto final_footprint = sample_footprint(camera);
+    if (final_footprint.sampled) {
         result.eye_sampled = true;
-        result.eye_ground_height = final_ground_height;
-        result.eye_clearance = final_eye[1] - final_ground_height;
-        const double final_deficit = clearance - result.eye_clearance;
+        result.eye_ground_height = final_footprint.eye_surface;
+        result.eye_clearance = final_footprint.eye_clearance;
+        result.footprint_samples = final_footprint.samples;
+        const double final_deficit = final_footprint.deficit;
         if (final_deficit > 1.0e-6) {
             camera.target_height += final_deficit;
-            const auto lifted_eye = camera.eye_position();
-            if (sample_eye_ground(lifted_eye, final_ground_height)) {
-                result.eye_ground_height = final_ground_height;
-                result.eye_clearance = lifted_eye[1] - final_ground_height;
+            final_footprint = sample_footprint(camera);
+            if (final_footprint.sampled) {
+                result.eye_ground_height = final_footprint.eye_surface;
+                result.eye_clearance = final_footprint.eye_clearance;
+                result.footprint_samples = final_footprint.samples;
             } else {
                 result.eye_sampled = false;
             }

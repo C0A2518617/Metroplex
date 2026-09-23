@@ -1,6 +1,7 @@
 #include "engine/graphics/utility_facility_render.h"
 #include "engine/assets/asset_builder.h"
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/industrial_smoke.h"
 #include "engine/terrain/terrain_heightfield.h"
 
 #include <algorithm>
@@ -170,10 +171,13 @@ bool slope_grounding_ok(const metroplex::graphics::RoadRenderMesh& mesh,
 }
 
 bool same_positions(const metroplex::graphics::RoadRenderMesh& left,
-    const metroplex::graphics::RoadRenderMesh& right) {
-    if (left.indices != right.indices || left.vertices.size() != right.vertices.size())
+    const metroplex::graphics::RoadRenderMesh& right,
+    std::size_t appended_vertices = 0U, std::size_t appended_indices = 0U) {
+    if (left.indices.size() != right.indices.size() + appended_indices ||
+        left.vertices.size() != right.vertices.size() + appended_vertices ||
+        !std::equal(right.indices.begin(), right.indices.end(), left.indices.begin()))
         return false;
-    for (std::size_t index = 0U; index < left.vertices.size(); ++index) {
+    for (std::size_t index = 0U; index < right.vertices.size(); ++index) {
         for (std::size_t component = 0U; component < 3U; ++component) {
             if (left.vertices[index].position[component] !=
                 right.vertices[index].position[component]) return false;
@@ -246,14 +250,14 @@ int main() {
                 "facility produced empty geometry") ||
             !require(mesh.indices.size() % 3U == 0U,
                 "facility is not a triangle list") ||
-            !require(mesh.vertices.size() <= ((kind == Kind::MegaSolar ||
-                        kind == Kind::LargeWindTurbine) ? 6'000U : 4'000U) &&
-                    mesh.indices.size() <= 12'000U,
-                "facility exceeded the bounded low-poly budget") ||
+            !require(mesh.vertices.size() <= 60'000U &&
+                    mesh.indices.size() <= 180'000U,
+                "facility exceeded the bounded detailed assembly budget") ||
             !require(bounds_ok(mesh, x, z, rotation, width, depth),
                 "facility escaped its authoritative footprint")) return 1;
         std::set<std::uint32_t> textures;
         std::size_t authored = 0U;
+        std::size_t masked_leaves = 0U;
         double max_y = -1.0e9;
         for (const auto& vertex : mesh.vertices) {
             for (const auto value : vertex.position)
@@ -262,9 +266,19 @@ int main() {
                 ++authored;
                 textures.insert((vertex.road_flags >> 24U) & 0x7fU);
             }
+            if ((vertex.asset_material & 0x0c000000U) == 0x0c000000U) {
+                if (!require(vertex.road_profile==0U && vertex.road_flags==0U &&
+                    std::abs(vertex.road_coordinates[0])==1.0F &&
+                    std::abs(vertex.road_coordinates[1])==1.0F,
+                    "invalid masked park leaf metadata")) return 1;
+                ++masked_leaves;
+            }
             max_y = std::max(max_y, static_cast<double>(vertex.position[1]));
         }
-        if (!require(authored * 100U / mesh.vertices.size() >= 95U,
+        if (!require(masked_leaves==(kind==Kind::PocketPark ? 4U*528U :
+                    kind==Kind::StationPlaza ? 2U*528U : 0U),
+                "unexpected park leaf count") ||
+            !require(authored * 100U / (mesh.vertices.size()-masked_leaves) >= 95U,
                 "facility is not primarily authored-material geometry") ||
             !require(textures.size() >= 3U,
                 "facility material vocabulary collapsed") ||
@@ -279,13 +293,32 @@ int main() {
                 "facility mesh is not deterministic")) return 1;
         const auto preview = build_utility_facility_preview_mesh(
             kind, x, z, rotation, nullptr, true, authored_model(kind));
-        if (!require(preview.indices == mesh.indices &&
-                preview.vertices.size() == mesh.vertices.size(),
-                "preview topology differs from committed facility") ||
+        const bool oil = kind == Kind::OilPowerPlant;
+        const auto smoke_vertices = oil ? 32U : 0U;
+        const auto smoke_indices = oil ? 48U : 0U;
+        if (!require(preview.vertices.size() + smoke_vertices == mesh.vertices.size() &&
+                preview.indices.size() + smoke_indices == mesh.indices.size() &&
+                std::equal(preview.indices.begin(),preview.indices.end(),mesh.indices.begin()),
+                "preview opaque topology differs from committed facility") ||
             !require(equal_mesh(preview, build_utility_facility_preview_mesh(
                 kind, x, z, rotation, nullptr, true, authored_model(kind))),
                 "preview mesh is not deterministic")) return 1;
-        for (std::size_t vertex = 0U; vertex < mesh.vertices.size(); ++vertex) {
+        if (oil) {
+            const auto ranges=metroplex::graphics::industrial_smoke_ranges(
+                mesh.vertices,mesh.indices);
+            std::size_t smoke_draw_indices=0U;
+            for (const auto& range:ranges) smoke_draw_indices+=range.count;
+            const auto& emitter=mesh.vertices[preview.vertices.size()];
+            const double expected_x=x+14.0*std::cos(rotation)+8.0*std::sin(rotation);
+            const double expected_z=z+14.0*std::sin(rotation)-8.0*std::cos(rotation);
+            if (!require(smoke_draw_indices==smoke_indices,
+                    "oil stack has no translucent smoke draw ranges") ||
+                !require(std::abs(emitter.position[0]-expected_x)<.001 &&
+                    std::abs(emitter.position[2]-expected_z)<.001 &&
+                    std::abs(emitter.position[1]-24.4)<.001,
+                    "oil smoke emitter is not at rotated exhaust tip")) return 1;
+        }
+        for (std::size_t vertex = 0U; vertex < preview.vertices.size(); ++vertex) {
             if (!require(preview.vertices[vertex].position[0] == mesh.vertices[vertex].position[0] &&
                     preview.vertices[vertex].position[1] == mesh.vertices[vertex].position[1] &&
                     preview.vertices[vertex].position[2] == mesh.vertices[vertex].position[2],
@@ -297,8 +330,8 @@ int main() {
         }
         const auto invalid = build_utility_facility_preview_mesh(
             kind, x, z, rotation, nullptr, false, authored_model(kind));
-        if (!require(invalid.vertices.size() == mesh.vertices.size() &&
-                invalid.indices == mesh.indices,
+        if (!require(invalid.vertices.size() == preview.vertices.size() &&
+                invalid.indices == preview.indices,
                 "invalid preview changed topology") ||
             !require(std::abs(invalid.vertices.front().color[3] - 0.58F) < 1.0e-6F &&
                 invalid.vertices.front().color[0] >= 0.92F &&
@@ -307,24 +340,34 @@ int main() {
     }
 
     const auto landfill=build_utility_facility_mesh(Kind::Landfill,0,0,0);
-    bool active_surface=false, lower_well=false, drain=false;
+    bool active_surface=false, gas_well=false, leachate_pond=false;
     for (const auto& v:landfill.vertices) {
-        const auto texture=(v.road_flags>>24U)&0x7fU;
-        active_surface |= texture==42U && v.position[1]>2.0F;
-        lower_well |= texture==30U && std::abs(v.position[1]-2.06F)<.001F;
-        drain |= std::abs(v.position[0]-3.49F)<.001F && v.position[1]>.22F;
-        if (!require(!(texture==30U && v.position[2]>19.7F &&
-                std::abs(v.position[0]-8.0F)<3.5F),
-                "landfill perimeter blocks the truck gate")) return 1;
+        active_surface |= v.position[0]<-4 && v.position[1]>3.0F;
+        gas_well |= v.position[0]<-4 && v.position[1]>5.0F;
+        leachate_pond |= v.position[0]>9 && v.position[2]<-12 &&
+            v.position[1]>.70F && v.position[1]<.80F;
     }
-    if (!require(active_surface && lower_well && drain,
-            "landfill working surface, grounded wells or drainage missing")) return 1;
+    if (!require(active_surface && gas_well && leachate_pond,
+            "landfill terraces, gas extraction or lined leachate pond missing")) return 1;
+
+    // The audit exposed missing asset pointers returning just a white or grass
+    // foundation. All three renewable kinds must now have a usable fallback.
+    for(const auto kind:{Kind::MegaSolar,Kind::WindTurbine,Kind::LargeWindTurbine}) {
+        const auto fallback=build_utility_facility_mesh(kind,0,0,0,nullptr,false,true,nullptr);
+        const auto [fw,fd]=utility_facility_render_dimensions(kind);
+        double top=0;
+        for(const auto& v:fallback.vertices) top=std::max(top,static_cast<double>(v.position[1]));
+        const double expected=kind==Kind::MegaSolar?2.5:kind==Kind::WindTurbine?40:120;
+        if(!require(fallback.vertices.size()>1000 && top>expected &&
+                bounds_ok(fallback,0,0,0,fw,fd),
+                "missing renewable asset still produces an empty foundation")) return 1;
+    }
 
     // Broad silhouette guardrails: water towers and stacks must read taller
     // than treatment/landfill yards, while the treatment plant remains a
     // substantial low-rise process campus.
     if (!require(heights[0] > 18.0 && heights[2] > 20.0 &&
-            heights[1] > heights[3] && heights[1] < 12.0 && heights[3] < 5.0,
+            heights[1] > heights[3] && heights[1] < 12.0 && heights[3] < 6.0,
             "utility silhouettes lost their expected height hierarchy")) return 1;
 
     // Exercise the full 48 x 44 m case on a legal rotated slope.  The former
@@ -361,8 +404,24 @@ int main() {
         const auto slope_preview = build_utility_facility_preview_mesh(kind,
             slope_x, slope_z, slope_rotation, &slope_terrain, true,
             authored_model(kind));
-        if (!require(same_positions(grounded, slope_preview),
+        const bool oil = kind == Kind::OilPowerPlant;
+        if (!require(same_positions(grounded, slope_preview,
+                oil ? 32U : 0U, oil ? 48U : 0U),
                 "utility preview and committed grounding diverged")) return 1;
+        if (oil) {
+            // The placement policy uses the maximum terrain lattice vertex
+            // touched by the rotated footprint, which can sit above this
+            // test's dense bilinear samples. The foundation's top is the
+            // rendered placement height plus its documented 4 cm lip.
+            double foundation_top=-std::numeric_limits<double>::infinity();
+            for (std::size_t vertex=0U;vertex<24U;++vertex)
+                foundation_top=std::max(foundation_top,
+                    static_cast<double>(grounded.vertices[vertex].position[1]));
+            const auto& emitter=grounded.vertices[slope_preview.vertices.size()];
+            if (!require(std::abs(static_cast<double>(emitter.position[1])-
+                    (foundation_top+24.36))<.001,
+                    "oil smoke emitter did not follow raised stack placement")) return 1;
+        }
     }
 
 

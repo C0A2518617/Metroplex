@@ -1,0 +1,205 @@
+#include "engine/graphics/vegetation_visibility.h"
+#include "engine/graphics/road_render.h"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <random>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+using namespace metroplex::graphics;
+
+void require(bool value,const char* message) {
+    if(!value) throw std::runtime_error(message);
+}
+
+std::vector<TerrainVegetationInstance> brute_force(
+    std::span<const TerrainVegetationInstance> source,const MeshVisibilityFrustum& frustum,
+    double camera_x,double camera_z,double minimum_distance,double maximum_distance,
+    double radius,double height) {
+    std::vector<TerrainVegetationInstance> result;
+    for(const auto& instance:source) {
+        const double distance=std::hypot(static_cast<double>(instance.position[0])-camera_x,
+            static_cast<double>(instance.position[2])-camera_z);
+        if(frustum.visible(vegetation_instance_bounds(instance,radius,height))&&
+            distance>=minimum_distance&&distance<=maximum_distance)
+            result.push_back(instance);
+    }
+    return result;
+}
+
+void require_same(const std::vector<TerrainVegetationInstance>& expected,
+    const std::vector<TerrainVegetationInstance>& actual) {
+    require(expected.size()==actual.size(),"visible count differs from brute force");
+    for(std::size_t index=0U;index<expected.size();++index) {
+        require(expected[index].stable_id==actual[index].stable_id,"source order/id changed");
+        for(std::size_t axis=0U;axis<3U;++axis)
+            require(expected[index].position[axis]==actual[index].position[axis],
+                "visible position changed");
+    }
+}
+}
+
+int main() {
+    try {
+        using namespace metroplex::graphics;
+        std::vector<TerrainVegetationInstance> instances;
+        instances.reserve(8192U);
+        std::mt19937 random{0x7e91U};
+        std::uniform_real_distribution<float> jitter{-3.0F,3.0F};
+        for(std::size_t index=0U;index<8192U;++index) {
+            // Contiguous groups are spatial, matching resident tile assembly;
+            // negative coordinates and large elevation exercise camera-relative bounds.
+            const auto group=index/256U;
+            TerrainVegetationInstance instance{};
+            instance.position[0]=static_cast<float>(static_cast<int>(group%8U)-4)*720.0F+
+                static_cast<float>(index%16U)*18.0F+jitter(random);
+            instance.position[2]=static_cast<float>(static_cast<int>(group/8U)-2)*840.0F+
+                static_cast<float>((index/16U)%16U)*18.0F+jitter(random);
+            instance.position[1]=static_cast<float>((index*73U)%1300U)-120.0F;
+            instance.scale=.55F+static_cast<float>((index*17U)%130U)/100.0F;
+            instance.stable_id=0x100000000ULL+index;
+            instances.push_back(instance);
+        }
+        constexpr double radius=3.85;
+        constexpr double height=10.5;
+        const auto chunks=vegetation_visibility_chunks(instances,radius,height);
+        require(chunks.size()==32U,"unexpected chunk partition");
+        for(const auto& chunk:chunks) {
+            float expected_scale=0.0F;
+            for(std::size_t i=chunk.first;i<chunk.first+chunk.count;++i)
+                expected_scale=std::max(expected_scale,std::abs(instances[i].scale));
+            require(chunk.maximum_scale==expected_scale&&chunk.has_shadow_owner,
+                "shadow chunk lost its largest tree or raw-source fallback");
+        }
+        {
+            // Entire duplicate chunks can be rejected without scanning their
+            // instances per frame. A single Mid-only survivor must preserve
+            // the mixed chunk for the shared shader's exact owner selection.
+            std::array<TerrainVegetationInstance,4U> overlap{};
+            for(auto& tree:overlap) {
+                tree.scale=1.0F;
+                tree.land_cover=4U|(1U<<8U)|(3U<<16U);
+            }
+            auto duplicate_chunks=vegetation_visibility_chunks(overlap,radius,height,4U);
+            require(!duplicate_chunks.front().has_shadow_owner,
+                "overlapping Mid chunk unnecessarily submitted duplicate shadows");
+            overlap.back().land_cover=4U|(1U<<8U)|(2U<<16U);
+            overlap.back().scale=2.5F;
+            duplicate_chunks=vegetation_visibility_chunks(overlap,radius,height,4U);
+            require(duplicate_chunks.front().has_shadow_owner&&
+                duplicate_chunks.front().maximum_scale==2.5F,
+                "missing Near result removed the remaining Mid shadow or undersized its projection");
+        }
+
+        for(unsigned camera_index=0U;camera_index<40U;++camera_index) {
+            RoadCamera camera{};
+            camera.center_x=-2600.0+static_cast<double>((camera_index*977U)%5600U);
+            camera.center_y=-2100.0+static_cast<double>((camera_index*613U)%4700U);
+            camera.target_height=-80.0+static_cast<double>((camera_index*89U)%900U);
+            camera.world_height=180.0+static_cast<double>((camera_index*211U)%2600U);
+            camera.distance=std::max(300.0,camera.world_height*1.45);
+            camera.yaw=static_cast<double>(camera_index)*.413;
+            camera.pitch=.28+static_cast<double>(camera_index%9U)*.105;
+            camera.projection=camera_index%3U==0U?CameraProjection::Orthographic:
+                CameraProjection::Perspective;
+            const MeshVisibilityFrustum frustum(camera_root_constants(camera,1.777));
+            for(const auto distances:std::array<std::array<double,2>,4>{
+                std::array<double,2>{0.0,1110.0},
+                std::array<double,2>{390.0,3160.0},
+                std::array<double,2>{1840.0,12160.0},
+                // Exact boundary values catch inclusive annulus regressions.
+                std::array<double,2>{720.0,720.0}}) {
+                const auto expected=brute_force(instances,frustum,camera.center_x,camera.center_y,
+                    distances[0],distances[1],radius,height);
+                const auto selected=visible_vegetation_instances(instances,chunks,frustum,
+                    camera.center_x,camera.center_y,distances[0],distances[1],radius,height);
+                require_same(expected,selected.instances);
+            }
+        }
+
+        // An enclosing orthographic view proves the fast path actually bulk
+        // copies chunks rather than merely reproducing brute force internally.
+        RoadCamera enclosing{};
+        enclosing.projection=CameraProjection::Orthographic;
+        enclosing.world_height=20000.0;
+        enclosing.distance=25000.0;
+        enclosing.pitch=1.5707963267948966;
+        const MeshVisibilityFrustum enclosing_frustum(camera_root_constants(enclosing,1.0));
+        const auto bulk=visible_vegetation_instances(instances,chunks,enclosing_frustum,
+            0.0,0.0,0.0,50000.0,radius,height);
+        require_same(brute_force(instances,enclosing_frustum,0.0,0.0,0.0,50000.0,
+            radius,height),bulk.instances);
+        require(bulk.exact_tests<instances.size(),"no chunk was bulk accepted");
+        std::vector<TerrainVegetationInstance> retained;
+        const auto first_stats=append_visible_vegetation_instances(instances,chunks,
+            enclosing_frustum,0.0,0.0,0.0,50000.0,radius,height,retained);
+        const auto retained_capacity=retained.capacity();
+        require_same(bulk.instances,retained);
+        const auto second_stats=append_visible_vegetation_instances(instances,chunks,
+            enclosing_frustum,0.0,0.0,0.0,50000.0,radius,height,retained);
+        require(retained.capacity()==retained_capacity,"retained selection reallocated");
+        require(first_stats.bulk_chunks+first_stats.rejected_chunks+
+            first_stats.boundary_chunks==chunks.size(),"chunk diagnostics incomplete");
+        require(first_stats.exact_tests==second_stats.exact_tests,
+            "reused selection changed diagnostics");
+        const auto light_constants=camera_root_constants(enclosing,1.0);
+        const auto active_key=vegetation_shadow_visibility_key(light_constants,true);
+        require(active_key==vegetation_shadow_visibility_key(light_constants,true),
+            "stable light camera changed shadow key");
+        require(active_key!=vegetation_shadow_visibility_key(light_constants,false),
+            "active transition did not invalidate shadow key");
+        auto moved_constants=light_constants;
+        moved_constants[16]=std::nextafter(moved_constants[16],
+            std::numeric_limits<float>::infinity());
+        require(active_key!=vegetation_shadow_visibility_key(moved_constants,true),
+            "quantized light-camera change did not invalidate shadow key");
+
+        // Async readiness, not camera distance alone, owns the representation.
+        // A missing desired ring must fall back without selecting two meshes.
+        require(terrain_vegetation_ready_lod(100.0,0b001U)==0U,
+            "ready Near was not selected");
+        require(terrain_vegetation_ready_lod(100.0,0b110U)==1U,
+            "missing Near did not fall back to Mid");
+        require(terrain_vegetation_ready_lod(1200.0,0b101U)==2U,
+            "Mid tie did not prefer cheaper Far fallback");
+        require(terrain_vegetation_ready_lod(4000.0,0b011U)==1U,
+            "missing Far did not fall back to Mid");
+        require(terrain_vegetation_ready_lod(100.0,0U)==3U,
+            "empty readiness unexpectedly selected an LOD");
+        require(terrain_vegetation_ready_draw_mask(800.0,0b111U)==0b011U,
+            "two-ready Near/Mid transition lost complementary pair");
+        require(terrain_vegetation_ready_draw_mask(2600.0,0b111U)==0b110U,
+            "two-ready Mid/Far transition lost complementary pair");
+        require(terrain_vegetation_ready_draw_mask(800.0,0b101U)==0b001U,
+            "missing Mid transition did not retain one fallback");
+        require(terrain_vegetation_ready_draw_mask(800.0,0b110U)==0b010U,
+            "missing Near transition did not retain Mid fallback");
+        require(terrain_vegetation_ready_draw_mask(2600.0,0b010U)==0b010U,
+            "missing Far transition clipped the only ready fallback");
+        require(terrain_vegetation_ready_draw_mask(2600.0,0b101U)==0b100U,
+            "missing Mid transition did not retain Far fallback");
+        for(const double blend:{0.0,0.125,0.5,0.875,1.0})
+        for(const double threshold:{0.5/65536.0,32767.5/65536.0,65535.5/65536.0}) {
+            const bool finer=threshold>=blend;
+            const bool coarser=threshold<blend;
+            require(finer!=coarser,"complementary transition made a gap or duplicate");
+        }
+        for(const double distance:{0.0,799.9,800.0,2599.9,2600.0,12000.0}) {
+            const std::uint8_t mask=0b111U;
+            const auto selected=terrain_vegetation_ready_draw_mask(distance,mask);
+            require(selected!=0U&&(selected&~mask)==0U&&std::popcount(selected)<=2,
+                "rapid-move policy selected a missing or excessive LOD set");
+        }
+        return 0;
+    } catch(const std::exception& exception) {
+        std::cerr<<exception.what()<<'\n';
+        return 1;
+    }
+}

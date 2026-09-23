@@ -11,7 +11,10 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <optional>
+#include <stdexcept>
 #include <tuple>
+#include <unordered_map>
 
 namespace metroplex::building {
 namespace {
@@ -22,6 +25,65 @@ struct FrontageCell {
     RoadSample road{};
     BuildingUse use = BuildingUse::Residential;
     std::int32_t density = 0;
+};
+
+BuildingUse building_use(land_use::ZoningDesignationType type) noexcept;
+
+struct ZoningBinKey {
+    std::int64_t x = 0, z = 0;
+    friend bool operator==(const ZoningBinKey&, const ZoningBinKey&) = default;
+};
+struct ZoningBinHash {
+    std::size_t operator()(ZoningBinKey key) const noexcept {
+        auto value = static_cast<std::uint64_t>(key.x) ^
+            (static_cast<std::uint64_t>(key.z) * 0x9e3779b97f4a7c15ULL);
+        value ^= value >> 30U; value *= 0xbf58476d1ce4e5b9ULL;
+        value ^= value >> 27U; value *= 0x94d049bb133111ebULL;
+        return static_cast<std::size_t>(value ^ (value >> 31U));
+    }
+};
+
+class ZoningCoverageIndex {
+public:
+    explicit ZoningCoverageIndex(const land_use::ZoningSystem& zoning) {
+        constexpr double bin_size = 8.0;
+        for (const auto& designation : zoning.designations()) {
+            const auto bounds = land_use::zoning_rect_bounds(designation.area);
+            const auto min_x = static_cast<std::int64_t>(std::floor(bounds.minimum_x / bin_size));
+            const auto max_x = static_cast<std::int64_t>(std::floor(bounds.maximum_x / bin_size));
+            const auto min_z = static_cast<std::int64_t>(std::floor(bounds.minimum_z / bin_size));
+            const auto max_z = static_cast<std::int64_t>(std::floor(bounds.maximum_z / bin_size));
+            if (max_x - min_x > 64 || max_z - min_z > 64) {
+                oversized_.push_back(&designation);
+                continue;
+            }
+            for (auto x = min_x; x <= max_x; ++x)
+                for (auto z = min_z; z <= max_z; ++z)
+                    bins_[{x, z}].push_back(&designation);
+        }
+    }
+
+    [[nodiscard]] bool matches(double x, double z, BuildingUse use) const noexcept {
+        const auto key = ZoningBinKey{
+            static_cast<std::int64_t>(std::floor(x / 8.0)),
+            static_cast<std::int64_t>(std::floor(z / 8.0))};
+        const land_use::ZoningDesignation* winner = nullptr;
+        const auto consider = [&](const land_use::ZoningDesignation* designation) {
+            if (!land_use::zoning_rect_contains(designation->area, x, z)) return;
+            if (winner == nullptr || designation->priority > winner->priority ||
+                (designation->priority == winner->priority && designation->id > winner->id))
+                winner = designation;
+        };
+        if (const auto found = bins_.find(key); found != bins_.end())
+            for (const auto* designation : found->second) consider(designation);
+        for (const auto* designation : oversized_) consider(designation);
+        return winner != nullptr && winner->priority >= 3 &&
+            building_use(winner->type) == use;
+    }
+private:
+    std::unordered_map<ZoningBinKey,
+        std::vector<const land_use::ZoningDesignation*>, ZoningBinHash> bins_;
+    std::vector<const land_use::ZoningDesignation*> oversized_;
 };
 
 using GroupKey = std::tuple<transport::RoadSegmentId, int, BuildingUse, std::int32_t, std::int32_t>;
@@ -182,6 +244,53 @@ bool intersects_rail_reservation(const rail::RailNetwork& rails,
     return false;
 }
 
+bool intersects_other_road(const transport::RoadNetworkSource& roads,
+    const ParcelFootprint& footprint, transport::RoadSegmentId frontage_road) {
+    const double radius = std::hypot(footprint.width, footprint.depth) * 0.5 + 16.0;
+    const transport::RoadWorldPosition minimum{footprint.center_x - radius,
+        footprint.center_z - radius};
+    const transport::RoadWorldPosition maximum{footprint.center_x + radius,
+        footprint.center_z + radius};
+    for (const auto id : roads.segments_in_bounds(minimum, maximum)) {
+        if (id == frontage_road) continue;
+        const auto* segment = roads.find_segment(id);
+        if (segment == nullptr) continue;
+        const auto* from = roads.find_node(segment->from_node);
+        const auto* to = roads.find_node(segment->to_node);
+        if (from == nullptr || to == nullptr) continue;
+        const auto& corridor = transport::road_corridor_type(segment->profile);
+        const auto points = transport::segment_centerline(*segment, from->position, to->position);
+        for (std::size_t piece = 1U; piece < points.size(); ++piece)
+            if (parcel_footprint_intersects_segment(footprint,
+                    points[piece - 1U].x, points[piece - 1U].y,
+                    points[piece].x, points[piece].y,
+                    corridor.total_width * 0.5 + 0.05)) return true;
+    }
+    return false;
+}
+
+bool high_density_coverage(const ZoningCoverageIndex& coverage,
+    const ParcelFootprint& footprint, BuildingUse use,
+    double tangent_x, double tangent_z, double normal_x, double normal_z) {
+    // Sample the full physical site at <=0.75 m spacing, including its edge.
+    // This catches individual 1 m mixed-use/no-development holes rather than
+    // assuming that a painted street frontage grants undeveloped rear land.
+    const auto columns = static_cast<std::size_t>(std::ceil(footprint.width / 0.75));
+    const auto rows = static_cast<std::size_t>(std::ceil(footprint.depth / 0.75));
+    for (std::size_t row = 0U; row < rows; ++row) {
+        const double depth = -footprint.depth * 0.5 +
+            (static_cast<double>(row) + 0.5) * footprint.depth / rows;
+        for (std::size_t column = 0U; column < columns; ++column) {
+            const double along = -footprint.width * 0.5 +
+                (static_cast<double>(column) + 0.5) * footprint.width / columns;
+            const double x = footprint.center_x + tangent_x * along + normal_x * depth;
+            const double z = footprint.center_z + tangent_z * along + normal_z * depth;
+            if (!coverage.matches(x, z, use)) return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 std::vector<ParcelFormationInput> build_zoned_parcel_formation(
@@ -200,6 +309,10 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
         config.medium_density_maximum_frontage,
         config.low_density_maximum_frontage, config.maximum_frontage);
     config.parcel_depth = std::max(config.frontage_cell_size, config.parcel_depth);
+    if (!std::isfinite(config.high_density_maximum_depth))
+        config.high_density_maximum_depth = 0.0;
+    config.high_density_maximum_depth = std::clamp(
+        config.high_density_maximum_depth, 0.0, 64.0);
     config.road_search_radius = std::max(1.0, config.road_search_radius);
     config.maximum_buildable_slope = std::max(0.01, config.maximum_buildable_slope);
     if (cache != nullptr) {
@@ -212,6 +325,9 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
     }
     std::vector<ParcelFormationInput> result(world.chunks().size());
     for (auto& input : result) input.use_explicit_candidates = true;
+    std::optional<ZoningCoverageIndex> high_density_coverage_index;
+    if (config.high_density_maximum_depth > config.parcel_depth)
+        high_density_coverage_index.emplace(zoning);
 
     std::map<GroupKey, std::vector<FrontageCell>> groups;
     for (const auto& designation : zoning.designations()) {
@@ -287,7 +403,6 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
                     const int side = cells[begin].road.side;
                     const double normal_x = -tangent_z * static_cast<double>(side);
                     const double normal_z = tangent_x * static_cast<double>(side);
-                    const double offset = cells[begin].road.half_width + config.parcel_depth * 0.5;
                     ParcelFormationInput::Candidate candidate{};
                     constexpr double pi = 3.14159265358979323846;
                     // Asset Builder's front face is local +Z.  A parcel on the
@@ -295,13 +410,35 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
                     // points back toward the carriageway on both road sides.
                     const auto road_aligned_rotation = std::atan2(tangent_z, tangent_x) +
                         (side > 0 ? pi : 0.0);
-                    candidate.footprint = {road_x + normal_x * offset, road_z + normal_z * offset,
-                        frontage, config.parcel_depth, road_aligned_rotation};
+                    const auto footprint_at_depth = [&](double depth) {
+                        const double offset = cells[begin].road.half_width + depth * 0.5;
+                        return ParcelFootprint{road_x + normal_x * offset,
+                            road_z + normal_z * offset, frontage, depth, road_aligned_rotation};
+                    };
+                    double depth = config.parcel_depth;
+                    if (high_density_coverage_index && cells[begin].density >= 3) {
+                        // The frontage alone does not confer development rights to rear land.
+                        // Probe larger sites only where the complete footprint is consistently
+                        // painted and clear of another corridor or rail reservation.
+                        for (double proposed = config.high_density_maximum_depth;
+                             proposed > config.parcel_depth + 1.0e-6; proposed -= 2.0) {
+                            const auto footprint = footprint_at_depth(proposed);
+                            if (!high_density_coverage(*high_density_coverage_index, footprint,
+                                    cells[begin].use, tangent_x, tangent_z, normal_x, normal_z) ||
+                                intersects_other_road(roads, footprint, cells[begin].road.road_id) ||
+                                (config.rail != nullptr &&
+                                    intersects_rail_reservation(*config.rail, footprint)))
+                                continue;
+                            depth = proposed;
+                            break;
+                        }
+                    }
+                    candidate.footprint = footprint_at_depth(depth);
                     candidate.road_id = cells[begin].road.road_id;
                     candidate.land_use = cells[begin].use;
                     candidate.road_access = 1.0;
                     const double half_frontage = frontage * 0.5;
-                    const double half_depth = config.parcel_depth * 0.5;
+                    const double half_depth = depth * 0.5;
                     const std::array<std::pair<double, double>, 5> sample_offsets{{
                         {0.0, 0.0}, {-half_frontage, -half_depth}, {half_frontage, -half_depth},
                         {half_frontage, half_depth}, {-half_frontage, half_depth}}};
@@ -327,7 +464,7 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
                     }
                     if (config.terrain != nullptr) {
                         const auto slope = (maximum_height - minimum_height) /
-                            std::max(frontage, config.parcel_depth);
+                            std::max(frontage, depth);
                         candidate.terrain_suitability = std::clamp(
                             1.0 - slope / config.maximum_buildable_slope, 0.0, 1.0);
                         ++result_metrics.terrain_sampled_parcels;
@@ -366,6 +503,44 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
         std::erase_if(cache->entries, [&](const auto& entry) { return entry.second.generation != cache->generation; });
     if (output_metrics != nullptr) *output_metrics = result_metrics;
     return result;
+}
+
+bool same_parcel_formation(const ParcelFormationInput& left,
+    const ParcelFormationInput& right) noexcept {
+    const auto input_fields = [](const ParcelFormationInput& input) {
+        return std::tie(input.municipality, input.road_access, input.road_id,
+            input.terrain_suitability, input.water_exclusion, input.preferred_land_use,
+            input.usable_fraction, input.use_explicit_candidates);
+    };
+    const auto candidate_fields = [](const ParcelFormationInput::Candidate& candidate) {
+        return std::tie(candidate.footprint.center_x, candidate.footprint.center_z,
+            candidate.footprint.width, candidate.footprint.depth, candidate.footprint.rotation,
+            candidate.road_id, candidate.land_use, candidate.municipality,
+            candidate.road_access, candidate.terrain_suitability, candidate.water_exclusion,
+            candidate.maximum_density);
+    };
+    return input_fields(left) == input_fields(right) &&
+        left.candidates.size() == right.candidates.size() &&
+        std::equal(left.candidates.begin(), left.candidates.end(), right.candidates.begin(),
+            [&](const auto& a, const auto& b) { return candidate_fields(a) == candidate_fields(b); });
+}
+
+std::uint64_t rebuild_changed_zoned_parcels(ParcelBuildingSystem& buildings,
+    std::span<const ParcelFormationInput> previous,
+    std::span<const ParcelFormationInput> current) {
+    if (current.size() != buildings.chunk_count())
+        throw std::invalid_argument("zoned parcel formation has the wrong chunk count");
+    bool changed = false;
+    for (std::uint32_t chunk = 0U; chunk < current.size(); ++chunk) {
+        if (previous.size() == current.size() &&
+            same_parcel_formation(previous[chunk], current[chunk])) continue;
+        (void)buildings.mark_chunk_dirty(chunk);
+        changed = true;
+    }
+    // rebuild_dirty also refreshes the complete metrics/hash when nothing is
+    // dirty, so avoid calling it for a zoning edit with identical parcel output.
+    return changed ? buildings.rebuild_dirty(current,
+        static_cast<std::uint32_t>(current.size())) : 0U;
 }
 
 } // namespace metroplex::building

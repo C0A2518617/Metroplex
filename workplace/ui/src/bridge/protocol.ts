@@ -20,6 +20,30 @@ export interface RailLineState {
     stopNodeId?: number;
   }>;
   message?: string;
+  trackReady?: boolean;
+  stationCount?: number;
+  depotReady?: boolean;
+  lengthKm?: number;
+  invalid?: boolean;
+}
+
+export interface RailServiceState {
+  id?: number;
+  lineId?: number;
+  name?: string;
+  type?: "Local" | "Rapid" | "Express" | "Freight" | string;
+  state?: "Active" | "Suspended" | "Disconnected" | "DepotUnavailable" | string;
+  riders?: number;
+  fare?: number;
+  frequency?: number;
+  headwayMinutes?: number;
+  trainsets?: number;
+  load?: number;
+  operatingCost?: number;
+  fareRevenue?: number;
+  operatingBalance?: number;
+  readiness?: string;
+  readinessMessage?: string;
 }
 
 export interface RailState {
@@ -30,6 +54,16 @@ export interface RailState {
   heightOffset?: number;
   smoothGrade?: boolean;
   line?: RailLineState;
+  services?: RailServiceState[];
+  impact?: {
+    candidateTripsPerHour?: number;
+    servedTripsPerHour?: number;
+    unservedTripsPerHour?: number;
+    modeShare?: number;
+    transportFeedbackAvailable?: boolean;
+    roadMaxVolumeCapacity?: number;
+    jobAccessibility?: number;
+  };
   construction?: {
     active?: boolean;
     valid?: boolean;
@@ -76,6 +110,7 @@ export interface ConstructionState {
 
 export interface TerrainState {
   active?: boolean;
+  mode?: "Raise" | "Lower" | "Level" | "Smooth" | "Slope" | "None" | string;
   radius?: number;
   strength?: number;
   falloff?: "Smooth" | "Linear" | "Constant" | string;
@@ -87,6 +122,15 @@ export interface TerrainState {
   underground?: boolean;
   canInfrastructureUndo?: boolean;
   canInfrastructureRedo?: boolean;
+}
+
+export interface ZoningState {
+  active?: boolean;
+  category?: "residential" | "commercial" | "industrial" | "office" | "mixed" | string;
+  density?: number;
+  depth?: number;
+  paintMode?: "Brush" | "Marquee" | "Fill" | string;
+  erasing?: boolean;
 }
 
 export interface DevelopmentState {
@@ -161,6 +205,7 @@ export interface PlayerSnapshot {
   maintenanceCostMultiplier?: number;
   roadElevation?: number;
   terrain?: TerrainState;
+  zoning?: ZoningState;
   development?: DevelopmentState;
   roadBuilder?: { assets?: RoadBuilderAsset[] };
   inspection?: {

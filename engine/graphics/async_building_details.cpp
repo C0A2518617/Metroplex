@@ -1,9 +1,12 @@
 #include "engine/graphics/async_building_details.h"
+#include "engine/graphics/mesh_visibility.h"
 #include "engine/jobs/job_system.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <chrono>
 #include <cmath>
 #include <future>
+#include <limits>
+#include <limits>
 #include <stdexcept>
 
 namespace metroplex::graphics {
@@ -24,6 +27,87 @@ std::vector<BuildingDetailTile> building_detail_tiles(double x, double z) {
         const auto da = distance(a), db = distance(b);
         return da == db ? a.key() < b.key() : da < db;
     });
+    return result;
+}
+std::vector<BuildingDetailTile> building_detail_tiles(const RoadCamera& camera,
+    std::uint32_t viewport_width, std::uint32_t viewport_height) {
+    std::vector<BuildingDetailTile> result;
+    if(viewport_width==0U || viewport_height==0U ||
+        !std::isfinite(camera.center_x) || !std::isfinite(camera.center_y) ||
+        !std::isfinite(camera.world_height) || camera.world_height<=0.0 ||
+        !std::isfinite(camera.yaw) || !std::isfinite(camera.pitch) ||
+        !std::isfinite(camera.distance) || !std::isfinite(camera.target_height) ||
+        !std::isfinite(camera.vertical_fov) || camera.vertical_fov<=0.0 || camera.vertical_fov>=3.0)
+        return result;
+    constexpr double feature_size=.35;
+    const auto eye=camera.eye_position();
+    const bool perspective=camera.projection==CameraProjection::Perspective;
+    // Orthographic scale is uniform. Perspective scale varies across depth:
+    // the distant focus can be subpixel while near-eye ground stays legible.
+    if(!perspective && feature_size*static_cast<double>(viewport_height)/camera.world_height<.25)
+        return result;
+    const double x=perspective?eye[0]:camera.center_x;
+    const double z=perspective?eye[2]:camera.center_y;
+    if(!std::isfinite(x)||!std::isfinite(z)||std::abs(x)>1e9||std::abs(z)>1e9) return result;
+    const auto constants=camera_root_constants(camera,
+        static_cast<double>(viewport_width)/viewport_height);
+    // Extract the actual projection scale, including the camera's FOV clamp.
+    const double focal_pixels=static_cast<double>(viewport_height)*.5*
+        std::hypot(static_cast<double>(constants[4]),static_cast<double>(constants[5]),
+            static_cast<double>(constants[6]));
+    const double projected_reach=perspective?feature_size*focal_pixels/.75:
+        camera.world_height*.75;
+    const double radius=std::clamp(projected_reach,260.0,768.0)+128.0;
+    const MeshVisibilityFrustum frustum(constants);
+    struct Candidate { BuildingDetailTile tile; bool visible; double distance_squared; };
+    std::vector<Candidate> candidates;
+    candidates.reserve(225U);
+    double nearest_candidate_depth=std::numeric_limits<double>::infinity();
+    for(auto tz=static_cast<std::int32_t>(std::floor((z-radius)/128.0));tz<=std::floor((z+radius)/128.0);++tz)
+    for(auto tx=static_cast<std::int32_t>(std::floor((x-radius)/128.0));tx<=std::floor((x+radius)/128.0);++tx) {
+        const BuildingDetailTile tile{tx,tz};
+        const auto bounds=tile.bounds();
+        const double dx=x-std::clamp(x,bounds.minimum_x,bounds.maximum_x);
+        const double dz=z-std::clamp(z,bounds.minimum_y,bounds.maximum_y);
+        if(dx*dx+dz*dz>radius*radius) continue;
+        // Demand has no terrain or tower-height metadata. Frustum intersection
+        // only prioritizes work; this broad support envelope also bounds the
+        // projected prewarm scale, without hard-culling individual tiles.
+        const MeshVisibilityRange column{0U,0U,
+            {static_cast<float>(bounds.minimum_x),static_cast<float>(camera.target_height-512.0),
+                static_cast<float>(bounds.minimum_y)},
+            {static_cast<float>(bounds.maximum_x),static_cast<float>(camera.target_height+1024.0),
+                static_cast<float>(bounds.maximum_y)}};
+        const double cx=(tx+.5)*128.0-x,cz=(tz+.5)*128.0-z;
+        candidates.push_back({tile,frustum.visible(column),cx*cx+cz*cz});
+        if(perspective) {
+            // Clip W is camera-forward depth. Minimize this affine expression
+            // over the entire column, including off-screen portions: this is a
+            // conservative lower bound on every visible point's depth. Using
+            // the eye-to-focus distance instead loses shallow-view foreground.
+            double depth=constants[15];
+            for(std::size_t axis=0U;axis<3U;++axis) {
+                const double coefficient=constants[12U+axis];
+                double coordinate=coefficient>=0.0?column.minimum[axis]:column.maximum[axis];
+                if(axis==0U) coordinate-=constants[16];
+                else if(axis==2U) coordinate-=constants[17];
+                depth+=coefficient*coordinate;
+            }
+            // Protect the boundary from float camera constants/world position
+            // roundoff. A column crossing the eye plane always keeps prewarm.
+            nearest_candidate_depth=std::min(nearest_candidate_depth,depth-.25);
+        }
+    }
+    if(perspective && nearest_candidate_depth>0.0 &&
+        feature_size*focal_pixels/nearest_candidate_depth<.25) return result;
+    std::sort(candidates.begin(),candidates.end(),[](const auto& a,const auto& b) {
+        if(a.visible!=b.visible) return a.visible>b.visible;
+        if(a.distance_squared!=b.distance_squared) return a.distance_squared<b.distance_squared;
+        return a.tile.key()<b.tile.key();
+    });
+    const auto count=std::min(candidates.size(),building_detail_maximum_requested_tiles);
+    result.reserve(count);
+    for(std::size_t index=0U;index<count;++index) result.push_back(candidates[index].tile);
     return result;
 }
 struct AsyncBuildingDetails::State {

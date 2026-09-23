@@ -1,13 +1,13 @@
 :root {
-  --mp-ui-face: #2b3e49;
-  --mp-ui-raised: #354b58;
-  --mp-ui-dark: #0b141a;
-  --mp-ui-light: #78909d;
-  --mp-ui-title: #19466d;
-  --mp-ui-text: #f0f2e9;
-  --mp-ui-muted: #b5c0c4;
-  --mp-ui-accent: #66c8e8;
+  --mp-ui-face: #23323f;
+  --mp-ui-raised: #314656;
+  --mp-ui-dark: #101b25;
+  --mp-ui-light: rgba(180, 202, 222, .18);
+  --mp-ui-title: #1b2a37;
+  --mp-ui-text: #edf2f6;
+  --mp-ui-muted: #a6b5c3;
+  --mp-ui-accent: #9bcddd;
   --mp-ui-danger: #ed665f;
-  --mp-bottom-height: 68px;
-  --mp-bottom-offset: 8px;
+  --mp-bottom-height: 92px;
+  --mp-bottom-offset: 0px;
 }

@@ -122,182 +122,1565 @@
       "double_sided": false
     },
     {
-      "op": "upsert_object",
-      "name": "Waste Cells",
-      "kind": "box",
-      "position": [
-        -10,
-        1.5,
-        -7
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        16,
-        3,
-        12
-      ],
-      "materials": "Asphalt",
-      "array_count": [
-        2,
-        1,
-        2
-      ],
-      "array_spacing": [
-        18,
-        0,
-        14
-      ]
-    },
-    {
-      "op": "upsert_object",
-      "name": "Waste Cell Berms",
-      "kind": "box",
-      "position": [
-        -10,
-        3.9,
-        -7
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        12,
-        1.8,
-        9
-      ],
-      "materials": "Asphalt",
-      "array_count": [
-        2,
-        1,
-        2
-      ],
-      "array_spacing": [
-        18,
-        0,
-        14
-      ]
-    },
-    {
-      "op": "upsert_object",
-      "name": "Gate House",
-      "kind": "box",
-      "position": [
-        13,
-        2,
-        14
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        7,
-        4,
-        5
-      ],
-      "materials": "IronPlate"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Gate House Roof",
-      "kind": "box",
-      "position": [
-        13,
-        4.3,
-        14
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        7.5,
+      "op": "upsert_material",
+      "name": "Steel",
+      "texture": "iron_plate",
+      "reflectivity": 0.34,
+      "roughness": 0.56,
+      "emission": 0,
+      "color": [
         0.6,
-        5.5
+        0.64,
+        0.65,
+        1
       ],
-      "materials": "Roof"
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
     },
     {
-      "op": "upsert_object",
-      "name": "Leachate Tank",
-      "kind": "cylinder",
-      "position": [
-        14,
-        2.5,
-        -13
+      "op": "upsert_material",
+      "name": "Dark",
+      "texture": "",
+      "reflectivity": 0.15,
+      "roughness": 0.7,
+      "emission": 0,
+      "color": [
+        0.11,
+        0.15,
+        0.16,
+        1
       ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        5,
-        5,
-        5
-      ],
-      "materials": "IronPlate",
-      "segments": 12
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
     },
     {
-      "op": "upsert_object",
-      "name": "Leachate Pond",
-      "kind": "cylinder",
-      "position": [
-        6,
-        0.12,
-        -13
+      "op": "upsert_material",
+      "name": "Glass",
+      "texture": "window03_dark",
+      "reflectivity": 0.48,
+      "roughness": 0.25,
+      "emission": 0,
+      "color": [
+        0.28,
+        0.42,
+        0.48,
+        1
       ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        8,
-        0.24,
-        5
-      ],
-      "materials": "Window",
-      "segments": 12
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
     },
     {
-      "op": "upsert_object",
-      "name": "Leachate Header",
-      "kind": "cylinder",
-      "position": [
-        10,
-        5.0,
-        -13
+      "op": "upsert_material",
+      "name": "Cladding",
+      "texture": "wall_corrugated_zinc_bluegrey_02",
+      "reflectivity": 0.12,
+      "roughness": 0.75,
+      "emission": 0,
+      "color": [
+        0.73,
+        0.75,
+        0.72,
+        1
       ],
-      "rotation": [
-        0,
-        0,
-        90
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Pipe",
+      "texture": "",
+      "reflectivity": 0.28,
+      "roughness": 0.54,
+      "emission": 0,
+      "color": [
+        0.29,
+        0.43,
+        0.43,
+        1
       ],
-      "dimensions": [
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "White",
+      "texture": "",
+      "reflectivity": 0.2,
+      "roughness": 0.5,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.79,
+        0.77,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Yard",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.97,
+      "emission": 0,
+      "color": [
+        0.36,
+        0.37,
+        0.34,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Water",
+      "texture": "",
+      "reflectivity": 0.35,
+      "roughness": 0.24,
+      "emission": 0,
+      "color": [
+        0.15,
+        0.28,
+        0.29,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Earth",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.35,
+        0.29,
+        0.21,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "SoilCap",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.37,
         0.4,
-        8,
-        0.4
+        0.26,
+        1
       ],
-      "materials": "IronPlate",
-      "segments": 8
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Coal",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.96,
+      "emission": 0,
+      "color": [
+        0.1,
+        0.11,
+        0.11,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Ceramic",
+      "texture": "",
+      "reflectivity": 0.18,
+      "roughness": 0.36,
+      "emission": 0,
+      "color": [
+        0.39,
+        0.27,
+        0.19,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Safety",
+      "texture": "",
+      "reflectivity": 0.12,
+      "roughness": 0.68,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.6,
+        0.18,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
     },
     {
       "op": "upsert_object",
-      "name": "Truck Apron",
+      "name": "0000 Service yard",
       "kind": "box",
       "position": [
-        10,
-        0.15,
+        0,
+        0.09,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        47.6,
+        0.18,
+        39.6
+      ],
+      "materials": "Yard"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0001 Gate fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -13.55,
+        0.62,
+        -19.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        20.699999999999996,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        27.1,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0002 Gate fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -13.55,
+        1.1500000000000001,
+        -19.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        20.699999999999996,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        27.1,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0003 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -19.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        39.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0004 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -19.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        13,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7250000000000014,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0005 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        3.200000000000001,
+        0.62,
+        -19.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        13,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7249999999999996,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0006 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        23.9,
+        0.62,
+        -19.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        39.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0007 Rear fence handrail",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        0.62,
+        19.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        47.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5300000000000001,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0008 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        19.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        28,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7703703703703688,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0009 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        39.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0010 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        1.1500000000000001,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        39.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0011 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -18.169565217391302
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0012 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -16.43913043478261
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0013 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -14.708695652173912
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0014 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -12.978260869565217
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0015 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -11.24782608695652
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0016 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -9.517391304347825
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0017 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -7.78695652173913
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0018 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -6.056521739130435
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0019 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -4.326086956521738
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0020 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -2.5956521739130416
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0021 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        -0.8652173913043484
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0022 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        0.8652173913043484
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0023 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        2.595652173913045
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0024 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        4.326086956521738
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0025 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        6.056521739130435
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0026 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        7.786956521739128
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0027 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        9.517391304347825
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0028 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        11.247826086956522
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0029 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        12.978260869565219
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0030 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        14.708695652173915
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0031 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        16.439130434782605
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0032 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -23.9,
+        0.62,
+        18.169565217391302
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        47.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0033 Entrance road",
+      "kind": "box",
+      "position": [
+        0,
+        0.195,
+        -16.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.6,
+        0.03,
+        6
+      ],
+      "materials": "Asphalt"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0034 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -11,
+        0.43333333333333335,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        19.0,
+        0.4866666666666667,
+        15.0
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0035 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -11,
+        0.9,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        18.2,
+        0.4866666666666667,
+        14.35
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0036 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -11,
+        1.3666666666666667,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        17.4,
+        0.4866666666666667,
+        13.7
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0037 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -11,
+        1.8333333333333335,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        16.6,
+        0.4866666666666667,
+        13.05
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0038 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -11,
+        2.3,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        15.8,
+        0.4866666666666667,
+        12.4
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0039 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -11,
+        2.7666666666666666,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        15.0,
+        0.4866666666666667,
+        11.75
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0040 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -11,
+        3.2333333333333334,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        14.2,
+        0.4866666666666667,
+        11.1
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0041 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -11,
+        3.7,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        13.399999999999999,
+        0.4866666666666667,
+        10.45
+      ],
+      "materials": "SoilCap"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0042 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -11,
+        4.166666666666667,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        12.6,
+        0.4866666666666667,
+        9.8
+      ],
+      "materials": "SoilCap"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0043 Landfill gas well",
+      "kind": "cylinder",
+      "position": [
+        -15.370000000000001,
+        4.380000000000001,
+        -7.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        2.04,
+        0.2
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.740000000000002,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0044 Gas well elbow",
+      "kind": "cylinder",
+      "position": [
+        -15.07,
+        5.4,
+        -7.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        0.5999999999999996,
+        0.2
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.74,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0045 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -10,
+        0.34444444444444444,
         10
       ],
       "rotation": [
@@ -306,95 +1689,1979 @@
         0
       ],
       "dimensions": [
-        15,
+        19.0,
+        0.30888888888888894,
+        11.0
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0046 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -10,
+        0.6333333333333333,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        18.2,
+        0.30888888888888894,
+        10.35
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0047 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -10,
+        0.9222222222222223,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        17.4,
+        0.30888888888888894,
+        9.7
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0048 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -10,
+        1.2111111111111112,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        16.6,
+        0.30888888888888894,
+        9.05
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0049 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -10,
+        1.5,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        15.8,
+        0.30888888888888894,
+        8.4
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0050 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -10,
+        1.7888888888888888,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        15.0,
+        0.30888888888888894,
+        7.75
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0051 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -10,
+        2.077777777777778,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        14.2,
+        0.30888888888888894,
+        7.1
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0052 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -10,
+        2.3666666666666667,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        13.399999999999999,
+        0.30888888888888894,
+        6.45
+      ],
+      "materials": "SoilCap"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0053 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        -10,
+        2.655555555555556,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        12.6,
+        0.30888888888888894,
+        5.8
+      ],
+      "materials": "SoilCap"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0054 Landfill gas well",
+      "kind": "cylinder",
+      "position": [
+        -14.370000000000001,
+        2.94,
+        10.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        1.7199999999999998,
+        0.2
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.740000000000002,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0055 Gas well elbow",
+      "kind": "cylinder",
+      "position": [
+        -14.07,
+        3.8,
+        10.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        0.5999999999999996,
+        0.2
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        8.74,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0056 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        10,
+        0.35555555555555557,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        14.0,
+        0.33111111111111113,
+        12.0
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0057 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        10,
+        0.6666666666666667,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        13.2,
+        0.33111111111111113,
+        11.35
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0058 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        10,
+        0.9777777777777779,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        12.4,
+        0.33111111111111113,
+        10.7
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0059 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        10,
+        1.2888888888888888,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        11.6,
+        0.33111111111111113,
+        10.05
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0060 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        10,
+        1.6,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10.8,
+        0.33111111111111113,
+        9.4
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0061 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        10,
+        1.9111111111111112,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10.0,
+        0.33111111111111113,
+        8.75
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0062 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        10,
+        2.222222222222222,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.2,
+        0.33111111111111113,
+        8.1
+      ],
+      "materials": "Earth"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0063 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        10,
+        2.533333333333333,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        8.399999999999999,
+        0.33111111111111113,
+        7.45
+      ],
+      "materials": "SoilCap"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0064 Compacted landfill terrace",
+      "kind": "box",
+      "position": [
+        10,
+        2.8444444444444446,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.6,
+        0.33111111111111113,
+        6.8
+      ],
+      "materials": "SoilCap"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0065 Landfill gas well",
+      "kind": "cylinder",
+      "position": [
+        6.779999999999999,
+        3.12,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        1.7600000000000002,
+        0.2
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.440000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0066 Gas well elbow",
+      "kind": "cylinder",
+      "position": [
+        7.079999999999999,
+        4.0,
+        -3.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        0.5999999999999996,
+        0.2
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.44,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0067 Leachate pond liner",
+      "kind": "box",
+      "position": [
+        14,
+        0.35,
+        -14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        11,
+        0.7,
+        6
+      ],
+      "materials": "Dark"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0068 Leachate pond water",
+      "kind": "box",
+      "position": [
+        14,
+        0.73,
+        -14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.7,
+        0.06,
+        4.7
+      ],
+      "materials": "Water"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0069 Leachate collection ring foundation",
+      "kind": "cylinder",
+      "position": [
+        21,
+        0.15,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.56,
         0.3,
-        7
+        3.56
       ],
-      "materials": "Asphalt"
+      "materials": "Concrete",
+      "segments": 16
     },
     {
       "op": "upsert_object",
-      "name": "Fence North",
-      "kind": "plane",
+      "name": "0070 Leachate collection shell",
+      "kind": "cylinder",
       "position": [
-        0,
-        1.1,
-        -20.0
+        21,
+        2.15,
+        -9
       ],
       "rotation": [
-        90,
         0,
-        0
-      ],
-      "dimensions": [
-        48,
-        1,
-        2.2
-      ],
-      "materials": "Fence"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Fence South",
-      "kind": "plane",
-      "position": [
-        0,
-        1.1,
-        20.0
-      ],
-      "rotation": [
-        90,
         0,
         0
       ],
       "dimensions": [
-        48,
-        1,
-        2.2
+        3.0,
+        3.7,
+        3.0
       ],
-      "materials": "Fence"
+      "materials": "Steel",
+      "segments": 16
     },
     {
       "op": "upsert_object",
-      "name": "Fence West",
-      "kind": "plane",
+      "name": "0071 Leachate collection roof course 0",
+      "kind": "cylinder",
       "position": [
-        -24.0,
-        1.1,
-        0
+        21,
+        4.035,
+        -9
       ],
       "rotation": [
-        90,
-        90,
+        0,
+        0,
         0
       ],
       "dimensions": [
-        40,
-        1,
-        2.2
+        3.0,
+        0.045,
+        3.0
       ],
-      "materials": "Fence"
+      "materials": "Steel",
+      "segments": 16
     },
     {
       "op": "upsert_object",
-      "name": "Fence East",
-      "kind": "plane",
+      "name": "0072 Leachate collection roof course 1",
+      "kind": "cylinder",
       "position": [
-        24.0,
-        1.1,
-        0
+        21,
+        4.075,
+        -9
       ],
       "rotation": [
-        90,
-        90,
+        0,
+        0,
         0
       ],
       "dimensions": [
-        40,
-        1,
-        2.2
+        2.75,
+        0.045,
+        2.75
       ],
-      "materials": "Fence"
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0073 Leachate collection roof course 2",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.115,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.5,
+        0.045,
+        2.5
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0074 Leachate collection roof course 3",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.155,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.25,
+        0.045,
+        2.25
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0075 Leachate collection roof course 4",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.195,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.0,
+        0.045,
+        2.0
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0076 Leachate collection roof course 5",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.235,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.7499999999999998,
+        0.045,
+        1.7499999999999998
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0077 Leachate collection roof course 6",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.275,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.045,
+        1.5
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0078 Leachate collection roof course 7",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.315,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.25,
+        0.045,
+        1.25
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0079 Leachate collection roof course 8",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.355,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.0,
+        0.045,
+        1.0
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0080 Leachate collection roof course 9",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.3950000000000005,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.75,
+        0.045,
+        0.75
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0081 Leachate collection roof course 10",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.4350000000000005,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4999999999999999,
+        0.045,
+        0.4999999999999999
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0082 Leachate collection roof course 11",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.4750000000000005,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.2500000000000001,
+        0.045,
+        0.2500000000000001
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0083 Leachate collection circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        21,
+        0.5,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.07,
+        0.045,
+        3.07
+      ],
+      "materials": "Dark",
+      "segments": 16,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        1.0210000000000001,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0084 Leachate collection circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        21,
+        2.742,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.07,
+        0.045,
+        3.07
+      ],
+      "materials": "Dark",
+      "segments": 16,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        1.138,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0085 Leachate collection shell weld",
+      "kind": "cylinder",
+      "position": [
+        19.49,
+        2.15,
+        -9.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        3.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.020000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0086 Leachate collection shell weld",
+      "kind": "cylinder",
+      "position": [
+        19.692301640285496,
+        2.15,
+        -8.245000000000001
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        3.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.6153967194290075,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0087 Leachate collection shell weld",
+      "kind": "cylinder",
+      "position": [
+        20.245,
+        2.15,
+        -7.692301640285498
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        3.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.509999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0088 Leachate collection shell weld",
+      "kind": "cylinder",
+      "position": [
+        21.0,
+        2.15,
+        -10.51
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        3.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        3.0199999999999996
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0089 Leachate collection shell weld",
+      "kind": "cylinder",
+      "position": [
+        19.692301640285496,
+        2.15,
+        -9.755
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        3.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.615396719429004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0090 Leachate collection shell weld",
+      "kind": "cylinder",
+      "position": [
+        20.245,
+        2.15,
+        -10.307698359714502
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        3.7,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.509999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0091 Leachate collection ladder rail",
+      "kind": "cylinder",
+      "position": [
+        20.66,
+        2.55,
+        -10.72
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        4.5,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0092 Leachate collection ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        21.0,
+        0.3,
+        -10.72
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        13,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.3,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0093 Leachate collection roof vent",
+      "kind": "cylinder",
+      "position": [
+        21,
+        4.65,
+        -9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.32,
+        0.42,
+        0.32
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0094 Leachate collection access hatch",
+      "kind": "cylinder",
+      "position": [
+        21.5,
+        4.35,
+        -9.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.76,
+        0.12,
+        0.76
+      ],
+      "materials": "Dark",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0095 Leachate collection outlet",
+      "kind": "cylinder",
+      "position": [
+        21.0,
+        0.8500000000000001,
+        -11.0
+      ],
+      "rotation": [
+        90.0,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.0,
+        0.4
+      ],
+      "materials": "Pipe",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0096 Weighbridge office foundation",
+      "kind": "box",
+      "position": [
+        14,
+        0.25,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.3,
+        0.5,
+        5.3
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0097 Weighbridge office walls",
+      "kind": "box",
+      "position": [
+        14,
+        1.95,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6,
+        3.1,
+        5
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0098 Weighbridge office roof membrane",
+      "kind": "box",
+      "position": [
+        14,
+        3.58,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6,
+        0.16,
+        5
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0099 Weighbridge office parapet",
+      "kind": "box",
+      "position": [
+        14,
+        3.73,
+        10.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6,
+        0.46,
+        0.2
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4.800000000000001
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0100 Weighbridge office parapet end",
+      "kind": "box",
+      "position": [
+        11.1,
+        3.73,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        0.46,
+        5
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.799999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0101 Weighbridge office recessed window",
+      "kind": "box",
+      "position": [
+        12.5,
+        2.1,
+        10.46
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9500000000000002,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0102 Weighbridge office window mullion",
+      "kind": "box",
+      "position": [
+        12.5,
+        2.1,
+        10.41
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0103 Weighbridge office sill",
+      "kind": "box",
+      "position": [
+        12.5,
+        1.3800000000000001,
+        10.46
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.19,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0104 Weighbridge office recessed window",
+      "kind": "box",
+      "position": [
+        12.5,
+        2.1,
+        15.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9500000000000002,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0105 Weighbridge office window mullion",
+      "kind": "box",
+      "position": [
+        12.5,
+        2.1,
+        15.59
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0106 Weighbridge office sill",
+      "kind": "box",
+      "position": [
+        12.5,
+        1.3800000000000001,
+        15.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.19,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0107 Weighbridge office column bay",
+      "kind": "box",
+      "position": [
+        11.0,
+        1.9500000000000002,
+        10.42
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        3.1,
+        0.17
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0108 Weighbridge office AHU plinth",
+      "kind": "box",
+      "position": [
+        12.62,
+        3.73,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        0.3,
+        1.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.76,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0109 Weighbridge office AHU",
+      "kind": "box",
+      "position": [
+        12.62,
+        4.35,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.8,
+        1.1,
+        1.5
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.76,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0110 Weighbridge office AHU louvre",
+      "kind": "box",
+      "position": [
+        12.62,
+        3.99,
+        12.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.76,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0111 Weighbridge office AHU louvre",
+      "kind": "box",
+      "position": [
+        12.62,
+        4.16,
+        12.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.76,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0112 Weighbridge office AHU louvre",
+      "kind": "box",
+      "position": [
+        12.62,
+        4.33,
+        12.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.76,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0113 Weighbridge office AHU louvre",
+      "kind": "box",
+      "position": [
+        12.62,
+        4.5,
+        12.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.76,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0114 Weighbridge office AHU louvre",
+      "kind": "box",
+      "position": [
+        12.62,
+        4.67,
+        12.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.76,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0115 Weighbridge office service door",
+      "kind": "box",
+      "position": [
+        14,
+        1.75,
+        10.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3,
+        3,
+        0.12
+      ],
+      "materials": "Dark"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0116 Weighbridge office shutter slat",
+      "kind": "box",
+      "position": [
+        14,
+        0.4,
+        10.32
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.25,
+        0.04,
+        0.05
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        12,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.24,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0117 Weighbridge office door hood",
+      "kind": "box",
+      "position": [
+        14,
+        3.4,
+        9.95
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.8,
+        0.16,
+        1.1
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0118 Weighbridge office rainwater pipe",
+      "kind": "cylinder",
+      "position": [
+        11.2,
+        1.75,
+        15.62
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.16,
+        3.5,
+        0.16
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0119 Weighbridge deck",
+      "kind": "box",
+      "position": [
+        7,
+        0.4,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.4,
+        0.45,
+        11
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0120 Weighbridge ramp",
+      "kind": "box",
+      "position": [
+        7,
+        0.22,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.6,
+        0.3,
+        1.4
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        10
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0121 Sorting skip",
+      "kind": "box",
+      "position": [
+        -3,
+        1.1,
+        14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3,
+        1.7,
+        5
+      ],
+      "materials": "Pipe",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4,
+        0,
+        0
+      ]
     }
   ]
 }

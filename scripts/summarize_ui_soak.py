@@ -6,6 +6,8 @@ assert completed["ExitCode"] == 0, "Soak did not exit successfully"
 fields = dict(line.split("=",1) for line in (root/"result.txt").read_text().splitlines() if "=" in line)
 if "authored_upload_readback_verified" in fields:
     assert fields["authored_upload_readback_verified"] == "1", "GPU upload readback was not verified"
+if "dynamic_transport_readback_verified" in fields:
+    assert fields["dynamic_transport_readback_verified"] == "1", "Dynamic transport GPU readback was not verified"
 if "gpu_shadow_ms" in fields:
     phases = [float(fields[f"gpu_{phase}_ms"]) for phase in
               ("shadow", "terrain_roads", "buildings", "water", "post", "native_ui")]

@@ -38,6 +38,9 @@ struct SettingsState {
     bool muted = false;
     bool tutorial_hints = true;
     std::uint32_t autosave_interval_seconds = 120;
+    // Persisted independently from the web UI so language survives a full
+    // process restart and does not depend on WebView localStorage.
+    std::string language = "ja";
 
     [[nodiscard]] bool valid() const noexcept;
 };

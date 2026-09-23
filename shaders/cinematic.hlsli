@@ -1,4 +1,5 @@
 // Raster-only helpers. World-space distances are metres.
+#include "atmosphere.h"
 float cinemaNoise(float2 p) {
     float2 i=floor(p), f=frac(p);
     f=f*f*(3.0f-2.0f*f);
@@ -17,6 +18,21 @@ float3 cinemaBump(float3 n,float3 p,float height,float metres) {
     return normalize(n-gradient);
 }
 // GGX / Schlick dielectric BRDF. Reflectivity is not metalness.
+// Metric UV gradients on horizontal parcel patches. Normalized UV edge bands
+// used to become several metres wide on large lots and vanish on small ones.
+float2 urbanUvGradientLengths(float2 uv,float2 xz) {
+    float2 x=ddx(xz),y=ddy(xz),u=ddx(uv),v=ddy(uv);
+    float determinant=x.x*y.y-x.y*y.x;
+    float inverse=abs(determinant)>1.e-10f ? rcp(determinant) : 0;
+    return float2(length(float2(u.x*y.y-v.x*x.y,v.x*x.x-u.x*y.x)),
+        length(float2(u.y*y.y-v.y*x.y,v.y*x.x-u.y*y.x)))*abs(inverse);
+}
+float urbanPatchEdgeMetres(float2 uv,float2 xz) {
+    float2 distance=min(saturate(uv),1-saturate(uv))/
+        max(urbanUvGradientLengths(uv,xz),1.e-5f);
+    return min(distance.x,distance.y);
+}
+
 float3 cinemaDirect(float3 albedo,float3 n,float3 v,float3 l,float roughness,float f0) {
     float3 h=normalize(v+l+1.e-6f);
     float nl=saturate(dot(n,l)), nv=max(.04f,saturate(dot(n,v)));
@@ -30,12 +46,42 @@ float3 cinemaDirect(float3 albedo,float3 n,float3 v,float3 l,float roughness,flo
     float specular=distribution*visibility*fresnel/max(4*nv*nl,.001f);
     return ((1-fresnel)*albedo/3.14159265f+min(specular,12.0f))*nl;
 }
+// Bare steel/zinc only, not painted sheet metal or arbitrary reflectivity.
+// Conductors have coloured specular and no diffuse lobe. The environment is
+// deliberately broad analytic sky/ground illumination, not scene reflection.
+float3 cinemaBareMetal(float3 f0,float3 n,float3 v,float3 l,float roughness,
+    float3 sunTint,float day,float night,float wet,float shadow) {
+    float3 h=normalize(v+l+1.e-6f);
+    float nl=saturate(dot(n,l)), nv=max(.04f,saturate(dot(n,v)));
+    float nh=saturate(dot(n,h)), vh=saturate(dot(v,h));
+    float a=max(.06f,roughness*roughness),a2=a*a;
+    float denominator=nh*nh*(a2-1)+1;
+    float distribution=a2/max(3.14159265f*denominator*denominator,1.e-5f);
+    float k=(roughness+1)*(roughness+1)*.125f;
+    float visibility=(nv/(nv*(1-k)+k))*(nl/(nl*(1-k)+k));
+    float3 fresnel=f0+(1-f0)*pow(1-vh,5);
+    float3 reflected=reflect(-v,n);
+    float sky=smoothstep(-.18f,.52f,reflected.y);
+    float3 environment=lerp(float3(.065f,.062f,.055f),float3(.23f,.27f,.32f),sky);
+    environment=lerp(environment,float3(.16f,.18f,.20f),wet*.65f);
+    float3 envFresnel=f0+(1-f0)*pow(1-nv,5);
+    return min(distribution*visibility*fresnel/max(4*nv*nl,.001f),12)*nl*
+        sunTint*3.5f*day*shadow+environment*envFresnel*(.88f-roughness*.24f)*day+
+        float3(.018f,.022f,.032f)*envFresnel*night;
+}
 float3 cinemaAmbient(float3 n,float day,float night,float wet) {
     float hemi=saturate(n.y*.5f+.5f);
-    // Neutral ground bounce plus mildly cool skylight. Strong blue fill on
-    // every facade previously turned concrete into blue paint at dusk.
-    float3 clear=lerp(float3(.10f,.096f,.088f),float3(.24f,.255f,.275f),hemi);
-    float3 overcast=float3(.14f,.155f,.17f)*(.70f+.30f*hemi);
+    // Vertical facades see half the sky as well as ground bounce. Keeping
+    // that indirect contribution readable preserves material colour on the
+    // shaded side, without lifting undersides or changing the direct sun.
+    const float skyAccess=smoothstep(.04f,.96f,hemi);
+    float3 clear=lerp(float3(.064f,.061f,.053f),
+        float3(.235f,.261f,.294f),skyAccess);
+    clear+=float3(.024f,.024f,.021f)*saturate(1.0f-abs(n.y));
+    // Wet overcast stays softer than clear daylight, but still preserves an
+    // up/down gradient instead of becoming a directionless grey constant.
+    float3 overcast=lerp(float3(.082f,.090f,.098f),
+        float3(.145f,.162f,.182f),hemi);
     return lerp(clear,overcast,wet)*day+
         float3(.065f,.074f,.090f)*night;
 }
@@ -52,6 +98,22 @@ float3 cinemaGlazingEnvironment(float3 reflected,float3 sun,float3 tint,float da
     environment=lerp(environment,float3(.28f,.30f,.32f),wet*.65f);
     environment+=tint*pow(saturate(dot(reflected,sun)),160.0f)*.45f;
     return environment*day+float3(.008f,.013f,.022f)*(1-day);
+}
+
+// Shared daytime response for architectural glazing. Rough panes retain a
+// broader sky lobe at normal incidence; smooth panes gain energy toward the
+// grazing angle. This returns radiance, not albedo or night emission.
+float3 cinemaArchitecturalGlazing(float3 reflected,float3 sun,float3 tint,
+    float day,float wet,float roughness,float faceView) {
+    float3 environment=cinemaGlazingEnvironment(reflected,sun,tint,day,wet);
+    float r=saturate(roughness);
+    float3 broadSky=lerp(float3(.18f,.205f,.225f),float3(.16f,.18f,.20f),wet);
+    environment=lerp(environment,broadSky*day+float3(.008f,.013f,.022f)*(1-day),
+        smoothstep(.18f,.72f,r)*.38f);
+    float grazing=pow(1-saturate(abs(faceView)),5);
+    float response=lerp(.29f,.23f,smoothstep(.12f,.58f,r))+
+        grazing*lerp(.61f,.38f,r);
+    return environment*response;
 }
 
 float3 cinemaMeadow(float2 worldXZ) {
@@ -83,10 +145,22 @@ float waterGradientNoise(float2 p) {
 }
 float3 cinemaWaterNormal(float2 xz,float seconds) {
     float2 slope=0;
+    // Broad swells remain resolved after capillary ripples fall below a pixel.
+    // Without these bands distant water becomes a perfectly flat solar stripe.
+    [unroll] for (int band=0;band<2;++band) {
+        const float frequency=band==0 ? .013f : .037f;
+        const float2 q=xz*frequency+float2(.009f,-.006f)*seconds+float(band)*17.3f;
+        const float attenuation=1-smoothstep(.25f,.95f,
+            max(length(ddx(q)),length(ddy(q))));
+        const float e=.04f;
+        const float2 g=float2(waterGradientNoise(q+float2(e,0))-waterGradientNoise(q-float2(e,0)),
+            waterGradientNoise(q+float2(0,e))-waterGradientNoise(q-float2(0,e)))/(2*e);
+        slope+=g*(band==0 ? .026f : .019f)*attenuation;
+    }
     // Independently advected and rotated bands, spanning ripples to broad
     // wind waves. There is no pair of fixed crossing sine waves / repeat grid.
     float2 q=xz*.27f+float2(.041f,-.067f)*seconds;
-    float amplitude=.038f;
+    float amplitude=.066f;
     [unroll] for(int octave=0;octave<4;++octave) {
         float footprint=max(length(ddx(q)),length(ddy(q)));
         float attenuation=1-smoothstep(.20f,.85f,footprint);
@@ -102,6 +176,30 @@ float3 cinemaWaterNormal(float2 xz,float seconds) {
     }
     return normalize(float3(-slope.x,1,-slope.y));
 }
+float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night) {
+    // Match the post-process sky's horizon and celestial bodies. This bounded
+    // cloud estimate is stable for both resident and overview water meshes.
+    const float twilight=smoothstep(.002f,.12f,day)*
+        (1-smoothstep(.45f,.90f,day));
+    // Solar azimuth is continuous over the visible day once the morning
+    // branch of atan2 is unwrapped. This matches the post clock's 10.8-13.2h
+    // morning blend without adding another per-water constant.
+    float azimuth=atan2(sun.x,sun.z);
+    azimuth-=azimuth>1.5f ? 6.2831853f : 0.0f;
+    const float morning=1.0f-smoothstep(-2.761f,-2.133f,azimuth);
+    float3 sky=atmosphere_sky_base(ray,sun,day,twilight,morning);
+    const float elevation=max(0.0f,ray.y);
+    const float2 cloudUv=ray.xz/max(.12f,elevation+.12f)*1.15f;
+    const float cloud=cinemaNoise(cloudUv*.29f+float2(18.7f,-6.4f));
+    const float coverage=smoothstep(.55f,.73f,cloud)*
+        smoothstep(.001f,.050f,elevation)*.48f;
+    float3 cloudColor=lerp(float3(.07f,.085f,.14f),
+        float3(.73f,.77f,.80f),day);
+    cloudColor=lerp(cloudColor,lerp(float3(.80f,.39f,.26f),
+        float3(.54f,.39f,.43f),morning),twilight*.72f);
+    sky=lerp(sky,cloudColor,coverage);
+    return sky+atmosphere_celestial_radiance(ray,sun,day,night,coverage);
+}
 // Shared physical-scale water shading across all LODs, raster only.
 float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     float day, float night, float seconds, float depth) {
@@ -111,11 +209,7 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     float nv=max(.025f,saturate(dot(n,view)));
     float fresnel=.0204f+.9796f*pow(1-nv,5);
     float3 reflectedDirection=reflect(-view,n);
-    float skyHeight=saturate(reflectedDirection.y);
-    float cloud=cinemaNoise(reflectedDirection.xz*3.1f+float2(17,9));
-    float3 sky=lerp(float3(.42f,.47f,.48f),float3(.13f,.23f,.34f),sqrt(skyHeight));
-    sky=lerp(sky,float3(.55f,.57f,.57f),smoothstep(.48f,.75f,cloud)*.32f);
-    float3 reflected=lerp(float3(.016f,.023f,.039f),sky,day);
+    const float3 reflected=cinemaWaterSky(reflectedDirection,sun,day,night);
     float3 body=float3(.018f,.065f,.052f)*(.20f+day*.92f+night*.10f);
     float grain=waterGradientNoise(xz*1.73f)*.10f+waterGradientNoise(xz*.17f)*.08f;
     float3 bed=float3(.18f,.155f,.105f)*(1+grain)*(.16f+day*.80f+night*.06f);

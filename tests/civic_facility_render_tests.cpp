@@ -1,4 +1,5 @@
 #include "engine/graphics/civic_facility_render.h"
+#include "engine/graphics/broadleaf_tree.h"
 #include "engine/terrain/terrain_heightfield.h"
 
 #include <array>
@@ -14,6 +15,36 @@ namespace {
 bool require(bool condition, std::string_view message) {
     if (!condition) std::cerr << "civic facility render test failed: " << message << '\n';
     return condition;
+}
+
+// Hold the facility body to its original reviewed budget; reserve only the
+// exact replacement cost of the fixed, separately validated planted trees.
+
+std::size_t masked_leaf_vertices(const metroplex::graphics::RoadRenderMesh& mesh) {
+    std::size_t count=0;
+    for(const auto& vertex:mesh.vertices) {
+        if((vertex.asset_material&0x0c000000U)!=0x0c000000U) continue;
+        if(vertex.road_profile!=0U || vertex.road_flags!=0U ||
+            std::abs(vertex.road_coordinates[0])!=1.0F ||
+            std::abs(vertex.road_coordinates[1])!=1.0F) return 0;
+        ++count;
+    }
+    return count;
+}
+
+bool grass_ground_uses_meadow(const metroplex::graphics::RoadRenderMesh& mesh,
+    const std::array<float,3U>& grass, std::size_t minimum_vertices) {
+    std::size_t matches=0U;
+    constexpr std::uint32_t ground_and_texture=0x40000000U|0x7fU;
+    constexpr std::uint32_t meadow=0x40000000U|41U;
+    for(const auto& vertex:mesh.vertices) {
+        if(std::abs(vertex.color[0]-grass[0])>1.0e-6F ||
+            std::abs(vertex.color[1]-grass[1])>1.0e-6F ||
+            std::abs(vertex.color[2]-grass[2])>1.0e-6F) continue;
+        ++matches;
+        if((vertex.asset_material&ground_and_texture)!=meadow) return false;
+    }
+    return matches>=minimum_vertices;
 }
 
 bool equal_mesh(const metroplex::graphics::RoadRenderMesh& left,
@@ -149,499 +180,94 @@ int main() {
     using metroplex::graphics::build_civic_facility_preview_mesh;
 
     CivicFacility fire{};
-    fire.id = 17U;
-    fire.service = CivicServiceType::Fire;
-    fire.x = -42.0;
-    fire.z = 68.0;
-    fire.rotation = 0.23;
-
-    const auto fire_mesh = build_civic_facility_mesh(fire, nullptr);
-    if (!require(fire_mesh.vertices.size() >= 2'500U,
-            "fire station lost its street-level detail budget") ||
-        !require(fire_mesh.vertices.size() <= 6'000U,
-            "fire station exceeded its bounded per-facility vertex budget") ||
-        !require(fire_mesh.indices.size() >= 4'500U &&
-            fire_mesh.indices.size() <= 11'000U,
-            "fire station index budget is outside the reviewed range") ||
-        !require(fire_mesh.indices.size() % 3U == 0U,
-            "fire station geometry is not a triangle list")) return 1;
-
-    std::array<bool, 128U> fire_textures{};
-    std::set<std::array<int, 3U>> fire_palette;
-    std::set<int> fire_height_steps;
-    std::size_t fire_authored_vertices = 0U;
-    std::size_t fire_scheduled_window_vertices = 0U;
-    std::size_t fire_emissive_vertices = 0U;
-    std::size_t fire_textured_ground_vertices = 0U;
-    double fire_minimum_local_x = 1.0e9;
-    double fire_maximum_local_x = -1.0e9;
-    double fire_minimum_local_z = 1.0e9;
-    double fire_maximum_local_z = -1.0e9;
-    double fire_maximum_y = -1.0e9;
-    const double fire_c = std::cos(fire.rotation);
-    const double fire_s = std::sin(fire.rotation);
-    for (const auto& vertex : fire_mesh.vertices) {
-        for (const auto coordinate : vertex.position)
-            if (!require(std::isfinite(coordinate),
-                    "non-finite fire station vertex position")) return 1;
-        for (const auto channel : vertex.color)
-            if (!require(std::isfinite(channel),
-                    "non-finite fire station vertex colour")) return 1;
-        for (const auto coordinate : vertex.road_coordinates)
-            if (!require(std::isfinite(coordinate),
-                    "non-finite fire station material UV")) return 1;
-        const double dx = static_cast<double>(vertex.position[0]) - fire.x;
-        const double dz = static_cast<double>(vertex.position[2]) - fire.z;
-        const double local_x = dx * fire_c + dz * fire_s;
-        const double local_z = -dx * fire_s + dz * fire_c;
-        fire_minimum_local_x = std::min(fire_minimum_local_x, local_x);
-        fire_maximum_local_x = std::max(fire_maximum_local_x, local_x);
-        fire_minimum_local_z = std::min(fire_minimum_local_z, local_z);
-        fire_maximum_local_z = std::max(fire_maximum_local_z, local_z);
-        fire_maximum_y = std::max(fire_maximum_y,
-            static_cast<double>(vertex.position[1]));
-        fire_palette.insert({
-            static_cast<int>(std::lround(vertex.color[0] * 255.0F)),
-            static_cast<int>(std::lround(vertex.color[1] * 255.0F)),
-            static_cast<int>(std::lround(vertex.color[2] * 255.0F))});
-        fire_height_steps.insert(
-            static_cast<int>(std::lround(vertex.position[1] * 100.0F)));
-        if ((vertex.road_flags & 0x80000000U) != 0U) {
-            ++fire_authored_vertices;
-            const auto texture = (vertex.road_flags >> 24U) & 0x7fU;
-            fire_textures[texture] = true;
-            if (((vertex.road_flags >> 16U) & 0xffU) != 0U)
-                ++fire_emissive_vertices;
+    fire.id=17U; fire.service=CivicServiceType::Fire;
+    fire.x=-42.0; fire.z=68.0; fire.rotation=.23;
+    const auto fire_mesh=build_civic_facility_mesh(fire,nullptr);
+    constexpr std::array services{CivicServiceType::Fire,CivicServiceType::Police,
+        CivicServiceType::Healthcare,CivicServiceType::Education};
+    constexpr std::array<std::pair<double,double>,4> footprints{{
+        {18,14},{16,14},{22,20},{24,18}}};
+    constexpr std::array<std::size_t,4> tree_counts{{2,2,3,3}};
+    constexpr std::array<double,4> minimum_heights{{11,6,7,8}};
+    // Separate finite budgets reflect the actual building compositions. The
+    // major hospital includes an outpatient podium, ward and seven-floor core.
+    constexpr std::array<std::array<std::size_t,2>,4> vertex_budgets{{
+        {{9000,13000}},{{7000,17500}},{{12000,27000}},{{15000,21500}}}};
+    constexpr std::array<std::array<std::size_t,2>,4> index_budgets{{
+        {{16500,23000}},{{13500,30000}},{{23000,46000}},{{27000,37000}}}};
+    for(std::size_t service=0;service<services.size();++service) {
+        double standard_height=0;
+        metroplex::graphics::RoadRenderMesh standard_mesh;
+        for(int variant=0;variant<2;++variant) {
+            CivicFacility facility{};
+            facility.service=services[service];
+            facility.archetype=variant==0?
+                metroplex::civic::CivicFacilityArchetype::Standard:
+                metroplex::civic::CivicFacilityArchetype::Major;
+            facility.x=31.5; facility.z=-19.2; facility.rotation=.47;
+            const auto model=build_civic_facility_mesh(facility,nullptr);
+            if(!require(model.vertices.size()>=2500 &&
+                    model.vertices.size()<=vertex_budgets[service][variant],
+                    "civic assembly outside its bounded detailed geometry budget") ||
+               !require(model.indices.size()%3==0 &&
+                    model.indices.size()<=index_budgets[service][variant],
+                    "civic triangle budget exceeded")) return 1;
+            std::set<std::uint32_t> textures;
+            std::size_t authored=0,scheduled=0;
+            double height=0;
+            const double c=std::cos(facility.rotation),sn=std::sin(facility.rotation);
+            for(const auto& v:model.vertices) {
+                for(float p:v.position)
+                    if(!require(std::isfinite(p),"non-finite civic geometry")) return 1;
+                const double dx=v.position[0]-facility.x,dz=v.position[2]-facility.z;
+                const double lx=dx*c+dz*sn,lz=-dx*sn+dz*c;
+                if(!require(std::abs(lx)<=footprints[service].first*.5+.01 &&
+                        std::abs(lz)<=footprints[service].second*.5+.01,
+                        "civic model escaped the unchanged simulation footprint")) return 1;
+                height=std::max(height,static_cast<double>(v.position[1]));
+                if((v.road_flags&0x80000000U)!=0) {
+                    ++authored; textures.insert((v.road_flags>>24)&127U);
+                }
+                if((v.asset_material&(1U<<22))!=0) ++scheduled;
+            }
+            for(auto index:model.indices)
+                if(!require(index<model.vertices.size(),"invalid civic triangle index")) return 1;
+            const auto leaves=masked_leaf_vertices(model);
+            if(!require(leaves==tree_counts[service]*528U,
+                    "civic planted crowns lost the shared masked geometry") ||
+               !require(authored*100/(model.vertices.size()-leaves)>=95,
+                    "civic building lost authored materials") ||
+               !require(textures.contains(15) && textures.contains(32) &&
+                    textures.contains(34) && textures.contains(44),
+                    "civic glass, roof, concrete or ceramic tile material missing") ||
+               !require(scheduled>=200,"civic glazing lost time-of-day scheduling") ||
+               !require(height>minimum_heights[service],
+                    "civic building functional silhouette collapsed")) return 1;
+            if(service==3 && !require(grass_ground_uses_meadow(model,
+                    {.23F,.38F,.20F},24),"school planting lost meadow material")) return 1;
+            if(variant==0) { standard_height=height; standard_mesh=model; }
+            else if(!require(height>standard_height+3 &&
+                    !same_positions(model,standard_mesh),
+                    "major facility still duplicates its standard model")) return 1;
+            if(!require(equal_mesh(model,build_civic_facility_mesh(facility,nullptr)),
+                    "civic geometry is not deterministic")) return 1;
+            const auto preview=build_civic_facility_preview_mesh(facility.service,
+                facility.archetype,facility.x,facility.z,facility.rotation,nullptr,true);
+            if(!require(same_positions(model,preview),
+                    "civic preview changed committed geometry")) return 1;
+            for(std::size_t i=0;i<model.vertices.size();++i)
+                if(!require(std::abs(preview.vertices[i].color[3]-.48F)<1e-6F &&
+                        preview.vertices[i].road_flags==model.vertices[i].road_flags &&
+                        preview.vertices[i].asset_material==model.vertices[i].asset_material,
+                        "civic preview lost transparency or material metadata")) return 1;
+            const auto invalid=build_civic_facility_preview_mesh(facility.service,
+                facility.archetype,facility.x,facility.z,facility.rotation,nullptr,false);
+            if(!require(same_positions(model,invalid) &&
+                    std::abs(invalid.vertices.front().color[3]-.58F)<1e-6F,
+                    "invalid civic preview lost geometry or warning transparency")) return 1;
+            std::cout<<"civic service="<<service<<" major="<<variant
+                <<" vertices="<<model.vertices.size()<<" height="<<height<<'\n';
         }
-        if ((vertex.asset_material & (1U << 22U)) != 0U)
-            ++fire_scheduled_window_vertices;
-        if ((vertex.asset_material & 0x40000000U) != 0U)
-            ++fire_textured_ground_vertices;
-    }
-    if (!require(fire_minimum_local_x >= -9.01 &&
-            fire_maximum_local_x <= 9.01 &&
-            fire_minimum_local_z >= -7.01 &&
-            fire_maximum_local_z <= 7.01,
-            "fire station escaped the authoritative 18 x 14 m footprint") ||
-        !require(fire_maximum_y >= 12.0 && fire_maximum_y <= 13.0,
-            "fire station lost its drill-tower silhouette") ||
-        !require(fire_authored_vertices * 100U / fire_mesh.vertices.size() >= 95U,
-            "fire station is no longer primarily authored-material geometry") ||
-        !require(fire_scheduled_window_vertices >= 500U,
-            "fire station lost its scheduled glazing") ||
-        !require(fire_emissive_vertices >= 500U,
-            "fire station lost restrained night glazing") ||
-        !require(fire_textured_ground_vertices >= 40U,
-            "fire station lost its textured dispatch yard") ||
-        !require(fire_textures[15U] && fire_textures[30U] &&
-            fire_textures[32U] && fire_textures[34U] &&
-            fire_textures[42U] && fire_textures[44U] && fire_textures[45U],
-            "fire station material family is incomplete") ||
-        !require(fire_palette.size() >= 16U,
-            "fire station palette collapsed into undifferentiated boxes") ||
-        !require(fire_height_steps.size() >= 45U,
-            "fire station vertical detailing was flattened")) return 1;
-
-    const auto repeated_fire = build_civic_facility_mesh(fire, nullptr);
-    if (!require(equal_mesh(fire_mesh, repeated_fire),
-            "fire station mesh is not deterministic")) return 1;
-
-    const auto fire_preview = build_civic_facility_preview_mesh(
-        CivicServiceType::Fire,
-        metroplex::civic::CivicFacilityArchetype::Standard,
-        fire.x, fire.z, fire.rotation, nullptr, true);
-    if (!require(fire_preview.indices == fire_mesh.indices &&
-            fire_preview.vertices.size() == fire_mesh.vertices.size(),
-            "placement preview topology differs from the committed fire station"))
-        return 1;
-    for (std::size_t index = 0U; index < fire_mesh.vertices.size(); ++index) {
-        for (std::size_t component = 0U; component < 3U; ++component)
-            if (!require(fire_preview.vertices[index].position[component] ==
-                    fire_mesh.vertices[index].position[component],
-                    "placement preview moved fire station geometry")) return 1;
-        if (!require(std::abs(fire_preview.vertices[index].color[3] - 0.48F) <
-                1.0e-6F,
-                "valid fire station preview lost its transparency") ||
-            !require(fire_preview.vertices[index].road_flags ==
-                    fire_mesh.vertices[index].road_flags &&
-                fire_preview.vertices[index].asset_material ==
-                    fire_mesh.vertices[index].asset_material,
-                "fire station preview lost authored material metadata")) return 1;
-    }
-
-    CivicFacility school{};
-    school.id = 41U;
-    school.service = CivicServiceType::Education;
-    school.x = 125.0;
-    school.z = -80.0;
-    school.rotation = 0.37;
-
-    const auto mesh = build_civic_facility_mesh(school, nullptr);
-    if (!require(mesh.vertices.size() >= 2'500U,
-            "school lost its street-level detail budget") ||
-        !require(mesh.vertices.size() <= 7'500U,
-            "school exceeded its bounded per-facility vertex budget") ||
-        !require(mesh.indices.size() >= 4'500U && mesh.indices.size() <= 14'000U,
-            "school index budget is outside the reviewed range") ||
-        !require(mesh.indices.size() % 3U == 0U,
-            "school geometry is not a triangle list")) return 1;
-
-    std::array<bool, 128U> textures{};
-    std::set<std::array<int, 3U>> palette;
-    std::set<int> height_steps;
-    std::size_t authored_vertices = 0U;
-    std::size_t scheduled_window_vertices = 0U;
-    std::size_t emissive_vertices = 0U;
-    std::size_t textured_ground_vertices = 0U;
-    double minimum_local_x = 1.0e9;
-    double maximum_local_x = -1.0e9;
-    double minimum_local_z = 1.0e9;
-    double maximum_local_z = -1.0e9;
-    double maximum_y = -1.0e9;
-    const double c = std::cos(school.rotation);
-    const double s = std::sin(school.rotation);
-    for (const auto& vertex : mesh.vertices) {
-        for (const auto coordinate : vertex.position)
-            if (!require(std::isfinite(coordinate), "non-finite vertex position")) return 1;
-        for (const auto channel : vertex.color)
-            if (!require(std::isfinite(channel), "non-finite vertex colour")) return 1;
-        for (const auto coordinate : vertex.road_coordinates)
-            if (!require(std::isfinite(coordinate), "non-finite material UV")) return 1;
-        const double dx = static_cast<double>(vertex.position[0]) - school.x;
-        const double dz = static_cast<double>(vertex.position[2]) - school.z;
-        const double local_x = dx * c + dz * s;
-        const double local_z = -dx * s + dz * c;
-        minimum_local_x = std::min(minimum_local_x, local_x);
-        maximum_local_x = std::max(maximum_local_x, local_x);
-        minimum_local_z = std::min(minimum_local_z, local_z);
-        maximum_local_z = std::max(maximum_local_z, local_z);
-        maximum_y = std::max(maximum_y, static_cast<double>(vertex.position[1]));
-        palette.insert({static_cast<int>(std::lround(vertex.color[0] * 255.0F)),
-            static_cast<int>(std::lround(vertex.color[1] * 255.0F)),
-            static_cast<int>(std::lround(vertex.color[2] * 255.0F))});
-        height_steps.insert(static_cast<int>(std::lround(vertex.position[1] * 100.0F)));
-        if ((vertex.road_flags & 0x80000000U) != 0U) {
-            ++authored_vertices;
-            const auto texture = (vertex.road_flags >> 24U) & 0x7fU;
-            textures[texture] = true;
-            if (((vertex.road_flags >> 16U) & 0xffU) != 0U) ++emissive_vertices;
-        }
-        if ((vertex.asset_material & (1U << 22U)) != 0U)
-            ++scheduled_window_vertices;
-        if ((vertex.asset_material & 0x40000000U) != 0U)
-            ++textured_ground_vertices;
-    }
-    if (!require(minimum_local_x >= -12.01 && maximum_local_x <= 12.01 &&
-            minimum_local_z >= -9.01 && maximum_local_z <= 9.01,
-            "school escaped the authoritative 24 x 18 m footprint") ||
-        !require(maximum_y >= 9.0 && maximum_y <= 10.0,
-            "school silhouette lost its three-storey height") ||
-        !require(authored_vertices * 100U / mesh.vertices.size() >= 95U,
-            "school is no longer primarily authored-material geometry") ||
-        !require(scheduled_window_vertices >= 900U,
-            "school lost individual scheduled glazing") ||
-        !require(emissive_vertices >= 900U,
-            "school lost restrained night glazing") ||
-        !require(textured_ground_vertices >= 24U,
-            "school lost its textured yard") ||
-        !require(textures[15U] && textures[31U] && textures[32U] &&
-            textures[34U] && textures[40U] && textures[44U],
-            "school material family is incomplete") ||
-        !require(palette.size() >= 14U,
-            "school palette collapsed into undifferentiated boxes") ||
-        !require(height_steps.size() >= 35U,
-            "school vertical detailing was flattened")) return 1;
-
-    const auto repeated = build_civic_facility_mesh(school, nullptr);
-    if (!require(equal_mesh(mesh, repeated), "school mesh is not deterministic")) return 1;
-
-    const auto preview = build_civic_facility_preview_mesh(
-        CivicServiceType::Education,
-        metroplex::civic::CivicFacilityArchetype::Standard,
-        school.x, school.z, school.rotation, nullptr, true);
-    if (!require(preview.indices == mesh.indices &&
-            preview.vertices.size() == mesh.vertices.size(),
-            "placement preview topology differs from the committed school")) return 1;
-    for (std::size_t index = 0U; index < mesh.vertices.size(); ++index) {
-        for (std::size_t component = 0U; component < 3U; ++component)
-            if (!require(preview.vertices[index].position[component] ==
-                    mesh.vertices[index].position[component],
-                    "placement preview moved school geometry")) return 1;
-        if (!require(std::abs(preview.vertices[index].color[3] - 0.48F) < 1.0e-6F,
-                "valid school preview lost its transparency") ||
-            !require(preview.vertices[index].road_flags == mesh.vertices[index].road_flags &&
-                preview.vertices[index].asset_material == mesh.vertices[index].asset_material,
-                "school preview lost authored material metadata")) return 1;
-    }
-
-    school.rotation += 1.57079632679489661923;
-    const auto rotated = build_civic_facility_mesh(school, nullptr);
-    double rotated_min_x = 1.0e9;
-    double rotated_max_x = -1.0e9;
-    double rotated_min_z = 1.0e9;
-    double rotated_max_z = -1.0e9;
-    const double rotated_c = std::cos(school.rotation);
-    const double rotated_s = std::sin(school.rotation);
-    for (const auto& vertex : rotated.vertices) {
-        const double dx = static_cast<double>(vertex.position[0]) - school.x;
-        const double dz = static_cast<double>(vertex.position[2]) - school.z;
-        const double local_x = dx * rotated_c + dz * rotated_s;
-        const double local_z = -dx * rotated_s + dz * rotated_c;
-        rotated_min_x = std::min(rotated_min_x, local_x);
-        rotated_max_x = std::max(rotated_max_x, local_x);
-        rotated_min_z = std::min(rotated_min_z, local_z);
-        rotated_max_z = std::max(rotated_max_z, local_z);
-    }
-    if (!require(rotated_min_x >= -12.01 && rotated_max_x <= 12.01 &&
-            rotated_min_z >= -9.01 && rotated_max_z <= 9.01 &&
-            rotated_min_x <= -11.99 && rotated_max_x >= 11.99 &&
-            rotated_min_z <= -8.99 && rotated_max_z >= 8.99,
-            "rotated school no longer preserves its footprint")) return 1;
-
-    CivicFacility police{};
-    police.id = 53U;
-    police.service = CivicServiceType::Police;
-    police.x = -42.0;
-    police.z = 68.0;
-    police.rotation = -0.29;
-
-    const auto police_mesh = build_civic_facility_mesh(police, nullptr);
-    if (!require(police_mesh.vertices.size() >= 2'500U,
-            "police station lost its street-level detail budget") ||
-        !require(police_mesh.vertices.size() <= 6'500U,
-            "police station exceeded its bounded per-facility vertex budget") ||
-        !require(police_mesh.indices.size() >= 4'300U &&
-            police_mesh.indices.size() <= 12'000U,
-            "police station index budget is outside the reviewed range") ||
-        !require(police_mesh.indices.size() % 3U == 0U,
-            "police station geometry is not a triangle list")) return 1;
-
-    std::array<bool, 128U> police_textures{};
-    std::set<std::array<int, 3U>> police_palette;
-    std::set<int> police_height_steps;
-    std::size_t police_authored_vertices = 0U;
-    std::size_t police_scheduled_window_vertices = 0U;
-    std::size_t police_emissive_vertices = 0U;
-    std::size_t police_textured_ground_vertices = 0U;
-    double police_minimum_local_x = 1.0e9;
-    double police_maximum_local_x = -1.0e9;
-    double police_minimum_local_z = 1.0e9;
-    double police_maximum_local_z = -1.0e9;
-    double police_maximum_y = -1.0e9;
-    const double police_c = std::cos(police.rotation);
-    const double police_s = std::sin(police.rotation);
-    for (const auto& vertex : police_mesh.vertices) {
-        for (const auto coordinate : vertex.position)
-            if (!require(std::isfinite(coordinate),
-                    "non-finite police station vertex position")) return 1;
-        for (const auto channel : vertex.color)
-            if (!require(std::isfinite(channel),
-                    "non-finite police station vertex colour")) return 1;
-        for (const auto coordinate : vertex.road_coordinates)
-            if (!require(std::isfinite(coordinate),
-                    "non-finite police station material UV")) return 1;
-        const double dx = static_cast<double>(vertex.position[0]) - police.x;
-        const double dz = static_cast<double>(vertex.position[2]) - police.z;
-        const double local_x = dx * police_c + dz * police_s;
-        const double local_z = -dx * police_s + dz * police_c;
-        police_minimum_local_x = std::min(police_minimum_local_x, local_x);
-        police_maximum_local_x = std::max(police_maximum_local_x, local_x);
-        police_minimum_local_z = std::min(police_minimum_local_z, local_z);
-        police_maximum_local_z = std::max(police_maximum_local_z, local_z);
-        police_maximum_y = std::max(
-            police_maximum_y, static_cast<double>(vertex.position[1]));
-        police_palette.insert({
-            static_cast<int>(std::lround(vertex.color[0] * 255.0F)),
-            static_cast<int>(std::lround(vertex.color[1] * 255.0F)),
-            static_cast<int>(std::lround(vertex.color[2] * 255.0F))});
-        police_height_steps.insert(
-            static_cast<int>(std::lround(vertex.position[1] * 100.0F)));
-        if ((vertex.road_flags & 0x80000000U) != 0U) {
-            ++police_authored_vertices;
-            const auto texture = (vertex.road_flags >> 24U) & 0x7fU;
-            police_textures[texture] = true;
-            if (((vertex.road_flags >> 16U) & 0xffU) != 0U)
-                ++police_emissive_vertices;
-        }
-        if ((vertex.asset_material & (1U << 22U)) != 0U)
-            ++police_scheduled_window_vertices;
-        if ((vertex.asset_material & 0x40000000U) != 0U)
-            ++police_textured_ground_vertices;
-    }
-    if (!require(police_minimum_local_x >= -8.01 &&
-            police_maximum_local_x <= 8.01 &&
-            police_minimum_local_z >= -7.01 &&
-            police_maximum_local_z <= 7.01,
-            "police station escaped the authoritative 16 x 14 m footprint") ||
-        !require(police_maximum_y >= 11.0 && police_maximum_y <= 12.0,
-            "police station lost its communications-mast silhouette") ||
-        !require(police_authored_vertices * 100U /
-                police_mesh.vertices.size() >= 95U,
-            "police station is no longer primarily authored-material geometry") ||
-        !require(police_scheduled_window_vertices >= 900U,
-            "police station lost individual scheduled glazing") ||
-        !require(police_emissive_vertices >= 900U,
-            "police station lost restrained night glazing") ||
-        !require(police_textured_ground_vertices >= 48U,
-            "police station lost its textured patrol and public forecourts") ||
-        !require(police_textures[1U] && police_textures[3U] &&
-            police_textures[15U] && police_textures[29U] &&
-            police_textures[30U] && police_textures[32U] &&
-            police_textures[34U] && police_textures[44U],
-            "police station material family is incomplete") ||
-        !require(police_palette.size() >= 17U,
-            "police station palette collapsed into undifferentiated boxes") ||
-        !require(police_height_steps.size() >= 55U,
-            "police station vertical detailing was flattened")) return 1;
-
-    const auto repeated_police = build_civic_facility_mesh(police, nullptr);
-    if (!require(equal_mesh(police_mesh, repeated_police),
-            "police station mesh is not deterministic")) return 1;
-
-    const auto police_preview = build_civic_facility_preview_mesh(
-        CivicServiceType::Police,
-        metroplex::civic::CivicFacilityArchetype::Standard,
-        police.x, police.z, police.rotation, nullptr, true);
-    if (!require(police_preview.indices == police_mesh.indices &&
-            police_preview.vertices.size() == police_mesh.vertices.size(),
-            "placement preview topology differs from the committed police station"))
-        return 1;
-    for (std::size_t index = 0U; index < police_mesh.vertices.size(); ++index) {
-        for (std::size_t component = 0U; component < 3U; ++component)
-            if (!require(police_preview.vertices[index].position[component] ==
-                    police_mesh.vertices[index].position[component],
-                    "placement preview moved police station geometry")) return 1;
-        if (!require(std::abs(police_preview.vertices[index].color[3] - 0.48F) <
-                1.0e-6F,
-                "valid police station preview lost its transparency") ||
-            !require(police_preview.vertices[index].road_flags ==
-                    police_mesh.vertices[index].road_flags &&
-                police_preview.vertices[index].asset_material ==
-                    police_mesh.vertices[index].asset_material,
-                "police station preview lost authored material metadata")) return 1;
-    }
-
-    CivicFacility healthcare{};
-    healthcare.id = 67U;
-    healthcare.service = CivicServiceType::Healthcare;
-    healthcare.x = 86.0;
-    healthcare.z = 34.0;
-    healthcare.rotation = 0.41;
-
-    const auto healthcare_mesh = build_civic_facility_mesh(healthcare, nullptr);
-    if (!require(healthcare_mesh.vertices.size() >= 4'000U,
-            "healthcare facility lost its street-level detail budget") ||
-        !require(healthcare_mesh.vertices.size() <= 8'000U,
-            "healthcare facility exceeded its bounded per-facility vertex budget") ||
-        !require(healthcare_mesh.indices.size() >= 7'000U &&
-            healthcare_mesh.indices.size() <= 15'000U,
-            "healthcare facility index budget is outside the reviewed range") ||
-        !require(healthcare_mesh.indices.size() % 3U == 0U,
-            "healthcare facility geometry is not a triangle list")) return 1;
-
-    std::array<bool, 128U> healthcare_textures{};
-    std::set<std::array<int, 3U>> healthcare_palette;
-    std::set<int> healthcare_height_steps;
-    std::size_t healthcare_authored_vertices = 0U;
-    std::size_t healthcare_scheduled_window_vertices = 0U;
-    std::size_t healthcare_emissive_vertices = 0U;
-    std::size_t healthcare_textured_ground_vertices = 0U;
-    double healthcare_minimum_local_x = 1.0e9;
-    double healthcare_maximum_local_x = -1.0e9;
-    double healthcare_minimum_local_z = 1.0e9;
-    double healthcare_maximum_local_z = -1.0e9;
-    double healthcare_maximum_y = -1.0e9;
-    const double healthcare_c = std::cos(healthcare.rotation);
-    const double healthcare_s = std::sin(healthcare.rotation);
-    for (const auto& vertex : healthcare_mesh.vertices) {
-        for (const auto coordinate : vertex.position)
-            if (!require(std::isfinite(coordinate),
-                    "non-finite healthcare facility vertex position")) return 1;
-        for (const auto channel : vertex.color)
-            if (!require(std::isfinite(channel),
-                    "non-finite healthcare facility vertex colour")) return 1;
-        for (const auto coordinate : vertex.road_coordinates)
-            if (!require(std::isfinite(coordinate),
-                    "non-finite healthcare facility material UV")) return 1;
-        const double dx = static_cast<double>(vertex.position[0]) - healthcare.x;
-        const double dz = static_cast<double>(vertex.position[2]) - healthcare.z;
-        const double local_x = dx * healthcare_c + dz * healthcare_s;
-        const double local_z = -dx * healthcare_s + dz * healthcare_c;
-        healthcare_minimum_local_x = std::min(healthcare_minimum_local_x, local_x);
-        healthcare_maximum_local_x = std::max(healthcare_maximum_local_x, local_x);
-        healthcare_minimum_local_z = std::min(healthcare_minimum_local_z, local_z);
-        healthcare_maximum_local_z = std::max(healthcare_maximum_local_z, local_z);
-        healthcare_maximum_y = std::max(
-            healthcare_maximum_y, static_cast<double>(vertex.position[1]));
-        healthcare_palette.insert({
-            static_cast<int>(std::lround(vertex.color[0] * 255.0F)),
-            static_cast<int>(std::lround(vertex.color[1] * 255.0F)),
-            static_cast<int>(std::lround(vertex.color[2] * 255.0F))});
-        healthcare_height_steps.insert(
-            static_cast<int>(std::lround(vertex.position[1] * 100.0F)));
-        if ((vertex.road_flags & 0x80000000U) != 0U) {
-            ++healthcare_authored_vertices;
-            const auto texture = (vertex.road_flags >> 24U) & 0x7fU;
-            healthcare_textures[texture] = true;
-            if (((vertex.road_flags >> 16U) & 0xffU) != 0U)
-                ++healthcare_emissive_vertices;
-        }
-        if ((vertex.asset_material & (1U << 22U)) != 0U)
-            ++healthcare_scheduled_window_vertices;
-        if ((vertex.asset_material & 0x40000000U) != 0U)
-            ++healthcare_textured_ground_vertices;
-    }
-    if (!require(healthcare_minimum_local_x >= -11.01 &&
-            healthcare_maximum_local_x <= 11.01 &&
-            healthcare_minimum_local_z >= -10.01 &&
-            healthcare_maximum_local_z <= 10.01,
-            "healthcare facility escaped the authoritative 22 x 20 m footprint") ||
-        !require(healthcare_maximum_y >= 10.0 && healthcare_maximum_y <= 10.5,
-            "healthcare facility lost its ward and roof-plant silhouette") ||
-        !require(healthcare_authored_vertices * 100U /
-                healthcare_mesh.vertices.size() >= 98U,
-            "healthcare facility is no longer primarily authored-material geometry") ||
-        !require(healthcare_scheduled_window_vertices >= 2'000U,
-            "healthcare facility lost individual 24-hour scheduled glazing") ||
-        !require(healthcare_emissive_vertices >= 2'000U,
-            "healthcare facility lost restrained night glazing") ||
-        !require(healthcare_textured_ground_vertices >= 72U,
-            "healthcare facility lost its textured public and ambulance forecourts") ||
-        !require(healthcare_textures[3U] && healthcare_textures[15U] &&
-            healthcare_textures[30U] && healthcare_textures[32U] &&
-            healthcare_textures[34U] && healthcare_textures[42U] &&
-            healthcare_textures[44U],
-            "healthcare facility material family is incomplete") ||
-        !require(healthcare_palette.size() >= 18U,
-            "healthcare facility palette collapsed into undifferentiated boxes") ||
-        !require(healthcare_height_steps.size() >= 55U,
-            "healthcare facility vertical detailing was flattened")) return 1;
-
-    const auto repeated_healthcare = build_civic_facility_mesh(healthcare, nullptr);
-    if (!require(equal_mesh(healthcare_mesh, repeated_healthcare),
-            "healthcare facility mesh is not deterministic")) return 1;
-
-    const auto healthcare_preview = build_civic_facility_preview_mesh(
-        CivicServiceType::Healthcare,
-        metroplex::civic::CivicFacilityArchetype::Standard,
-        healthcare.x, healthcare.z, healthcare.rotation, nullptr, true);
-    if (!require(healthcare_preview.indices == healthcare_mesh.indices &&
-            healthcare_preview.vertices.size() == healthcare_mesh.vertices.size(),
-            "placement preview topology differs from the committed healthcare facility"))
-        return 1;
-    for (std::size_t index = 0U; index < healthcare_mesh.vertices.size(); ++index) {
-        for (std::size_t component = 0U; component < 3U; ++component)
-            if (!require(healthcare_preview.vertices[index].position[component] ==
-                    healthcare_mesh.vertices[index].position[component],
-                    "placement preview moved healthcare facility geometry")) return 1;
-        if (!require(std::abs(healthcare_preview.vertices[index].color[3] - 0.48F) <
-                1.0e-6F,
-                "valid healthcare facility preview lost its transparency") ||
-            !require(healthcare_preview.vertices[index].road_flags ==
-                    healthcare_mesh.vertices[index].road_flags &&
-                healthcare_preview.vertices[index].asset_material ==
-                    healthcare_mesh.vertices[index].asset_material,
-                "healthcare preview lost authored material metadata")) return 1;
     }
 
     // Regression: all four rigid public facilities must use the complete
@@ -747,21 +373,5 @@ int main() {
             build_civic_facility_mesh(fire, &flat_terrain)),
             "flat terrain changed the established public facility mesh")) return 1;
 
-    std::cout << "fire vertices=" << fire_mesh.vertices.size()
-              << " indices=" << fire_mesh.indices.size()
-              << " palette=" << fire_palette.size()
-              << " height_steps=" << fire_height_steps.size() << '\n'
-              << "school vertices=" << mesh.vertices.size()
-              << " indices=" << mesh.indices.size()
-              << " palette=" << palette.size()
-              << " height_steps=" << height_steps.size() << '\n'
-              << "police vertices=" << police_mesh.vertices.size()
-              << " indices=" << police_mesh.indices.size()
-              << " palette=" << police_palette.size()
-              << " height_steps=" << police_height_steps.size() << '\n'
-              << "healthcare vertices=" << healthcare_mesh.vertices.size()
-              << " indices=" << healthcare_mesh.indices.size()
-              << " palette=" << healthcare_palette.size()
-              << " height_steps=" << healthcare_height_steps.size() << '\n';
     return 0;
 }

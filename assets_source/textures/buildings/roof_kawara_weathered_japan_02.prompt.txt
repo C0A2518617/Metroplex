@@ -1,0 +1,5 @@
+Generator: OpenAI built-in image generation
+Date: 2026-09-20
+Use: seamless weathered Japanese kawara roof-field base color
+Prompt: Photorealistic orthographic dark charcoal Japanese kawara field tiles, orderly interlocking courses, subtle bluish-gray kiln variation and restrained age; top-down, repeatable courses aligned for seamless tiling; neutral diffuse overcast capture with no directional light or baked shadow. No ridge caps, edges, gutters, leaves, moss clumps, text, logos, watermark, vignette, border, dramatic highlights, crushed shadows, warped rows, or western shingles.
+Inspection: accepted candidate for roof-field comparison. Ceramic course rhythm is strong and weathering remains restrained. Runtime seam, shadow double-counting, scale, and mip behavior require renderer QA.

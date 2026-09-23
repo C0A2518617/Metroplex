@@ -76,7 +76,8 @@ if ($buildVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid root VERSION' }
     "React: player UI runtime; see web_ui/REACT-LICENSE.txt.",
     "Sound Effect Lab: identified ambient sources used under its commercial application terms; see licenses/Audio-Provenance.txt.",
     "Only the compiled Metroplex UI icon atlas is shipped; source SVG files are development inputs.",
-    "Generated/project runtime texture provenance is recorded in assets/textures/buildings/textures.manifest."
+    "Generated/project runtime texture provenance is recorded in assets/textures/buildings/textures.manifest.",
+    "OpenAI-generated terrain material prompts and provenance: assets/textures/roads/terrain_materials_20260922.provenance.txt."
 ) | Set-Content -LiteralPath (Join-Path $packageRoot 'THIRD_PARTY_NOTICES.txt')
 
 $cmakeSource = Get-Content -LiteralPath (Join-Path $repo 'CMakeLists.txt') -Raw

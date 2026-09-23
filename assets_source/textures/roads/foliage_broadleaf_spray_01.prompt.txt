@@ -1,0 +1,10 @@
+Generator: OpenAI built-in image generation tool
+Generated: 2026-09-17
+Built-in source artifact: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-e851d2b5-6cde-4540-9ef0-b7e85ffd2259.png
+Workspace copy: assets_source/textures/roads/foliage_broadleaf_spray_01.png
+Status: superseded, retained as the non-destructively preserved first generation; not listed in textures.manifest and not used by the renderer
+Superseded by: foliage_broadleaf_spray_02.png
+Reason: measured alpha coverage was 26.09 percent at alpha 128, below the desired branchlet-card density; v2 adds small leaves and twigs without enlarging the original leaves
+Use case: photorealistic-natural
+Asset type: transparent RGBA game foliage-card atlas
+Constraints: genuine transparent alpha; diffuse neutral light; no baked shadow or specular; no text, logo, watermark, border, background, fern rows, radial rosette, or vivid plastic green

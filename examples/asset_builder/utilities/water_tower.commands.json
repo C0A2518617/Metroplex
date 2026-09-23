@@ -122,12 +122,246 @@
       "double_sided": false
     },
     {
+      "op": "upsert_material",
+      "name": "Steel",
+      "texture": "iron_plate",
+      "reflectivity": 0.34,
+      "roughness": 0.56,
+      "emission": 0,
+      "color": [
+        0.6,
+        0.64,
+        0.65,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Dark",
+      "texture": "",
+      "reflectivity": 0.15,
+      "roughness": 0.7,
+      "emission": 0,
+      "color": [
+        0.11,
+        0.15,
+        0.16,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Glass",
+      "texture": "window03_dark",
+      "reflectivity": 0.48,
+      "roughness": 0.25,
+      "emission": 0,
+      "color": [
+        0.28,
+        0.42,
+        0.48,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Cladding",
+      "texture": "wall_corrugated_zinc_bluegrey_02",
+      "reflectivity": 0.12,
+      "roughness": 0.75,
+      "emission": 0,
+      "color": [
+        0.73,
+        0.75,
+        0.72,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Pipe",
+      "texture": "",
+      "reflectivity": 0.28,
+      "roughness": 0.54,
+      "emission": 0,
+      "color": [
+        0.29,
+        0.43,
+        0.43,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "White",
+      "texture": "",
+      "reflectivity": 0.2,
+      "roughness": 0.5,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.79,
+        0.77,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Yard",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.97,
+      "emission": 0,
+      "color": [
+        0.36,
+        0.37,
+        0.34,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Water",
+      "texture": "",
+      "reflectivity": 0.35,
+      "roughness": 0.24,
+      "emission": 0,
+      "color": [
+        0.15,
+        0.28,
+        0.29,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Earth",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.35,
+        0.29,
+        0.21,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "SoilCap",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.37,
+        0.4,
+        0.26,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Coal",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.96,
+      "emission": 0,
+      "color": [
+        0.1,
+        0.11,
+        0.11,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Ceramic",
+      "texture": "",
+      "reflectivity": 0.18,
+      "roughness": 0.36,
+      "emission": 0,
+      "color": [
+        0.39,
+        0.27,
+        0.19,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Safety",
+      "texture": "",
+      "reflectivity": 0.12,
+      "roughness": 0.68,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.6,
+        0.18,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
       "op": "upsert_object",
-      "name": "Tank",
-      "kind": "cylinder",
+      "name": "0000 Service yard",
+      "kind": "box",
       "position": [
         0,
-        17,
+        0.09,
         0
       ],
       "rotation": [
@@ -136,16 +370,1282 @@
         0
       ],
       "dimensions": [
-        11,
-        7,
-        11
+        25.6,
+        0.18,
+        23.6
       ],
-      "materials": "IronPlate",
-      "segments": 16
+      "materials": "Yard"
     },
     {
       "op": "upsert_object",
-      "name": "Tank Collar",
+      "name": "0001 Gate fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -8.05,
+        0.62,
+        -11.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        9.7,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        16.1,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0002 Gate fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -8.05,
+        1.1500000000000001,
+        -11.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        9.7,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        16.1,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0003 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        -11.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        23.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0004 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        -11.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        7,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6166666666666671,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0005 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        3.200000000000001,
+        0.62,
+        -11.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        7,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6166666666666663,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0006 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        12.9,
+        0.62,
+        -11.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        23.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0007 Rear fence handrail",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        0.62,
+        11.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        25.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5300000000000001,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0008 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        11.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        16,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7200000000000006,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0009 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        23.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0010 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        1.1500000000000001,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        23.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0011 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        -10.200000000000001
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0012 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        -8.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0013 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        -6.8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0014 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        -5.1000000000000005
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0015 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        -3.4000000000000004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0016 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        -1.6999999999999993
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0017 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        0.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0018 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        1.6999999999999993
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0019 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        3.4000000000000004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0020 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        5.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0021 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        6.799999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0022 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        8.500000000000002
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0023 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -12.9,
+        0.62,
+        10.200000000000001
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        25.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0024 Entrance road",
+      "kind": "box",
+      "position": [
+        0,
+        0.195,
+        -8.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.6,
+        0.03,
+        6
+      ],
+      "materials": "Asphalt"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0025 Leg concrete footing",
+      "kind": "box",
+      "position": [
+        -2.6,
+        0.35,
+        -2.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.7,
+        0.7,
+        1.7
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0026 Tower load column",
+      "kind": "cylinder",
+      "position": [
+        -2.6,
+        7.35,
+        -2.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.68,
+        13.3,
+        0.68
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0027 Leg concrete footing",
+      "kind": "box",
+      "position": [
+        -2.6,
+        0.35,
+        2.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.7,
+        0.7,
+        1.7
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0028 Tower load column",
+      "kind": "cylinder",
+      "position": [
+        -2.6,
+        7.35,
+        2.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.68,
+        13.3,
+        0.68
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0029 Tower cross brace",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        3.0,
+        -2.6
+      ],
+      "rotation": [
+        52.43140797117251,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.2
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0030 Tower cross brace",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        3.0,
+        -2.6
+      ],
+      "rotation": [
+        52.43140797117251,
+        -90.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.2
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0031 Tower cross brace",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        7.0,
+        -2.6
+      ],
+      "rotation": [
+        52.43140797117251,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.2
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0032 Tower cross brace",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        7.0,
+        -2.6
+      ],
+      "rotation": [
+        52.43140797117251,
+        -90.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.2
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0033 Tower cross brace",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        11.0,
+        -2.6
+      ],
+      "rotation": [
+        52.43140797117251,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.2
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0034 Tower cross brace",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        11.0,
+        -2.6
+      ],
+      "rotation": [
+        52.43140797117251,
+        -90.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.2
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0035 Tower side brace",
+      "kind": "cylinder",
+      "position": [
+        -2.6,
+        3.0,
+        0.0
+      ],
+      "rotation": [
+        52.43140797117251,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0036 Tower side brace",
+      "kind": "cylinder",
+      "position": [
+        -2.6,
+        3.0,
+        0.0
+      ],
+      "rotation": [
+        52.43140797117251,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0037 Tower side brace",
+      "kind": "cylinder",
+      "position": [
+        -2.6,
+        7.0,
+        0.0
+      ],
+      "rotation": [
+        52.43140797117251,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0038 Tower side brace",
+      "kind": "cylinder",
+      "position": [
+        -2.6,
+        7.0,
+        0.0
+      ],
+      "rotation": [
+        52.43140797117251,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0039 Tower side brace",
+      "kind": "cylinder",
+      "position": [
+        -2.6,
+        11.0,
+        0.0
+      ],
+      "rotation": [
+        52.43140797117251,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0040 Tower side brace",
+      "kind": "cylinder",
+      "position": [
+        -2.6,
+        11.0,
+        0.0
+      ],
+      "rotation": [
+        52.43140797117251,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.19,
+        6.560487786742691,
+        0.19
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0041 Load distribution ring",
       "kind": "cylinder",
       "position": [
         0,
@@ -158,20 +1658,20 @@
         0
       ],
       "dimensions": [
-        11.6,
-        0.6,
-        11.6
+        8.8,
+        0.8,
+        8.8
       ],
-      "materials": "IronPlate",
-      "segments": 16
+      "materials": "Steel",
+      "segments": 32
     },
     {
       "op": "upsert_object",
-      "name": "Tank Roof",
+      "name": "0042 Elevated reservoir shell",
       "kind": "cylinder",
       "position": [
         0,
-        21.0,
+        17.15,
         0
       ],
       "rotation": [
@@ -180,21 +1680,21 @@
         0
       ],
       "dimensions": [
-        9.8,
-        1.2,
-        9.8
+        10.4,
+        6.3,
+        10.4
       ],
-      "materials": "IronPlate",
-      "segments": 16
+      "materials": "Steel",
+      "segments": 32
     },
     {
       "op": "upsert_object",
-      "name": "Legs",
+      "name": "0043 Elevated reservoir roof course 0",
       "kind": "cylinder",
       "position": [
-        -3.2,
-        7,
-        -3.2
+        0,
+        20.335,
+        0
       ],
       "rotation": [
         0,
@@ -202,62 +1702,359 @@
         0
       ],
       "dimensions": [
-        0.75,
-        14,
-        0.75
+        10.4,
+        0.045,
+        10.4
       ],
-      "materials": "IronPlate",
-      "array_count": [
-        2,
-        1,
-        2
-      ],
-      "array_spacing": [
-        6.4,
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0044 Elevated reservoir roof course 1",
+      "kind": "cylinder",
+      "position": [
         0,
-        6.4
+        20.375,
+        0
       ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.533333333333333,
+        0.045,
+        9.533333333333333
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0045 Elevated reservoir roof course 2",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.415,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        8.666666666666668,
+        0.045,
+        8.666666666666668
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0046 Elevated reservoir roof course 3",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.455000000000002,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.800000000000001,
+        0.045,
+        7.800000000000001
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0047 Elevated reservoir roof course 4",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.495,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.9333333333333345,
+        0.045,
+        6.9333333333333345
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0048 Elevated reservoir roof course 5",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.535,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.066666666666666,
+        0.045,
+        6.066666666666666
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0049 Elevated reservoir roof course 6",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.575,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.2,
+        0.045,
+        5.2
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0050 Elevated reservoir roof course 7",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.615000000000002,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.333333333333333,
+        0.045,
+        4.333333333333333
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0051 Elevated reservoir roof course 8",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.655,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.4666666666666672,
+        0.045,
+        3.4666666666666672
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0052 Elevated reservoir roof course 9",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.695,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.6,
+        0.045,
+        2.6
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0053 Elevated reservoir roof course 10",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.735,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.733333333333333,
+        0.045,
+        1.733333333333333
+      ],
+      "materials": "Steel",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0054 Elevated reservoir roof course 11",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.775000000000002,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.866666666666667,
+        0.045,
+        0.866666666666667
+      ],
+      "materials": "Steel",
       "segments": 8
     },
     {
       "op": "upsert_object",
-      "name": "Leg Braces",
-      "kind": "box",
+      "name": "0055 Elevated reservoir circumferential seam",
+      "kind": "cylinder",
       "position": [
         0,
-        7.0,
-        -3.2
+        14.2,
+        0
       ],
       "rotation": [
         0,
         0,
-        28
+        0
       ],
       "dimensions": [
-        0.35,
-        8.8,
-        0.35
+        10.47,
+        0.045,
+        10.47
       ],
-      "materials": "IronPlate",
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        1.8790000000000013,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0056 Elevated reservoir circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        0,
+        18.158,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10.47,
+        0.045,
+        10.47
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        2.0219999999999985,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0057 Elevated reservoir shell weld",
+      "kind": "cylinder",
+      "position": [
+        -5.21,
+        17.15,
+        6.38040982355771e-16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        6.3,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
       "array_count": [
         2,
         1,
         1
       ],
       "array_spacing": [
+        10.42,
         0,
-        0,
-        6.4
+        0
       ]
     },
     {
       "op": "upsert_object",
-      "name": "Tank Ladder",
-      "kind": "box",
+      "name": "0058 Elevated reservoir shell weld",
+      "kind": "cylinder",
       "position": [
-        5.1,
-        7.8,
-        0
+        -4.511992353716925,
+        17.15,
+        2.6049999999999995
       ],
       "rotation": [
         0,
@@ -265,42 +2062,1444 @@
         0
       ],
       "dimensions": [
-        0.35,
-        12,
-        0.25
+        0.036,
+        6.3,
+        0.036
       ],
-      "materials": "IronPlate"
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.02398470743385,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Outlet Pipe",
+      "name": "0059 Elevated reservoir shell weld",
       "kind": "cylinder",
       "position": [
-        3.5,
-        1.1,
-        0
+        -2.6049999999999986,
+        17.15,
+        4.511992353716925
       ],
       "rotation": [
         0,
         0,
-        90
+        0
       ],
       "dimensions": [
-        0.55,
-        7,
-        0.55
+        0.036,
+        6.3,
+        0.036
       ],
-      "materials": "IronPlate",
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.209999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0060 Elevated reservoir shell weld",
+      "kind": "cylinder",
+      "position": [
+        3.190204911778855e-16,
+        17.15,
+        5.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        6.3,
+        0.036
+      ],
+      "materials": "Dark",
       "segments": 8
     },
     {
       "op": "upsert_object",
-      "name": "Service Hut",
+      "name": "0061 Elevated reservoir shell weld",
+      "kind": "cylinder",
+      "position": [
+        -4.511992353716925,
+        17.15,
+        -2.6050000000000004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        6.3,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.023984707433849,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0062 Elevated reservoir shell weld",
+      "kind": "cylinder",
+      "position": [
+        -2.605000000000002,
+        17.15,
+        -4.511992353716924
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        6.3,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.210000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0063 Elevated reservoir shell weld",
+      "kind": "cylinder",
+      "position": [
+        -9.570614735336564e-16,
+        17.15,
+        -5.21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        6.3,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0064 Elevated reservoir ladder rail",
+      "kind": "cylinder",
+      "position": [
+        -0.34,
+        17.55,
+        -5.42
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        7.100000000000001,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.68,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0065 Full-height access rung 46",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        13.999999999999998,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0066 Full-height access rung 47",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        14.299999999999999,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0067 Full-height access rung 48",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        14.599999999999998,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0068 Full-height access rung 49",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        14.899999999999999,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0069 Full-height access rung 50",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        15.2,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0070 Full-height access rung 51",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        15.499999999999998,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0071 Full-height access rung 52",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        15.799999999999999,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0072 Full-height access rung 53",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        16.099999999999998,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0073 Full-height access rung 54",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        16.4,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0074 Full-height access rung 55",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        16.7,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0075 Full-height access rung 56",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        17.0,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0076 Full-height access rung 57",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        17.299999999999997,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0077 Full-height access rung 58",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        17.599999999999998,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0078 Full-height access rung 59",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        17.9,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0079 Full-height access rung 60",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        18.2,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0080 Full-height access rung 61",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        18.5,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0081 Full-height access rung 62",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        18.799999999999997,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0082 Full-height access rung 63",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        19.099999999999998,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0083 Full-height access rung 64",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        19.4,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0084 Full-height access rung 65",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        19.7,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0085 Full-height access rung 66",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        20.0,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0086 Full-height access rung 67",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        20.299999999999997,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.23000000000000043
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0087 Elevated reservoir roof vent",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.95,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.32,
+        0.42,
+        0.32
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0088 Elevated reservoir access hatch",
+      "kind": "cylinder",
+      "position": [
+        0.5,
+        20.650000000000002,
+        -0.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.76,
+        0.12,
+        0.76
+      ],
+      "materials": "Dark",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0089 Elevated reservoir outlet",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        14.55,
+        -5.7
+      ],
+      "rotation": [
+        90.0,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.0,
+        0.4
+      ],
+      "materials": "Pipe",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0090 Reservoir bearing plate",
+      "kind": "cylinder",
+      "position": [
+        0,
+        13.9,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10.6,
+        0.3,
+        10.6
+      ],
+      "materials": "Steel",
+      "segments": 32
+    },
+    {
+      "op": "upsert_object",
+      "name": "0091 Water riser",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        7.300000000000001,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        14.0,
+        0.8
+      ],
+      "materials": "Pipe",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0092 Discharge to pump house",
+      "kind": "cylinder",
+      "position": [
+        4.0,
+        1.0,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.6,
+        8.0,
+        0.6
+      ],
+      "materials": "Pipe",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0093 Full-height access rail",
+      "kind": "cylinder",
+      "position": [
+        -0.34,
+        10.85,
+        -5.65
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        21.3,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.68,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0094 Full-height access rung 0",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        0.2,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        46,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.3,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0095 Full-height access rung 68",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        20.599999999999998,
+        -5.65
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.68,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0096 Ladder landing",
+      "kind": "box",
+      "position": [
+        0,
+        4.8,
+        -4.8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2,
+        0.15,
+        2
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        4.8,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0097 Ladder landing",
+      "kind": "box",
+      "position": [
+        0,
+        14,
+        -4.8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2,
+        0.15,
+        2
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0098 Landing bracket",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        4.05,
+        -4.1
+      ],
+      "rotation": [
+        63.43494882292201,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.18,
+        3.3541019662496843,
+        0.18
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        4.8,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0099 Landing bracket",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        13.25,
+        -4.1
+      ],
+      "rotation": [
+        63.43494882292201,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.18,
+        3.3541019662496843,
+        0.18
+      ],
+      "materials": "Steel",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "0100 Landing guard handrail",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        5.32,
+        -5.85
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        2.0,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5299999999999994,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0101 Landing guard handrail",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        10.12,
+        -5.85
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        2.0,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5300000000000011,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0102 Landing guard handrail",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        14.52,
+        -5.85
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        2.0,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5300000000000011,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0103 Landing guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        -1.0,
+        5.32,
+        -5.85
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0104 Landing guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        -1.0,
+        10.12,
+        -5.85
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0105 Landing guard stanchion",
+      "kind": "cylinder",
+      "position": [
+        -1.0,
+        14.52,
+        -5.85
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0106 Pump control hut foundation",
       "kind": "box",
       "position": [
         8,
-        2,
+        0.25,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
         0
+      ],
+      "dimensions": [
+        6.3,
+        0.5,
+        6.3
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0107 Pump control hut walls",
+      "kind": "box",
+      "position": [
+        8,
+        2.2,
+        1
       ],
       "rotation": [
         0,
@@ -309,19 +3508,19 @@
       ],
       "dimensions": [
         6,
-        4,
-        7
+        3.6,
+        6
       ],
       "materials": "Concrete"
     },
     {
       "op": "upsert_object",
-      "name": "Service Hut Roof",
+      "name": "0108 Pump control hut roof membrane",
       "kind": "box",
       "position": [
         8,
-        4.35,
-        0
+        4.08,
+        1
       ],
       "rotation": [
         0,
@@ -329,95 +3528,612 @@
         0
       ],
       "dimensions": [
-        6.5,
-        0.7,
-        7.5
+        6,
+        0.16,
+        6
       ],
       "materials": "Roof"
     },
     {
       "op": "upsert_object",
-      "name": "Fence North",
-      "kind": "plane",
+      "name": "0109 Pump control hut parapet",
+      "kind": "box",
       "position": [
-        0,
-        1.1,
-        -12.0
+        8,
+        4.23,
+        -1.9
       ],
       "rotation": [
-        90,
+        0,
         0,
         0
       ],
       "dimensions": [
-        26,
-        1,
-        2.2
+        6,
+        0.46,
+        0.2
       ],
-      "materials": "Fence"
+      "materials": "Concrete",
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        5.8
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence South",
-      "kind": "plane",
+      "name": "0110 Pump control hut parapet end",
+      "kind": "box",
       "position": [
-        0,
-        1.1,
-        12.0
+        5.1,
+        4.23,
+        1
       ],
       "rotation": [
-        90,
+        0,
         0,
         0
       ],
       "dimensions": [
-        26,
-        1,
-        2.2
+        0.2,
+        0.46,
+        6
       ],
-      "materials": "Fence"
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.800000000000001,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence West",
-      "kind": "plane",
+      "name": "0111 Pump control hut recessed window",
+      "kind": "box",
       "position": [
-        -13.0,
-        1.1,
-        0
+        6.5,
+        2.4,
+        -2.04
       ],
       "rotation": [
-        90,
-        90,
+        0,
+        0,
         0
       ],
       "dimensions": [
-        24,
-        1,
-        2.2
+        1.9500000000000002,
+        1.3,
+        0.08
       ],
-      "materials": "Fence"
+      "materials": "Glass",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence East",
-      "kind": "plane",
+      "name": "0112 Pump control hut window mullion",
+      "kind": "box",
       "position": [
-        13.0,
-        1.1,
-        0
+        6.5,
+        2.4,
+        -2.09
       ],
       "rotation": [
-        90,
-        90,
+        0,
+        0,
         0
       ],
       "dimensions": [
-        24,
-        1,
-        2.2
+        0.07,
+        1.38,
+        0.06
       ],
-      "materials": "Fence"
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0113 Pump control hut sill",
+      "kind": "box",
+      "position": [
+        6.5,
+        1.68,
+        -2.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.19,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0114 Pump control hut recessed window",
+      "kind": "box",
+      "position": [
+        6.5,
+        2.4,
+        4.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9500000000000002,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0115 Pump control hut window mullion",
+      "kind": "box",
+      "position": [
+        6.5,
+        2.4,
+        4.09
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0116 Pump control hut sill",
+      "kind": "box",
+      "position": [
+        6.5,
+        1.68,
+        4.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.19,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0117 Pump control hut column bay",
+      "kind": "box",
+      "position": [
+        5.0,
+        2.2,
+        -2.08
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        3.6,
+        0.17
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0118 Pump control hut AHU plinth",
+      "kind": "box",
+      "position": [
+        6.62,
+        4.23,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        0.3,
+        1.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.7600000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0119 Pump control hut AHU",
+      "kind": "box",
+      "position": [
+        6.62,
+        4.85,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.8,
+        1.1,
+        1.5
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.7600000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0120 Pump control hut AHU louvre",
+      "kind": "box",
+      "position": [
+        6.62,
+        4.49,
+        0.21999999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.7600000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0121 Pump control hut AHU louvre",
+      "kind": "box",
+      "position": [
+        6.62,
+        4.66,
+        0.21999999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.7600000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0122 Pump control hut AHU louvre",
+      "kind": "box",
+      "position": [
+        6.62,
+        4.83,
+        0.21999999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.7600000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0123 Pump control hut AHU louvre",
+      "kind": "box",
+      "position": [
+        6.62,
+        5.0,
+        0.21999999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.7600000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0124 Pump control hut AHU louvre",
+      "kind": "box",
+      "position": [
+        6.62,
+        5.17,
+        0.21999999999999997
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.7600000000000007,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0125 Pump control hut service door",
+      "kind": "box",
+      "position": [
+        8,
+        1.75,
+        -2.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3,
+        3,
+        0.12
+      ],
+      "materials": "Dark"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0126 Pump control hut shutter slat",
+      "kind": "box",
+      "position": [
+        8,
+        0.4,
+        -2.18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.25,
+        0.04,
+        0.05
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        12,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.24,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0127 Pump control hut door hood",
+      "kind": "box",
+      "position": [
+        8,
+        3.4,
+        -2.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.8,
+        0.16,
+        1.1
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0128 Pump control hut rainwater pipe",
+      "kind": "cylinder",
+      "position": [
+        5.2,
+        2.0,
+        4.12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.16,
+        4,
+        0.16
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.6000000000000005,
+        0,
+        0
+      ]
     }
   ]
 }

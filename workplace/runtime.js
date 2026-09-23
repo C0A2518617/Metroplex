@@ -272,8 +272,8 @@ window.enrichCityArticle = (source, locale) => {
 
   const help = document.createElement('div');
   help.className = 'native-help';
-  help.textContent = currentLocale().startsWith('en') ? 'Inspect buildings with the magnifier. Use the toolbar to build your city.' :
-    '虫眼鏡で建物を調査し、各ツールで都市を整備しましょう。';
+  help.textContent = currentLocale().startsWith('en') ? 'Press Esc to finish construction, then click a building, road, facility, or utility to inspect it. Use the bottom bar to build your city.' :
+    'Escで建設を終了し、建物・道路・施設・インフラを直接クリックして調査できます。下端バーから都市を整備しましょう。';
   document.getElementById('frame').appendChild(help);
   setTimeout(() => { help.style.opacity = '0'; }, 6500);
 
@@ -368,7 +368,7 @@ window.enrichCityArticle = (source, locale) => {
     ['Demolished', '撤去済み'], ['Mixed Use', '複合用途'],
     ['Condition', '状態'], ['Land value', '土地価格'],
     ['Residential', '住宅'], ['Commercial', '商業'], ['Industrial', '産業'],
-    ['Office', 'オフィス'], ['One way', '一方通行'], ['Two way', '双方向'],
+    ['Office', 'オフィス'], ['Low', '低密度'], ['Medium', '中密度'], ['High', '高密度'], ['One way', '一方通行'], ['Two way', '双方向'],
     ['Grade separated', '立体交差'], ['Surface', '地上'],
     ['Water Plant', '浄水場'], ['Sewage Treatment Plant', '下水処理場'],
     ['Oil Power Plant', '石油発電所'], ['Mega Solar Farm', 'メガソーラー'],
@@ -603,11 +603,19 @@ window.enrichCityArticle = (source, locale) => {
     }
     return item;
   };
+  let lastInspectionRenderKey = '';
   const updateInspection = inspection => {
     const panel = document.getElementById('inspectorPanel');
     if (!panel) return;
     const visible = Boolean(inspection?.visible);
     latestInspection = inspection || null;
+    // Native snapshots arrive at 10 Hz even while paused. Preserve existing
+    // DOM/focus when selection diagnostics have not changed; locale/mode and
+    // ending name editing deliberately invalidate this render identity.
+    const renderKey = JSON.stringify([inspection || null, currentLocale(), inspectionMode,
+      document.activeElement === document.getElementById('inspectionTitle')]);
+    if (renderKey === lastInspectionRenderKey) return;
+    lastInspectionRenderKey = renderKey;
     panel.classList.toggle('open', visible);
     panel.classList.toggle('advanced', inspectionMode === 'advanced');
     panel.setAttribute('aria-hidden', visible ? 'false' : 'true');
@@ -773,14 +781,14 @@ window.enrichCityArticle = (source, locale) => {
   const tutorialTargets = {
     RoadMenu: '[data-tool="roads"]',
     ZoningMenu: '[data-tool="zones"]',
-    ElectricityTool: '[data-tool="build"]',
-    WaterTool: '[data-tool="build"]',
-    SewageTool: '[data-tool="build"]',
+    ElectricityTool: '[data-build-category="power"]',
+    WaterTool: '[data-build-category="water"]',
+    SewageTool: '[data-build-category="water"]',
     SimulationControls: '.speed',
-    InspectTool: '[data-tool="select"]',
+    InspectTool: '#frame',
     DataViewButton: '#heatBtn',
     FinanceButton: '[data-tool="budget"]',
-    CivicMenu: '[data-tool="build"]',
+    CivicMenu: '[data-build-category="fire"], [data-build-category="police"], [data-build-category="healthcare"], [data-build-category="education"]',
     RailMenu: '[data-tool="transit"]'
   };
   const visibleTutorialTarget = selector => {
@@ -826,7 +834,8 @@ window.enrichCityArticle = (source, locale) => {
       const itemId = substep === 0 ? `build.${suffix}` : `utility.line.${suffix}`;
       const categoryId = substep === 0 ? 'utilities' : 'networks';
       return firstVisibleTutorialTarget(
-        `[data-mp-item-id="${itemId}"]`, `[data-mp-category-id="${categoryId}"]`, '[data-tool="build"]');
+        `[data-mp-item-id="${itemId}"]`, `[data-mp-category-id="${categoryId}"]`,
+        `[data-build-category="${step === 3 ? 'power' : 'water'}"]`);
     }
     if (step === 11) {
       const line = latestRailTutorialState?.line || {};
@@ -845,7 +854,7 @@ window.enrichCityArticle = (source, locale) => {
         '#railLineFinish', '.mp-line-builder button.primary', '.mp-line-builder');
     }
     if (step === 10) return firstVisibleTutorialTarget(
-      '[data-mp-item-id="build.fire"]', '[data-mp-category-id="safety"]', '[data-tool="build"]');
+      '[data-mp-item-id="build.fire"]', '[data-build-category="fire"]');
     return visibleTutorialTarget(tutorialTargets[tutorial?.highlight]);
   };
   let lastTutorialKey = '';
@@ -916,6 +925,7 @@ window.enrichCityArticle = (source, locale) => {
     'civic.health.outcome':['住民の健康状態が悪化しています','医療の実効予算、処理能力、上下水の状態が、長期的な健康成果へ反映されています。','医療能力、上下水、政策成果グラフを確認してください。'],
     'civic.education.outcome':['人的資本が低下しています','教育の実効予算と処理能力が、時間をかけて人的資本へ反映されています。','教育能力と政策成果グラフを比較してください。'],
     'finance.policy_transition':['政策変更を段階的に反映しています','決定した税率またはサービス予算へ、実効値が毎月50%ずつ近づいています。','グラフの政策マーカーと実効値を確認してから次の変更を行ってください。'],
+    'finance.fire.low_utilization':['消防能力に大きな余裕があります','現在需要に対して、予算化された消防能力の利用率が低いまま経常赤字になっています。','増税の前に消防予算の縮小を検討してください。実効能力は毎月段階的に低下するため、各段階で消防サービスを確認してください。'],
     'freight.logistics_constraint':['物流能力が経済を制約しています','貨物需要が到達可能な輸送能力を超えています。','貨物ボトルネックと都市外接続を確認してください。'],
     'economy.vacancy':['空室・空床が多すぎます','建物供給が入居や事業活動より速く増えています。','需要、交通アクセス、追加ゾーニングを見直してください。'],
     'development.zoning_mismatch':['ゾーンと現在需要が一致していません','開発可能な用途と、成立する開発需要が異なっています。','ゾーンの用途配分と到達性を見直してください。'],
@@ -1119,7 +1129,8 @@ window.enrichCityArticle = (source, locale) => {
     else if (isNews && !news && key === 'rail.ridership.10000')
       news = ['鉄道利用者が10,000人に到達', '旅客鉄道が新しい利用者数の節目を迎えました。'];
     else if (isNews && !news && key.startsWith('milestone.game.'))
-      news = ['都市マイルストーン達成', '都市の成長が新しい計画段階へ進みました。'];
+      news = [`${['集落', '町', '都市', '地域中心都市', '大都市'][Number(key.split('.').pop())] || '都市マイルストーン'}に到達`,
+        '都市の成長が新しい計画段階へ進みました。'];
     if (news) [item.title, item.summary] = news;
     if (isNews && key.startsWith('event.')) {
       if (String(item.title).includes('Utility Capacity Incident')) {
@@ -1151,6 +1162,8 @@ window.enrichCityArticle = (source, locale) => {
       finance:'DataEconomy', rail:'DataRail'
     };
     const english = currentLocale().toLowerCase().startsWith('en');
+    const japaneseLabels = { power:'電力', water:'上水', sewage:'下水', fire:'消防', police:'警察',
+      health:'医療', education:'教育', road:'道路', housing:'住宅', employment:'雇用', finance:'財政', rail:'鉄道' };
     const englishLabels = {
       power:'Power', water:'Water', sewage:'Sewage', fire:'Fire', police:'Police',
       health:'Healthcare', education:'Education', road:'Roads', housing:'Housing',
@@ -1173,7 +1186,7 @@ window.enrichCityArticle = (source, locale) => {
         Number.isFinite(capacityRatio) && capacityRatio >= 0;
       const percent = compactRatio(hasCapacity ? capacityRatio : quality);
       const labelText = english ? (englishLabels[status.key] || status.label || 'City status') :
-        (status.label || '都市状態');
+        (japaneseLabels[status.key] || status.label || '都市状態');
       const servicePercent = `${Math.round(quality * 100)}%`;
       let displayPercent = servicePercent;
       const raw = Number(status.displayRatio);
@@ -1359,6 +1372,8 @@ window.enrichCityArticle = (source, locale) => {
     const activeTier = document.querySelector('.feed-filter.active')?.dataset.tier || 'all';
     const selection = window.selectCityFeed(items, cityFeedArchive, activeTier, cityFeedLimit);
     const visibleItems = selection.items.map(localizeFeedItem);
+    // The ambient ticker must not disappear when the Feed is filtered to alerts.
+    window.updateCityFeedTicker?.(items.filter(item => !item.archived).map(localizeFeedItem));
     const feedIsOpen = document.getElementById('feedPanel')?.classList.contains('open') === true;
     let emittedToast = false;
     updateAdvisorPanel(items.filter(item => !item.archived).map(localizeFeedItem));
@@ -1482,10 +1497,14 @@ window.enrichCityArticle = (source, locale) => {
     updateCityFeedBadge();
   };
   let latestTutorial = null;
-  document.addEventListener('metroplex:localechange', () => {
+  document.addEventListener('metroplex:localechange', event => {
     refreshArchiveLabel();
     if (latestCityFeed.length) updateCityFeed(latestCityFeed);
     if (latestTutorial) updateTutorial(latestTutorial);
+    if (event.detail?.source !== 'native') {
+      const language = event.detail?.locale === 'en-US' ? 'en' : 'ja';
+      send({ type:'uiLocale', language });
+    }
   });
 
   const updateTutorial = tutorial => {
@@ -1558,7 +1577,7 @@ window.enrichCityArticle = (source, locale) => {
       status.hidden = !(tutorial.waitingForUnlock || tutorial.waitingForSimulation);
       status.classList.toggle('unlock', Boolean(tutorial.waitingForUnlock));
       status.textContent = tutorial.waitingForUnlock ?
-        `${english ? 'Settlement unlock progress' : 'Settlement 解禁進捗'} ${Math.round(Math.max(0, Math.min(1, Number(tutorial.unlockProgress) || 0)) * 100)}%` :
+        `${english ? 'Settlement milestone progress' : '集落マイルストーン進捗'} ${Math.round(Math.max(0, Math.min(1, Number(tutorial.unlockProgress) || 0)) * 100)}%` :
         tutorial.waitingForSimulation ? (english ? 'Waiting for simulation update' : 'シミュレーション更新を待っています') : '';
     }
     document.getElementById('tutorialProgress').style.width =
@@ -1765,11 +1784,59 @@ window.enrichCityArticle = (source, locale) => {
     send({ type:'roadBuilder', ...detail });
   });
 
+  // BEGIN INPUT OWNERSHIP (also executed by the headless regression)
+  window.MetroplexInputOwnership = {
+    isTextEntry: target => target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ||
+      Boolean(target?.isContentEditable),
+    blockingModalOpen: (root = document) => Boolean(root.querySelector(
+      '.title-layer:not([hidden]), .modal-layer.open, .article-layer.open, ' +
+      '.data-layer.open, .menu-layer.open, .road-builder-layer:not([hidden]), ' +
+      '.system-layer:not([hidden])')),
+    worldPointerAllowed: (target, frame, modal, pointer) =>
+      target === frame && !modal && !pointer,
+    createPointerTracker: () => {
+      let captured = false;
+      return {
+        capture() { captured = true; },
+        release() { captured = false; },
+        active() { return captured; },
+      };
+    },
+    createKeyTracker: publish => {
+      const forwarded = new Set();
+      return {
+        press(key) {
+          if (forwarded.has(key)) return false;
+          forwarded.add(key); publish('down', key); return true;
+        },
+        release(key) {
+          if (!forwarded.delete(key)) return false;
+          publish('up', key); return true;
+        },
+        releaseAll() {
+          for (const key of [...forwarded]) {
+            forwarded.delete(key); publish('up', key);
+          }
+        },
+        has: key => forwarded.has(key),
+      };
+    },
+  };
+  // END INPUT OWNERSHIP
+
   const frame = document.getElementById('frame');
+  const textEntry = window.MetroplexInputOwnership.isTextEntry;
+  const blockingModalOpen = window.MetroplexInputOwnership.blockingModalOpen;
+  const worldPointerAllowed = window.MetroplexInputOwnership.worldPointerAllowed;
+  const forwardedKeys = window.MetroplexInputOwnership.createKeyTracker((phase, key) =>
+    send({ type:'key', phase, key }));
   let worldPointer = null;
   let pendingWorldPointerMove = null;
   let pendingPhotoFocus = null;
   let worldPointerMoveFrame = 0;
+  const uiPointerCapture = window.MetroplexInputOwnership.createPointerTracker();
+  let lastInputCapture = '';
   const coordinates = event => ({
     x: event.clientX, y: event.clientY,
     viewportWidth: innerWidth, viewportHeight: innerHeight
@@ -1784,7 +1851,7 @@ window.enrichCityArticle = (source, locale) => {
     pendingWorldPointerMove = null;
   };
   frame.addEventListener('pointerdown', event => {
-    if (event.target !== frame) return;
+    if (!worldPointerAllowed(event.target, frame, blockingModalOpen(), uiPointerCapture.active())) return;
     flushWorldPointerMove();
     worldPointer = { id:event.pointerId, button:event.button };
     frame.setPointerCapture(event.pointerId);
@@ -1792,6 +1859,7 @@ window.enrichCityArticle = (source, locale) => {
     event.preventDefault();
   });
   frame.addEventListener('pointermove', event => {
+    if (!worldPointerAllowed(event.target, frame, blockingModalOpen(), uiPointerCapture.active())) return;
     if (event.target === frame && photoEnabled && innerWidth > 0 && innerHeight > 0) {
       pendingPhotoFocus = {u:Math.max(0,Math.min(1,event.clientX/innerWidth)),
         v:Math.max(0,Math.min(1,event.clientY/innerHeight))};
@@ -1815,15 +1883,20 @@ window.enrichCityArticle = (source, locale) => {
     worldPointer = null;
   });
   const cancelWorldPointer = event => {
-    if (worldPointer?.id !== event.pointerId) return;
+    if (!worldPointer || (event?.pointerId !== undefined &&
+        worldPointer.id !== event.pointerId)) return;
     flushWorldPointerMove();
-    send({ type: 'pointer', phase: 'cancel', button: worldPointer.button, ...coordinates(event) });
+    const point = event?.clientX !== undefined ? coordinates(event) : {
+      x:0, y:0, viewportWidth:Math.max(1, innerWidth),
+      viewportHeight:Math.max(1, innerHeight),
+    };
+    send({ type: 'pointer', phase: 'cancel', button: worldPointer.button, ...point });
     worldPointer = null;
   };
   frame.addEventListener('pointercancel', cancelWorldPointer);
   frame.addEventListener('lostpointercapture', cancelWorldPointer);
   frame.addEventListener('wheel', event => {
-    if (event.target !== frame) return;
+    if (!worldPointerAllowed(event.target, frame, blockingModalOpen(), uiPointerCapture.active())) return;
     send({ type: 'wheel', delta: -event.deltaY / 120, ...coordinates(event) });
     event.preventDefault();
   }, { passive: false });
@@ -1831,16 +1904,93 @@ window.enrichCityArticle = (source, locale) => {
     if (event.target === frame) event.preventDefault();
   });
 
-  const textEntry = target => target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ||
-    target?.isContentEditable;
+  const publishInputCapture = () => {
+    const state = {
+      modal:blockingModalOpen(), text:textEntry(document.activeElement),
+      pointer:uiPointerCapture.active(),
+    };
+    const serialized = `${state.modal}:${state.text}:${state.pointer}`;
+    if (serialized === lastInputCapture) return;
+    lastInputCapture = serialized;
+    send({ type:'uiInputCapture', ...state });
+  };
+  const releaseWorldInput = event => {
+    forwardedKeys.releaseAll();
+    cancelWorldPointer(event);
+  };
+  document.addEventListener('pointerdown', event => {
+    if (event.target !== frame) uiPointerCapture.capture();
+    else uiPointerCapture.release();
+    if (uiPointerCapture.active()) releaseWorldInput(event);
+    publishInputCapture();
+  }, true);
+  const releaseUiPointer = () => {
+    if (!uiPointerCapture.active()) return;
+    uiPointerCapture.release();
+    publishInputCapture();
+  };
+  document.addEventListener('pointerup', releaseUiPointer, true);
+  document.addEventListener('pointercancel', releaseUiPointer, true);
+  document.addEventListener('lostpointercapture', releaseUiPointer, true);
+  // A mouse released outside WebView may not deliver its pointerup to the
+  // original UI element. The first uncaptured hover back in the document must
+  // not leave native world input permanently blocked.
+  document.addEventListener('pointermove', event => {
+    if (uiPointerCapture.active() && event.buttons === 0) releaseUiPointer();
+  }, true);
+  document.addEventListener('focusin', event => {
+    if (textEntry(event.target)) releaseWorldInput(event);
+    publishInputCapture();
+  }, true);
+  document.addEventListener('focusout', () => queueMicrotask(publishInputCapture), true);
+  const captureObserver = new MutationObserver(() => {
+    if (blockingModalOpen()) releaseWorldInput();
+    publishInputCapture();
+  });
+  captureObserver.observe(document.documentElement, {
+    subtree:true, attributes:true, attributeFilter:['class','hidden','aria-hidden'],
+  });
+  window.addEventListener('blur', () => {
+    uiPointerCapture.release();
+    releaseWorldInput();
+    publishInputCapture();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      uiPointerCapture.release();
+      releaseWorldInput();
+    }
+    publishInputCapture();
+  });
+  publishInputCapture();
+
   document.addEventListener('keydown', event => {
-    if (event.key === 'F11' || event.key === 'F2' || event.key === 'F5') {
-      if (!event.repeat) send({ type: 'key', phase: 'down', key: event.keyCode });
+    if (textEntry(event.target)) return;
+    if (event.key === 'Escape') {
+      const pauseAction = window.handlePauseMenuEscape?.();
+      if (pauseAction) {
+        if (pauseAction === 'resume') send({ type: 'control', name: 'PauseResume' });
+        event.preventDefault();
+        return;
+      }
+      const layerAction = window.closeTopUiLayer?.();
+      if (layerAction) {
+        if (layerAction === 'city') send({ type:'control', name:'CityScreen' });
+        else if (layerAction === 'data') send({ type:'control', name:'ToggleDataPanel' });
+        event.preventDefault();
+        return;
+      }
+      window.closeConstructionUi?.();
+    }
+    if (blockingModalOpen()) {
       event.preventDefault();
       return;
     }
-    if (textEntry(event.target)) return;
+    if (event.key === 'F11' || event.key === 'F2' || event.key === 'F5') {
+      if (!event.repeat) forwardedKeys.press(event.keyCode);
+      event.preventDefault();
+      return;
+    }
     if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'z') {
       const terrain = document.querySelector('.tool.selected')?.dataset.tool === 'terrain';
       send({ type:terrain ? 'terrainHistory' : 'infrastructureHistory',
@@ -1869,22 +2019,6 @@ window.enrichCityArticle = (source, locale) => {
       event.preventDefault();
       return;
     }
-    if (event.key === 'Escape') {
-      const pauseAction = window.handlePauseMenuEscape?.();
-      if (pauseAction) {
-        if (pauseAction === 'resume') send({ type: 'control', name: 'PauseResume' });
-        event.preventDefault();
-        return;
-      }
-      const layerAction = window.closeTopUiLayer?.();
-      if (layerAction) {
-        if (layerAction === 'city') send({ type:'control', name:'CityScreen' });
-        else if (layerAction === 'data') send({ type:'control', name:'ToggleDataPanel' });
-        event.preventDefault();
-        return;
-      }
-      window.closeConstructionUi?.();
-    }
     // Native input tracks the held state until keyup. Forwarding browser
     // auto-repeat as fresh key presses makes one-shot commands such as Space
     // toggle more than once during a normal press.
@@ -1892,16 +2026,15 @@ window.enrichCityArticle = (source, locale) => {
       event.preventDefault();
       return;
     }
-    send({ type: 'key', phase: 'down', key: event.keyCode });
+    forwardedKeys.press(event.keyCode);
   });
   document.addEventListener('keyup', event => {
+    const released = forwardedKeys.release(event.keyCode);
     if (event.key === 'F11' || event.key === 'F2' || event.key === 'F5') {
-      send({ type: 'key', phase: 'up', key: event.keyCode });
       event.preventDefault();
       return;
     }
-    if (!textEntry(event.target))
-      send({ type: 'key', phase: 'up', key: event.keyCode });
+    if (released && blockingModalOpen()) event.preventDefault();
   });
 
   let lastConstructionReceiptRevision = 0;
@@ -1912,7 +2045,7 @@ window.enrichCityArticle = (source, locale) => {
   const problemButtons = new Map();
   const connectionHint = document.createElement('button');
   connectionHint.type = 'button';
-  Object.assign(connectionHint.style, {position:'fixed', left:'20px', top:'100px', zIndex:'15', background:'#243c46', color:'#fff', padding:'7px', border:'1px solid #819da7', borderRadius:'5px'});
+  connectionHint.className = 'city-connection-hint';
   connectionHint.title = '人口は外部から移住します。空き住宅・雇用・サービスを整えてください。沿岸や港は必須ではありません。クリックで交通網を確認します。';
   connectionHint.onclick = () => window.chrome.webview.postMessage({type:'control', name:'DataTransportation'});
   connectionHint.hidden = true;
@@ -1984,6 +2117,11 @@ window.enrichCityArticle = (source, locale) => {
       return;
     }
     if (!state || state.type !== 'snapshot') return;
+    const nativeLanguage = state.settings?.language;
+    const nativeLocale = nativeLanguage === 'en' ? 'en-US' :
+      nativeLanguage === 'ja' ? 'ja-JP' : '';
+    if (nativeLocale && window.MetroplexI18n?.locale !== nativeLocale)
+      window.MetroplexI18n?.setLocale(nativeLocale, { source:'native' });
     updateBuildingProblems(state);
     updatePhotoPanel(state);
     const hiResButton = document.getElementById('hiResBtn');
@@ -2025,7 +2163,7 @@ window.enrichCityArticle = (source, locale) => {
     if (clock) {
       const two = value => String(Math.max(0, Number(value) || 0)).padStart(2, '0');
       clock.textContent = `${state.year || 1950}/${two(state.month || 1)} · ` +
-        `${two(state.hour)}:${two(state.minute)} · ${state.dayPhase || '朝'}`;
+        `${two(state.hour)}:${two(state.minute)} · ${window.MetroplexI18n?.text?.(state.dayPhase || '朝', currentLocale()) || state.dayPhase || '朝'}`;
     }
     const speedMultiplier = Math.max(0, Math.round(Number(state.speed) || 0));
     window.updateMonthProgress(document.getElementById('monthProgress'), state.monthProgress, currentLocale());
@@ -2233,7 +2371,7 @@ window.enrichCityArticle = (source, locale) => {
     window.applyDevelopmentSnapshot?.(state.development);
     window.applyHistorySnapshot?.(state.history, { year:state.year, month:state.month });
     window.applyFinanceSnapshot?.(state.finance);
-    window.applyChallengeSnapshot?.(state.challenges);
+    window.applyChallengeSnapshot?.(state.challenges, state.progression, state.crisis, state.events);
     if (construction) {
       const rail = state.rail || {};
       const railBuild = rail.construction || {};

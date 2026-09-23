@@ -114,18 +114,45 @@ AudioAssetCatalog AudioAssetCatalog::semantic_defaults() noexcept {
 }
 
 AudioSystem::AudioSystem(IAudioBackend& backend, AudioAssetCatalog catalog) : backend_(backend), catalog_(std::move(catalog)) {
+    set_suppression_policy(AudioEventType::UiCancel, {10, 1});
+    set_suppression_policy(AudioEventType::UiOpen, {4, 1});
+    set_suppression_policy(AudioEventType::UiClose, {4, 1});
+    set_suppression_policy(AudioEventType::RoadBuilt, {6, 2});
+    set_suppression_policy(AudioEventType::RailBuilt, {6, 2});
+    set_suppression_policy(AudioEventType::CivicBuilt, {6, 2});
+    set_suppression_policy(AudioEventType::UtilityBuilt, {6, 2});
+    set_suppression_policy(AudioEventType::Demolition, {6, 2});
     set_suppression_policy(AudioEventType::TrainPass, {30, 4});
-    set_suppression_policy(AudioEventType::NotificationInfo, {8, 2});
-    set_suppression_policy(AudioEventType::NotificationWarning, {8, 2});
-    set_suppression_policy(AudioEventType::NotificationCritical, {8, 2});
+    set_suppression_policy(AudioEventType::NotificationInfo, {30, 1});
+    set_suppression_policy(AudioEventType::NotificationWarning, {60, 1});
+    set_suppression_policy(AudioEventType::NotificationCritical, {120, 1});
+    set_suppression_policy(AudioEventType::FiscalWarning, {60, 1});
+    set_suppression_policy(AudioEventType::UtilityCrisis, {120, 1});
+    set_suppression_policy(AudioEventType::MilestoneReached, {30, 1});
+    set_suppression_policy(AudioEventType::RailServiceCreated, {30, 1});
 }
 
 void AudioSystem::set_settings(AudioSettings settings) noexcept {
+    const bool was_muted = settings_.muted;
     settings.master = clamp_volume(settings.master); settings.ui = clamp_volume(settings.ui);
     settings.effects = clamp_volume(settings.effects); settings.ambient = clamp_volume(settings.ambient);
     settings.music = clamp_volume(settings.music); settings_ = settings;
     diagnostics_.master_volume = settings_.master;
     backend_.set_settings(settings_);
+    // A director transition requested while muted records the desired state but
+    // deliberately creates no voice.  Start that voice when audio is restored;
+    // otherwise the director sees an unchanged state and never retries it.
+    if (was_muted && !settings_.muted && pending_music_transition_) {
+        const auto pending = *pending_music_transition_;
+        pending_music_transition_.reset();
+        try {
+            (void)transition_music(pending.state, pending.transition);
+        } catch (...) {
+            // set_settings is an audio-control boundary and must remain noexcept,
+            // including when a backend or its diagnostic string allocation fails.
+            pending_music_transition_ = pending;
+        }
+    }
 }
 
 void AudioSystem::set_suppression_policy(AudioEventType type, AudioSuppressionPolicy policy) noexcept {
@@ -146,7 +173,13 @@ float AudioSystem::category_gain(AudioCategory category) const noexcept {
     return 1.0F;
 }
 
+void AudioSystem::update() {
+    update(next_presentation_frame_++);
+}
+
 void AudioSystem::update(std::uint64_t presentation_tick) {
+    if (presentation_tick != std::numeric_limits<std::uint64_t>::max())
+        next_presentation_frame_ = std::max(next_presentation_frame_, presentation_tick + 1U);
     for (auto iterator = last_played_ticks_.begin(); iterator != last_played_ticks_.end();) {
         const auto& entry = iterator->second;
         if (presentation_tick < entry.tick || presentation_tick - entry.tick >= entry.duration) iterator = last_played_ticks_.erase(iterator);
@@ -169,11 +202,14 @@ void AudioSystem::update(std::uint64_t presentation_tick) {
         const bool in_cooldown = last != last_played_ticks_.end() && presentation_tick >= last->second.tick && presentation_tick - last->second.tick < last->second.duration;
         const bool duplicate = event.deduplication_key != 0U && !frame_dedup.insert(key).second;
         if (in_cooldown || duplicate || backend_.active_voice_count(asset) >= policy.max_simultaneous) { ++diagnostics_.suppressed_events; continue; }
-        if (policy.cooldown_ticks != 0U) last_played_ticks_[key] = {presentation_tick, policy.cooldown_ticks};
         if (settings_.muted) continue;
         AudioPlaybackRequest request{asset, event, std::clamp(event.gain * settings_.master * category_gain(event.category), 0.0F, 1.0F)};
         std::string error;
-        if (backend_.play(request, &error)) ++diagnostics_.played_events;
+        if (backend_.play(request, &error)) {
+            ++diagnostics_.played_events;
+            if (policy.cooldown_ticks != 0U)
+                last_played_ticks_[key] = {presentation_tick, policy.cooldown_ticks};
+        }
         else { ++diagnostics_.missing_assets; core::log_format(core::LogLevel::Warning, "Audio playback skipped: {}", error); }
     }
     diagnostics_.active_voice_count = backend_.active_voice_count();
@@ -181,12 +217,22 @@ void AudioSystem::update(std::uint64_t presentation_tick) {
 
 bool AudioSystem::transition_music(MusicState state, MusicTransition transition) {
     diagnostics_.music_state = state;
-    if (settings_.muted) return true;
+    const auto requested_transition = transition;
+    if (settings_.muted) {
+        // Preserve the caller's pre-bus transition.  Master/music gain is
+        // applied exactly once when the deferred request is actually played.
+        pending_music_transition_ = PendingMusicTransition{state, transition};
+        return true;
+    }
     const auto asset = catalog_.resolve(state);
     if (asset == AudioAssetId::None) { ++diagnostics_.missing_assets; core::log(core::LogLevel::Warning, "Audio music asset mapping missing"); return false; }
     transition.gain = std::clamp(transition.gain * settings_.master * settings_.music, 0.0F, 1.0F);
     std::string error;
-    if (backend_.transition_music(asset, transition, &error)) return true;
+    if (backend_.transition_music(asset, transition, &error)) {
+        pending_music_transition_.reset();
+        return true;
+    }
+    pending_music_transition_ = PendingMusicTransition{state, requested_transition};
     ++diagnostics_.missing_assets; core::log_format(core::LogLevel::Warning, "Music transition skipped: {}", error); return false;
 }
 
@@ -207,6 +253,21 @@ void AudioPresentationBridge::command_succeeded(PlayerAudioAction action, std::u
     case PlayerAudioAction::Other: return;
     }
     auto event = make_audio_event(type, tick); event.world_position = position; system_.emit(std::move(event));
+}
+
+void AudioPresentationBridge::command_failed(PlayerAudioAction action,
+    std::uint64_t tick) noexcept {
+    if (action == PlayerAudioAction::Other) return;
+    try {
+        auto event = make_audio_event(AudioEventType::UiCancel, tick);
+        // All invalid construction clicks share one restrained failure cue.
+        // The UI does not need five overlapping copies to explain five tools.
+        event.deduplication_key = 0U;
+        (void)system_.emit(std::move(event));
+    } catch (...) {
+        // Audio feedback must never turn a rejected player command into an
+        // application failure.
+    }
 }
 
 void AudioPresentationBridge::update_notifications(std::span<const AudioNotification> notifications, std::uint64_t tick) {

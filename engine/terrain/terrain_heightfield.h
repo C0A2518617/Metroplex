@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -33,8 +34,22 @@ inline constexpr std::uint32_t terrain_generator_current_version = 3U;
 // deliberately unsupported; loading them as another generator is unsafe.
 inline constexpr std::uint32_t terrain_generator_blueprint_version = 6U;
 inline constexpr std::uint32_t terrain_generator_hachiyo_version = 5U;
+inline constexpr std::uint32_t terrain_generator_landform_blueprint_version = 7U;
+inline constexpr std::uint32_t terrain_generator_landform_hachiyo_version = 8U;
+inline constexpr std::uint32_t terrain_generator_alpine_blueprint_version = 9U;
+inline constexpr std::uint32_t terrain_generator_alpine_hachiyo_version = 10U;
 inline constexpr std::uint32_t terrain_generator_max_supported_version =
-    terrain_generator_blueprint_version;
+    terrain_generator_alpine_hachiyo_version;
+[[nodiscard]] inline bool terrain_generator_is_blueprint(std::uint32_t version) noexcept {
+    return version == terrain_generator_blueprint_version ||
+        version == terrain_generator_landform_blueprint_version ||
+        version == terrain_generator_alpine_blueprint_version;
+}
+[[nodiscard]] inline bool terrain_generator_is_hachiyo(std::uint32_t version) noexcept {
+    return version == terrain_generator_hachiyo_version ||
+        version == terrain_generator_landform_hachiyo_version ||
+        version == terrain_generator_alpine_hachiyo_version;
+}
 
 [[nodiscard]] inline bool terrain_has_standing_water(TerrainFixture fixture) noexcept {
     return fixture == TerrainFixture::Coastal || fixture == TerrainFixture::RiverValley;
@@ -62,9 +77,22 @@ struct TerrainPage {
     std::uint64_t version = 1;
     bool dirty = true;
     bool edited = false;
+    // Immutable, generated presentation metadata at the same canonical grid
+    // samples as heights. Page generation already runs off the main thread;
+    // retaining these values prevents every render LOD from repeating the
+    // Blueprint spline/land-cover query for each vertex. Edited/legacy pages
+    // may leave these empty and renderers must use the canonical fallback.
+    std::vector<float> authored_bank_distances;
+    std::vector<std::uint8_t> authored_land_covers;
+    // bit 0 available, bit 1 water, bits 2..5 TerrainLandform
+    std::vector<std::uint8_t> authored_flags;
 
     [[nodiscard]] bool validate() const noexcept;
-    [[nodiscard]] std::size_t height_bytes() const noexcept { return heights.capacity() * sizeof(float); }
+    [[nodiscard]] std::size_t height_bytes() const noexcept {
+        return heights.capacity() * sizeof(float) +
+            authored_bank_distances.capacity() * sizeof(float) +
+            authored_land_covers.capacity() + authored_flags.capacity();
+    }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
 };
 
@@ -175,6 +203,17 @@ public:
     const TerrainResidencyMetrics& update_residency(double world_x, double world_z, std::uint32_t radius_pages,
         std::uint32_t keep_radius_pages = 0U, std::uint32_t max_pages_created = 0U);
     [[nodiscard]] TerrainPage generate_page_copy(TerrainPageCoord coord) const;
+    // Immutable, bounded input for off-thread derived render-mesh work. Only
+    // the requested source tile is resident in the snapshot. Edited halo
+    // pages are retained as stored samples; unedited halo samples come from
+    // the shared canonical generator resources.
+    [[nodiscard]] std::shared_ptr<const TerrainHeightfield> render_snapshot(
+        TerrainPageCoord tile, std::uint32_t tile_size,
+        std::uint32_t edited_halo_pages = 1U) const;
+    // Own resident/edited samples while sharing immutable generator resources.
+    // For world-wide presentation jobs; refresh on content edits, not camera motion.
+    [[nodiscard]] std::shared_ptr<const TerrainHeightfield> render_world_snapshot() const;
+    [[nodiscard]] std::uint64_t render_dependency_hash(TerrainPageCoord coord) const noexcept;
     [[nodiscard]] std::vector<TerrainPageCoord> missing_residency_pages(double world_x, double world_z,
         std::uint32_t radius_pages, std::size_t max_results = 0U) const;
     const TerrainResidencyMetrics& apply_streaming_pages(double world_x, double world_z,
@@ -205,6 +244,9 @@ public:
     [[nodiscard]] TerrainPageCoord page_coord(double world_x, double world_z) const noexcept;
     [[nodiscard]] const TerrainPage* find_page(TerrainPageCoord coord) const noexcept;
     [[nodiscard]] std::span<const TerrainPage* const> resident_pages() const noexcept { return page_views_; }
+    // Includes resident and evicted edits without copying their height arrays.
+    // Deterministic z/x ordering matches capture_persistent_state().
+    [[nodiscard]] std::vector<TerrainPageCoord> edited_page_coords() const;
     [[nodiscard]] const TerrainConfig& config() const noexcept { return config_; }
     [[nodiscard]] double page_extent() const noexcept { return page_extent_; }
     [[nodiscard]] const TerrainResidencyMetrics& residency_metrics() const noexcept { return residency_metrics_; }
@@ -212,6 +254,8 @@ public:
     [[nodiscard]] std::size_t stored_edited_pages() const noexcept { return stored_pages_.size(); }
     // Geometry depends on the generator and edits, not camera-driven residency.
     [[nodiscard]] std::uint64_t render_content_hash() const noexcept;
+    [[nodiscard]] std::uint64_t render_revision() const noexcept { return render_revision_; }
+    void notify_render_content_changed() noexcept { ++render_revision_; }
     [[nodiscard]] TerrainPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const TerrainPersistentState& state, std::string* error = nullptr);
 
@@ -219,7 +263,7 @@ private:
     [[nodiscard]] std::uint64_t hash_pages(bool edited_only) const noexcept;
     [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;
     [[nodiscard]] float generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept;
-    void publish_pages();
+    void publish_pages(bool changed = true);
 
     TerrainConfig config_{};
     std::shared_ptr<const TerrainBlueprint> blueprint_;
@@ -229,6 +273,7 @@ private:
     std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> stored_pages_;
     std::vector<const TerrainPage*> page_views_;
     TerrainResidencyMetrics residency_metrics_{};
+    std::uint64_t render_revision_ = 1U;
 };
 
 struct TerrainQuantizationMetrics {

@@ -4,13 +4,34 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <string_view>
 
 namespace metroplex::shipping {
 namespace {
+constexpr std::uint32_t current_settings_version = 2U;
 bool fail(std::string* error, const char* message) { if (error != nullptr) *error = message; return false; }
 bool finite(float value) noexcept { return std::isfinite(value); }
 bool parse_bool(std::string_view value, bool& target) { if (value == "1" || value == "true") target = true; else if (value == "0" || value == "false") target = false; else return false; return true; }
+bool parse_u32(std::string_view value, std::uint32_t& target) {
+    try {
+        std::size_t consumed = 0U;
+        const auto parsed = std::stoull(std::string(value), &consumed);
+        if (consumed != value.size() || parsed > std::numeric_limits<std::uint32_t>::max())
+            return false;
+        target = static_cast<std::uint32_t>(parsed);
+        return true;
+    } catch (...) { return false; }
+}
+bool parse_float(std::string_view value, float& target) {
+    try {
+        std::size_t consumed = 0U;
+        const auto parsed = std::stof(std::string(value), &consumed);
+        if (consumed != value.size()) return false;
+        target = parsed;
+        return true;
+    } catch (...) { return false; }
+}
 }
 
 bool SettingsState::valid() const noexcept {
@@ -22,7 +43,8 @@ bool SettingsState::valid() const noexcept {
         finite(master_volume) && finite(ui_volume) && finite(effects_volume) && finite(ambient_volume) && finite(music_volume) &&
         master_volume >= 0.0F && master_volume <= 1.0F && ui_volume >= 0.0F && ui_volume <= 1.0F && effects_volume >= 0.0F && effects_volume <= 1.0F && ambient_volume >= 0.0F && ambient_volume <= 1.0F && music_volume >= 0.0F && music_volume <= 1.0F &&
         (autosave_interval_seconds == 0U ||
-            (autosave_interval_seconds >= 15U && autosave_interval_seconds <= 3600U));
+            (autosave_interval_seconds >= 15U && autosave_interval_seconds <= 3600U)) &&
+        (language == "ja" || language == "en");
 }
 
 SettingsState default_settings() noexcept { return {}; }
@@ -34,7 +56,7 @@ bool save_settings(const std::filesystem::path& path, const SettingsState& setti
     const auto temp = path.string() + ".tmp";
     std::ofstream out(temp, std::ios::trunc);
     if (!out) return fail(error, "cannot open settings temp file");
-    out << "version=1\nwidth=" << settings.width << "\nheight=" << settings.height << "\nfullscreen=" << settings.fullscreen << "\nvsync=" << settings.vsync << "\nframe_rate_limit=" << settings.frame_rate_limit << "\ngraphics=" << static_cast<int>(settings.graphics) << "\npan_speed=" << settings.pan_speed << "\nzoom_speed=" << settings.zoom_speed << "\nedge_scroll=" << settings.edge_scroll << "\nperformance_overlay=" << settings.performance_overlay << "\nmaster_volume=" << settings.master_volume << "\nui_volume=" << settings.ui_volume << "\neffects_volume=" << settings.effects_volume << "\nambient_volume=" << settings.ambient_volume << "\nmusic_volume=" << settings.music_volume << "\nmuted=" << settings.muted << "\ntutorial_hints=" << settings.tutorial_hints << "\nautosave_interval_seconds=" << settings.autosave_interval_seconds << "\n";
+    out << "version=" << current_settings_version << "\nwidth=" << settings.width << "\nheight=" << settings.height << "\nfullscreen=" << settings.fullscreen << "\nvsync=" << settings.vsync << "\nframe_rate_limit=" << settings.frame_rate_limit << "\ngraphics=" << static_cast<int>(settings.graphics) << "\npan_speed=" << settings.pan_speed << "\nzoom_speed=" << settings.zoom_speed << "\nedge_scroll=" << settings.edge_scroll << "\nperformance_overlay=" << settings.performance_overlay << "\nmaster_volume=" << settings.master_volume << "\nui_volume=" << settings.ui_volume << "\neffects_volume=" << settings.effects_volume << "\nambient_volume=" << settings.ambient_volume << "\nmusic_volume=" << settings.music_volume << "\nmuted=" << settings.muted << "\ntutorial_hints=" << settings.tutorial_hints << "\nautosave_interval_seconds=" << settings.autosave_interval_seconds << "\nlanguage=" << settings.language << "\n";
     out << "cinematic_lens=" << settings.cinematic_lens << '\n';
     out.flush(); if (!out) { std::filesystem::remove(temp); return fail(error, "cannot write settings"); }
     out.close();
@@ -49,30 +71,40 @@ bool load_settings(const std::filesystem::path& path, SettingsState& settings, s
         return fail(error, message);
     };
     SettingsState loaded = default_settings(); std::string line;
+    std::uint32_t file_version = 1U;
+    bool version_seen = false;
     while (std::getline(in, line)) {
         const auto separator = line.find('='); if (separator == std::string::npos) continue;
         const auto key = std::string_view(line).substr(0U, separator); const auto value = std::string_view(line).substr(separator + 1U);
-        try {
-            if (key == "width") loaded.width = static_cast<std::uint32_t>(std::stoul(std::string(value)));
-            else if (key == "height") loaded.height = static_cast<std::uint32_t>(std::stoul(std::string(value)));
+        {
+            if (key == "version") {
+                if (version_seen || !parse_u32(value, file_version))
+                    return invalid("invalid settings version");
+                version_seen = true;
+                if (file_version == 0U || file_version > current_settings_version)
+                    return invalid("unsupported settings version");
+            }
+            else if (key == "width") { if (!parse_u32(value, loaded.width)) return invalid("invalid settings value"); }
+            else if (key == "height") { if (!parse_u32(value, loaded.height)) return invalid("invalid settings value"); }
             else if (key == "fullscreen") { if (!parse_bool(value, loaded.fullscreen)) return invalid("invalid settings boolean"); }
             else if (key == "vsync") { if (!parse_bool(value, loaded.vsync)) return invalid("invalid settings boolean"); }
-            else if (key == "frame_rate_limit") loaded.frame_rate_limit = static_cast<std::uint32_t>(std::stoul(std::string(value)));
-            else if (key == "graphics") loaded.graphics = static_cast<GraphicsPreset>(std::stoul(std::string(value)));
-            else if (key == "pan_speed") loaded.pan_speed = std::stof(std::string(value));
-            else if (key == "zoom_speed") loaded.zoom_speed = std::stof(std::string(value));
+            else if (key == "frame_rate_limit") { if (!parse_u32(value, loaded.frame_rate_limit)) return invalid("invalid settings value"); }
+            else if (key == "graphics") { std::uint32_t raw{}; if (!parse_u32(value, raw)) return invalid("invalid settings value"); loaded.graphics = static_cast<GraphicsPreset>(raw); }
+            else if (key == "pan_speed") { if (!parse_float(value, loaded.pan_speed)) return invalid("invalid settings value"); }
+            else if (key == "zoom_speed") { if (!parse_float(value, loaded.zoom_speed)) return invalid("invalid settings value"); }
             else if (key == "edge_scroll") { if (!parse_bool(value, loaded.edge_scroll)) return invalid("invalid settings boolean"); }
             else if (key == "cinematic_lens") { if (!parse_bool(value, loaded.cinematic_lens)) return invalid("invalid settings boolean"); }
             else if (key == "performance_overlay") { if (!parse_bool(value, loaded.performance_overlay)) return invalid("invalid settings boolean"); }
-            else if (key == "master_volume") loaded.master_volume = std::stof(std::string(value));
-            else if (key == "ui_volume") loaded.ui_volume = std::stof(std::string(value));
-            else if (key == "effects_volume") loaded.effects_volume = std::stof(std::string(value));
-            else if (key == "ambient_volume") loaded.ambient_volume = std::stof(std::string(value));
-            else if (key == "music_volume") loaded.music_volume = std::stof(std::string(value));
+            else if (key == "master_volume") { if (!parse_float(value, loaded.master_volume)) return invalid("invalid settings value"); }
+            else if (key == "ui_volume") { if (!parse_float(value, loaded.ui_volume)) return invalid("invalid settings value"); }
+            else if (key == "effects_volume") { if (!parse_float(value, loaded.effects_volume)) return invalid("invalid settings value"); }
+            else if (key == "ambient_volume") { if (!parse_float(value, loaded.ambient_volume)) return invalid("invalid settings value"); }
+            else if (key == "music_volume") { if (!parse_float(value, loaded.music_volume)) return invalid("invalid settings value"); }
             else if (key == "muted") { if (!parse_bool(value, loaded.muted)) return invalid("invalid settings boolean"); }
             else if (key == "tutorial_hints") { if (!parse_bool(value, loaded.tutorial_hints)) return invalid("invalid settings boolean"); }
-            else if (key == "autosave_interval_seconds") loaded.autosave_interval_seconds = static_cast<std::uint32_t>(std::stoul(std::string(value)));
-        } catch (...) { return invalid("invalid settings value"); }
+            else if (key == "autosave_interval_seconds") { if (!parse_u32(value, loaded.autosave_interval_seconds)) return invalid("invalid settings value"); }
+            else if (key == "language") loaded.language = std::string(value);
+        }
     }
     if (!loaded.valid()) return invalid("settings are out of range");
     settings = loaded; return true;

@@ -5,6 +5,7 @@
 #include <future>
 #include <stdexcept>
 #include <algorithm>
+#include <unordered_map>
 
 namespace metroplex::graphics {
 namespace {
@@ -16,18 +17,33 @@ bool same_bounds(const RoadRenderBounds& a, const RoadRenderBounds& b) {
     return a.minimum_x == b.minimum_x && a.minimum_y == b.minimum_y &&
         a.maximum_x == b.maximum_x && a.maximum_y == b.maximum_y;
 }
+bool same_actor_config(RoadActivityConfig a, RoadActivityConfig b) {
+    // Camera-derived fades/query margins are not changes to the actor world.
+    // Exact comparison of these continuously changing doubles starved every
+    // completed job while zooming. Apply new values to the next bounded job.
+    a.individual_visibility = b.individual_visibility = 0;
+    a.flow_visibility = b.flow_visibility = 0;
+    a.boundary_fade_distance = b.boundary_fade_distance = 0;
+    a.origin_query_margin = b.origin_query_margin = 0;
+    // The camera moves continuously while jobs are in flight. Use the latest
+    // reference for the next job without invalidating a completed pose.
+    a.camera_lod_x = b.camera_lod_x = 0;
+    a.camera_lod_z = b.camera_lod_z = 0;
+    return a == b;
+}
+bool overlaps(const RoadRenderBounds& a, const RoadRenderBounds& b) {
+    return a.maximum_x > b.minimum_x && b.maximum_x > a.minimum_x &&
+        a.maximum_y > b.minimum_y && b.maximum_y > a.minimum_y;
+}
 }
 
 struct AsyncRoadActivity::State {
     struct Scene {
         transport::RoadNetworkSource roads;
-        terrain::TerrainHeightfield terrain;
+        std::shared_ptr<const terrain::TerrainHeightfield> terrain;
         Scene(const transport::RoadNetworkSource& source,
-            const terrain::TerrainHeightfield& heightfield) : roads(source), terrain(heightfield.config()) {
-            std::string error;
-            if (!terrain.restore_persistent_state(heightfield.capture_persistent_state(), &error))
-                throw std::runtime_error("road activity terrain snapshot: " + error);
-        }
+            const terrain::TerrainHeightfield& heightfield)
+            : roads(source), terrain(heightfield.render_world_snapshot()) {}
     };
     struct Input {
         std::shared_ptr<const Scene> scene;
@@ -40,6 +56,7 @@ struct AsyncRoadActivity::State {
     struct Output {
         RoadActivityResult result;
         std::uint64_t epoch;
+        RoadRenderBounds bounds;
         Clock::time_point requested;
         double worker_ms;
     };
@@ -52,12 +69,18 @@ struct AsyncRoadActivity::State {
     std::future<Output> running;
     RoadActivityCache cache; // accessed only by this serial worker
     AsyncRoadActivityMetrics metrics;
+    std::optional<Clock::time_point> published_requested;
+    std::uint64_t published_topology_hash = 0U, published_actor_identity_signature = 0U;
+    std::size_t published_vertex_count = 0U;
+    struct PublishedTransform { std::array<float, 3> position; float yaw; };
+    std::unordered_map<std::uint64_t, PublishedTransform> published_actor_transforms;
     // Destruction joins before cache/futures/snapshots are destroyed.
     jobs::JobSystem worker{1};
 };
 
 AsyncRoadActivity::AsyncRoadActivity() : state_(std::make_unique<State>()) {}
-AsyncRoadActivity::~AsyncRoadActivity() = default;
+AsyncRoadActivity::~AsyncRoadActivity() { shutdown(); }
+void AsyncRoadActivity::shutdown() noexcept { state_.reset(); }
 const AsyncRoadActivityMetrics& AsyncRoadActivity::metrics() const noexcept { return state_->metrics; }
 bool AsyncRoadActivity::needs_request() const noexcept { return state_->needs_request; }
 
@@ -69,6 +92,10 @@ void AsyncRoadActivity::invalidate() {
     state.source_stamp = 0;
     // The next prepared world may restart its authoritative tick at zero.
     state.metrics.published_tick = 0;
+    state.published_requested.reset();
+    state.published_topology_hash = state.published_actor_identity_signature = 0U;
+    state.published_vertex_count = 0U;
+    state.published_actor_transforms.clear();
     state.needs_request = true;
     state.metrics.queued = 0;
 }
@@ -80,12 +107,19 @@ bool AsyncRoadActivity::prepare(const transport::RoadNetworkSource& source,
     const auto terrain_hash = terrain.render_content_hash();
     const bool scene_changed = !state.scene || state.source_stamp != source.change_stamp() ||
         state.terrain_hash != terrain_hash;
-    const bool changed = scene_changed || !same_bounds(state.bounds, bounds) || state.config != config;
+    const bool invalidated = scene_changed || !same_actor_config(state.config, config);
+    const bool changed = invalidated || !same_bounds(state.bounds, bounds) || state.config != config;
     if (changed) {
-        ++state.epoch;
         state.needs_request = true;
-        state.queued.reset();
-        state.metrics.queued = 0;
+        if (invalidated) {
+            ++state.epoch;
+            state.queued.reset();
+            state.metrics.queued = 0;
+            state.published_requested.reset();
+            state.published_topology_hash = state.published_actor_identity_signature = 0U;
+            state.published_vertex_count = 0U;
+            state.published_actor_transforms.clear();
+        }
         if (scene_changed) {
             auto scene = std::make_shared<State::Scene>(source, terrain);
             state.scene = std::move(scene);
@@ -126,8 +160,11 @@ void AsyncRoadActivity::launch() {
             result.tick = input->tick;
             result.mesh = build_representative_road_activity(input->scene->roads,
                 input->statistics, static_cast<double>(input->tick) * 0.05,
-                &input->scene->terrain, &input->bounds, input->config, &result.activity, &state.cache);
-            return State::Output{std::move(result), input->epoch, input->requested,
+                input->scene->terrain.get(), &input->bounds, input->config, &result.activity,
+                &state.cache, input->config.compact_instances ? &result.instances : nullptr);
+            result.topology_hash = road_activity_topology_hash(result.mesh);
+            result.actor_identity_signature = result.activity.actor_identity_signature;
+            return State::Output{std::move(result), input->epoch, input->bounds, input->requested,
                 milliseconds(Clock::now() - started)};
         });
     state.running = task->get_future();
@@ -139,11 +176,21 @@ void AsyncRoadActivity::launch() {
 
 std::optional<RoadActivityResult> AsyncRoadActivity::poll() {
     auto& state = *state_;
+    // Poll-only clients can drain pending work. The application normally
+    // refreshes it with request() after the previous frame's completion.
+    if (!state.running.valid()) launch();
     if (!state.running.valid() ||
         state.running.wait_for(std::chrono::seconds{0}) != std::future_status::ready) return {};
     auto output = state.running.get(); // Ready only. Propagate errors, never silently freeze.
     state.metrics.running = 0;
     state.metrics.worker_ms += output.worker_ms;
+    state.metrics.candidate_ms += output.result.activity.candidate_ms;
+    state.metrics.separation_ms += output.result.activity.separation_ms;
+    state.metrics.geometry_ms += output.result.activity.geometry_ms;
+    state.metrics.route_builds += output.result.activity.route_builds;
+    state.metrics.route_cache_hits += output.result.activity.route_cache_hits;
+    state.metrics.centerline_builds += output.result.activity.centerline_builds;
+    state.metrics.centerline_cache_hits += output.result.activity.centerline_cache_hits;
     const auto age_ms = milliseconds(Clock::now() - output.requested);
     // Startup, window stalls and a long frame must not publish an ancient pose.
     // Retry even when paused; no new simulation tick is required to recover.
@@ -153,23 +200,73 @@ std::optional<RoadActivityResult> AsyncRoadActivity::poll() {
     // timestamp rewind the displayed actors.  Equal ticks remain valid so a
     // paused scene can recover from an expired build.
     const bool timestamp_current = output.result.tick >= state.metrics.published_tick;
-    const bool valid = same_epoch && timestamp_current && age_ms <= 250.0;
+    const bool view_current = overlaps(output.bounds, state.bounds);
+    const bool valid = same_epoch && timestamp_current && view_current && age_ms <= 250.0;
     if (same_epoch && age_ms > 250.0) {
         ++state.metrics.expired;
         state.needs_request = !state.queued;
     }
     if (valid) {
+        std::unordered_map<std::uint64_t, State::PublishedTransform> next_transforms;
+        next_transforms.reserve(output.result.instances.actor_count);
+        for (auto& group : output.result.instances.groups) {
+            for (auto& actor : group.instances) {
+                const auto previous = state.published_actor_transforms.find(actor.stable_id);
+                if (previous != state.published_actor_transforms.end()) {
+                    actor.previous_position = previous->second.position;
+                    actor.previous_yaw = previous->second.yaw;
+                } else {
+                    actor.previous_position = actor.position;
+                    actor.previous_yaw = actor.yaw;
+                }
+                next_transforms.emplace(actor.stable_id,
+                    State::PublishedTransform{actor.position, actor.yaw});
+            }
+        }
+        state.published_actor_transforms = std::move(next_transforms);
+        if (state.published_requested && output.result.tick > state.metrics.published_tick) {
+            output.result.interpolation_seconds = std::clamp(
+                std::chrono::duration<double>(output.requested - *state.published_requested).count(),
+                1.0 / 240.0, 0.25);
+        }
+        state.published_requested = output.requested;
+        if (state.published_vertex_count != 0U && !output.result.mesh.vertices.empty()) {
+            ++state.metrics.interpolation_candidates;
+            if (state.published_vertex_count == output.result.mesh.vertices.size() &&
+                state.published_topology_hash == output.result.topology_hash &&
+                state.published_actor_identity_signature == output.result.actor_identity_signature)
+                ++state.metrics.interpolation_eligible;
+        }
+        state.published_vertex_count = output.result.mesh.vertices.size();
+        state.published_topology_hash = output.result.topology_hash;
+        state.published_actor_identity_signature = output.result.actor_identity_signature;
         ++state.metrics.completed;
         state.metrics.published_tick = output.result.tick;
         state.metrics.last_vehicles = output.result.activity.vehicle_count;
         state.metrics.last_pedestrians = output.result.activity.pedestrian_count;
         state.metrics.last_vertices = output.result.mesh.vertices.size();
+        if (state.metrics.last_vehicles || state.metrics.last_pedestrians)
+            ++state.metrics.actor_completed;
+        state.metrics.max_published_vehicles = std::max(state.metrics.max_published_vehicles,
+            state.metrics.last_vehicles);
+        state.metrics.max_published_pedestrians = std::max(state.metrics.max_published_pedestrians,
+            state.metrics.last_pedestrians);
         if (output.result.mesh.vertices.empty()) ++state.metrics.empty_completed;
         else ++state.metrics.nonempty_completed;
         state.metrics.max_publication_age_ms = std::max(state.metrics.max_publication_age_ms,
             age_ms);
-    } else ++state.metrics.discarded;
-    launch();
+    } else {
+        ++state.metrics.discarded;
+        if (!same_epoch) ++state.metrics.scene_discarded;
+        else if (!view_current) ++state.metrics.view_discarded;
+        else if (!timestamp_current) ++state.metrics.timestamp_discarded;
+        state.needs_request = !state.queued;
+    }
+    // Give the caller a chance to supply this frame's tick and traffic before
+    // launching the successor. Launching here used the previous queued tick,
+    // consuming up to 50 ms of its 250 ms freshness window before work began.
+    // request() launches immediately; a poll-only caller launches next poll.
+    if (state.queued) state.needs_request = true;
     if (valid) return std::move(output.result);
     return {};
 }

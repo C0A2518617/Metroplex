@@ -43,20 +43,27 @@ MultimodalMetrics MultimodalTransportSystem::tick(std::uint64_t tick_value, cons
         passenger_demand += zone.demand[0] + zone.demand[1]; freight_demand += zone.demand[2];
         for (std::size_t p = 0; p < TripPurposeCount; ++p) metrics_.trips_by_purpose[p] += zone.demand[p];
     }
-    double rail_capacity = 0.0, weighted_rail_time = 0.0, frequency = 0.0, rail_access = config_.rail_access_floor;
+    double rail_capacity = 0.0, weighted_rail_time = 0.0,
+        weighted_rail_fare = 0.0, frequency = 0.0,
+        rail_access = config_.rail_access_floor;
     for (const auto& service : rail_network.services()) {
         if (service.state != rail::RailOperatingState::Active || service.capacity_per_hour <= 0.0) continue;
         const double effective_time = std::max(1.0, service.journey_minutes +
             service.waiting_time_minutes + (service.type == rail::RailServiceType::Rapid ? 0.0 : config_.transfer_penalty_minutes * 0.25));
         services_.push_back({service.id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, service.operating_cost_per_hour,
             service.capacity_per_hour * 0.02, effective_time});
-        rail_capacity += service.capacity_per_hour; weighted_rail_time += effective_time * service.capacity_per_hour; frequency += service.frequency_per_hour;
+        rail_capacity += service.capacity_per_hour;
+        weighted_rail_time += effective_time * service.capacity_per_hour;
+        weighted_rail_fare += service.fare * service.capacity_per_hour;
+        frequency += service.frequency_per_hour;
     }
     if (!rail_network.stations().empty()) {
         double access_sum = 0.0; for (const auto& station : rail_network.stations()) access_sum += station.access;
         rail_access = std::clamp(access_sum / static_cast<double>(rail_network.stations().size()), config_.rail_access_floor, 1.0);
     }
     const double rail_time = rail_capacity > 0.0 ? weighted_rail_time / rail_capacity + (frequency > 0.0 ? 30.0 / frequency : 60.0) : 1.0e6;
+    const double average_rail_fare = rail_capacity > 0.0 ?
+        weighted_rail_fare / rail_capacity : config_.rail_fare;
     double share = rail_capacity > 0.0 ? smoothed_rail_share_ : 0.0;
     double road_time = config_.road_free_flow_minutes;
     for (std::uint32_t iteration = 0; iteration < config_.feedback_iterations; ++iteration) {
@@ -65,7 +72,8 @@ MultimodalMetrics MultimodalTransportSystem::tick(std::uint64_t tick_value, cons
         const double vc = road_vehicles / std::max(1.0, config_.road_capacity);
         road_time = config_.road_free_flow_minutes * (1.0 + 0.15 * std::pow(std::min(vc, 3.0), 4.0));
         const double road_weight = choice_weight(road_time + config_.road_generalized_cost, config_.mode_choice_sensitivity);
-        const double rail_weight = choice_weight(rail_time + config_.rail_fare + (1.0 - rail_access) * 30.0, config_.mode_choice_sensitivity) * rail_access;
+        const double rail_weight = choice_weight(rail_time + average_rail_fare +
+            (1.0 - rail_access) * 30.0, config_.mode_choice_sensitivity) * rail_access;
         const double desired = rail_capacity > 0.0 ? rail_weight / std::max(1.0e-12, road_weight + rail_weight) : 0.0;
         share += (desired - share) * config_.feedback_smoothing;
         share = std::clamp(share, 0.0, 0.95);
@@ -87,7 +95,7 @@ MultimodalMetrics MultimodalTransportSystem::tick(std::uint64_t tick_value, cons
         const double wanted = rail_capacity > 0.0 ? desired_rail * source->capacity_per_hour / rail_capacity : 0.0;
         service.boardings = allocation; service.alightings = allocation; service.passengers = allocation;
         service.capacity_utilization = allocation / std::max(1.0, source->capacity_per_hour); service.unmet_demand = std::max(0.0, wanted - allocation);
-        service.fare_revenue = allocation * config_.rail_fare;
+        service.fare_revenue = allocation * source->fare;
         metrics_.fare_revenue += service.fare_revenue; metrics_.operating_cost += service.operating_cost; metrics_.maintenance_cost += service.maintenance_cost;
     }
     double total_station_capacity = 0.0; for (const auto& station : rail_network.stations()) total_station_capacity += station.passenger_capacity;

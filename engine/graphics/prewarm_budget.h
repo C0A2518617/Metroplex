@@ -24,12 +24,17 @@ constexpr std::uint64_t prewarm_buffer_limit(std::uint64_t budget,
     constexpr std::uint64_t mib = 1024U * 1024U;
     if (budget == 0U) return 512U * mib;
     auto fair_share = std::min(2048U * mib, budget / 4U);
-    // A large resident city may already exceed the normal staging share.
-    // Allow a small transition reserve, otherwise even a tiny coarse LOD can
-    // never become ready. Still leave at least half the device budget for
-    // textures/targets and obey actual DXGI headroom below.
-    if (tracked > fair_share && tracked < budget / 2U)
-        fair_share = std::min(budget / 2U, tracked + 64U * mib);
+    // Reserve the incoming scene before reaching the normal share. Waiting
+    // until tracked > fair_share deadlocked just below the boundary: the new
+    // overview could not allocate, so tracked never crossed that threshold.
+    // The old visible scene must survive until its successor is fully staged.
+    // Keep half the OS budget for textures/targets and obey actual headroom.
+    constexpr auto transition_reserve = 128U * mib;
+    const auto reserve_start = fair_share > transition_reserve ?
+        fair_share - transition_reserve : 0U;
+    if (tracked > reserve_start && tracked < budget / 2U)
+        fair_share = std::max(fair_share,
+            std::min(budget / 2U, tracked + transition_reserve));
     const auto available = usage < budget ? budget - usage : 0U;
     const auto headroom = available > 128U * mib ? available - 128U * mib : 0U;
     const auto growth_limit = tracked > std::numeric_limits<std::uint64_t>::max() - headroom ?

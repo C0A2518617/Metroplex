@@ -141,6 +141,10 @@ class AudioSystem {
 public:
     explicit AudioSystem(IAudioBackend& backend, AudioAssetCatalog catalog = AudioAssetCatalog::semantic_defaults());
     bool emit(AudioEvent event) { return queue_.push(std::move(event)); }
+    // Product-facing update: advances one presentation frame, independent of
+    // simulation pause and speed. The explicit-tick overload remains for
+    // deterministic tools and tests.
+    void update();
     void update(std::uint64_t presentation_tick);
     void set_settings(AudioSettings settings) noexcept;
     [[nodiscard]] const AudioSettings& settings() const noexcept { return settings_; }
@@ -160,6 +164,12 @@ private:
     std::unordered_map<AudioEventType, AudioSuppressionPolicy> policies_;
     struct CooldownEntry { std::uint64_t tick = 0; std::uint64_t duration = 0; };
     std::unordered_map<std::uint64_t, CooldownEntry> last_played_ticks_;
+    std::uint64_t next_presentation_frame_ = 0U;
+    struct PendingMusicTransition {
+        MusicState state = MusicState::MainMenu;
+        MusicTransition transition{};
+    };
+    std::optional<PendingMusicTransition> pending_music_transition_;
 };
 
 enum class PlayerAudioAction : std::uint8_t { Road, Rail, Civic, Utility, Demolition, Other };
@@ -170,7 +180,7 @@ class AudioPresentationBridge {
 public:
     explicit AudioPresentationBridge(AudioSystem& system) noexcept : system_(system) {}
     void command_succeeded(PlayerAudioAction action, std::uint64_t tick, std::optional<AudioWorldPosition> position = {});
-    void command_failed(PlayerAudioAction, std::uint64_t) noexcept {}
+    void command_failed(PlayerAudioAction action, std::uint64_t tick) noexcept;
     void update_notifications(std::span<const AudioNotification> notifications, std::uint64_t tick);
     void update_milestones(std::uint64_t achieved_mask, std::uint64_t tick);
     void update_rail_service_count(std::size_t count, std::uint64_t tick);

@@ -1,5 +1,9 @@
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/metro_view.h"
 #include "engine/graphics/photo_effects.h"
+#include "engine/graphics/sun_shadow.h"
+#include "engine/graphics/authored_surface_tags.h"
+#include "engine/graphics/industrial_smoke.h"
 #include <limits>
 #include <iostream>
 
@@ -15,6 +19,27 @@ int main() {
         mesh_range_visible(box(0,0,-2,.5f), identity) ||
         !mesh_range_visible(box(0,0,-2,.5f), identity, false) ||
         !mesh_range_visible(box(-2,-2,-2,4), identity)) return 1;
+    // A near-cascade static dependency must not invalidate the two unchanged
+    // outer slices. Shrinking the active quality tier discards inactive keys,
+    // while disabling caching forces every active slice to redraw.
+    std::array<std::vector<std::uint64_t>,3> shadow_cached{},shadow_keys{
+        std::vector<std::uint64_t>{1,10,1,7},
+        std::vector<std::uint64_t>{2,20,0},
+        std::vector<std::uint64_t>{3,30,0}};
+    auto redraw=update_shadow_cascade_cache_keys(shadow_cached,shadow_keys,3,true);
+    if(!redraw[0]||!redraw[1]||!redraw[2])return 34;
+    shadow_keys={std::vector<std::uint64_t>{1,11,1,8},shadow_cached[1],shadow_cached[2]};
+    redraw=update_shadow_cascade_cache_keys(shadow_cached,shadow_keys,3,true);
+    if(!redraw[0]||redraw[1]||redraw[2])return 35;
+    shadow_keys={std::vector<std::uint64_t>{1,11,0},shadow_cached[1],shadow_cached[2]};
+    redraw=update_shadow_cascade_cache_keys(shadow_cached,shadow_keys,3,true);
+    if(!redraw[0]||redraw[1]||redraw[2])return 36;
+    shadow_keys={shadow_cached[0],shadow_cached[1],shadow_cached[2]};
+    redraw=update_shadow_cascade_cache_keys(shadow_cached,shadow_keys,2,true);
+    if(redraw[0]||redraw[1]||!shadow_cached[2].empty())return 37;
+    shadow_keys={shadow_cached[0],shadow_cached[1],std::vector<std::uint64_t>{}};
+    redraw=update_shadow_cascade_cache_keys(shadow_cached,shadow_keys,2,false);
+    if(!redraw[0]||!redraw[1]||!shadow_cached[2].empty())return 38;
     identity[16] = 10000; identity[17] = 20000;
     if (!mesh_range_visible(box(10000,0,20000,.5f), identity)) return 2;
     RoadRenderMesh mesh;
@@ -36,6 +61,68 @@ int main() {
         total += range.count;
     }
     if (total != mesh.indices.size() || !spatial_mesh_ranges({}).ranges.empty()) return 5;
+    // Hash-table insertion order must never leak into the authored index
+    // stream. Tiles are emitted in the same lexicographic order as the old
+    // ordered map, while triangles within a tile retain their source order.
+    RoadRenderMesh deterministic;
+    const auto add_point = [&](float x, float z) {
+        RoadRenderVertex vertex{};
+        vertex.position[0] = x;
+        vertex.position[1] = x * .01F;
+        vertex.position[2] = z;
+        deterministic.vertices.push_back(vertex);
+        return static_cast<std::uint32_t>(deterministic.vertices.size() - 1U);
+    };
+    const auto positive_z = add_point(0.0F, 256.0F);   // key (0, 2)
+    const auto negative_x = add_point(-256.0F, 0.0F);  // key (-2, 0)
+    const auto origin_a = add_point(1.0F, 1.0F);       // key (0, 0)
+    const auto origin_b = add_point(2.0F, 2.0F);       // same tile, later triangle
+    deterministic.indices = {
+        positive_z, positive_z, positive_z,
+        origin_a, origin_a, origin_a,
+        negative_x, negative_x, negative_x,
+        origin_b, origin_b, origin_b};
+    const std::vector<std::pair<int,int>> expected_keys{{-2,0},{0,0},{0,2}};
+    const std::vector<std::uint32_t> expected_indices{
+        negative_x,negative_x,negative_x,
+        origin_a,origin_a,origin_a,origin_b,origin_b,origin_b,
+        positive_z,positive_z,positive_z};
+    const auto deterministic_spatial = spatial_mesh_ranges(deterministic);
+    const auto position_equals = [&](const std::array<float,3>& bounds, std::uint32_t vertex) {
+        return std::equal(bounds.begin(), bounds.end(), deterministic.vertices[vertex].position);
+    };
+    if (deterministic_spatial.keys != expected_keys ||
+        deterministic_spatial.indices != expected_indices ||
+        deterministic_spatial.ranges.size() != 3U ||
+        deterministic_spatial.ranges[0].first != 0U || deterministic_spatial.ranges[0].count != 3U ||
+        !position_equals(deterministic_spatial.ranges[0].minimum, negative_x) ||
+        !position_equals(deterministic_spatial.ranges[0].maximum, negative_x) ||
+        deterministic_spatial.ranges[1].first != 3U || deterministic_spatial.ranges[1].count != 6U ||
+        !position_equals(deterministic_spatial.ranges[1].minimum, origin_a) ||
+        !position_equals(deterministic_spatial.ranges[1].maximum, origin_b) ||
+        deterministic_spatial.ranges[2].first != 9U || deterministic_spatial.ranges[2].count != 3U ||
+        !position_equals(deterministic_spatial.ranges[2].minimum, positive_z) ||
+        !position_equals(deterministic_spatial.ranges[2].maximum, positive_z))
+        return 39;
+    SpatialMeshCache deterministic_cache;
+    const auto cached_first = deterministic_cache.update(deterministic, {});
+    const auto deterministic_bytes = std::as_bytes(
+        std::span<const RoadRenderVertex>(deterministic.vertices));
+    const auto cached_second = deterministic_cache.update(deterministic, deterministic_bytes);
+    const auto ranges_equal = [](const auto& left, const auto& right) {
+        if (left.size() != right.size()) return false;
+        for (std::size_t i = 0; i < left.size(); ++i)
+            if (left[i].first != right[i].first || left[i].count != right[i].count ||
+                left[i].minimum != right[i].minimum || left[i].maximum != right[i].maximum)
+                return false;
+        return true;
+    };
+    if (cached_first.keys != expected_keys || cached_first.indices != expected_indices ||
+        cached_second.keys != expected_keys || cached_second.indices != expected_indices ||
+        !ranges_equal(cached_first.ranges, deterministic_spatial.ranges) ||
+        !ranges_equal(cached_second.ranges, deterministic_spatial.ranges) ||
+        deterministic_cache.rebuilt != 0U || deterministic_cache.reused != 1U)
+        return 40;
     // Reordering must preserve all complete triangles, including winding and duplicates.
     const auto triangles = [](const auto& indices) {
         std::vector<std::array<std::uint32_t,3>> result;
@@ -154,6 +241,60 @@ int main() {
     if (!gained || camera.detail_distance_scale()!=4.0) return 15;
     camera.high_resolution=false;
     if (camera_root_constants(camera,16.0/9.0,true)!=normal) return 16;
+    // Elevated vegetation at shallow pitch is tested as an XYZ volume, not as
+    // a base point projected onto y=0. The actual camera matrix retains the
+    // 300 m hilltop in front while rejecting volumes behind and far sideways.
+    camera = RoadCamera{};
+    camera.world_height = 1'200.0;
+    camera.target_height = 0.0;
+    camera.pitch = 1.30;
+    camera.yaw = 0.0;
+    camera.allow_horizon = true;
+    camera.projection = CameraProjection::Perspective;
+    const auto shallow = camera_root_constants(camera,16.0/9.0,false);
+    double ray_origin[3]{},ray_direction[3]{};
+    camera.screen_ray(960.0,1070.0,1920U,1080U,ray_origin,ray_direction);
+    const double elevated_t = (300.0 - ray_origin[1]) / ray_direction[1];
+    const float elevated_x = static_cast<float>(ray_origin[0] + ray_direction[0] * elevated_t);
+    const float elevated_z = static_cast<float>(ray_origin[2] + ray_direction[2] * elevated_t);
+    const MeshVisibilityRange hilltop{0U,3U,{elevated_x-16.0F,300.0F,elevated_z-16.0F},
+        {elevated_x+16.0F,332.0F,elevated_z+16.0F}};
+    const MeshVisibilityRange behind{0U,3U,
+        {static_cast<float>(ray_origin[0]-ray_direction[0]*500.0-16.0),
+         static_cast<float>(ray_origin[1]-ray_direction[1]*500.0),
+         static_cast<float>(ray_origin[2]-ray_direction[2]*500.0-16.0)},
+        {static_cast<float>(ray_origin[0]-ray_direction[0]*500.0+16.0),
+         static_cast<float>(ray_origin[1]-ray_direction[1]*500.0+32.0),
+         static_cast<float>(ray_origin[2]-ray_direction[2]*500.0+16.0)}};
+    const MeshVisibilityRange side_volume{0U,3U,{99'984.0F,300.0F,-16.0F},
+        {100'016.0F,332.0F,16.0F}};
+    const auto old_ground = metro_camera_ground_footprint(camera,1920U,1080U,0.0,true);
+    double ground_orientation=0.0;
+    for(std::size_t i=0;i<old_ground.corners.size();++i) {
+        const auto& a=old_ground.corners[i];const auto& b=old_ground.corners[(i+1)%4];
+        ground_orientation+=a.x*b.y-a.y*b.x;
+    }
+    const auto old_ground_keeps=[&](double x,double z) {
+        const double sign=ground_orientation>=0?1.0:-1.0;
+        for(std::size_t i=0;i<old_ground.corners.size();++i) {
+            const auto& a=old_ground.corners[i];const auto& b=old_ground.corners[(i+1)%4];
+            const double dx=b.x-a.x,dz=b.y-a.y;
+            if(sign*(dx*(z-a.y)-dz*(x-a.x)) < -160.0*std::hypot(dx,dz))return false;
+        }
+        return true;
+    };
+    const bool hilltop_visible=mesh_range_visible(hilltop,shallow);
+    const bool behind_visible=mesh_range_visible(behind,shallow);
+    const bool side_visible=mesh_range_visible(side_volume,shallow);
+    const bool old_ground_kept_hilltop=old_ground.valid&&old_ground_keeps(elevated_x,elevated_z);
+    if (!hilltop_visible || behind_visible || side_visible || old_ground_kept_hilltop) {
+        std::cerr<<"shallow elevated cull hilltop="<<hilltop_visible<<" behind="<<behind_visible<<
+            " side="<<side_visible<<" oldGround="<<old_ground_kept_hilltop<<
+            " elevated="<<elevated_x<<','<<elevated_z<<" groundBounds="<<
+            old_ground.bounds.minimum_x<<','<<old_ground.bounds.minimum_y<<".."<<
+            old_ground.bounds.maximum_x<<','<<old_ground.bounds.maximum_y<<'\n';
+        return 24;
+    }
     std::cout << "mesh visibility and Hi-Res passed\n";
     camera=RoadCamera{};
     camera.world_height=100; camera.pitch=1.15; camera.allow_horizon=true;
@@ -162,8 +303,8 @@ int main() {
     if (photo[0]<=0 || photo[1]!=1 || photo[2]!=1 ||
         photo_focus_parameters(camera,focus,false)!=std::array<float,3>{}) return 17;
     // Moving a subject sideways in the focal plane does not change view depth.
-    const auto sideways=photo_focus_parameters(camera,{30,0,0},true);
-    if (std::abs(sideways[0]-photo[0])>.001F) return 18;
+    const auto sideways_focus=photo_focus_parameters(camera,{30,0,0},true);
+    if (std::abs(sideways_focus[0]-photo[0])>.001F) return 18;
     if (photo_focus_parameters(camera,{std::numeric_limits<double>::quiet_NaN(),0,0},true)!=std::array<float,3>{}) return 19;
     camera.projection=CameraProjection::Orthographic;
     if (photo_focus_parameters(camera,focus,true)!=std::array<float,3>{}) return 20;
@@ -213,4 +354,71 @@ int main() {
     elevated.vertices.front().position[1]=std::numeric_limits<float>::quiet_NaN();
     if(!mesh_range_visible(mesh_vertex_bounds(elevated.vertices),identity))return 23;
     std::cout << "prepared frustum equivalence: 192000 bounds passed\n";
+    // Production cascade matrices: nested coverage, light-space snapping,
+    // stable scale steps, target elevation, and the shared depth ABI.
+    for (double height : {10.0, 100.0, 600.0, 1400.0, 5000.0, 11000.0}) {
+        for (float elevation : {.04F, .3F, .8F}) {
+            camera=RoadCamera{};
+            camera.center_x=3840; camera.center_y=-3072;
+            camera.target_height=170; camera.world_height=height;
+            const float horizontal=std::sqrt(1-elevation*elevation);
+            const std::array<float,3> sun{horizontal*.6F,elevation,horizontal*.8F};
+            const auto cascades=sun_shadow_cameras(camera,sun);
+            for (std::size_t i=0;i<cascades.size();++i) {
+                const auto& light=cascades[i];
+                if (light.projection!=CameraProjection::Orthographic ||
+                    light.target_height!=camera.target_height ||
+                    (i>0 && std::abs(light.world_height/cascades[i-1].world_height-3)>1.e-8)) return 24;
+                const auto constants=camera_root_constants(light,1.0);
+                for (float value:constants) if(!std::isfinite(value))return 25;
+                if(!mesh_range_visible(box(3839,169,-3073,2),constants))return 26;
+                const auto rows=light.clip_rows(1.0);
+                const double lightX=(rows[0]*light.center_x+rows[2]*light.center_y)*1024;
+                const double lightY=(rows[4]*light.center_x+rows[6]*light.center_y-rows[7])*1024;
+                if(std::abs(lightX-std::round(lightX))>1.e-6 ||
+                    std::abs(lightY-std::round(lightY))>1.e-6)return 27;
+                const double depthSlope=std::hypot(std::hypot(rows[8],rows[9]),rows[10]);
+                if(std::abs(depthSlope*light.world_height*9.5-1)>1.e-6)return 28;
+                // A point at 40% of an inner map must also be in its parent.
+                if(i+1<cascades.size()) {
+                    const float x=static_cast<float>(light.center_x+rows[0]*light.world_height*light.world_height*.20);
+                    const float z=static_cast<float>(light.center_y+rows[2]*light.world_height*light.world_height*.20);
+                    if(!mesh_range_visible(box(x,169,z,1),camera_root_constants(cascades[i+1],1.0)))return 29;
+                }
+            }
+            camera.center_x=cascades[0].center_x;
+            camera.center_y=cascades[0].center_y;
+            const auto stable_cascades=sun_shadow_cameras(camera,sun);
+            camera.center_x+=1.e-6;
+            camera.center_y+=1.e-6;
+            const auto shifted=sun_shadow_cameras(camera,sun);
+            if(camera_root_constants(stable_cascades[0],1.0)!=camera_root_constants(shifted[0],1.0))return 30;
+            // Repeated reconstruction from an already-snapped centre must be
+            // bitwise idempotent; cache identity cannot depend on cancelled
+            // low bits from the original view coordinate.
+            camera.center_x=stable_cascades[0].center_x;
+            camera.center_y=stable_cascades[0].center_y;
+            const auto resnapped=sun_shadow_cameras(camera,sun);
+            if(camera_root_constants(stable_cascades[0],1.0)!=
+                camera_root_constants(resnapped[0],1.0))return 38;
+        }
+    }
+    camera.world_height=std::numeric_limits<double>::quiet_NaN();
+    camera.center_x=std::numeric_limits<double>::infinity();
+    camera.target_height=std::numeric_limits<double>::quiet_NaN();
+    for(const auto& light:sun_shadow_cameras(camera,{.6F,.8F,0.F},0))
+        for(float value:camera_root_constants(light,1.0))if(!std::isfinite(value))return 31;
+    std::cout << "cascaded sun coverage, metric depth and texel stability passed\n";
+    RoadRenderMesh authored;
+    authored.vertices.resize(8);
+    authored.structural_values={0,254,30,31,50,52,2,255};
+    if(authored_surface_tags(authored)!=std::vector<std::uint8_t>{254,254,30,31,50,52,254,254})return 32;
+    authored.structural_values.pop_back();
+    if(authored_surface_tags(authored)!=std::vector<std::uint8_t>(8,254))return 33;
+    bool marker_present=true;
+    const auto without_marker=authored_surface_tags(authored,industrial_smoke_marker,&marker_present);
+    if(marker_present || without_marker!=std::vector<std::uint8_t>(8,254))return 41;
+    authored.vertices[6].asset_material=industrial_smoke_marker;
+    const auto with_marker=authored_surface_tags(authored,industrial_smoke_marker,&marker_present);
+    if(!marker_present || with_marker!=std::vector<std::uint8_t>(8,254))return 42;
 }

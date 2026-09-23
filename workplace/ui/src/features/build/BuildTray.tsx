@@ -11,8 +11,18 @@ export type BuildKind = "CivicPolice" | "CivicFire" | "CivicHealthcare" | "Civic
   "Power" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
   "StationPlaza" | "MegaSolar" | "WindTurbine" | "LargeWindTurbine" |
   "UtilityPower" | "UtilityWater" | "UtilitySewage";
-export interface BuildItem extends CompactItem { kind: BuildKind; utility?: boolean; utilityLine?: boolean }
-export const categoryIds = ["safety", "education", "networks", "utilities", "waste", "places"] as const;
+export interface BuildItem extends CompactItem {
+  kind?: BuildKind;
+  utility?: boolean;
+  utilityLine?: boolean;
+  feature?: "props" | "demolish";
+}
+// Player-facing categories mirror the unified HUD. Legacy category keys stay
+// supported in buildItems because native-catalog and focused unit tests use
+// them as useful implementation groups; they are no longer a navigation tier.
+export const categoryIds = [
+  "power", "water", "fire", "police", "healthcare", "education", "parks", "other",
+] as const;
 
 export function buildItems(category: string, english: boolean, constructionMultiplier: number,
   maintenanceMultiplier: number, nativeCatalog?: readonly ConstructionCatalogItem[]): BuildItem[] {
@@ -29,6 +39,37 @@ export function buildItems(category: string, english: boolean, constructionMulti
       condition:english ? "Flat clear ground within 3m of a road" : "道路から3m以内・平坦な空き地",
     };
   };
+  if (category === "power") return [
+    ...buildItems("networks", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
+      .filter(item => item.kind === "UtilityPower"),
+    ...buildItems("utilities", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
+      .filter(item => ["Power", "MegaSolar", "WindTurbine", "LargeWindTurbine"].includes(String(item.kind))),
+  ];
+  if (category === "water") return [
+    ...buildItems("networks", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
+      .filter(item => item.kind === "UtilityWater" || item.kind === "UtilitySewage"),
+    ...buildItems("utilities", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
+      .filter(item => item.kind === "Water" || item.kind === "Sewage"),
+  ];
+  if (category === "fire") return buildItems("safety", english, constructionMultiplier,
+    maintenanceMultiplier, nativeCatalog).filter(item => item.kind === "CivicFire");
+  if (category === "police") return buildItems("safety", english, constructionMultiplier,
+    maintenanceMultiplier, nativeCatalog).filter(item => item.kind === "CivicPolice");
+  if (category === "healthcare") return buildItems("safety", english, constructionMultiplier,
+    maintenanceMultiplier, nativeCatalog).filter(item => item.kind === "CivicHealthcare");
+  if (category === "parks") return buildItems("places", english, constructionMultiplier,
+    maintenanceMultiplier, nativeCatalog);
+  if (category === "other") return [
+    ...buildItems("waste", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog),
+    { id:"feature.props", label:english ? "Props & decoration" : "Props・街の装飾", feature:"props",
+      price:"$0", upkeep:"$0", capacity:english ? "Decoration tools" : "装飾ツール", footprint:"—",
+      condition:english ? "Choose an authored prop" : "用意された小物を選択",
+      summary:english ? "Open the prop placement tray" : "小物配置トレイを開く" },
+    { id:"feature.demolish", label:english ? "Demolition" : "撤去", feature:"demolish",
+      price:"$0", upkeep:"$0", capacity:english ? "One target" : "1対象", footprint:"—",
+      condition:english ? "Click the object to remove" : "撤去する対象をクリック",
+      summary:english ? "Open the universal demolition tool" : "汎用撤去ツールを開く" },
+  ];
   if (category === "safety") return [civic("build.police", "警察署", "Police Station", "CivicPolice", "425", "16 × 14m"), civic("build.fire", "消防署", "Fire Station", "CivicFire", "350", "18 × 14m"), civic("build.hospital", "総合病院", "General Hospital", "CivicHealthcare", "275", "22 × 20m")];
   if (category === "education") return [civic("build.school", "小学校", "Elementary School", "CivicEducation", "300", "24 × 18m")];
   if (category === "networks") return [
@@ -104,27 +145,35 @@ export function BuildTray({ close }: FeatureProps) {
   const construction = snapshot?.construction ?? {};
   const english = useEnglishUi();
   const text = trayText(english);
-  const [category, setCategory] = useState(() => previewCategory(categoryIds, "networks"));
-  const [selectedId, setSelectedId] = useState("utility.line.power");
+  const [category, setCategory] = useState(() => {
+    const requested = window.MetroplexBuildCategory;
+    return requested && categoryIds.includes(requested as typeof categoryIds[number]) ?
+      requested : previewCategory(categoryIds, "power");
+  });
+  const [selectedId, setSelectedId] = useState("");
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const civicUnlocked = snapshot?.unlocks?.civic === true;
   const constructionMultiplier = Number(snapshot?.constructionCostMultiplier) || 1;
   const maintenanceMultiplier = Number(snapshot?.maintenanceCostMultiplier) || 1;
   const nativeCatalog = snapshot?.constructionCatalog?.items;
   const availableCategoryIds = categoryIds.filter(id =>
-    id === "networks" || id === "utilities" || id === "waste" || id === "places" || civicUnlocked);
+    ["power", "water", "parks", "other"].includes(id) || civicUnlocked);
   const categories = availableCategoryIds.map((id) => ({ id, label:english ? {
-    safety:"Public Safety", education:"Education", networks:"Networks", utilities:"Facilities", waste:"Waste", places:"Parks & Plazas",
-  }[id] : { safety:"公共安全", education:"教育", networks:"管線", utilities:"供給施設", waste:"ごみ処理", places:"公園・広場" }[id] }));
+    power:"Power", water:"Water", fire:"Fire", police:"Police", healthcare:"Healthcare",
+    education:"Education", parks:"Parks", other:"Other",
+  }[id] : { power:"電力", water:"水道", fire:"消防", police:"警察", healthcare:"医療",
+    education:"教育", parks:"公園", other:"その他" }[id] }));
   useEffect(() => {
     if (!availableCategoryIds.includes(category as typeof categoryIds[number])) {
-      setCategory("networks");
+      setCategory("power");
       setSelectedId("utility.line.power");
     }
   }, [category, civicUnlocked]);
   const items = buildItems(category, english, constructionMultiplier, maintenanceMultiplier, nativeCatalog);
   const select = (item: CompactItem) => {
     const build = item as BuildItem; setSelectedId(item.id); setDetailsExpanded(false);
+    if (build.feature) { window.MetroplexUI?.openFeature(build.feature); return; }
+    if (!build.kind) return;
     if (build.utilityLine) { sendControl("Utilities"); sendControl(build.kind); }
     else if (build.utility) sendCommand("utilityFacility", { kind:build.kind });
     else { sendControl("Civic"); sendControl(build.kind); }
@@ -135,8 +184,23 @@ export function BuildTray({ close }: FeatureProps) {
     const initial = items.find(item => item.id === selectedId) ?? items[0];
     if (initial) select(initial);
   }, []);
+  useEffect(() => {
+    const chooseCategory = (next: string) => {
+      if (!availableCategoryIds.includes(next as typeof categoryIds[number])) return;
+      setCategory(next);
+      const first = buildItems(next, english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)[0];
+      if (first) select(first);
+      else { setSelectedId(""); setDetailsExpanded(false); }
+    };
+    const onCategory = (event: Event) => {
+      const next = String((event as CustomEvent<{ category?: string }>).detail?.category || "");
+      if (next) chooseCategory(next);
+    };
+    document.addEventListener("metroplex:buildcategory", onCategory);
+    return () => document.removeEventListener("metroplex:buildcategory", onCategory);
+  }, [english, civicUnlocked, constructionMultiplier, maintenanceMultiplier, nativeCatalog]);
   const waste = snapshot?.waste;
-  const assist = category === "networks" ? <div className="mp-assist-bar">
+  const assist = (category === "power" || category === "water") ? <div className="mp-assist-bar">
     <span className="mp-assist-label">{english ? "CONNECT" : "接続"}</span>
     <span>{english ? "Road-style: click start → preview → click end · snaps to endpoints and line middles · right-click steps back" :
       "道路式: 始点 → プレビュー → 終点 · 端点・管線途中へスナップ · 右クリックで一段取消"}</span>
@@ -151,6 +215,7 @@ export function BuildTray({ close }: FeatureProps) {
   </div>;
   return <CompactConstructionTray ariaLabel={english ? "Buildings and services" : "建築・公共施設"} title={english ? "Build" : "建築"}
     categories={categories} category={category} onCategory={(next) => {
+      window.MetroplexBuildCategory = next;
       setCategory(next);
       const first = buildItems(next, english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)[0];
       if (first) select(first);

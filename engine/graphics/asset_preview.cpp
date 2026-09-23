@@ -8,7 +8,9 @@
 #include <cctype>
 #include <cmath>
 #include <fstream>
+#include <optional>
 #include <sstream>
+#include <string_view>
 #include <vector>
 
 namespace metroplex::graphics {
@@ -39,6 +41,18 @@ bool contained(const std::filesystem::path& root, const std::filesystem::path& p
     for (; root_it != root.end() && path_it != path.end(); ++root_it, ++path_it)
         if (*root_it != *path_it) return false;
     return root_it == root.end();
+}
+
+std::optional<std::uint32_t> storefront_glazing_family(
+    const assets::AssetMaterialSlot& material) noexcept {
+    constexpr std::array<std::string_view,4U> names{
+        "Storefront glazing: grocery","Storefront glazing: cafe",
+        "Storefront glazing: laundry","Storefront glazing: retail"};
+    if (!material.texture.empty() ||
+        material.alpha_mode!=assets::AssetAlphaMode::Opaque) return {};
+    const auto found=std::find(names.begin(),names.end(),std::string_view{material.name});
+    if (found==names.end()) return {};
+    return static_cast<std::uint32_t>(found-names.begin());
 }
 
 Point rotate_xyz(Point point, const std::array<float, 3>& degrees) noexcept {
@@ -72,8 +86,13 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material) no
     if (material == nullptr) return 0U;
     const auto cutoff = static_cast<std::uint32_t>(std::lround(
         std::clamp(material->alpha_cutoff, 0.0F, 1.0F) * 255.0F));
-    return (material->alpha_mode == assets::AssetAlphaMode::Mask ? 1U : 0U) |
+    std::uint32_t flags=(material->alpha_mode == assets::AssetAlphaMode::Mask ? 1U : 0U) |
         (material->double_sided ? 2U : 0U) | (cutoff << 8U);
+    if (const auto storefront=storefront_glazing_family(*material)) {
+        flags|=storefront_glazing_material_marker|
+            (*storefront<<storefront_glazing_family_shift);
+    }
+    return flags;
 }
 
 bool resolve_texture_slots(const std::filesystem::path& root,
@@ -175,6 +194,14 @@ Point object_point(Point point, const assets::AssetObject& object, Point offset)
         point.z+object.position[2]+offset.z};
 }
 
+bool metropolitan_letter_volume(std::string_view name) noexcept {
+    return name=="Raised sidewall metal letter" ||
+        name=="Extruded channel letter body" ||
+        name=="Pin mounted entrance letter" ||
+        name=="Channel letter face" ||
+        name=="Letter mounting pin";
+}
+
 bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const assets::AssetObject& object, Point offset, const std::vector<std::uint32_t>& texture_slots,
     AssetPreviewLimits limits, std::string* error) {
@@ -192,8 +219,47 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         {{object.dimensions[2],object.dimensions[1]}},{{object.dimensions[2],object.dimensions[1]}},
         {{object.dimensions[0],object.dimensions[2]}},{{object.dimensions[0],object.dimensions[2]}}
     }};
+    // Authored narrow-lot homes have real wall apertures. Their partition
+    // boxes are construction volumes, not six visible surfaces: internal
+    // backs and seams would otherwise multiply the city mesh for no detail.
+    // Keep the exact exterior and aperture-facing reveal geometry in every
+    // compile mode, including the compact/detail complementary pair.
+    unsigned visible_faces=63U;
+    if(document.growable.theme=="japan" &&
+        document.growable.use==assets::GrowableBuildingUse::Residential &&
+        document.growable.density==assets::GrowableBuildingDensity::Low &&
+        std::any_of(document.objects.begin(),document.objects.end(),[](const auto& part) {
+            // Explicit aperture construction marker. A user-authored Japanese
+            // home with ordinary glazing/surround names is still a solid box
+            // model and must not inherit this generation-specific topology.
+            return part.name=="Residential aperture wall";
+        })) {
+        const bool side=object.name.starts_with("Side window") ||
+            object.name=="Residential aperture wall side" ||
+            object.name=="Two tone lower side cladding";
+        const float center=side?object.position[0]+offset.x:object.position[2]+offset.z+.25F;
+        const unsigned outward=side?(center<0?2U:3U):(center<0?1U:0U);
+        if(object.name.starts_with("Residential aperture wall") || object.name.starts_with("Two tone lower ") ||
+            object.name.find("glazing")!=std::string::npos || object.name=="Timber entrance door" ||
+            object.name=="Reference entrance door") visible_faces=1U<<outward;
+        else if(object.name.find("surround")!=std::string::npos) {
+            unsigned inward=0U;
+            if(object.name.ends_with("jambs")) inward=side?(offset.z<.01F?0U:1U):(offset.x<.01F?3U:2U);
+            else inward=side?(object.position[1]<1.5F?4U:5U):(offset.y<.01F?4U:5U);
+            visible_faces=(1U<<outward)|(1U<<inward);
+        } else if(object.name.find("meeting rail")!=std::string::npos)
+            visible_faces=(1U<<outward)|(side?3U:12U);
+    }
+    const bool rigid_sign_housing=std::any_of(object.face_materials.begin(),
+        object.face_materials.end(),[&](const auto material_index) {
+            return material_index<document.materials.size() &&
+                document.materials[material_index].texture.starts_with("sign_");
+        });
+    const auto rigid_first=mesh.vertices.size();
     for (std::size_t face=0;face<faces.size();++face) {
-        if (limits.compact_facade_panels || limits.facade_detail_only) {
+        if((visible_faces&(1U<<face))==0U) continue;
+        if ((limits.compact_facade_panels || limits.facade_detail_only) &&
+            !metropolitan_letter_volume(object.name)) {
             const int axis = object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
             if (axis >= 0) {
@@ -207,8 +273,11 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                     }
                     return middle.x * middle.x + middle.z * middle.z;
                 };
-                const auto outward = face_distance(positive) >= face_distance(negative) ?
-                    positive : negative;
+                // Inner court elevations face the void, not away from the
+                // asset origin. Authored local-face tags survive wing rotation.
+                const auto outward = object.name.ends_with(" [face +Z]") ? 0U :
+                    object.name.ends_with(" [face -Z]") ? 1U :
+                    face_distance(positive) >= face_distance(negative) ? positive : negative;
                 if (limits.facade_detail_only ? face == outward : face != outward) continue;
             } else if (limits.facade_detail_only) continue;
         }
@@ -217,9 +286,18 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
             transformed[corner]=object_point(faces[face][corner],object,offset);
         const auto material_index=object.face_materials[face];
         const auto scale=document.materials[material_index].texture_scale_m;
-        const bool sign=document.materials[material_index].texture.starts_with("sign_");
+        const auto& face_material=document.materials[material_index];
+        const bool sign=face_material.texture.starts_with("sign_");
+        const bool storefront=storefront_glazing_family(face_material).has_value();
         if (!append_quad(mesh,document,texture_slots,material_index,transformed,
-            sign ? 1.0F : dimensions[face][0]/scale,sign ? 1.0F : dimensions[face][1]/scale,limits,error)) return false;
+            sign||storefront ? 1.0F : dimensions[face][0]/scale,
+            sign||storefront ? 1.0F : dimensions[face][1]/scale,limits,error)) return false;
+    }
+    const auto rigid_count=mesh.vertices.size()-rigid_first;
+    if (rigid_sign_housing && rigid_count>0U) {
+        const auto center=document_transform(object_point({},object,offset),document);
+        mesh.rigid_height_groups.push_back({static_cast<std::uint32_t>(rigid_first),
+            static_cast<std::uint32_t>(rigid_count),center.y});
     }
     return true;
 }
@@ -291,6 +369,9 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     for (const auto& object:document.objects) {
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
         if (limits.facade_detail_only && object.kind != assets::AssetObjectKind::Box) continue;
+        // These tiny, genuinely extruded letter parts belong wholly to the
+        // compact silhouette. Splitting away five sides leaves a flat glyph.
+        if (limits.facade_detail_only && metropolitan_letter_volume(object.name)) continue;
         for (std::uint32_t ix=0;ix<object.array_count[0];++ix)
             for (std::uint32_t iy=0;iy<object.array_count[1];++iy)
                 for (std::uint32_t iz=0;iz<object.array_count[2];++iz) {
@@ -420,6 +501,9 @@ void transform_asset_preview_mesh(RoadRenderMesh& mesh, double world_x,
         vertex.position[1] += translation_y;
         vertex.position[2] = local_x * s + local_z * c + translation_z;
     }
+    // The group centre lives in the same coordinate space as its vertices.
+    // Yaw does not change it, while placed-preview translation must.
+    for (auto& group : mesh.rigid_height_groups) group.center_y += translation_y;
 }
 
 bool build_asset_preview_mesh(const std::filesystem::path& asset_root,

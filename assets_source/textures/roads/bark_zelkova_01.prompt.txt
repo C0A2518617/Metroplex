@@ -1,0 +1,10 @@
+Generator: OpenAI built-in image generation tool
+Generated: 2026-09-17
+Built-in source artifact: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-4b7bb212-5d5e-4f05-9b97-67d76f3e2a1a.png
+Workspace copy: assets_source/textures/roads/bark_zelkova_01.png
+Use case: stylized-concept
+Asset type: seamless tileable diffuse/base-color bark texture
+Primary request: realistic mature zelkova-like gray-brown bark with narrow vertical fissures, subtle peeling scales, muted warm underlayer and restrained lichen-gray variation
+Scale: 0.8 metre square
+Lighting: flat neutral overcast diffuse color
+Constraints: seamless edges; no baked shadow or specular; no text, logo, watermark, border, trunk silhouette, planks, palm/birch bark, glowing cracks, large knots, or uniform stripes

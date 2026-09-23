@@ -2,14 +2,19 @@
 
 #include "engine/assets/asset_builder.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/water_geography.h"
 #include "engine/transport/network_grade.h"
 
 #include <cstddef>
+#include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <map>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace metroplex::rail {
@@ -45,6 +50,44 @@ inline constexpr double rail_track_construction_cost_per_metre(
 enum class StationDocumentKind : std::uint8_t { None, SurfaceSidePlatform };
 enum class RailServiceType : std::uint8_t { Local, Rapid, Express, Freight };
 enum class RailOperatingState : std::uint8_t { Suspended, Active, Disconnected, DepotUnavailable };
+// A player-facing preflight result for opening or reopening a service.  This
+// is deliberately separate from RailOperatingState: a disconnected service
+// can become ready again after track is rebuilt while remaining safely
+// suspended until the player explicitly resumes it.
+enum class RailServiceOpeningStatus : std::uint8_t {
+    Ready,
+    ServiceMissing,
+    StopsInvalid,
+    RouteMissing,
+    RouteEdgeMissing,
+    RouteEdgeDisabled,
+    RouteDisconnected,
+    RouteTooComplex,
+    DepotMissing,
+    DepotDisabled,
+    DepotDisconnected,
+    NoTrainsets,
+    TooManyTrainsets,
+    PlatformTooShortForFormation,
+    RouteTooShortForFormation,
+    InvalidFormation,
+};
+
+[[nodiscard]] std::string_view rail_service_opening_status_message(
+    RailServiceOpeningStatus) noexcept;
+
+struct RailServiceOpeningResult {
+    RailServiceOpeningStatus status = RailServiceOpeningStatus::ServiceMissing;
+    RailServiceId service_id = 0U;
+    RailEdgeId edge_id = 0U;
+    RailStationId station_id = 0U;
+    double available_metres = 0.0;
+    double required_metres = 0.0;
+
+    [[nodiscard]] constexpr bool ready() const noexcept {
+        return status == RailServiceOpeningStatus::Ready;
+    }
+};
 enum class RailConstructionStatus : std::uint8_t { Valid, InvalidCoordinate, InvalidGrade, RequiresBridge, RequiresTunnel, InvalidWaterCrossing };
 enum class RailSnapKind : std::uint8_t {
     None, Node, StationPort, StationStop, DepotPort, EdgePoint
@@ -112,7 +155,7 @@ struct RailStationLayoutSpec {
     if (layout == RailStationLayout::CentralTenCar)
         return platform_index == 0U ? -6.3 : 6.3;
     if (layout == RailStationLayout::LocalThreeCar)
-        return platform_index == 0U ? -4.4 : 4.4;
+        return platform_index == 0U ? -5.2 : 5.2;
     if (layout == RailStationLayout::CorridorThreeCar)
         return platform_index == 0U ? -4.5 : 4.5;
     const double spacing = platform_count == 2U ? 6.4 : 3.0;
@@ -290,7 +333,27 @@ struct RailTrackPlacementRequest {
     // as ordinary node elevations; no second render-only rail geometry.
     std::optional<double> start_elevation;
     std::optional<double> end_elevation;
+    // Classify each sampled section from its actual railhead / ground clearance.
+    // Use build_tracks_with_earthworks_atomic to commit open cuts alongside
+    // surface, viaduct and sufficiently covered tunnel sections.
+    bool automatic_structure = false;
 };
+
+// Shared by physical soil grading and both construction occupancy checks.
+inline constexpr double rail_earthwork_half_width = 3.25;
+inline constexpr double rail_earthwork_core_half_width = 2.20;
+inline constexpr double rail_portal_pocket_length = 2.0;
+struct RailConstructionFootprint {
+    double start_x, start_z, end_x, end_z, half_width;
+};
+// Deep covered track has no surface occupancy, but a connected portal's real
+// excavation always does. The extra sample-cell diagonal protects buildings
+// from bilinear interpolation beyond the last soil sample touched by a brush.
+[[nodiscard]] std::vector<RailConstructionFootprint> rail_construction_footprints(
+    const RailTrackPlacementRequest& request, RailElevationMode applied_mode,
+    const terrain::TerrainHeightfield& terrain,
+    bool start_surface_connection = false, bool end_surface_connection = false);
+using RailConstructionOccupancy = std::function<bool(const RailConstructionFootprint&)>;
 
 struct RailConstructionResult {
     RailConstructionStatus status = RailConstructionStatus::InvalidCoordinate;
@@ -478,6 +541,13 @@ public:
         std::span<const RailTrackPlacementRequest> requests,
         const terrain::TerrainHeightfield& terrain,
         const terrain::WaterGeographySnapshot* water = nullptr);
+    // Commits graph plus local, reversible cut earthworks as one transaction.
+    // Full terrain copies are unnecessary: only affected sample deltas survive.
+    [[nodiscard]] RailBatchConstructionResult build_tracks_with_earthworks_atomic(
+        std::span<const RailTrackPlacementRequest> requests,
+        terrain::TerrainHeightfield& terrain, terrain::TerrainEditResult& earthwork,
+        const terrain::WaterGeographySnapshot* water = nullptr,
+        const RailConstructionOccupancy& occupied = {});
     RailStationId add_station(double x, double z, std::string name,
         const terrain::TerrainHeightfield& terrain, std::uint32_t platforms = 2,
         RailElevationMode elevation_mode = RailElevationMode::Surface,
@@ -580,9 +650,24 @@ public:
     bool assign_trainsets(RailServiceId id, std::uint32_t trainsets);
     bool set_service_vehicle_asset(RailServiceId id,
         assets::AssetRevision vehicle_asset);
+    [[nodiscard]] RailServiceOpeningResult service_opening_status(
+        RailServiceId id) const;
+    // Rebuilds the stop-to-stop route for services invalidated by track
+    // editing. Repaired services become Suspended rather than silently
+    // launching trains; the player can inspect the preflight result and
+    // explicitly resume them. Track construction calls this automatically.
+    [[nodiscard]] std::size_t repair_disconnected_services();
     bool set_service_state(RailServiceId id, RailOperatingState state);
     void tick(std::uint64_t tick);
-    void update_passenger_demand(std::span<const RailDemandLocation> locations, std::size_t chunk_count);
+    // Disabling reuse retains the original exhaustive algorithm for deterministic
+    // regression/performance comparisons. It never changes the demand model.
+    void update_passenger_demand(std::span<const RailDemandLocation> locations,
+        std::size_t chunk_count, bool reuse_static_work = true);
+    struct DemandWorkMetrics {
+        std::size_t station_distance_tests = 0, location_cache_hits = 0;
+        std::size_t route_searches = 0, route_cache_hits = 0;
+    };
+    [[nodiscard]] const DemandWorkMetrics& demand_work_metrics() const noexcept { return demand_work_metrics_; }
     [[nodiscard]] const RailDemandSummary& demand() const noexcept { return demand_; }
 
     [[nodiscard]] std::span<const RailNode> nodes() const noexcept { return nodes_; }
@@ -598,6 +683,32 @@ public:
     bool restore_persistent_state(const RailPersistentState& state, std::string* error = nullptr);
 
 private:
+    struct DemandLink {
+        std::size_t to = 0, service = 0;
+        double minutes = 0;
+        bool operator==(const DemandLink&) const = default;
+    };
+    struct DemandPath {
+        std::vector<double> distance;
+        std::vector<std::size_t> previous, via;
+    };
+    struct DemandLocationAccess {
+        double x = 0, z = 0, distance = 500;
+        std::size_t station = 0;
+        bool valid = false;
+    };
+    // Derived-only, value-owned caches: network copies and restored games cannot
+    // alias mutable workspaces. Exact ordered keys avoid hash collision hazards.
+    struct DemandCache {
+        std::vector<std::array<std::uint64_t, 3>> station_keys;
+        std::map<std::pair<std::int64_t, std::int64_t>, std::vector<std::size_t>> station_cells;
+        std::vector<DemandLocationAccess> locations;
+        std::vector<std::vector<DemandLink>> graph;
+        std::vector<DemandPath> paths;
+        std::size_t service_count = 0;
+        bool grid_valid = false;
+    } demand_cache_;
+    DemandWorkMetrics demand_work_metrics_{};
     RailDemandSummary demand_{};
     [[nodiscard]] RailNode* find_node(RailNodeId id) noexcept;
     [[nodiscard]] RailEdge* find_edge(RailEdgeId id) noexcept;
@@ -608,6 +719,7 @@ private:
     [[nodiscard]] const RailEdge* find_edge(RailEdgeId id) const noexcept;
     [[nodiscard]] const RailStation* find_station(RailStationId id) const noexcept;
     [[nodiscard]] const RailDepot* find_depot(RailDepotId id) const noexcept;
+    [[nodiscard]] const RailService* find_service(RailServiceId id) const noexcept;
     [[nodiscard]] RailNodeId split_edge_at(RailEdgeId edge, double x, double z);
     void reroute_services_after_split(std::span<const RailServiceId> services);
     void ensure_station_topology();

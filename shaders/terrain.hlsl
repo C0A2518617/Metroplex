@@ -1,3 +1,4 @@
+#include "information_view.hlsli"
 struct VertexInput {
     float3 position : POSITION;
     float3 normal : NORMAL;
@@ -13,7 +14,12 @@ struct PixelInput {
     float3 materialAux : TEXCOORD2;
     float waterDepth : TEXCOORD3;
     float shoreDistance : TEXCOORD4;
+    // Interpolated membership, not an interpolated ordinal category.
+    // x/y/z are riparian/dense/sparse woodland respectively.
+    float3 woodlandWeights : TEXCOORD5;
 };
+
+#include "terrain_material_field.hlsli"
 
 cbuffer CameraConstants : register(b0) {
     float4 cameraRow0;
@@ -30,7 +36,7 @@ cbuffer TerrainMaterialConstants : register(b2) {
     uint fixture;
     uint seedLo;
     uint seedHi;
-    uint clipEnabled;
+    float overviewDepthSeparation;
     uint overviewMesh;
     float clipMinX;
     float clipMinZ;
@@ -40,16 +46,10 @@ cbuffer TerrainMaterialConstants : register(b2) {
 
 cbuffer RoadTextureConstants : register(b1) { uint roadTextureSliceCount; };
 Texture2DArray roadTextures : register(t0);
+ByteAddressBuffer terrainShadowCoverage : register(t5);
 SamplerState roadTextureSampler : register(s0);
-Texture2D<float> directionalShadow : register(t1);
 SamplerComparisonState shadowSampler : register(s1);
-cbuffer SceneLightConstants : register(b3) {
-    float4 lightRow0; float4 lightRow1; float4 lightRow2; float4 lightRow3;
-    float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
-    float3 sunDirection; float shadowTexelSize;
-    float shadowQuality; float daylight; float nightFactor; float lightPadding0;
-    float3 sunColor; float informationWeatherPacked;
-};
+#include "sun_shadow.hlsli"
 
 float informationViewStrengthValue() { return fmod(informationWeatherPacked, 2.0f); }
 float weatherWetness() { return fmod(floor(informationWeatherPacked * 0.5f + 0.0001f),2.0f); }
@@ -67,52 +67,8 @@ float3 metroFogColor() {
 }
 
 float shadowFactor(float3 worldPosition, float3 normal) {
-    if (shadowEnabled < 0.5f) return 1.0f;
-    float3 relative = worldPosition; relative.xz -= lightOriginXZ;
-    const float4 world = float4(relative, 1.0f);
-    const float4 clip = float4(dot(lightRow0, world), dot(lightRow1, world),
-        dot(lightRow2, world), dot(lightRow3, world));
-    const float2 uv = float2(clip.x * 0.5f + 0.5f, 0.5f - clip.y * 0.5f);
-    if (clip.z <= 0.0f || clip.z >= 1.0f || any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
-    const float bias = 0.0005f + (1.0f - saturate(dot(normal, sunDirection))) * 0.001f;
-    float visibility = 0.0f;
-    // Fixed quality kernels preserve tap positions, count and summation order.
-    if (shadowQuality > 1.5f) {
-        float filterRadius=cinemaEnabled()?cinemaShadowRadius(directionalShadow,uv,clip.z,shadowTexelSize):1.0f;
-        [unroll] for (int y = -2; y <= 2; y += 1) {
-            [unroll] for (int x = -2; x <= 2; x += 1) {
-                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize * filterRadius, clip.z - bias);
-            }
-        }
-        visibility /= 25.0f;
-    }
-    else if (shadowQuality < 0.5f) {
-        [unroll] for (int y = -1; y <= 1; y += 2) {
-            [unroll] for (int x = -1; x <= 1; x += 2) {
-                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize, clip.z - bias);
-            }
-        }
-        visibility /= 4.0f;
-    }
-    else {
-        [unroll] for (int y = -1; y <= 1; y += 1) {
-            [unroll] for (int x = -1; x <= 1; x += 1) {
-                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize, clip.z - bias);
-            }
-        }
-        visibility /= 9.0f;
-    }
-
-    // Fade the finite shadow atlas footprint instead of exposing its straight
-    // border across distant terrain in a low-angle view.
-    const float edge = min(min(uv.x,uv.y),min(1.0f-uv.x,1.0f-uv.y));
-    return lerp(1.0f, visibility, shadowStrength*smoothstep(0.0f,0.10f,edge));
+    return directionalShadowFactor(worldPosition, normal);
 }
-
-static const float overviewDepthSeparation = 0.75f;
 
 float metroDistanceFog(float3 world_position) {
     // Keep street-level and block views crisp.  The activation ramp starts in
@@ -149,6 +105,132 @@ float terrain_hash01(float2 world, uint seed, float scale) {
     const float c = hash_corner(cell.x, cell.y + 1, seed);
     const float d = hash_corner(cell.x + 1, cell.y + 1, seed);
     return lerp(lerp(a, b, t.x), lerp(c, d, t.x), t.y);
+}
+
+float2 terrainPatchRotate(float2 value, uint quarterTurns) {
+    if (quarterTurns == 1U) return float2(-value.y, value.x);
+    if (quarterTurns == 2U) return -value;
+    if (quarterTurns == 3U) return float2(value.y, -value.x);
+    return value;
+}
+
+float2 terrainPatchRandom(int2 vertex, uint salt) {
+    const uint h0 = hash_u32(asuint(vertex.x) ^
+        hash_u32(asuint(vertex.y) ^ salt));
+    const uint h1 = hash_u32(h0 ^ 0x9e3779b9U);
+    return float2(float(h0 & 0xffffU), float(h1 & 0xffffU)) /
+        65535.0f;
+}
+
+// Three overlapping samples on a triangular split avoid ever crossing the
+// non-seamless source edges. Each patch has a stable rotation/offset, explicit
+// gradients and smooth normalized weights, so camera motion cannot select a
+// different mip or expose a square WRAP seam.
+float4 sampleTerrainInteriorPatches(float2 worldXZ, float2 worldDx,
+    float2 worldDy, float patchMetres, float slice, uint salt) {
+    const float2 patchPosition = worldXZ / patchMetres;
+    const int2 cell = int2(floor(patchPosition));
+    const float2 f = frac(patchPosition);
+    int2 vertices[3];
+    float3 weights;
+    if (f.x + f.y <= 1.0f) {
+        vertices[0] = cell;
+        vertices[1] = cell + int2(1, 0);
+        vertices[2] = cell + int2(0, 1);
+        weights = float3(1.0f - f.x - f.y, f.x, f.y);
+    } else {
+        vertices[0] = cell + int2(1, 1);
+        vertices[1] = cell + int2(0, 1);
+        vertices[2] = cell + int2(1, 0);
+        weights = float3(f.x + f.y - 1.0f, 1.0f - f.x, 1.0f - f.y);
+    }
+    weights = weights * weights * (3.0f - 2.0f * weights);
+    weights /= max(dot(weights, 1.0f.xxx), 1.0e-4f);
+    const float2 patchDx = worldDx / patchMetres;
+    const float2 patchDy = worldDy / patchMetres;
+    float4 result = 0.0f;
+    [unroll] for (uint index = 0U; index < 3U; ++index) {
+        const float2 random = terrainPatchRandom(vertices[index], salt);
+        const uint rotation = uint(floor(random.x * 4.0f)) & 3U;
+        const float2 local = patchPosition - float2(vertices[index]);
+        const float2 jitter = (random.yx - 0.5f) * 0.055f;
+        const float2 uv = clamp(0.5f +
+            terrainPatchRotate(local, rotation) * 0.30f + jitter,
+            0.055f.xx, 0.945f.xx);
+        const float2 uvDx = terrainPatchRotate(patchDx, rotation) * 0.30f;
+        const float2 uvDy = terrainPatchRotate(patchDy, rotation) * 0.30f;
+        result += roadTextures.SampleGrad(roadTextureSampler,
+            float3(uv, slice), uvDx, uvDy) * weights[index];
+    }
+    return result;
+}
+
+// Rock and scree are projected on all three axes. Every projection uses
+// interior patches because the generated source edges are not pixel-seamless.
+float3 sampleTerrainTriplanar(float3 world, float3 worldDx,
+    float3 worldDy, float3 baseNormal, float patchMetres,
+    float slice, uint salt) {
+    float3 weights = pow(abs(baseNormal), 4.0f);
+    weights /= max(dot(weights, 1.0f.xxx), 1.0e-5f);
+    const float3 x = sampleTerrainInteriorPatches(world.zy,
+        worldDx.zy, worldDy.zy, patchMetres, slice, salt ^ 0x41U).rgb;
+    const float3 y = sampleTerrainInteriorPatches(world.xz,
+        worldDx.xz, worldDy.xz, patchMetres, slice, salt ^ 0x53U).rgb;
+    const float3 z = sampleTerrainInteriorPatches(world.xy,
+        worldDx.xy, worldDy.xy, patchMetres, slice, salt ^ 0x67U).rgb;
+    return x * weights.x + y * weights.y + z * weights.z;
+}
+
+float terrainReliefCorner(int3 cell) {
+    uint value = hash_u32(asuint(cell.x) ^ 0x6e624eb7U);
+    value = hash_u32(value ^ asuint(cell.y) * 0x9e3779b9U);
+    value = hash_u32(value ^ asuint(cell.z) * 0x85ebca6bU);
+    return float(value) * (1.0f / 4294967295.0f);
+}
+
+// A rotated 3D geological value field has irregular, joining level curves
+// on a terrain surface. Its analytic gradient gives the same cracks to colour,
+// normal and roughness. The old intersecting sine planes exposed a repeating
+// square lattice on steep mountains, particularly when the detail fade grew.
+float4 terrainStructuralRelief(float3 world, float metres) {
+    const float3 p = float3(
+        dot(world, float3(.82f, .31f, -.48f)),
+        dot(world, float3(-.23f, .93f, .29f)),
+        dot(world, float3(.53f, -.13f, .84f))) / metres;
+    const int3 cell = int3(floor(p));
+    const float3 f = frac(p);
+    const float3 t = f * f * (3.0f - 2.0f * f);
+    const float3 dt = 6.0f * f * (1.0f - f);
+    const float a = terrainReliefCorner(cell);
+    const float b = terrainReliefCorner(cell + int3(1, 0, 0));
+    const float c = terrainReliefCorner(cell + int3(0, 1, 0));
+    const float d = terrainReliefCorner(cell + int3(1, 1, 0));
+    const float e = terrainReliefCorner(cell + int3(0, 0, 1));
+    const float g = terrainReliefCorner(cell + int3(1, 0, 1));
+    const float h = terrainReliefCorner(cell + int3(0, 1, 1));
+    const float j = terrainReliefCorner(cell + int3(1, 1, 1));
+    const float v00 = lerp(a, b, t.x);
+    const float v10 = lerp(c, d, t.x);
+    const float v01 = lerp(e, g, t.x);
+    const float v11 = lerp(h, j, t.x);
+    const float v0 = lerp(v00, v10, t.y);
+    const float v1 = lerp(v01, v11, t.y);
+    const float value = lerp(v0, v1, t.z);
+    const float3 dv = float3(
+        lerp(lerp(b - a, d - c, t.y),
+            lerp(g - e, j - h, t.y), t.z) * dt.x,
+        lerp(v10 - v00, v11 - v01, t.z) * dt.y,
+        (v1 - v0) * dt.z);
+    const float3 worldGradient = float3(
+        dot(dv, float3(.82f, -.23f, .53f)),
+        dot(dv, float3(.31f, .93f, -.13f)),
+        dot(dv, float3(-.48f, .29f, .84f))) / metres;
+    const float distance = abs(value - .5f);
+    const float tCrack = saturate((distance - .045f) / .16f);
+    const float plate = tCrack * tCrack * (3.0f - 2.0f * tCrack);
+    const float derivative = 6.0f * tCrack * (1.0f - tCrack) /
+        .16f * sign(value - .5f);
+    return float4(worldGradient * derivative, plate);
 }
 
 float material_lod(float camera_height) {
@@ -190,6 +272,34 @@ float3 land_cover_soil(float cover) {
     return lerp(sparse, rockGround, saturate(cover - 5.0f));
 }
 
+// Ecological colour is a world-space property, independent of camera/mesh
+// LOD and quality. Only one-hot woodland endpoints may contribute here;
+// interpolating ordinal land-cover codes would invent forest on field/rock
+// boundaries. These broad variations remain stable after leaf detail fades.
+float3 woodlandFloorAlbedo(float3 normalizedWoodland, float2 worldXZ) {
+    // These are sunlit surface colours. Canopy darkness comes from actual
+    // tree shadows, not a second baked green shadow in the terrain albedo.
+    // Litter mixes with living undergrowth; a bare brown litter mean alone
+    // made distant wooded hills read as exposed soil when crowns became small.
+    const float3 riparianFloor = float3(.095f, .135f, .065f);
+    const float3 denseForestFloor = float3(.120f, .140f, .075f);
+    const float3 sparseForestFloor = float3(.142f, .158f, .075f);
+    float3 woodlandFloor = riparianFloor * normalizedWoodland.x +
+        denseForestFloor * normalizedWoodland.y +
+        sparseForestFloor * normalizedWoodland.z;
+    const float woodlandBroad = cinemaNoise(worldXZ / 74.0f +
+        float2(29.0f, -17.0f));
+    const float woodlandRegion = cinemaNoise(worldXZ / 230.0f +
+        float2(-11.0f, 37.0f));
+    const float woodlandGap = cinemaNoise(worldXZ / 24.0f +
+        float2(13.0f, -29.0f));
+    woodlandFloor *= .70f + woodlandBroad * .16f +
+        woodlandRegion * .08f + woodlandGap * .34f;
+    woodlandFloor*=lerp(float3(.86f,.97f,.94f),float3(1.20f,1.11f,.88f),
+        smoothstep(.24f,.76f,woodlandRegion*.65f+woodlandBroad*.35f));
+    return woodlandFloor;
+}
+
 PixelInput main(VertexInput input) {
     PixelInput output;
     output.waterDepth = input.waterDepth;
@@ -203,25 +313,42 @@ PixelInput main(VertexInput input) {
     // without expanding the vertex format. Code 7 remains legacy-neutral.
     output.materialAux = float3(near_water ? (1.0f - proximity) : 0.0f,
         curvature, near_water ? float(type_bits) : -float(dry_cover + 1));
-    // Overview vertices are deliberately stored below the detailed surface to
-    // provide a stable depth layer. Reconstruct the logical surface height for
-    // material evaluation so representation changes cannot reveal tile bounds.
+    output.woodlandWeights = near_water ? 0.0f.xxx : float3(
+        dry_cover == 3U ? 1.0f : 0.0f,
+        dry_cover == 4U ? 1.0f : 0.0f,
+        dry_cover == 5U ? 1.0f : 0.0f);
+    // Legacy overview meshes may be lowered; V6 uses stencil ownership at the
+    // exact terrain height. Only undo the offset actually present in this mesh.
     output.worldPosition = input.position;
-    if (overviewMesh != 0) output.worldPosition.y += overviewDepthSeparation;
+    if (overviewMesh == 1) output.worldPosition.y += overviewDepthSeparation;
     output.worldNormal = normalize(input.normal);
     float3 relative = input.position;
     relative.xz -= cameraOriginXZ;
     const float4 world = float4(relative, 1.0f);
     output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
-    // This plane is a loading backdrop, not geography. A plane placed relative
-    // to the camera target can lie ABOVE a valley and hide its real river and
-    // terrain indefinitely. Keep its projected footprint but put its depth
-    // behind every real surface, including overview terrain.
-    if (overviewMesh == 2) output.position.z = output.position.w * 0.999998f;
+    // Every terrain representation has geographic height and real depth.
+    // Stencil ownership, not a forced far-plane Z, gives detail priority.
     return output;
 }
 
+// Ground representation ownership is geographic in the light pass. Screen
+// stencil ownership cannot be reused from the view camera's projection.
+void terrainShadowPS(PixelInput input) {
+    const uint columns = terrainShadowCoverage.Load(16U);
+    const uint rows = terrainShadowCoverage.Load(20U);
+    if (columns == 0U || rows == 0U) return;
+    const float2 origin = asfloat(terrainShadowCoverage.Load2(0U));
+    const float2 spacing = asfloat(terrainShadowCoverage.Load2(8U));
+    const int2 cell = int2(floor((input.worldPosition.xz-origin)/spacing));
+    if (any(cell < 0) || cell.x >= int(columns) || cell.y >= int(rows)) return;
+    const uint stride = terrainShadowCoverage.Load(24U);
+    const uint mask = terrainShadowCoverage.Load(
+        (8U + uint(cell.y)*stride + uint(cell.x)/32U)*4U);
+    if ((mask & (1U << (uint(cell.x)&31U))) != 0U) discard;
+}
+
 float4 mainPS(PixelInput input) : SV_TARGET {
+    const float fieldBlend=applyTerrainMaterialField(input);
     float3 vertex_n = normalize(input.worldNormal);
     if (vertex_n.y < 0.0f) vertex_n = -vertex_n;
     float3 dpdx = ddx(input.worldPosition);
@@ -229,27 +356,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float3 deriv_n = normalize(cross(dpdx, dpdy));
     if (deriv_n.y < 0.0f) deriv_n = -deriv_n;
     const float lod = material_lod(cameraWorldHeight);
-    float3 normal = normalize(lerp(vertex_n, deriv_n, 0.35f * (1.0f - lod)));
+    float3 normal = normalize(lerp(vertex_n, deriv_n, 0.35f * (1.0f - lod) * (1.0f-fieldBlend)));
     const float3 diagnostic_normal = normal;
-    // At district scale the fine resident normals and the coarse overview
-    // normals represent different sampling frequencies. Fade both to the same
-    // map-scale lighting basis so a resident tile cannot read as a rectangle;
-    // geometry and altitude coloration continue to carry large relief.
-    // Block already exposes both the resident detail island and the Overview
-    // backdrop. Unify their map-scale normal/altitude basis before that island
-    // becomes visible; the former 500 m start left the H400 benchmark on two
-    // distinct material models and outlined the resident footprint. Close
-    // remains fully detailed, while the ramp completes before Block.
-    const float representation_unification = (cinemaEnabled() ? 0.0f : 1.0f) * smoothstep(96.0f, 320.0f, cameraWorldHeight) *
-        (1.0f - smoothstep(8500.0f, 10000.0f, cameraWorldHeight));
-    // Preserve enough of the large-scale slope for hills and river terraces
-    // to read at district scale. Full flattening hid virtually all relief
-    // until only the distant mountain silhouette remained.
-    // Coarse meshes carry macro normals sampled over 32-96 metres. Retain
-    // those broad slopes while damping any residual representation mismatch;
-    // flattening all the way to +Y removed the bands but also erased hills.
-    normal = normalize(lerp(normal, float3(0.0f, 1.0f, 0.0f),
-        representation_unification * 0.62f));
+    // Both representations now carry geographic macro normals. Keep their
+    // physical slope: fading normals toward +Y with zoom erased mountain
+    // relief and simultaneously changed the rock/soil classification.
     const float slope_deg = degrees(atan2(length(float2(normal.x, normal.z)), max(normal.y, 0.0f)));
     // Widen material transitions by the screen-space slope footprint. This
     // keeps the low-poly silhouette while preventing one-pixel rock/soil
@@ -259,18 +370,19 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float macro_noise = terrain_hash01(input.worldPosition.xz, seed, 160.0f);
     const float medium_noise = terrain_hash01(input.worldPosition.xz + float2(19.0f, -7.0f), seed ^ 0xa5a5a5a5U, 12.0f);
     const float far_macro = terrain_hash01(input.worldPosition.xz + float2(-11.0f, 23.0f), seed ^ 0xc3c3c3c3U, 320.0f);
+    // Midscale geology survives texture mip fade: roughly 12, 36 and 78 m
+    // coherent patches on real world coordinates, never mesh triangle IDs.
+    const float terrainPatch36 = terrain_hash01(input.worldPosition.xz +
+        float2(31.0f, -47.0f), seed ^ 0x47454f31U, 36.0f);
+    const float terrainPatch78 = terrain_hash01(input.worldPosition.xz +
+        float2(-93.0f, 57.0f), seed ^ 0x47454f32U, 78.0f);
+    const float terrainPatch12 = terrain_hash01(input.worldPosition.xz +
+        float2(7.0f, 19.0f), seed ^ 0x47454f33U, 12.0f);
     const float diagnostic_altitude = input.worldPosition.y - waterLevel;
-    // Fine and overview interpolation can differ by a fraction of a metre at
-    // their boundary. While both representations overlap, use the same neutral
-    // lowland material altitude; once City disables detail, smoothly restore
-    // the overview's real elevation coloration for map-scale relief.
-    const float map_altitude = 4.0f;
-    const float altitude = lerp(diagnostic_altitude, map_altitude,
-        representation_unification * 0.55f);
+    const float altitude = diagnostic_altitude;
     const float shore_packed = saturate(input.materialAux.x);
     const float curvature = saturate(input.materialAux.y);
-    const float material_curvature = lerp(curvature, 0.5f,
-        representation_unification);
+    const float material_curvature = lerp(curvature, 0.5f, lod * 0.5f);
     const uint water_type = input.materialAux.z > 0.0f ?
         uint(input.materialAux.z + 0.5f) : 0U;
     // Do not round this value: interpolation across the coarse overview mesh
@@ -348,15 +460,46 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             smoothstep(1.5f, 4.0f, land_cover) * cover_detail);
     }
 
-    float rock_f = smoothstep(rock_start - slope_filter, rock_full + slope_filter, slope_deg);
-    float soil_f = smoothstep(soil_start - slope_filter, soil_full + slope_filter, slope_deg) * (1.0f - rock_f);
-    const float highland = smoothstep(6.0f, 18.0f, altitude);
-    rock_f = saturate(rock_f + (cinemaEnabled() ? 0.0f : highland * highland_rock * (0.75f + lod * 0.35f)));
+    // World-anchored moisture/exposure patches survive mip averaging. Their
+    // scale is ecological (160--320 m), not a screen-space noise overlay.
+    const float regionalDryness = smoothstep(.24f,.78f,
+        far_macro*.62f+macro_noise*.28f+saturate(normal.z*.5f+.5f)*.10f);
+    const float uplandMeadow = smoothstep(45.0f,460.0f,altitude) *
+        (1.0f-smoothstep(30.0f,48.0f,slope_deg));
+    grass *= lerp(float3(.83f,.98f,.92f),float3(1.16f,1.07f,.84f),regionalDryness);
+    soil *= lerp(float3(.88f,.92f,.94f),float3(1.10f,1.04f,.90f),regionalDryness);
+    rock *= lerp(float3(.85f,.91f,.95f),float3(1.07f,1.03f,.93f),macro_noise);
+    // Patch thresholds respond to slope and concavity, so exposed rock
+    // follows shoulders while soil/scree collects in interrupted gullies.
+    // The masks stay continuous across residency and quality changes.
+    const float geologyPatch = terrainPatch36 * .45f +
+        terrainPatch78 * .25f + terrainPatch12 * .30f;
+    const float shoulder = saturate((.53f - material_curvature) * 1.4f);
+    const float hollow = saturate((material_curvature - .45f) * 1.3f);
+    const float rockExposure = (far_macro - .5f) * 5.0f -
+        (geologyPatch - .5f) * 19.0f -
+        (terrainPatch12 - .5f) * 8.0f - shoulder * 4.0f +
+        hollow * 6.0f;
+    float rock_f = smoothstep(rock_start + rockExposure - slope_filter,
+        rock_full + rockExposure + slope_filter, slope_deg);
+    const float soilExposure = (geologyPatch - .5f) * 10.0f -
+        (terrainPatch12 - .5f) * 12.0f - hollow * 4.0f;
+    float soil_f = smoothstep(soil_start + soilExposure - slope_filter,
+        soil_full + soilExposure + slope_filter, slope_deg) *
+        (1.0f - rock_f);
+    // A normal 20 m terrace is still lowland. The former 6--18 m ramp
+    // desaturated every hill identically before its actual relief was visible.
+    const float highland = smoothstep(70.0f, 650.0f, altitude);
+    rock_f = saturate(rock_f + highland * highland_rock *
+        smoothstep(.42f, .77f, geologyPatch) *
+        smoothstep(9.0f, 30.0f, slope_deg) * .62f);
     // Class interpolation differs between resident and kilometre-scale
     // meshes. Even the residual 8% rock weight outlines whole page islands.
     // Cinematic rock exposure follows physical slope, not that vertex code.
-    if (authored_cover && !cinemaEnabled()) rock_f = max(rock_f,
-        smoothstep(5.15f, 6.0f, land_cover) * 0.72f * (1.0f - lod * 0.92f));
+    if (authored_cover) rock_f = max(rock_f,
+        smoothstep(5.30f, 6.0f, land_cover) *
+        smoothstep(.48f, .78f, geologyPatch) *
+        smoothstep(12.0f, 33.0f, slope_deg) * .48f);
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
     const bool height_shore_allowed = input.shoreDistance < 0 && (fixture == 3 || fixture == 4);
     const float height_shore = height_shore_allowed ?
@@ -376,9 +519,26 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     soil_f *= (1.0f - shore_f);
     rock_f *= (1.0f - shore_f);
     const float grass_f = saturate(1.0f - soil_f - rock_f - shore_f);
+    // Five-to-hundred-metre material colour remains visible after albedo
+    // pixels average away. Preserve local geology rather than adding screen
+    // noise or broad hard-edged land-cover polygons.
+    const float mineralPatch = geologyPatch - .5f;
+    const float slopeWeather = saturate(slope_deg / 55.0f);
+    rock *= lerp(float3(.77f, .83f, .87f),
+        float3(1.08f, 1.04f, .97f),
+        saturate(geologyPatch * .82f + slopeWeather * .18f));
+    soil *= lerp(float3(.81f, .86f, .88f),
+        float3(1.12f, 1.07f, .96f),
+        saturate(terrainPatch36 * .68f + hollow * .32f));
+    grass *= 0.82f + terrainPatch78 * .22f +
+        terrainPatch12 * .10f;
+    const float screeMidWeight = soil_f * slopeWeather *
+        (0.32f + hollow * .38f + (1.0f - geologyPatch) * .24f);
 
     float3 color = lerp(grass, soil, soil_f / max(1.0e-4f, grass_f + soil_f));
     color = lerp(color, rock, rock_f);
+    color = lerp(color, float3(.235f, .220f, .196f) *
+        (.83f + terrainPatch36 * .36f), screeMidWeight * .55f);
     color = lerp(color, shore_col, shore_f);
     color = lerp(color, wet, shore_f * (water_type == 3 ? 0.65f : 0.45f));
     color *= 1.0f - (1.0f - smoothstep(0.5f, 4.0f, altitude)) * lowland_darken;
@@ -386,67 +546,75 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color = lerp(color, luma.xxx, highland * highland_desat);
     const float detail = 1.0f - lod;
     float surface_roughness = 0.90f;
-    if (roadTextureSliceCount >= 13U && detail > 0.0f) {
-        const float2 groundUv = input.worldPosition.xz / 8.0f;
-        const float footprint = max(length(ddx(groundUv)), length(ddy(groundUv)));
-        const float textureFade = detail * (1.0f - representation_unification) *
-            (1.0f - smoothstep(0.14f, 0.58f, footprint));
-        // Compute gradients before material-dependent branches so mip selection
-        // remains defined at material boundaries. Zero-weight layers contribute
-        // nothing and do not need a texture fetch.
-
-        const float2 groundDx = ddx(groundUv);
-        const float2 groundDy = ddy(groundUv);
-        const float2 dryUv = groundUv * 0.72f + 0.31f, soilUv = groundUv * 0.88f, sandUv = groundUv * 0.64f;
-        const float2 dryDx = ddx(dryUv), dryDy = ddy(dryUv), soilDx = ddx(soilUv), soilDy = ddy(soilUv);
-        const float2 sandDx = ddx(sandUv), sandDy = ddy(sandUv);
-        const float2 rockUvX = input.worldPosition.zy / 6.5f, rockUvY = input.worldPosition.xz / 6.5f, rockUvZ = input.worldPosition.xy / 6.5f;
-        const float2 rockDxX = ddx(rockUvX), rockDyX = ddy(rockUvX), rockDxY = ddx(rockUvY), rockDyY = ddy(rockUvY);
-        const float2 rockDxZ = ddx(rockUvZ), rockDyZ = ddy(rockUvZ);
-        const float dryAmount = saturate(highland * 0.48f + medium_noise * 0.28f);
-        float4 meadowTex = 0.0f, dryTex = 0.0f, soilTex = 0.0f, sandTex = 0.0f, rockTex = 0.0f;
+    if (!cinemaEnabled() && roadTextureSliceCount >= 13U) {
+        // The footprint describes projected source texels. Camera altitude
+        // alone must not erase a nearby mountain face from an aerial camera.
+        const float metresPerPixel = max(length(dpdx), length(dpdy));
+        const float textureFade = 1.0f - smoothstep(.25f, 2.4f,
+            metresPerPixel);
+        // All texture gradients were captured before this divergent guard.
+        [branch] if (textureFade > .001f) {
+        const float dryAmount = saturate(highland * .48f +
+            medium_noise * .28f);
+        const float screeAmount = saturate(soil_f *
+            smoothstep(20.0f, 42.0f, slope_deg) *
+            (1.0f - shore_f) * (0.42f + material_curvature * .30f));
+        float3 materialRelative = 0.0f;
         [branch] if (grass_f > 0.0f) {
-            meadowTex = roadTextures.SampleGrad(roadTextureSampler, float3(groundUv, 8.0f), groundDx, groundDy);
-            dryTex = roadTextures.SampleGrad(roadTextureSampler,
-                float3(dryUv, 9.0f), dryDx, dryDy);
+            const float3 meadowTex = sampleTerrainInteriorPatches(
+                input.worldPosition.xz, dpdx.xz, dpdy.xz, .90f, 8.0f,
+                seed ^ 0x4d454144U).rgb;
+            float3 grassRelative = meadowTex /
+                float3(.151850f, .152097f, .060331f);
+            [branch] if (dryAmount > .01f) {
+                const float3 dryTex = sampleTerrainInteriorPatches(
+                    input.worldPosition.xz, dpdx.xz, dpdy.xz, .90f, 9.0f,
+                    seed ^ 0x44525947U).rgb;
+                grassRelative = lerp(grassRelative, dryTex /
+                    float3(.2353f, .1805f, .1045f), dryAmount);
+            }
+            materialRelative += grass_f * grassRelative;
         }
-        [branch] if (soil_f > 0.0f) soilTex = roadTextures.SampleGrad(roadTextureSampler,
-            float3(soilUv, 10.0f), soilDx, soilDy);
-        [branch] if (shore_f > 0.0f) sandTex = roadTextures.SampleGrad(roadTextureSampler,
-            float3(sandUv, 12.0f), sandDx, sandDy);
+        [branch] if (soil_f > 0.0f) {
+            const float3 soilTex = sampleTerrainInteriorPatches(
+                input.worldPosition.xz, dpdx.xz, dpdy.xz, .90f, 10.0f,
+                seed ^ 0x534f494cU).rgb;
+            float3 soilRelative = soilTex /
+                float3(.1881f, .1495f, .1141f);
+            [branch] if (roadTextureSliceCount >= 17U &&
+                screeAmount > .01f) {
+                const float3 screeTex = sampleTerrainTriplanar(
+                    input.worldPosition, dpdx, dpdy, normal, .90f, 16.0f,
+                    seed ^ 0x53435245U);
+                soilRelative = lerp(soilRelative, screeTex /
+                    float3(.2016f, .1751f, .1509f), screeAmount);
+            }
+            materialRelative += soil_f * soilRelative;
+        }
         [branch] if (rock_f > 0.0f) {
-            float3 weights = pow(abs(normal), 4.0f);
-            weights /= max(0.001f, weights.x + weights.y + weights.z);
-            float4 rockX = 0.0f, rockY = 0.0f, rockZ = 0.0f;
-            [branch] if (weights.x > 0.0f) rockX = roadTextures.SampleGrad(roadTextureSampler,
-                float3(rockUvX, 11.0f), rockDxX, rockDyX);
-            [branch] if (weights.y > 0.0f) rockY = roadTextures.SampleGrad(roadTextureSampler,
-                float3(rockUvY, 11.0f), rockDxY, rockDyY);
-            [branch] if (weights.z > 0.0f) rockZ = roadTextures.SampleGrad(roadTextureSampler,
-                float3(rockUvZ, 11.0f), rockDxZ, rockDyZ);
-            rockTex = rockX * weights.x + rockY * weights.y + rockZ * weights.z;
+            const float3 rockTex = sampleTerrainTriplanar(
+                input.worldPosition, dpdx, dpdy, normal, 1.8f, 11.0f,
+                seed ^ 0x524f434bU);
+            materialRelative += rock_f * rockTex /
+                float3(.2166f, .1816f, .1447f);
         }
-        const float4 grassTex = lerp(meadowTex, dryTex, dryAmount);
-        float4 materialTex = grassTex * grass_f + soilTex * soil_f +
-            rockTex * rock_f + sandTex * shore_f;
-        const float materialSum = max(0.001f, grass_f + soil_f + rock_f + shore_f);
-        materialTex /= materialSum;
-        const float texLuma = dot(materialTex.rgb, float3(0.30f, 0.59f, 0.11f));
-        color *= lerp(1.0f.xxx, 0.68f + materialTex.rgb * 0.62f +
-            (texLuma - 0.5f) * 0.10f, textureFade * 0.62f);
-        surface_roughness = lerp(surface_roughness, materialTex.a, textureFade);
-    }
-    if (roadTextureSliceCount >= 6U && detail > 0.0f && grass_f > 0.05f) {
-        const float2 grassUv = input.worldPosition.xz / 7.5f;
-        const float footprint = max(length(ddx(grassUv)), length(ddy(grassUv)));
-        const float grassSampleFade = grass_f * detail *
-            (1.0f - representation_unification) *
-            (1.0f - smoothstep(0.10f, 0.46f, footprint));
-        const float3 grassTexture = roadTextures.Sample(roadTextureSampler,
-            float3(grassUv, 5.0f)).rgb;
-        const float textureLuma = dot(grassTexture, float3(0.30f, 0.59f, 0.11f));
-        color *= lerp(1.0f.xxx, 0.74f + grassTexture * 0.52f +
-            (textureLuma - 0.5f) * 0.12f, grassSampleFade * 0.42f);
+        [branch] if (shore_f > 0.0f) {
+            const float3 shoreTex = sampleTerrainInteriorPatches(
+                input.worldPosition.xz, dpdx.xz, dpdy.xz, 1.2f, 12.0f,
+                seed ^ 0x414c4c55U).rgb;
+            materialRelative += shore_f * shoreTex /
+                float3(.1782f, .1544f, .1264f);
+        }
+        const float materialSum = max(1.0e-4f,
+            grass_f + soil_f + rock_f + shore_f);
+        materialRelative = clamp(materialRelative / materialSum,
+            .52f.xxx, 1.58f.xxx);
+        color *= lerp(1.0f.xxx, materialRelative, textureFade * .72f);
+        const float classRoughness = (grass_f * .88f + soil_f * .83f +
+            rock_f * .73f + shore_f * .65f) / materialSum;
+        surface_roughness = lerp(surface_roughness, classRoughness,
+            textureFade);
+        }
     }
     color *= 0.92f + macro_noise * (macro_strength * 2.0f) * (1.0f - lod * 0.55f);
     color *= 0.94f + far_macro * (macro_strength * 1.6f);
@@ -469,35 +637,289 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         float fine=cinemaNoise(input.worldPosition.xz/2.7f);
         float footprint=max(length(ddx(input.worldPosition.xz)),length(ddy(input.worldPosition.xz)));
         float fineFade=1.0f-smoothstep(.8f,5.0f,footprint);
-        float3 meadow=cinemaMeadow(input.worldPosition.xz);
+        // One dominant generated material owns the three texture taps. This
+        // bounds the cinematic terrain path to three samples even across the
+        // grass/shore transition; the minority class keeps its macro colour.
+        const bool dominantMineral = max(rock_f,soil_f) > max(grass_f,shore_f);
+        const bool sampleMeadowPhoto = fineFade > .001f &&
+            roadTextureSliceCount >= 13U && !dominantMineral &&
+            grass_f >= shore_f && grass_f > 0.05f;
+        const bool sampleAlluviumPhoto = roadTextureSliceCount >= 13U && !dominantMineral &&
+            shore_f > grass_f && shore_f > 0.05f;
+        const float3 macroMeadow=cinemaMeadow(input.worldPosition.xz);
+        float3 meadow=macroMeadow;
+        if (sampleMeadowPhoto) {
+            // Preserve photographic blade/soil chroma around its measured
+            // linear-light mean. The generated image is not seamless, so a
+            // three-patch interior blend replaces direct WRAP repetition.
+            // At aerial mips the relative colour tends to one and the 95-360 m
+            // ecological distribution remains instead of becoming one mean.
+            // sampleTerrainInteriorPatches maps local*.30 into each source
+            // image. A .90 m patch therefore preserves the authored 3 m
+            // square instead of enlarging its short grass to a 15 m swatch.
+            const float meadowPatchMetres = .90f;
+            const float3 meadowPhoto = sampleTerrainInteriorPatches(
+                input.worldPosition.xz, dpdx.xz, dpdy.xz, meadowPatchMetres, 8.0f,
+                seed ^ 0x4d454144U).rgb;
+            const float3 meadowRelative = clamp(meadowPhoto /
+                float3(.151850f, .152097f, .060331f), 0.48f.xxx, 1.62f.xxx);
+            meadow = macroMeadow * lerp(1.0f.xxx, meadowRelative,
+                0.58f * fineFade);
+        }
+        if (fineFade > .001f && roadTextureSliceCount >= 17U &&
+            grass_f > .05f && regionalDryness > .12f) {
+            const float3 dryPhoto = sampleTerrainInteriorPatches(
+                input.worldPosition.xz, dpdx.xz, dpdy.xz, .90f, 9.0f,
+                seed ^ 0x44525947U).rgb;
+            const float3 dryRelative = clamp(dryPhoto /
+                float3(.2353f, .1805f, .1045f), .55f.xxx, 1.55f.xxx);
+            meadow *= lerp(1.0f.xxx, dryRelative,
+                regionalDryness * .42f * fineFade);
+        }
         meadow*=1.0f+(fine-.5f)*.10f*fineFade;
+        // Cooler moist slopes and warmer, sparse upland grass retain broad
+        // material structure after individual blades become sub-pixel.
+        meadow*=lerp(float3(.86f,1.03f,.98f),float3(1.19f,1.09f,.87f),regionalDryness);
+        meadow=lerp(meadow,float3(.178f,.194f,.112f)*
+            (.80f+macro_noise*.35f),uplandMeadow*(.18f+regionalDryness*.32f));
+        meadow *= .82f + terrainPatch78 * .22f +
+            terrainPatch12 * .10f;
         // Fully replace the grass component. Retaining 8% of the legacy
         // vertex land-cover palette exposed each residency rectangle.
         color=lerp(color,meadow,grass_f);
+        // The meadow replacement above must not erase authored woodland.
+        // Categories are ordinal only in storage. Interpolating their numeric
+        // codes made grass-to-rock triangles pass through imaginary woodland.
+        // The VS instead emits one-hot ecological membership: only a genuine
+        // woodland endpoint can contribute woodland inside this triangle.
+        const float woodlandMembership = saturate(input.woodlandWeights.x +
+            input.woodlandWeights.y + input.woodlandWeights.z);
+        const float woodlandWeight = woodlandMembership * grass_f;
+        const float3 normalizedWoodland = input.woodlandWeights /
+            max(woodlandMembership, 1.0e-5f);
+        float3 woodlandFloor = woodlandFloorAlbedo(normalizedWoodland,
+            input.worldPosition.xz);
+        [branch] if (fineFade > .001f && roadTextureSliceCount >= 17U &&
+            woodlandWeight > .01f) {
+            const float3 litter = sampleTerrainInteriorPatches(
+                input.worldPosition.xz, dpdx.xz, dpdy.xz, .90f, 15.0f,
+                seed ^ 0x464f5245U).rgb;
+            const float3 relativeLitter = clamp(litter /
+                float3(.1060f, .0671f, .0431f), .55f.xxx, 1.50f.xxx);
+            woodlandFloor *= lerp(1.0f.xxx, relativeLitter,
+                .50f * fineFade);
+        }
+        color = lerp(color, woodlandFloor, woodlandWeight * .90f);
+        const float woodlandRoughness = dot(normalizedWoodland,
+            float3(.91f, .91f, .86f));
+        surface_roughness = lerp(surface_roughness, woodlandRoughness,
+            woodlandWeight * .82f);
+        const float mineralWeight=saturate(soil_f+rock_f);
+        const float mineralRock=rock_f/max(mineralWeight,1.0e-5f);
+        float3 mineral=lerp(float3(.195f,.148f,.098f),
+            lerp(float3(.212f,.232f,.226f),float3(.315f,.295f,.246f),regionalDryness),
+            mineralRock)*(.72f+macro_noise*.23f+far_macro*.09f+
+            geologyPatch*.30f);
+        mineral *= lerp(float3(.82f,.87f,.91f),
+            float3(1.10f,1.06f,.98f),
+            saturate(geologyPatch*.78f+slopeWeather*.22f));
+        mineral = lerp(mineral, float3(.235f,.220f,.196f)*
+            (.83f+terrainPatch36*.36f),
+            screeMidWeight*.55f);
+        [branch] if (fineFade > .001f && dominantMineral &&
+            roadTextureSliceCount>=13U) {
+            const bool useRock = mineralRock >= .5f;
+            const float3 mineralPhoto = useRock ?
+                sampleTerrainTriplanar(input.worldPosition, dpdx, dpdy, normal,
+                    1.8f, 11.0f, seed ^ 0x524f434bU) :
+                sampleTerrainInteriorPatches(input.worldPosition.xz,
+                    dpdx.xz, dpdy.xz, .90f, 10.0f, seed ^ 0x534f494cU).rgb;
+            const float3 materialMean = useRock ?
+                float3(.2166f, .1816f, .1447f) :
+                float3(.1881f, .1495f, .1141f);
+            mineral *= lerp(1.0f.xxx, clamp(mineralPhoto / materialMean,
+                .65f.xxx, 1.35f.xxx), .64f * fineFade);
+            const float screeAmount = saturate((1.0f - mineralRock) *
+                smoothstep(20.0f, 42.0f, slope_deg) *
+                (0.42f + material_curvature * .30f));
+            [branch] if (roadTextureSliceCount >= 17U &&
+                screeAmount > .01f) {
+                const float3 screePhoto = sampleTerrainTriplanar(
+                    input.worldPosition, dpdx, dpdy, normal, .90f, 16.0f,
+                    seed ^ 0x53435245U);
+                mineral *= lerp(1.0f.xxx, clamp(screePhoto /
+                    float3(.2016f, .1751f, .1509f),
+                    .65f.xxx, 1.35f.xxx), screeAmount * .58f * fineFade);
+            }
+        }
+        color=lerp(color,mineral,mineralWeight);
+        surface_roughness=lerp(surface_roughness,lerp(.87f,.78f,mineralRock),mineralWeight);
         // Physical-scale alluvium, with a damp inner bank and a dry gravel
         // margin. Uses the authoritative shore classification, not altitude
         // alone, so a low inland field does not become an imaginary beach.
         const float gravel=cinemaNoise(input.worldPosition.xz/.24f);
         const float gravelFade=1-smoothstep(.12f,.65f,footprint);
-        float3 bank=lerp(float3(.20f,.18f,.14f),float3(.32f,.30f,.24f),fine)*
-            (1+(gravel-.5f)*.22f*gravelFade);
-        if (roadTextureSliceCount >= 13U) {
-            // Preserve real alluvium detail instead of painting it over with
-            // a low-frequency grey procedural colour in Cinematic mode.
-            const float2 uv = input.worldPosition.xz / 3.2f;
-            const float3 stones = roadTextures.Sample(roadTextureSampler, float3(uv,12.0f)).rgb;
-            const float3 rotated = roadTextures.Sample(roadTextureSampler,
-                float3(float2(-uv.y,uv.x)*.73f+11.7f,12.0f)).rgb;
-            const float3 alluvium = lerp(stones,rotated,smoothstep(.25f,.75f,medium));
-            bank *= .48f + alluvium * 1.35f;
-            normal = cinemaBump(normal,input.worldPosition,
-                dot(alluvium,float3(.3f,.59f,.11f)),shore_f*.12f*fineFade);
+        const float bankDistance = input.shoreDistance >= 0.0f ?
+            input.shoreDistance : (1.0f - shore_packed) * shore_width;
+        const float wetBank = 1.0f - smoothstep(0.35f, 2.8f, bankDistance);
+        const float dryBank = smoothstep(1.1f, 7.5f, bankDistance);
+        float3 bank=lerp(float3(.115f,.125f,.105f),
+            float3(.285f,.255f,.185f),dryBank);
+        bank*=1.0f+(fine-.5f)*lerp(.08f,.16f,dryBank);
+        bank*=1.0f+(gravel-.5f)*.18f*gravelFade*dryBank;
+        if (sampleAlluviumPhoto) {
+            const float3 alluvium = sampleTerrainInteriorPatches(
+                input.worldPosition.xz, dpdx.xz, dpdy.xz, 5.0f, 12.0f,
+                seed ^ 0x414c4c55U).rgb;
+            const float3 alluviumRelative=clamp(alluvium /
+                float3(.178f,.154f,.126f),.52f.xxx,1.58f.xxx);
+            bank *= lerp(1.0f.xxx,alluviumRelative,
+                lerp(.26f,.64f,dryBank));
+
         }
-        color=lerp(color,bank,shore_f*.80f);
-        color*=1.0f-shore_f*smoothstep(.35f,.75f,shore_packed)*.25f;
-        surface_roughness=lerp(surface_roughness,.38f,shore_f*shore_packed);
+        // Replace the shore component so the earlier pale class colour cannot
+        // survive as one continuous white ribbon. Wet inner silt stays dark;
+        // gravel colour/detail grows continuously toward the dry outer bank.
+        color=lerp(color,bank,shore_f);
+        color*=1.0f-shore_f*wetBank*.12f;
+        surface_roughness=lerp(surface_roughness,
+            lerp(.48f,.68f,dryBank),shore_f);
         color*=.97f+medium*.06f;
         normal=cinemaBump(normal,input.worldPosition,fine,.10f*fineFade);
+    }
+    if (!cinemaEnabled()) {
+        // Normal quality also retains the actual forest floor at every zoom.
+        // Its former cover_detail fade exposed bright generic grass beneath
+        // opaque crowns. Replace woodland grass/soil after detail modulation;
+        // exposed rock and shoreline deposits retain their material response.
+        const float woodlandMembership = saturate(input.woodlandWeights.x +
+            input.woodlandWeights.y + input.woodlandWeights.z);
+        const float woodlandWeight = woodlandMembership * saturate(1.0f - rock_f - shore_f);
+        [branch] if (woodlandWeight > 0.0f) {
+            const float3 normalizedWoodland = input.woodlandWeights /
+                max(woodlandMembership, 1.0e-5f);
+            float3 woodlandFloor = woodlandFloorAlbedo(normalizedWoodland,
+                input.worldPosition.xz);
+            const float metresPerPixel = max(length(dpdx),
+                length(dpdy));
+            const float litterFade = 1.0f - smoothstep(.25f, 2.4f,
+                metresPerPixel);
+            [branch] if (roadTextureSliceCount >= 17U &&
+                litterFade > .001f) {
+                const float3 litter = sampleTerrainInteriorPatches(
+                    input.worldPosition.xz, dpdx.xz, dpdy.xz, .90f, 15.0f,
+                    seed ^ 0x464f5245U).rgb;
+                const float3 relativeLitter = clamp(litter /
+                    float3(.1060f, .0671f, .0431f), .55f.xxx, 1.50f.xxx);
+                woodlandFloor *= lerp(1.0f.xxx, relativeLitter,
+                    .52f * litterFade);
+            }
+            color = lerp(color, woodlandFloor, woodlandWeight);
+            const float woodlandRoughness = dot(normalizedWoodland,
+                float3(.91f, .91f, .86f));
+            surface_roughness = lerp(surface_roughness, woodlandRoughness,
+                woodlandWeight);
+        }
+    }
+    // Mid-distance mineral weathering is an anisotropic, height-aware value
+    // field. Domain warp breaks any regular contour; bedding is a small cue.
+    const float2 weatherDomain = input.worldPosition.xz +
+        float2(input.worldPosition.y * .31f,
+            -input.worldPosition.y * .17f) +
+        (terrainPatch36 - .5f) * float2(16.0f, -11.0f) +
+        (terrainPatch78 - .5f) * float2(-13.0f, 9.0f);
+    const float weather18 = terrain_hash01(weatherDomain,
+        seed ^ 0x57544831U, 18.0f);
+    const float weather42 = terrain_hash01(weatherDomain +
+        float2(23.0f, -31.0f), seed ^ 0x57544832U, 42.0f);
+    const float weather7 = terrain_hash01(weatherDomain +
+        float2(-17.0f, 11.0f), seed ^ 0x57544833U, 7.0f);
+    // The warped 7/18 m field produces interrupted drainage seams without
+    // parallel periodic lines. Suppress them before their width is subpixel.
+    const float erosionField = weather7 * .78f + weather18 * .22f;
+    const float erosionWidth = fwidth(erosionField);
+    const float erosionCut = (1.0f - smoothstep(.025f, .095f,
+        abs(erosionField - .48f))) *
+        (1.0f - smoothstep(.055f, .15f, erosionWidth)) *
+        smoothstep(12.0f, 38.0f, slope_deg);
+    const float rockValue = saturate(weather18 * .30f +
+        weather42 * .24f + weather7 * .23f +
+        geologyPatch * .23f);
+    const float3 exposedRockColor = lerp(
+        float3(.095f, .091f, .078f),
+        lerp(float3(.208f, .202f, .181f),
+            float3(.294f, .267f, .216f), regionalDryness), rockValue) *
+        (1.0f - erosionCut * .32f);
+    const float3 exposedSoilColor = lerp(
+        float3(.113f, .088f, .060f),
+        float3(.306f, .225f, .141f),
+        saturate(weather18 * .27f + weather42 * .21f +
+            weather7 * .29f + hollow * .23f)) *
+        (1.0f - erosionCut * .16f);
+    const float midFootprint = max(length(dpdx), length(dpdy));
+    const float photoRetain = 1.0f - smoothstep(.30f, 2.0f,
+        midFootprint);
+    const float rockReveal = rock_f * (1.0f - shore_f) *
+        lerp(.86f, .27f, photoRetain);
+    const float soilReveal = soil_f * (1.0f - shore_f) *
+        lerp(.74f, .19f, photoRetain);
+    color = lerp(color, exposedSoilColor,
+        soilReveal * (.75f + slopeWeather * .20f));
+    color = lerp(color, exposedRockColor, rockReveal);
+    // Bare, dry earth appears in interrupted 12--36 m openings on slopes.
+    // Use the existing geographic geology scales rather than per-pixel noise;
+    // the openings remain distinct when photographic blades mip away.
+    const float woodlandSurface = saturate(dot(input.woodlandWeights,
+        1.0f.xxx));
+    const float sparseSoilField = terrainPatch12 * .55f +
+        terrainPatch36 * .35f + terrainPatch78 * .10f;
+    const float sparseSoilPatch = smoothstep(.49f, .63f,
+        sparseSoilField);
+    const float drySlope = smoothstep(3.0f, 23.0f, slope_deg);
+    const float dryTurf = grass_f * (1.0f - woodlandSurface) *
+        sparseSoilPatch * (.25f + regionalDryness * .28f +
+        drySlope * .35f);
+    const float3 drySoilColor = lerp(float3(.145f, .108f, .071f),
+        float3(.310f, .232f, .147f),
+        saturate(weather7 * .63f + terrainPatch12 * .37f));
+    color = lerp(color, drySoilColor, dryTurf);
+    // Angular grit concentrates in dry deposits and scree, rather than
+    // covering the meadow. Its world-space 2.8 m clusters fade before a
+    // cluster becomes subpixel and can shimmer during camera movement.
+    const float depositFootprint = max(length(dpdx), length(dpdy));
+    const float depositDetail = 1.0f - smoothstep(.75f, 2.6f,
+        depositFootprint);
+    if (depositDetail > 0.0f && soil_f + dryTurf > .01f) {
+        const float grains = terrain_hash01(input.worldPosition.xz +
+            float2(37.0f, -23.0f), seed ^ 0x47524149U, 2.8f);
+        const float exposedGrains = smoothstep(.54f, .78f, grains) *
+            depositDetail * saturate(soil_f * .25f + dryTurf * .38f);
+        color = lerp(color, float3(.315f, .284f, .226f),
+            exposedGrains);
+        surface_roughness = lerp(surface_roughness, .89f,
+            exposedGrains * .45f);
+    }
+    // Procedural structural relief is shared by colour, normal and roughness.
+    // It never affects mesh height or geological classification.
+    const float mineralSurfaceWeight = smoothstep(.12f, .78f,
+        rock_f + soil_f * .55f + dryTurf * .25f);
+    const float surfaceFootprint = max(length(ddx(input.worldPosition)),
+        length(ddy(input.worldPosition)));
+    const float reliefFade = 1.0f - smoothstep(.70f, 8.0f,
+        surfaceFootprint);
+    if (mineralSurfaceWeight > .001f && reliefFade > 0.0f) {
+        const float reliefMetres = lerp(3.0f, 7.0f,
+            saturate(rock_f / max(rock_f + soil_f, 1.0e-4f)));
+        const float4 structure = terrainStructuralRelief(
+            input.worldPosition, reliefMetres);
+        const float influence = mineralSurfaceWeight * reliefFade;
+        const float3 tangentGradient = structure.xyz - normal *
+            dot(structure.xyz, normal);
+        normal = normalize(normal - tangentGradient *
+            (influence * .25f / max(1.0f, length(tangentGradient))));
+        color *= 1.0f + (structure.w - .72f) * influence * .16f;
+        surface_roughness = saturate(surface_roughness +
+            (1.0f - structure.w) * influence * .035f);
     }
     const float3 sun = normalize(sunDirection);
     const float ndotl = saturate(dot(normal, sun));
@@ -526,7 +948,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             color*moonColor*moonNdotl*.20f;
     }
     const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
-    const bool on_water = water_type != 0 &&
+    const bool on_water = input.waterDepth > -1.5f && water_type != 0 &&
         (shore_packed >= 0.78f || national_lod > 0.0f);
     if (!on_water && national_lod < 1.0f) {
         // Damp soil and rock respond most on upward faces. Keep the highlight
@@ -654,23 +1076,22 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         debug = macro_noise.xxx;
     } else if (debugMode == 9) {
         debug = float3(curvature, curvature * 0.85f, 0.20f);
-    }
-    if (debugMode == 0 && overviewMesh == 2) {
-        // Loading ground participates in the same solar lighting as resident
-        // terrain in every quality mode. An unlit green fill made the horizon
-        // look like daylight at midnight and popped as terrain streamed in.
-        // Keep its real material here; the post pass supplies distant haze.
+    } else if (debugMode == 10) {
+        debug = color;
+    } else if (debugMode == 11) {
+        debug = shadow.xxx;
+    } else if (debugMode == 12) {
         debug = lit;
-        const float informationViewStrength = informationViewStrengthValue();
-        if (informationViewStrength > 0.001f) {
-            const float luminance = dot(debug, float3(0.299f, 0.587f, 0.114f));
-            const float3 backdrop = informationViewStrength > 0.85f ?
-                float3(0.48f,0.47f,0.45f) + luminance * 0.24f : luminance * float3(0.52f, 0.60f, 0.64f);
-            debug = lerp(debug, backdrop,
-                informationViewStrength);
-        }
-    } else if (debugMode == 0) {
-        debug = lerp(debug, metroFogColor(), metroDistanceFog(input.worldPosition));
+    } else if (debugMode == 13) {
+        debug = overviewMesh == 0 ? float3(.05f,.65f,.10f) :
+            overviewMesh == 1 ? float3(.65f,.08f,.10f) : float3(.08f,.15f,.65f);
+    } else if (debugMode == 20) {
+        // RGB = riparian / dense / sparse woodland membership. The total
+        // alone concealed discontinuities between different woodland classes.
+        debug = input.woodlandWeights;
+    }
+    if (debugMode == 0 || (debugMode >= 14 && debugMode != 20)) {
+        // The post-process owns one height/distance atmosphere for all surfaces.
         const float informationViewStrength = informationViewStrengthValue();
         if (informationViewStrength > 0.001f) {
             const float luminance = dot(debug, float3(0.299f, 0.587f, 0.114f));
@@ -681,5 +1102,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     }
     // Resident terrain owns colour and depth. Stencil masks the coarse mesh
     // behind it, so shores must not blend with the low safety plane anymore.
-    return float4(debug, 1.0f);
+    if(informationRegionsEnabled!=0U && informationDrawMode==2U && input.waterDepth<=.01f && debugMode==0U)
+        debug=applyInformationColor(debug,input.worldPosition,diagnostic_normal,sunDirection,true,false);
+    return float4(debug,debugMode==0U && on_water && national_lod<.001f ?
+        2.5f : 1.0f);
 }

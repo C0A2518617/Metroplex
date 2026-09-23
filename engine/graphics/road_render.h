@@ -40,6 +40,16 @@ inline constexpr std::uint32_t data_overlay_material_marker = 1U << 28U;
 // Untextured countryside foliage stores an octahedral smooth normal in the
 // otherwise-unused road coordinates. This is render-only, never persisted.
 inline constexpr std::uint32_t foliage_normal_material_marker = 1U << 27U;
+// Asset-preview-only opaque storefront glazing metadata. Bits 23--25 are
+// unused by authored building alpha/schedule/opening fields; consumers must
+// gate on the marker before decoding the two-bit family.
+inline constexpr std::uint32_t storefront_glazing_material_marker = 1U << 23U;
+inline constexpr std::uint32_t storefront_glazing_family_shift = 24U;
+inline constexpr std::uint32_t storefront_glazing_family_mask = 3U <<
+    storefront_glazing_family_shift;
+static_assert(((storefront_glazing_material_marker |
+    storefront_glazing_family_mask) & (data_overlay_material_marker |
+    foliage_normal_material_marker)) == 0U);
 
 enum RoadRenderFlags : std::uint32_t {
     RoadRenderJunction = 1U << 0U,
@@ -122,10 +132,22 @@ struct RoadUtilityPoleAnchor {
 [[nodiscard]] bool road_utility_span_is_clear(const RoadUtilityPoleAnchor& first,
     const RoadUtilityPoleAnchor& last);
 
+// CPU-only transform metadata. Authored sign boxes must scale about one shared
+// object centre: treating only the textured front as rigid separates it from
+// the untextured housing when a growable building changes height.
+struct RigidHeightGroup {
+    std::uint32_t first_vertex = 0;
+    std::uint32_t vertex_count = 0;
+    float center_y = 0.0F;
+};
+
 struct RoadRenderMesh {
     std::vector<RoadRenderVertex> vertices;
     std::vector<std::uint32_t> indices;
     std::vector<std::uint8_t> structural_values;
+    // Empty for ordinary meshes and consumed before GPU upload. This is not
+    // part of RoadRenderVertex's ABI or persistent simulation state.
+    std::vector<RigidHeightGroup> rigid_height_groups;
     // Actual supported endpoints, never guessed from a nominal pole spacing.
     std::vector<RoadUtilityPoleAnchor> utility_anchors;
     std::size_t bridge_deck_vertices = 0;
@@ -591,6 +613,7 @@ struct RoadCamera {
     // Detail residency stays zoom dependent; the landscape horizon does not.
     [[nodiscard]] double detail_far_clip_distance() const noexcept;
     [[nodiscard]] double far_clip_distance() const noexcept;
+    [[nodiscard]] double near_clip_distance() const noexcept;
     [[nodiscard]] transport::RoadWorldPosition screen_to_world(
         double pixel_x, double pixel_y, std::uint32_t width, std::uint32_t height) const noexcept;
     [[nodiscard]] std::array<float, 16> clip_rows(double aspect, bool detail_frustum = false) const noexcept;

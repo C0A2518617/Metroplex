@@ -4,6 +4,7 @@
 #include "engine/assets/published_asset_catalog.h"
 
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <vector>
@@ -27,7 +28,9 @@ public:
     [[nodiscard]] std::optional<GrowableBuildingSelection> select(
         GrowableBuildingUse use, GrowableBuildingDensity density,
         std::uint8_t level, float site_width, float site_depth,
-        std::uint64_t variation_seed) const;
+        std::uint64_t variation_seed,
+        float site_x = std::numeric_limits<float>::quiet_NaN(),
+        float site_z = std::numeric_limits<float>::quiet_NaN()) const;
     [[nodiscard]] const AssetDocument* resolve(const AssetRevision& revision) const noexcept;
     [[nodiscard]] std::span<const PublishedBuildingAsset> assets() const noexcept { return assets_; }
     [[nodiscard]] std::size_t size() const noexcept { return assets_.size(); }

@@ -1,5 +1,9 @@
 #include "engine/app/population_city_fixture.h"
+#include "engine/assets/growable_buildings.h"
+#include "engine/graphics/growable_building_mesh.h"
+#include "engine/graphics/parcel_buildings.h"
 #include "engine/graphics/parcel_life_dressing.h"
+#include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -7,13 +11,16 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <numbers>
 #include <optional>
 #include <queue>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -344,6 +351,61 @@ bool footprints_overlap(const ParcelFootprint& first,
 int main() {
     using namespace metroplex::app;
     const auto check = [](bool condition) { return condition ? 0 : 1; };
+    {
+        // The production overlap metric uses a cell broad phase, while this
+        // test deliberately retains the old exact all-pairs OBB scan as its
+        // oracle. Cover rotated lots, edge touching, same-cell overlap, a
+        // footprint spanning several cells, and distant lots.
+        PopulationCityBlueprint overlap_fixture{};
+        overlap_fixture.config.blocks_x = 8U;
+        overlap_fixture.config.blocks_z = 8U;
+        overlap_fixture.config.block_spacing = 32.0;
+        const std::array<ParcelFootprint, 8U> footprints{{
+            {16.0, 16.0, 12.0, 10.0, 0.35},
+            {20.0, 18.0, 11.0, 9.0, -0.20},       // rotated, same-cell overlap
+            {50.0, 16.0, 10.0, 10.0, 0.0},
+            {60.0, 16.0, 10.0, 10.0, 0.0},        // touching is not overlap
+            {96.0, 64.0, 80.0, 8.0, 0.0},         // spans four 32 m cells
+            {130.0, 64.0, 10.0, 6.0, 0.0},        // multi-cell overlap
+            {218.0, 218.0, 9.0, 7.0, 0.72},
+            {12.0, 225.0, 8.0, 8.0, -0.48}}};     // widely separated
+        for (const auto& footprint : footprints) {
+            CityParcelBlueprint parcel{};
+            parcel.buildable = true;
+            parcel.formation.footprint = footprint;
+            overlap_fixture.parcels.push_back(parcel);
+        }
+        std::size_t brute_force_overlaps = 0U;
+        for (std::size_t first_index = 0U;
+             first_index < footprints.size(); ++first_index)
+            for (std::size_t second_index = first_index + 1U;
+                 second_index < footprints.size(); ++second_index)
+                if (footprints_overlap(footprints[first_index],
+                        footprints[second_index]))
+                    ++brute_force_overlaps;
+        const auto accelerated = measure_population_city_blueprint(
+            overlap_fixture);
+        if (!footprints_overlap(footprints[0U], footprints[1U]) ||
+            footprints_overlap(footprints[2U], footprints[3U]) ||
+            !footprints_overlap(footprints[4U], footprints[5U]) ||
+            footprints_overlap(footprints[6U], footprints[7U]) ||
+            accelerated.building_building_overlap_violations !=
+                brute_force_overlaps)
+            return 111;
+        // Public measurement also accepts incomplete blueprints used by
+        // diagnostics. Zero dimensions or spacing must fall back to the same
+        // exact all-pairs result instead of underflowing the cell grid.
+        auto zero_dimensions = overlap_fixture;
+        zero_dimensions.config.blocks_x = 0U;
+        zero_dimensions.config.blocks_z = 0U;
+        auto zero_spacing = overlap_fixture;
+        zero_spacing.config.block_spacing = 0.0;
+        if (measure_population_city_blueprint(zero_dimensions)
+                    .building_building_overlap_violations != brute_force_overlaps ||
+            measure_population_city_blueprint(zero_spacing)
+                    .building_building_overlap_violations != brute_force_overlaps)
+            return 112;
+    }
     const auto preserved_50k = population_city_config_for_target(50'000U);
     if (check(preserved_50k.target_population == 50'000U &&
             preserved_50k.blocks_x == 24U && preserved_50k.blocks_z == 24U &&
@@ -512,6 +574,20 @@ int main() {
         }
         std::cout << "100K production landscape: vertices=" << city_landscape.mesh.vertices.size()
             << " indices=" << city_landscape.mesh.indices.size() << '\n';
+        const auto allocation_limited_landscape =
+            build_population_city_landscape_mesh(city100, &city_ground,
+                false, 32U, 96U);
+        const auto required_public_reservations = static_cast<std::size_t>(
+            std::count_if(city100.parcels.begin(), city100.parcels.end(),
+                [](const auto& parcel) {
+                    return !parcel.buildable &&
+                        parcel.open_space != OpenSpaceType::None &&
+                        parcel.open_space != OpenSpaceType::RailCorridor;
+                }));
+        if (!allocation_limited_landscape.metrics.truncated ||
+            allocation_limited_landscape.public_ground_footprints.size() <
+                required_public_reservations)
+            return 113;
         for (const auto& v : city_landscape.mesh.vertices) {
             if (v.color[0] != .16F || v.color[1] != .20F || v.color[2] != .18F) continue;
             const double dx=v.position[0]-central100.x, dz=v.position[2]-central100.z;
@@ -858,6 +934,177 @@ int main() {
                 represented_districts << '\n';
             return 66;
         }
+
+        // Regression for the production 200K failure: construct the real
+        // regional parcel fixture with the shipped growable catalogue, then
+        // require every valid body before accounting for landscape/dressing.
+        metroplex::building::ParcelBuildingConfig runtime_config{};
+        runtime_config.chunk_world_size=32.0;
+        runtime_config.minimum_area=20.0;
+        runtime_config.minimum_frontage=regional_config.minimum_frontage;
+        runtime_config.maximum_frontage=regional_config.maximum_frontage;
+        metroplex::building::ParcelBuildingSystem runtime(
+            regional_config.chunk_count,runtime_config);
+        metroplex::assets::GrowableBuildingCatalog catalog;
+        catalog.reset_to_builtins();
+        if(check(runtime.rebuild_dirty(regional.parcel_formation)==
+                regional_config.chunk_count)!=0) return 105;
+        std::vector<metroplex::building::BuildingCreationRequest> requests;
+        requests.reserve(runtime.parcels().size());
+        for(const auto& parcel:runtime.parcels()) {
+            metroplex::building::BuildingEntity body{};
+            body.land_use=parcel.land_use;
+            const auto planned=std::find_if(regional.parcels.begin(),regional.parcels.end(),
+                [&](const auto& candidate) {
+                    return candidate.buildable&&candidate.formation.road_id==parcel.road_id&&
+                        std::abs(candidate.formation.footprint.center_x-parcel.footprint.center_x)<1e-6&&
+                        std::abs(candidate.formation.footprint.center_z-parcel.footprint.center_z)<1e-6;
+                });
+            if(check(planned!=regional.parcels.end())!=0) return 106;
+            body.floor_count=planned->planned_floor_count;
+            body.development_level=body.floor_count>=10U ?
+                metroplex::building::DevelopmentDensity::High : body.floor_count>=4U ?
+                metroplex::building::DevelopmentDensity::Medium :
+                metroplex::building::DevelopmentDensity::Low;
+            body.asset_id=1U+static_cast<std::uint64_t>(body.land_use)*10U;
+            body.floor_area=parcel.area*.72*static_cast<double>(body.floor_count);
+            body.use_shares[static_cast<std::size_t>(body.land_use)]=1.0;
+            body.lifecycle=metroplex::building::BuildingLifecycleState::Active;
+            body.variation_seed=regional_config.seed^(
+                (static_cast<std::uint64_t>(requests.size())+1U)*0x9E3779B97F4A7C15ULL);
+            requests.push_back({{parcel.id,parcel.generation},body});
+        }
+        const auto created=runtime.create_buildings(requests);
+        const auto invalid_count=static_cast<std::size_t>(std::count_if(created.begin(),created.end(),
+            [](const auto ref){return ref.id==0U;}));
+        if(created.size()!=requests.size()||invalid_count!=0U) {
+            std::size_t missing_parcel=0U,zero_floor=0U,invalid_area=0U,zero_asset=0U;
+            for(const auto& request:requests) {
+                const auto* parcel=runtime.find(request.parcel);
+                missing_parcel+=parcel==nullptr?1U:0U;
+                zero_floor+=request.prototype.floor_count==0U?1U:0U;
+                invalid_area+=!std::isfinite(request.prototype.floor_area)||
+                    request.prototype.floor_area<=0.0?1U:0U;
+                zero_asset+=request.prototype.asset_id==0U?1U:0U;
+            }
+            std::cerr<<"regional building creation: requested="<<requests.size()
+                <<" created="<<created.size()<<" invalid="<<invalid_count
+                <<" missing_parcel="<<missing_parcel<<" zero_floor="<<zero_floor
+                <<" invalid_area="<<invalid_area<<" zero_asset="<<zero_asset<<'\n';
+            return 107;
+        }
+        // Production binds the batch only after every authoritative entity is
+        // installed, avoiding thousands of intermediate whole-system hashes.
+        runtime.set_growable_asset_catalog(&catalog);
+        std::unordered_map<std::string, std::size_t> selected_designs;
+        std::size_t new_urban_blocks=0U, authored_bindings=0U;
+        for (const auto& body:runtime.buildings()) {
+            const auto* binding=runtime.asset_binding(body.id);
+            if (!binding) continue;
+            const auto* document=catalog.resolve(binding->revision);
+            if (!document) continue;
+            ++authored_bindings;
+            ++selected_designs[document->name];
+            new_urban_blocks += document->name=="Canal Balcony Slab" ||
+                document->name=="Garden L Apartments" ||
+                document->name=="Open Court Apartments" ||
+                document->name=="Parkside Long Residence" ||
+                document->name=="Station Courtyard Residence" ||
+                document->name=="Covered Shopping Row" ||
+                document->name=="Market Street Terrace" ||
+                document->name=="Corner Retail Court" ||
+                document->name=="Department Court Block" ||
+                document->name=="Horizontal Office House" ||
+                document->name=="Civic L Offices" ||
+                document->name=="Business Garden Court";
+        }
+        const auto largest_family=std::max_element(selected_designs.begin(),selected_designs.end(),
+            [](const auto& a,const auto& b){return a.second<b.second;});
+        std::cout<<"Regional runtime growables: authored="<<authored_bindings
+            <<" urban_blocks="<<new_urban_blocks
+            <<" designs="<<selected_designs.size()
+            <<" largest_family="<<(largest_family==selected_designs.end()?0U:largest_family->second)<<'\n';
+        if(check(authored_bindings>0U && new_urban_blocks>0U &&
+                selected_designs.size()>=12U && largest_family!=selected_designs.end() &&
+                largest_family->second*2U<authored_bindings)!=0) return 125;
+        metroplex::graphics::RoadRenderMesh bodies;
+        metroplex::graphics::GrowableBuildingMeshMetrics body_metrics{};
+        std::string body_error;
+        const metroplex::graphics::GrowableDetailFocus focus{true,
+            regional_config.blocks_x*regional_config.block_spacing*.49,
+            regional_config.blocks_z*regional_config.block_spacing*.49,260.0};
+        if(check(metroplex::graphics::build_growable_building_mesh(runtime,catalog,
+                std::filesystem::current_path()/"bin"/"assets",nullptr,0U,bodies,
+                &body_metrics,&body_error,focus))!=0) {
+            std::cerr<<"regional authored mesh: "<<body_error<<'\n';return 108;
+        }
+        std::vector<metroplex::building::BuildingId> expected_ids;
+        expected_ids.reserve(created.size());
+        for(const auto ref:created) expected_ids.push_back(ref.id);
+        const auto fallback_catalog=
+            metroplex::graphics::BuildingAssetCatalog::make_procedural_generalized();
+        metroplex::graphics::ParcelBuildingProjectionMetrics fallback_metrics{};
+        const auto fallback_pages=metroplex::graphics::project_parcel_buildings(
+            runtime,fallback_catalog,0U,&fallback_metrics,nullptr,
+            &body_metrics.rendered_building_ids);
+        std::vector<metroplex::building::BuildingId> fallback_ids;
+        for(const auto& page:fallback_pages)
+            for(const auto& instance:page.instances) fallback_ids.push_back(instance.stable_id);
+        std::vector<metroplex::building::BuildingId> unavailable_authored_ids;
+        for(const auto id:expected_ids)
+            if(!runtime.authored_asset_available(id)) unavailable_authored_ids.push_back(id);
+        auto authored_ids=body_metrics.rendered_building_ids;
+        const auto unique_count=[](const auto& ids) {
+            return std::unordered_set<metroplex::building::BuildingId>(
+                ids.begin(),ids.end()).size();
+        };
+        std::sort(expected_ids.begin(),expected_ids.end());
+        std::sort(authored_ids.begin(),authored_ids.end());
+        std::sort(fallback_ids.begin(),fallback_ids.end());
+        std::sort(unavailable_authored_ids.begin(),unavailable_authored_ids.end());
+        std::vector<metroplex::building::BuildingId> represented=authored_ids;
+        represented.insert(represented.end(),fallback_ids.begin(),fallback_ids.end());
+        std::sort(represented.begin(),represented.end());
+        std::vector<metroplex::building::BuildingId> overlap,missing,extra;
+        std::set_intersection(authored_ids.begin(),authored_ids.end(),
+            fallback_ids.begin(),fallback_ids.end(),std::back_inserter(overlap));
+        std::set_difference(expected_ids.begin(),expected_ids.end(),
+            represented.begin(),represented.end(),std::back_inserter(missing));
+        std::set_difference(represented.begin(),represented.end(),
+            expected_ids.begin(),expected_ids.end(),std::back_inserter(extra));
+        const bool representation_valid=body_metrics.skipped_limits==0U&&
+            body_metrics.missing_revisions==0U&&
+            body_metrics.authored_buildings==authored_ids.size()&&
+            unique_count(authored_ids)==authored_ids.size()&&
+            unique_count(fallback_ids)==fallback_ids.size()&&overlap.empty()&&
+            fallback_ids==unavailable_authored_ids&&represented==expected_ids;
+        if(!representation_valid) {
+            std::cerr<<"regional visual representation: created="<<expected_ids.size()
+                <<" authored="<<authored_ids.size()<<" fallback="<<fallback_ids.size()
+                <<" unavailable_authored="<<unavailable_authored_ids.size()
+                <<" authored_unique="<<unique_count(authored_ids)
+                <<" fallback_unique="<<unique_count(fallback_ids)
+                <<" overlap="<<overlap.size()<<" missing="<<missing.size()
+                <<" extra="<<extra.size()<<" skipped_limits="
+                <<body_metrics.skipped_limits<<" missing_revisions="
+                <<body_metrics.missing_revisions<<" fallback_visual="
+                <<fallback_metrics.visual_buildings<<'\n';
+            return 109;
+        }
+        const auto landscape_budget=population_city_landscape_budget(
+            regional_config.target_population);
+        const auto landscape=build_population_city_landscape_mesh(regional,nullptr,false,
+            landscape_budget.vertices,landscape_budget.indices);
+        const auto presentation_budget=population_city_authored_mesh_budget(
+            regional_config.target_population,runtime.buildings().size());
+        const auto parcel_vertex_reserve=std::min<std::size_t>(1'000'000U,
+            runtime.buildings().size()*128U);
+        const auto parcel_index_reserve=parcel_vertex_reserve*3U;
+        if(check(!landscape.metrics.truncated&&
+                bodies.vertices.size()+landscape.mesh.vertices.size()+parcel_vertex_reserve<=
+                    presentation_budget.vertices&&
+                bodies.indices.size()+landscape.mesh.indices.size()+parcel_index_reserve<=
+                    presentation_budget.indices)!=0) return 110;
     }
     const auto metropolitan_config = population_city_config_for_target(1'000'000U);
     if (check(metropolitan_config.target_population == 1'000'000U &&
@@ -1034,8 +1281,13 @@ int main() {
             !validate_population_city_blueprint(serviced,&shinkyo_error)) return 98;
         auto repeated_sites_city = shinkyo;
         const auto repeated_sites = reserve_city_civic_sites(repeated_sites_city);
+        if (sites.size() != repeated_sites.size()) return 98;
         for (std::size_t i=0; i<sites.size(); ++i)
-            if (sites[i].parcel_index != repeated_sites[i].parcel_index) return 98;
+            if (sites[i].parcel_index != repeated_sites[i].parcel_index ||
+                sites[i].chunk_index != repeated_sites[i].chunk_index ||
+                sites[i].service != repeated_sites[i].service ||
+                !repeated_sites_city.parcels[sites[i].parcel_index].civic_site)
+                return 98;
     }
     const PopulationCityConfig config{};
     const auto first = make_population_city_blueprint(config);
@@ -1661,8 +1913,77 @@ int main() {
         if (parcel.planned_floor_count <= 3U) ++lowrise_housing;
     }
     if (check(ordinary_housing > 0U && lowrise_housing * 4U >= ordinary_housing * 3U) != 0) return 19;
-    const auto landscape = build_population_city_landscape_mesh(first);
-    const auto landscape_repeat = build_population_city_landscape_mesh(second);
+    const auto standalone_landscape=[](const PopulationCityBlueprint& blueprint,bool rail=true) {
+        return build_population_city_landscape_mesh(blueprint,nullptr,rail,
+            small_city_landscape_budget.vertices,small_city_landscape_budget.indices,
+            PopulationCityParcelSurfaceOwner::LandscapePreview);
+    };
+    const auto landscape = standalone_landscape(first);
+    const auto landscape_repeat = standalone_landscape(second);
+    // A normal game also renders ParcelLifeDressing from actual ParcelRecords.
+    // Landscape must not add oversized/private or block-wide paint beneath it;
+    // only standalone landscape previews opt into illustrative ownership pads.
+    const auto runtime_landscape=build_population_city_landscape_mesh(first);
+    const auto hedge_vertices=std::count_if(runtime_landscape.mesh.vertices.begin(),
+        runtime_landscape.mesh.vertices.end(),[](const auto& vertex) {
+            return (vertex.asset_material&0x2e000000U)==0x2a000000U;
+        });
+    if(hedge_vertices<20 || hedge_vertices%20!=0) {
+        std::cerr<<"opaque public hedges missing or no longer bounded five-face geometry\n";return 117;
+    }
+    if(runtime_landscape.public_ground_footprints.empty() ||
+        runtime_landscape.public_ground_polygons.empty()) {
+        std::cerr<<"public property reservations missing\n";return 116;
+    }
+    for(const auto& footprint:runtime_landscape.public_ground_footprints)
+        if(!std::isfinite(footprint.center_x) || !std::isfinite(footprint.center_z) ||
+            footprint.width<=0 || footprint.depth<=0) {
+            std::cerr<<"invalid semantic public property reservation\n";return 116;
+        }
+    if(runtime_landscape.metrics.truncated || runtime_landscape.mesh.vertices.empty() ||
+        runtime_landscape.metrics.dressed_paved_backlots!=0 ||
+        runtime_landscape.metrics.residential_service_yards!=0 ||
+        runtime_landscape.metrics.central_property_surfaces!=0 ||
+        runtime_landscape.metrics.industrial_property_surfaces!=0 ||
+        runtime_landscape.mesh.vertices.size()>=landscape.mesh.vertices.size() ||
+        runtime_landscape.metrics.shared_residential_courts!=landscape.metrics.shared_residential_courts ||
+        runtime_landscape.metrics.elements_by_type!=landscape.metrics.elements_by_type) {
+        std::cerr<<"runtime/private landscape ownership or public open-space preservation failed\n";
+        return 116;
+    }
+    const auto upgraded_tree_count=[](const auto& mesh) {
+        const auto leaves=std::count_if(mesh.vertices.begin(),mesh.vertices.end(),[](const auto& vertex) {
+            return (vertex.asset_material&0x2c000000U)==0x0c000000U;
+        });
+        return static_cast<std::size_t>(leaves)/528U;
+    };
+    const auto upgraded_trees=upgraded_tree_count(landscape.mesh);
+    // Every standalone crown is preceded by its stem at the production call
+    // sites. Its contiguous marked run therefore gives the exact segment
+    // count: new=8*s vertices, old=4*s+2, with 24*s indices unchanged.
+    // Count six-segment crowns as +22 and ten-segment crowns as +38; never
+    // charge either as a complete 636-vertex mature model.
+    std::size_t compact_vertex_delta=0,compact_crowns=0,compact_six=0,compact_ten=0;
+    for(std::size_t index=0;index<landscape.mesh.vertices.size();) {
+        const auto compact=[](const auto& vertex) {
+            return (vertex.asset_material&0x2c000000U)==0x2c000000U;
+        };
+        if(!compact(landscape.mesh.vertices[index])) { ++index; continue; }
+        const auto begin=index;
+        while(index<landscape.mesh.vertices.size() && compact(landscape.mesh.vertices[index])) ++index;
+        const auto count=index-begin;
+        if(count!=48U && count!=64U && count!=80U) {
+            std::cerr << "invalid compact crown vertex run: " << count << '\n';
+            return 87;
+        }
+        ++compact_crowns;compact_six+=count==48U;compact_ten+=count==80U;
+        compact_vertex_delta+=count/2U-2U;
+    }
+    std::cout << "50K mature tree budget: trees=" << upgraded_trees
+        << " compact_crowns=" << compact_crowns << " compact_six=" << compact_six
+        << " compact_ten=" << compact_ten << " compact_vertex_delta=" << compact_vertex_delta
+        << " vertices=" << landscape.mesh.vertices.size()
+        << " indices=" << landscape.mesh.indices.size() << '\n';
     // Public-space detail must be real geometry, not anonymous flat patches.
     std::size_t swing_vertices = 0U, car_glass_vertices = 0U, sand_vertices = 0U;
     for (const auto& v : landscape.mesh.vertices) {
@@ -1770,10 +2091,9 @@ int main() {
         " periurban_trees=" << landscape.metrics.periurban_trees <<
         " periurban_rejections=" <<
             landscape.metrics.periurban_clearance_rejections << '\n';
-    const auto landscape_without_track_visuals = build_population_city_landscape_mesh(
-        first, nullptr, false);
+    const auto landscape_without_track_visuals = standalone_landscape(first,false);
     const auto landscape_without_track_visuals_repeat =
-        build_population_city_landscape_mesh(second, nullptr, false);
+        standalone_landscape(second,false);
     // Inspect emitted geometry, not just a constant or a span counter. The
     // supplemental fence has its own unique tint and stands on y=0.04 here.
     double boundary_top=0.0;
@@ -1792,7 +2112,14 @@ int main() {
     }
     if (check(std::abs(boundary_top-2.04)<.01)!=0 ||
         check(boundary_mesh_vertices>0)!=0 ||
-        check(!landscape_without_track_visuals.metrics.truncated)!=0) return 36;
+        check(!landscape_without_track_visuals.metrics.truncated)!=0) {
+        std::cerr << "rail fence landscape: top=" << boundary_top
+            << " fence_vertices=" << boundary_mesh_vertices
+            << " vertices=" << landscape_without_track_visuals.mesh.vertices.size()
+            << " indices=" << landscape_without_track_visuals.mesh.indices.size()
+            << " truncated=" << landscape_without_track_visuals.metrics.truncated << '\n';
+        return 36;
+    }
     // A protected strip behind a real narrow house is clear of the building,
     // but must clip its extended rear pad. Do not rely on incidental overlaps
     // occurring in a particular generated city's current road cross-section.
@@ -1818,7 +2145,7 @@ int main() {
         strip.width = 2.0;
         strip.depth = .5;
         clipping_fixture.parcels.push_back(protected_strip);
-        const auto clipped = build_population_city_landscape_mesh(clipping_fixture, nullptr);
+        const auto clipped = standalone_landscape(clipping_fixture);
         if (clipped.metrics.truncated ||
             clipped.metrics.station_adjacent_lot_surfaces_clipped <=
                 landscape.metrics.station_adjacent_lot_surfaces_clipped) {
@@ -2071,10 +2398,13 @@ int main() {
          check(landscape.metrics.rail_adjacent_lot_surfaces_clipped ==
              landscape_repeat.metrics.rail_adjacent_lot_surfaces_clipped) != 0 ||
          check(landscape.metrics.outer_transition_cells > 0U) != 0 ||
-         check(landscape.metrics.outer_transition_ground_patches ==
-             landscape.metrics.outer_transition_cells * 3U) != 0 ||
+         check(landscape.metrics.outer_transition_ground_patches > 0U) != 0 ||
+         check(landscape.metrics.outer_transition_ground_patches <
+             landscape.metrics.outer_transition_cells) != 0 ||
          check(landscape.metrics.outer_transition_trees >=
-             landscape.metrics.outer_transition_cells * 2U) != 0 ||
+             landscape.metrics.outer_transition_ground_patches * 2U) != 0 ||
+         check(landscape.metrics.outer_transition_trees <=
+             landscape.metrics.outer_transition_ground_patches * 4U) != 0 ||
          check(landscape.metrics.outer_transition_cells ==
              landscape_repeat.metrics.outer_transition_cells) != 0 ||
          check(landscape.metrics.outer_transition_ground_patches ==
@@ -2116,8 +2446,13 @@ int main() {
         check(landscape.mesh.indices == landscape_repeat.mesh.indices) != 0 ||
         check(landscape.mesh.structural_values == landscape_repeat.mesh.structural_values) != 0 ||
         check(landscape.mesh.structural_values.size() == landscape.mesh.vertices.size()) != 0 ||
-        check(landscape.mesh.vertices.size() <= 250'000U) != 0 ||
-        check(landscape.mesh.indices.size() <= 500'000U) != 0) {
+        check(upgraded_trees <= landscape_mature_tree_reserve) != 0 ||
+        check(landscape.mesh.vertices.size() <= 250'000U+
+            upgraded_trees*landscape_mature_tree_vertex_delta+compact_vertex_delta) != 0 ||
+        check(landscape.mesh.indices.size() <= 500'000U+
+            upgraded_trees*landscape_mature_tree_index_delta) != 0 ||
+        check(landscape.mesh.vertices.size() <= small_city_landscape_budget.vertices) != 0 ||
+        check(landscape.mesh.indices.size() <= small_city_landscape_budget.indices) != 0) {
         std::cerr << "landscape gate: vertices=" << landscape.mesh.vertices.size()
             << " indices=" << landscape.mesh.indices.size()
             << " courts=" << landscape.metrics.shared_residential_courts
@@ -2226,13 +2561,42 @@ int main() {
     for (std::size_t index = 1U; index < OpenSpaceTypeCount; ++index)
         if (check(landscape.metrics.elements_by_type[index] > 0U) != 0) return 9;
     std::size_t textured_ground_vertices = 0U;
+    std::size_t meadow_ground_vertices = 0U;
+    std::size_t residential_lot_ground_vertices = 0U;
     for (std::size_t index = 0U; index < landscape.mesh.vertices.size(); ++index) {
         const auto material = landscape.mesh.vertices[index].asset_material;
+        const auto& color = landscape.mesh.vertices[index].color;
+        if (std::abs(color[0] - 0.24F) < 1.0e-6F &&
+            std::abs(color[1] - 0.35F) < 1.0e-6F &&
+            std::abs(color[2] - 0.19F) < 1.0e-6F) {
+            ++meadow_ground_vertices;
+            if (check((material &
+                    (metroplex::graphics::parcel_life_ground_material_marker |
+                     metroplex::graphics::parcel_life_ground_texture_mask)) ==
+                    (metroplex::graphics::parcel_life_ground_material_marker |
+                     metroplex::graphics::parcel_life_ground_weedy_soil_texture)) != 0)
+                return 31;
+        }
         if ((material & metroplex::graphics::parcel_life_ground_material_marker) == 0U)
             continue;
         ++textured_ground_vertices;
         const auto texture = material &
             metroplex::graphics::parcel_life_ground_texture_mask;
+        const bool residential_lot_color =
+            (std::abs(color[0]-.36F)<1.0e-6F && std::abs(color[1]-.39F)<1.0e-6F &&
+                std::abs(color[2]-.31F)<1.0e-6F) ||
+            (std::abs(color[0]-.39F)<1.0e-6F && std::abs(color[1]-.34F)<1.0e-6F &&
+                std::abs(color[2]-.27F)<1.0e-6F) ||
+            (std::abs(color[0]-.40F)<1.0e-6F && std::abs(color[1]-.40F)<1.0e-6F &&
+                std::abs(color[2]-.36F)<1.0e-6F);
+        if (residential_lot_color) {
+            ++residential_lot_ground_vertices;
+            const bool residential_texture =
+                texture == metroplex::graphics::parcel_life_ground_weedy_soil_texture ||
+                texture == metroplex::graphics::parcel_life_ground_compacted_earth_texture ||
+                texture == metroplex::graphics::parcel_life_ground_gravel_02_texture;
+            if (check(residential_texture) != 0) return 31;
+        }
         const bool urban_surface = texture ==
                 metroplex::graphics::parcel_life_ground_asphalt_texture ||
             texture == metroplex::graphics::parcel_life_ground_concrete_texture;
@@ -2245,7 +2609,9 @@ int main() {
                 landscape_repeat.mesh.vertices[index].asset_material) != 0)
             return 31;
     }
-    if (check(textured_ground_vertices > 0U) != 0) return 31;
+    if (check(textured_ground_vertices > 0U) != 0 ||
+        check(residential_lot_ground_vertices > 0U) != 0 ||
+        check(meadow_ground_vertices > 0U) != 0) return 31;
     bool has_train_silhouette = false;
     for (const auto& vertex : landscape.mesh.vertices) {
         if (std::abs(vertex.color[0] - 0.12F) < 1.0e-4F &&

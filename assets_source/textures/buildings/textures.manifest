@@ -14,13 +14,13 @@ texture|12|tile_roof|tile-roof.jpg|BaseColor|OpenAI|ChatGPT-generated; owner con
 texture|13|totan|totan.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
 texture|14|totan_damaged|totan_damaged.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
 texture|15|window01_dark|window01_dark.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
-texture|16|window01_light|window01_light.jpg|Emissive|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|16|window01_light|window_residential_curtain_light_01.png|Emissive|OpenAI|Built-in ImageGen 2026-09-17; prompt provenance: window_residential_curtain_light_01.prompt.txt|project-generated
 texture|17|window02_dark|window02_dark.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
-texture|18|window02_light|window02_light.jpg|Emissive|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|18|window02_light|window_office_dim_light_01.png|Emissive|OpenAI|Built-in ImageGen 2026-09-17; prompt provenance: window_office_dim_light_01.prompt.txt|project-generated
 texture|19|window03_dark|window03_dark.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
-texture|20|window03_light|window03_light.jpg|Emissive|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|20|window03_light|window_residential_curtain_light_01.png|Emissive|OpenAI|Built-in ImageGen 2026-09-17; prompt provenance: window_residential_curtain_light_01.prompt.txt|project-generated
 texture|21|window04_dark|window04_dark.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
-texture|22|window04_light|window04_light.jpg|Emissive|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|22|window04_light|window_office_dim_light_01.png|Emissive|OpenAI|Built-in ImageGen 2026-09-17; prompt provenance: window_office_dim_light_01.prompt.txt|project-generated
 texture|23|wooddeck_grayly|wooddeck_grayly.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
 texture|24|wooddeck_used|wooddeck_used.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
 texture|25|wooddeck_whity|wooddeck_whity.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
@@ -52,3 +52,51 @@ texture|50|sign_bicycle|sign_bicycle.png|BaseColor|Metroplex|Typeset Japanese la
 texture|51|sign_park|sign_park.png|BaseColor|Metroplex|Typeset Japanese label|project-generated
 texture|52|sign_entrance|sign_entrance.png|BaseColor|Metroplex|Typeset Japanese label|project-generated
 texture|53|sign_slow|sign_slow.png|BaseColor|Metroplex|Typeset Japanese label|project-generated
+texture|54|terrain_meadow_lowland_03|../roads/terrain_meadow_lowland_03.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-18|project-generated
+texture|55|terrain_shore_alluvium_02|../roads/terrain_shore_alluvium_02.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-17|project-generated
+texture|56|foliage_broadleaf_spray_02|../roads/foliage_broadleaf_spray_02.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-17|project-generated
+texture|57|bark_zelkova_01|../roads/bark_zelkova_01.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-17|project-generated
+texture|58|sign_grocery_aoba|sign_grocery_aoba.png|BaseColor|Metroplex|Typeset Japanese rural grocery identity|project-generated
+texture|59|sign_diner_minato|sign_diner_minato.png|BaseColor|Metroplex|Typeset Japanese rural diner identity|project-generated
+texture|60|sign_barber_nakamura|sign_barber_nakamura.png|BaseColor|Metroplex|Typeset Japanese barber identity|project-generated
+texture|61|sign_cafe_komorebi|sign_cafe_komorebi.png|BaseColor|Metroplex|Typeset Japanese cafe identity|project-generated
+texture|62|sign_pharmacy_hikari|sign_pharmacy_hikari.png|BaseColor|Metroplex|Typeset Japanese pharmacy identity|project-generated
+texture|63|sign_bakery_mugi|sign_bakery_mugi.png|BaseColor|Metroplex|Typeset Japanese bakery identity|project-generated
+texture|64|sign_realtor_machi|sign_realtor_machi.png|BaseColor|Metroplex|Typeset Japanese property shop identity|project-generated
+texture|65|sign_clinic_sakura|sign_clinic_sakura.png|BaseColor|Metroplex|Typeset Japanese clinic identity|project-generated
+texture|66|sign_tenant_yamate|sign_tenant_yamate.png|BaseColor|Metroplex|Typeset Japanese urban tenant identity|project-generated
+texture|67|sign_izakaya_yoi|sign_izakaya_yoi.png|BaseColor|Metroplex|Typeset Japanese izakaya identity|project-generated
+texture|68|sign_ramen_hachiban|sign_ramen_hachiban.png|BaseColor|Metroplex|Typeset Japanese ramen shop identity|project-generated
+texture|69|sign_laundry_sora|sign_laundry_sora.png|BaseColor|Metroplex|Typeset Japanese laundromat identity|project-generated
+texture|70|sign_vertical_izakaya|sign_vertical_izakaya.png|BaseColor|Metroplex|Typeset Japanese vertical izakaya identity|project-generated
+texture|71|sign_vertical_ramen|sign_vertical_ramen.png|BaseColor|Metroplex|Typeset Japanese vertical ramen identity|project-generated
+texture|72|sign_vertical_cafe|sign_vertical_cafe.png|BaseColor|Metroplex|Typeset Japanese vertical cafe identity|project-generated
+texture|73|sign_vertical_tenant|sign_vertical_tenant.png|BaseColor|Metroplex|Typeset Japanese vertical tenant identity|project-generated
+texture|74|storefront_grocery_interior_01|storefront_grocery_interior_01.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-18|project-generated
+texture|75|storefront_cafe_interior_01|storefront_cafe_interior_01.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-18|project-generated
+texture|76|storefront_laundry_interior_01|storefront_laundry_interior_01.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-18|project-generated
+texture|77|storefront_retail_interior_01|storefront_retail_interior_01.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-18|project-generated
+texture|78|sign_department_mitsuba|sign_department_mitsuba.png|BaseColor|Metroplex|Typeset Japanese department store identity|project-generated
+texture|79|sign_family_hoshino|sign_family_hoshino.png|BaseColor|Metroplex|Typeset Japanese family restaurant identity|project-generated
+texture|80|sign_electronics_hikari|sign_electronics_hikari.png|BaseColor|Metroplex|Typeset Japanese electronics retailer identity|project-generated
+texture|81|sign_vertical_electronics_hikari|sign_vertical_electronics_hikari.png|BaseColor|Metroplex|Typeset Japanese vertical electronics retailer identity|project-generated
+texture|82|sign_civic_fire|sign_civic_fire.png|BaseColor|Metroplex|Typeset Japanese fire station identity|project-generated
+texture|83|sign_civic_koban|sign_civic_koban.png|BaseColor|Metroplex|Typeset Japanese koban identity|project-generated
+texture|84|sign_civic_police|sign_civic_police.png|BaseColor|Metroplex|Typeset Japanese police station identity|project-generated
+texture|85|sign_civic_clinic|sign_civic_clinic.png|BaseColor|Metroplex|Typeset Japanese clinic identity|project-generated
+texture|86|sign_civic_hospital|sign_civic_hospital.png|BaseColor|Metroplex|Typeset Japanese hospital identity|project-generated
+texture|87|sign_civic_school|sign_civic_school.png|BaseColor|Metroplex|Typeset Japanese school identity|project-generated
+texture|88|wall_sprayed_mortar_japan_02|wall_sprayed_mortar_japan_02.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-20; prompt provenance: wall_sprayed_mortar_japan_02.prompt.txt|project-generated
+texture|89|wall_small_tile_japan_02|wall_small_tile_japan_02.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-20; prompt provenance: wall_small_tile_japan_02.prompt.txt|project-generated
+texture|90|roof_kawara_weathered_japan_02|roof_kawara_weathered_japan_02.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-20; prompt provenance: roof_kawara_weathered_japan_02.prompt.txt|project-generated
+texture|91|roof_waterproof_japan_02|roof_waterproof_japan_02.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-20; prompt provenance: roof_waterproof_japan_02.prompt.txt|project-generated
+texture|92|hedge_clipped_broadleaf_japan_01|hedge_clipped_broadleaf_japan_01.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-20; prompt provenance: hedge_clipped_broadleaf_japan_01.prompt.txt|project-generated
+texture|93|wall_fiber_cement_bluegrey_03|wall_fiber_cement_bluegrey_03.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-22; prompt provenance: wall_fiber_cement_bluegrey_03.prompt.txt|project-generated
+texture|94|wall_brick_narrow_warm_03|wall_brick_narrow_warm_03.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-22; prompt provenance: wall_brick_narrow_warm_03.prompt.txt|project-generated
+texture|95|wall_precast_concrete_cool_03|wall_precast_concrete_cool_03.png|BaseColor|OpenAI|OpenAI built-in image generation 2026-09-22; prompt provenance: wall_precast_concrete_cool_03.prompt.txt|project-generated
+texture|96|sign_office_design|sign_office_design.png|BaseColor|Metroplex|Typeset original fictional business identity; generate_japanese_signs.ps1|project-generated
+texture|97|sign_office_software|sign_office_software.png|BaseColor|Metroplex|Typeset original fictional business identity; generate_japanese_signs.ps1|project-generated
+texture|98|sign_office_business|sign_office_business.png|BaseColor|Metroplex|Typeset original fictional business identity; generate_japanese_signs.ps1|project-generated
+texture|99|sign_industry_workshop|sign_industry_workshop.png|BaseColor|Metroplex|Typeset original fictional business identity; generate_japanese_signs.ps1|project-generated
+texture|100|sign_industry_logistics|sign_industry_logistics.png|BaseColor|Metroplex|Typeset original fictional business identity; generate_japanese_signs.ps1|project-generated
+texture|101|sign_industry_foundry|sign_industry_foundry.png|BaseColor|Metroplex|Typeset original fictional business identity; generate_japanese_signs.ps1|project-generated

@@ -1,4 +1,6 @@
 #include "engine/graphics/civic_facility_render.h"
+#include "engine/graphics/broadleaf_tree.h"
+#include "engine/graphics/japanese_signs.h"
 
 #include "engine/terrain/terrain_footprint.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -342,60 +344,17 @@ void append_low_poly_tree(RoadRenderMesh& mesh, double x, double z,
     double rotation, double local_x, double local_z, double ground,
     double scale, Color trunk, Color lower_canopy, Color upper_canopy,
     std::uint32_t wood_material, std::uint32_t leaf_material) {
-    append_authored_cylinder(mesh, x, z, rotation, local_x, local_z,
-        0.12 * scale, ground, 1.65 * scale, 8U, trunk, wood_material);
-    constexpr std::uint32_t segments = 8U;
-    constexpr double tau = 6.28318530717958647692;
-    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-    const double crown_bottom = ground + 1.02 * scale;
-    const double crown_height = 1.86 * scale;
-    append_authored_vertex(mesh, x, z, rotation,
-        {local_x,crown_bottom,local_z}, lower_canopy, leaf_material,
-        0U, 0.5F, 0.0F);
-    constexpr std::array<double, 3U> ring_heights{{0.18,0.49,0.77}};
-    constexpr std::array<double, 3U> ring_radii{{0.63,1.0,0.70}};
-    for (std::uint32_t ring = 0U; ring < ring_heights.size(); ++ring) {
-        for (std::uint32_t segment = 0U; segment < segments; ++segment) {
-            const double angle = tau * static_cast<double>(segment) /
-                static_cast<double>(segments);
-            const double irregularity = segment % 2U == 0U ? 1.0 : 0.91;
-            const double radius = 0.82 * scale * ring_radii[ring] * irregularity;
-            const auto ring_color = ring == 0U ? lower_canopy : upper_canopy;
-            append_authored_vertex(mesh, x, z, rotation,
-                {local_x + radius * std::cos(angle),
-                    crown_bottom + crown_height * ring_heights[ring],
-                    local_z + radius * std::sin(angle)},
-                ring_color, leaf_material, 0U,
-                static_cast<float>(segment) / static_cast<float>(segments),
-                static_cast<float>(ring_heights[ring]));
-        }
-    }
-    const auto top = static_cast<std::uint32_t>(mesh.vertices.size());
-    append_authored_vertex(mesh, x, z, rotation,
-        {local_x,crown_bottom + crown_height,local_z}, upper_canopy,
-        leaf_material, 0U, 0.5F, 1.0F);
-    const auto first_ring = base + 1U;
-    for (std::uint32_t segment = 0U; segment < segments; ++segment) {
-        const auto next = (segment + 1U) % segments;
-        mesh.indices.insert(mesh.indices.end(),
-            {base, first_ring + next, first_ring + segment});
-    }
-    for (std::uint32_t ring = 0U; ring < 2U; ++ring) {
-        const auto lower = first_ring + ring * segments;
-        const auto upper = lower + segments;
-        for (std::uint32_t segment = 0U; segment < segments; ++segment) {
-            const auto next = (segment + 1U) % segments;
-            mesh.indices.insert(mesh.indices.end(),
-                {lower + segment, lower + next, upper + next,
-                 lower + segment, upper + next, upper + segment});
-        }
-    }
-    const auto last_ring = first_ring + 2U * segments;
-    for (std::uint32_t segment = 0U; segment < segments; ++segment) {
-        const auto next = (segment + 1U) % segments;
-        mesh.indices.insert(mesh.indices.end(),
-            {last_ring + segment, last_ring + next, top});
-    }
+    const double c=std::cos(rotation),s=std::sin(rotation);
+    const double px=x+local_x*c-local_z*s,pz=z+local_x*s+local_z*c;
+    const auto seed=static_cast<std::uint64_t>(std::llround(px*100)) ^
+        (static_cast<std::uint64_t>(std::llround(pz*100))*0x9E3779B97F4A7C15ULL);
+    // Civic vertices have no per-vertex semantic stream: their uploader
+    // supplies 254 for the entire batch, including the shared leaf mask.
+    const auto old_semantics=mesh.structural_values.size();
+    append_broadleaf_tree(mesh,px,ground,pz,scale*2.88,scale*.82,
+        seed,static_cast<unsigned>(seed&3U),lower_canopy,upper_canopy);
+    mesh.structural_values.resize(old_semantics);
+    (void)trunk; (void)wood_material; (void)leaf_material;
 }
 
 void append_facade_disc(RoadRenderMesh& mesh, double x, double z,
@@ -482,7 +441,6 @@ void append_fire_station(RoadRenderMesh& mesh,
     const auto wood_material = authored_material_flags(0.02F, 0.88F);
     constexpr auto textured_ground_metadata =
         parcel_ground_material_marker | parcel_ground_edge_wear_marker;
-
     const auto box = [&](double local_x, double local_z, double part_width,
         double part_depth, double bottom, double height, Color color,
         std::uint32_t material, std::uint32_t metadata = 0U,
@@ -1106,6 +1064,8 @@ void append_healthcare_facility(RoadRenderMesh& mesh,
     const auto wood_material = authored_material_flags(0.02F, 0.88F);
     constexpr auto textured_ground_metadata =
         parcel_ground_material_marker | parcel_ground_edge_wear_marker;
+    constexpr auto meadow_ground_metadata =
+        textured_ground_metadata | 41U;
 
     const auto box = [&](double local_x, double local_z, double part_width,
         double part_depth, double bottom, double height, Color color,
@@ -1126,9 +1086,9 @@ void append_healthcare_facility(RoadRenderMesh& mesh,
     box(0.0, 8.84, 20.62, 1.72, ground + 0.185, 0.040,
         apron_color, apron_material, textured_ground_metadata, 0.32F);
     box(-10.08, 1.55, 1.28, 8.95, ground + 0.185, 0.040,
-        grass_color, foliage_material);
+        grass_color, foliage_material, meadow_ground_metadata);
     box(10.02, 1.40, 1.38, 9.10, ground + 0.185, 0.040,
-        grass_color, foliage_material);
+        grass_color, foliage_material, meadow_ground_metadata);
     for (const double lane_x : {1.08,8.45}) {
         box(lane_x, -7.35, 0.070, 4.64, ground + 0.231, 0.020,
             line_color, concrete_material);
@@ -1364,6 +1324,8 @@ void append_healthcare_facility(RoadRenderMesh& mesh,
     }
 }
 
+#include "engine/graphics/japanese_civic_details.h"
+
 } // namespace
 
 RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
@@ -1403,6 +1365,8 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
 
     append_box(mesh, facility.x, facility.z, facility.rotation, 0.0, 0.0,
         width, depth, ground + 0.04, 0.14, paving);
+    if (append_japanese_civic(mesh,facility,ground,preview,placement_valid))
+        return mesh;
     if (facility.service == civic::CivicServiceType::Fire) {
         append_fire_station(mesh, facility, ground, preview, placement_valid);
     } else if (facility.service == civic::CivicServiceType::Police) {
@@ -1453,6 +1417,8 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
         const auto wood_material = authored_material_flags(0.02F, 0.88F);
         constexpr auto textured_ground_metadata =
             parcel_ground_material_marker | parcel_ground_edge_wear_marker;
+        constexpr auto meadow_ground_metadata =
+            textured_ground_metadata | 41U;
 
         const auto box = [&](double local_x, double local_z, double part_width,
             double part_depth, double bottom, double height, Color color,
@@ -1470,11 +1436,11 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
         box(-0.62, -4.72, 2.25, 7.15, ground + 0.185, 0.040,
             trim_color, masonry_material);
         box(3.05, -5.25, 4.70, 5.85, ground + 0.185, 0.036,
-            grass_color, foliage_material);
+            grass_color, foliage_material, meadow_ground_metadata);
         box(-10.78, 0.15, 0.65, 16.55, ground + 0.185, 0.038,
-            grass_color, foliage_material);
+            grass_color, foliage_material, meadow_ground_metadata);
         box(2.65, 7.18, 17.0, 1.75, ground + 0.185, 0.038,
-            grass_color, foliage_material);
+            grass_color, foliage_material, meadow_ground_metadata);
 
         // Main reinforced-concrete classroom wing and its tiled stair core.
         constexpr double classroom_x = -2.40;

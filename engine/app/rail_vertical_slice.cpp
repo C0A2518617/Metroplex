@@ -87,7 +87,9 @@ bool station_visual_intersects_bounds(const rail::RailStation& station,
     const graphics::RoadRenderBounds* bounds) noexcept {
     if (bounds == nullptr) return true;
     constexpr double half_x = rail::rail_standard_station_half_length + 0.5;
-    constexpr double half_z = 5.0;
+    // Include the public-side station hall, not just the tracks/platforms.
+    // The authored preset reaches z=10.975m; keep tile-edge culling conservative.
+    constexpr double half_z = 11.1;
     return station.x + half_x >= bounds->minimum_x &&
         station.x - half_x <= bounds->maximum_x &&
         station.z + half_z >= bounds->minimum_y &&

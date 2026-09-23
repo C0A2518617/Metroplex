@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -102,11 +103,14 @@ struct BuildingEntity {
     std::uint16_t floor_count = 1;
     double floor_area = 0.0;
     std::array<double, BuildingUseCount> use_shares{1.0, 0.0, 0.0, 0.0, 0.0};
+    // Dwelling units (normally derived from residential floor area / 45 m2),
+    // not resident/person capacity. Employment capacities are job slots.
     double residential_capacity = 0.0;
     double commercial_capacity = 0.0;
     double industrial_capacity = 0.0;
     double office_capacity = 0.0;
     double employment_capacity = 0.0;
+    // Occupied dwelling-unit equivalent, not resident count.
     double residential_occupancy = 0.0;
     double commercial_occupancy = 0.0;
     double industrial_occupancy = 0.0;
@@ -235,6 +239,8 @@ struct CompletedJobCapacity {
 };
 
 struct CompletedBuildingCapacities {
+    // Completed dwelling units by chunk. Convert to people only at a
+    // population/migration boundary using the housing household-size config.
     std::vector<std::uint64_t> residential;
     std::vector<CompletedJobCapacity> jobs;
 };
@@ -306,6 +312,8 @@ struct BuildingCreationRequest {
 class ParcelBuildingSystem {
 public:
     void set_road_utility_access(std::unordered_map<std::uint64_t, std::uint8_t> access, bool enabled) {
+        if (road_utility_access_enabled_ != enabled || road_utility_access_ != access)
+            road_utility_revision_ = next_derived_revision();
         road_utility_access_ = std::move(access); road_utility_access_enabled_ = enabled;
     }
     std::uint8_t road_utility_access(std::uint64_t road) const noexcept {
@@ -313,7 +321,11 @@ public:
         const auto found = road_utility_access_.find(road);
         return found == road_utility_access_.end() ? 0 : found->second;
     }
-    void set_road_utility_rates(std::unordered_map<std::uint64_t,std::array<double,3>> rates) { road_utility_rates_=std::move(rates); }
+    void set_road_utility_rates(std::unordered_map<std::uint64_t,std::array<double,3>> rates) {
+        if (road_utility_rates_ != rates) road_utility_revision_ = next_derived_revision();
+        road_utility_rates_=std::move(rates);
+    }
+    [[nodiscard]] std::uint64_t road_utility_revision() const noexcept { return road_utility_revision_; }
     std::array<double,3> road_utility_service(std::uint64_t road, const std::array<double,5>& fallback) const noexcept {
         return road_utility_service(road,std::array<double,3>{fallback[0],fallback[1],fallback[2]});
     }
@@ -368,11 +380,22 @@ public:
     // Both projections in one building-order traversal. Abandoned housing still
     // counts, whereas abandoned employment does not, matching the separate APIs.
     [[nodiscard]] CompletedBuildingCapacities completed_capacities_by_chunk() const;
+    // Runtime-unique semantic revisions, not save hashes. Copies initially
+    // share a revision, but independent mutations receive distinct values.
+    // A mutable reference may
+    // outlive its lookup; in that case consumers must use their uncached path.
+    [[nodiscard]] std::optional<std::uint64_t> completed_capacity_revision() const noexcept {
+        return external_mutable_access_ ? std::nullopt : std::optional{completed_capacity_revision_};
+    }
+    [[nodiscard]] std::optional<std::uint64_t> spatial_revision() const noexcept {
+        return external_mutable_access_ ? std::nullopt : std::optional{spatial_revision_};
+    }
     [[nodiscard]] ParcelDevelopmentEvaluation evaluate_development(
         ParcelReference parcel, const ParcelDevelopmentInput& input) const noexcept;
     [[nodiscard]] const ParcelBuildingMetrics& metrics() const noexcept { return metrics_; }
     // Transient timings, never serialized or hashed. Reset even on a skipped tick.
-    // Parcel evaluation, building evaluation, aggregates, metrics, hash, validation.
+    // Parcel evaluation, building evaluation, aggregate setup, metrics (including
+    // fused aggregates/record validation), hash tail, relational validation.
     [[nodiscard]] const std::array<double, 6>& tick_profile_ms() const noexcept { return tick_profile_ms_; }
     [[nodiscard]] std::span<const ChunkBuildingAggregate> chunk_aggregates() const noexcept { return chunk_aggregates_; }
     [[nodiscard]] std::span<const MunicipalityBuildingAggregate> municipality_aggregates() const noexcept { return municipality_aggregates_; }
@@ -382,6 +405,7 @@ public:
     bool restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error = nullptr);
 
 private:
+    [[nodiscard]] static std::uint64_t next_derived_revision() noexcept;
     // Derived topology input, rebuilt from saved roads/networks after loading.
     std::unordered_map<std::uint64_t, std::uint8_t> road_utility_access_;
     bool road_utility_access_enabled_ = false;
@@ -389,7 +413,10 @@ private:
     [[nodiscard]] std::vector<ParcelRecord> form_chunk(std::uint32_t chunk_index,
         const ParcelFormationInput& input) const;
     void rebuild_chunk_index();
-    void refresh_metrics();
+    void refresh_metrics(bool update_aggregates = false);
+    [[nodiscard]] bool validate_invariants_impl(bool records_checked) const noexcept;
+    [[nodiscard]] ParcelRecord* find_mutable(ParcelReference reference) noexcept;
+    [[nodiscard]] BuildingEntity* find_mutable(BuildingReference reference) noexcept;
     void recompute_hash() noexcept;
     [[nodiscard]] std::array<double, BuildingUseCount> pressure_for(const ParcelRecord& parcel,
         const ParcelDevelopmentInput& input) const noexcept;
@@ -402,7 +429,6 @@ private:
     void bind_asset(const BuildingEntity& building, const ParcelRecord& parcel);
     bool start_redevelopment(BuildingEntity& building, const ParcelDevelopmentInput& input,
         std::uint64_t tick);
-    void refresh_aggregates();
 
     ParcelBuildingConfig config_{};
     std::vector<ParcelRecord> parcels_;
@@ -425,6 +451,10 @@ private:
     std::uint64_t last_update_tick_ = 0;
     bool has_update_tick_ = false;
     bool defer_metric_refresh_ = false;
+    bool external_mutable_access_ = false;
+    std::uint64_t completed_capacity_revision_ = next_derived_revision();
+    std::uint64_t spatial_revision_ = next_derived_revision();
+    std::uint64_t road_utility_revision_ = next_derived_revision();
     const assets::GrowableBuildingCatalog* growable_assets_ = nullptr;
     std::vector<BuildingAssetBinding> asset_bindings_;
     std::vector<BuildingName> names_;

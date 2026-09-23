@@ -23,6 +23,29 @@ describe("placement hint", () => {
     });
   });
 
+  it("gives an actionable localized next step for common native blockers", () => {
+    for (const reason of ["InvalidWaterCrossing", "TerrainUneven", "InvalidFootprint",
+      "InvalidLocation", "InfrastructureConflict", "BuildingOccupied", "RailOccupied",
+      "RoadOccupied", "OccupiedByFacility", "MilestoneLocked"]) {
+      for (const english of [false, true]) {
+        const hint = formatPlacementHint({ active:true, valid:false, kind:"Civic", reason }, english);
+        expect(hint?.reason).not.toBe(reason);
+        expect(hint?.remedy?.length).toBeGreaterThan(10);
+      }
+    }
+  });
+
+  it("describes the actual rail clearance and milestone recovery paths", () => {
+    const water = formatPlacementHint({ active:true, valid:false, kind:"Track", reason:"InvalidWaterCrossing" }, true);
+    expect(water?.remedy).toContain("Bridge mode");
+    expect(water?.remedy).toContain("above the water");
+    expect(water?.remedy).toContain("approach grades");
+    const locked = formatPlacementHint({ active:true, valid:false, kind:"Road", reason:"MilestoneLocked" }, false);
+    expect(locked?.remedy).toContain("進捗パネル");
+    expect(locked?.remedy).not.toContain("人口");
+    expect(locked?.remedy).not.toContain("集落");
+  });
+
   it("stays hidden outside an active placement operation", () => {
     expect(formatPlacementHint({ active:false }, true)).toBeNull();
   });

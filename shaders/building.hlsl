@@ -1,3 +1,4 @@
+#include "information_view.hlsli"
 struct VertexInput {
     float3 position : POSITION;
     float2 uv : TEXCOORD0;
@@ -32,9 +33,21 @@ cbuffer CameraConstants : register(b0) {
 
 cbuffer BuildingTextureConstants : register(b1) { uint textureSliceCount; };
 Texture2DArray buildingTextures : register(t0);
-Texture2D<float> directionalShadow : register(t1);
 SamplerState buildingSampler : register(s0);
 SamplerComparisonState shadowSampler : register(s1);
+
+cbuffer TerrainMaterialConstants : register(b2) {
+    uint debugMode;
+    uint fixture;
+    uint seedLo;
+    uint seedHi;
+    uint clipEnabled;
+    uint clipPad;
+    float clipMinX;
+    float clipMinZ;
+    float clipMaxX;
+    float clipMaxZ;
+};
 
 static const uint SurfaceWall = 0U;
 static const uint SurfaceRoof = 1U;
@@ -47,17 +60,12 @@ static const uint SurfaceMetalRoof = 7U;
 static const uint SurfaceSolarPanel = 8U;
 static const uint SurfaceSignage = 9U;
 
-cbuffer SceneLightConstants : register(b3) {
-    float4 lightRow0; float4 lightRow1; float4 lightRow2; float4 lightRow3;
-    float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
-    float3 sunDirection; float shadowTexelSize;
-    float shadowQuality; float daylight; float nightFactor; float lightPadding0;
-    float3 sunColor; float informationWeatherPacked;
-};
+#include "sun_shadow.hlsli"
 
 float informationViewStrengthValue() { return fmod(informationWeatherPacked,2.0f); }
 float weatherWetness() { return fmod(floor(informationWeatherPacked*.5f+.0001f),2.0f); }
 bool cinemaEnabled() { return informationWeatherPacked >= 4.0f; }
+#define cameraEyeRelative float3(clipMinX,clipMinZ,clipMaxX)
 #include "cinematic.hlsli"
 
 float3 sceneAmbientColor() {
@@ -71,11 +79,14 @@ float3 metroFogColor() {
 }
 
 float metroDistanceFog(float3 world_position) {
-    const float far_view = smoothstep(2200.0f, 8500.0f, cameraWorldHeight);
+    // City-scale views need a restrained aerial veil well before terrain-scale
+    // fog starts.  It lowers the contrast of sub-pixel window/railing rhythms
+    // without washing out the street camera or requiring another post pass.
+    const float aerial_view = smoothstep(180.0f, 1800.0f, cameraWorldHeight);
     const float distance_xz = length(world_position.xz - cameraOriginXZ);
-    const float fog_start = max(1.0f, cameraWorldHeight * 0.72f);
-    const float fog_end = max(fog_start + 1.0f, cameraWorldHeight * 2.35f);
-    return far_view * smoothstep(fog_start, fog_end, distance_xz);
+    const float fog_start = max(900.0f, cameraWorldHeight * 0.90f);
+    const float fog_end = max(4500.0f, cameraWorldHeight * 4.40f);
+    return aerial_view * 0.42f * smoothstep(fog_start, fog_end, distance_xz);
 }
 
 uint buildingHash(uint value) {
@@ -99,18 +110,32 @@ uint textureSlice(uint surface, uint assetId, uint flags) {
         if (assetId < 10U) {
             const uint residentialWalls[4] = {33U, 34U, 35U, 36U};
             slice = residentialWalls[(materialVariant + assetId) % 4U];
+            if(textureSliceCount>=90U && ((materialVariant+assetId)&1U)!=0U)
+                slice=87U; // sprayed mortar, manifest id 88
+            if(textureSliceCount>=95U && ((materialVariant+assetId)&3U)==0U)
+                slice=92U; // blue-gray fiber-cement siding, manifest id 93
         } else if (assetId < 20U) {
             const uint commercialWalls[4] = {1U, 36U, 43U, 34U};
             slice = commercialWalls[(materialVariant + assetId) % 4U];
+            if(textureSliceCount>=90U && ((materialVariant+assetId)&3U)==1U)
+                slice=88U; // small ceramic tile, manifest id 89
+            if(textureSliceCount>=95U && ((materialVariant+assetId)&3U)==3U)
+                slice=93U; // narrow warm brick, manifest id 94
         } else if (assetId < 30U) {
             const uint industrialWalls[4] = {37U, 38U, 44U, 2U};
             slice = industrialWalls[(materialVariant + assetId) % 4U];
         } else if (assetId < 40U) {
             const uint mixedWalls[4] = {36U, 43U, 1U, 34U};
             slice = mixedWalls[(materialVariant + assetId) % 4U];
+            if(textureSliceCount>=95U && ((materialVariant+assetId)&3U)==2U)
+                slice=93U;
         } else {
             const uint officeWalls[4] = {38U, 43U, 6U, 36U};
             slice = officeWalls[(materialVariant + assetId) % 4U];
+            if(textureSliceCount>=90U && ((materialVariant+assetId)&3U)==2U)
+                slice=88U;
+            if(textureSliceCount>=95U && ((materialVariant+assetId)&3U)==0U)
+                slice=94U; // cool precast concrete, manifest id 95
         }
     } else if (surface == SurfaceRoof) {
         slice = 31U; // waterproof concrete flat roof
@@ -130,13 +155,18 @@ uint textureSlice(uint surface, uint assetId, uint flags) {
     } else if (surface == SurfaceTileRoof) {
         const uint tileRoofs[3] = {5U, 8U, 11U};
         slice = tileRoofs[roofVariant % 3U];
+        if(textureSliceCount>=90U && (roofVariant&1U)!=0U)
+            slice=89U; // weathered kawara, manifest id 90
     } else if (surface == SurfaceMetalRoof) {
         const uint metalRoofs[4] = {12U, 13U, 30U, 32U};
         slice = metalRoofs[roofVariant % 4U];
     } else if (surface == SurfaceSolarPanel) {
         slice = 14U + (windowVariant % 4U) * 2U;
     } else if (surface == SurfaceSignage) {
-        slice = 22U + (materialVariant % 4U);
+        // Manifest ids 58--69 are zero-based slices 57--68. Unlike entrance
+        // photography, these contain real business identities and protected
+        // typographic margins.
+        slice = 57U + ((materialVariant + assetId) % 12U);
     } else {
         slice = 29U;
     }
@@ -156,47 +186,30 @@ float3 applyVisualState(float3 color, uint flags) {
 }
 
 float shadowFactor(float3 worldPosition, float3 normal) {
-    if (shadowEnabled < 0.5f) return 1.0f;
-    float3 relative = worldPosition; relative.xz -= lightOriginXZ;
-    const float4 world = float4(relative, 1.0f);
-    const float4 clip = float4(dot(lightRow0, world), dot(lightRow1, world),
-        dot(lightRow2, world), dot(lightRow3, world));
-    const float2 uv = float2(clip.x * 0.5f + 0.5f, 0.5f - clip.y * 0.5f);
-    if (clip.z <= 0.0f || clip.z >= 1.0f || any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
-    float visibility = 0.0f;
-    // Fixed quality kernels preserve tap positions, count and summation order.
-    if (shadowQuality > 1.5f) {
-        [unroll] for (int y = -2; y <= 2; y += 1) {
-            [unroll] for (int x = -2; x <= 2; x += 1) {
-                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize, clip.z - 0.0008f);
-            }
-        }
-        visibility /= 25.0f;
-    }
-    else if (shadowQuality < 0.5f) {
-        [unroll] for (int y = -1; y <= 1; y += 2) {
-            [unroll] for (int x = -1; x <= 1; x += 2) {
-                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize, clip.z - 0.0008f);
-            }
-        }
-        visibility /= 4.0f;
-    }
-    else {
-        [unroll] for (int y = -1; y <= 1; y += 1) {
-            [unroll] for (int x = -1; x <= 1; x += 1) {
-                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                    uv + float2(x, y) * shadowTexelSize, clip.z - 0.0008f);
-            }
-        }
-        visibility /= 9.0f;
-    }
-
-    return lerp(1.0f, visibility, shadowStrength);
+    return directionalShadowFactor(worldPosition, normal);
 }
 
-float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPosition,float3 geometricNormal) {
+float buildingSurfaceRoughness(uint surface,uint slice,uint flags,float materialLuma) {
+    float roughness=.72f;
+    if(surface==SurfaceWindow) roughness=.16f;
+    else if(surface==SurfaceSolarPanel) roughness=.24f;
+    else if(surface==SurfaceMetalRoof) roughness=.42f;
+    else if(surface==SurfaceTileRoof) roughness=.76f;
+    else if(surface==SurfaceRoof) roughness=.84f;
+    else if(surface==SurfaceEntrance||surface==SurfaceAttachment) roughness=.57f;
+    // Stable material/condition variation prevents an entire district from
+    // sharing one plastic highlight.  Albedo only modulates microsurface at a
+    // deliberately low amplitude; it is not treated as a packed ORM map.
+    const float family=float(buildingHash(slice*0x9e3779b9U)&255U)/255.0f-.5f;
+    const float age=float((flags>>4U)&3U)/3.0f;
+    const float condition=float((flags>>6U)&3U)/3.0f;
+    if(surface!=SurfaceWindow&&surface!=SurfaceSolarPanel)
+        roughness+=family*.12f+(materialLuma-.5f)*.08f+age*.035f+condition*.045f;
+    return clamp(roughness,.12f,.92f);
+}
+
+float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPosition,
+    float3 geometricNormal,float roughness,float materialLuma) {
     // A cheap directional/hemisphere baseline keeps low-poly silhouettes readable
     // without a per-building shadow caster or an expensive global illumination pass.
     const float3 lightDirection = normalize(sunDirection);
@@ -213,23 +226,34 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float3 moonDirection = normalize(float3(-lightDirection.x, max(0.32f, lightDirection.y), -lightDirection.z));
     const float moonDiffuse = saturate(dot(normalize(pseudoNormal), moonDirection));
     const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
-    const float roughness = surface == SurfaceSolarPanel ? 0.24f :
-        (roofLike ? 0.82f : (surface == SurfaceWindow ? 0.42f : 0.68f));
     const float broadSpec = pow(saturate(dot(reflect(-lightDirection, normalize(pseudoNormal)), float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
     const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normalize(pseudoNormal)),
         float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
     if (cinemaEnabled()) {
         float wet=weatherWetness();
-        float3 n=geometricNormal, v=-normalize(cameraRow2.xyz);
+        // Perspective glazing needs the ray from this fragment to the real
+        // eye. A camera-forward constant is only correct at screen centre and
+        // sent tower-edge panes toward unrelated dark environment directions.
+        float3 cameraRelativeWorld=worldPosition;
+        cameraRelativeWorld.xz-=cameraOriginXZ;
+        float3 n=geometricNormal, v=normalize(cameraEyeRelative-cameraRelativeWorld);
+        if(surface==SurfaceWall)
+            n=cinemaBump(n,worldPosition,materialLuma,.035f);
+        else if(surface==SurfaceTileRoof||surface==SurfaceMetalRoof)
+            n=cinemaBump(n,worldPosition,materialLuma,.018f);
         float sunShadow=shadowFactor(worldPosition,n);
         float3 result=color*cinemaAmbient(n,daylight,nightFactor,wet)+
             cinemaDirect(color,n,v,lightDirection,roughness,.04f)*sunColor*3.5f*
                 (1-wet*.68f)*daylight*sunShadow;
         if (surface==SurfaceWindow) {
             float3 reflected=reflect(-v,n);
-            float fresnel=.13f+.60f*pow(1-saturate(dot(n,v)),5);
-            float glassMask=1-smoothstep(.13f,.38f,dot(color,float3(.2126f,.7152f,.0722f)));
-            result+=cinemaGlazingEnvironment(reflected,lightDirection,sunColor,daylight,wet)*fresnel*glassMask;
+            // The window atlas supplies restrained pane variation, while the
+            // analytic environment supplies readable glazing.  Do not use a
+            // darkness mask: it made dark atlas texels remain black stickers.
+            const float3 glazing=cinemaArchitecturalGlazing(reflected,lightDirection,
+                sunColor,daylight,wet,roughness,dot(n,v));
+            if(debugMode==19U) return glazing;
+            result+=glazing;
         }
         return result;
     }
@@ -256,7 +280,10 @@ PixelInput main(VertexInput input) {
     output.cameraRelativePosition = relative;
     const float4 world = float4(relative, 1.0f);
     output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
-    output.uv = input.uv * max(1.0f, input.instanceSize.x * 0.16f);
+    // Sign artwork is a complete 4:1 composition, not a repeatable facade
+    // material. Physical sign meshes own its aspect and must receive UV 0..1.
+    output.uv = input.surface == SurfaceSignage ? input.uv :
+        input.uv * max(1.0f, input.instanceSize.x * 0.16f);
     output.surface = input.surface; output.assetId = input.assetId; output.visualFlags = input.visualFlags;
     return output;
 }
@@ -269,20 +296,52 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         stabilization);
     const float4 detailedColor = buildingTextures.SampleBias(buildingSampler,
         float3(input.uv, (float)slice), lodBias);
-    const float4 broadColor = buildingTextures.SampleLevel(buildingSampler,
-        float3(input.uv, (float)slice), input.surface == SurfaceWindow ? 4.0f : 6.0f);
+    const float broadBias = input.surface == SurfaceWindow ? 2.4f : 1.8f;
+    const float4 broadColor = buildingTextures.SampleBias(buildingSampler,
+        float3(input.uv, (float)slice), lodBias + broadBias);
     // Wall photography contains excellent large forms but too much sub-pixel
     // detail for low-poly city scale. Roofs/foundations retain their original
     // sampling; facade and window surfaces blend toward a stable mip average.
-    const float wallDetail = input.surface == SurfaceWindow ? lerp(0.66f, 0.30f, stabilization) :
-        (input.surface == SurfaceWall ? lerp(0.24f, 0.08f, stabilization) : 1.0f);
+    const float aerialStabilization=smoothstep(260.0f,1800.0f,cameraWorldHeight);
+    const float windowFloor=lerp(.20f,.10f,aerialStabilization);
+    const float wallFloor=lerp(.20f,.14f,aerialStabilization);
+    const float wallDetail = input.surface == SurfaceWindow ? lerp(0.42f, windowFloor, stabilization) :
+        (input.surface == SurfaceWall ? lerp(0.44f, wallFloor, stabilization) : 1.0f);
     float4 color = float4(lerp(broadColor.rgb, detailedColor.rgb, wallDetail),
         detailedColor.a);
+    if (cinemaEnabled() && (input.surface == SurfaceWall || input.surface == SurfaceRoof ||
+            input.surface == SurfaceTileRoof || input.surface == SurfaceMetalRoof)) {
+        const float weatherBroad=cinemaNoise(input.worldPosition.xz/27.0f+
+            input.worldPosition.y*.031f);
+        const float weatherMedium=cinemaNoise(input.worldPosition.xz/8.5f+
+            input.worldPosition.y*.087f+19.0f);
+        color.rgb*=.955f+weatherBroad*.055f+(weatherMedium-.5f)*.035f;
+    }
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
+    const float materialLuma=dot(color.rgb,float3(.2126f,.7152f,.0722f));
+    const float roughness=buildingSurfaceRoughness(input.surface,slice,
+        input.visualFlags,materialLuma);
+    if(cinemaEnabled()&&input.surface==SurfaceWindow) {
+        // Window photographs are variation sources, not miniature pictures
+        // pasted onto every pane.  Keep their broad value while giving glass
+        // a neutral transmissive base before reflections and occupancy light.
+        const float pane=clamp(materialLuma,.04f,.42f);
+        color.rgb=lerp(float3(.022f,.030f,.036f),float3(.075f,.088f,.096f),
+            smoothstep(.04f,.42f,pane));
+    }
     float3 normal=cross(ddx(input.cameraRelativePosition),ddy(input.cameraRelativePosition));
     normal*=rsqrt(max(dot(normal,normal),1.e-20f));
     if(dot(normal,-cameraRow2.xyz)<0.0f) normal=-normal;
-    color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags, input.worldPosition,normal);
+    color.rgb = applyCityLighting(color.rgb,input.surface,input.visualFlags,
+        input.worldPosition,normal,roughness,materialLuma);
+    // Opt-in branch routing diagnostic. The post pass exposes this scene-linear
+    // colour directly, so lighting, fog and tone mapping cannot disguise which
+    // building pipeline produced a visible pane.
+    if (debugMode == 18U)
+        return float4(input.surface == SurfaceWindow ? float3(.03f,.82f,.12f) :
+            float3(.22f,.22f,.22f),1.0f);
+    if (debugMode == 19U && input.surface != SurfaceWindow)
+        return float4(.008f,.008f,.008f,1.0f);
     if (input.surface == SurfaceWindow && nightFactor > 0.001f) {
         // A whole tower no longer switches on as one rectangle. Hash a stable
         // room-sized world cell with the asset/window variants, then apply a
@@ -354,13 +413,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         color.rgb += farTint * (0.028f + activeFloor * 0.22f) *
             farWindowBlend * nightFactor;
     }
-    color.rgb = lerp(color.rgb, metroFogColor(), metroDistanceFog(input.worldPosition));
+    // Shared post-process atmosphere owns distance extinction.
     const float informationViewStrength=informationViewStrengthValue();
     if (informationViewStrength > 0.001f) {
         const float luminance = dot(color.rgb, float3(0.299f, 0.587f, 0.114f));
         const float3 backdrop = luminance * float3(0.52f, 0.60f, 0.64f);
         color.rgb = lerp(color.rgb, backdrop, informationViewStrength);
     }
+    if(informationRegionsEnabled!=0U && informationDrawMode==1U)
+        color.rgb=applyInformationColor(color.rgb,input.worldPosition,normal,sunDirection,false,false);
     if(cinemaEnabled() && input.surface==SurfaceWindow && color.a>=.999f) color.a=1.4f;
     return color;
 }

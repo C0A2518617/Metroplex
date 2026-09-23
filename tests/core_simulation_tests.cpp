@@ -1,4 +1,5 @@
 #include "engine/economy/aggregate_economy.h"
+#include "engine/app/population_city_fixture.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/building/parcel_building.h"
 #include "engine/building/zoned_parcel_bridge.h"
@@ -29,6 +30,19 @@
 #include <tuple>
 
 namespace {
+
+static_assert(metroplex::graphics::growable_combined_body_vertex_budget(1'499U, false) ==
+    5'000'000U);
+static_assert(metroplex::graphics::growable_combined_body_vertex_budget(1'500U, false) ==
+    8'000'000U);
+static_assert(metroplex::graphics::growable_combined_body_vertex_budget(1'907U, false) ==
+    8'000'000U);
+static_assert(metroplex::graphics::growable_combined_body_vertex_budget(1'907U, true) ==
+    12'000'000U);
+static_assert(metroplex::app::population_city_authored_mesh_budget(99'999U).vertices ==
+    std::numeric_limits<std::uint32_t>::max());
+static_assert(metroplex::app::population_city_authored_mesh_budget(80'000'000U, 16'000U).indices ==
+    std::numeric_limits<std::uint32_t>::max());
 int failures = 0;
 void check(bool value, const char* expression) { if (!value) { std::cerr << "FAIL: " << expression << '\n'; ++failures; } }
 #define CHECK(value) check((value), #value)
@@ -476,6 +490,19 @@ void parcel_building_foundation_tests() {
     prototype.residential_capacity = 20.0; prototype.residential_occupancy = 10.0; prototype.lifecycle = building::BuildingLifecycleState::Active;
     prototype.land_use = parcel.land_use; prototype.use_shares = {}; prototype.use_shares[static_cast<std::size_t>(parcel.land_use)] = 1.0;
     const auto building = first.create_building({parcel.id, parcel.generation}, prototype); CHECK(building.id != 0U); CHECK(first.validate_invariants());
+    // refresh_metrics() computes metrics and the authoritative hash in one
+    // traversal, while restore intentionally recomputes the hash through its
+    // independent persistence path. Compare them after every mutation even in
+    // NDEBUG builds so a field/order drift cannot hide behind assertions.
+    std::vector<building::ParcelDevelopmentInput> development(inputs.size());
+    for (std::uint64_t tick = 1U; tick <= 32U; ++tick) {
+        (void)first.tick(tick, development, true);
+        building::ParcelBuildingSystem hash_reference(0U);
+        std::string hash_error;
+        CHECK(hash_reference.restore_persistent_state(
+            first.capture_persistent_state(), &hash_error));
+        CHECK(hash_reference.metrics().state_hash == first.metrics().state_hash);
+    }
     const auto saved = first.capture_persistent_state(); building::ParcelBuildingSystem restored(0U); std::string error;
     CHECK(restored.restore_persistent_state(saved, &error)); CHECK(restored.metrics().state_hash == first.metrics().state_hash);
     CHECK(restored.find(building) != nullptr);
@@ -604,6 +631,121 @@ void parcel_building_foundation_tests() {
         [](const auto reference) { return reference.id != 0U; }));
     CHECK(batched.metrics().state_hash == sequential.metrics().state_hash);
     CHECK(batched.validate_invariants());
+}
+
+void local_zoned_parcel_invalidation_tests() {
+    using namespace metroplex;
+    constexpr std::uint32_t chunk_count = 192U;
+    building::ParcelBuildingConfig config;
+    config.minimum_area = 40.0;
+    config.minimum_frontage = 4.0;
+    config.maximum_frontage = 18.0;
+    std::vector<building::ParcelFormationInput> formation(chunk_count);
+    for (std::uint32_t chunk = 0U; chunk < chunk_count; ++chunk) {
+        auto& input = formation[chunk];
+        input.use_explicit_candidates = true;
+        building::ParcelFormationInput::Candidate candidate;
+        candidate.footprint = {128.0 * chunk + 32.0, 32.0, 8.0, 10.0, 0.0};
+        candidate.road_id = chunk + 1U;
+        input.candidates.push_back(candidate);
+    }
+    building::ParcelBuildingSystem buildings(chunk_count, config);
+    CHECK(buildings.rebuild_dirty(formation, chunk_count) == chunk_count);
+    CHECK(buildings.parcels().size() == chunk_count);
+    const auto original = buildings.capture_persistent_state();
+    const auto initial_hash = buildings.metrics().state_hash;
+    CHECK(building::rebuild_changed_zoned_parcels(buildings, formation, formation) == 0U);
+    CHECK(buildings.metrics().state_hash == initial_hash);
+
+    // Preserve all authoritative values when comparing against the full path;
+    // only regenerated vacant IDs differ intentionally in that reference.
+    const auto parcel_values = [](const building::ParcelRecord& parcel) {
+        return std::tie(parcel.generation, parcel.chunk_index, parcel.municipality,
+            parcel.footprint.center_x, parcel.footprint.center_z, parcel.footprint.width,
+            parcel.footprint.depth, parcel.footprint.rotation, parcel.area,
+            parcel.road_access, parcel.road_id, parcel.land_use, parcel.development_state,
+            parcel.building.id, parcel.building.generation, parcel.development_pressure,
+            parcel.terrain_suitability, parcel.water_exclusion, parcel.maximum_density);
+    };
+    const auto compare_full_rebuild = [&](const auto& next) {
+        auto reference = buildings;
+        for (std::uint32_t chunk = 0U; chunk < chunk_count; ++chunk)
+            CHECK(reference.mark_chunk_dirty(chunk));
+        CHECK(reference.rebuild_dirty(next, chunk_count) == chunk_count);
+        CHECK(building::rebuild_changed_zoned_parcels(buildings, formation, next) == 1U);
+        for (std::uint32_t chunk = 0U; chunk < chunk_count; ++chunk) {
+            const auto actual = buildings.parcels_for_chunk(chunk);
+            const auto expected = reference.parcels_for_chunk(chunk);
+            CHECK(actual.size() == expected.size());
+            for (std::size_t index = 0U; index < std::min(actual.size(), expected.size()); ++index)
+                CHECK(parcel_values(actual[index]) == parcel_values(expected[index]));
+            if (building::same_parcel_formation(formation[chunk], next[chunk])) {
+                const auto before = std::find_if(original.parcels.begin(), original.parcels.end(),
+                    [chunk](const auto& parcel) { return parcel.chunk_index == chunk; });
+                // Only chunks never edited in this scenario retain initial IDs.
+                if (chunk != 73U && chunk != 120U && before != original.parcels.end()) {
+                    CHECK(actual.size() == 1U);
+                    if (!actual.empty()) CHECK(actual.front().id == before->id);
+                }
+            }
+        }
+        CHECK(buildings.validate_invariants());
+    };
+    auto changed = formation;
+    changed[73U].candidates.front().footprint.rotation = .4;
+    changed[73U].candidates.front().footprint.width = 10.0;
+    compare_full_rebuild(changed);
+    formation = changed;
+    changed[73U].candidates.front().maximum_density = building::DevelopmentDensity::Low;
+    compare_full_rebuild(changed);
+    formation = changed;
+    changed[120U].candidates.clear();
+    compare_full_rebuild(changed);
+    formation = changed;
+    const auto final_hash = buildings.metrics().state_hash;
+    CHECK(building::rebuild_changed_zoned_parcels(buildings, formation, formation) == 0U);
+    CHECK(buildings.metrics().state_hash == final_hash);
+
+    // The first edit in an authored city compares against its zoning layer,
+    // not against the unrelated 192-chunk fixture formation.
+    building::ParcelBuildingSystem fixture(chunk_count, config);
+    CHECK(fixture.restore_persistent_state(original));
+    std::vector<building::ParcelFormationInput> empty_zoning(chunk_count);
+    for (auto& input : empty_zoning) input.use_explicit_candidates = true;
+    auto first_paint = empty_zoning;
+    first_paint[73U] = formation[73U];
+    CHECK(building::rebuild_changed_zoned_parcels(fixture, empty_zoning, first_paint) == 1U);
+    for (const auto& parcel : fixture.parcels()) if (parcel.chunk_index != 73U)
+        CHECK(parcel.id == original.parcels[parcel.chunk_index].id);
+
+    // Real frontage outside the aggregate strip is remapped to its nearest
+    // chunk, even though zoning-policy overlap reports zero affected chunks.
+    world::ChunkWorld world({0U, chunk_count, 0x10CA1U});
+    land_use::ZoningSystem zoning(world);
+    transport::RoadNetworkSource roads;
+    CHECK(roads.add_node({1U, {-300.0, -220.0}, {}}));
+    CHECK(roads.add_node({2U, {-252.0, -220.0}, {}}));
+    CHECK(roads.add_segment({1U, 1U, 2U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    const auto cells = land_use::build_roadside_zoning_grid(roads, -276.0, -220.0,
+        {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 30.0, .maximum_cells = 4096U});
+    CHECK(!cells.empty());
+    const auto empty = building::build_zoned_parcel_formation(world, zoning, roads);
+    building::ParcelBuildingSystem remapped(chunk_count, config);
+    CHECK(remapped.rebuild_dirty(empty, chunk_count) == chunk_count);
+    zoning.clear_dirty();
+    CHECK(!zoning.paint_rectangles(cells, land_use::ZoningDesignationType::Residential, 1).empty());
+    CHECK(zoning.last_edit_metrics().affected_chunks == 0U);
+    building::ZonedParcelBridgeCache cache;
+    const auto cached = building::build_zoned_parcel_formation(world, zoning, roads, {}, nullptr, &cache);
+    const auto uncached = building::build_zoned_parcel_formation(world, zoning, roads);
+    for (std::size_t chunk = 0U; chunk < cached.size(); ++chunk)
+        CHECK(building::same_parcel_formation(cached[chunk], uncached[chunk]));
+    CHECK(building::rebuild_changed_zoned_parcels(remapped, empty, cached) == 1U);
+    CHECK(!remapped.parcels().empty());
+    if (!remapped.parcels().empty()) CHECK(!zoning.dirty(remapped.parcels().front().chunk_index));
+    CHECK(building::rebuild_changed_zoned_parcels(remapped, cached, empty) == 1U);
+    CHECK(remapped.parcels().empty());
 }
 
 void geographic_district_parcel_tests() {
@@ -749,6 +891,92 @@ void player_growable_bridge_scenario_tests() {
     }
     CHECK(saw_assembled_high_density_lot);
 
+    // Deeper high-rise sites are opt-in and require paint over the complete
+    // footprint. A narrow painted frontage retains legacy 10 m parcels.
+    const building::ZonedParcelBridgeConfig deep_config{
+        .chunk_world_size = 128.0, .frontage_cell_size = 1.0,
+        .minimum_frontage = 4.0, .maximum_frontage = 36.0,
+        .low_density_maximum_frontage = 8.0,
+        .medium_density_maximum_frontage = 12.0,
+        .parcel_depth = 10.0, .high_density_maximum_depth = 28.0};
+    const auto narrow_formation = building::build_zoned_parcel_formation(
+        world, high_density_zoning, roads, deep_config);
+    for (const auto& chunk : narrow_formation)
+        for (const auto& candidate : chunk.candidates)
+            CHECK(candidate.footprint.depth == 10.0);
+
+    auto broad_zoning = high_density_zoning;
+    const double local_half_width = transport::road_corridor_type(
+        transport::RoadProfile::Local).total_width * 0.5;
+    CHECK(broad_zoning.create_rectangle({10.0, 20.0 + local_half_width,
+        58.0, 20.0 + local_half_width + 30.0},
+        land_use::ZoningDesignationType::Residential, 3) != 0U);
+    const auto broad_unholed_zoning = broad_zoning;
+    const auto broad_formation = building::build_zoned_parcel_formation(
+        world, broad_zoning, roads, deep_config);
+    const building::ParcelFormationInput::Candidate* deep_site = nullptr;
+    for (const auto& chunk : broad_formation)
+        for (const auto& candidate : chunk.candidates)
+            if (candidate.footprint.depth >= 24.0 &&
+                candidate.footprint.center_z > 20.0)
+                deep_site = &candidate;
+    CHECK(deep_site != nullptr);
+    if (deep_site != nullptr) {
+        CHECK(deep_site->footprint.width >= 24.0);
+        building::ZonedParcelBridgeCache deep_cache;
+        const auto cached_broad = building::build_zoned_parcel_formation(
+            world, broad_zoning, roads, deep_config, nullptr, &deep_cache);
+        for (std::size_t chunk = 0U; chunk < broad_formation.size(); ++chunk)
+            CHECK(building::same_parcel_formation(
+                broad_formation[chunk], cached_broad[chunk]));
+
+        // A high-priority unbuildable metre at the rear invalidates any site
+        // that covers it, while the street frontage can still form a shallow lot.
+        const auto hole_x = deep_site->footprint.center_x;
+        const auto hole_z = deep_site->footprint.center_z;
+        CHECK(broad_zoning.create_rectangle({hole_x - 0.5, hole_z - 0.5,
+            hole_x + 0.5, hole_z + 0.5},
+            land_use::ZoningDesignationType::NoDevelopment, 4) != 0U);
+        const auto holed_formation = building::build_zoned_parcel_formation(
+            world, broad_zoning, roads, deep_config, nullptr, &deep_cache);
+        const auto holed_reference = building::build_zoned_parcel_formation(
+            world, broad_zoning, roads, deep_config);
+        bool saw_holed_frontage = false;
+        for (std::size_t chunk = 0U; chunk < holed_formation.size(); ++chunk) {
+            CHECK(building::same_parcel_formation(
+                holed_formation[chunk], holed_reference[chunk]));
+            for (const auto& candidate : holed_formation[chunk].candidates)
+                if (candidate.road_id == deep_site->road_id &&
+                    std::abs(candidate.footprint.center_x - hole_x) < 1.0 &&
+                    candidate.footprint.center_z > 20.0) {
+                    saw_holed_frontage = true;
+                    CHECK(candidate.footprint.depth < 24.0);
+                }
+        }
+        CHECK(saw_holed_frontage);
+
+        auto crossed_roads = roads;
+        const double cross_z = 20.0 + local_half_width + 18.0;
+        CHECK(crossed_roads.add_node({3U, {8.0, cross_z}, {}}));
+        CHECK(crossed_roads.add_node({4U, {60.0, cross_z}, {}}));
+        CHECK(crossed_roads.add_segment({2U, 3U, 4U,
+            transport::RoadProfile::Local,
+            transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+        const auto crossed_formation = building::build_zoned_parcel_formation(
+            world, broad_unholed_zoning, crossed_roads, deep_config);
+        bool saw_original_frontage = false;
+        for (const auto& chunk : crossed_formation)
+            for (const auto& candidate : chunk.candidates)
+                if (candidate.road_id == 1U && candidate.footprint.center_z > 20.0) {
+                    saw_original_frontage = true;
+                    CHECK(candidate.footprint.depth < 18.0);
+                    CHECK(!building::parcel_footprint_intersects_segment(
+                        candidate.footprint, 8.0, cross_z, 60.0, cross_z,
+                        local_half_width + 0.05));
+                }
+        CHECK(saw_original_frontage);
+    }
+
     terrain::TerrainConfig rail_reservation_terrain_config{};
     rail_reservation_terrain_config.fixture = terrain::TerrainFixture::Flat;
     rail_reservation_terrain_config.water_level = -100.0;
@@ -759,6 +987,25 @@ void player_growable_bridge_scenario_tests() {
     rail::RailNetwork parcel_exclusion_rail;
     CHECK(parcel_exclusion_rail.build_track(
         {34.0, 0.0, 34.0, 40.0}, rail_reservation_terrain).success());
+    rail::RailNetwork rear_rail;
+    const double rear_rail_z = 20.0 + local_half_width + 18.0;
+    CHECK(rear_rail.build_track({8.0, rear_rail_z, 60.0, rear_rail_z},
+        rail_reservation_terrain).success());
+    auto rail_deep_config = deep_config;
+    rail_deep_config.rail = &rear_rail;
+    const auto rail_bounded_formation = building::build_zoned_parcel_formation(
+        world, broad_unholed_zoning, roads, rail_deep_config);
+    bool saw_rail_bounded_frontage = false;
+    for (const auto& chunk : rail_bounded_formation)
+        for (const auto& candidate : chunk.candidates)
+            if (candidate.road_id == 1U && candidate.footprint.center_z > 20.0) {
+                saw_rail_bounded_frontage = true;
+                CHECK(candidate.footprint.depth < 18.0);
+                CHECK(!building::parcel_footprint_intersects_segment(
+                    candidate.footprint, 8.0, rear_rail_z,
+                    60.0, rear_rail_z, 1.70));
+            }
+    CHECK(saw_rail_bounded_frontage);
     building::ZonedParcelBridgeMetrics rail_exclusion_metrics{};
     const auto rail_excluded_formation = building::build_zoned_parcel_formation(
         world, zoning, roads, {.rail = &parcel_exclusion_rail},
@@ -817,7 +1064,7 @@ void player_growable_bridge_scenario_tests() {
     building::ParcelBuildingSystem buildings(world.chunks().size(), config);
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
-    CHECK(catalog.size() == 58U);
+    CHECK(catalog.size() == 81U);
 
     // Older saves may contain the same rectangular parcel facing 180 degrees
     // away from its road. Rebuilding must migrate the occupied parcel in place,
@@ -1236,9 +1483,102 @@ void statistical_development_scenario_tests() {
             for (std::size_t j = 0; j < a.instances.size(); ++j)
                 CHECK(instance_values(a.instances[j]) == instance_values(b.instances[j]));
         }
+        graphics::PreparedParcelBuildingProjection prepared, repeated;
+        graphics::prepare_parcel_buildings(system, fallback_assets, tick, ground,
+            nullptr, &fallback_cache, prepared);
+        graphics::prepare_parcel_buildings(system, fallback_assets, tick, ground,
+            nullptr, &fallback_cache, repeated);
+        CHECK(graphics::equivalent_parcel_building_projection(prepared, repeated));
+        const auto materialized = graphics::materialize_parcel_buildings(
+            prepared, system.metrics().state_hash);
+        CHECK(materialized.size() == reference.size());
+        for (std::size_t i = 0; i < materialized.size(); ++i) {
+            CHECK(materialized[i].target_capacity == reference[i].target_capacity);
+            CHECK(materialized[i].target_use_capacity == reference[i].target_use_capacity);
+            CHECK(materialized[i].placement_hash == reference[i].placement_hash);
+            CHECK(materialized[i].instances.size() == reference[i].instances.size());
+            for (std::size_t j = 0; j < materialized[i].instances.size(); ++j)
+                CHECK(instance_values(materialized[i].instances[j]) ==
+                    instance_values(reference[i].instances[j]));
+        }
     };
     verify_fallback(nullptr, 128U);
     verify_fallback(nullptr, 128U);
+    graphics::PreparedParcelBuildingProjection exact_base;
+    graphics::prepare_parcel_buildings(system, fallback_assets, 128U, nullptr,
+        nullptr, &fallback_cache, exact_base);
+    CHECK(!exact_base.pages.empty() && !exact_base.pages.front().records.empty());
+    const auto expect_projection_change = [&](auto&& mutate) {
+        auto changed = exact_base;
+        mutate(changed);
+        CHECK(!graphics::equivalent_parcel_building_projection(exact_base, changed));
+    };
+    // Every cache-key field is compared explicitly; these checks prevent a new
+    // projected attribute from silently becoming an unsafe cache omission.
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.stable_id; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.visual_seed; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.chunk_index; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.candidate_index; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.asset_id; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.flags; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.lod; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.value_class; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.age_class; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.condition_class; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.material_variant; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.roof_variant; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.window_variant; });
+    expect_projection_change([](auto& p) { ++p.pages[0].records[0].instance.prop_variant; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].instance.position_x += 1.0F; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].instance.position_y += 1.0F; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].instance.position_z += 1.0F; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].instance.rotation += 1.0F; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].instance.scale += 1.0F; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].instance.residential_capacity += 1.0F; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].instance.commercial_capacity += 1.0F; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].instance.industrial_capacity += 1.0F; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].instance.civic_capacity += 1.0F; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].instance.foundation_depth += 1.0F; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].residential_capacity += 1.0; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].commercial_capacity += 1.0; });
+    expect_projection_change([](auto& p) { p.pages[0].records[0].industrial_capacity += 1.0; });
+    expect_projection_change([](auto& p) { p.chunk_size += 1.0; });
+    expect_projection_change([](auto& p) { p.pages.emplace_back(); });
+    expect_projection_change([](auto& p) { p.pages[0].records.pop_back(); });
+    expect_projection_change([](auto& p) { ++p.metrics.simulation_buildings; });
+    expect_projection_change([](auto& p) { ++p.metrics.visual_buildings; });
+    expect_projection_change([](auto& p) { ++p.metrics.skipped_missing_asset; });
+    expect_projection_change([](auto& p) { ++p.metrics.authored_buildings; });
+    expect_projection_change([](auto& p) { ++p.metrics.skipped_demolished; });
+    expect_projection_change([](auto& p) { ++p.metrics.skipped_steep_terrain; });
+    expect_projection_change([](auto& p) { ++p.metrics.lod_counts[0]; });
+    expect_projection_change([](auto& p) {
+        p.pages[0].records[0].instance.civic_capacity = -0.0F;
+    });
+
+    const auto exact_entity = *mutable_building;
+    mutable_building->residential_occupancy += 0.375;
+    mutable_building->commercial_occupancy += 0.125;
+    graphics::PreparedParcelBuildingProjection occupancy_only;
+    graphics::prepare_parcel_buildings(system, fallback_assets, 128U, nullptr,
+        nullptr, &fallback_cache, occupancy_only);
+    CHECK(graphics::equivalent_parcel_building_projection(exact_base, occupancy_only));
+    *mutable_building = exact_entity;
+    graphics::PreparedParcelBuildingProjection dynamic_base;
+    graphics::prepare_parcel_buildings(system, fallback_assets, 8192U, nullptr,
+        nullptr, &fallback_cache, dynamic_base);
+    const auto expect_system_visual_change = [&](auto&& mutate) {
+        mutate(*mutable_building);
+        graphics::PreparedParcelBuildingProjection visibly_changed;
+        graphics::prepare_parcel_buildings(system, fallback_assets, 8192U, nullptr,
+            nullptr, &fallback_cache, visibly_changed);
+        CHECK(!graphics::equivalent_parcel_building_projection(
+            dynamic_base, visibly_changed));
+        *mutable_building = exact_entity;
+    };
+    expect_system_visual_change([](auto& b) { b.age_ticks = 4095U; });
+    expect_system_visual_change([](auto& b) { b.condition = 0.1; });
+    expect_system_visual_change([](auto& b) { b.residential_capacity += 17.0; });
     const auto saved_footprint = mutable_parcel->footprint;
     mutable_parcel->footprint.center_x += 7.0;
     mutable_parcel->footprint.width *= 0.5;
@@ -1373,6 +1713,140 @@ void building_save_continuation_tests() {
     { std::ofstream output(bad_path, std::ios::binary | std::ios::trunc); output.write(bytes.data(), static_cast<std::streamsize>(bytes.size())); }
     CHECK(!persistence::load_buildings(bad_path, loaded, &error)); CHECK(error.code == persistence::BuildingSaveErrorCode::ChecksumMismatch);
     std::error_code fs_error; std::filesystem::remove(path, fs_error); std::filesystem::remove(bad_path, fs_error);
+}
+
+void japan_commercial_growth_tests() {
+    using namespace metroplex;
+    assets::GrowableBuildingCatalog catalog;
+    catalog.reset_to_builtins();
+    CHECK(catalog.size()==81U);
+    struct AnchorCase {
+        std::size_t catalog_index;
+        const char* name;
+        assets::GrowableBuildingDensity authored_density;
+        building::DevelopmentDensity runtime_density;
+        float width;
+        float depth;
+        double land_value;
+        double accessibility;
+        double rail_accessibility;
+    };
+    constexpr std::array anchors{
+        AnchorCase{58U,"Mitsuba Department Store",assets::GrowableBuildingDensity::Medium,
+            building::DevelopmentDensity::Medium,14.0F,10.0F,.70,.70,.0},
+        AnchorCase{59U,"Family Restaurant Hoshino",assets::GrowableBuildingDensity::Low,
+            building::DevelopmentDensity::Low,12.0F,10.0F,.20,.20,.0},
+        AnchorCase{60U,"Hikari Camera & Electronics",assets::GrowableBuildingDensity::High,
+            building::DevelopmentDensity::High,13.0F,10.0F,1.0,1.0,1.0},
+    };
+    for(const auto& expected:anchors) {
+        const auto& published=catalog.assets()[expected.catalog_index];
+        const auto& document=published.document;
+        CHECK(document.name==expected.name);
+        CHECK(document.growable.enabled);
+        CHECK(document.growable.use==assets::GrowableBuildingUse::Commercial);
+        CHECK(document.growable.density==expected.authored_density);
+        CHECK(document.growable.level==static_cast<std::uint8_t>(expected.runtime_density)+1U);
+        CHECK(document.growable.footprint_width==expected.width);
+        CHECK(document.growable.footprint_depth==expected.depth);
+        CHECK(catalog.resolve(published.revision)==&document);
+
+        bool selected_in_runtime=false;
+        building::ParcelBuildingPersistentState selected_state{};
+        for(std::uint64_t world_seed=1U;world_seed<=4096U && !selected_in_runtime;++world_seed) {
+            building::ParcelBuildingConfig config{};
+            config.seed=world_seed;
+            config.chunk_world_size=32.0;
+            config.minimum_area=20.0;
+            config.minimum_frontage=4.0;
+            config.maximum_frontage=16.0;
+            config.usable_depth=10.0;
+            building::ParcelBuildingSystem runtime(1U,config);
+            runtime.set_growable_asset_catalog(&catalog);
+            building::ParcelFormationInput formation;
+            formation.use_explicit_candidates=true;
+            building::ParcelFormationInput::Candidate candidate{};
+            candidate.footprint={32.0,32.0,expected.width,expected.depth,0.0};
+            candidate.road_id=1U;
+            candidate.municipality=1U;
+            candidate.land_use=building::BuildingUse::Commercial;
+            candidate.road_access=1.0;
+            candidate.terrain_suitability=1.0;
+            candidate.water_exclusion=0.0;
+            candidate.maximum_density=expected.runtime_density;
+            formation.candidates.push_back(candidate);
+            if(runtime.rebuild_dirty(std::span{&formation,1})!=1U ||
+                runtime.parcels().size()!=1U) continue;
+            building::ParcelDevelopmentInput market{};
+            market.demand[static_cast<std::size_t>(building::BuildingUse::Commercial)]=1.0;
+            market.land_value=expected.land_value;
+            market.accessibility=expected.accessibility;
+            market.rail_accessibility=expected.rail_accessibility;
+            market.freight_accessibility=1.0;
+            market.civic_quality=1.0;
+            market.municipality_condition=1.0;
+            market.utility_service={1.0,1.0,1.0,1.0,1.0};
+            // Exercise the normal tick path. force_develop returns before the
+            // end-of-tick metric/hash refresh and is intentionally unsuitable
+            // as a persistence fixture.
+            for(std::uint64_t tick=0U;tick<64U && runtime.buildings().empty();++tick)
+                (void)runtime.tick(tick,std::span{&market,1},true);
+            if(runtime.buildings().empty()) continue;
+            const auto reference=building::BuildingReference{
+                runtime.buildings().front().id,runtime.buildings().front().generation};
+            const auto* entity=runtime.find(reference);
+            const auto* binding=runtime.asset_binding(reference.id);
+            if(entity==nullptr || binding==nullptr || binding->revision!=published.revision) continue;
+            CHECK(entity->land_use==building::BuildingUse::Commercial);
+            CHECK(entity->development_level==expected.runtime_density);
+            CHECK(entity->development_level<=runtime.parcels().front().maximum_density);
+            CHECK(runtime.authored_asset_available(reference.id));
+            selected_state=runtime.capture_persistent_state();
+            selected_in_runtime=true;
+        }
+        if(!selected_in_runtime)
+            std::cerr<<"Japanese commercial runtime selection failed: "<<expected.name
+                <<" catalogIndex="<<expected.catalog_index<<" site="<<expected.width
+                <<'x'<<expected.depth<<'\n';
+        CHECK(selected_in_runtime);
+        if(!selected_in_runtime) continue;
+
+        const auto path=std::filesystem::temp_directory_path()/
+            (std::string("metroplex_japan_commercial_")+
+                std::to_string(expected.catalog_index)+".mplxbuild");
+        persistence::BuildingSaveError save_error{};
+        const bool saved=persistence::save_buildings(path,selected_state,&save_error);
+        if(!saved) std::cerr<<"Japanese commercial save failed: "<<expected.name
+            <<" code="<<static_cast<unsigned>(save_error.code)
+            <<" message="<<save_error.message<<'\n';
+        CHECK(saved);
+        building::ParcelBuildingPersistentState loaded{};
+        const bool loaded_ok=saved&&persistence::load_buildings(path,loaded,&save_error);
+        if(!loaded_ok) std::cerr<<"Japanese commercial load failed: "<<expected.name
+            <<" code="<<static_cast<unsigned>(save_error.code)
+            <<" message="<<save_error.message<<'\n';
+        CHECK(loaded_ok);
+        building::ParcelBuildingSystem restored(0U);
+        std::string restore_error;
+        const bool restored_ok=loaded_ok&&restored.restore_persistent_state(loaded,&restore_error);
+        if(!restored_ok) std::cerr<<"Japanese commercial restore failed: "<<expected.name
+            <<" message="<<restore_error<<'\n';
+        CHECK(restored_ok);
+        restored.set_growable_asset_catalog(&catalog);
+        if(restored.buildings().size()!=1U)
+            std::cerr<<"Japanese commercial restored building count: "<<expected.name
+                <<" count="<<restored.buildings().size()<<'\n';
+        CHECK(restored.buildings().size()==1U);
+        if(!restored.buildings().empty()) {
+            const auto& entity=restored.buildings().front();
+            const auto* binding=restored.asset_binding(entity.id);
+            CHECK(entity.development_level==expected.runtime_density);
+            CHECK(binding!=nullptr && binding->revision==published.revision);
+            CHECK(restored.authored_asset_available(entity.id));
+        }
+        std::error_code cleanup;
+        std::filesystem::remove(path,cleanup);
+    }
 }
 
 void authored_growable_redevelopment_tests() {
@@ -1529,8 +2003,14 @@ void authored_growable_redevelopment_tests() {
     const auto* high_document=catalog.resolve(high_binding->revision);
     CHECK(high_document!=nullptr);
     if (high_document) {
-        for (const auto* name : {"Apartment balcony slabs", "Urban roof service plinth",
-                "Urban roof coping sides", "Urban window frames"})
+        const bool broad_residential = high_document->name == "Parkside Long Residence" ||
+            high_document->name == "Station Courtyard Residence";
+        const auto* balcony = broad_residential ? "Long residential balcony slab" :
+            "Apartment balcony slabs";
+        const auto* coping = broad_residential ? "Roof coping" :
+            "Urban roof coping sides";
+        for (const auto* name : {balcony, "Urban roof service plinth",
+                coping, "Urban window frames"})
             CHECK(std::any_of(high_document->objects.begin(),high_document->objects.end(),
                 [&](const auto& o){return o.name.find(name)!=std::string::npos;}));
     }
@@ -1751,8 +2231,9 @@ void staggered_construction_permit_tests() {
 int main() {
     std::cout << "core: parcel foundation\n" << std::flush;
     parcel_building_foundation_tests();
-    geographic_district_parcel_tests();
     std::cout << "core: player growable bridge\n" << std::flush;
+    local_zoned_parcel_invalidation_tests();
+    geographic_district_parcel_tests();
     player_growable_bridge_scenario_tests();
     std::cout << "core: starter utilities\n" << std::flush;
     starter_utility_scenario_tests();
@@ -1761,6 +2242,8 @@ int main() {
     statistical_development_scenario_tests();
     std::cout << "core: building save continuation\n" << std::flush;
     building_save_continuation_tests();
+    std::cout << "core: Japanese commercial growth\n" << std::flush;
+    japan_commercial_growth_tests();
     std::cout << "core: authored growable redevelopment\n" << std::flush;
     authored_growable_redevelopment_tests();
     std::cout << "core: staggered construction permits\n" << std::flush;

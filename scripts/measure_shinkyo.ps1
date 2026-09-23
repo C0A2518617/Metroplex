@@ -15,6 +15,7 @@ param(
     [switch]$FlushEveryLog,
     [switch]$SynchronousRoadActivity,
     [switch]$SceneCapture,
+    [switch]$RequireReadyScene,
     [ValidateSet(1,2,10,100)][int]$Speed=1,
     [switch]$AllowSimulationLag,
     [switch]$WidePan,
@@ -31,6 +32,18 @@ $destination=[IO.Path]::GetFullPath((Join-Path $repo $OutputRoot))
 if (Test-Path -LiteralPath $destination) { throw 'Use a fresh output directory' }
 New-Item -ItemType Directory -Path $destination | Out-Null
 $exe=Join-Path $repo 'build/web-ui-release/bin/metroplex.exe'
+$shaderHashes=[ordered]@{}
+Get-ChildItem -LiteralPath (Join-Path $repo 'build/web-ui-release/bin/shaders') -Filter '*.cso' |
+    Sort-Object Name | ForEach-Object {
+        $shaderHashes[$_.Name]=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+    }
+$manifest=[ordered]@{
+    created=(Get-Date).ToString('o'); executable=$exe
+    executable_sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+    shader_sha256=$shaderHashes; city=$City; seconds=$Seconds; cases=$Cases; speed=$Speed
+    camera_height=$CameraHeight; pan_speed=$PanSpeed; cap60=[bool]$Cap60
+    scene_capture=[bool]$SceneCapture; require_ready_scene=[bool]$RequireReadyScene; runs=@()
+}
 foreach ($case in $Cases) {
     $caseRoot=Join-Path $destination $case
     $profile=Join-Path $caseRoot 'profile'
@@ -58,11 +71,15 @@ foreach ($case in $Cases) {
     if ($FlushEveryLog) { $arguments+='--perf-flush-every-log' }
     if ($SynchronousRoadActivity) { $arguments+='--perf-sync-road-activity' }
     if ($SceneCapture) { $arguments+='--perf-scene-capture' }
+    if ($RequireReadyScene) { $arguments+='--perf-require-ready-scene' }
     if ($PlayerView) {
         foreach ($entry in @(@('x',$CameraX),@('z',$CameraZ),@('pitch',$CameraPitch),@('yaw',$CameraYaw))) {
             $arguments+='--perf-camera-'+$entry[0]+'='+$entry[1].ToString([Globalization.CultureInfo]::InvariantCulture)
         }
     }
+    $manifest.runs+=@([ordered]@{case=$case; arguments=$arguments})
+    $manifest | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath `
+        (Join-Path $destination 'measurement-manifest.json') -Encoding utf8
     $savedProfile=$env:LOCALAPPDATA
     try {
         $env:LOCALAPPDATA=$profile

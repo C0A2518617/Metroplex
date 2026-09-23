@@ -1,0 +1,161 @@
+#include "engine/graphics/dx12/dx12_renderer.h"
+#include "engine/graphics/mesh_visibility.h"
+#include "engine/platform/windows/win32_window.h"
+
+#include <array>
+#include <exception>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+namespace {
+using namespace metroplex::graphics;
+using Renderer = dx12::Dx12Renderer;
+
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+RoadRenderPage road_page(RoadRenderPageId id, float center_x, float near_z, float far_z) {
+    RoadRenderPage page;
+    page.id = id;
+    page.bounds = {center_x - 700.0, near_z, center_x + 700.0, far_z};
+    page.geometry_revision = 1U;
+    page.traffic_revision = 1U;
+    page.segment_count = 1U;
+    page.mesh.vertices.resize(4U);
+    const std::array<std::array<float, 2U>, 4U> corners{{
+        {center_x - 700.0F, near_z}, {center_x - 700.0F, far_z},
+        {center_x + 700.0F, far_z}, {center_x + 700.0F, near_z}}};
+    for (std::size_t index = 0U; index < corners.size(); ++index) {
+        auto& vertex = page.mesh.vertices[index];
+        vertex.position[0] = corners[index][0];
+        vertex.position[1] = static_cast<float>(road_surface_render_offset);
+        vertex.position[2] = corners[index][1];
+        vertex.color[0] = vertex.color[1] = vertex.color[2] = .35F;
+        vertex.color[3] = 1.0F;
+        vertex.road_profile = 1U;
+        vertex.road_coordinates[0] = index < 2U ? -1.0F : 1.0F;
+        vertex.road_coordinates[1] = corners[index][1];
+    }
+    page.mesh.indices = {0U, 1U, 2U, 0U, 2U, 3U};
+    page.mesh.structural_values.assign(4U, 0U);
+    page.structural_values.assign(4U, 0U);
+    page.traffic_values.assign(4U, 0U);
+    return page;
+}
+
+void check_fixture(const RoadCamera& camera, double aspect,
+    const std::array<RoadRenderPage, 3U>& pages) {
+    const MeshVisibilityFrustum landscape(camera_root_constants(camera, aspect));
+    const MeshVisibilityFrustum detail(camera_root_constants(camera, aspect, true));
+    const auto distant = mesh_vertex_bounds(pages[0U].mesh.vertices);
+    require(landscape.visible(distant), "distant road fixture is outside the landscape frustum");
+    require(!detail.visible(distant), "distant road fixture no longer exercises the detail far cutoff");
+    require(!landscape.visible(mesh_vertex_bounds(pages[1U].mesh.vertices)),
+        "behind-camera road fixture unexpectedly intersects the landscape frustum");
+    require(!landscape.visible(mesh_vertex_bounds(pages[2U].mesh.vertices)),
+        "side road fixture unexpectedly intersects the landscape frustum");
+}
+
+void frame(Renderer& renderer) {
+    renderer.begin_resource_uploads();
+    renderer.render_frame();
+    require(renderer.verify_resource_pool_accounting(), "road page resource accounting failed");
+}
+
+void check_draws(const Renderer& renderer, std::size_t empty_triangles) {
+    require(renderer.frame_metrics().visible_pages == 1U,
+        "renderer must draw the distant road page while culling behind and side pages");
+    require(renderer.frame_metrics().scene_triangles == empty_triangles + 2U,
+        "renderer did not submit exactly the distant road page's six indices");
+}
+
+std::uint64_t capture(Renderer& renderer, const std::filesystem::path& path) {
+    renderer.begin_resource_uploads();
+    require(renderer.request_frame_capture(path), "road coverage capture request failed");
+    renderer.render_frame();
+    const auto result = renderer.take_frame_capture_result();
+    require(result && result->success, "road coverage framebuffer readback failed");
+    return result->non_ui_pixel_hash;
+}
+}
+
+int main() {
+    using namespace metroplex;
+    platform::windows::Win32Window window;
+    if (!window.create(L"Metroplex distant road visibility smoke", 640U, 480U)) return 2;
+    try {
+        Renderer renderer;
+        renderer.initialize(window.native_handle(), window.width(), window.height());
+        renderer.set_vsync(false);
+        renderer.set_visual_quality(0U); // No temporal accumulation or image-history dependency.
+        renderer.set_time_of_day(12.0F);
+        renderer.set_animation_time(0.0);
+        RoadCamera camera;
+        camera.world_height = 150.0;
+        camera.pitch = 1.4;
+        camera.target_height = 400.0;
+        camera.allow_horizon = true;
+        // A hilltop camera sees a horizontal road on lower ground. Its broad
+        // synthetic ribbon occupies several pixel rows, so this tests actual
+        // rasterization instead of relying on subpixel line coverage.
+        const std::array<RoadRenderPage, 3U> pages{{
+            road_page({0, 0}, 0.0F, 3200.0F, 6500.0F),
+            road_page({0, -1}, 0.0F, -6500.0F, -3200.0F),
+            road_page({100, 0}, 100000.0F, 3200.0F, 6500.0F)}};
+        const std::array<const RoadRenderPage*, 3U> page_views{{&pages[0U], &pages[1U], &pages[2U]}};
+        const double aspect = static_cast<double>(window.width()) / window.height();
+        check_fixture(camera, aspect, pages);
+        renderer.set_camera(camera, MetroZoomBand::Close);
+        const auto captures = std::filesystem::temp_directory_path() /
+            ("metroplex_road_visibility_" + std::to_string(GetCurrentProcessId()));
+        frame(renderer);
+        const auto empty_triangles = renderer.frame_metrics().scene_triangles;
+        const auto empty_pixels = capture(renderer, captures / "empty.bmp");
+        require(capture(renderer, captures / "empty_repeat.bmp") == empty_pixels,
+            "empty road fixture framebuffer is not deterministic");
+
+        renderer.begin_resource_uploads();
+        renderer.update_road_pages(page_views);
+        renderer.render_frame();
+        check_draws(renderer, empty_triangles);
+        const auto road_pixels = capture(renderer, captures / "distant_road.bmp");
+        check_draws(renderer, empty_triangles);
+        require(road_pixels != empty_pixels, "distant road was submitted but did not reach the framebuffer");
+
+        // A narrower zoom and changed heading must retain the already resident
+        // page. This remains outside the detail depth, with no new publication.
+        const auto original_camera = camera;
+        camera.world_height = 80.0;
+        camera.center_x = 120.0;
+        camera.yaw = .2;
+        check_fixture(camera, aspect, pages);
+        renderer.set_camera(camera, MetroZoomBand::Close);
+        frame(renderer);
+        check_draws(renderer, empty_triangles);
+        renderer.set_camera(original_camera, MetroZoomBand::Close);
+        require(capture(renderer, captures / "restored_view.bmp") == road_pixels,
+            "camera movement changed the restored distant road image");
+        check_draws(renderer, empty_triangles);
+
+        renderer.begin_resource_uploads();
+        renderer.update_road_pages({});
+        renderer.render_frame();
+        require(renderer.frame_metrics().visible_pages == 0U &&
+            renderer.frame_metrics().scene_triangles == empty_triangles,
+            "cleared road pages retained visible draw ranges");
+        require(capture(renderer, captures / "cleared.bmp") == empty_pixels,
+            "cleared road pages left stale framebuffer geometry");
+        require(renderer.verify_resource_pool_accounting(), "road page retirement broke resource accounting");
+        renderer.shutdown();
+        window.destroy();
+        std::cout << "Distant road page coverage, frustum rejection and framebuffer pixels passed\n";
+        return 0;
+    } catch (const std::exception& exception) {
+        std::cerr << exception.what() << '\n';
+        window.destroy();
+        return 1;
+    }
+}

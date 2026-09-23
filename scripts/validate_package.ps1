@@ -17,7 +17,13 @@ $required = @(
     'licenses\WebView2-NOTICE.txt',
     'licenses\Audio-Provenance.txt',
     'shaders\basic_vs.cso',
+    'shaders\foliage_instanced_vs.cso',
+    'shaders\foliage_transition_ps.cso',
     'shaders\basic_ps.cso',
+    'shaders\terrain_shadow_ps.cso',
+    'shaders\opaque_overlay_ps.cso',
+    'shaders\opaque_overlay_depth_ps.cso',
+    'shaders\transparent_overlay_ps.cso',
     'shaders\foliage_depth_ps.cso',
     'shaders\building_vs.cso',
     'shaders\building_ps.cso',
@@ -40,6 +46,14 @@ $required = @(
     'assets\materials\buildings.manifest',
     'assets\geodata\japan_national.mjp',
     'assets\textures\buildings\textures.manifest',
+    'assets\textures\roads\terrain_meadow_lowland_03.png',
+    'assets\textures\roads\terrain_shore_alluvium_02.png',
+    'assets\textures\roads\terrain_rock_weathered_01.png',
+    'assets\textures\roads\terrain_dry_grass_01.png',
+    'assets\textures\roads\terrain_soil_hillside_01.png',
+    'assets\textures\roads\terrain_forest_floor_01.png',
+    'assets\textures\roads\terrain_scree_angular_01.png',
+    'assets\textures\roads\terrain_materials_20260922.provenance.txt',
     'assets\ui\icons\metroplex_ui_icons.masset'
 )
 foreach ($file in $required) { if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing package file: $file" } }

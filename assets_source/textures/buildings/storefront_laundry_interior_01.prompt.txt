@@ -1,0 +1,10 @@
+Tool: OpenAI built-in image_gen
+Generated source: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-ff3f7787-dbd7-43d0-ab58-626f72de663c.png
+
+Create a NEW raster game texture, not a screenshot edit.
+
+Subject: shallow interior of a clean neighborhood Japanese coin laundry, viewed almost perfectly straight-on from outside at eye level, for use as a storefront-window interior impostor. Show two restrained horizontal rows of believable front-loading washing machines and dryers with circular glass doors, a modest folding counter, baskets and a shallow back wall. Machines should have varied subtle wear and neutral off-white, muted silver and charcoal materials, with circular doors remaining true circles. Gentle diffuse interior illumination, low contrast, slightly desaturated, quiet and plausible rather than glossy or futuristic.
+
+Composition/output: exact 3:2 landscape composition, useful interior content fills the canvas edge-to-edge. Near-orthographic frontal view, no perspective skew, no fisheye. This is a color/albedo-plus-subtle-interior-light game window impostor.
+
+Strict exclusions: no window frame, no mullions, no glass storefront reflection, no exterior wall, no facade, no exterior door, no sign, no instructions, no labels, no readable writing, no numbers, no logos, no people, no silhouettes, no vehicles, no street, no sky, no baked exterior sunlight, no hard cast sunlight, no bloom, no blown whites, no cinematic color grade. Do not render a completed game screenshot or a standalone building. Keep highlights soft and below clipping; preserve dark recesses around and behind the machines.

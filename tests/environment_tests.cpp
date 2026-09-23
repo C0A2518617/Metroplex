@@ -1,4 +1,6 @@
 #include "engine/environment/environment.h"
+#include "engine/environment/environment_runtime.h"
+#include "engine/transport/road_network.h"
 #include "engine/graphics/environment_overlay.h"
 #include "engine/water/water_utility.h"
 #include "engine/ui/player_ui.h"
@@ -75,6 +77,33 @@ int main() {
         CHECK(ui::is_environment_view(control));CHECK(ui::ui_control_icon(control)!=ui::UiIcon::None);
     }
     terrain::TerrainHeightfield terrain({.fixture=terrain::TerrainFixture::Flat});
+    // Exercise the production refresh contract and source-hash invalidation,
+    // not just Environment::rebuild({}) in isolation. A removed facility's
+    // exposure persists only until the next 100-tick environmental refresh.
+    building::ParcelBuildingSystem parcels(1U);
+    transport::RoadNetwork routing;
+    transport::RoadNetworkSource roads;
+    rail::RailNetwork rail;
+    environment::Runtime runtime;
+    std::vector<environment::Source> facility_sources{{8,8,3.5,1.8,0}};
+    std::uint64_t refreshed = std::numeric_limits<std::uint64_t>::max();
+    const auto refresh = [&](std::uint64_t tick) {
+        if (!environment::refresh_due(tick, refreshed)) return false;
+        runtime.update(world, parcels, routing, roads, rail, loop, terrain, facility_sources);
+        refreshed = tick;
+        return true;
+    };
+    CHECK(refresh(0U));
+    CHECK(runtime.exposure.size()==1U && runtime.exposure[0].air>0 && runtime.exposure[0].noise>0);
+    const auto polluted_revision=runtime.field.revision();
+    facility_sources.clear(); // The placement has actually been removed.
+    CHECK(!refresh(99U));
+    CHECK(runtime.exposure[0].air>0 && runtime.field.revision()==polluted_revision);
+    CHECK(refresh(100U));
+    CHECK(runtime.field.revision()>polluted_revision);
+    CHECK(runtime.exposure[0].air==0 && runtime.exposure[0].noise==0);
+    CHECK(!refresh(199U) && refresh(200U));
+    CHECK(refresh(5U)); // Loading an earlier city tick must not keep stale exposure.
     const auto mesh=graphics::environment_overlay(field.cells(),0,terrain,0,0,500);
     CHECK(!mesh.vertices.empty() && mesh.structural_values.size()==mesh.vertices.size());
     for(auto index:mesh.indices) CHECK(index<mesh.vertices.size());

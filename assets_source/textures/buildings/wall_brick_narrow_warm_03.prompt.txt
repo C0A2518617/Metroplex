@@ -1,0 +1,9 @@
+Generated with OpenAI built-in image generation on 2026-09-22.
+Use case: photorealistic-natural
+Asset type: seamless square base-color facade texture for a real-time Japanese city builder
+Primary request: flat straight-on orthographic swatch of warm muted reddish-brown narrow Japanese architectural brick, running bond, realistic clay pores and restrained varied brick tones.
+Materials/textures: small narrow bricks around 200 by 55 mm, thin warm gray mortar joints, clean well-maintained postwar neighborhood shop facade; subtle physical color variation only.
+Lighting/mood: neutral diffuse albedo with uniform brightness and no cast or directional shadows.
+Composition/framing: entire image filled with brick pattern, no perspective; exactly repeatable left/right/top/bottom pattern.
+Constraints: tileable wall material texture, legible at small game scale.
+Avoid: windows, trim, signage, text, graffiti, dramatic stains, vignetting, scene elements, baked sunlight, perspective, isolated distinctive marks.

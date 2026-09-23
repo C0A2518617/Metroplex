@@ -1,0 +1,213 @@
+#include "engine/graphics/dx12/dx12_renderer.h"
+#include "engine/graphics/road_activity.h"
+#include "engine/platform/windows/win32_window.h"
+#include "shaders/vehicle_material.h"
+
+#include <exception>
+#include <cmath>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace {
+void capture_production_car_pair(const std::filesystem::path& directory) {
+    using namespace metroplex;
+    std::filesystem::create_directories(directory);
+    transport::RoadNetworkSource source;
+    if (!source.add_node({61U,{0.0,0.0},{}}) ||
+        !source.add_node({62U,{60.0,0.0},{}}) ||
+        !source.add_segment({71U,61U,62U,transport::RoadProfile::Collector,
+            transport::RoadDirectionality::OneWay,224.0,1.0,{}}))
+        throw std::runtime_error("production car capture road fixture failed");
+    const std::vector statistics{transport::RoadSegmentTrafficStats{
+        71U,1U,62.0,0.0,62.0,0.62,0.0,0.62}};
+    // Deliberately put the guard centre far beyond the car, as happens when
+    // the view stretches toward the horizon at a shallow camera pitch.
+    const graphics::RoadRenderBounds bounds{-20.0,-20.0,1000.0,1000.0};
+    graphics::RoadActivityConfig config;
+    config.compact_instances=true;
+    config.maximum_vehicles=1U;
+    config.maximum_pedestrians=0U;
+    config.origin_query_margin=0.0;
+    config.boundary_fade_distance=0.0;
+    graphics::RoadActorInstanceScene seed_scene;
+    static_cast<void>(graphics::build_representative_road_activity(source,statistics,
+        0.0,nullptr,&bounds,config,nullptr,nullptr,&seed_scene));
+    if (seed_scene.actor_count != 1U || seed_scene.groups.empty())
+        throw std::runtime_error("production car capture has no actor");
+    const auto position=seed_scene.groups.front().instances.front().position;
+    platform::windows::Win32Window window;
+    if (!window.create(L"Metroplex production car LOD pair",960U,640U))
+        throw std::runtime_error("production car capture window failed");
+    graphics::dx12::Dx12Renderer renderer;
+    renderer.initialize(window.native_handle(),window.width(),window.height());
+    renderer.set_vsync(false);
+    renderer.set_time_of_day(13.5F);
+    renderer.set_visual_quality(0U);
+    renderer.render_frame();
+    renderer.render_frame();
+    graphics::RoadRenderMesh road;
+    road.vertices.resize(4U);
+    constexpr std::array<std::array<float,3>,4> road_corners{{
+        {{-20.0F,-0.08F,-6.0F}},{{80.0F,-0.08F,-6.0F}},
+        {{80.0F,-0.08F,6.0F}},{{-20.0F,-0.08F,6.0F}}}};
+    for (std::size_t i=0U;i<road.vertices.size();++i) {
+        for (unsigned axis=0U;axis<3U;++axis)
+            road.vertices[i].position[axis]=road_corners[i][axis];
+        road.vertices[i].color[0]=0.37F;
+        road.vertices[i].color[1]=0.38F;
+        road.vertices[i].color[2]=0.39F;
+        road.vertices[i].color[3]=1.0F;
+    }
+    road.indices={0U,2U,1U,0U,3U,2U};
+    road.structural_values.assign(4U,0U);
+    renderer.set_road_mesh(road);
+    graphics::RoadCamera camera{};
+    camera.center_x=position[0];
+    camera.center_y=position[2];
+    camera.target_height=position[1]+0.9;
+    camera.distance=10.0;
+    camera.world_height=10.0;
+    camera.allow_horizon=true;
+    for (const auto [pitch,name] : {
+        std::pair{1.40,"shallow"},std::pair{0.65,"steep"}}) {
+        camera.pitch=pitch;
+        const auto eye=camera.eye_position();
+        config.camera_lod_reference_valid=true;
+        config.camera_lod_x=std::round(eye[0]/8.0)*8.0;
+        config.camera_lod_z=std::round(eye[2]/8.0)*8.0;
+        graphics::RoadActorInstanceScene scene;
+        static_cast<void>(graphics::build_representative_road_activity(source,statistics,
+            0.0,nullptr,&bounds,config,nullptr,nullptr,&scene));
+        if (scene.actor_count!=1U || scene.groups.empty() ||
+            scene.groups.front().template_key/72U!=0U ||
+            scene.groups.front().instances.front().stable_id!=
+                seed_scene.groups.front().instances.front().stable_id)
+            throw std::runtime_error("camera-reference LOD changed or demoted the production car");
+        renderer.set_road_actor_instances(std::move(scene),0.05);
+        renderer.set_camera(camera,graphics::MetroZoomBand::Close);
+        renderer.begin_resource_uploads();
+        renderer.render_frame();
+        const auto path=directory / (std::string("production-car-")+name+".bmp");
+        if (!renderer.request_frame_capture(path))
+            throw std::runtime_error("production car capture request failed");
+        renderer.begin_resource_uploads();
+        renderer.render_frame();
+        const auto result=renderer.take_frame_capture_result();
+        if (!result || !result->success || renderer.frame_metrics().compact_actor_visible != 1U)
+            throw std::runtime_error("production car capture did not render the near car");
+    }
+    renderer.shutdown();
+    window.destroy();
+}
+} // namespace
+
+int main(int argc,char** argv) {
+    using namespace metroplex;
+    platform::windows::Win32Window window;
+    if(!window.create(L"Metroplex compact actor smoke",320U,240U)) return 2;
+    try {
+        graphics::dx12::Dx12Renderer renderer;
+        renderer.initialize(window.native_handle(),window.width(),window.height());
+        renderer.set_vsync(false);
+        graphics::RoadCamera camera{};
+        camera.pitch=.72;camera.distance=18.;camera.world_height=18.;
+        renderer.set_camera(camera,graphics::MetroZoomBand::Close);
+        // Finish unrelated renderer initialization before allocation assertions.
+        renderer.render_frame();
+        renderer.render_frame();
+
+        graphics::RoadRenderMesh triangle;
+        triangle.vertices.resize(3U);
+        triangle.vertices[0].position[0]=-.8F;triangle.vertices[0].position[1]=0.F;
+        triangle.vertices[1].position[0]= .8F;triangle.vertices[1].position[1]=0.F;
+        triangle.vertices[2].position[1]=1.4F;
+        for(auto& vertex:triangle.vertices) {
+            vertex.position[2]=0.F;vertex.color[0]=vertex.color[1]=vertex.color[2]=vertex.color[3]=1.F;
+            vertex.road_flags=graphics::vehicle_material_with(0U,graphics::vehicle_material_paint);
+        }
+        triangle.indices={0U,1U,2U};triangle.structural_values.assign(3U,30U);
+        graphics::RoadActorInstanceScene scene;
+        graphics::RoadActorInstanceGroup group;
+        group.template_key=0U;
+        const auto geometry=std::make_shared<const graphics::RoadRenderMesh>(std::move(triangle));
+        group.geometry=geometry;
+        graphics::RoadActorInstance actor;
+        actor.stable_id=42U;actor.position={0.F,0.F,0.F};actor.previous_position={-.2F,0.F,0.F};
+        actor.yaw=.2F;actor.previous_yaw=-.2F;actor.tint={.1F,.7F,.9F,1.F};
+        group.instances.push_back(actor);
+        auto culled=actor;culled.stable_id=43U;culled.position={1'000'000.F,0.F,1'000'000.F};
+        culled.previous_position={999'999.F,0.F,1'000'000.F};group.instances.push_back(culled);
+        scene.groups.push_back(std::move(group));scene.actor_count=2U;
+        renderer.set_road_actor_instances(std::move(scene),.05);
+        renderer.advance_road_actor_interpolation(.025);
+        renderer.begin_resource_uploads();renderer.render_frame();
+        if(renderer.frame_metrics().resource_creations>2U) {
+            std::cerr<<"first actor batch allocated more than geometry plus slot arena\n";return 5;
+        }
+        renderer.begin_resource_uploads();renderer.render_frame();
+        const auto metrics=renderer.frame_metrics();
+        if(metrics.compact_actor_draws<2U) { std::cerr<<"compact actor instance passes did not draw\n";return 3; }
+        if(metrics.compact_actor_visible!=1U||metrics.compact_actor_culled!=1U) {
+            std::cerr<<"compact actor swept-frustum culling failed\n";return 4;
+        }
+        const auto publish=[&](std::uint32_t copies) {
+            graphics::RoadActorInstanceScene next;
+            for(std::uint32_t key=0U;key<216U;++key) {
+                graphics::RoadActorInstanceGroup entry;
+                entry.template_key=key;entry.geometry=geometry;
+                for(std::uint32_t i=0U;i<copies;++i) {
+                    auto visible=actor;visible.stable_id=1000U+key*32U+i;
+                    entry.instances.push_back(visible);
+                }
+                auto hidden=culled;hidden.stable_id=100000U+key;
+                entry.instances.push_back(hidden);
+                next.groups.push_back(std::move(entry));
+            }
+            next.actor_count=216U*(copies+1U);
+            renderer.set_road_actor_instances(std::move(next),.05);
+        };
+        const auto verify=[&](std::size_t expected_visible,std::size_t max_creations) {
+            renderer.begin_resource_uploads();renderer.render_frame();
+            const auto& frame=renderer.frame_metrics();
+            if(frame.compact_actor_visible!=expected_visible||frame.compact_actor_culled!=216U||
+                frame.compact_actor_draws!=432U||frame.resource_creations>max_creations||
+                frame.compact_actor_geometry_resources!=2U||frame.compact_actor_instance_resources!=2U) {
+                std::cerr<<"packed actor population/allocation regression: visible="<<frame.compact_actor_visible
+                    <<" culled="<<frame.compact_actor_culled<<" draws="<<frame.compact_actor_draws
+                    <<" resources="<<frame.resource_creations<<'\n';return false;
+            }
+            // Two frame slots, at most four streams each, geometric growth <2x.
+            const auto maximum_capacity=2U*2U*4U*expected_visible*64U;
+            if(frame.compact_actor_instance_capacity_bytes>maximum_capacity||
+                frame.compact_actor_geometry_bytes>216U*(3U*sizeof(graphics::RoadRenderVertex)+18U)+512U) {
+                std::cerr<<"packed actor memory accounting/capacity regression\n";return false;
+            }
+            return true;
+        };
+        // All 215 new templates appear in the same frame. No staged presentation.
+        publish(1U);
+        if(!verify(216U,2U)||!verify(216U,1U)||!verify(216U,0U)) return 6;
+        // Each slot grows once, even though every template and cascade grows.
+        publish(8U);
+        if(!verify(1728U,1U)||!verify(1728U,1U)||!verify(1728U,0U)) return 7;
+        const auto resident_bytes=renderer.frame_metrics().compact_actor_instance_capacity_bytes;
+        renderer.set_road_actor_instances({});
+        renderer.begin_resource_uploads();renderer.render_frame();
+        if(renderer.frame_metrics().compact_actor_visible!=0U||renderer.frame_metrics().compact_actor_draws!=0U||
+            renderer.frame_metrics().resource_creations!=0U) return 8;
+        publish(8U);
+        if(!verify(1728U,0U)||renderer.frame_metrics().compact_actor_instance_capacity_bytes!=resident_bytes) return 9;
+        renderer.shutdown();window.destroy();
+        if(renderer.frame_metrics().compact_actor_geometry_resources!=0U||
+            renderer.frame_metrics().compact_actor_instance_capacity_bytes!=0U) return 10;
+        if(argc==3 && std::string_view(argv[1])=="--capture-dir")
+            capture_production_car_pair(argv[2]);
+        return 0;
+    } catch(const std::exception& exception) {
+        std::cerr<<exception.what()<<'\n';return 1;
+    }
+}

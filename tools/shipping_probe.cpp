@@ -113,6 +113,34 @@ const metroplex::game::MilestoneState* settlement_state(
     return found == state.milestones.end() ? nullptr : &*found;
 }
 
+metroplex::finance::MunicipalFinanceConfig standard_acceptance_finance_config(
+    metroplex::game::Difficulty difficulty) {
+    using namespace metroplex;
+    const auto tuning = game::GameSession::difficulty_config_for(difficulty);
+    finance::MunicipalFinanceConfig config{};
+    config.accounting_period_ticks = game::realtime_ticks_per_city_month;
+    config.annual_period_ticks = game::realtime_ticks_per_city_month * 12U;
+    config.policy_period_ticks = game::realtime_ticks_per_city_month;
+    config.initial_cash = tuning.starting_cash;
+    config.initial_reserve = tuning.starting_cash * 0.10;
+    for (auto& value : config.civic_cost_per_capacity)
+        value *= tuning.maintenance_cost_multiplier;
+    config.road_maintenance_per_segment *= tuning.maintenance_cost_multiplier;
+    config.road_maintenance_per_capacity *= tuning.maintenance_cost_multiplier;
+    config.utility_cost_per_chunk *= tuning.maintenance_cost_multiplier;
+    config.utility_cost_per_person *= tuning.maintenance_cost_multiplier;
+    config.other_operating_cost *= tuning.maintenance_cost_multiplier;
+    config.tax_burden_scale /= std::max(0.10, tuning.tax_tolerance);
+    config.base_interest_rate *= tuning.interest_multiplier;
+    config.risk_premium *= tuning.interest_multiplier;
+    config.debt_ceiling_revenue_ratio *= tuning.borrowing_multiplier;
+    config.debt_service_revenue_ratio = std::clamp(
+        config.debt_service_revenue_ratio * tuning.borrowing_multiplier,
+        0.0, 1.0);
+    config.maximum_borrowing_per_period *= tuning.borrowing_multiplier;
+    return config;
+}
+
 bool create_standard_acceptance_city(const std::filesystem::path& path,
     metroplex::game::Difficulty difficulty, std::string& error) {
     using namespace metroplex;
@@ -134,13 +162,6 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
     building_config.minimum_frontage = 4.0;
     building_config.maximum_frontage = 8.0;
     building_config.usable_depth = 10.0;
-    building_config.update_period = 1U;
-    building_config.maximum_parcel_evaluations = 128U;
-    building_config.maximum_building_evaluations = 128U;
-    building_config.maximum_starts = 128U;
-    building_config.construction_duration_low = 24U;
-    building_config.construction_duration_medium = 48U;
-    building_config.construction_duration_high = 72U;
     building::ParcelBuildingSystem buildings(world.chunks().size(), building_config);
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
@@ -155,6 +176,9 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
         return false;
     }
 
+    // record_action calls in this probe are semantic adapters for successful
+    // subsystem/API operations. Physical DOM input is covered by the separate
+    // WebView acceptance path; this probe is not mouse/keyboard evidence.
     session.record_action(game::TutorialAction::CameraPan, 1U);
     session.record_action(game::TutorialAction::CameraZoom, 1U);
     const auto road_edit = transport::place_straight_road(roads,
@@ -243,104 +267,289 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
         error = "roadside parcel formation failed";
         return false;
     }
-    std::vector<building::ParcelDevelopmentInput> development(world.chunks().size());
-    for (std::size_t index = 0U; index < development.size(); ++index) {
-        auto& input = development[index];
-        input.demand[static_cast<std::size_t>(building::BuildingUse::Residential)] = 1.0;
-        input.land_value = 0.65;
-        input.accessibility = 0.80;
-        input.freight_accessibility = 0.50;
-        input.utility_service = {power_loop.services()[index].service_ratio,
-            water_loop.services()[index].water_service_reliability,
-            water_loop.services()[index].sewage_service_reliability, 1.0, 1.0};
-        input.utility_capacity = std::min({input.utility_service[0],
-            input.utility_service[1], input.utility_service[2]});
-        input.starter_bootstrap = true;
-    }
-    bool construction_seen = false;
-    for (std::uint64_t tick = 7U; tick <= 128U; ++tick) {
-        buildings.tick(tick, development, true);
-        construction_seen = construction_seen ||
-            buildings.metrics().buildings_under_construction > 0U;
-    }
-    const auto residential_capacity = buildings.completed_residential_capacity_by_chunk();
-    const auto completed_capacity = std::accumulate(residential_capacity.begin(),
-        residential_capacity.end(), std::uint64_t{0});
-    double developed_floor_area = 0.0;
-    for (const auto& building : buildings.buildings()) {
-        if (building.lifecycle == building::BuildingLifecycleState::Active)
-            developed_floor_area += building.floor_area;
-    }
-    if (!construction_seen || buildings.metrics().construction_starts == 0U ||
-        buildings.metrics().construction_completions == 0U || completed_capacity == 0U ||
-        developed_floor_area <= 0.0) {
-        error = "residential construction did not start and complete";
-        return false;
-    }
-
-    const world::PopulationExternalMigration first_resident{0U, 1U, 0U};
-    if (!world.apply_external_migration(
-            std::span<const world::PopulationExternalMigration>(&first_resident, 1U)).valid) {
-        error = "first resident migration failed";
-        return false;
-    }
-    const auto settlement_population = static_cast<std::uint64_t>(std::ceil(
-        1'000.0 * session.difficulty_config().milestone_multiplier));
-    if (settlement_population > 1U) {
-        const world::PopulationExternalMigration settlers{
-            0U, settlement_population - 1U, 0U};
-        if (!world.apply_external_migration(
-                std::span<const world::PopulationExternalMigration>(&settlers, 1U)).valid) {
-            error = "settlement migration failed";
-            return false;
-        }
-    }
-    if (!water_loop.update(129U, true) || !power_loop.update(129U, true) ||
-        water_loop.services().front().combined_reliability < 0.99 ||
-        power_loop.services().front().service_ratio < 0.99) {
-        error = "resident utility service is not connected";
-        return false;
-    }
-
     economy::AggregateEconomy economy(world);
-    economy.tick(130U, economy::EconomyMode::AllHotReference);
     land_use::ResidentialHousingSystem housing(world);
-    housing.sync_after_migration();
-    land_use::GeneralizedLandUseSystem generalized_land_use(world, housing, economy);
+    land_use::GeneralizedLandUseConfig land_use_config{};
+    // ParcelBuildingSystem is the playable city's sole physical developer.
+    // Keep the aggregate land-use model as the market signal, as main.cpp does.
+    land_use_config.property_development_rate = 0.0;
+    land_use::GeneralizedLandUseSystem generalized_land_use(
+        world, housing, economy, land_use_config);
     generalized_land_use.set_zoning_system(&zoning);
     land_use::LandValueSystem land_value(world, economy, housing);
     generalized_land_use.set_land_value_system(&land_value);
-    simulation::MigrationAttractivenessSystem migration(world.chunks().size());
+    simulation::MigrationAttractivenessSystem migration(world.chunks().size(),
+        simulation::standard_city_migration_config());
+    // The placed road is the probe's external gateway. This enables the same
+    // bounded migration mechanism as ordinary play; it does not add residents.
+    migration.set_external_access(true);
     transport::AggregateTransportDemand aggregate_transport(world.chunks().size());
     transport::AggregateGoodsFlow goods_flow(world.chunks().size());
     building::BuildingDevelopmentSystem aggregate_development(world);
     civic::CivicServiceSystem civic(world, economy, housing, generalized_land_use);
     const auto routing = transport::RoadNetwork::compile_trusted(roads);
     civic.set_road_network(&routing);
-    finance::MunicipalFinanceConfig finance_config{};
-    finance_config.accounting_period_ticks = 1U;
-    finance_config.annual_period_ticks = 12U;
-    finance_config.initial_cash = session.difficulty_config().starting_cash;
-    finance::MunicipalFinanceSystem finance(world.chunks().size(), finance_config);
-    const auto fiscal = finance.tick(130U, world, economy, housing,
-        generalized_land_use, civic, roads);
-    if (!fiscal.updated || finance.revenue().total <= 0.0) {
-        error = "resident city produced no municipal revenue";
+    finance::MunicipalFinanceSystem finance(world.chunks().size(),
+        standard_acceptance_finance_config(difficulty));
+
+    std::vector<building::ParcelDevelopmentInput> development(world.chunks().size());
+    std::vector<simulation::MigrationResidentialInput> migration_inputs(
+        world.chunks().size());
+    std::vector<land_use::HousingMarketInput> market_inputs(world.chunks().size());
+    std::vector<economy::JobCapacityInput> job_capacity_inputs(world.chunks().size());
+    for (auto& market : market_inputs) {
+        market.residential_land_value = 0.65;
+        market.accessibility = 0.80;
+        market.civic_outcome = 0.65;
+    }
+    housing.set_market_inputs(market_inputs);
+
+    session.record_action(game::TutorialAction::SimulationStarted, 7U);
+    bool construction_seen = false;
+    bool organic_migration_seen = false;
+    std::uint64_t simulation_tick = 7U;
+    constexpr std::uint64_t maximum_growth_tick =
+        game::realtime_ticks_per_city_month * 12ULL;
+    for (std::uint64_t tick = 7U; tick <= maximum_growth_tick; ++tick) {
+        (void)water_loop.update(tick, false);
+        (void)power_loop.update(tick, false);
+
+        const auto completed_capacities = buildings.completed_capacities_by_chunk();
+        for (std::size_t index = 0U; index < world.chunks().size(); ++index) {
+            job_capacity_inputs[index].chunk = world.chunks()[index].coord();
+            job_capacity_inputs[index].commercial =
+                completed_capacities.jobs[index].commercial;
+            job_capacity_inputs[index].industrial =
+                completed_capacities.jobs[index].industrial;
+            job_capacity_inputs[index].office =
+                completed_capacities.jobs[index].office;
+        }
+        economy.set_job_capacity_inputs(job_capacity_inputs);
+        (void)economy.tick(tick, economy::EconomyMode::Lod);
+        if (!housing.set_residential_capacities(completed_capacities.residential)) {
+            error = "completed housing publication failed";
+            return false;
+        }
+        for (std::size_t index = 0U; index < market_inputs.size(); ++index) {
+            market_inputs[index].water_service_reliability =
+                water_loop.services()[index].water_service_reliability;
+            market_inputs[index].sewage_service_reliability =
+                water_loop.services()[index].sewage_service_reliability;
+            market_inputs[index].property_tax_burden =
+                index < finance.tax_bases().size() ?
+                    finance.tax_bases()[index].residential_burden : 0.0;
+        }
+        housing.set_market_inputs(market_inputs);
+        (void)housing.update(tick, economy, migration.states(),
+            migration.last_destination_desired(),
+            migration.last_destination_housing_blocked());
+
+        for (std::size_t index = 0U; index < migration_inputs.size(); ++index) {
+            const auto& state = housing.chunks()[index];
+            auto& input = migration_inputs[index];
+            input.chunk = world.chunks()[index].coord();
+            input.housing_affordability = state.affordability;
+            input.housing_vacancy = state.residential_capacity > 0U ?
+                static_cast<double>(state.vacant_units) /
+                    static_cast<double>(state.residential_capacity) : 0.0;
+            input.residential_capacity =
+                static_cast<double>(completed_capacities.residential[index]);
+            input.residential_land_value = 0.65;
+            input.employment_accessibility = 0.80;
+            input.commute_burden = 0.10;
+            input.civic_outcome = 0.65;
+            input.local_economic_condition = 0.65;
+        }
+        migration.set_residential_inputs(migration_inputs);
+        auto receiving = land_use::cap_receiving_capacity_to_completed_housing(
+            housing.receiving_capacity_people(), completed_capacities.residential,
+            world, housing.config().residents_per_unit);
+        const auto migration_metrics = migration.tick(tick, world, economy, receiving);
+        organic_migration_seen = organic_migration_seen ||
+            migration_metrics.external_in_population > 0U;
+        housing.sync_after_migration();
+
+        const auto& land_config = generalized_land_use.config();
+        for (std::size_t index = 0U; index < world.chunks().size(); ++index) {
+            if (!generalized_land_use.set_built_capacity(index,
+                    land_use::LandUseComponent::Commercial,
+                    completed_capacities.jobs[index].commercial *
+                        land_config.commercial_space_per_job) ||
+                !generalized_land_use.set_built_capacity(index,
+                    land_use::LandUseComponent::Industrial,
+                    completed_capacities.jobs[index].industrial *
+                        land_config.industrial_space_per_job) ||
+                !generalized_land_use.set_built_capacity(index,
+                    land_use::LandUseComponent::Office,
+                    completed_capacities.jobs[index].office *
+                        land_config.office_space_per_job)) {
+                error = "completed job capacity publication failed";
+                return false;
+            }
+        }
+        (void)generalized_land_use.update(tick);
+
+        const bool empty_city = buildings.metrics().building_count == 0U &&
+            world.total_population() == 0U;
+        const auto committed = buildings.chunk_aggregates();
+        const auto vacancy_ratio = [](double capacity, double occupied) {
+            return capacity > 0.0 ?
+                std::clamp(1.0 - occupied / capacity, 0.0, 1.0) : 0.0;
+        };
+        for (std::size_t index = 0U; index < development.size(); ++index) {
+            auto& input = development[index];
+            const auto& housing_state = housing.chunks()[index];
+            const auto& land_state = generalized_land_use.chunks()[index];
+            input = {};
+            input.demand[0] = std::clamp(
+                housing_state.potential_development_pressure, 0.0, 1.0);
+            input.demand[1] = std::clamp(
+                land_state.commercial.potential_development_pressure, 0.0, 1.0);
+            input.demand[2] = std::clamp(
+                land_state.industrial.potential_development_pressure, 0.0, 1.0);
+            input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5;
+            input.demand[4] = std::clamp(
+                land_state.office.potential_development_pressure, 0.0, 1.0);
+            input.vacancy[0] = vacancy_ratio(
+                static_cast<double>(housing_state.residential_capacity),
+                static_cast<double>(housing_state.occupied_units));
+            input.vacancy[1] = vacancy_ratio(land_state.commercial.floor_space,
+                land_state.commercial.occupied_space);
+            input.vacancy[2] = vacancy_ratio(land_state.industrial.floor_space,
+                land_state.industrial.occupied_space);
+            input.vacancy[3] = (input.vacancy[0] + input.vacancy[1]) * 0.5;
+            input.vacancy[4] = vacancy_ratio(land_state.office.floor_space,
+                land_state.office.occupied_space);
+            input.land_value = 0.55;
+            input.accessibility = 0.65;
+            input.freight_accessibility = 0.75;
+            input.utility_service = {power_loop.services()[index].service_ratio,
+                water_loop.services()[index].water_service_reliability,
+                water_loop.services()[index].sewage_service_reliability, 1.0, 1.0};
+            input.utility_capacity = std::min({input.utility_service[0],
+                input.utility_service[1], input.utility_service[2]});
+            input.civic_quality = 0.65;
+            input.municipality_condition = 0.65;
+            input.tax_burden = index < finance.tax_bases().size() ?
+                finance.tax_bases()[index].residential_burden : 0.0;
+            input.office_tax_burden = index < finance.tax_bases().size() ?
+                finance.tax_bases()[index].office_burden : 0.0;
+            input.committed_capacity = committed[index].capacity;
+            input.committed_capacity[0] = std::round(input.committed_capacity[0]);
+            const auto projected_demand = std::max(
+                static_cast<double>(housing_state.occupied_units),
+                housing_state.residential_demand);
+            input.committed_vacancy[0] = input.committed_capacity[0] > 0.0 ?
+                std::clamp(1.0 - projected_demand / input.committed_capacity[0],
+                    0.0, 1.0) : 0.0;
+            const auto& economy_chunk = economy.chunks()[index];
+            const auto services_filled = economy_chunk.sectors[
+                static_cast<std::size_t>(economy::Sector::Services)].employment;
+            const auto industrial_filled = economy_chunk.sectors[
+                static_cast<std::size_t>(economy::Sector::Food)].employment +
+                economy_chunk.sectors[
+                    static_cast<std::size_t>(economy::Sector::Manufacturing)].employment;
+            input.committed_vacancy[1] = vacancy_ratio(input.committed_capacity[1],
+                std::max(0.0, services_filled - economy_chunk.office_jobs_filled));
+            input.committed_vacancy[2] = vacancy_ratio(
+                input.committed_capacity[2], industrial_filled);
+            input.committed_capacity[3] = input.committed_capacity[0] +
+                input.committed_capacity[1];
+            input.committed_vacancy[3] = vacancy_ratio(input.committed_capacity[3],
+                projected_demand +
+                    std::max(0.0, services_filled - economy_chunk.office_jobs_filled));
+            input.committed_vacancy[4] = vacancy_ratio(
+                input.committed_capacity[4], economy_chunk.office_jobs_filled);
+            input.available_floor_space[1] = land_state.commercial.vacant_space;
+            input.available_floor_space[2] = land_state.industrial.vacant_space;
+            input.available_floor_space[3] = land_state.commercial.vacant_space;
+            input.available_floor_space[4] = land_state.office.vacant_space;
+            // This one-project deadlock breaker is the production bootstrap,
+            // not a permanent fixed demand override. It turns itself off as
+            // soon as the first permit exists.
+            if (empty_city) {
+                const auto parcels = buildings.parcels_for_chunk(
+                    static_cast<std::uint32_t>(index));
+                const bool has_residential_seed = std::any_of(parcels.begin(),
+                    parcels.end(), [](const auto& parcel) {
+                        return parcel.land_use == building::BuildingUse::Residential ||
+                            parcel.land_use == building::BuildingUse::Mixed;
+                    });
+                if (has_residential_seed) {
+                    input.demand[0] = std::max(input.demand[0], 0.80);
+                    input.starter_bootstrap = true;
+                }
+            }
+        }
+        (void)buildings.tick(tick + 8U, development);
+        construction_seen = construction_seen ||
+            buildings.metrics().buildings_under_construction > 0U;
+
+        if (tick % game::realtime_ticks_per_city_month == 0U) {
+            (void)civic.update(tick);
+            (void)finance.tick(tick, world, economy, housing,
+                generalized_land_use, civic, roads);
+        }
+
+        const auto residential_capacity =
+            buildings.completed_residential_capacity_by_chunk();
+        const auto completed_capacity = std::accumulate(residential_capacity.begin(),
+            residential_capacity.end(), std::uint64_t{0});
+        double developed_floor_area = 0.0;
+        for (const auto& building : buildings.buildings()) {
+            if (building.lifecycle == building::BuildingLifecycleState::Active)
+                developed_floor_area += building.floor_area;
+        }
+        progress.population = world.total_population();
+        progress.developed_floor_area = developed_floor_area;
+        progress.residential_capacity = static_cast<double>(completed_capacity);
+        progress.residential_construction_starts =
+            buildings.metrics().construction_starts;
+        progress.municipal_revenue = finance.revenue().total;
+        progress.cash = finance.cash_balance();
+        progress.debt = finance.outstanding_debt();
+        progress.fiscal_stress = finance.fiscal_stress_index();
+        progress.unfunded_expenditure = finance.metrics().unfunded_expenditure;
+        progress.utility_coverage = std::min({
+            power_loop.services().front().service_ratio,
+            water_loop.services().front().water_service_reliability,
+            water_loop.services().front().sewage_service_reliability});
+        session.tick(tick, progress);
+        simulation_tick = tick;
+
+        const auto state = session.capture_persistent_state();
+        const auto* settlement = settlement_state(state);
+        if (construction_seen && organic_migration_seen &&
+            buildings.metrics().construction_completions > 0U &&
+            completed_capacity > 0U && world.total_population() > 0U &&
+            finance.revenue().total > 0.0 && settlement != nullptr &&
+            settlement->completed) {
+            break;
+        }
+    }
+
+    const auto residential_capacity = buildings.completed_residential_capacity_by_chunk();
+    const auto completed_capacity = std::accumulate(residential_capacity.begin(),
+        residential_capacity.end(), std::uint64_t{0});
+    if (!water_loop.update(simulation_tick, true) ||
+        !power_loop.update(simulation_tick, true) ||
+        water_loop.services().front().combined_reliability < 0.99 ||
+        power_loop.services().front().service_ratio < 0.99) {
+        error = "resident utility service is not connected";
+        return false;
+    }
+    if (!construction_seen || !organic_migration_seen ||
+        buildings.metrics().construction_starts == 0U ||
+        buildings.metrics().construction_completions == 0U ||
+        completed_capacity == 0U || world.total_population() == 0U) {
+        error = "natural residential construction and migration did not converge";
+        return false;
+    }
+    if (finance.revenue().total <= 0.0) {
+        error = "naturally populated city produced no municipal revenue";
         return false;
     }
 
-    progress.population = world.total_population();
-    progress.developed_floor_area = developed_floor_area;
-    progress.residential_capacity = static_cast<double>(completed_capacity);
-    progress.residential_construction_starts = buildings.metrics().construction_starts;
-    progress.municipal_revenue = finance.revenue().total;
-    progress.cash = finance.cash_balance();
-    progress.debt = finance.outstanding_debt();
-    progress.fiscal_stress = finance.fiscal_stress_index();
-    progress.unfunded_expenditure = finance.metrics().unfunded_expenditure;
-    progress.utility_coverage = 1.0;
-    session.record_action(game::TutorialAction::SimulationStarted, 131U);
-    session.tick(131U, progress);
     auto session_state = session.capture_persistent_state();
     const auto* settlement = settlement_state(session_state);
     if (settlement == nullptr || !settlement->completed ||
@@ -349,22 +558,23 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
         error = "Settlement did not unlock rail and civic services";
         return false;
     }
-    session.record_action(game::TutorialAction::EntityInspected, 132U);
-    session.record_action(game::TutorialAction::DataViewOpened, 133U);
-    session.record_action(game::TutorialAction::FinanceOpened, 134U);
-    session.record_action(game::TutorialAction::FinanceTaxViewed, 134U);
-    session.record_action(game::TutorialAction::FinanceMaintenanceViewed, 134U);
-    session.record_action(game::TutorialAction::FinanceDebtViewed, 134U);
-    session.record_action(game::TutorialAction::FinanceClosed, 134U);
+    session.record_action(game::TutorialAction::EntityInspected, ++simulation_tick);
+    session.record_action(game::TutorialAction::DataViewOpened, ++simulation_tick);
+    session.record_action(game::TutorialAction::FinanceOpened, ++simulation_tick);
+    session.record_action(game::TutorialAction::FinanceTaxViewed, simulation_tick);
+    session.record_action(game::TutorialAction::FinanceMaintenanceViewed, simulation_tick);
+    session.record_action(game::TutorialAction::FinanceDebtViewed, simulation_tick);
+    session.record_action(game::TutorialAction::FinanceClosed, simulation_tick);
     if (civic.create_facility(civic::CivicServiceType::Fire,
             world.chunks().front().coord(), 250.0) == 0U) {
         error = "civic facility placement failed";
         return false;
     }
-    civic.update(135U);
+    ++simulation_tick;
+    civic.update(simulation_tick);
     civic::CivicOutcomeSystem outcomes(world, civic, economy);
-    outcomes.update(135U);
-    session.record_action(game::TutorialAction::CivicFacilityBuilt, 135U);
+    outcomes.update(simulation_tick);
+    session.record_action(game::TutorialAction::CivicFacilityBuilt, simulation_tick);
 
     terrain::TerrainConfig terrain_config{};
     terrain_config.fixture = terrain::TerrainFixture::Flat;
@@ -393,18 +603,19 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
         error = "rail service could not enter operation";
         return false;
     }
-    rail.tick(136U);
+    ++simulation_tick;
+    rail.tick(simulation_tick);
     if (!rail.validate_invariants() || rail.services().front().state !=
             rail::RailOperatingState::Active || rail.metrics().rail_mode_share != 0.0) {
         error = "rail operation failed or generated passengers without demand";
         return false;
     }
-    session.record_action(game::TutorialAction::RailTrackBuilt, 136U);
-    session.record_action(game::TutorialAction::RailStationBuilt, 136U);
-    session.record_action(game::TutorialAction::RailStationBuilt, 136U);
-    session.record_action(game::TutorialAction::RailDepotBuilt, 136U);
-    session.record_action(game::TutorialAction::RailServiceCreated, 136U);
-    session.tick(136U, progress);
+    session.record_action(game::TutorialAction::RailTrackBuilt, simulation_tick);
+    session.record_action(game::TutorialAction::RailStationBuilt, simulation_tick);
+    session.record_action(game::TutorialAction::RailStationBuilt, simulation_tick);
+    session.record_action(game::TutorialAction::RailDepotBuilt, simulation_tick);
+    session.record_action(game::TutorialAction::RailServiceCreated, simulation_tick);
+    session.tick(simulation_tick, progress);
     session_state = session.capture_persistent_state();
     if (!session_state.tutorial.completed || session_state.tutorial.skipped ||
         session_state.tutorial.current != game::TutorialStepId::Complete) {
@@ -414,7 +625,7 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
 
     shipping::CitySaveState city{};
     city.session = session_state;
-    city.world.simulation_tick = 136U;
+    city.world.simulation_tick = simulation_tick;
     city.world.world = world.capture_persistent_state();
     city.world.terrain = terrain.capture_persistent_state();
     city.world.roads = roads.capture_persistent_state();
@@ -474,7 +685,7 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
         << " revenue=" << finance.revenue().total
         << " buildings=" << buildings.metrics().building_count
         << " rail_services=" << rail.services().size()
-        << " tutorial=complete hash="
+        << " tutorial=complete growth=natural input_adapter=semantic-api hash="
         << persistence::authoritative_state_hash(city.world) << '\n';
     return true;
 }
@@ -496,6 +707,12 @@ bool validate_standard_acceptance_city(const std::filesystem::path& path,
             return service.state == rail::RailOperatingState::Active &&
                 service.assigned_trainsets > 0U && service.stops.size() >= 2U;
         });
+    const building::ParcelBuildingConfig default_building_timing{};
+    const auto& saved_building_config = city.world.parcel_buildings.config;
+    const auto& saved_migration_config = city.world.migration.config;
+    const auto standard_migration_config =
+        simulation::standard_city_migration_config();
+    const auto& saved_finance_config = city.world.municipal_finance.config;
     if (metadata.build_version != "p1-03-standard-acceptance" ||
         city.session.rules.mode != game::GameMode::Standard ||
         city.session.rules.difficulty != expected_difficulty ||
@@ -507,6 +724,23 @@ bool validate_standard_acceptance_city(const std::filesystem::path& path,
         city.world.zoning.designations.empty() || !city.world.has_parcel_buildings ||
         city.world.parcel_buildings.metrics.construction_starts == 0U ||
         city.world.parcel_buildings.metrics.construction_completions == 0U ||
+        saved_building_config.update_period != default_building_timing.update_period ||
+        saved_building_config.maximum_starts != default_building_timing.maximum_starts ||
+        saved_building_config.construction_duration_low !=
+            default_building_timing.construction_duration_low ||
+        saved_building_config.construction_duration_medium !=
+            default_building_timing.construction_duration_medium ||
+        saved_building_config.construction_duration_high !=
+            default_building_timing.construction_duration_high ||
+        !saved_migration_config.enabled ||
+        saved_migration_config.update_period !=
+            standard_migration_config.update_period ||
+        saved_migration_config.external_in_migration_rate !=
+            standard_migration_config.external_in_migration_rate ||
+        saved_migration_config.external_out_migration_rate !=
+            standard_migration_config.external_out_migration_rate ||
+        saved_finance_config.accounting_period_ticks !=
+            game::realtime_ticks_per_city_month ||
         city.world.municipal_finance.revenue.total <= 0.0 ||
         city.world.power.generators.empty() || city.world.power.lines.empty() ||
         city.world.water.sources.empty() || city.world.water.pipes.empty() ||

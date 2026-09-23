@@ -1,0 +1,15 @@
+Generator: OpenAI built-in image generation tool
+Generated: 2026-09-17
+Built-in source artifact: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-b2a1276f-beba-4928-a963-70c7ce3d0248.png
+Workspace copy: assets_source/textures/roads/terrain_shore_alluvium_02.png
+Use case: stylized-concept
+Asset type: seamless tileable base-color game texture for Metroplex river and lake shoreline terrain
+Primary request: natural temperate Japanese lowland riverbank alluvium with broad subtle material variation: mostly compact damp gray-taupe silt and fine sand, irregular sparse fields of small rounded river gravel, occasional dark wet sediment flecks and extremely sparse broken reed fragments
+Scene/backdrop: continuous exposed shore surface only
+Style/medium: photorealistic top-down orthographic material scan, diffuse/base-color albedo only
+Composition/framing: exact square top-down view; visually seamless on all four edges; stochastic non-directional distribution; no center subject; no large stones; no repeated clusters
+Lighting/mood: flat soft overcast illumination, neutral white balance
+Color palette: restrained cool gray-brown, taupe silt, charcoal wet grains, muted olive-gray fragments; low saturation, moderate-low contrast
+Materials/textures: believable mixed grain sizes at a 4 meter square real-world scale; approximately 70 percent fine compact silt/sand and 30 percent small gravel in soft irregular patches so the shore reads naturally from city-camera distance
+Constraints: no horizon, no perspective, no border, no text, no logo, no watermark, no baked directional shadows, no specular glare, no wet shine, no normal-map colors; edges must continue naturally for tiling
+Avoid: beige beach sand, uniformly dense pebbles, cobblestones, large hero rocks, shells, footprints, tire tracks, litter, vegetation clumps, obvious tiling, sharp polygonal patch boundaries, high-frequency salt-and-pepper noise

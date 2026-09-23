@@ -3,7 +3,7 @@ param(
     [ValidateSet('river-terrace','lakeside-basin','coastal')][string]$FreshTerrain,
     [UInt64]$Seed=1000,
     [switch]$ShoreCamera,
-    [ValidateSet('none','material','height','slope','normal','rock','shore','lod','noise','curvature')]
+    [ValidateSet('none','material','height','slope','normal','rock','shore','lod','noise','curvature','albedo','shadow','lighting','representation','depth','ao','stages','lamp-occlusion','surface-material','glazing-radiance','surface-components','overview-albedo')]
     [string]$TerrainDebug='none',
     [Parameter(Mandatory=$true)][string]$OutputRoot,
     [ValidateSet('none','power','water','sewage','air')][string]$View='none',
@@ -23,6 +23,7 @@ param(
     [switch]$Photo,
     [switch]$PhotoSharp,
     [switch]$Sequence,
+    [switch]$TransitionProbe,
     [ValidateRange(0.5,2.0)][double]$ExposureProbe=1,
     [ValidateRange(0,24)][double]$Hour=10,
     [ValidateSet('clear','rain')][string]$Weather='clear',
@@ -32,6 +33,10 @@ param(
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
 if ((!$Save -and !$FreshTerrain) -or ($Save -and $FreshTerrain)) { throw 'Specify either Save or FreshTerrain.' }
+if($TransitionProbe -and ($Sequence -or $ZoomSweep -or $PitchSweep)) {
+    throw 'TransitionProbe owns its camera and capture cadence; do not combine it with Sequence, ZoomSweep, or PitchSweep.'
+}
+if($TransitionProbe -and $Seconds -lt 40) { throw 'TransitionProbe requires Seconds >= 40 so every bounded capture can complete under readback load.' }
 $source=if($Save) { (Resolve-Path -LiteralPath $Save).Path } else { $null }
 $destination=[IO.Path]::GetFullPath($(if([IO.Path]::IsPathRooted($OutputRoot)) { $OutputRoot } else { Join-Path $repo $OutputRoot }))
 if(Test-Path -LiteralPath $destination) { throw 'Use a fresh output directory' }
@@ -70,6 +75,7 @@ if($ZoomSweep) { $arguments+='--perf-zoom-sweep' }
 if($Photo -or $PhotoSharp) { $arguments+='--photo-mode' }
 if($PhotoSharp) { $arguments+='--g0-photo-sharp' }
 if($Sequence) { $arguments+='--g0-scene-sequence' }
+if($TransitionProbe) { $arguments+=@('--terrain-transition-probe','--perf-shore-camera') }
 $arguments+='--g0-exposure='+$ExposureProbe.ToString([Globalization.CultureInfo]::InvariantCulture)
 $arguments+='--time-of-day='+$Hour.ToString([Globalization.CultureInfo]::InvariantCulture)
 $arguments+='--weather='+$Weather
@@ -83,7 +89,7 @@ Get-ChildItem -LiteralPath (Join-Path $repo 'build/web-ui-release/bin/shaders') 
     executable_sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
     shader_sha256=$shaderHashes
     created=(Get-Date).ToString('o'); arguments=$arguments
-    fresh_terrain=$FreshTerrain; seed=$Seed
+    fresh_terrain=$FreshTerrain; seed=$Seed; terrain_transition_probe=[bool]$TransitionProbe
     note='Isolated profile, copied save or fresh generated terrain. Scene readback is included in timing; not a play-performance benchmark.'
 } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $destination 'capture.json') -Encoding utf8
 $previousLocal=$env:LOCALAPPDATA

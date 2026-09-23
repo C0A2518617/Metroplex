@@ -1,4 +1,5 @@
 #include "engine/terrain/terrain_blueprint.h"
+#include "engine/terrain/terrain_geomorphology.h"
 
 #include <algorithm>
 #include <bit>
@@ -456,7 +457,7 @@ std::uint64_t terrain_macro_boundary_seed(std::uint64_t world_seed,
 }
 
 TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
-    if (config.blueprint_version != 1U) throw std::invalid_argument("unsupported terrain blueprint version");
+    if (config.blueprint_version < 1U || config.blueprint_version > 3U) throw std::invalid_argument("unsupported terrain blueprint version");
     if (config.preset != TerrainBlueprintPreset::RiverTerrace &&
         config.preset != TerrainBlueprintPreset::MountainBasin &&
         config.preset != TerrainBlueprintPreset::LakesideBasin) {
@@ -567,6 +568,9 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
                 mountain.summit_height = high_mountain_basin ?
                     650.0 + unit(config.seed, 600U + ordinal) * 400.0 :
                     175.0 + unit(config.seed, 600U + ordinal) * 105.0;
+                if (config.blueprint_version >= 3U &&
+                    config.preset == TerrainBlueprintPreset::MountainBasin)
+                    mountain.summit_height *= 1.30;
                 mountain.shoulder_height = high_mountain_basin ?
                     180.0 + unit(config.seed, 620U + ordinal) * 120.0 :
                     70.0 + unit(config.seed, 620U + ordinal) * 45.0;
@@ -620,18 +624,40 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
     }
 
     river.centerline = smooth_spline(river_controls, 18U);
-    for (auto& point : river.centerline) {
-        // Local expansions and narrows belong to the authoritative channel,
-        // so water ribbons, terrain and gameplay all share the same shoreline.
-        const double bars = value_noise(config.seed ^ 0xB4A95C21ULL,
-            point.position.x, point.position.z, 175.0);
-        point.width *= 1.0 + bars * 0.24;
+    // Preserve the broad drainage guide for the floodplain.  The active
+    // channel migrates inside it at alluvial scales; moving the valley itself
+    // would merely turn the former constant-width pipe into a wavy pipe.
+    const auto main_valley_guide = river.centerline;
+    const double channel_phase_a = unit(config.seed, 0x43484131ULL) * 2.0 * std::numbers::pi;
+    const double channel_phase_b = unit(config.seed, 0x43484132ULL) * 2.0 * std::numbers::pi;
+    for (std::size_t index = 0U; index < river.centerline.size(); ++index) {
+        auto& point = river.centerline[index];
+        const auto& previous = main_valley_guide[index == 0U ? 0U : index - 1U];
+        const auto& next = main_valley_guide[std::min(index + 1U,
+            main_valley_guide.size() - 1U)];
+        const TerrainPoint direction = subtract(next.position, previous.position);
+        const double direction_length = std::max(1.0, length(direction));
+        const TerrainPoint normal{-direction.z / direction_length,
+            direction.x / direction_length};
+        const double s = point.longitudinal;
+        // 430/790 m channel wavelengths remain well above the channel width,
+        // bounding curvature and preventing local self-crossings.
+        const double migration = std::sin(s * 2.0 * std::numbers::pi / 790.0 + channel_phase_a) * 0.62 +
+            std::sin(s * 2.0 * std::numbers::pi / 430.0 + channel_phase_b) * 0.38;
+        point.position = add(point.position, multiply(normal, point.width * 0.17 * migration));
+
+        // Expansions/narrows are evaluated by longitudinal distance rather
+        // than world-space sampling, keeping the shoreline deterministic and
+        // continuous through macro-region boundaries.
+        const double width_signal = std::sin(s * 2.0 * std::numbers::pi / 870.0 + channel_phase_b) * 0.65 +
+            std::sin(s * 2.0 * std::numbers::pi / 520.0 - channel_phase_a) * 0.35;
+        point.width = std::clamp(point.width * (1.0 + width_signal * 0.27), 44.0, 126.0);
     }
     TerrainValley main_valley{};
     main_valley.id = feature_id(config.seed, valley_kind, 0U);
     main_valley.outlet_feature_id = 0U;
     main_valley.incision_depth = 80.0;
-    main_valley.centerline = river.centerline;
+    main_valley.centerline = main_valley_guide;
     for (auto& point : main_valley.centerline) {
         point.width = profile_value(river.floodplain_half_width, point.longitudinal, 450.0) * 2.0;
     }
@@ -669,27 +695,38 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
         const double source_n = side * (3'250.0 + unit(config.seed,
             940U + ordinal) * 650.0);
         const TerrainPoint source = from_local(source_s, source_n, cosine, sine);
-        const TerrainPoint bend_a = from_local((source_s * 2.0 + mouth_s) / 3.0,
-            source_n * 0.70 + signed_unit(config.seed, 960U + ordinal) * 220.0,
-            cosine, sine);
-        const TerrainPoint bend_b = from_local((source_s + mouth_s * 2.0) / 3.0,
-            source_n * 0.34 + signed_unit(config.seed, 980U + ordinal) * 160.0,
-            cosine, sine);
         TerrainValley tributary{};
         tributary.id = feature_id(config.seed, valley_kind, ordinal + 1U);
         tributary.outlet_feature_id = main_valley.id;
         tributary.incision_depth = 35.0 + unit(config.seed, 1'000U + ordinal) * 25.0;
         const double source_elevation = start_water - source_s * river_grade + 92.0;
-        const std::vector<TerrainSplinePoint> tributary_controls{
-            // A headwater begins as a narrow draw and widens toward its
-            // confluence. Reversing that relationship creates a conspicuous
-            // horseshoe cut at the source in slope/buildability maps.
-            {source, 0.0, source_elevation, 42.0},
-            {bend_a, 0.33, source_elevation * 0.67 + (mouth.elevation + 4.0) * 0.33, 105.0},
-            {bend_b, 0.67, source_elevation * 0.33 + (mouth.elevation + 4.0) * 0.67, 145.0},
-            {mouth.position, 1.0, mouth.elevation + 3.0, 155.0},
-        };
-        tributary.centerline = smooth_spline(tributary_controls, 8U);
+        std::vector<TerrainSplinePoint> tributary_controls;
+        tributary_controls.reserve(7U);
+        const TerrainPoint chord = subtract(mouth.position, source);
+        const double chord_length = std::max(1.0, length(chord));
+        const TerrainPoint chord_normal{-chord.z / chord_length, chord.x / chord_length};
+        const double tributary_phase = unit(config.seed, 960U + ordinal) *
+            2.0 * std::numbers::pi;
+        for (std::size_t control = 0U; control <= 6U; ++control) {
+            const double t = static_cast<double>(control) / 6.0;
+            TerrainPoint position = add(source, multiply(chord, t));
+            if (control != 0U && control != 6U) {
+                // Two low-frequency lobes give the tributary continuous
+                // curvature.  The sin(pi*t) envelope fixes both source and
+                // confluence and suppresses a hook at the main channel.
+                const double bend = std::sin(std::numbers::pi * t) *
+                    (150.0 * std::sin(2.0 * std::numbers::pi * t + tributary_phase) +
+                     65.0 * std::sin(3.0 * std::numbers::pi * t - tributary_phase * 0.7));
+                position = add(position, multiply(chord_normal, bend));
+            }
+            // Tributary water is elevation - 2.9 in sample_preview; this
+            // makes its final surface exactly equal the main-river surface.
+            const double outlet_elevation = mouth.elevation + 2.9;
+            const double elevation = std::lerp(source_elevation, outlet_elevation, t);
+            const double width = std::lerp(42.0, 155.0, smoothstep(0.0, 1.0, t));
+            tributary_controls.push_back({position, t, elevation, width});
+        }
+        tributary.centerline = smooth_spline(tributary_controls, 10U);
         result.valleys_.push_back(std::move(tributary));
     }
 
@@ -908,7 +945,7 @@ bool TerrainBlueprint::validate(std::string* error) const {
         if (error != nullptr) *error = message;
         return false;
     };
-    if (config_.blueprint_version != 1U) return fail("unsupported blueprint version");
+    if (config_.blueprint_version < 1U || config_.blueprint_version > 3U) return fail("unsupported blueprint version");
     if (config_.preset != TerrainBlueprintPreset::RiverTerrace &&
         config_.preset != TerrainBlueprintPreset::MountainBasin &&
         config_.preset != TerrainBlueprintPreset::LakesideBasin) {
@@ -1016,6 +1053,11 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
     const double second_scarp = profile_value(second->scarp_width, s, 110.0);
     const double macro_noise = value_noise(config_.seed ^ 0xA17F92C3ULL, world_x, world_z, 430.0);
     const double broad_noise = value_noise(config_.seed ^ 0xB42D19E5ULL, world_x, world_z, 1'350.0);
+    const double authored_half = config_.macro_region_size *
+        (static_cast<double>(config_.macro_region_radius) + 0.5);
+    const double atlas_edge_distance = authored_half -
+        std::max(std::abs(world_x),std::abs(world_z));
+    const double atlas_relief = smoothstep(0.0,768.0,atlas_edge_distance);
 
     const TerrainLake* nearby_lake = nullptr;
     double lake_q_squared = std::numeric_limits<double>::infinity();
@@ -1054,6 +1096,11 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         smoothstep(0.0, bank_width, std::max(0.0, result.river_bank_distance));
     height += (bank_noise * 0.65 + bank_detail * 0.22) *
         smoothstep(8.0, 60.0, result.river_bank_distance);
+    // Retain this continuous alluvial cross-section so it can be restored
+    // after mountain and ridge targets have been evaluated.  Those features
+    // describe the valley backdrop, but must not manufacture a cliff at the
+    // active channel edge.
+    const double main_bank_profile = height;
     if (nearby_lake != nullptr && lake_q <= 1.0) {
         const double inward = (1.0 - lake_q) * nearby_lake->minor_radius;
         const double shelf = smoothstep(0.0, nearby_lake->shoreline_width * 0.65, inward);
@@ -1073,7 +1120,23 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         const double normalized = channel_half <= 1.0e-9 ? 0.0 : absolute_distance / channel_half;
         const double thalweg = 1.0 + bank_noise * 0.23 * signed_distance /
             std::max(1.0, channel_half);
-        height = water - bed_depth * thalweg * smoothstep(0.0, 1.0, 1.0 - normalized);
+        const double bar_phase_a = unit(config_.seed, 0x43484131ULL) *
+            2.0 * std::numbers::pi;
+        const double bar_phase_b = unit(config_.seed, 0x43484132ULL) *
+            2.0 * std::numbers::pi;
+        const double bar_signal = std::sin(s * 2.0 * std::numbers::pi / 790.0 + bar_phase_a) * 0.62 +
+            std::sin(s * 2.0 * std::numbers::pi / 430.0 + bar_phase_b) * 0.38;
+        const double bar_side = bar_signal >= 0.0 ? -1.0 : 1.0;
+        const double lateral = signed_distance / std::max(1.0, channel_half);
+        // A point bar is a shallow, submerged shelf attached to the inner
+        // bank.  It cannot create an isolated island: its envelope reaches
+        // maximum only at the shoreline, where the common cross-section
+        // already converges continuously to the water surface.
+        const double attached_bar = smoothstep(0.08, 0.82, lateral * bar_side) *
+            std::clamp(std::abs(bar_signal), 0.0, 1.0) * 0.68;
+        const double depth = bed_depth * thalweg * (1.0 - attached_bar) *
+            smoothstep(0.0, 1.0, 1.0 - normalized);
+        height = water - std::max(0.0, depth);
         result.water = true;
         result.water_kind = TerrainWaterKind::River;
         result.landform = TerrainLandform::River;
@@ -1111,6 +1174,37 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         result.land_cover = TerrainLandCover::SparseForest;
     }
 
+    // Authoritative dry-ground relief. The previous floodplain and terrace
+    // amplitudes stayed below one metre, so an otherwise large explorable
+    // plain read as a single smoothed slab. Domain-warped, bounded bands add
+    // shallow swales and low rises to the physical heightfield itself. Keep
+    // the buildable start and the complete main-river shore approach flat;
+    // tributary and lake grading below subsequently retain final authority.
+    if (result.landform == TerrainLandform::Floodplain ||
+        result.landform == TerrainLandform::Terrace ||
+        result.landform == TerrainLandform::Foothill) {
+        const double warp_x = value_noise(config_.seed ^ 0x554E4458ULL,
+            world_x, world_z, 1'180.0) * 210.0;
+        const double warp_z = value_noise(config_.seed ^ 0x554E445AULL,
+            world_x + 173.0, world_z - 91.0, 1'180.0) * 210.0;
+        const double broad_undulation = value_noise(config_.seed ^ 0x554E4431ULL,
+            world_x + warp_x, world_z + warp_z, 1'420.0);
+        const double middle_undulation = value_noise(config_.seed ^ 0x554E4432ULL,
+            world_x - warp_z * 0.35, world_z + warp_x * 0.35, 610.0);
+        const double shallow_swale = value_noise(config_.seed ^ 0x554E4433ULL,
+            world_x + 47.0, world_z - 131.0, 285.0);
+        const double amplitude = result.landform == TerrainLandform::Floodplain ? 3.8 :
+            result.landform == TerrainLandform::Terrace ? 7.0 : 11.5;
+        const double river_protection = smoothstep(150.0, 430.0,
+            std::max(0.0, result.river_bank_distance));
+        const double start_distance = std::hypot(world_x - start_site_.center.x,
+            world_z - start_site_.center.z);
+        const double start_protection = smoothstep(520.0, 980.0, start_distance);
+        const double relief = amplitude * (broad_undulation * 0.52 +
+            middle_undulation * 0.31 + shallow_swale * 0.17);
+        height += relief * river_protection * start_protection * atlas_relief;
+    }
+
     if (nearby_lake != nullptr && lake_q > 1.0) {
         const double shore_distance = (lake_q - 1.0) * nearby_lake->minor_radius;
         if (shore_distance < nearby_lake->shoreline_width) {
@@ -1126,6 +1220,8 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
     }
 
     double mountain_target = -std::numeric_limits<double>::infinity();
+    double connected_incision = 0.0;
+    double connected_deposition = 0.0;
     for (const auto& mountain : mountains_) {
         const double cosine = std::cos(mountain.rotation);
         const double sine = std::sin(mountain.rotation);
@@ -1135,13 +1231,103 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         const double q = std::hypot(local_x / mountain.major_radius, local_z / mountain.minor_radius);
         if (q >= 1.35) continue;
         const double mass = 1.0 - smoothstep(0.12, 1.35, q);
-        const double target = water + mountain.shoulder_height * mass +
-            (mountain.summit_height - mountain.shoulder_height) * mass * mass +
-            value_noise(config_.seed ^ mountain.id, world_x, world_z, 310.0) * mountain.ruggedness * 8.0;
-        mountain_target = std::max(mountain_target, target);
-        if (q < 0.50) {
+        const double angle = std::atan2(local_z / mountain.minor_radius,
+            local_x / mountain.major_radius);
+        const double phase = unit(config_.seed ^ mountain.id, 0x53505552ULL) *
+            2.0 * std::numbers::pi;
+        double target = 0.0;
+        if (config_.blueprint_version >= 2U) {
+            // A displaced high crest has no flat central disk. The broad
+            // shoulder still attaches smoothly to the old mountain toe; the
+            // narrower cone gives different skyline heights from each view.
+            const double peak_x = local_x / mountain.major_radius -
+                0.072 * std::cos(phase * 1.31);
+            const double peak_z = local_z / mountain.minor_radius -
+                0.058 * std::sin(phase * 0.83);
+            const double peak_q = std::hypot(peak_x, peak_z);
+            const double shoulder_mass = 1.0 - smoothstep(0.0, 1.35, q);
+            const double summit_profile = std::pow(std::max(0.0,
+                1.0 - peak_q / 1.16),
+                config_.blueprint_version >= 3U &&
+                config_.preset == TerrainBlueprintPreset::MountainBasin ? 2.10 : 1.75);
+            target = water + mountain.shoulder_height * shoulder_mass +
+                (mountain.summit_height - mountain.shoulder_height) * summit_profile +
+                value_noise(config_.seed ^ mountain.id, world_x, world_z, 310.0) *
+                    mountain.ruggedness * 8.0;
+            if (config_.blueprint_version >= 3U) {
+                // Angular summit facets and nested rock ribs alter the actual
+                // skyline, rather than only its material. A radial fade keeps
+                // the crest continuous at the exact peak and at the foothill.
+                const double summit_facets = 0.72 * std::sin(angle * 5.0 + phase) +
+                    0.28 * std::sin(angle * 11.0 - phase * 1.7 + q * 3.0);
+                const double facet_envelope = smoothstep(0.025, 0.16, q) *
+                    (1.0 - smoothstep(0.84, 1.22, q));
+                target += summit_facets * facet_envelope *
+                    (config_.preset == TerrainBlueprintPreset::RiverTerrace ? 9.0 : 24.0) *
+                    mountain.ruggedness * atlas_relief;
+            }
+        } else {
+            target = water + mountain.shoulder_height * mass +
+                (mountain.summit_height - mountain.shoulder_height) * mass * mass +
+                value_noise(config_.seed ^ mountain.id, world_x, world_z, 310.0) *
+                    mountain.ruggedness * 8.0;
+        }
+        // The legacy angular shoulders remain as subordinate spurs. V7's
+        // convergent drainage below adds the larger valley hierarchy.
+        const double branches = std::sin(angle * 4.0 + phase) * 0.62 +
+            std::sin(angle * 7.0 - phase * 1.37 + q * 8.0) * 0.38;
+        const double erosion_envelope = smoothstep(0.14, 0.34, q) *
+            (1.0 - smoothstep(0.82, 1.30, q));
+        const double erosion_scale = (config_.preset != TerrainBlueprintPreset::RiverTerrace ?
+            34.0 : 18.0) *
+            mountain.ruggedness;
+        double drainage = 0.0;
+        double eroded_target = target + branches * erosion_envelope *
+            erosion_scale * atlas_relief *
+            (config_.blueprint_version >= 3U ? 0.30 : 1.0);
+        if (config_.blueprint_version >= 2U) {
+            const auto flow = config_.blueprint_version >= 3U ?
+                alpine_radial_drainage(q, angle, phase,
+                    std::sqrt(mountain.major_radius * mountain.minor_radius)) :
+                radial_drainage(q, angle, phase,
+                    std::sqrt(mountain.major_radius * mountain.minor_radius),
+                    config_.preset == TerrainBlueprintPreset::MountainBasin);
+            drainage = flow.moisture;
+            const double relief = config_.preset == TerrainBlueprintPreset::RiverTerrace ?
+                (config_.blueprint_version >= 3U ? 35.0 : 45.0) :
+                (config_.blueprint_version >= 3U ? 92.0 : 145.0);
+            // Apply the incision after the authored ridges are composed. A
+            // ridge can otherwise max over and completely refill its valley.
+            // Keep a base-height headroom so the drainage never cuts into a
+            // buildable plain even where mountain ellipses overlap its edge.
+            const double headroom = std::max(0.0, target - height - 12.0);
+            const double protected_relief = mountain.ruggedness * atlas_relief;
+            if (config_.blueprint_version >= 3U) {
+                // Interfluves stay proud between catchments, forming sharp
+                // secondary ridges that persist above the dissected gullies.
+                const double rib = std::pow(std::max(0.0, 1.0 - flow.moisture), 2.0) *
+                    smoothstep(0.16, 0.34, q) * (1.0 - smoothstep(0.82, 1.16, q));
+                eroded_target += rib *
+                    (config_.preset == TerrainBlueprintPreset::RiverTerrace ? 7.0 : 18.0) *
+                    protected_relief;
+            }
+            connected_incision = std::max(connected_incision,
+                std::min(flow.incision * relief * protected_relief, headroom * 0.85));
+            connected_deposition = std::max(connected_deposition,
+                flow.deposition * 5.0 * protected_relief *
+                    smoothstep(12.0, 45.0, headroom));
+            if (eroded_target > height && q > 0.25 && q < 1.14) {
+                result.moisture = std::max(result.moisture,
+                    std::clamp(0.34 + flow.moisture * 0.46 +
+                        flow.deposition * 0.12, 0.0, 1.0));
+            }
+        }
+        mountain_target = std::max(mountain_target, eroded_target);
+        if (eroded_target > height && q < 1.25) {
             result.landform = TerrainLandform::Mountain;
-            result.land_cover = target - water > 215.0 ? TerrainLandCover::Rock : TerrainLandCover::Forest;
+            result.land_cover = config_.blueprint_version >= 2U && drainage > 0.46 ?
+                TerrainLandCover::SparseForest :
+                (target - water > 215.0 ? TerrainLandCover::Rock : TerrainLandCover::Forest);
         }
     }
     if (std::isfinite(mountain_target)) height = std::max(height, mountain_target);
@@ -1155,11 +1341,39 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         if (normalized >= 1.4) continue;
         const double ridge_weight = 1.0 - smoothstep(0.05, 1.4, normalized);
         const double target = water + (nearest.elevation - water) * ridge_weight;
+        const bool ridge_owns_height = target > height;
         height = std::max(height, target);
-        if (normalized < 0.28) {
+        if (ridge_owns_height && normalized < 1.25) {
             result.landform = TerrainLandform::Ridge;
             result.land_cover = TerrainLandCover::Forest;
         }
+    }
+
+    if (config_.blueprint_version >= 2U) {
+        height += connected_deposition - connected_incision;
+    }
+
+    // The main river owns its final dry-bank cross-section just as lakes and
+    // tributaries own theirs below.  Blend back to the fully composed terrain
+    // over a broader apron than the low alluvial shelf: at the wet edge this
+    // is exactly the water-continuous profile above, while at the outer edge
+    // it is exactly the natural mountain/ridge surface.  Smoothstep gives both
+    // joins zero blend derivative and prevents narrow, corrugated retaining
+    // walls without flattening the valley beyond the shoreline approach.
+    const double main_bank_distance = absolute_distance - channel_half;
+    const double main_bank_apron = std::max(96.0, bank_width * 2.0);
+    if (main_bank_distance >= 0.0 && main_bank_distance < main_bank_apron) {
+        // Keep the complete low shelf free of mountain influence, then ease
+        // into the valley backdrop.  Beginning the blend at the shoreline
+        // would still turn a tall overlapping mass into an excessive slope a
+        // few metres from the water despite being position-continuous.
+        height = std::lerp(main_bank_profile, height,
+            smoothstep(bank_width, main_bank_apron, main_bank_distance));
+        result.river_bank_distance = main_bank_distance;
+        result.water_surface = water;
+        result.landform = TerrainLandform::Floodplain;
+        result.land_cover = main_bank_distance < bank_width * 0.55 ?
+            TerrainLandCover::Wetland : TerrainLandCover::OpenLand;
     }
 
     for (std::size_t index = 1U; index < valleys_.size(); ++index) {
@@ -1224,12 +1438,88 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
             result.land_cover = shore_distance < beach_width ? TerrainLandCover::Wetland : TerrainLandCover::OpenLand;
         }
     }
+
+    // The suggested start is a physical construction pad, not merely a place
+    // where added noise is disabled. Flatten its dry core after every landform
+    // contribution; the 520 m outer edge remains well inside the river offset.
+    const double final_start_distance = std::hypot(world_x-start_site_.center.x,
+        world_z-start_site_.center.z);
+    if (!result.water) {
+        height=std::lerp(start_site_.elevation,height,
+            smoothstep(260.0,520.0,final_start_distance));
+        if (final_start_distance <= 260.0) {
+            result.landform=TerrainLandform::Terrace;
+            if (result.land_cover==TerrainLandCover::Forest ||
+                result.land_cover==TerrainLandCover::SparseForest ||
+                result.land_cover==TerrainLandCover::Rock)
+                result.land_cover=TerrainLandCover::Grassland;
+        }
+    }
+    // Dry authored terrain must not be pushed through its governing water
+    // surface by the negative half of an undulation or erosion band.
+    if (!result.water) height = std::max(height, result.water_surface + 0.01);
+
+    // Broad seeded ecology crosses the river-distance terraces instead of
+    // repeating them as equal-width land-cover stripes. It changes semantics
+    // only: the authored height, water and channel geometry above remain the
+    // sole physical surface. Existing riparian scarps, water, rock and mountain
+    // features retain authority, while ordinary plains gain coherent woodland
+    // cores, sparse edges and open grassland at 0.4-1.8 km scales. V2 also
+    // lets that ecology interrupt the two fixed woodland scarp belts while
+    // keeping their steeper ground and relatively strong forest tendency.
+    const bool scarp_ecology = config_.blueprint_version >= 2U &&
+        result.landform == TerrainLandform::TerraceScarp &&
+        (result.land_cover == TerrainLandCover::Forest ||
+         result.land_cover == TerrainLandCover::RiparianForest);
+    const bool ecology_candidate = !result.water &&
+        result.river_bank_distance >= 55.0 &&
+        (result.landform == TerrainLandform::Floodplain ||
+         result.landform == TerrainLandform::Terrace ||
+         result.landform == TerrainLandform::Foothill || scarp_ecology) &&
+        (result.land_cover == TerrainLandCover::OpenLand ||
+         result.land_cover == TerrainLandCover::Grassland ||
+         result.land_cover == TerrainLandCover::SparseForest || scarp_ecology);
+    if (ecology_candidate) {
+        const double ecology_region = value_noise(config_.seed ^ 0x45434F31ULL,
+            world_x, world_z, 1'780.0);
+        const double ecology_patch = value_noise(config_.seed ^ 0x45434F32ULL,
+            world_x + 317.0, world_z - 191.0, 540.0);
+        const double ecology_edge = value_noise(config_.seed ^ 0x45434F33ULL,
+            world_x - 83.0, world_z + 271.0, 260.0);
+        const double start_distance = std::hypot(world_x - start_site_.center.x,
+            world_z - start_site_.center.z);
+        const double start_access = smoothstep(560.0, 1'080.0, start_distance);
+        const double moisture_fit = 1.0 - std::clamp(
+            std::abs(result.moisture - 0.61) / 0.48, 0.0, 1.0);
+        const double landform_bias = scarp_ecology ? 0.17 :
+            result.landform == TerrainLandform::Foothill ? 0.10 :
+            result.landform == TerrainLandform::Terrace ? 0.035 : -0.045;
+        const double ecology = ecology_region * 0.54 + ecology_patch * 0.34 +
+            ecology_edge * 0.12 + moisture_fit * 0.13 + landform_bias -
+            (1.0 - start_access) * 0.72;
+        if (ecology > 0.30) {
+            result.land_cover = TerrainLandCover::Forest;
+        } else if (ecology > 0.05) {
+            result.land_cover = TerrainLandCover::SparseForest;
+        } else if (result.landform == TerrainLandform::Floodplain &&
+            result.moisture > 0.69) {
+            result.land_cover = TerrainLandCover::Wetland;
+        } else if (result.landform == TerrainLandform::Floodplain) {
+            result.land_cover = TerrainLandCover::OpenLand;
+        } else {
+            result.land_cover = TerrainLandCover::Grassland;
+        }
+    }
     result.design_height = height;
     return result;
 }
 
 std::uint64_t TerrainBlueprint::state_hash() const noexcept {
     std::uint64_t hash = mix(config_.seed);
+    // Physical relief algorithm revision. Blueprint v1 saves intentionally
+    // adopt the current authoritative terrain; changing this salt invalidates
+    // derived render/hydrology caches without preserving obsolete elevations.
+    hash = combine(hash, 0x52454C4945460002ULL);
     hash = combine(hash, config_.blueprint_version);
     hash = combine(hash, static_cast<std::uint64_t>(config_.preset));
     hash_double(hash, config_.macro_region_size);

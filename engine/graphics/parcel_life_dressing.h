@@ -8,8 +8,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <unordered_map>
+#include <vector>
 
 namespace metroplex::graphics {
 
@@ -78,29 +80,19 @@ enum class ParcelLifePropFamily : std::uint8_t {
 inline constexpr std::size_t ParcelLifePropFamilyCount =
     static_cast<std::size_t>(ParcelLifePropFamily::SideCycleCourt) + 1U;
 
-// Mixed-use parcels can reach the largest combination: 27 logical instances.
-// Summing every declared near-LOD reservation in that path requires at most
-// 2,230 vertices and 10,422 indices, including the bicycle-parking label and
-// the two full-lot urban surfaces carried by its ground-detail families.
-// Keeping these production limits beside
-// the prop contract prevents a caller from retaining an obsolete pre-detail
-// cap and silently dropping already-selected street-life props.
-// Conservative allowance also covers the strengthened block-wall joints and
-// both fence families (even though industrial/residential selection is exclusive).
-// Residential surfaces add three quads for the apron, side access and rear strip.
-// A side cycle court adds at most 240 vertices/1104 indices as one reserved
-// group; later furniture and vehicles must avoid its complete footprint.
-// Business surface zoning adds six flush quads, no extra props or draw calls.
-inline constexpr std::size_t ParcelLifeProductionMaxVertices = 2'506U;
-inline constexpr std::size_t ParcelLifeProductionMaxIndices = 11'580U;
+// Explicit bounded-preview presets. Ordinary rendering is unlimited and uses
+// spatial residency; callers that need a specimen/test allocation ceiling can
+// opt into these values. Every addition still has atomic rollback.
+inline constexpr std::size_t ParcelLifeProductionMaxVertices = 32'000U;
+inline constexpr std::size_t ParcelLifeProductionMaxIndices = 150'000U;
 inline constexpr std::size_t ParcelLifeProductionMaxProps = 28U;
 
 struct ParcelLifeDressingBudget {
-    // Zero means no additions are allowed.  The defaults are intentionally
-    // bounded for many parcels while admitting every possible selected prop.
-    std::size_t max_vertices = ParcelLifeProductionMaxVertices;
-    std::size_t max_indices = ParcelLifeProductionMaxIndices;
-    std::size_t max_props = ParcelLifeProductionMaxProps;
+    // Zero means no additions are allowed. Normal rendering is uncapped;
+    // callers may supply explicit preview/test/memory-policy limits.
+    std::size_t max_vertices = std::numeric_limits<std::size_t>::max();
+    std::size_t max_indices = std::numeric_limits<std::size_t>::max();
+    std::size_t max_props = std::numeric_limits<std::size_t>::max();
     // Primarily used by deterministic previews and regression tests.  Normal
     // gameplay leaves this empty and receives the complete parcel dressing;
     // a value keeps only attempts belonging to one visual family without
@@ -138,9 +130,18 @@ struct ParcelLifeDressingMetrics {
 // terrain beneath each logical prop without changing simulation state.
 struct ParcelLifeDressingContext {
     bool building_mesh_present = true;
+    // Retain the complete private-property surface outside the local-detail
+    // residency radius without constructing small furniture there.
+    bool surface_only = false;
     std::optional<building::ParcelFootprint> building_occupancy{};
     float building_clearance = 0.25F;
     std::function<float(double world_x, double world_z)> sample_ground_height{};
+    // Fitted parcel-local X/Z of the street-facing landing's outer edge.
+    // Absent for legacy/fallback assets, which use the fitted front midpoint.
+    std::optional<std::array<float, 2>> entrance_local{};
+    // Counter-clockwise world-space property boundary, clipped against roads,
+    // neighbouring properties and public surfaces by the runtime ground plan.
+    std::vector<std::array<double, 2>> ground_boundary{};
 };
 
 // Hashes the simulation and parcel inputs which can change selected dressing
@@ -166,6 +167,8 @@ struct ParcelLifeDressingContext {
     ParcelLifeDressingBudget budget = {},
     float ground_y = 0.0F,
     const ParcelLifeDressingContext& context = {});
+
+[[nodiscard]] RoadRenderMesh build_parcel_life_prop_specimen(ParcelLifePropFamily family);
 
 // Retains only parcels visited in the current rebuild. Geometry and capacity
 // changes invalidate an entry; continuously varying occupancy within one visual

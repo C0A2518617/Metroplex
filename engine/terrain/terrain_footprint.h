@@ -24,6 +24,8 @@ struct TerrainFootprintHeightExtrema {
     [[nodiscard]] double relief() const noexcept { return maximum - minimum; }
 };
 
+inline constexpr double default_facility_maximum_terrain_relief = 2.5;
+
 // Returns conservative extrema for the complete bilinear terrain surface
 // covered by the rotated footprint.  Edited resident and evicted pages are
 // included through TerrainHeightfield::sample_render_height().  Invalid or
@@ -33,5 +35,12 @@ struct TerrainFootprintHeightExtrema {
 sample_footprint_render_height_extrema(
     const TerrainHeightfield& terrain,
     const RotatedTerrainFootprint& footprint) noexcept;
+
+// Uses the same conservative full-footprint sampling as placement previews
+// and commits. Invalid footprints or relief limits fail closed.
+[[nodiscard]] bool terrain_supports_facility(
+    const TerrainHeightfield& terrain,
+    const RotatedTerrainFootprint& footprint,
+    double maximum_relief = default_facility_maximum_terrain_relief) noexcept;
 
 } // namespace metroplex::terrain

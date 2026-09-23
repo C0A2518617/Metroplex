@@ -14,12 +14,29 @@ function(metroplex_add_shader_targets)
     set(SHADER_OUTPUT_DIR "${CMAKE_BINARY_DIR}/generated/shaders")
     file(MAKE_DIRECTORY "${SHADER_OUTPUT_DIR}")
     if(METROPLEX_DXC_EXECUTABLE)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/terrain_shadow_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E terrainShadowPS
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl"
+                -Fo "${SHADER_OUTPUT_DIR}/terrain_shadow_ps.cso"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_material_field.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/information_view.hlsli"
+            VERBATIM)
+        add_custom_target(metroplex_terrain_shadow_shader DEPENDS "${SHADER_OUTPUT_DIR}/terrain_shadow_ps.cso")
         add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/foliage_depth_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E foliageDepthPS
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/foliage_depth_ps.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/information_view.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/parcel_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vegetation_lod.h"
             VERBATIM)
         add_custom_target(metroplex_foliage_shaders DEPENDS "${SHADER_OUTPUT_DIR}/foliage_depth_ps.cso")
         foreach(PHOTO_PASS IN ITEMS prepare bokeh)
@@ -33,15 +50,32 @@ function(metroplex_add_shader_targets)
                     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
                     -Fo "${SHADER_OUTPUT_DIR}/photo_${PHOTO_PASS}_ps.cso"
                 DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli"
                     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/display_transfer.h"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
                 VERBATIM)
         endforeach()
         add_custom_target(metroplex_photo_shaders DEPENDS
             "${SHADER_OUTPUT_DIR}/photo_prepare_ps.cso"
             "${SHADER_OUTPUT_DIR}/photo_bokeh_ps.cso")
-        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso" "${SHADER_OUTPUT_DIR}/building_vs.cso" "${SHADER_OUTPUT_DIR}/building_ps.cso" "${SHADER_OUTPUT_DIR}/ui_vs.cso" "${SHADER_OUTPUT_DIR}/ui_ps.cso" "${SHADER_OUTPUT_DIR}/terrain_vs.cso" "${SHADER_OUTPUT_DIR}/terrain_ps.cso" "${SHADER_OUTPUT_DIR}/post_process_vs.cso" "${SHADER_OUTPUT_DIR}/ssao_ps.cso" "${SHADER_OUTPUT_DIR}/temporal_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_extract_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_downsample_ps.cso" "${SHADER_OUTPUT_DIR}/tone_map_ps.cso"
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/road_actor_instanced_vs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E actorInstancedVS
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
+                -Fo "${SHADER_OUTPUT_DIR}/road_actor_instanced_vs.cso"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
+            VERBATIM)
+        add_custom_target(metroplex_actor_instance_shader ALL DEPENDS
+            "${SHADER_OUTPUT_DIR}/road_actor_instanced_vs.cso")
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/road_actor_vs.cso" "${SHADER_OUTPUT_DIR}/foliage_instanced_vs.cso" "${SHADER_OUTPUT_DIR}/foliage_transition_ps.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso" "${SHADER_OUTPUT_DIR}/opaque_overlay_ps.cso" "${SHADER_OUTPUT_DIR}/opaque_overlay_depth_ps.cso" "${SHADER_OUTPUT_DIR}/transparent_overlay_ps.cso" "${SHADER_OUTPUT_DIR}/building_vs.cso" "${SHADER_OUTPUT_DIR}/building_ps.cso" "${SHADER_OUTPUT_DIR}/ui_vs.cso" "${SHADER_OUTPUT_DIR}/ui_ps.cso" "${SHADER_OUTPUT_DIR}/terrain_vs.cso" "${SHADER_OUTPUT_DIR}/terrain_ps.cso" "${SHADER_OUTPUT_DIR}/post_process_vs.cso" "${SHADER_OUTPUT_DIR}/ssao_ps.cso" "${SHADER_OUTPUT_DIR}/temporal_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_extract_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_downsample_ps.cso" "${SHADER_OUTPUT_DIR}/tone_map_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E main "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/basic_vs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E actorInterpolatedVS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/road_actor_vs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E foliageInstancedVS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/foliage_instanced_vs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E foliageTransitionPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/foliage_transition_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E mainPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/basic_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E opaqueOverlayPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/opaque_overlay_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E opaqueOverlayDepthPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/opaque_overlay_depth_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E transparentOverlayPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/transparent_overlay_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E main "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building.hlsl" -Fo "${SHADER_OUTPUT_DIR}/building_vs.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E mainPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building.hlsl" -Fo "${SHADER_OUTPUT_DIR}/building_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E main "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.hlsl" -Fo "${SHADER_OUTPUT_DIR}/ui_vs.cso"
@@ -55,22 +89,36 @@ function(metroplex_add_shader_targets)
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E bloomDownsamplePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" -Fo "${SHADER_OUTPUT_DIR}/bloom_downsample_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E toneMapPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" -Fo "${SHADER_OUTPUT_DIR}/tone_map_ps.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/display_transfer.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_material_field.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/parcel_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vegetation_lod.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/information_view.hlsli"
             VERBATIM
         )
-        add_custom_target(metroplex_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso" "${SHADER_OUTPUT_DIR}/terrain_vs.cso" "${SHADER_OUTPUT_DIR}/terrain_ps.cso" "${SHADER_OUTPUT_DIR}/post_process_vs.cso" "${SHADER_OUTPUT_DIR}/ssao_ps.cso" "${SHADER_OUTPUT_DIR}/temporal_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_extract_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_downsample_ps.cso" "${SHADER_OUTPUT_DIR}/tone_map_ps.cso")
+        add_custom_target(metroplex_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/road_actor_vs.cso" "${SHADER_OUTPUT_DIR}/foliage_instanced_vs.cso" "${SHADER_OUTPUT_DIR}/foliage_transition_ps.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso" "${SHADER_OUTPUT_DIR}/opaque_overlay_ps.cso" "${SHADER_OUTPUT_DIR}/opaque_overlay_depth_ps.cso" "${SHADER_OUTPUT_DIR}/transparent_overlay_ps.cso" "${SHADER_OUTPUT_DIR}/terrain_vs.cso" "${SHADER_OUTPUT_DIR}/terrain_ps.cso" "${SHADER_OUTPUT_DIR}/post_process_vs.cso" "${SHADER_OUTPUT_DIR}/ssao_ps.cso" "${SHADER_OUTPUT_DIR}/temporal_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_extract_ps.cso" "${SHADER_OUTPUT_DIR}/bloom_downsample_ps.cso" "${SHADER_OUTPUT_DIR}/tone_map_ps.cso")
         # Keep runtime shader copies synchronized even when only an HLSL file
         # changes.  A POST_BUILD hook does not run when the executable itself
         # is up to date, which left stale shaders in bin/ after a shader-only
         # rebuild and made the portable package differ from generated output.
         add_custom_target(metroplex_runtime_shaders ALL
             COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:metroplex>/shaders"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/terrain_shadow_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/terrain_shadow_ps.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/foliage_depth_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/foliage_depth_ps.cso"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:metroplex>/shaders"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/photo_prepare_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/photo_prepare_ps.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/photo_bokeh_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/photo_bokeh_ps.cso"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:metroplex>/shaders"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/basic_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/basic_vs.cso"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/road_actor_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/road_actor_vs.cso"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/road_actor_instanced_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/road_actor_instanced_vs.cso"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/foliage_instanced_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/foliage_instanced_vs.cso"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/foliage_transition_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/foliage_transition_ps.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/basic_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/basic_ps.cso"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/opaque_overlay_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/opaque_overlay_ps.cso"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/opaque_overlay_depth_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/opaque_overlay_depth_ps.cso"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/transparent_overlay_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/transparent_overlay_ps.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/building_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/building_vs.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/building_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/building_ps.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/ui_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/ui_vs.cso"
@@ -86,6 +134,8 @@ function(metroplex_add_shader_targets)
             DEPENDS metroplex_shaders metroplex_photo_shaders metroplex_foliage_shaders
             VERBATIM
         )
+        add_dependencies(metroplex_runtime_shaders metroplex_actor_instance_shader)
+        add_dependencies(metroplex_shaders metroplex_terrain_shadow_shader)
         add_dependencies(metroplex metroplex_runtime_shaders)
         message(STATUS "DXC: ${METROPLEX_DXC_EXECUTABLE}")
     else()

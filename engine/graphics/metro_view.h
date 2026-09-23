@@ -10,6 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <limits>
+#include <optional>
 #include <vector>
 
 namespace metroplex::graphics {
@@ -30,12 +32,11 @@ inline constexpr float metro_ground_fallback_lowering_m = 32.0F;
 // pages. Keeping it slightly submerged prevents the coarse ribbon from taking
 // depth ownership in Close views while leaving it visible when detail is culled.
 inline constexpr double metro_overview_water_surface_offset_m = -0.02;
-// Semantic transport overlay layers are deliberately separated in world Y.
-// Overview structures remain grounded; only a tiny offset prevents terrain
-// z-fighting at their bottom edge.
-inline constexpr double metro_overview_road_layer_m = 8.0;
-inline constexpr double metro_overview_rail_layer_m = 10.0;
-inline constexpr double metro_overview_station_layer_m = 14.0;
+// Far infrastructure retains its physical elevation. Only a small surface
+// separation prevents z-fighting; symbolic multi-metre lifts alter silhouettes.
+inline constexpr double metro_overview_road_layer_m = 0.08;
+inline constexpr double metro_overview_rail_layer_m = 0.10;
+inline constexpr double metro_overview_station_layer_m = 0.14;
 inline constexpr double metro_overview_structure_base_offset_m = 0.08;
 inline constexpr std::uint8_t metro_overview_road_visual_code = 47U;
 inline constexpr std::uint8_t metro_overview_rail_visual_code = 48U;
@@ -87,16 +88,22 @@ struct MetroOverviewStructure {
     double height = 0.0;
     std::uint64_t visual_seed = 0U;
     std::uint8_t use = 0U;
+    // Physical base of the authored proxy, including its fitted foundation.
+    // Legacy callers without a bound retain terrain-sampled grounding.
+    std::optional<double> base_elevation;
 };
 
 [[nodiscard]] double visible_world_width(double world_height, double aspect) noexcept;
 [[nodiscard]] double world_height_for_visible_width(double visible_width, double aspect) noexcept;
 [[nodiscard]] double metro_maximum_world_height(double aspect = metro_design_aspect) noexcept;
 [[nodiscard]] MetroZoomBand metro_zoom_band(double world_height, double aspect = metro_design_aspect) noexcept;
+[[nodiscard]] MetroZoomBand metro_zoom_band(
+    double world_height,double aspect,MetroZoomBand previous) noexcept;
 [[nodiscard]] const char* metro_zoom_band_name(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_detailed_terrain(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_detailed_water(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_buildings(MetroZoomBand band, bool overview_covers_view = true) noexcept;
+[[nodiscard]] bool metro_draw_vegetation(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_local_roads(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_overview(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_overview_overlay(MetroZoomBand band) noexcept;
@@ -132,23 +139,65 @@ struct MetroOverviewStructure {
 struct MetroOverviewMesh {
     TerrainRenderMesh terrain;
     std::vector<std::uint8_t> terrain_visual;
+    std::vector<std::uint32_t> material_field;
     RoadRenderMesh overlay;
+    // Local rocks share the overlay buffers, but have their own opaque,
+    // depth-writing draw even when symbolic overview layers are hidden.
+    std::uint32_t rock_index_first = 0;
+    std::uint32_t rock_index_count = 0;
     RoadRenderBounds bounds{};
+    // Locally refined sampling bounds, also used as a readiness/collision hint.
+    // Legacy overviews leave this invalid and keep their existing handoff policy.
+    RoadRenderBounds detail_ready_bounds{1.0,1.0,-1.0,-1.0};
+    // A complete physical fallback permits every resident detail page to own
+    // its real footprint; bounds remain valid for readiness and sampling.
+    bool detail_pages_unrestricted = false;
     std::uint32_t resolution = 0;
     double extent = 0.0;
     double horizon_skirt_depth = 0.0;
+    // Actual geometric lowering, not a shader-wide assumption. Stencil-owned
+    // blueprint terrain shares the resident surface and needs no depth bias.
+    float depth_separation = 0.0F;
     std::uint64_t content_hash = 0;
     std::size_t core_vertex_count = 0;
     std::size_t core_index_count = 0;
     std::size_t horizon_skirt_vertex_count = 0;
     std::size_t horizon_skirt_index_count = 0;
+    // V6 resident landscapes append one continuous water surface after the
+    // terrain core and optional horizon skirt. Older overview meshes do not
+    // carry this range contract.
+    bool continuous_water_surface = false;
     std::size_t water_cells = 0;
     std::size_t authored_river_segments = 0;
     std::size_t authored_tributary_segments = 0;
     std::size_t authored_lake_triangles = 0;
     std::size_t urban_cells = 0;
+    std::size_t road_segments = 0;
     std::size_t major_road_segments = 0;
     std::size_t rail_edges = 0;
+};
+
+inline constexpr std::size_t metro_overview_maximum_surface_samples_per_batch=10U;
+
+// Activation-time acceleration over rendered core triangles. Water ribbons
+// and horizon skirts follow core_index_count and are intentionally excluded.
+class MetroOverviewSurfaceSampler {
+public:
+    void activate(const MetroOverviewMesh& mesh);
+    void clear() noexcept;
+    [[nodiscard]] double sample(double x,double z) const noexcept;
+    [[nodiscard]] std::size_t sample_many(
+        std::span<const transport::RoadWorldPosition> positions,
+        std::span<double> heights) const noexcept;
+    [[nodiscard]] std::size_t triangle_count() const noexcept { return triangles_.size(); }
+private:
+    struct Triangle {
+        std::array<float,3U> x{},y{},z{};
+    };
+    RoadRenderBounds bounds_{1.0,1.0,-1.0,-1.0};
+    std::uint32_t columns_=0U,rows_=0U;
+    std::vector<Triangle> triangles_;
+    std::vector<std::vector<std::uint32_t>> cells_;
 };
 
 [[nodiscard]] MetroOverviewMesh build_metro_overview(
@@ -159,7 +208,21 @@ struct MetroOverviewMesh {
     const terrain::WaterGeographySnapshot* water = nullptr,
     transport::RoadWorldPosition center = {},
     bool aggregate_overlay = true,
-    std::span<const MetroOverviewStructure> structures = {});
+    std::span<const MetroOverviewStructure> structures = {},
+    // Omits camera-local refinement, but retains finite authored geography
+    // required for continuous ground and correct depth beneath distant roads.
+    bool coarse_only = false,
+    std::optional<transport::RoadWorldPosition> rock_focus = std::nullopt);
+// Permanent real-height ground beneath streamed detail and overview layers.
+// Uses a bounded, world-aligned adaptive mesh and deliberately contains no
+// transport overlay. Optional continuous water uses the reflection pipeline.
+[[nodiscard]] MetroOverviewMesh build_metro_resident_landscape(
+    const terrain::TerrainHeightfield& heightfield,
+    const RoadRenderBounds& bounds,
+    transport::RoadWorldPosition focus,
+    bool include_water = false);
+[[nodiscard]] RoadRenderMesh metro_continuous_water_surface(
+    const MetroOverviewMesh& mesh);
 [[nodiscard]] MetroOverviewMesh build_metro_ground_fallback(
     const MetroGroundFootprint& footprint, double plane_y,
     double margin_m = 0.0);

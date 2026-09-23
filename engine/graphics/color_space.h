@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace metroplex::graphics {
 
@@ -48,6 +50,33 @@ inline std::uint8_t colour_mip_average(const std::array<unsigned, 4>& values, bo
     const auto& decode = srgb_byte_decode_table();
     return linear_to_srgb_byte((decode[values[0]] + decode[values[1]] +
         decode[values[2]] + decode[values[3]]) * 0.25F);
+}
+
+// Produces a terminal RGBA texel whose RGB is premultiplied in linear space.
+// Sampling an sRGB texture decodes RGB back to that premultiplied value, so a
+// shader can divide by A to recover the alpha-weighted visible source colour.
+// Transparent RGB is intentionally ignored instead of bleeding into proxies.
+inline std::array<std::uint8_t,4> alpha_weighted_terminal_mip(
+    std::span<const std::byte> rgba) noexcept {
+    if (rgba.empty() || rgba.size()%4U!=0U) return {};
+    const auto& decode=srgb_byte_decode_table();
+    const auto pixels=rgba.size()/4U;
+    std::array<double,3> premultiplied{};
+    double alpha_sum=0.0;
+    for (std::size_t pixel=0U;pixel<pixels;++pixel) {
+        const auto offset=pixel*4U;
+        const auto alpha=static_cast<double>(std::to_integer<unsigned>(rgba[offset+3U]))/255.0;
+        alpha_sum+=alpha;
+        for (std::size_t channel=0U;channel<3U;++channel)
+            premultiplied[channel]+=static_cast<double>(decode[
+                std::to_integer<unsigned>(rgba[offset+channel])])*alpha;
+    }
+    const auto inverse_count=1.0/static_cast<double>(pixels);
+    return {linear_to_srgb_byte(static_cast<float>(premultiplied[0]*inverse_count)),
+        linear_to_srgb_byte(static_cast<float>(premultiplied[1]*inverse_count)),
+        linear_to_srgb_byte(static_cast<float>(premultiplied[2]*inverse_count)),
+        static_cast<std::uint8_t>(std::lround(std::clamp(alpha_sum*inverse_count,
+            0.0,1.0)*255.0))};
 }
 
 } // namespace metroplex::graphics

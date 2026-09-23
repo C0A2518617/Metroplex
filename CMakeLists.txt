@@ -74,8 +74,13 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/product_camera.cpp
     engine/graphics/road_activity.cpp
     engine/graphics/async_road_activity.cpp
+    engine/transport/async_road_network.cpp
+    engine/graphics/async_terrain_vegetation.cpp
+    engine/graphics/async_zoning_overlay.cpp
     engine/graphics/async_rail_mesh.cpp
     engine/graphics/async_building_details.cpp
+    engine/graphics/async_building_base.cpp
+    engine/graphics/async_parcel_dressing.cpp
     engine/graphics/rail_render.cpp
     engine/graphics/road_visuals.cpp
     engine/graphics/civic_facility_render.cpp
@@ -149,6 +154,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/parcel_buildings.cpp
     engine/graphics/parcel_life_dressing.cpp
     engine/graphics/terrain_vegetation.cpp
+    engine/graphics/riparian_dressing.cpp
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
     engine/utilities/shared_utility_node.cpp
@@ -212,6 +218,7 @@ endif()
 if(WIN32)
     add_library(metroplex_dx12 STATIC
         engine/platform/windows/win32_window.cpp
+        engine/platform/windows/startup_loading_window.cpp
         engine/platform/windows/xaudio2_backend.cpp
         engine/graphics/dx12/dx12_renderer.cpp
     )
@@ -224,6 +231,22 @@ if(WIN32)
 
     add_executable(metroplex_audio_probe tools/audio_probe.cpp)
     target_link_libraries(metroplex_audio_probe PRIVATE metroplex_dx12)
+    if(BUILD_TESTING)
+        add_executable(metroplex_dx12_actor_instances_smoke
+            tests/dx12_actor_instances_smoke.cpp)
+        target_link_libraries(metroplex_dx12_actor_instances_smoke PRIVATE metroplex_dx12)
+        add_executable(metroplex_dx12_vegetation_residency_smoke
+            tests/dx12_vegetation_residency_smoke.cpp)
+        target_link_libraries(metroplex_dx12_vegetation_residency_smoke PRIVATE metroplex_dx12)
+        add_executable(metroplex_dx12_road_visibility_smoke
+            tests/dx12_road_visibility_smoke.cpp)
+        target_link_libraries(metroplex_dx12_road_visibility_smoke PRIVATE metroplex_dx12)
+        add_executable(metroplex_dx12_authored_tiles_smoke
+            tests/dx12_authored_tiles_smoke.cpp)
+        target_link_libraries(metroplex_dx12_authored_tiles_smoke PRIVATE metroplex_dx12)
+        add_executable(metroplex_dx12_information_view_smoke tests/dx12_information_view_smoke.cpp)
+        target_link_libraries(metroplex_dx12_information_view_smoke PRIVATE metroplex_dx12)
+    endif()
 endif()
 
 if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
@@ -384,16 +407,46 @@ target_link_libraries(metroplex_upload_delta_tests PRIVATE metroplex_engine)
 add_executable(metroplex_web_message_contract_tests
     tests/web_message_contract_tests.cpp)
 target_link_libraries(metroplex_web_message_contract_tests PRIVATE metroplex_engine)
+add_executable(metroplex_growth_economy_tests tests/growth_economy_tests.cpp)
+target_link_libraries(metroplex_growth_economy_tests PRIVATE metroplex_engine)
+
+foreach(experience_suite progression rail session_recovery interaction input)
+    if(experience_suite STREQUAL "session_recovery")
+        set(experience_target "metroplex_session_recovery_tests")
+        set(experience_source "tests/session_recovery_tests.cpp")
+    else()
+        set(experience_target "metroplex_${experience_suite}_experience_tests")
+        set(experience_source "tests/${experience_suite}_experience_tests.cpp")
+    endif()
+    add_executable(${experience_target} ${experience_source})
+    target_link_libraries(${experience_target} PRIVATE metroplex_engine)
+endforeach()
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
 add_executable(metroplex_async_transport_tests tests/async_transport_tests.cpp)
 target_link_libraries(metroplex_async_transport_tests PRIVATE metroplex_engine)
 add_executable(metroplex_async_road_activity_tests tests/async_road_activity_tests.cpp)
 target_link_libraries(metroplex_async_road_activity_tests PRIVATE metroplex_engine)
+add_executable(metroplex_async_terrain_vegetation_tests tests/async_terrain_vegetation_tests.cpp)
+target_link_libraries(metroplex_async_terrain_vegetation_tests PRIVATE metroplex_engine)
+add_executable(metroplex_async_zoning_overlay_tests tests/async_zoning_overlay_tests.cpp)
+target_link_libraries(metroplex_async_zoning_overlay_tests PRIVATE metroplex_engine)
 add_executable(metroplex_async_rail_mesh_tests tests/async_rail_mesh_tests.cpp)
 target_link_libraries(metroplex_async_rail_mesh_tests PRIVATE metroplex_engine)
 add_executable(metroplex_building_detail_tests tests/building_detail_tests.cpp)
 target_link_libraries(metroplex_building_detail_tests PRIVATE metroplex_engine)
+add_executable(metroplex_building_base_tests tests/building_base_tests.cpp)
+target_link_libraries(metroplex_building_base_tests PRIVATE metroplex_engine)
+foreach(derived_test information_view building_pick_index city_derived_work async_road_network utility_coverage_cache hachiyo_shoreline_continuity lod_geometry_continuity growable_physical_bounds)
+    add_executable(metroplex_${derived_test}_tests tests/${derived_test}_tests.cpp)
+    target_link_libraries(metroplex_${derived_test}_tests PRIVATE metroplex_engine)
+endforeach()
+add_executable(metroplex_parcel_dressing_worker_tests tests/parcel_dressing_worker_tests.cpp)
+target_link_libraries(metroplex_parcel_dressing_worker_tests PRIVATE metroplex_engine)
+add_executable(metroplex_kansa_building_rebuild_tests tests/kansa_building_rebuild_tests.cpp)
+target_link_libraries(metroplex_kansa_building_rebuild_tests PRIVATE metroplex_engine)
+add_executable(metroplex_metropolitan_building_tests tests/metropolitan_building_tests.cpp)
+target_link_libraries(metroplex_metropolitan_building_tests PRIVATE metroplex_engine)
 add_executable(metroplex_product_geometry_tests tests/product_geometry_tests.cpp)
 target_link_libraries(metroplex_product_geometry_tests PRIVATE metroplex_engine)
 add_executable(metroplex_road_statistics_tests tests/road_statistics_tests.cpp)
@@ -403,6 +456,11 @@ target_link_libraries(metroplex_logging_tests PRIVATE metroplex_engine)
 if(WIN32)
     target_sources(metroplex_tests PRIVATE engine/platform/windows/win32_window.cpp)
     target_link_libraries(metroplex_tests PRIVATE imm32)
+    add_executable(metroplex_startup_loading_tests tests/startup_loading_window_tests.cpp
+        engine/platform/windows/startup_loading_window.cpp)
+    target_link_libraries(metroplex_startup_loading_tests PRIVATE metroplex_engine user32 gdi32)
+    add_test(NAME metroplex_startup_loading COMMAND metroplex_startup_loading_tests)
+    set_tests_properties(metroplex_startup_loading PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
 endif()
 
 add_executable(metroplex_core_simulation_tests tests/core_simulation_tests.cpp)
@@ -461,9 +519,29 @@ target_link_libraries(metroplex_asset_command_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_terrain_render_staging_tests tests/terrain_render_staging_tests.cpp)
 target_link_libraries(metroplex_terrain_render_staging_tests PRIVATE metroplex_engine)
+add_executable(metroplex_terrain_rocks_tests tests/terrain_rocks_tests.cpp)
+target_link_libraries(metroplex_terrain_rocks_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_terrain_blueprint_tests tests/terrain_blueprint_tests.cpp)
 target_link_libraries(metroplex_terrain_blueprint_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_riparian_props_tests tests/riparian_props_tests.cpp)
+target_link_libraries(metroplex_riparian_props_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_riparian_dressing_tests tests/riparian_dressing_tests.cpp)
+target_link_libraries(metroplex_riparian_dressing_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_forest_lod_tests tests/forest_lod_tests.cpp)
+target_link_libraries(metroplex_forest_lod_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_color_space_tests tests/color_space_tests.cpp)
+target_link_libraries(metroplex_color_space_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_vegetation_visibility_tests tests/vegetation_visibility_tests.cpp)
+target_link_libraries(metroplex_vegetation_visibility_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_save_recovery_tests tests/save_recovery_tests.cpp)
+target_link_libraries(metroplex_save_recovery_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_population_utility_cadence_tests tests/population_utility_cadence_tests.cpp)
 target_link_libraries(metroplex_population_utility_cadence_tests PRIVATE metroplex_engine)
@@ -721,9 +799,26 @@ add_dependencies(metroplex_terrain_render_staging_tests metroplex_runtime_assets
 
 if(BUILD_TESTING)
     add_test(NAME metroplex_async_transport_tests COMMAND metroplex_async_transport_tests)
+    foreach(derived_test information_view building_pick_index city_derived_work async_road_network utility_coverage_cache hachiyo_shoreline_continuity lod_geometry_continuity growable_physical_bounds)
+        add_test(NAME metroplex_${derived_test}_tests COMMAND metroplex_${derived_test}_tests)
+        set_tests_properties(metroplex_${derived_test}_tests PROPERTIES TIMEOUT 90 LABELS "performance;regression")
+    endforeach()
+    set_tests_properties(metroplex_hachiyo_shoreline_continuity_tests PROPERTIES TIMEOUT 180)
     add_test(NAME metroplex_async_road_activity_tests COMMAND metroplex_async_road_activity_tests)
+    add_test(NAME metroplex_async_terrain_vegetation_tests COMMAND metroplex_async_terrain_vegetation_tests)
+    add_test(NAME metroplex_async_zoning_overlay_tests COMMAND metroplex_async_zoning_overlay_tests)
+    set_tests_properties(metroplex_async_zoning_overlay_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
+    set_tests_properties(metroplex_async_terrain_vegetation_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
     add_test(NAME metroplex_async_rail_mesh_tests COMMAND metroplex_async_rail_mesh_tests)
     add_test(NAME metroplex_building_detail_tests COMMAND metroplex_building_detail_tests)
+    add_test(NAME metroplex_building_base_tests COMMAND metroplex_building_base_tests)
+    set_tests_properties(metroplex_building_base_tests PROPERTIES TIMEOUT 120 LABELS "graphics;async;regression")
+    add_test(NAME metroplex_parcel_dressing_worker_tests COMMAND metroplex_parcel_dressing_worker_tests)
+    set_tests_properties(metroplex_parcel_dressing_worker_tests PROPERTIES TIMEOUT 120 LABELS "graphics;async;regression")
+    add_test(NAME metroplex_kansa_building_rebuild_tests COMMAND metroplex_kansa_building_rebuild_tests)
+    add_test(NAME metroplex_metropolitan_building_tests COMMAND metroplex_metropolitan_building_tests)
+    set_tests_properties(metroplex_metropolitan_building_tests PROPERTIES TIMEOUT 60 LABELS "asset-builder;graphics;regression")
+    set_tests_properties(metroplex_kansa_building_rebuild_tests PROPERTIES TIMEOUT 60 LABELS "asset-builder;graphics;regression")
     add_test(NAME metroplex_product_geometry_tests COMMAND metroplex_product_geometry_tests)
     set_tests_properties(metroplex_building_detail_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
     set_tests_properties(metroplex_async_rail_mesh_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")
@@ -796,9 +891,34 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_asset_command_tests COMMAND metroplex_asset_command_tests)
     set_tests_properties(metroplex_asset_command_tests PROPERTIES LABELS "asset-builder;cli")
     add_test(NAME metroplex_terrain_render_staging_tests COMMAND metroplex_terrain_render_staging_tests)
+    add_test(NAME metroplex_terrain_rocks_tests COMMAND metroplex_terrain_rocks_tests)
     add_test(NAME metroplex_terrain_blueprint_tests COMMAND metroplex_terrain_blueprint_tests)
     set_tests_properties(metroplex_terrain_blueprint_tests PROPERTIES
         LABELS "terrain;blueprint;determinism")
+    add_test(NAME metroplex_riparian_props_tests COMMAND metroplex_riparian_props_tests)
+    set_tests_properties(metroplex_riparian_props_tests PROPERTIES
+        LABELS "terrain;graphics;geometry;determinism")
+    add_test(NAME metroplex_riparian_dressing_tests COMMAND metroplex_riparian_dressing_tests)
+    set_tests_properties(metroplex_riparian_dressing_tests PROPERTIES
+        LABELS "terrain;graphics;placement;determinism")
+    add_test(NAME metroplex_forest_lod_tests COMMAND metroplex_forest_lod_tests)
+    set_tests_properties(metroplex_forest_lod_tests PROPERTIES
+        LABELS "terrain;graphics;geometry;determinism")
+    add_test(NAME metroplex_color_space_tests COMMAND metroplex_color_space_tests)
+    set_tests_properties(metroplex_color_space_tests PROPERTIES
+        LABELS "graphics;materials;unit")
+    add_test(NAME metroplex_vegetation_visibility_tests COMMAND metroplex_vegetation_visibility_tests)
+    set_tests_properties(metroplex_vegetation_visibility_tests PROPERTIES
+        LABELS "terrain;graphics;culling;unit")
+    add_test(NAME metroplex_save_recovery_tests COMMAND metroplex_save_recovery_tests)
+    set_tests_properties(metroplex_save_recovery_tests PROPERTIES
+        TIMEOUT 120 LABELS "shipping;save;recovery")
+    if(TARGET metroplex_audio_probe)
+        add_test(NAME metroplex_audio_contracts
+            COMMAND $<TARGET_FILE:metroplex_audio_probe> --contracts-only)
+        set_tests_properties(metroplex_audio_contracts PROPERTIES
+            TIMEOUT 30 LABELS "audio;regression")
+    endif()
     add_test(NAME metroplex_population_utility_cadence_tests COMMAND metroplex_population_utility_cadence_tests)
     add_test(NAME metroplex_road_distribution_tests COMMAND metroplex_road_distribution_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
@@ -841,6 +961,14 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_upload_delta_tests COMMAND metroplex_upload_delta_tests)
     add_test(NAME metroplex_web_message_contract_tests
         COMMAND metroplex_web_message_contract_tests)
+    add_test(NAME metroplex_growth_economy_tests COMMAND metroplex_growth_economy_tests)
+    set_tests_properties(metroplex_growth_economy_tests PROPERTIES LABELS "economy;growth;regression" TIMEOUT 60)
+    foreach(experience_suite progression rail interaction input)
+        add_test(NAME metroplex_${experience_suite}_experience_tests COMMAND metroplex_${experience_suite}_experience_tests)
+        set_tests_properties(metroplex_${experience_suite}_experience_tests PROPERTIES LABELS "experience;regression" TIMEOUT 60)
+    endforeach()
+    add_test(NAME metroplex_session_recovery_tests COMMAND metroplex_session_recovery_tests)
+    set_tests_properties(metroplex_session_recovery_tests PROPERTIES LABELS "experience;save;regression" TIMEOUT 60)
     add_test(NAME metroplex_city_load_safety
         COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate-city-load-safety
             "${CMAKE_CURRENT_BINARY_DIR}/standard_acceptance_normal.mplxsave")
@@ -858,6 +986,17 @@ if(BUILD_TESTING)
         set_tests_properties(metroplex_shinkyo_startup_regression PROPERTIES
             TIMEOUT 150 RUN_SERIAL TRUE LABELS "web-ui;startup;regression;city"
             ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/shinkyo_startup_profile")
+        add_test(NAME metroplex_hachiyo_loading_regression
+            COMMAND $<TARGET_FILE:metroplex> --play-city=hachiyo --time-of-day=14.5
+                --region-center=0 --startup-ux-test)
+        set_tests_properties(metroplex_hachiyo_loading_regression PROPERTIES
+            TIMEOUT 180 RUN_SERIAL TRUE LABELS "web-ui;startup;regression;city"
+            ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/hachiyo_loading_profile")
+        add_test(NAME metroplex_startup_cancel_regression
+            COMMAND $<TARGET_FILE:metroplex> --play-city=hachiyo --startup-cancel-test)
+        set_tests_properties(metroplex_startup_cancel_regression PROPERTIES
+            TIMEOUT 45 RUN_SERIAL TRUE LABELS "startup;regression"
+            ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/startup_cancel_profile")
         add_test(NAME metroplex_web_ui_f2_hud_regression
             COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --hud-self-test)
         set_tests_properties(metroplex_web_ui_f2_hud_regression PROPERTIES
@@ -905,6 +1044,25 @@ if(BUILD_TESTING)
             TIMEOUT 30 LABELS "dx12;failure;shipping;save")
         add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
         set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 30 LABELS "dx12;smoke")
+        add_test(NAME metroplex_dx12_vegetation_residency_smoke
+            COMMAND $<TARGET_FILE:metroplex_dx12_vegetation_residency_smoke>)
+        set_tests_properties(metroplex_dx12_vegetation_residency_smoke PROPERTIES
+            RUN_SERIAL TRUE TIMEOUT 90 LABELS "dx12;smoke;vegetation;instancing")
+        add_test(NAME metroplex_dx12_road_visibility_smoke
+            COMMAND $<TARGET_FILE:metroplex_dx12_road_visibility_smoke>)
+        set_tests_properties(metroplex_dx12_road_visibility_smoke PROPERTIES
+            RUN_SERIAL TRUE TIMEOUT 90 LABELS "dx12;smoke;roads;regression")
+        add_test(NAME metroplex_dx12_authored_tiles_smoke
+            COMMAND $<TARGET_FILE:metroplex_dx12_authored_tiles_smoke>)
+        set_tests_properties(metroplex_dx12_authored_tiles_smoke PROPERTIES
+            RUN_SERIAL TRUE TIMEOUT 120 LABELS "dx12;smoke;buildings;regression")
+        add_test(NAME metroplex_dx12_information_view_smoke COMMAND $<TARGET_FILE:metroplex_dx12_information_view_smoke>)
+        set_tests_properties(metroplex_dx12_information_view_smoke PROPERTIES
+            RUN_SERIAL TRUE TIMEOUT 120 LABELS "dx12;smoke;information;regression")
+        add_test(NAME metroplex_dx12_actor_instances_smoke
+            COMMAND $<TARGET_FILE:metroplex_dx12_actor_instances_smoke>)
+        set_tests_properties(metroplex_dx12_actor_instances_smoke PROPERTIES
+            TIMEOUT 30 RUN_SERIAL TRUE LABELS "dx12;smoke;actors;instancing")
         add_test(NAME metroplex_playable_city_night_capture
             COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_playable_city_night_capture.py"
                 --executable $<TARGET_FILE:metroplex>
@@ -949,6 +1107,23 @@ if(BUILD_TESTING)
 endif()
 
 metroplex_add_shader_targets()
+if(TARGET metroplex_dx12_authored_tiles_smoke AND TARGET metroplex_runtime_shaders)
+    add_dependencies(metroplex_dx12_authored_tiles_smoke metroplex_runtime_shaders)
+endif()
+if(TARGET metroplex_dx12_information_view_smoke AND TARGET metroplex_runtime_shaders)
+    add_dependencies(metroplex_dx12_information_view_smoke metroplex_runtime_shaders)
+endif()
+if(TARGET metroplex_dx12_road_visibility_smoke AND TARGET metroplex_runtime_shaders)
+    add_dependencies(metroplex_dx12_road_visibility_smoke metroplex_runtime_shaders)
+endif()
+if(TARGET metroplex_dx12_vegetation_residency_smoke)
+    if(TARGET metroplex_runtime_shaders)
+        add_dependencies(metroplex_dx12_vegetation_residency_smoke metroplex_runtime_shaders)
+    endif()
+endif()
+if(TARGET metroplex_dx12_actor_instances_smoke AND TARGET metroplex_runtime_shaders)
+    add_dependencies(metroplex_dx12_actor_instances_smoke metroplex_runtime_shaders)
+endif()
 
     install(TARGETS metroplex metroplex_render_benchmark metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_building_benchmark metroplex_asset_compiler metroplex_asset_cli metroplex_shipping_probe
     RUNTIME DESTINATION bin

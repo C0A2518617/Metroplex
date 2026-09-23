@@ -4,7 +4,7 @@ const fs = require('node:fs');
 // Serve build/web-ui-release/bin/web_ui locally before running. Uses only test snapshots.
 (async () => {
   const browser = await chromium.launch({channel:'msedge',headless:true});
-  const output = 'out/p104'; fs.mkdirSync(output,{recursive:true});
+  const output = process.argv[3] || 'out/p104'; fs.mkdirSync(output,{recursive:true});
   const errors=[];
   try {
     for (const locale of ['ja-JP','en-US']) for (const [width,height,scale] of [[1920,1080,1],[1280,720,1],[1280,720,1.5],[853,480,1.5]]) {
@@ -30,9 +30,10 @@ const fs = require('node:fs');
       for (const density of ['compact','standard','accessible']) {
         await page.evaluate(d=>document.body.dataset.uiDensity=d,density);
         await page.waitForTimeout(180);
+        await page.locator('.construction-tools .tool[data-tool="roads"]').click();
         const issues=await page.evaluate(()=>{
           const issues=[];
-          for (const selector of ['#topStatus .status','#topStatus .svalue','.metric .value','.bottom > .tools','.bottom > .speed']) {
+          for (const selector of ['#topStatus .status','#topStatus .svalue','.metric .value','.bottom-primary','.bottom-secondary','.bottom .speed']) {
             for(const el of document.querySelectorAll(selector)) {
               const r=el.getBoundingClientRect();
               if(r.width===0 || r.height===0 || r.x<0 || r.y<0 || r.right>innerWidth+1 || r.bottom>innerHeight+1) issues.push(selector+' outside viewport');
@@ -42,8 +43,30 @@ const fs = require('node:fs');
               }
             }
           }
-          const els=['.hud-city-cluster','.bottom > .tools','.bottom > .speed'].map(s=>document.querySelector(s).getBoundingClientRect());
+          const els=['.bottom-overview-tools','.construction-tools','.management-tools'].map(s=>document.querySelector(s).getBoundingClientRect());
           els.forEach((a,i)=>els.slice(i+1).forEach(b=>{if(a.x<b.right&&a.right>b.x&&a.y<b.bottom&&a.bottom>b.y)issues.push('HUD clusters overlap');}));
+          const top=document.querySelector('.bottom-primary').getBoundingClientRect();
+          const bottom=document.querySelector('.bottom-secondary').getBoundingClientRect();
+          if(top.bottom>bottom.top+1 || Math.abs(top.left-bottom.left)>1) issues.push('HUD is not two vertically stacked rows');
+          if(top.height<49 || bottom.height<37) issues.push(`HUD grid rows collapsed ${top.height}/${bottom.height}`);
+          for(const selector of ['#mapBtn','#cameraBtn','#cityFeedTicker','#cityName']) {
+            const el=document.querySelector(selector), r=el.getBoundingClientRect();
+            if(getComputedStyle(el).display==='none'||r.width<1||r.left<0||r.right>innerWidth+1) issues.push(selector+' essential entry inaccessible');
+          }
+          const tools=document.querySelector('.construction-tools');
+          const selected=tools.querySelector('.icon-btn.selected');
+          if(!selected) issues.push('selected construction category missing');
+          if(tools.scrollHeight>tools.clientHeight) issues.push(`construction toolbar vertical overflow ${tools.scrollHeight}/${tools.clientHeight}`);
+          if(getComputedStyle(tools).overflowY!=='hidden') issues.push('construction toolbar vertical overflow is not suppressed');
+          if(selected && Math.abs(selected.getBoundingClientRect().height-40)>.5) issues.push('selected construction category height changed');
+          if(innerWidth>=1280) {
+            const center=tools.getBoundingClientRect().left+tools.getBoundingClientRect().width/2;
+            if(Math.abs(center-innerWidth/2)>1) issues.push(`construction toolbar is not screen-centred ${center}/${innerWidth/2}`);
+          }
+          if(innerWidth>=1280) for(const el of tools.querySelectorAll('button:not([hidden])')) {
+            const r=el.getBoundingClientRect(), p=tools.getBoundingClientRect();
+            if(r.left<p.left-1 || r.right>p.right+1) issues.push('construction category clipped');
+          }
           return issues;
         });
         assert.deepEqual(issues,[],`${locale} ${width} ${density}`);
@@ -52,6 +75,11 @@ const fs = require('node:fs');
         assert.equal(await page.locator('#performanceHud').getAttribute('hidden'),null);
         assert.equal(await page.evaluate(()=>document.getElementById('performanceHud').getBoundingClientRect().right <=
           document.getElementById('saveBtn').getBoundingClientRect().left),true);
+        assert.equal(await page.evaluate(()=>{
+          const status=document.getElementById('topStatus').getBoundingClientRect();
+          const fps=document.getElementById('performanceHud').getBoundingClientRect();
+          return status.bottom<=fps.top || fps.bottom<=status.top || status.right<=fps.left;
+        }),true,'service status must not obscure FPS');
         await page.screenshot({path:`${output}/${locale}-${width}-${scale}-${density}.png`});
       }
       await page.evaluate(()=>{
@@ -65,25 +93,70 @@ const fs = require('node:fs');
         ]};window.emitTest();
         window.openRouteInfo('rail-line-1');
       });
-      assert.match(await page.locator('.rinfo-kpis').textContent(),/9.2/);
+      const routePanel = page.locator('#routePanel.open');
+      assert.equal(await routePanel.count(),1);
+      assert.match(await routePanel.locator('.rinfo-kpis').textContent(),/9.2/);
+      assert.match(await routePanel.locator('.rinfo-kpis').textContent(),/39/);
       await page.evaluate(()=>{window.testSnapshot.rail.services[0].riders=91;window.emitTest();});
-      assert.match(await page.locator('.rinfo-kpis').textContent(),/91/);
+      // Route info is line-level: it aggregates every service type on this
+      // line, while the edit sheet below retains per-service ridership.
+      assert.match(await routePanel.locator('.rinfo-kpis').textContent(),/102/);
+      assert.equal(await page.evaluate(()=>{
+        const panel=document.getElementById('routePanel').getBoundingClientRect();
+        const hud=document.querySelector('.bottom').getBoundingClientRect();
+        return panel.bottom<hud.top;
+      }),true,'rail details must stay above the HUD');
+      await routePanel.locator('.rinfo-body').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+      assert.equal(await routePanel.locator('#routeEditBtn').evaluate(el=>{
+        const button=el.getBoundingClientRect();
+        const clip=el.closest('.rinfo-body').getBoundingClientRect();
+        return button.top>=clip.top && button.bottom<=clip.bottom+1;
+      }),true,'rail edit action must be reachable by scrolling');
       await page.screenshot({path:`${output}/${locale}-${width}-${scale}-rail.png`});
-      await page.locator('#routeEditBtn').click();
-      assert.match(await page.locator('.rte-table').textContent(),/各駅停車/);
-      assert.match(await page.locator('.rte-table').textContent(),/快速/);
-      assert.match(await page.locator('.rte-table').textContent(),/\$2\.50/);
-      assert.match(await page.locator('.rte-table').textContent(),/\$3\.50/);
-      await page.locator('[data-live-act="fare-up-1"]').click();
-      await page.locator('[data-live-act="stop-1-1"]').click();
-      await page.locator('[data-add-type="Express"]').click();
-      await page.locator('[data-delete-type="2"]').click();
+      await routePanel.locator('#routeEditBtn').click();
+      const routeTable = routePanel.locator(
+        '#routePanelBody > .rte-body > .rte-table-wrap > .rte-table');
+      assert.equal(await routeTable.count(),1);
+      assert.match(await routeTable.textContent(),
+        locale === 'ja-JP' ? /各駅停車/ : /Local/);
+      assert.match(await routeTable.textContent(),
+        locale === 'ja-JP' ? /快速/ : /Rapid/);
+      assert.match(await routeTable.textContent(),/\$2\.50/);
+      assert.match(await routeTable.textContent(),/\$3\.50/);
+      await routePanel.locator('[data-live-act="fare-up-1"]').click();
+      await routePanel.locator('[data-live-act="stop-1-1"]').click();
+      await routePanel.locator('[data-add-type="Express"]').click();
+      await routePanel.locator('[data-delete-type="2"]').click();
       assert.equal(await page.evaluate(()=>window.sent.some(x=>x.type==='railService'&&x.action==='setFare'&&x.serviceId===1&&x.fare===3)),true);
       assert.equal(await page.evaluate(()=>window.sent.some(x=>x.type==='railService'&&x.action==='toggleStop'&&x.serviceId===1&&x.stopIndex===1)),true);
       assert.equal(await page.evaluate(()=>window.sent.some(x=>x.type==='railService'&&x.action==='addType'&&x.serviceId===1&&x.serviceType==='Express')),true);
       assert.equal(await page.evaluate(()=>window.sent.some(x=>x.type==='railService'&&x.action==='deleteType'&&x.serviceId===2)),true);
       await page.screenshot({path:`${output}/${locale}-${width}-${scale}-rail-sheet.png`,fullPage:true});
       await page.evaluate(()=>window.closeRoutePanel());
+      await page.evaluate(()=>{
+        window.testSnapshot.unlocks={rail:true,rapidRail:true};
+        Object.assign(window.testSnapshot.rail,{trackCount:1,elevationMode:'Underground',heightOffset:-6});
+        window.emitTest();
+      });
+      await page.locator('.construction-tools .tool[data-tool="transit"]').click();
+      const railHeight=page.getByRole('slider',{name:locale==='ja-JP'?'線路の高さ（メートル）':'Track height in metres'});
+      await railHeight.waitFor();
+      assert.equal(await railHeight.inputValue(),'-6');
+      assert.equal(await railHeight.getAttribute('min'),'-12');
+      assert.equal(await railHeight.getAttribute('max'),'30');
+      await railHeight.focus(); await railHeight.press('ArrowRight');
+      assert.equal(await page.evaluate(()=>window.sent.some(x=>x.type==='railTrackConfig'&&x.height===-5)),true);
+      await page.evaluate(()=>{window.testSnapshot.rail.heightOffset=-5;window.emitTest();});
+      assert.equal(await railHeight.inputValue(),'-5');
+      assert.deepEqual(await page.locator('.mp-rail-tray .mp-assist-bar').evaluate(bar=>{
+        const bounds=bar.getBoundingClientRect();
+        return [...bar.querySelectorAll('button')].filter(button=>{
+          const r=button.getBoundingClientRect();
+          return r.width>0 && (r.left<bounds.left || r.right>bounds.right+1);
+        }).map(button=>button.textContent);
+      }),[],'rail height presets and underground view must not be clipped');
+      await page.screenshot({path:`${output}/${locale}-${width}-${scale}-rail-height.png`});
+      await page.locator('.mp-feature-tray .mp-close').click();
       const first=page.locator('#topStatus button').first();
       await first.focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
       await page.evaluate(()=>window.emitTest()); await page.waitForTimeout(200);

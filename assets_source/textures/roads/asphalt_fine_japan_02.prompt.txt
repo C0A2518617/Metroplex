@@ -1,0 +1,5 @@
+Generator: OpenAI built-in image generation
+Date: 2026-09-20
+Use: seamless tileable Japanese municipal-road base color
+Prompt: Photorealistic orthographic fine-grained dark charcoal asphalt, subtle pale 2-5 mm aggregate, restrained tar and wear variation; perfectly top-down and seamless on all four edges; neutral diffuse overcast capture with no directional light or baked shadow. No markings, leaves, drains, manholes, curbs, text, logos, watermark, vignette, border, wet sheen, oversized stones, image-spanning cracks, or central motif.
+Inspection: accepted candidate. Fine-scale aggregate remains readable without a dominant object or macro stain. Runtime seam, scale, and mip behavior require renderer QA.

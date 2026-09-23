@@ -1,0 +1,175 @@
+#include "engine/graphics/async_parcel_dressing.h"
+#include "engine/terrain/terrain_heightfield.h"
+#include <bit>
+#include <chrono>
+#include <iostream>
+#include <map>
+#include <stdexcept>
+#include <thread>
+using namespace metroplex;
+namespace {
+void require(bool value,const char* message){if(!value)throw std::runtime_error(message);}
+using Triangle=std::array<std::uint32_t,39>;
+using Triangles=std::map<Triangle,std::size_t>;
+void add(Triangles& result,const graphics::RoadRenderMesh& mesh){
+    for(std::size_t i=0;i<mesh.indices.size();i+=3){
+        Triangle triangle{};
+        for(std::size_t c=0;c<3;++c){
+            const auto index=mesh.indices.at(i+c);const auto& v=mesh.vertices.at(index);auto p=c*13;
+            for(float x:v.position)triangle[p++]=std::bit_cast<std::uint32_t>(x);
+            for(float x:v.color)triangle[p++]=std::bit_cast<std::uint32_t>(x);
+            for(float x:v.road_coordinates)triangle[p++]=std::bit_cast<std::uint32_t>(x);
+            triangle[p++]=v.road_profile;triangle[p++]=v.road_flags;triangle[p++]=v.asset_material;
+            triangle[p++]=mesh.structural_values.at(index);
+        }
+        ++result[triangle];
+    }
+}
+std::shared_ptr<const graphics::ParcelDressingScene> drain(graphics::AsyncParcelDressing& worker){
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);
+    std::shared_ptr<const graphics::ParcelDressingScene> scene;
+    while(worker.busy()){
+        if(auto result=worker.poll()){
+            require(result->error.empty(),result->error.c_str());require(bool(result->scene),"missing scene");
+            scene=std::move(result->scene);
+        }
+        require(std::chrono::steady_clock::now()<deadline,"parcel worker timeout");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return scene;
+}
+// Direct legacy per-parcel reference for flat, dry terrain. No worker/tile
+// builder is involved, so a wrong context, seed, clipping or omission fails.
+Triangles reference(const building::ParcelBuildingSystem& system,const assets::GrowableBuildingCatalog& catalog,
+    const terrain::TerrainHeightfield& terrain,const graphics::parcel_ground::Plan& plan,
+    std::span<const building::BuildingId> ids,std::span<const graphics::ParcelDressingFallback> fallback,
+    graphics::ParcelDressingOptions options){
+    Triangles result;
+    for(const auto& entity:system.buildings()){
+        const auto* parcel=system.find(entity.parcel);if(!parcel)continue;
+        graphics::ParcelLifeDressingContext context;
+        context.ground_boundary=plan.property(*parcel,system.parcels());
+        context.sample_ground_height=[&terrain](double x,double z){return static_cast<float>(terrain.sample_render_height(x,z));};
+        context.surface_only=options.surface_only_far&&options.focus.enabled&&
+            std::hypot(parcel->footprint.center_x-options.focus.x,parcel->footprint.center_z-options.focus.z)>options.focus.radius;
+        const auto* binding=system.asset_binding(entity.id);
+        const auto* document=binding?catalog.resolve(binding->revision):nullptr;
+        if(document){
+            context.building_mesh_present=std::find(ids.begin(),ids.end(),entity.id)!=ids.end();
+            context.building_occupancy=building::fitted_building_occupancy_footprint(parcel->footprint,
+                document->growable.footprint_width,document->growable.footprint_depth,binding->scale);
+            for(const auto& object:document->objects){
+                if(object.name!="Street entrance threshold"&&object.name!="Reference lobby landing"&&object.name!="Reference shopfront floor")continue;
+                const auto outer=object.position[2]+object.dimensions[2]*.5F;
+                if(outer<document->growable.footprint_depth*.25F)continue;
+                context.entrance_local=std::array<float,2>{object.position[0]*binding->scale,outer*binding->scale};break;
+            }
+        }else{
+            const auto found=std::find_if(fallback.begin(),fallback.end(),[&](const auto& item){return item.id==entity.id;});
+            context.building_mesh_present=found!=fallback.end();
+            if(context.building_mesh_present)context.building_occupancy=found->occupancy;
+        }
+        graphics::RoadRenderMesh mesh;
+        (void)graphics::append_parcel_life_dressing(mesh,*parcel,entity,entity.variation_seed,{},0,context);
+        add(result,mesh);
+    }
+    return result;
+}
+Triangles geometry(const graphics::ParcelDressingScene& scene){
+    Triangles result;
+    for(const auto& tile:scene.tiles){
+        add(result,tile->mesh);
+        require(tile->surface_tags.size()==tile->mesh.vertices.size(),"surface metadata missing");
+        for(const auto& vertex:tile->mesh.vertices)for(unsigned axis=0;axis<3;++axis)
+            require(vertex.position[axis]>=tile->bounds.minimum[axis]&&vertex.position[axis]<=tile->bounds.maximum[axis],
+                "property crossing tile boundary clipped by bounds");
+    }
+    return result;
+}
+}
+int main(){
+    try{
+        assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
+        building::ParcelBuildingConfig config;
+        config.chunk_world_size=16;config.minimum_area=20;config.minimum_frontage=4;config.maximum_frontage=16;
+        config.usable_depth=10;config.update_period=1;config.maximum_parcel_evaluations=8;
+        config.maximum_building_evaluations=8;config.construction_duration_low=32;
+        building::ParcelBuildingSystem system(3,config);system.set_growable_asset_catalog(&catalog);
+        std::vector<building::ParcelFormationInput> formation(3,{1U,1.0,1U,.95,0.0,building::BuildingUse::Residential,1.0});
+        (void)system.rebuild_dirty(formation);
+        std::vector<building::ParcelDevelopmentInput> inputs(3);
+        for(auto& item:inputs){item.demand[0]=1;item.land_value=.2;item.accessibility=.2;
+            item.civic_quality=.5;item.freight_accessibility=.5;item.municipality_condition=.5;}
+        for(std::uint64_t tick=0;tick<720;++tick)(void)system.tick(tick,inputs,true);
+        auto initial=system.capture_persistent_state();require(initial.buildings.size()==3&&initial.parcels.size()==3,"fixture size");
+        std::vector<building::BuildingId> ids;for(const auto& entity:initial.buildings)ids.push_back(entity.id);
+        for(std::size_t i=0;i<3;++i){initial.parcels[i].footprint.center_x=std::array{120.,140.,800.}[i];initial.parcels[i].footprint.center_z=0;}
+        std::string error;
+        const auto restore=[&](auto value,bool attach_catalog=true){value.metrics.state_hash=0;require(system.restore_persistent_state(value,&error),error.c_str());if(attach_catalog)system.set_growable_asset_catalog(&catalog);};
+        restore(initial);
+        terrain::TerrainConfig tc;tc.fixture=terrain::TerrainFixture::Flat;tc.water_level=-10;
+        terrain::TerrainHeightfield terrain(tc);
+        auto support=std::make_shared<graphics::ParcelDressingGroundSupport>();
+        support->corridors.push_back({{80,20},{200,20},3});
+        support->reserved_surfaces.push_back(graphics::parcel_ground::corners({105,-18,10,8,0}));
+        graphics::parcel_ground::Plan plan;plan.corridors=support->corridors;
+        for(const auto& polygon:support->reserved_surfaces)plan.reserve(polygon);plan.prepare(system.parcels());
+        const graphics::ParcelDressingOptions options{{true,128,0,260},true};
+        graphics::AsyncParcelDressing worker;
+        auto submit=[&](std::uint64_t epoch=1){worker.request(system,catalog,terrain,ids,{},support,options,epoch);};
+        submit();auto first=drain(worker);require(first&&first->tiles.size()==3&&first->metrics.vertices>0,"no initial lots");
+        const auto expected=reference(system,catalog,terrain,plan,ids,{},options);
+        require(geometry(*first)==expected,"worker differs from legacy parcel geometry/material/tag contract");
+        Triangles synchronous;
+        for(const auto& tile:first->tiles)add(synchronous,graphics::build_parcel_dressing_tile(
+            system,catalog,terrain,plan,ids,{},options,tile->tile).mesh);
+        require(synchronous==expected,"public synchronous tile builder differs from legacy contract");
+        submit();auto unchanged=drain(worker);require(unchanged&&unchanged->rebuilt_tiles==0,"unchanged lots rebuilt");
+        for(std::size_t i=0;i<3;++i)require(first->tiles[i]==unchanged->tiles[i],"unchanged geometry copied");
+        auto constructing=initial;constructing.buildings[0].lifecycle=building::BuildingLifecycleState::UnderConstruction;
+        constructing.buildings[0].construction_duration=160;constructing.parcels[0].development_state=building::ParcelDevelopmentState::UnderConstruction;
+        restore(constructing);submit();auto started=drain(worker);
+        require(started&&started->rebuilt_tiles==1&&started->tiles[0]->mesh.indices.empty(),"start retained developed lot or rebuilt neighbors");
+        constructing.buildings[0].age_ticks=100;constructing.buildings[0].construction_started_tick=10;
+        restore(constructing);submit();auto progress=drain(worker);
+        require(progress&&progress->rebuilt_tiles==0,"intermediate construction progress regenerated lot dressing");
+        restore(initial);submit();auto completed=drain(worker);
+        require(completed&&completed->rebuilt_tiles==1&&geometry(*completed)==expected,"completion did not restore exact developed lot");
+        auto moved=initial;moved.parcels[1].footprint.center_x=150;
+        restore(moved);submit();auto neighbor=drain(worker);
+        require(neighbor&&neighbor->rebuilt_tiles==2&&neighbor->reused_tiles==1,"neighbor property change missed or invalidated distant tile");
+        require(neighbor->tiles[2]==first->tiles[2],"distant parcel mesh copied after local edit");
+        plan.prepare(system.parcels());require(geometry(*neighbor)==reference(system,catalog,terrain,plan,ids,{},options),"neighbor clipping stale");
+        // Exact fallback occupancy must survive without an authored binding.
+        auto fallback_state=initial;
+        std::erase_if(fallback_state.asset_bindings,[&](const auto& binding){return binding.building_id==ids[0];});
+        // Attaching a catalog automatically repairs missing bindings. Keep this
+        // deliberately unbound fixture unbound so the actual fallback path is
+        // exercised, rather than comparing two accidentally authored meshes.
+        restore(fallback_state,false);
+        require(system.asset_binding(ids[0])==nullptr,"fallback fixture was automatically rebound");
+        auto footprint=initial.parcels[0].footprint;footprint.width=5;footprint.depth=6;
+        std::vector<graphics::ParcelDressingFallback> fallback{{ids[0],footprint}};
+        auto fallback_authored=ids;std::erase(fallback_authored,ids[0]);
+        worker.request(system,catalog,terrain,fallback_authored,fallback,support,options,1);auto alternatives=drain(worker);
+        plan.prepare(system.parcels());require(alternatives&&!alternatives->tiles[0]->mesh.indices.empty()&&geometry(*alternatives)==reference(system,catalog,terrain,plan,fallback_authored,fallback,options),"fallback actual dimensions lost");
+        worker.request(system,catalog,terrain,fallback_authored,{},support,options,1);
+        auto absent=drain(worker);require(absent&&absent->tiles[0]->mesh.indices.empty(),"missing body left floating private lot");
+        // A public footprint update can occur with unchanged model records.
+        restore(initial);auto updated=std::make_shared<graphics::ParcelDressingGroundSupport>(*support);
+        updated->reserved_surfaces.push_back(graphics::parcel_ground::corners({153,15,8,5,0}));support=updated;
+        submit();auto civic=drain(worker);require(civic&&civic->rebuilt_tiles==3,"ground support edit did not invalidate lot context");
+        submit(2);restore(moved);submit(3);system=building::ParcelBuildingSystem(0);
+        auto latest=drain(worker);require(latest&&latest->epoch==3,"stale model published");
+        restore(initial);submit(3);worker.invalidate();require(!drain(worker),"invalidated lots published");
+        submit(3);require(bool(drain(worker)),"restart failed");
+        auto demolished=initial;
+        for(auto& entity:demolished.buildings)entity.lifecycle=building::BuildingLifecycleState::Demolished;
+        for(auto& parcel:demolished.parcels)parcel.development_state=building::ParcelDevelopmentState::Demolished;
+        restore(demolished);submit(3);auto empty=drain(worker);
+        require(empty&&empty->tiles.empty()&&empty->removed_tiles.size()==3,"demolition left old lots");
+        require(geometry(*first)==expected,"later changes mutated retained immutable lots");
+        std::cout<<"parcel dressing legacy parity, locality, lifecycle, fallback and async tests passed\n";
+        return 0;
+    }catch(const std::exception& exception){std::cerr<<exception.what()<<'\n';return 1;}
+}

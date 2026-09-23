@@ -5,8 +5,25 @@
 #include <limits>
 #include <map>
 #include <cstring>
+#include <unordered_map>
 
 namespace metroplex::graphics {
+template<std::size_t CascadeCount>
+inline std::array<bool,CascadeCount> update_shadow_cascade_cache_keys(
+    std::array<std::vector<std::uint64_t>,CascadeCount>& cached,
+    std::array<std::vector<std::uint64_t>,CascadeCount>& current,
+    std::size_t active_count, bool cache_enabled) {
+    std::array<bool,CascadeCount> redraw{};
+    active_count=std::min(active_count,CascadeCount);
+    for(std::size_t cascade=0;cascade<active_count;++cascade) {
+        const bool reuse=cache_enabled&&current[cascade]==cached[cascade];
+        redraw[cascade]=!reuse;
+        if(!reuse) cached[cascade].swap(current[cascade]);
+    }
+    for(std::size_t cascade=active_count;cascade<CascadeCount;++cascade)
+        cached[cascade].clear();
+    return redraw;
+}
 // Bounds include every triangle vertex, even for triangles crossing a tile edge.
 struct MeshVisibilityRange {
     std::uint32_t first = 0, count = 0;
@@ -18,11 +35,21 @@ struct SpatialMeshRanges {
     std::vector<MeshVisibilityRange> ranges;
     std::vector<std::pair<int,int>> keys;
 };
+struct SpatialTileKeyHash {
+    std::size_t operator()(const std::pair<int, int>& key) const noexcept {
+        const auto x = static_cast<std::uint32_t>(key.first);
+        const auto z = static_cast<std::uint32_t>(key.second);
+        return static_cast<std::size_t>((static_cast<std::uint64_t>(x) << 32U) | z);
+    }
+};
 inline SpatialMeshRanges spatial_mesh_ranges(const RoadRenderMesh& mesh, std::size_t begin = 0,
     std::size_t count = std::numeric_limits<std::size_t>::max()) {
     struct Tile { std::vector<std::uint32_t> indices; MeshVisibilityRange bounds; };
-    std::map<std::pair<int,int>, Tile> tiles;
+    std::unordered_map<std::pair<int,int>, Tile, SpatialTileKeyHash> tiles;
     const auto end = begin + std::min(count, mesh.indices.size() - begin);
+    // A block contains at most 8192 triangles. Reserving a modest fraction
+    // avoids repeated table growth without retaining a city-sized scratch map.
+    tiles.reserve(std::min<std::size_t>((end - begin) / 12U + 1U, 2048U));
     for (std::size_t first = begin; first + 2 < end; first += 3) {
         double x = 0, z = 0;
         for (int corner=0; corner<3; ++corner) {
@@ -45,11 +72,14 @@ inline SpatialMeshRanges spatial_mesh_ranges(const RoadRenderMesh& mesh, std::si
     }
     SpatialMeshRanges result;
     result.indices.reserve(end - begin); result.ranges.reserve(tiles.size());
-    for (auto& [key,tile] : tiles) {
+    result.keys.reserve(tiles.size());
+    for (const auto& [key, tile] : tiles) result.keys.push_back(key);
+    std::sort(result.keys.begin(), result.keys.end());
+    for (const auto& key : result.keys) {
+        auto& tile = tiles.at(key);
         tile.bounds.first = static_cast<std::uint32_t>(result.indices.size());
         tile.bounds.count = static_cast<std::uint32_t>(tile.indices.size());
         result.ranges.push_back(tile.bounds);
-        result.keys.push_back(key);
         result.indices.insert(result.indices.end(), tile.indices.begin(), tile.indices.end());
     }
     return result;
@@ -93,7 +123,13 @@ public:
             ++rebuilt;
         }
         struct Tile { MeshVisibilityRange bounds; std::uint32_t cursor = 0; };
-        std::map<std::pair<int,int>, Tile> tiles;
+        std::unordered_map<std::pair<int,int>, Tile, SpatialTileKeyHash> tiles;
+        std::size_t tile_count = 0;
+        for (const auto& block : blocks_) tile_count += block.spatial.ranges.size();
+        // A city normally occupies far fewer unique tiles than the sum of
+        // every block's local tile count. Cap the eager bucket allocation;
+        // the table can still grow for unusually broad authored geometry.
+        tiles.reserve(std::min<std::size_t>(tile_count, 65536U));
         for (const auto& block : blocks_) for (std::size_t i = 0; i < block.spatial.ranges.size(); ++i) {
             const auto& bounds = block.spatial.ranges[i];
             auto& tile = tiles[block.spatial.keys[i]];
@@ -108,10 +144,15 @@ public:
         }
         SpatialMeshRanges result;
         result.indices.resize(mesh.indices.size());
+        result.keys.reserve(tiles.size());
+        for (const auto& [key, tile] : tiles) result.keys.push_back(key);
+        std::sort(result.keys.begin(), result.keys.end());
+        result.ranges.reserve(result.keys.size());
         std::uint32_t first = 0;
-        for (auto& [key,tile] : tiles) {
+        for (const auto& key : result.keys) {
+            auto& tile = tiles.at(key);
             tile.bounds.first = first; tile.cursor = first; first += tile.bounds.count;
-            result.keys.push_back(key); result.ranges.push_back(tile.bounds);
+            result.ranges.push_back(tile.bounds);
         }
         // Original block order within each tile preserves the uncached output
         // exactly, including coplanar/alpha-tested triangle ordering.
@@ -219,6 +260,22 @@ public:
         }
         // A small world-space expansion protects edge geometry from roundoff.
         if (std::isfinite(maximum) && maximum < -margins_[plane]) return false;
+    }
+    return true;
+    }
+    [[nodiscard]] bool fully_visible(const MeshVisibilityRange& bounds) const noexcept {
+    for (int plane = 0; plane < plane_count_; ++plane) {
+        const auto& equation = equations_[plane];
+        double minimum = equation[3];
+        for (int axis = 0; axis < 3; ++axis) {
+            double value = equation[axis] >= 0 ? bounds.minimum[axis] : bounds.maximum[axis];
+            if (axis != 1) value -= origin_[axis];
+            minimum += value * equation[axis];
+        }
+        // Every point in the box is on the accepted side of this plane. Use
+        // the same expansion as visible(), so a bulk-accepted chunk is exactly
+        // a conservative union of its per-instance tests.
+        if (!std::isfinite(minimum) || minimum < -margins_[plane]) return false;
     }
     return true;
     }

@@ -1,0 +1,9 @@
+Generated with OpenAI built-in image generation on 2026-09-22.
+Use case: photorealistic-natural
+Asset type: seamless square base-color facade material texture for a real-time Japanese city-building game
+Primary request: flat orthographic swatch of light cool gray precast concrete facade panels on a modern mid-rise Japanese office or apartment building. Fine mineral aggregate, subtle form texture, very faint broad panel seams and occasional recessed circular tie holes, all regular and architecturally credible.
+Lighting/mood: uniformly lit neutral diffuse albedo without directional lighting or cast shadows.
+Composition/framing: entire square filled by wall surface, no perspective, edges must tile seamlessly both axes.
+Color palette: restrained warm-cool gray variation, medium-light value.
+Constraints: panel rhythm about 1.5 to 2 meters at intended scale, fine details quiet at game scale.
+Avoid: windows, doors, trim, signs, text, graffiti, cracks, strong grime, dramatic shadows, vignette, scene objects, perspective.

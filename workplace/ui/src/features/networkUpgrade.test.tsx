@@ -139,6 +139,21 @@ describe("network upgrade controls", () => {
     }));
   });
 
+  it("adjusts signed rail height while underground and offers zero-height recovery", () => {
+    authoritativeSnapshotStore.set(snapshot({ rail: { trackCount: 1, elevationMode: "Underground", heightOffset: -6 } }));
+    const tree = trayTree(TransportTray);
+    expect(textContent(tree)).toContain("Track height");
+    expect(textContent(tree)).toContain("-6 m");
+    button(tree, "−1 m").props.onClick?.();
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type:"railTrackConfig", height:-7 }));
+    button(tree, "＋1 m").props.onClick?.();
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type:"railTrackConfig", height:-5 }));
+    button(tree, "Ground 0 m").props.onClick?.();
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type:"railTrackConfig", height:0 }));
+    button(tree, "Double track").props.onClick?.();
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type:"railTrackConfig", tracks:2, height:-6 }));
+  });
+
   it("enables the current network kind even if another kind was active", () => {
     authoritativeSnapshotStore.set(snapshot({ upgrade: upgrade("Road") }));
     const tree = trayTree(TransportTray);
@@ -152,8 +167,12 @@ describe("network upgrade controls", () => {
   it("ends track replacement when switching to station construction", () => {
     authoritativeSnapshotStore.set(snapshot({ upgrade: upgrade("Track") }));
     button(trayTree(TransportTray), "Stations & Depot").props.onClick?.();
-    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+    expect(postMessage).toHaveBeenNthCalledWith(postMessage.mock.calls.length - 1,
+      expect.objectContaining({
       type: "networkUpgrade", kind: "Track", enabled: false,
+    }));
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "control", name: "RailStationLocal",
     }));
     authoritativeSnapshotStore.set(snapshot({ upgrade: upgrade("Track", false) }));
     const tree = trayTree(TransportTray);

@@ -24,6 +24,7 @@ inline constexpr std::uint8_t rail_train_visual_code = 31U;
 // Ground-relative perimeter dimensions shared by live railway and city fixture.
 inline constexpr double rail_perimeter_fence_height = 2.0;
 inline constexpr double rail_perimeter_fence_base_height = 0.18;
+inline constexpr std::uint32_t rail_crossing_detail_marker = 1U << 28U;
 // Presentation-only earthworks use the rail semantic color path while carrying
 // the parcel-ground material marker. They are derived from the saved alignment
 // and active terrain and never become independent simulation or save records.

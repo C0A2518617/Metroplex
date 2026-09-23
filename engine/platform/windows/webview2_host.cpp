@@ -500,6 +500,18 @@ bool WebView2Host::exercise_hud_key_for_test(bool repeat) noexcept {
     return SUCCEEDED(impl_->webview->ExecuteScript(script, nullptr));
 }
 
+bool WebView2Host::exercise_escape_key_for_test() noexcept {
+    if (!impl_->webview || impl_->closing) return false;
+    // Activate the shipped tray close button. Its React handler sends the
+    // authoritative CloseContext command before unmounting the feature. A
+    // synthetic KeyboardEvent can close the DOM immediately while its legacy
+    // keyCode is reported as zero by WebView, leaving the native placement
+    // active and making subsequent selections impossible.
+    constexpr auto script =
+        LR"((()=>{const b=document.querySelector('.mp-construction-tray .mp-close');if(!b||b.disabled||b.getClientRects().length===0)return false;b.click();return true;})())";
+    return SUCCEEDED(impl_->webview->ExecuteScript(script, nullptr));
+}
+
 bool WebView2Host::check_hud_for_test(bool hidden,
     std::function<void(bool)> completed) noexcept {
     if (!impl_->webview || impl_->closing) return false;
@@ -507,6 +519,10 @@ bool WebView2Host::check_hud_for_test(bool hidden,
     // just the CSS class. Both browser input and transparent world input must
     // remain alive through every toggle.
     const auto script = LR"((()=>{
+        const fail=(reason,detail={})=>'invalid:'+reason+':'+JSON.stringify(detail);
+        const box=e=>{const r=e?.getBoundingClientRect();return r?{
+            l:+r.left.toFixed(1),t:+r.top.toFixed(1),r:+r.right.toFixed(1),
+            b:+r.bottom.toFixed(1),w:+r.width.toFixed(1),h:+r.height.toFixed(1)}:null;};
         const hidden=document.documentElement.classList.contains('hud-hidden');
         if(!window.__hudTestDiagnostics) {
             window.__hudTestDiagnostics={};
@@ -519,18 +535,94 @@ bool WebView2Host::check_hud_for_test(bool hidden,
             });
         }
         const frame=document.getElementById('frame');
-        const button=document.querySelector('[data-tool="select"]');
-        if(!frame||!button)return 'invalid';
+        const bar=document.querySelector('.bottom');
+        const primary=bar?.querySelector('.bottom-primary');
+        const secondary=bar?.querySelector('.bottom-secondary');
+        const overview=primary?.querySelector('.bottom-overview-tools');
+        const construction=primary?.querySelector('.construction-tools');
+        const management=primary?.querySelector('.management-tools');
+        if(!frame||!bar||!primary||!secondary||!overview||!construction||!management)
+            return fail('missing-dom',{frame:!!frame,bar:!!bar,primary:!!primary,
+                secondary:!!secondary,overview:!!overview,construction:!!construction,
+                management:!!management});
         const controls=[...frame.children,...document.body.children].filter(e=>e!==frame);
         if(hidden && (!controls.every(e=>getComputedStyle(e).display==='none') ||
-            document.elementFromPoint(innerWidth/2,innerHeight/2)!==frame))return 'invalid';
-        if(!hidden && button.getClientRects().length===0)return 'invalid';
+            document.elementFromPoint(innerWidth/2,innerHeight/2)!==frame))
+            return fail('hidden-contract',{visibleControls:controls.filter(e=>
+                getComputedStyle(e).display!=='none').map(e=>e.id||e.className),
+                centerHit:document.elementFromPoint(innerWidth/2,innerHeight/2)?.id});
+        if(!hidden) {
+            const visible=e=>e.getClientRects().length>0&&getComputedStyle(e).display!=='none'&&
+                getComputedStyle(e).visibility!=='hidden';
+            const enabledVisible=e=>!!e&&visible(e)&&!e.disabled;
+            const overlaps=(a,b)=>a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;
+            const hitWithin=(button,clip)=>{
+                if(!enabledVisible(button))return false;
+                const r=button.getBoundingClientRect();
+                const left=Math.max(r.left,clip.left,0), right=Math.min(r.right,clip.right,innerWidth);
+                const top=Math.max(r.top,clip.top,0), bottom=Math.min(r.bottom,clip.bottom,innerHeight);
+                if(right-left<4||bottom-top<4)return false;
+                const hit=document.elementFromPoint((left+right)/2,(top+bottom)/2);
+                return !!hit&&button.contains(hit);
+            };
+            if(!visible(bar)||!visible(primary)||!visible(secondary)||
+                !visible(overview)||!visible(construction)||!visible(management))
+                return fail('visibility',{bar:visible(bar),primary:visible(primary),
+                    secondary:visible(secondary),overview:visible(overview),
+                    construction:visible(construction),management:visible(management)});
+            const barRect=bar.getBoundingClientRect();
+            const primaryRect=primary.getBoundingClientRect();
+            const secondaryRect=secondary.getBoundingClientRect();
+            const overviewRect=overview.getBoundingClientRect();
+            const constructionRect=construction.getBoundingClientRect();
+            const managementRect=management.getBoundingClientRect();
+            if(barRect.left<0||barRect.right>innerWidth+1||barRect.top<0||barRect.bottom>innerHeight+1||
+                primaryRect.height<30||secondaryRect.height<28||
+                primaryRect.top>=secondaryRect.top||primaryRect.bottom>secondaryRect.top+2)
+                return fail('rows',{viewport:[innerWidth,innerHeight],bar:box(bar),
+                    primary:box(primary),secondary:box(secondary)});
+            if(overlaps(overviewRect,constructionRect)||overlaps(constructionRect,managementRect)||
+                constructionRect.left<0||constructionRect.right>innerWidth+1||
+                Math.abs((constructionRect.left+constructionRect.right)/2-innerWidth/2)>2)
+                return fail('clusters',{viewport:[innerWidth,innerHeight],overview:box(overview),
+                    construction:box(construction),management:box(management)});
+            const constructionStyle=getComputedStyle(construction);
+            if(construction.scrollHeight>construction.clientHeight||constructionStyle.overflowY!=='hidden'||
+                (construction.scrollWidth>construction.clientWidth+1&&
+                    !['auto','scroll'].includes(constructionStyle.overflowX)))
+                return fail('overflow',{client:[construction.clientWidth,construction.clientHeight],
+                    scroll:[construction.scrollWidth,construction.scrollHeight],
+                    overflow:[constructionStyle.overflowX,constructionStyle.overflowY]});
+            const constructionButtons=[...construction.querySelectorAll('button')];
+            const visibleConstruction=constructionButtons.filter(b=>hitWithin(b,constructionRect));
+            const map=document.getElementById('mapBtn');
+            const budget=document.querySelector('[data-tool="budget"]');
+            const mapHit=hitWithin(map,overviewRect),budgetHit=hitWithin(budget,managementRect);
+            if(!mapHit||!budgetHit||visibleConstruction.length===0)
+                return fail('hit-targets',{mapHit,budgetHit,constructionHits:visibleConstruction.length,
+                    map:box(map),budget:box(budget),overview:box(overview),
+                    construction:box(construction),management:box(management),
+                    mapTop:map?document.elementFromPoint((box(map).l+box(map).r)/2,
+                        (box(map).t+box(map).b)/2)?.className||'':'missing',
+                    budgetTop:budget?document.elementFromPoint((box(budget).l+box(budget).r)/2,
+                        (box(budget).t+box(budget).b)/2)?.className||'':'missing'});
+        }
         return hidden?'hidden':'visible';
     })())";
     const auto handler = Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
         [hidden, completed = std::move(completed)](HRESULT result, LPCWSTR json) -> HRESULT {
-            completed(SUCCEEDED(result) && json != nullptr &&
-                std::wstring_view(json) == (hidden ? L"\"hidden\"" : L"\"visible\""));
+            const bool passed=SUCCEEDED(result) && json != nullptr &&
+                std::wstring_view(json) == (hidden ? L"\"hidden\"" : L"\"visible\"");
+            if(!passed) {
+                std::string diagnostic=result_text(result);
+                if(json) {
+                    diagnostic.clear();
+                    for(const auto character:std::wstring_view(json))
+                        diagnostic+=character<128?static_cast<char>(character):'?';
+                }
+                core::log(core::LogLevel::Warning,"HUD validation: "+diagnostic);
+            }
+            completed(passed);
             return S_OK;
         });
     return SUCCEEDED(impl_->webview->ExecuteScript(script, handler.Get()));
@@ -694,8 +786,8 @@ bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexc
         L"[data-mp-item-id=\"road.local\"]",
         L"[data-tool=zones]",
         L"[data-mp-item-id=\"zone.residential.2\"]",
-        L"[data-tool=build]",
-        L"[data-mp-category-id=safety]",
+        L"[data-tool=build][data-build-category=power]",
+        L"[data-tool=build][data-build-category=fire]",
         L"[data-mp-item-id=\"build.fire\"]",
         L"[data-tool=transit]",
         L"[data-mp-category-id=station]",
@@ -704,12 +796,12 @@ bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexc
         L"[data-mp-item-id=\"rail.track.single\"]",
         L"[data-tool=demolish]",
         L"[data-mp-item-id=\"demolish.any\"]",
-        L"[data-mp-category-id=utilities]",
+        L"[data-tool=build][data-build-category=power]",
         L"[data-mp-item-id=\"build.power\"]",
         L"[data-mp-item-id=\"build.solar\"]",
         L"[data-mp-item-id=\"build.water\"]",
         L"[data-mp-item-id=\"build.sewage\"]",
-        L"[data-tool=select]",
+        L".mp-construction-tray .mp-close",
         L"[data-tool=props]",
         L"[data-mp-item-id=\"prop.VendingMachine\"]",
         L"[data-mp-item-id=\"prop.Tree\"]",
@@ -722,20 +814,97 @@ bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexc
         L"[data-mp-prop-mode=\"Single\"]",
         L"[data-mp-prop-rotate]",
         L"#photoModeBtn",
-        L"[data-mp-category-id=waste]",
+        L"[data-mp-category-id=other]",
         L"[data-mp-item-id=\"build.landfill\"]",
         L"[data-mp-item-id=\"build.incinerator\"]",
-        L"[data-mp-category-id=places]",
+        L"[data-tool=build][data-build-category=parks]",
         L"[data-mp-item-id=\"build.park\"]",
         L"[data-mp-item-id=\"build.plaza\"]",
     };
-    if (index >= std::size(selectors)) return false;
-    const std::wstring script = std::wstring(L"(()=>{const b=document.querySelector('") +
-        selectors[index] + L"');const found=!!b;const disabled=!!b?.disabled;" +
+    // These expressions remain scoped to the mounted construction tray and
+    // click the shipped React controls. They cover numeric command payloads
+    // that a plain item selector cannot exercise. Keep road mode/elevation and
+    // zone density restored before the acceptance scenario places its object.
+    static const wchar_t* numeric_control_expressions[] = {
+        L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>['高架6m','+6m'].some(t=>b.textContent.trim().endsWith(t)))",
+        L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>['地表','Ground'].some(t=>b.textContent.trim().endsWith(t)))",
+        L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>['グリッド','Grid'].some(t=>b.textContent.trim().endsWith(t)))",
+        L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>b.textContent.trim()==='64m')",
+        L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>['直線','Straight'].some(t=>b.textContent.trim().endsWith(t)))",
+        L"document.querySelector('[data-mp-item-id=\"zone.residential.3\"]')",
+        L"[...document.querySelectorAll('.mp-assist-bar button')].find(b=>['最大','Max'].some(t=>b.textContent.trim()===t))",
+        L"document.querySelector('[data-mp-item-id=\"zone.residential.2\"]')",
+    };
+    // Full-run controls start at 46.  They intentionally repeat a few earlier
+    // construction selectors so the native acceptance state machine can use a
+    // single contiguous workflow without changing the stable 0--45 contract.
+    // Every entry resolves a shipped, user-facing DOM control and follows its
+    // normal click handler/WebView message path; none injects tutorial state.
+    static const wchar_t* workflow_control_expressions[] = {
+        L"document.getElementById('mapBtn')",                                      // 46 Overview camera
+        L"document.getElementById('cityCenterBtn')",                               // 47 Return camera
+        L"document.querySelector('[data-tool=\"build\"][data-build-category=\"power\"]')", // 48 Power
+        L"document.querySelector('[data-tool=\"build\"][data-build-category=\"power\"]')", // 49 Power
+        L"document.querySelector('[data-mp-item-id=\"build.power\"]')",            // 50 Power facility
+        L"document.querySelector('[data-mp-item-id=\"build.water\"]')",            // 51 Water facility
+        L"document.querySelector('[data-mp-item-id=\"build.sewage\"]')",           // 52 Sewage facility
+        L"document.querySelector('[data-tool=\"build\"][data-build-category=\"power\"]')", // 53 Power network
+        L"document.querySelector('[data-mp-item-id=\"utility.line.power\"]')",     // 54 Power line
+        L"document.querySelector('[data-mp-item-id=\"utility.line.water\"]')",     // 55 Water pipe
+        L"document.querySelector('[data-mp-item-id=\"utility.line.sewage\"]')",    // 56 Sewage pipe
+        L"document.querySelector('.mp-construction-tray .mp-close')",                // 57 Close to inspection
+        L"document.getElementById('inspectionModeToggle')",                         // 58 Inspection analysis
+        L"document.getElementById('inspectorClose')",                               // 59 Close inspection
+        L"document.getElementById('heatBtn')",                                      // 60 Data views
+        L"document.querySelector('[data-view-control=\"DataDevelopment\"]')",      // 61 Development view
+        L"document.querySelector('#heatmapPanel [data-close-data]')",                // 62 Close data views
+        L"document.querySelector('[data-tool=\"budget\"]')",                      // 63 Finance
+        L"document.querySelector('[data-nav=\"budget\"] [data-pane=\"bud-month\"]')",   // 64 Cash flow
+        L"document.querySelector('[data-nav=\"budget\"] [data-pane=\"bud-tax\"]')",     // 65 Tax
+        L"document.querySelector('[data-nav=\"budget\"] [data-pane=\"bud-maint\"]')",   // 66 Maintenance
+        L"document.querySelector('[data-nav=\"budget\"] [data-pane=\"bud-citizen\"]')", // 67 Fees/support
+        L"document.querySelector('[data-nav=\"budget\"] [data-pane=\"bud-debt\"]')",    // 68 Debt
+        L"document.querySelector('[data-win=\"budget\"] [data-close-modal]')",     // 69 Close finance
+        L"document.querySelector('[data-tool=\"transit\"]')",                     // 70 Rail tray
+        L"document.querySelector('[data-mp-category-id=\"station\"]')",            // 71 Stations/depot
+        L"document.querySelector('[data-mp-item-id=\"rail.station.local\"]')",     // 72 Local station
+        L"document.querySelector('[data-mp-item-id=\"rail.depot\"]')",             // 73 Depot
+        L"document.querySelector('[data-mp-category-id=\"track\"]')",              // 74 Track
+        L"document.querySelector('[data-mp-item-id=\"rail.track.double\"]')",      // 75 Double track
+        L"document.querySelector('[data-mp-category-id=\"service\"]')",            // 76 Services
+        L"document.querySelector('[data-mp-rail-route-start=\"local\"]')",         // 77 Start local line
+        L"[...document.querySelectorAll('[data-mp-rail-line-finish],#railLineFinish')].find(b=>b.getClientRects().length>0)", // 78 Open service
+        L"document.querySelector('[data-tool=\"routes\"]')",                      // 79 Rail management
+        L"document.querySelector('#routeList [data-act=\"see\"]')",                // 80 First line details
+        L"document.getElementById('routeEditBtn')",                                  // 81 Service editor
+        L"document.querySelector('[data-trainsets=\"up\"]')",                     // 82 Add trainset
+        L"document.querySelector('[data-fare=\"+\"]')",                           // 83 Increase fare
+        L"document.querySelector('[data-tutorial-library-open]')",                   // 84 Tutorial library
+        L"document.querySelector('[data-tutorial-course=\"FirstCity\"]')",         // 85 Start First City
+        L"document.getElementById('tutorialClose')",                                 // 86 Close completed tutorial
+        L"document.querySelector('[data-mp-demolition-undo]')",                       // 87 Undo demolition
+        L"document.querySelector('[data-tool=\"build\"][data-build-category=\"power\"]')", // 88 Power
+        L"document.querySelector('[data-tool=\"build\"][data-build-category=\"water\"]')", // 89 Water
+        L"document.querySelector('[data-tool=\"build\"][data-build-category=\"fire\"]')",  // 90 Fire
+        L"document.querySelector('[data-tool=\"build\"][data-build-category=\"parks\"]')", // 91 Parks
+        L"document.querySelector('[data-mp-category-id=\"other\"]')",       // 92 Other tab in Build tray
+    };
+    constexpr auto selector_count = std::size(selectors);
+    constexpr auto numeric_count = std::size(numeric_control_expressions);
+    constexpr auto workflow_count = std::size(workflow_control_expressions);
+    if (index >= selector_count + numeric_count + workflow_count) return false;
+    const std::wstring target = index < selector_count ?
+        std::wstring(L"document.querySelector('") + selectors[index] + L"')" :
+        index < selector_count + numeric_count ?
+            numeric_control_expressions[index - selector_count] :
+            workflow_control_expressions[index - selector_count - numeric_count];
+    const std::wstring script = std::wstring(L"(()=>{const b=") + target +
+        L";const found=!!b;const disabled=!!b?.disabled;const visible=!!b&&b.getClientRects().length>0&&getComputedStyle(b).visibility!=='hidden';" +
         L"window.chrome?.webview?.postMessage({type:'constructionExerciseDiagnostic',index:" +
         std::to_wstring(index) +
         L",found,disabled,activeFeature:window.MetroplexUI?.activeFeature?.()??''});" +
-        L"if(!b||b.disabled)return false;b.click();return true;})()";
+        L"if(!b||b.disabled||(" + std::to_wstring(index >= selector_count + numeric_count) +
+        L"&&!visible))return false;b.click();return true;})()";
     return SUCCEEDED(impl_->webview->ExecuteScript(script.c_str(), nullptr));
 }
 

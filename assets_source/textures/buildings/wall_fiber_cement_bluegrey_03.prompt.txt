@@ -1,0 +1,9 @@
+Generated with OpenAI built-in image generation on 2026-09-22.
+Use case: photorealistic-natural
+Asset type: seamless base-color texture for real-time Japanese city-building facade, square 1:1
+Primary request: straight-on flat orthographic swatch of weathered blue-gray painted fiber-cement horizontal lap siding used on modest Japanese urban houses and small mixed-use buildings.
+Materials/textures: narrow 150 mm courses, very subtle chalking and microscopic grain, realistic restrained paint variation, crisp but understated horizontal lap joints. Even color across the tile.
+Lighting/mood: neutral diffuse albedo, completely even illumination, no directional highlights or cast shadow.
+Composition/framing: fill entire frame with surface, parallel horizontal courses with repeatable left/right and top/bottom edges, no perspective.
+Constraints: seamless tileable material, detailed but quiet at game scale.
+Avoid: windows, doors, trim, text, graffiti, strong stains, vignette, scene elements, baked sunlight, geometric perspective, obvious repeated large blemishes.

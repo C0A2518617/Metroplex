@@ -38,6 +38,14 @@ double safe_ratio(double numerator, double denominator, double fallback = 0.0) n
     return numerator / denominator;
 }
 
+// Keep invariant validation on scalar fields. An initializer_list materializes
+// every value in a temporary array before checking the first one, which is
+// disproportionately expensive in the per-tick validation pass.
+template <typename... Values>
+bool all_finite(Values... values) noexcept {
+    return (... && std::isfinite(values));
+}
+
 std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
     hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
     return hash * 0x100000001B3ULL;
@@ -1144,30 +1152,37 @@ bool AggregateEconomy::validate_invariants() const noexcept {
         if (!std::isfinite(chunk.household_income) || chunk.household_income < 0.0 ||
             !std::isfinite(chunk.household_demand) || chunk.household_demand < 0.0) return false;
         for (const auto& cohort : chunk.household_cohorts) {
-            for (const auto value : {cohort.labor_force, cohort.employed, cohort.unemployed, cohort.wage_income,
-                cohort.disposable_income, cohort.consumption_capacity, cohort.housing_cost_burden, cohort.tax_burden}) {
-                if (!std::isfinite(value) || value < 0.0) return false;
-            }
+            if (!all_finite(cohort.labor_force, cohort.employed, cohort.unemployed, cohort.wage_income,
+                    cohort.disposable_income, cohort.consumption_capacity, cohort.housing_cost_burden, cohort.tax_burden) ||
+                cohort.labor_force < 0.0 || cohort.employed < 0.0 || cohort.unemployed < 0.0 || cohort.wage_income < 0.0 ||
+                cohort.disposable_income < 0.0 || cohort.consumption_capacity < 0.0 ||
+                cohort.housing_cost_burden < 0.0 || cohort.tax_burden < 0.0) return false;
             if (cohort.employed > cohort.labor_force + 1.0e-6 || cohort.unemployed > cohort.labor_force + 1.0e-6 ||
                 cohort.housing_cost_burden > 1.0 || cohort.tax_burden > 1.0) return false;
         }
         for (const auto& firm : chunk.firms) {
-            for (const auto value : {firm.establishment_activity, firm.jobs_available, firm.jobs_filled, firm.vacancies,
-                firm.wage_level, firm.wage_expenditure, firm.revenue, firm.operating_cost, firm.profitability,
-                firm.viability, firm.closure_pressure, firm.expansion_pressure, firm.external_demand, firm.exports, firm.imports}) {
-                if (!std::isfinite(value)) return false;
-            }
+            if (!all_finite(firm.establishment_activity, firm.jobs_available, firm.jobs_filled, firm.vacancies,
+                    firm.wage_level, firm.wage_expenditure, firm.revenue, firm.operating_cost, firm.profitability,
+                    firm.viability, firm.closure_pressure, firm.expansion_pressure, firm.external_demand,
+                    firm.exports, firm.imports)) return false;
             if (firm.jobs_available < 0.0 || firm.jobs_filled < 0.0 || firm.jobs_filled > firm.jobs_available + 1.0e-6 ||
                 firm.vacancies < 0.0 || firm.wage_level < 0.0 || firm.wage_expenditure < 0.0 || firm.revenue < 0.0 ||
                 firm.operating_cost < 0.0 || firm.viability < 0.0 || firm.viability > 1.0 || firm.closure_pressure < 0.0 ||
                 firm.closure_pressure > 1.0 || firm.expansion_pressure < 0.0 || firm.expansion_pressure > 1.0 || firm.exports < 0.0 || firm.imports < 0.0) return false;
         }
-        for (const auto value : {chunk.disposable_income, chunk.consumption_capacity, chunk.housing_cost_burden, chunk.tax_burden,
-            chunk.commercial_activity, chunk.industrial_activity, chunk.office_activity, chunk.office_demand,
-            chunk.office_jobs_available, chunk.office_jobs_filled, chunk.office_vacancies, chunk.office_tax_base,
-            chunk.jobs_available, chunk.jobs_filled, chunk.vacancies,
-            chunk.average_wage, chunk.firm_revenue, chunk.firm_costs, chunk.economic_output, chunk.tax_base,
-            chunk.external_demand, chunk.external_exports, chunk.external_imports}) if (!std::isfinite(value) || value < 0.0) return false;
+        if (!all_finite(chunk.disposable_income, chunk.consumption_capacity, chunk.housing_cost_burden, chunk.tax_burden,
+                chunk.commercial_activity, chunk.industrial_activity, chunk.office_activity, chunk.office_demand,
+                chunk.office_jobs_available, chunk.office_jobs_filled, chunk.office_vacancies, chunk.office_tax_base,
+                chunk.jobs_available, chunk.jobs_filled, chunk.vacancies, chunk.average_wage, chunk.firm_revenue,
+                chunk.firm_costs, chunk.economic_output, chunk.tax_base, chunk.external_demand, chunk.external_exports,
+                chunk.external_imports) ||
+            chunk.disposable_income < 0.0 || chunk.consumption_capacity < 0.0 || chunk.housing_cost_burden < 0.0 ||
+            chunk.tax_burden < 0.0 || chunk.commercial_activity < 0.0 || chunk.industrial_activity < 0.0 ||
+            chunk.office_activity < 0.0 || chunk.office_demand < 0.0 || chunk.office_jobs_available < 0.0 ||
+            chunk.office_jobs_filled < 0.0 || chunk.office_vacancies < 0.0 || chunk.office_tax_base < 0.0 ||
+            chunk.jobs_available < 0.0 || chunk.jobs_filled < 0.0 || chunk.vacancies < 0.0 || chunk.average_wage < 0.0 ||
+            chunk.firm_revenue < 0.0 || chunk.firm_costs < 0.0 || chunk.economic_output < 0.0 || chunk.tax_base < 0.0 ||
+            chunk.external_demand < 0.0 || chunk.external_exports < 0.0 || chunk.external_imports < 0.0) return false;
         if (chunk.housing_cost_burden > 1.0 || chunk.tax_burden > 1.0 || chunk.commercial_activity > 1.0 || chunk.industrial_activity > 1.0 ||
             chunk.office_activity > 1.0 || chunk.office_demand > 1.0 || chunk.office_jobs_filled > chunk.office_jobs_available + 1.0e-6) return false;
     }
@@ -1182,18 +1197,27 @@ bool AggregateEconomy::validate_invariants() const noexcept {
             input.commercial < 0.0 || input.industrial < 0.0 || input.office < 0.0) return false;
     }
     for (const auto& input : firm_inputs_) {
-        for (const auto value : {input.tax_burden, input.office_tax_burden, input.residential_tax_burden,
-            input.commercial_tax_burden, input.industrial_tax_burden})
-            if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
+        if (!all_finite(input.tax_burden, input.office_tax_burden, input.residential_tax_burden,
+                input.commercial_tax_burden, input.industrial_tax_burden) ||
+            input.tax_burden < 0.0 || input.tax_burden > 1.0 ||
+            input.office_tax_burden < 0.0 || input.office_tax_burden > 1.0 ||
+            input.residential_tax_burden < 0.0 || input.residential_tax_burden > 1.0 ||
+            input.commercial_tax_burden < 0.0 || input.commercial_tax_burden > 1.0 ||
+            input.industrial_tax_burden < 0.0 || input.industrial_tax_burden > 1.0) return false;
         for (const auto value : input.household_support_per_resident)
             if (!std::isfinite(value) || value < 0.0 || value > 500.0) return false;
         for (const auto value : input.healthcare_fee_per_resident)
             if (!std::isfinite(value) || value < 0.0 || value > 500.0) return false;
     }
     const auto& external = external_economy_;
-    for (const auto value : {external.consumer_demand_index, external.industrial_demand_index, external.labor_supply_index,
-        external.goods_supply_index, external.capital_availability, external.import_capacity, external.export_capacity,
-        external.regional_wage_reference, external.regional_condition, external.interest_rate, external.currency_index}) if (!std::isfinite(value) || value < 0.0) return false;
+    if (!all_finite(external.consumer_demand_index, external.industrial_demand_index, external.labor_supply_index,
+            external.goods_supply_index, external.capital_availability, external.import_capacity, external.export_capacity,
+            external.regional_wage_reference, external.regional_condition, external.interest_rate, external.currency_index) ||
+        external.consumer_demand_index < 0.0 || external.industrial_demand_index < 0.0 ||
+        external.labor_supply_index < 0.0 || external.goods_supply_index < 0.0 ||
+        external.capital_availability < 0.0 || external.import_capacity < 0.0 || external.export_capacity < 0.0 ||
+        external.regional_wage_reference < 0.0 || external.regional_condition < 0.0 || external.interest_rate < 0.0 ||
+        external.currency_index < 0.0) return false;
     if (external.regional_condition > 1.0 || external.interest_rate > 1.0) return false;
     return true;
 }

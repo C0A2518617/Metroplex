@@ -43,6 +43,9 @@ struct ZonedParcelBridgeConfig {
     double low_density_maximum_frontage = 8.0;
     double medium_density_maximum_frontage = 12.0;
     double parcel_depth = 10.0;
+    // Opt-in deep high-density sites; zero preserves all legacy parcel shapes.
+    // Expansion requires complete matching high-density zoning behind frontage.
+    double high_density_maximum_depth = 0.0;
     double road_search_radius = 16.0;
     double frontage_row_tolerance = 1.25;
     const terrain::TerrainHeightfield* terrain = nullptr;
@@ -73,5 +76,19 @@ struct ZonedParcelBridgeMetrics {
     ZonedParcelBridgeConfig config = {},
     ZonedParcelBridgeMetrics* metrics = nullptr,
     ZonedParcelBridgeCache* cache = nullptr);
+
+// Exact comparison of authoritative formation inputs, including candidate
+// order, density and orientation. Do not substitute zoning-policy dirty bits:
+// off-world frontage may belong to a different, nearest simulation chunk.
+[[nodiscard]] bool same_parcel_formation(
+    const ParcelFormationInput& left, const ParcelFormationInput& right) noexcept;
+
+// The previous inputs must describe the last zoning formation, not an authored
+// fixture's seed parcels. The system is already initialized by its normal full
+// rebuild. A no-op preserves both vacant parcel identities and its state hash.
+[[nodiscard]] std::uint64_t rebuild_changed_zoned_parcels(
+    ParcelBuildingSystem& buildings,
+    std::span<const ParcelFormationInput> previous,
+    std::span<const ParcelFormationInput> current);
 
 } // namespace metroplex::building

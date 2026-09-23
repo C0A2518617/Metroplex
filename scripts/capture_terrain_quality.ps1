@@ -1,0 +1,124 @@
+param(
+    [string]$OutputRoot = 'out/terrain-quality',
+    [UInt64]$Seed = 1000,
+    [ValidateSet('mountain-close','mountain-whole','mountain-composed','mountain-hero','city-view','forest-cliff','shore','hachiyo-hills',
+        'lake-day-reflection','lake-sunset','lake-moon','slope-soil-rock')]
+    [string[]]$Views = @('mountain-close','mountain-whole','city-view','forest-cliff','shore'),
+    [ValidateSet('normal','cinematic')][string[]]$Modes = @('normal','cinematic'),
+    [ValidateSet('none','albedo','normal','rock','representation','shadow','surface-components')]
+    [string[]]$DebugPasses = @('none','albedo','normal','rock','representation','shadow'),
+    [ValidateRange(0,24)][double]$Hour = 13.5,
+    [ValidateRange(0.4,2.5)][double]$HeightScale = 1.0,
+    [ValidateRange(30,3600)][int]$WarmupFrames = 240,
+    [ValidateRange(5,300)][int]$Seconds = 45,
+    [ValidateRange(60,1800)][int]$TimeoutSeconds = 600
+)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$output = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($OutputRoot)) { $OutputRoot } else { Join-Path $root $OutputRoot }))
+if (Test-Path -LiteralPath $output) { throw 'Use a fresh output directory; prior captures are never overwritten.' }
+$exe = Join-Path $root 'build/web-ui-release/bin/metroplex.exe'
+if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing web-ui-release executable: $exe" }
+$jobs = @{
+    'mountain-close' = @{ Terrain='mountain-basin'; X=-3000; Z=5200; Target=450; Height=480; Pitch=1.10; Yaw=-0.55; Fov=0.733 }
+    'mountain-whole' = @{ Terrain='mountain-basin'; X=-3000; Z=5200; Target=350; Height=1400; Pitch=1.42; Yaw=-0.40; Fov=0.733 }
+    'mountain-composed' = @{ Terrain='mountain-basin'; X=-2500; Z=5200; Target=500; Height=1700; Pitch=1.30; Yaw=-0.40; Fov=0.733 }
+    'mountain-hero' = @{ Terrain='mountain-basin'; X=-2500; Z=5200; Target=450; Height=1000; Pitch=1.44; Yaw=-0.40; Fov=0.80 }
+    'city-view' = @{ PlayCity='50000'; Terrain='mountain-basin'; X=0; Z=0; Target=100; Height=1000; Pitch=1.25; Yaw=-1.15; Fov=0.733 }
+    'forest-cliff' = @{ Terrain='mountain-basin'; X=-3500; Z=5000; Target=300; Height=950; Pitch=1.00; Yaw=-0.75; Fov=0.733 }
+    'shore' = @{ Terrain='lakeside-basin'; X=0; Z=0; Height=240; Pitch=1.23; Yaw=-0.80; Fov=0.733; Shore=$true }
+    'hachiyo-hills' = @{ PlayCity='hachiyo'; X=0; Z=1500; Target=110; Height=950; Pitch=1.20; Yaw=-1.57; Fov=0.733 }
+    # Perspective forward azimuth is yaw. At 13.5h the sun is at -2.054 rad,
+    # at 17.5h -1.007 rad; the 22h moon is opposite the sun at -2.970 rad.
+    # A high pitch is a low look angle (pi/2 is horizontal): sky and water
+    # share the frame. LakeCenter places the target above the first lake.
+    'lake-day-reflection' = @{ Terrain='lakeside-basin'; X=0; Z=0; Height=220; Pitch=1.44; Yaw=-2.054; Fov=0.733; LakeCenter=$true; RecommendedHour=13.5 }
+    'lake-sunset' = @{ Terrain='lakeside-basin'; X=0; Z=0; Height=220; Pitch=1.49; Yaw=-1.007; Fov=0.733; LakeCenter=$true; RecommendedHour=17.5 }
+    'lake-moon' = @{ Terrain='lakeside-basin'; X=0; Z=0; Height=220; Pitch=1.53; Yaw=-2.970; Fov=0.733; LakeCenter=$true; RecommendedHour=22.0 }
+    'slope-soil-rock' = @{ Terrain='mountain-basin'; X=-3000; Z=5200; Target=450; Height=170; Pitch=1.03; Yaw=-0.55; Fov=0.680; RecommendedHour=13.5 }
+}
+$culture = [Globalization.CultureInfo]::InvariantCulture
+function Number([double]$value) { return $value.ToString('R',$culture) }
+New-Item -ItemType Directory -Path $output | Out-Null
+$manifest = [ordered]@{
+    created = (Get-Date).ToString('o'); executable = $exe
+    executable_sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    shader_sha256 = @{}
+    seed = $Seed; hour = $Hour; height_scale = $HeightScale
+    warmup_frames = $WarmupFrames; seconds = $Seconds; captures = @()
+}
+Get-ChildItem -LiteralPath (Join-Path $root 'build/web-ui-release/bin/shaders') -Filter '*.cso' | ForEach-Object {
+    $manifest.shader_sha256[$_.Name] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+foreach ($view in $Views) {
+    $job = $jobs[$view]
+    foreach ($mode in $Modes) {
+        foreach ($debug in $DebugPasses) {
+            $stem = "$view-$mode-$debug"
+            $folder = Join-Path $output $stem
+            $profile = Join-Path $folder 'profile'
+            New-Item -ItemType Directory -Path $profile -Force | Out-Null
+            $report = Join-Path $folder 'result.txt'
+            $bmp = "$report.scene.bmp"
+            $args = @('--perf-ui-soak','--perf-fixed-ui','--perf-still-camera','--perf-paused',
+                '--perf-cap-60','--perf-width=1920','--perf-height=1080',
+                '--perf-scene-capture',"--perf-warmup=$WarmupFrames","--perf-seconds=$Seconds",
+                "--time-of-day=$(Number $Hour)",
+                "--perf-camera-x=$(Number $job.X)","--perf-camera-z=$(Number $job.Z)",
+                "--perf-camera-height=$(Number ($job.Height * $HeightScale))","--perf-camera-pitch=$(Number $job.Pitch)",
+                "--perf-camera-yaw=$(Number $job.Yaw)","--perf-camera-fov=$(Number $job.Fov)",
+                ('--perf-profile="' + $profile + '"'),('--perf-capture="' + $report + '"'))
+            if ($job.PlayCity) { $args += "--play-city=$($job.PlayCity)" }
+            if ($job.Terrain) { $args += @("--terrain=$($job.Terrain)","--seed=$Seed") }
+            if ($job.Shore) { $args += '--perf-shore-camera' }
+            if ($job.LakeCenter) { $args += '--perf-lake-center-camera' }
+            if ($job.ContainsKey('Target')) { $args += "--perf-camera-target-height=$(Number $job.Target)" }
+            if ($mode -eq 'cinematic') { $args += '--cinematic' }
+            if ($debug -ne 'none') { $args += "--terrain-debug=$debug" }
+            $oldLocal = $env:LOCALAPPDATA
+            try {
+                $env:LOCALAPPDATA = $profile
+                $process = Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $root `
+                    -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $folder 'stdout.log') `
+                    -RedirectStandardError (Join-Path $folder 'stderr.log')
+            } finally { $env:LOCALAPPDATA = $oldLocal }
+            $null = $process.Handle
+            if (!$process.WaitForExit($TimeoutSeconds * 1000)) {
+                $process.Kill(); $process.WaitForExit()
+                throw "Capture timed out: $stem"
+            }
+            if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $bmp -PathType Leaf)) {
+                throw "Capture failed: $stem (exit $($process.ExitCode)); see $folder/stderr.log"
+            }
+            if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $manifest.executable_sha256) {
+                throw "Executable changed during capture: $stem"
+            }
+            foreach ($shaderName in $manifest.shader_sha256.Keys) {
+                $shaderPath = Join-Path $root "build/web-ui-release/bin/shaders/$shaderName"
+                if ((Get-FileHash -LiteralPath $shaderPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne
+                    $manifest.shader_sha256[$shaderName]) {
+                    throw "Shader changed during capture: $stem ($shaderName)"
+                }
+            }
+            $stream = [IO.File]::OpenRead($bmp)
+            try {
+                if ($stream.Length -lt 100000 -or $stream.ReadByte() -ne 66 -or $stream.ReadByte() -ne 77) {
+                    throw "Invalid BMP capture: $bmp"
+                }
+                $reader = [IO.BinaryReader]::new($stream)
+                $stream.Position = 18
+                if ($reader.ReadInt32() -ne 1920 -or [Math]::Abs($reader.ReadInt32()) -ne 1080) {
+                    throw "Unexpected BMP dimensions: $bmp"
+                }
+            } finally { $stream.Dispose() }
+            $manifest.captures += [ordered]@{
+                view=$view; mode=$mode; debug=$debug; terrain=$job.Terrain; play_city=$job.PlayCity
+                recommended_hour=$job.RecommendedHour
+                image=$bmp; sha256=(Get-FileHash -LiteralPath $bmp -Algorithm SHA256).Hash.ToLowerInvariant()
+                arguments=$args
+            }
+            $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $output 'capture-manifest.json') -Encoding utf8
+            Write-Output "Captured $stem"
+        }
+    }
+}

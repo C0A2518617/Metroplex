@@ -1,0 +1,10 @@
+Tool: OpenAI built-in image_gen
+Generated source: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-b20aa3fd-183f-4233-b7bb-245069ac3d8f.png
+
+Create a NEW raster game texture, not a screenshot edit.
+
+Subject: shallow interior of a small independent Japanese neighborhood bakery and local retail shop, viewed almost perfectly straight-on from outside at eye level, for use as a storefront-window interior impostor. Show low wood shelving, a restrained glass-free wooden display counter, baskets and trays with varied bread loaves, rolls and a few wrapped local goods, plus a dim shallow aisle and back shelving. Natural wood, linen, muted cream and baked-bread tones, gently varied and slightly worn, low contrast, calm diffuse interior illumination, believable local-shop depth without luxury styling.
+
+Composition/output: exact 3:2 landscape composition, useful interior content fills the canvas edge-to-edge. Near-orthographic frontal view, no perspective skew, no fisheye. This is a color/albedo-plus-subtle-interior-light game window impostor.
+
+Strict exclusions: no window frame, no mullions, no glass storefront reflection, no exterior wall, no facade, no exterior door, no sign, no menu, no price cards, no readable writing, no logos, no people, no silhouettes, no vehicles, no street, no sky, no baked exterior sunlight, no hard cast sunlight, no bloom, no blown whites, no cinematic color grade. Do not render a completed game screenshot or a standalone building. Keep highlights soft and below clipping; preserve dark recesses and shelf depth.

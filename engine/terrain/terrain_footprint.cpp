@@ -152,4 +152,15 @@ sample_footprint_render_height_extrema(
     return result;
 }
 
+bool terrain_supports_facility(
+    const TerrainHeightfield& terrain,
+    const RotatedTerrainFootprint& footprint,
+    double maximum_relief) noexcept {
+    if (!std::isfinite(maximum_relief) || maximum_relief < 0.0)
+        return false;
+    const auto extrema = sample_footprint_render_height_extrema(
+        terrain, footprint);
+    return extrema.has_value() && extrema->relief() <= maximum_relief;
+}
+
 } // namespace metroplex::terrain

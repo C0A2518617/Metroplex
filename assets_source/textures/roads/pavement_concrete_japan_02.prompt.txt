@@ -1,0 +1,5 @@
+Generator: OpenAI built-in image generation
+Date: 2026-09-20
+Use: seamless tileable Japanese station-side pedestrian pavement base color
+Prompt: Photorealistic orthographic pale gray cast-concrete paving slabs, subtle fine sand aggregate and restrained warm/cool mottling; regular 60 cm square grid aligned for seamless tiling; neutral diffuse overcast capture with no directional light or baked shadow. No tactile paving, litter, leaves, drains, text, logos, watermark, vignette, border, large stains, deep cracks, gloss, or central motif.
+Inspection: accepted candidate. Joint rhythm is legible at street-camera range and the concrete has restrained local variation. Runtime seam, scale, and mip behavior require renderer QA.

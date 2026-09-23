@@ -46,6 +46,17 @@ branding.
 vcpkg remains available for native dependencies. Web build dependencies are
 managed separately through the committed npm lockfile.
 
+## Generated terrain materials (2026-09-22)
+
+The weathered rock, dry grass, hillside soil, forest floor and angular scree
+albedos in `assets_source/textures/roads/terrain_*_01.png` were created for
+Metroplex with the built-in OpenAI image generation tool. They do not use
+Cities: Skylines II textures. Prompts, source artifact identifiers, physical
+scales and inspection notes are retained in
+`assets_source/textures/roads/terrain_materials_20260922.provenance.txt` and
+`docs/TERRAIN_TEXTURE_GENERATION_20260922.md`. They are project-generated
+artwork, not a third-party texture pack or scanned physical material set.
+
 ## React runtime
 
 The mandatory Web UI build bundles React, React DOM, and Scheduler into

@@ -1,18 +1,24 @@
 #include "engine/graphics/metro_view.h"
+#include "engine/graphics/terrain_rocks.h"
+#include "engine/graphics/hachiyo_surface_mesh.h"
 #include "engine/terrain/hachiyo_region.h"
 #include "engine/graphics/rail_render.h"
 
 #include "engine/terrain/hydrology.h"
+#include "engine/terrain/road_construction.h"
 #include "engine/terrain/terrain_material.h"
 #include "engine/terrain/water_geography.h"
 #include "engine/transport/road_geometry.h"
+#include "engine/transport/road_corridor.h"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <numbers>
+#include <unordered_map>
 #include <vector>
 
 namespace metroplex::graphics {
@@ -83,7 +89,8 @@ struct OverviewWaterRibbonPoint {
 };
 
 std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t>& visual,
-    std::span<const OverviewWaterRibbonPoint> points, const terrain::TerrainHeightfield& heightfield) {
+    std::span<const OverviewWaterRibbonPoint> points, const terrain::TerrainHeightfield& heightfield,
+    double overview_offset, std::uint32_t cross_sections = 16U) {
     if (points.size() < 2U) return 0U;
     for (std::size_t index = 0U; index < points.size(); ++index) {
         const auto& point = points[index];
@@ -96,10 +103,10 @@ std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     // Points arrive at the resident +0.02 m water level. Move this fallback to
     // the public overview offset so detailed water wins depth in overlap.
-    constexpr float layer = static_cast<float>(metro_overview_water_surface_offset_m - 0.02);
+    const float layer = static_cast<float>(overview_offset - 0.02);
     const auto water_visual = terrain::pack_terrain_visual(
         true, terrain::WaterBodyType::River, 0.0F, 0.5F);
-    constexpr std::uint32_t cross_sections = 16U;
+    cross_sections=std::clamp(cross_sections,2U,16U);
     for (std::size_t index = 0U; index < points.size(); ++index) {
         const auto& point = points[index];
         const auto& previous = points[index == 0U ? index : index - 1U];
@@ -136,7 +143,8 @@ std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t
 
 std::size_t append_lake_disc(TerrainRenderMesh& mesh, std::vector<std::uint8_t>& visual,
     const terrain::TerrainAuthoredLake& lake, double draw_height,
-    std::uint32_t segment_count, const terrain::TerrainHeightfield& heightfield) {
+    std::uint32_t segment_count, const terrain::TerrainHeightfield& heightfield,
+    double overview_offset, std::uint32_t ring_count = 24U) {
     if (!std::isfinite(lake.world_x) || !std::isfinite(lake.world_z) ||
         !std::isfinite(lake.major_radius) || !std::isfinite(lake.minor_radius) ||
         !std::isfinite(lake.rotation) || !std::isfinite(draw_height) ||
@@ -145,7 +153,7 @@ std::size_t append_lake_disc(TerrainRenderMesh& mesh, std::vector<std::uint8_t>&
     // draw_height includes the resident +0.02 m offset; lakes follow the same
     // below-detail contract as river ribbons.
     const float y = static_cast<float>(draw_height +
-        metro_overview_water_surface_offset_m - 0.02);
+        overview_offset - 0.02);
     const auto water_visual = terrain::pack_terrain_visual(
         true, terrain::WaterBodyType::Lake, 0.0F, 0.5F);
     mesh.vertices.push_back({{static_cast<float>(lake.world_x), y,
@@ -155,7 +163,7 @@ std::size_t append_lake_disc(TerrainRenderMesh& mesh, std::vector<std::uint8_t>&
     visual.push_back(water_visual);
     const double cosine = std::cos(lake.rotation);
     const double sine = std::sin(lake.rotation);
-    constexpr std::uint32_t rings = 24U;
+    const auto rings=std::clamp(ring_count,2U,24U);
     for (std::uint32_t ring = 1U; ring <= rings; ++ring) {
       const double radius = std::sin(std::numbers::pi * 0.5 * ring / rings);
       for (std::uint32_t segment = 0U; segment < segment_count; ++segment) {
@@ -212,8 +220,9 @@ void append_structure_box(RoadRenderMesh& mesh, const MetroOverviewStructure& st
         !std::isfinite(structure.rotation) || !std::isfinite(base_y)) return;
     const double width = std::max(minimum_footprint, structure.width);
     const double depth = std::max(minimum_footprint, structure.depth);
-    const double height = std::clamp(structure.height, 2.5, 420.0);
-    if (!(width > 0.0) || !(depth > 0.0)) return;
+    const double height = structure.height;
+    if (!std::isfinite(width) || !std::isfinite(depth) || !std::isfinite(height) ||
+        !(width > 0.0) || !(depth > 0.0) || !(height > 0.0)) return;
     const double c = std::cos(structure.rotation);
     const double s = std::sin(structure.rotation);
     const auto corner = [&](double local_x, double local_z, double y) {
@@ -338,6 +347,101 @@ MetroZoomBand metro_zoom_band(double world_height, double aspect) noexcept {
     return MetroZoomBand::Close;
 }
 
+MetroZoomBand metro_zoom_band(
+    double world_height,double aspect,MetroZoomBand previous) noexcept {
+    const auto raw=metro_zoom_band(world_height,aspect);
+    const auto raw_value=static_cast<int>(raw);
+    const auto previous_value=static_cast<int>(previous);
+    if(previous_value<static_cast<int>(MetroZoomBand::Close)||
+        previous_value>static_cast<int>(MetroZoomBand::Metropolitan)||
+        std::abs(raw_value-previous_value)>1) return raw;
+    if(raw==previous) return previous;
+    constexpr std::array<double,4U> boundaries{500.0,3000.0,15000.0,50000.0};
+    constexpr double hysteresis=.08;
+    const auto width=visible_world_width(world_height,aspect);
+    if(raw_value>previous_value) {
+        const auto boundary=boundaries[static_cast<std::size_t>(previous_value)];
+        return width>=boundary*(1.0+hysteresis)?raw:previous;
+    }
+    const auto boundary=boundaries[static_cast<std::size_t>(raw_value)];
+    return width<boundary*(1.0-hysteresis)?raw:previous;
+}
+
+void MetroOverviewSurfaceSampler::clear() noexcept {
+    bounds_={1.0,1.0,-1.0,-1.0};columns_=rows_=0U;
+    triangles_.clear();cells_.clear();
+}
+
+void MetroOverviewSurfaceSampler::activate(const MetroOverviewMesh& mesh) {
+    clear();
+    const auto vertex_count=std::min(mesh.core_vertex_count,mesh.terrain.vertices.size());
+    const auto index_count=std::min(mesh.core_index_count,mesh.terrain.indices.size());
+    if(vertex_count==0U||index_count<3U||!metro_bounds_valid(mesh.bounds)) return;
+    bounds_=mesh.bounds;
+    columns_=rows_=std::clamp(mesh.resolution,16U,128U);
+    cells_.resize(static_cast<std::size_t>(columns_)*rows_);
+    const double width=bounds_.maximum_x-bounds_.minimum_x;
+    const double depth=bounds_.maximum_y-bounds_.minimum_y;
+    const auto cell_x=[&](double x) { return std::min(columns_-1U,static_cast<std::uint32_t>(
+        std::clamp((x-bounds_.minimum_x)/width,0.0,1.0)*columns_)); };
+    const auto cell_z=[&](double z) { return std::min(rows_-1U,static_cast<std::uint32_t>(
+        std::clamp((z-bounds_.minimum_y)/depth,0.0,1.0)*rows_)); };
+    triangles_.reserve(index_count/3U);
+    for(std::size_t offset=0U;offset+2U<index_count;offset+=3U) {
+        const std::array<std::uint32_t,3U> indices{mesh.terrain.indices[offset],
+            mesh.terrain.indices[offset+1U],mesh.terrain.indices[offset+2U]};
+        if(indices[0]>=vertex_count||indices[1]>=vertex_count||indices[2]>=vertex_count) continue;
+        Triangle triangle{};
+        for(std::size_t corner=0U;corner<3U;++corner) {
+            const auto& position=mesh.terrain.vertices[indices[corner]].position;
+            triangle.x[corner]=position[0];triangle.y[corner]=position[1];triangle.z[corner]=position[2];
+        }
+        const double area=(triangle.x[1]-triangle.x[0])*(triangle.z[2]-triangle.z[0])-
+            (triangle.z[1]-triangle.z[0])*(triangle.x[2]-triangle.x[0]);
+        if(std::abs(area)<=1.0e-9) continue;
+        const auto triangle_index=static_cast<std::uint32_t>(triangles_.size());
+        triangles_.push_back(triangle);
+        const auto min_x=cell_x(std::min({triangle.x[0],triangle.x[1],triangle.x[2]}));
+        const auto max_x=cell_x(std::max({triangle.x[0],triangle.x[1],triangle.x[2]}));
+        const auto min_z=cell_z(std::min({triangle.z[0],triangle.z[1],triangle.z[2]}));
+        const auto max_z=cell_z(std::max({triangle.z[0],triangle.z[1],triangle.z[2]}));
+        for(auto z=min_z;z<=max_z;++z) for(auto x=min_x;x<=max_x;++x)
+            cells_[static_cast<std::size_t>(z)*columns_+x].push_back(triangle_index);
+    }
+}
+
+double MetroOverviewSurfaceSampler::sample(double x,double z) const noexcept {
+    const auto missing=std::numeric_limits<double>::quiet_NaN();
+    if(!std::isfinite(x)||!std::isfinite(z)||columns_==0U||!point_in_bounds(x,z,bounds_)) return missing;
+    const auto column=std::min(columns_-1U,static_cast<std::uint32_t>(
+        (x-bounds_.minimum_x)/(bounds_.maximum_x-bounds_.minimum_x)*columns_));
+    const auto row=std::min(rows_-1U,static_cast<std::uint32_t>(
+        (z-bounds_.minimum_y)/(bounds_.maximum_y-bounds_.minimum_y)*rows_));
+    for(const auto index:cells_[static_cast<std::size_t>(row)*columns_+column]) {
+        const auto& t=triangles_[index];
+        const double denominator=(t.z[1]-t.z[2])*(t.x[0]-t.x[2])+
+            (t.x[2]-t.x[1])*(t.z[0]-t.z[2]);
+        if(std::abs(denominator)<=1.0e-12) continue;
+        const double a=((t.z[1]-t.z[2])*(x-t.x[2])+(t.x[2]-t.x[1])*(z-t.z[2]))/denominator;
+        const double b=((t.z[2]-t.z[0])*(x-t.x[2])+(t.x[0]-t.x[2])*(z-t.z[2]))/denominator;
+        const double c=1.0-a-b;
+        constexpr double epsilon=1.0e-6;
+        if(a>=-epsilon&&b>=-epsilon&&c>=-epsilon)
+            return a*t.y[0]+b*t.y[1]+c*t.y[2];
+    }
+    return missing;
+}
+
+std::size_t MetroOverviewSurfaceSampler::sample_many(
+    std::span<const transport::RoadWorldPosition> positions,
+    std::span<double> heights) const noexcept {
+    const auto count=std::min({positions.size(),heights.size(),
+        metro_overview_maximum_surface_samples_per_batch});
+    for(std::size_t index=0U;index<count;++index)
+        heights[index]=sample(positions[index].x,positions[index].y);
+    return count;
+}
+
 const char* metro_zoom_band_name(MetroZoomBand band) noexcept {
     switch (band) {
     case MetroZoomBand::Block: return "BLOCK";
@@ -364,6 +468,10 @@ bool metro_draw_detailed_water(MetroZoomBand band) noexcept {
 
 bool metro_draw_buildings(MetroZoomBand band, bool overview_covers_view) noexcept {
     return band <= MetroZoomBand::Block || !overview_covers_view;
+}
+
+bool metro_draw_vegetation(MetroZoomBand band) noexcept {
+    return band <= MetroZoomBand::City;
 }
 
 bool metro_draw_local_roads(MetroZoomBand band) noexcept {
@@ -636,12 +744,14 @@ MetroOverviewMesh build_metro_overview(
     const terrain::WaterGeographySnapshot* water,
     transport::RoadWorldPosition center,
     bool aggregate_overlay,
-    std::span<const MetroOverviewStructure> structures) {
+    std::span<const MetroOverviewStructure> structures,
+    bool coarse_only,
+    std::optional<transport::RoadWorldPosition> rock_focus) {
     MetroOverviewMesh result;
     // Near-city backdrop needs enough samples to preserve physical river
     // banks. The former 85-170 m cells could miss an entire 60 m channel.
-    result.resolution = heightfield.config().generator_version == terrain::terrain_generator_blueprint_version &&
-        band <= MetroZoomBand::Block ? 257U : metro_overview_resolution;
+    result.resolution = terrain::terrain_generator_is_blueprint(heightfield.config().generator_version) ?
+        (coarse_only ? 65U : band <= MetroZoomBand::Block ? 257U : 129U) : metro_overview_resolution;
     result.extent = metro_overview_extent(band);
     const auto cells = result.resolution - 1U;
     const double spacing = result.extent / static_cast<double>(cells);
@@ -661,8 +771,10 @@ MetroOverviewMesh build_metro_overview(
     const auto& config = heightfield.config();
     // Stencil now owns the overlap; a lowered near backdrop creates an actual
     // ledge (and an AO line) at every detailed tile boundary.
-    const float depth_separation = config.generator_version == terrain::terrain_generator_blueprint_version &&
-        band <= MetroZoomBand::Block ? 0.0F : metro_overview_depth_separation_m;
+    const float depth_separation = (terrain::terrain_generator_is_blueprint(config.generator_version) ||
+        terrain::terrain_generator_is_hachiyo(config.generator_version))
+        ? 0.0F : metro_overview_depth_separation_m;
+    result.depth_separation = depth_separation;
     const double water_level = config.water_level;
     for (std::uint32_t z = 0; z < result.resolution; ++z) {
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
@@ -716,8 +828,8 @@ MetroOverviewMesh build_metro_overview(
         if (downstream[index] >= 0) accumulation[static_cast<std::size_t>(downstream[index])] += accumulation[index];
     }
 
-    const bool draw_aggregate_overlay = aggregate_overlay && band >= MetroZoomBand::City;
-    const bool draw_structure_overlay = aggregate_overlay && band >= MetroZoomBand::District;
+    const bool draw_aggregate_overlay = !coarse_only && aggregate_overlay && band >= MetroZoomBand::City;
+    const bool draw_structure_overlay = !coarse_only && aggregate_overlay && band >= MetroZoomBand::District;
     // Water LOD must not change its predicate at the edge of the resident
     // hydrology snapshot. The snapshot includes ordinary RiverValley channels;
     // suppressing Overview accumulation in the near bands made the channel
@@ -760,7 +872,7 @@ MetroOverviewMesh build_metro_overview(
                     classified = {};
                 }
             }
-            if (config.generator_version == terrain::terrain_generator_blueprint_version) {
+            if (terrain::terrain_generator_is_blueprint(config.generator_version)) {
                 // Physical ribbons/discs own V4 water at every distance. A wet
                 // coarse vertex must not tint kilometre-wide ground triangles.
                 classified = {};
@@ -774,7 +886,12 @@ MetroOverviewMesh build_metro_overview(
             // Water is a material classification on this coarse mesh; retaining
             // the underlying terrain height guarantees ground coverage beneath
             // every wet sample even before a detailed water page is GPU-ready.
-            const float draw_height = height - depth_separation;
+            // V5 uses one material-classified water surface in both coarse
+            // and adaptive terrain; its sea must not fall back to the -18m
+            // bed outside the city. V6 retains separate ground/water meshes.
+            const float draw_height = (terrain::terrain_generator_is_hachiyo(config.generator_version) &&
+                authored.water && height<=authored.water_surface+.25 ?
+                static_cast<float>(authored.water_surface):height) - depth_separation;
             float nx = 0.0F;
             float ny = 1.0F;
             float nz = 0.0F;
@@ -792,7 +909,7 @@ MetroOverviewMesh build_metro_overview(
                 ny = inv;
                 nz = -dz * inv;
             }
-            if (config.generator_version == terrain::terrain_generator_blueprint_version) {
+            if (terrain::terrain_generator_is_blueprint(config.generator_version)) {
                 // Lighting must not measure slopes over kilometres outside
                 // the refined patch and 16 m inside it. Use the same physical
                 // normal baseline as refined and resident V6 terrain.
@@ -805,7 +922,7 @@ MetroOverviewMesh build_metro_overview(
             }
             result.terrain.vertices.push_back({
                 {static_cast<float>(world_x), draw_height, static_cast<float>(world_z)},
-                {nx, ny, nz}, -1.0F, config.generator_version == terrain::terrain_generator_blueprint_version &&
+                {nx, ny, nz}, -1.0F, terrain::terrain_generator_is_blueprint(config.generator_version) &&
                     authored.available && !authored.water ?
                     static_cast<float>(std::max(0.0, authored.river_bank_distance)) : -1.0F});
             std::uint8_t visual = terrain::pack_terrain_visual(false, terrain::WaterBodyType::Lake, 1.0F, curvature);
@@ -820,29 +937,26 @@ MetroOverviewMesh build_metro_overview(
             result.terrain_visual.push_back(visual);
         }
     }
-    // Retain the cheap horizon grid, but replace its cells over the finite
-    // Hachiyo region with a bounded 32 m geographic patch. A 131 km overview
-    // otherwise samples the entire city in only a handful of cells, losing
-    // rivers and field/forest patterns. This is generated by the existing LOD
-    // worker; it does not enable distant full-detail buildings.
-    const bool blueprint_patch=config.generator_version==terrain::terrain_generator_blueprint_version &&
+    // Retain coarse horizon cells away from authored geography. Hachiyo uses
+    // one bounded adaptive surface for the city and its continuing waterways;
+    // V6 retains its existing geographic-cell refinement.
+    const bool blueprint_patch=!coarse_only && terrain::terrain_generator_is_blueprint(config.generator_version) &&
         band>=MetroZoomBand::District;
-    const bool regional_patch=config.generator_version==terrain::terrain_generator_hachiyo_version;
+    // This finite authored region is also the physical depth surface beneath
+    // roads outside resident pages. A Metropolitan 97x97 grid has 2.7 km cells:
+    // interpolating its foothills across the zero-height city terrace buries
+    // roads and pavement. Keep the bounded regional surface in the permanent
+    // coarse fallback as well as the visual overview.
+    const bool regional_patch=terrain::terrain_generator_is_hachiyo(config.generator_version);
     const auto snap_cell=[&](double v,double origin,bool upper) {
         const double cell=(v-origin)/spacing;
         return static_cast<std::uint32_t>(std::clamp(upper ? std::ceil(cell) : std::floor(cell),0.0,static_cast<double>(cells)));
     };
-    // The close camera now shares the distant landscape. Preserve its local
-    // 32m surface instead of stretching a kilometre-wide triangle over lots.
-    const auto px0=snap_cell(blueprint_patch ? center.x-4096.0 : -512.0,origin_x,false);
-    const auto pz0=snap_cell(blueprint_patch ? center.y-4096.0 : -512.0,origin_z,false);
-    const auto px1=snap_cell(blueprint_patch ? center.x+4096.0 : terrain::hachiyo_width+512.0,origin_x,true);
-    const auto pz1=snap_cell(blueprint_patch ? center.y+4096.0 : terrain::hachiyo_depth+512.0,origin_z,true);
     // Refine the geographic water corridor itself, rather than lifting a blue
     // ribbon above an undersampled valley. A one-cell dry collar permits a
     // continuous transition to the horizon grid without moving the shoreline.
     std::vector<bool> geographic_cells(static_cast<std::size_t>(cells)*cells, false);
-    if (config.generator_version==terrain::terrain_generator_blueprint_version) {
+    if (terrain::terrain_generator_is_blueprint(config.generator_version)) {
         const auto mark=[&](double x,double z,double radius) {
             const auto x0=snap_cell(x-radius,origin_x,false),x1=snap_cell(x+radius,origin_x,true);
             const auto z0=snap_cell(z-radius,origin_z,false),z1=snap_cell(z+radius,origin_z,true);
@@ -858,16 +972,41 @@ MetroOverviewMesh build_metro_overview(
                 for(unsigned j=0;j<=count;++j) {
                     const double t=static_cast<double>(j)/count;
                     mark(a.world_x+(b.world_x-a.world_x)*t,a.world_z+(b.world_z-a.world_z)*t,
-                        std::max(a.width,b.width)*.5+spacing);
+                        std::max(a.width,b.width)*.5+(coarse_only?192.0:spacing));
                 }
             }
         }
         for(const auto& lake:heightfield.authored_lakes())
-            mark(lake.world_x,lake.world_z,std::max(lake.major_radius,lake.minor_radius)+spacing);
+            mark(lake.world_x,lake.world_z,std::max(lake.major_radius,lake.minor_radius)+
+                (coarse_only?128.0:spacing));
+    }
+    // V7 drainage channels are tens of metres wide. Preserve their physical
+    // silhouette in the overview instead of interpolating a whole mountain
+    // from 256-2000 m grid corners. The authored landform selects a bounded
+    // geographic patch; the same sampler and mixed-LOD edge contract used by
+    // river patches below keeps neighboring cells watertight.
+    std::vector<bool> mountain_cells(geographic_cells.size(), false);
+    if (config.generator_version == terrain::terrain_generator_landform_blueprint_version ||
+        config.generator_version == terrain::terrain_generator_alpine_blueprint_version) {
+        for (std::uint32_t iz=0;iz<cells;++iz) for (std::uint32_t ix=0;ix<cells;++ix) {
+            const auto corner=[&](std::uint32_t x,std::uint32_t z) {
+                const auto& sample=authored_samples[static_cast<std::size_t>(z)*result.resolution+x];
+                return sample.available &&
+                    (sample.landform==terrain::TerrainLandform::Mountain ||
+                     sample.landform==terrain::TerrainLandform::Ridge);
+            };
+            const bool mountain=corner(ix,iz) || corner(ix+1U,iz) ||
+                corner(ix,iz+1U) || corner(ix+1U,iz+1U);
+            if (mountain) {
+                const auto index=static_cast<std::size_t>(iz)*cells+ix;
+                mountain_cells[index]=true;
+                geographic_cells[index]=true;
+            }
+        }
     }
     for (std::uint32_t z = 0; z + 1U < result.resolution; ++z) {
         for (std::uint32_t x = 0; x + 1U < result.resolution; ++x) {
-            if (regional_patch && x>=px0 && x<px1 && z>=pz0 && z<pz1) continue;
+            if (regional_patch) continue;
             if (geographic_cells[static_cast<std::size_t>(z)*cells+x]) continue;
             const auto a = z * result.resolution + x;
             const auto b = a + 1U;
@@ -876,87 +1015,276 @@ MetroOverviewMesh build_metro_overview(
             result.terrain.indices.insert(result.terrain.indices.end(), {a, c, b, b, c, d});
         }
     }
-    if (regional_patch && px1>px0 && pz1>pz0) {
-        const double x0=origin_x+px0*spacing,z0=origin_z+pz0*spacing;
-        const double width=(px1-px0)*spacing,depth=(pz1-pz0)*spacing;
-        const auto nx=static_cast<std::uint32_t>(std::ceil(width/32.0));
-        const auto nz=static_cast<std::uint32_t>(std::ceil(depth/32.0));
-        const auto first=static_cast<std::uint32_t>(result.terrain.vertices.size());
-        for (std::uint32_t z=0;z<=nz;++z) for (std::uint32_t x=0;x<=nx;++x) {
-            const double wx=x0+width*x/nx,wz=z0+depth*z/nz;
-            const auto surface=heightfield.sample_landscape_surface(wx,wz);
-            const bool wet=surface.authored.water && surface.height<=surface.authored.water_surface+.25;
-            float h=wet ? static_cast<float>(surface.authored.water_surface) : surface.height;
-            const double dx=(heightfield.sample_render_height(wx+16,wz)-heightfield.sample_render_height(wx-16,wz))/32.0;
-            const double dz=(heightfield.sample_render_height(wx,wz+16)-heightfield.sample_render_height(wx,wz-16))/32.0;
-            const double normal=std::sqrt(1.0+dx*dx+dz*dz);
-            result.terrain.vertices.push_back({{static_cast<float>(wx),h-metro_overview_depth_separation_m,static_cast<float>(wz)},
-                {static_cast<float>(-dx/normal),static_cast<float>(1.0/normal),static_cast<float>(-dz/normal)}});
-            result.terrain_visual.push_back(wet ? terrain::pack_terrain_visual(true,terrain::WaterBodyType::River,0.0F,.5F) :
-                terrain::pack_terrain_visual_land_cover(surface.authored.land_cover,.5F));
+    std::vector<std::array<std::uint32_t,2U>> regional_horizon_edges;
+    if (regional_patch) {
+        // Keep the city, river and coast on one shared adaptive surface. A
+        // rectangular fine patch merely moves the geographic cutoff outward.
+        // Integer subdivisions keep all neighboring leaves on the same grid.
+        // All V5 representations use the same world-anchored quadtree. Neither
+        // the overview centre nor its extent can move the shoreline lattice.
+        constexpr double root_extent=2048.0;
+        const auto divisions=std::max(1U,static_cast<std::uint32_t>(std::ceil(root_extent/
+            std::min(32.0,config.sample_spacing))));
+        const double step=root_extent/divisions;
+        const double grid_origin_x=std::floor(result.bounds.minimum_x/root_extent)*root_extent;
+        const double grid_origin_z=std::floor(result.bounds.minimum_y/root_extent)*root_extent;
+        const auto columns_count=static_cast<std::uint32_t>(std::ceil((result.bounds.maximum_x-grid_origin_x)/root_extent));
+        const auto rows_count=static_cast<std::uint32_t>(std::ceil((result.bounds.maximum_y-grid_origin_z)/root_extent));
+        const auto world_x=[&](double x) {return std::clamp(grid_origin_x+x*step,result.bounds.minimum_x,result.bounds.maximum_x);};
+        const auto world_z=[&](double z) {return std::clamp(grid_origin_z+z*step,result.bounds.minimum_y,result.bounds.maximum_y);};
+        const auto edited_pages=heightfield.edited_page_coords();
+        const double page_extent=heightfield.page_extent();
+        struct Leaf { std::uint32_t x,z,width,depth; };
+        std::vector<Leaf> leaves;
+        std::function<void(std::uint32_t,std::uint32_t,std::uint32_t,std::uint32_t)> subdivide;
+        subdivide=[&](std::uint32_t x,std::uint32_t z,std::uint32_t width,std::uint32_t depth) {
+            const double wx=world_x(x),wz=world_z(z);
+            const double w=world_x(x+width)-wx,d=world_z(z+depth)-wz;
+            if(w<=0.0 || d<=0.0)return;
+            const double cx=wx+w*.5,cz=wz+d*.5;
+            const double distance=std::hypot(std::max({-512.0-(wx+w),
+                wx-(terrain::hachiyo_width+512.0),0.0}),std::max({-512.0-(wz+d),
+                wz-(terrain::hachiyo_depth+512.0),0.0}));
+            // Increase spacing gradually outside the finite city instead of
+            // switching its entire perimeter straight from 32 m to 2.7 km.
+            double target=std::clamp(distance*.25,32.0,root_extent);
+            // Conservative derivative bounds cover each whole rectangle,
+            // including curves passing between its sample points.
+            if (std::abs(cx-terrain::hachiyo_river_x(cz))<=w*.5+d*.5*.48+112.0)
+                target=std::min(target,32.0);
+            if (std::abs(cx-terrain::hachiyo_coast_x(cz))<=w*.5+d*.5*.45+160.0)
+                target=std::min(target,32.0);
+            if(!edited_pages.empty()) {
+                const auto first_z=static_cast<std::int32_t>(std::floor(wz/page_extent));
+                const auto last_z=static_cast<std::int32_t>(std::floor((wz+d)/page_extent));
+                auto it=std::lower_bound(edited_pages.begin(),edited_pages.end(),first_z,
+                    [](auto coord,auto value){return coord.z<value;});
+                for(;it!=edited_pages.end() && it->z<=last_z;++it) {
+                    const double px=it->x*page_extent;
+                    if(px<=wx+w && px+page_extent>=wx) {target=step;break;}
+                }
+            }
+            bool sufficiently_flat=true;
+            if(std::max(w,d)<=target && std::max(w,d)>32.0) {
+                // A geographic error budget (not camera distance) also keeps
+                // nearby foothills from replacing 32m slopes with 2km wedges.
+                const double tolerance=.35+distance*.002;
+                const double nw=heightfield.sample_render_height(wx,wz);
+                const double ne=heightfield.sample_render_height(wx+w,wz);
+                const double sw=heightfield.sample_render_height(wx,wz+d);
+                const double se=heightfield.sample_render_height(wx+w,wz+d);
+                const auto close=[&](double x,double z,double approximate) {
+                    return std::abs(heightfield.sample_render_height(x,z)-approximate)<=tolerance;
+                };
+                sufficiently_flat=close(cx,cz,(nw+ne+sw+se)*.25) && close(cx,wz,(nw+ne)*.5) &&
+                    close(cx,wz+d,(sw+se)*.5) && close(wx,cz,(nw+sw)*.5) && close(wx+w,cz,(ne+se)*.5);
+            }
+            if ((std::max(w,d)<=target && sufficiently_flat) || (width==1U && depth==1U)) {
+                leaves.push_back({x,z,width,depth});return;
+            }
+            const auto left=width/2U,top=depth/2U;
+            if (left==0U) {
+                subdivide(x,z,width,top);subdivide(x,z+top,width,depth-top);
+            } else if (top==0U) {
+                subdivide(x,z,left,depth);subdivide(x+left,z,width-left,depth);
+            } else {
+                subdivide(x,z,left,top);subdivide(x+left,z,width-left,top);
+                subdivide(x,z+top,left,depth-top);subdivide(x+left,z+top,width-left,depth-top);
+            }
+        };
+        for (std::uint32_t z=0U;z<rows_count;++z) for (std::uint32_t x=0U;x<columns_count;++x)
+            subdivide(x*divisions,z*divisions,divisions,divisions);
+
+        // Every coarse perimeter contains the exact corner knots of its fine
+        // neighbors. Triangulating that polygon gives matching edges without
+        // lowering fine terrain onto an unrelated coarse edge or opening a T
+        // junction. Shared vertices also give both sides identical normals.
+        std::unordered_map<std::uint32_t,std::vector<std::uint32_t>> rows,columns;
+        for (const auto& leaf:leaves) {
+            for (const auto z:{leaf.z,leaf.z+leaf.depth}) {
+                rows[z].push_back(leaf.x);rows[z].push_back(leaf.x+leaf.width);
+            }
+            for (const auto x:{leaf.x,leaf.x+leaf.width}) {
+                columns[x].push_back(leaf.z);columns[x].push_back(leaf.z+leaf.depth);
+            }
         }
-        for (std::uint32_t z=0;z<nz;++z) for (std::uint32_t x=0;x<nx;++x) {
-            const auto a=first+z*(nx+1)+x,b=a+1,c=a+nx+1,d=c+1;
-            result.terrain.indices.insert(result.terrain.indices.end(),{a,c,b,b,c,d});
+        const auto sort_knots=[](auto& lines) {
+            for (auto& [coordinate,knots]:lines) {
+                (void)coordinate;
+                std::sort(knots.begin(),knots.end());
+                knots.erase(std::unique(knots.begin(),knots.end()),knots.end());
+            }
+        };
+        sort_knots(rows);sort_knots(columns);
+        std::unordered_map<std::uint64_t,std::uint32_t> vertex_indices;
+        vertex_indices.reserve(leaves.size()*2U);
+        constexpr double regional_water_level=HachiyoSurfaceMesh::water_level;
+        HachiyoSurfaceMesh shoreline(result.terrain,result.terrain_visual,heightfield);
+        const auto vertex=[&](std::uint32_t doubled_x,std::uint32_t doubled_z) {
+            const auto key=(static_cast<std::uint64_t>(doubled_x)<<32U)|doubled_z;
+            if (const auto found=vertex_indices.find(key);found!=vertex_indices.end()) return found->second;
+            const double wx=world_x(doubled_x*.5),wz=world_z(doubled_z*.5);
+            const auto surface=heightfield.sample_landscape_surface(wx,wz);
+            const bool wet=surface.height<=regional_water_level;
+            const double h=wet?regional_water_level:surface.height;
+            const double dx=wet?0.0:(heightfield.sample_render_height(wx+8.0,wz)-
+                heightfield.sample_render_height(wx-8.0,wz))/16.0;
+            const double dz=wet?0.0:(heightfield.sample_render_height(wx,wz+8.0)-
+                heightfield.sample_render_height(wx,wz-8.0))/16.0;
+            const double inv=1.0/std::sqrt(1.0+dx*dx+dz*dz);
+            const auto index=static_cast<std::uint32_t>(result.terrain.vertices.size());
+            result.terrain.vertices.push_back({{static_cast<float>(wx),static_cast<float>(h-depth_separation),
+                static_cast<float>(wz)},{static_cast<float>(-dx*inv),static_cast<float>(inv),
+                static_cast<float>(-dz*inv)}});
+            result.terrain_visual.push_back(wet?terrain::pack_terrain_visual(true,terrain::WaterBodyType::River,0.0F,.5F):
+                terrain::pack_terrain_visual_land_cover(surface.authored.land_cover,.5F));
+            shoreline.set_height(index,surface.height);
+            vertex_indices.emplace(key,index);
+            return index;
+        };
+        std::vector<std::uint32_t> perimeter;
+        perimeter.reserve(32U);
+        for (const auto& leaf:leaves) {
+            perimeter.clear();
+            const auto append_edge=[&](const auto& knots,std::uint32_t begin,std::uint32_t end,
+                std::uint32_t fixed,bool vertical,bool reverse) {
+                const auto first=std::lower_bound(knots.begin(),knots.end(),begin);
+                const auto last=std::upper_bound(first,knots.end(),end);
+                const auto append=[&](auto coordinate) {
+                    perimeter.push_back(vertical?vertex(fixed*2U,coordinate*2U):vertex(coordinate*2U,fixed*2U));
+                };
+                if (!reverse) {
+                    for (auto it=first;it!=last && *it<end;++it) append(*it);
+                } else {
+                    for (auto it=last;it!=first;) {--it;if (*it>begin) append(*it);}
+                }
+            };
+            append_edge(columns.at(leaf.x),leaf.z,leaf.z+leaf.depth,leaf.x,true,false);
+            append_edge(rows.at(leaf.z+leaf.depth),leaf.x,leaf.x+leaf.width,leaf.z+leaf.depth,false,false);
+            append_edge(columns.at(leaf.x+leaf.width),leaf.z,leaf.z+leaf.depth,leaf.x+leaf.width,true,true);
+            append_edge(rows.at(leaf.z),leaf.x,leaf.x+leaf.width,leaf.z,false,true);
+            if (world_x(leaf.x)==result.bounds.minimum_x || world_z(leaf.z)==result.bounds.minimum_y ||
+                world_x(leaf.x+leaf.width)==result.bounds.maximum_x || world_z(leaf.z+leaf.depth)==result.bounds.maximum_y) {
+                for (std::size_t i=0U;i<perimeter.size();++i) {
+                    const auto a=perimeter[i],b=perimeter[(i+1U)%perimeter.size()];
+                    const auto& p=result.terrain.vertices[a].position;
+                    const auto& q=result.terrain.vertices[b].position;
+                    if(p[0]==q[0] && p[2]==q[2])continue;
+                    const bool boundary=(p[0]==q[0] && (p[0]==static_cast<float>(result.bounds.minimum_x) ||
+                        p[0]==static_cast<float>(result.bounds.maximum_x))) ||
+                        (p[2]==q[2] && (p[2]==static_cast<float>(result.bounds.minimum_y) ||
+                        p[2]==static_cast<float>(result.bounds.maximum_y)));
+                    if (boundary) {
+                        const bool aw=shoreline.wet(a),bw=shoreline.wet(b);
+                        if(aw==bw)regional_horizon_edges.push_back({a,b});
+                        else {
+                            const auto split=shoreline.intersection(a,b);
+                            regional_horizon_edges.push_back({a,split[aw?1U:0U]});
+                            regional_horizon_edges.push_back({split[bw?1U:0U],b});
+                        }
+                    }
+                }
+            }
+            if (perimeter.size()==4U) {
+                shoreline.append_triangle({perimeter[0],perimeter[1],perimeter[3]});
+                shoreline.append_triangle({perimeter[3],perimeter[1],perimeter[2]});
+            } else {
+                const auto center_vertex=vertex(leaf.x*2U+leaf.width,leaf.z*2U+leaf.depth);
+                for (std::size_t i=0U;i<perimeter.size();++i)
+                    shoreline.append_triangle({center_vertex,perimeter[i],perimeter[(i+1U)%perimeter.size()]});
+            }
         }
     }
     const auto refined=[&](int x,int z) {
         return x>=0 && z>=0 && x<static_cast<int>(cells) && z<static_cast<int>(cells) &&
             geographic_cells[static_cast<std::size_t>(z)*cells+x];
     };
-    // River banks also need sub-32m terrain: a main channel only 60m wide has
-    // barely two cells otherwise. Index corridors, not whole kilometre cells.
-    struct StreamSegment { double ax,az,bx,bz,radius; };
-    std::vector<std::vector<StreamSegment>> narrow_streams(static_cast<std::size_t>(cells)*cells);
-    if(config.generator_version==terrain::terrain_generator_blueprint_version) {
-        for(const auto& waterway:heightfield.authored_waterways()) {
-            for(std::size_t i=1;i<waterway.centerline.size();++i) {
-                const auto& a=waterway.centerline[i-1];const auto& b=waterway.centerline[i];
-                const double radius=std::max(a.width,b.width)*.5+48.0;
-                const auto x0=snap_cell(std::min(a.world_x,b.world_x)-radius,origin_x,false);
-                const auto x1=snap_cell(std::max(a.world_x,b.world_x)+radius,origin_x,true);
-                const auto z0=snap_cell(std::min(a.world_z,b.world_z)-radius,origin_z,false);
-                const auto z1=snap_cell(std::max(a.world_z,b.world_z)+radius,origin_z,true);
-                for(auto z=z0;z<z1;++z) for(auto x=x0;x<x1;++x)
-                    narrow_streams[static_cast<std::size_t>(z)*cells+x].push_back(
-                        {a.world_x,a.world_z,b.world_x,b.world_z,radius});
-            }
-        }
-    }
     const auto landscape_visual = [&](const terrain::TerrainOverviewSurfaceSample& surface) {
         const auto& bank = surface.authored;
-        if (config.generator_version == terrain::terrain_generator_blueprint_version &&
+        if (terrain::terrain_generator_is_blueprint(config.generator_version) &&
             bank.available && !bank.water && bank.landform == terrain::TerrainLandform::Floodplain &&
             bank.river_bank_distance >= 0.0 && bank.river_bank_distance < 36.0)
             return terrain::pack_terrain_visual(true, terrain::WaterBodyType::River,
                 static_cast<float>(0.30 + 0.70 * bank.river_bank_distance / 36.0), .5F);
         return terrain::pack_terrain_visual_land_cover(bank.land_cover, .5F);
     };
-    const auto shoreline_lakes = heightfield.authored_lakes();
-    const auto divisions=std::max(1U,static_cast<unsigned>(std::ceil(spacing/32.0)));
+    // Refinement is deliberately bounded.  The former global 32 m grid plus
+    // 3 m stream patches could turn a City overview into millions of vertices.
+    // Power-of-two levels are nested, deterministic, and cheap far from the
+    // current focus; canonical water ribbons below retain the exact waterline.
+    std::vector<unsigned> cell_divisions(static_cast<std::size_t>(cells) * cells, 0U);
+    for (unsigned cz=0;cz<cells;++cz) for (unsigned cx=0;cx<cells;++cx) {
+        if (!refined(cx,cz)) continue;
+        const double wx=origin_x+(cx+.5)*spacing,wz=origin_z+(cz+.5)*spacing;
+        const double focus_distance=std::hypot(wx-center.x,wz-center.y);
+        // A retained overview must never be less faithful than the permanent
+        // base it covers. In particular a one-kilometre dry triangle cannot
+        // replace a 128 m carved river valley merely because its focus moved.
+        const auto geographic_floor = std::max(1U, static_cast<unsigned>(std::ceil(spacing / 128.0)));
+        const auto cell_index=static_cast<std::size_t>(cz)*cells+cx;
+        const bool mountain_detail=mountain_cells[cell_index];
+        const unsigned mountain_divisions=mountain_detail ?
+            std::max(1U,static_cast<unsigned>(std::ceil(spacing/
+                (config.generator_version == terrain::terrain_generator_alpine_blueprint_version ?
+                    (focus_distance<=4096.0?32.0:64.0) : (coarse_only ? 128.0 : 64.0))))) : 1U;
+        cell_divisions[cell_index]=coarse_only ?
+            std::max(mountain_divisions,std::max(1U,static_cast<unsigned>(std::ceil(spacing/
+                (focus_distance<=4096.0?64.0:128.0))))) :
+            std::max(mountain_divisions,std::max(geographic_floor,
+                focus_distance<=1536.0 ? 64U : 8U));
+    }
+    const bool alpine_mesh=config.generator_version==terrain::terrain_generator_alpine_blueprint_version;
+    const std::size_t maximum_mid_refined_core_vertices=alpine_mesh?220'000U:60'000U;
+    const std::size_t maximum_near_refined_core_vertices=alpine_mesh?320'000U:140'000U;
     for(unsigned cz=0;cz<cells;++cz) for(unsigned cx=0;cx<cells;++cx) {
         if(!refined(cx,cz)) continue;
+        const auto divisions=cell_divisions[static_cast<std::size_t>(cz)*cells+cx];
         const auto first=static_cast<std::uint32_t>(result.terrain.vertices.size());
-        const auto at=[&](unsigned x,unsigned z) {return heights[static_cast<std::size_t>(z)*result.resolution+x];};
+        const auto neighbor_level=[&](int nx,int nz) {
+            return nx>=0 && nz>=0 && nx<static_cast<int>(cells) && nz<static_cast<int>(cells) ?
+                cell_divisions[static_cast<std::size_t>(nz)*cells+static_cast<std::size_t>(nx)] : 0U;
+        };
+        const auto shared_edge_height=[&](double fixed,double begin,double length,
+            double t,unsigned other_level,bool vertical) {
+            const auto shared=std::max(1U,std::min(divisions,other_level));
+            const double scaled=std::clamp(t,0.0,1.0)*shared;
+            const auto lo=std::min(shared-1U,static_cast<unsigned>(std::floor(scaled)));
+            const auto hi=lo+1U;
+            const double local=scaled-lo;
+            const double p0=begin+length*static_cast<double>(lo)/shared;
+            const double p1=begin+length*static_cast<double>(hi)/shared;
+            const double h0=vertical ? heightfield.sample_landscape_surface(fixed,p0).height :
+                heightfield.sample_landscape_surface(p0,fixed).height;
+            const double h1=vertical ? heightfield.sample_landscape_surface(fixed,p1).height :
+                heightfield.sample_landscape_surface(p1,fixed).height;
+            return h0+(h1-h0)*local;
+        };
         for(unsigned z=0;z<=divisions;++z) for(unsigned x=0;x<=divisions;++x) {
             const double tx=static_cast<double>(x)/divisions,tz=static_cast<double>(z)/divisions;
             const double wx=origin_x+(cx+tx)*spacing,wz=origin_z+(cz+tz)*spacing;
             const auto surface=heightfield.sample_landscape_surface(wx,wz);
             // Ground stays ground; the canonical ribbons/discs below own water.
             double h=surface.height;
-            double edge=spacing;
-            if(!refined(static_cast<int>(cx)-1,cz)) edge=std::min(edge,tx*spacing);
-            if(!refined(cx+1,cz)) edge=std::min(edge,(1-tx)*spacing);
-            if(!refined(cx,static_cast<int>(cz)-1)) edge=std::min(edge,tz*spacing);
-            if(!refined(cx,cz+1)) edge=std::min(edge,(1-tz)*spacing);
-            // Match the actual coarse triangle, not a bilinear quad, at seams.
-            const double coarse=tx+tz<=1 ? at(cx,cz)+(at(cx+1,cz)-at(cx,cz))*tx+
-                (at(cx,cz+1)-at(cx,cz))*tz : at(cx+1,cz+1)+
-                (at(cx,cz+1)-at(cx+1,cz+1))*(1-tx)+(at(cx+1,cz)-at(cx+1,cz+1))*(1-tz);
-            const double blend=std::clamp(edge/32.0,0.0,1.0);
-            h=coarse+(h-coarse)*blend;
-            const double dx=(heightfield.sample_landscape_surface(wx+8,wz).height-heightfield.sample_landscape_surface(wx-8,wz).height)/16;
-            const double dz=(heightfield.sample_landscape_surface(wx,wz+8).height-heightfield.sample_landscape_surface(wx,wz-8).height)/16;
+            // Both sides evaluate a mixed-LOD edge from the same coarser set
+            // of actual landscape knots. Dense intermediate vertices are
+            // therefore collinear with the neighbor's real edge, not with the
+            // unrelated 97x97 parent grid.
+            if(x==0U && neighbor_level(static_cast<int>(cx)-1,cz)!=divisions)
+                h=shared_edge_height(wx,origin_z+cz*spacing,spacing,tz,
+                    neighbor_level(static_cast<int>(cx)-1,cz),true);
+            if(x==divisions && neighbor_level(cx+1,cz)!=divisions)
+                h=shared_edge_height(wx,origin_z+cz*spacing,spacing,tz,
+                    neighbor_level(cx+1,cz),true);
+            if(z==0U && neighbor_level(cx,static_cast<int>(cz)-1)!=divisions)
+                h=shared_edge_height(wz,origin_x+cx*spacing,spacing,tx,
+                    neighbor_level(cx,static_cast<int>(cz)-1),false);
+            if(z==divisions && neighbor_level(cx,cz+1)!=divisions)
+                h=shared_edge_height(wz,origin_x+cx*spacing,spacing,tx,
+                    neighbor_level(cx,cz+1),false);
+            const double dx=
+                (heightfield.sample_render_height(wx+8,wz)-heightfield.sample_render_height(wx-8,wz))/16;
+            const double dz=
+                (heightfield.sample_render_height(wx,wz+8)-heightfield.sample_render_height(wx,wz-8))/16;
             const double length=std::sqrt(1+dx*dx+dz*dz);
             result.terrain.vertices.push_back({{static_cast<float>(wx),static_cast<float>(h-depth_separation),static_cast<float>(wz)},
                 {static_cast<float>(-dx/length),static_cast<float>(1/length),static_cast<float>(-dz/length)},
@@ -964,77 +1292,48 @@ MetroOverviewMesh build_metro_overview(
                     static_cast<float>(std::max(0.0, surface.authored.river_bank_distance)) : -1.0F});
             result.terrain_visual.push_back(landscape_visual(surface));
         }
-        const double tile=spacing/divisions;
-        const auto needs_stream_detail=[&](int x,int z) {
-            const double wx=origin_x+cx*spacing+(x+.5)*tile;
-            const double wz=origin_z+cz*spacing+(z+.5)*tile;
-            // Lakes need the same shore resolution as river corridors. A
-            // 32 m triangle can bridge the entire shallow shelf otherwise.
-            for (const auto& lake : shoreline_lakes) {
-                const double dx=wx-lake.world_x,dz=wz-lake.world_z;
-                const double c=std::cos(lake.rotation),s=std::sin(lake.rotation);
-                const double radius = std::hypot((dx*c+dz*s)/lake.major_radius,
-                    (-dx*s+dz*c)/lake.minor_radius);
-                const double distance = (radius-1.0)*std::min(lake.major_radius,lake.minor_radius);
-                if (distance > -48.0 && distance < lake.shoreline_width+48.0) return true;
-            }
-            for(const auto& stream:narrow_streams[static_cast<std::size_t>(cz)*cells+cx]) {
-                const double dx=stream.bx-stream.ax,dz=stream.bz-stream.az;
-                const double t=std::clamp(((wx-stream.ax)*dx+(wz-stream.az)*dz)/
-                    std::max(1.e-9,dx*dx+dz*dz),0.0,1.0);
-                if(std::hypot(wx-stream.ax-dx*t,wz-stream.az-dz*t)<stream.radius) return true;
-            }
-            return false;
-        };
         for(unsigned z=0;z<divisions;++z) for(unsigned x=0;x<divisions;++x) {
             const auto a=first+z*(divisions+1)+x,b=a+1,c=a+divisions+1,d=c+1;
-            if(needs_stream_detail(x,z)) {
-                // 6-18m tributaries were hidden between 32m ground samples.
-                // Keep canonical water elevation; resolve the bed instead.
-                const auto n=std::max(1U,static_cast<unsigned>(std::ceil(tile/3.0)));
+            const double tile=spacing/divisions;
+            const double wx=origin_x+(cx+(x+.5)/divisions)*spacing;
+            const double wz=origin_z+(cz+(z+.5)/divisions)*spacing;
+            const double focus_distance=std::hypot(wx-center.x,wz-center.y);
+            const auto middle=heightfield.sample_landscape_surface(wx,wz);
+            const bool near_shore=!coarse_only && middle.authored.available &&
+                std::abs(middle.authored.river_bank_distance)<=48.0+tile*.72;
+            const double target=focus_distance<=1600.0 ? 3.0 :
+                focus_distance<=8192.0 ? 8.0 : tile;
+            const auto n=std::max(1U,static_cast<unsigned>(std::ceil(tile/target)));
+            const std::size_t patch_vertices=static_cast<std::size_t>(n+1U)*(n+1U);
+            const auto refinement_limit=focus_distance<=1600.0 ?
+                maximum_near_refined_core_vertices:maximum_mid_refined_core_vertices;
+            if(near_shore && n>1U && result.terrain.vertices.size()+patch_vertices<=
+                refinement_limit) {
                 const auto patch=static_cast<std::uint32_t>(result.terrain.vertices.size());
                 const auto va=result.terrain.vertices[a],vb=result.terrain.vertices[b];
                 const auto vc=result.terrain.vertices[c],vd=result.terrain.vertices[d];
-                const bool left=needs_stream_detail(static_cast<int>(x)-1,z);
-                const bool right=needs_stream_detail(x+1,z);
-                const bool top=needs_stream_detail(x,static_cast<int>(z)-1);
-                const bool bottom=needs_stream_detail(x,z+1);
                 for(unsigned iz=0;iz<=n;++iz) for(unsigned ix=0;ix<=n;++ix) {
                     const double tx=static_cast<double>(ix)/n,tz=static_cast<double>(iz)/n;
-                    const double wx=origin_x+cx*spacing+(x+tx)*tile;
-                    const double wz=origin_z+cz*spacing+(z+tz)*tile;
-                    const auto surface=heightfield.sample_landscape_surface(wx,wz);
+                    const double sx=origin_x+(cx+(x+tx)/divisions)*spacing;
+                    const double sz=origin_z+(cz+(z+tz)/divisions)*spacing;
+                    const auto surface=heightfield.sample_landscape_surface(sx,sz);
                     double h=surface.height-depth_separation;
-                    // Fine/coarse edges must use the exact same linear height.
-                    if(ix==0 && !left) h=va.position[1]+(vc.position[1]-va.position[1])*tz;
-                    if(ix==n && !right) h=vb.position[1]+(vd.position[1]-vb.position[1])*tz;
-                    if(iz==0 && !top) h=va.position[1]+(vb.position[1]-va.position[1])*tx;
-                    if(iz==n && !bottom) h=vc.position[1]+(vd.position[1]-vc.position[1])*tx;
-                    // Do not switch from sloped 32 m normals to +Y in each
-                    // refined rectangle: that made the whole corridor patch
-                    // visible in grazing sunlight. Match parent edge normals.
+                    // The patch boundary is the exact parent edge, so adjacent
+                    // ordinary tiles cannot expose a crack. Shore detail is
+                    // needed in the interior where the canonical water lies.
+                    if(ix==0U) h=va.position[1]+(vc.position[1]-va.position[1])*tz;
+                    if(ix==n) h=vb.position[1]+(vd.position[1]-vb.position[1])*tz;
+                    if(iz==0U) h=va.position[1]+(vb.position[1]-va.position[1])*tx;
+                    if(iz==n) h=vc.position[1]+(vd.position[1]-vc.position[1])*tx;
                     std::array<float,3> normal{};
-                    for (std::size_t axis=0;axis<3;++axis)
+                    for(std::size_t axis=0;axis<3;++axis)
                         normal[axis]=static_cast<float>((1-tz)*((1-tx)*va.normal[axis]+tx*vb.normal[axis])+
                             tz*((1-tx)*vc.normal[axis]+tx*vd.normal[axis]));
-                    result.terrain.vertices.push_back({{static_cast<float>(wx),static_cast<float>(h),
-                        static_cast<float>(wz)},{normal[0],normal[1],normal[2]}, -1.0F,
-                        surface.authored.available && !surface.authored.water ?
-                            static_cast<float>(std::max(0.0, surface.authored.river_bank_distance)) : -1.0F});
+                    result.terrain.vertices.push_back({{static_cast<float>(sx),static_cast<float>(h),
+                        static_cast<float>(sz)},{normal[0],normal[1],normal[2]},-1.0F,
+                        surface.authored.available&&!surface.authored.water ?
+                            static_cast<float>(std::max(0.0,surface.authored.river_bank_distance)):-1.0F});
                     result.terrain_visual.push_back(landscape_visual(surface));
-                }
-                // Compute bank normals from the already sampled patch, without
-                // four additional expensive blueprint evaluations per vertex.
-                for(unsigned iz=0;iz<=n;++iz) for(unsigned ix=0;ix<=n;++ix) {
-                    const auto xl=ix?ix-1:ix,xr=std::min(ix+1,n);
-                    const auto zt=iz?iz-1:iz,zb=std::min(iz+1,n);
-                    const auto h=[&](unsigned xx,unsigned zz) {return result.terrain.vertices[patch+zz*(n+1)+xx].position[1];};
-                    const double dx=(h(xr,iz)-h(xl,iz))/((xr-xl)*tile/n);
-                    const double dz=(h(ix,zb)-h(ix,zt))/((zb-zt)*tile/n);
-                    const double len=std::sqrt(1+dx*dx+dz*dz);
-                    auto& v=result.terrain.vertices[patch+iz*(n+1)+ix];
-                    v.normal[0]=static_cast<float>(-dx/len);v.normal[1]=static_cast<float>(1/len);
-                    v.normal[2]=static_cast<float>(-dz/len);
                 }
                 for(unsigned iz=0;iz<n;++iz) for(unsigned ix=0;ix<n;++ix) {
                     const auto p=patch+iz*(n+1)+ix,q=p+1,r=p+n+1,s=r+1;
@@ -1050,6 +1349,18 @@ MetroOverviewMesh build_metro_overview(
     const auto skirt_vertex_begin = result.terrain.vertices.size();
     const auto skirt_index_begin = result.terrain.indices.size();
     const auto curtain_depth = static_cast<float>(result.horizon_skirt_depth);
+    if (regional_patch) {
+        // Continue the exact adaptive outer edge down to the horizon curtain;
+        // reusing the old coarse edge would reopen cracks at refined coasts.
+        for (const auto& edge:regional_horizon_edges) {
+            const auto& p=result.terrain.vertices[edge[0]].position;
+            const auto& q=result.terrain.vertices[edge[1]].position;
+            const float nx=p[0]==q[0] ? (p[0]==static_cast<float>(result.bounds.minimum_x)?-1.0F:1.0F):0.0F;
+            const float nz=p[2]==q[2] ? (p[2]==static_cast<float>(result.bounds.minimum_y)?-1.0F:1.0F):0.0F;
+            append_horizon_curtain_segment(result.terrain,result.terrain_visual,
+                edge[0],edge[1],nx,nz,curtain_depth);
+        }
+    } else if (!terrain::terrain_generator_is_blueprint(config.generator_version))
     for (std::uint32_t offset = 0; offset < cells; ++offset) {
         append_horizon_curtain_segment(result.terrain, result.terrain_visual,
             offset, offset + 1U, 0.0F, -1.0F, curtain_depth);
@@ -1070,20 +1381,21 @@ MetroOverviewMesh build_metro_overview(
     // Add the canonical V4 centerline as a water-material ribbon. This keeps
     // the authored course and downstream elevation instead of widening coarse
     // grid cells into kilometre-scale blocks.
-    if (config.generator_version == terrain::terrain_generator_blueprint_version) {
+    if (terrain::terrain_generator_is_blueprint(config.generator_version)) {
         const auto waterways = heightfield.authored_waterways();
+        const auto lakes = heightfield.authored_lakes();
+        const double overview_water_offset=coarse_only?-0.06:
+            metro_overview_water_surface_offset_m;
         const auto interpolate = [](double a, double b, double t) {
             return a + (b - a) * t;
         };
         for (const auto& waterway : waterways) {
             const auto& river = waterway.centerline;
             const double minimum_width = 0.0;
-            // The fallback remains visible at detail margins. Four-metre
-            // cross-sections keep curved banks from reading as a sawtooth.
-            const double maximum_segment_length = 4.0;
             std::vector<OverviewWaterRibbonPoint> strip;
             const auto flush_strip = [&] {
-                const auto segments = append_water_strip(result.terrain, result.terrain_visual, strip, heightfield);
+                const auto segments = append_water_strip(result.terrain, result.terrain_visual,
+                    strip, heightfield, overview_water_offset);
                 result.authored_river_segments += segments;
                 if (!waterway.main_channel) result.authored_tributary_segments += segments;
                 strip.clear();
@@ -1110,16 +1422,32 @@ MetroOverviewMesh build_metro_overview(
                 const double segment_z = z1 - z0;
                 const double segment_length = std::hypot(segment_x, segment_z);
                 if (!(segment_length > 1.0e-6)) continue;
+                const double midpoint_distance=std::hypot((x0+x1)*.5-center.x,
+                    (z0+z1)*.5-center.y);
+                // Four metres is retained where the camera can inspect the
+                // bank. Distant ribbons need the exact authored centerline and
+                // water level, not thousands of sub-pixel longitudinal cuts.
+                const double maximum_segment_length=coarse_only ? std::min(spacing,128.0) :
+                    midpoint_distance<=2048.0 ? 4.0 :
+                    midpoint_distance<=8192.0 ? 24.0 : 128.0;
                 const auto subdivisions = std::max(1U, static_cast<std::uint32_t>(
                     std::ceil(segment_length / maximum_segment_length)));
                 const auto append_sample = [&](double local) {
                     const double x = interpolate(x0, x1, local);
                     const double z = interpolate(z0, z1, local);
-                    const auto authored = heightfield.sample_authored_surface(x, z);
-                    if (authored.available && authored.water &&
-                        authored.water_kind == terrain::TerrainWaterKind::Lake) {
-                        flush_strip();
+                    const bool final_endpoint=index+1U==river.size() && local>=1.0;
+                    if((coarse_only||maximum_segment_length>4.0) && !strip.empty() && !final_endpoint &&
+                        std::hypot(strip.back().x-x,strip.back().z-z)<maximum_segment_length)
                         return;
+                    for (const auto& lake : lakes) {
+                        const double dx=x-lake.world_x,dz=z-lake.world_z;
+                        const double cosine=std::cos(lake.rotation),sine=std::sin(lake.rotation);
+                        const double lx=dx*cosine+dz*sine,lz=-dx*sine+dz*cosine;
+                        if ((lx*lx)/(lake.major_radius*lake.major_radius)+
+                            (lz*lz)/(lake.minor_radius*lake.minor_radius)<=1.0) {
+                            flush_strip();
+                            return;
+                        }
                     }
                     const double width = interpolate(width0, width1, local);
                     const double source_t = interpolate(first_t, last_t, local);
@@ -1129,8 +1457,7 @@ MetroOverviewMesh build_metro_overview(
                         std::hypot(strip.back().x - x, strip.back().z - z) < 1.0e-4) return;
                     strip.push_back({x, z, water_height + 0.02, width});
                 };
-                const bool continues = !strip.empty() &&
-                    std::hypot(strip.back().x - x0, strip.back().z - z0) < 1.0e-3;
+                const bool continues = !strip.empty();
                 if (!continues) {
                     flush_strip();
                     append_sample(0.0);
@@ -1141,16 +1468,16 @@ MetroOverviewMesh build_metro_overview(
             }
             flush_strip();
         }
-        const auto lakes = heightfield.authored_lakes();
         for (const auto& lake : lakes) {
             if (lake.world_x + lake.major_radius < result.bounds.minimum_x ||
                 lake.world_x - lake.major_radius > result.bounds.maximum_x ||
                 lake.world_z + lake.major_radius < result.bounds.minimum_y ||
                 lake.world_z - lake.major_radius > result.bounds.maximum_y) continue;
-            constexpr auto segments = 128U;
+            const auto segments = coarse_only ? 32U : 128U;
             const double draw_height = lake.water_surface + 0.02;
             result.authored_lake_triangles += append_lake_disc(result.terrain,
-                result.terrain_visual, lake, draw_height, segments, heightfield);
+                result.terrain_visual, lake, draw_height, segments, heightfield,
+                overview_water_offset);
         }
     }
 
@@ -1171,14 +1498,42 @@ MetroOverviewMesh build_metro_overview(
             const auto* segment = roads->find_segment(segment_id);
             if (segment == nullptr) continue;
             const bool keep_major = major_road_profile(segment->profile);
-            if (!keep_major && band >= MetroZoomBand::City) continue;
             const auto* from = roads->find_node(segment->from_node);
             const auto* to = roads->find_node(segment->to_node);
             if (from == nullptr || to == nullptr) continue;
             const auto points = transport::segment_centerline(*segment, from->position, to->position);
+            std::vector<double> point_distances(points.size(), 0.0);
+            for (std::size_t i = 1U; i < points.size(); ++i)
+                point_distances[i] = point_distances[i - 1U] + std::hypot(
+                    points[i].x - points[i - 1U].x, points[i].y - points[i - 1U].y);
+            const bool engineered = segment->elevation_mode == transport::RoadElevationMode::Fixed ||
+                segment->grade == transport::RoadGrade::GradeSeparated;
+            // Only engineered roads need structural classification. Keep the
+            // ordinary surface-road path bounded at overview sample spacing.
+            const auto elevation_profile = engineered ?
+                terrain::build_road_elevation_profile(heightfield, *roads, *segment) :
+                terrain::RoadElevationProfile{};
+            const auto structural_profile = engineered ?
+                terrain::build_road_structural_profile(heightfield, *roads, *segment, elevation_profile) :
+                terrain::RoadStructuralProfile{};
+            const auto elevation_at = [&](double x, double z, double distance) {
+                double elevation = segment->elevation_mode == transport::RoadElevationMode::Fixed ?
+                    segment->fixed_elevation : static_cast<double>(heightfield.sample_render_height(x, z));
+                if (segment->elevation_mode == transport::RoadElevationMode::Fixed &&
+                    segment->linear_vertical_profile && point_distances.back() > 1.0e-12)
+                    elevation += (segment->fixed_elevation_end - segment->fixed_elevation) *
+                        transport::road_vertical_profile_blend(distance / point_distances.back());
+                if (segment->grade == transport::RoadGrade::GradeSeparated) elevation += 0.18;
+                return elevation;
+            };
             bool intersects_bounds = false;
-            if (keep_major || band <= MetroZoomBand::District) {
-                const double half = segment->profile == transport::RoadProfile::HighCapacity ? highway_width * 0.5 :
+            {
+                // Resident road pages hand off after District, so every road
+                // profile needs a successor. Local streets retain their actual
+                // corridor width instead of becoming arterial-sized symbols.
+                const double half = segment->profile == transport::RoadProfile::Local ?
+                    transport::road_corridor_type(segment->profile).total_width * 0.5 :
+                    segment->profile == transport::RoadProfile::HighCapacity ? highway_width * 0.5 :
                     segment->profile == transport::RoadProfile::Arterial ? arterial_width * 0.5 : collector_width * 0.5;
                 for (std::size_t i = 1; i < points.size(); ++i) {
                     const auto& first = points[i - 1U];
@@ -1207,27 +1562,64 @@ MetroOverviewMesh build_metro_overview(
                         const double z0 = clipped_z0 + (clipped_z1 - clipped_z0) * t0;
                         const double x1 = clipped_x0 + (clipped_x1 - clipped_x0) * t1;
                         const double z1 = clipped_z0 + (clipped_z1 - clipped_z0) * t1;
-                        append_ribbon(result.overlay, x0, z0, heightfield.sample_render_height(x0, z0),
-                            x1, z1, heightfield.sample_render_height(x1, z1), half,
-                            metro_overview_road_visual_code,
-                            metro_overview_road_layer_m);
+                        const double segment_length = point_distances[i] - point_distances[i - 1U];
+                        const double d0 = point_distances[i - 1U] + segment_length *
+                            (first_t + (last_t - first_t) * t0);
+                        const double d1 = point_distances[i - 1U] + segment_length *
+                            (first_t + (last_t - first_t) * t1);
+                        const auto append_visible = [&](double start, double end) {
+                            if (!(end > start + 1.0e-9)) return;
+                            const double a = (start - d0) / (d1 - d0);
+                            const double b = (end - d0) / (d1 - d0);
+                            const double ax = x0 + (x1 - x0) * a, az = z0 + (z1 - z0) * a;
+                            const double bx = x0 + (x1 - x0) * b, bz = z0 + (z1 - z0) * b;
+                            append_ribbon(result.overlay, ax, az, elevation_at(ax, az, start),
+                                bx, bz, elevation_at(bx, bz, end), half,
+                                metro_overview_road_visual_code, metro_overview_road_layer_m);
+                        };
+                        if (structural_profile.complete) {
+                            // Clip at actual portal boundaries; classifying a
+                            // whole 64 m chord by its midpoint loses entrances.
+                            const auto first_span = std::lower_bound(structural_profile.spans.begin(),
+                                structural_profile.spans.end(), d0, [](const auto& span, double distance) {
+                                    return span.end_distance <= distance;
+                                });
+                            for (auto span = first_span; span != structural_profile.spans.end() &&
+                                    span->start_distance < d1; ++span) {
+                                if (span->type != transport::RoadStructuralType::Tunnel)
+                                    append_visible(std::max(d0, span->start_distance),
+                                        std::min(d1, span->end_distance));
+                            }
+                        } else append_visible(d0, d1);
                     }
                 }
-                if (keep_major && intersects_bounds) ++result.major_road_segments;
+                if (intersects_bounds) {
+                    ++result.road_segments;
+                    if (keep_major) ++result.major_road_segments;
+                }
             }
         }
     }
 
+    result.rock_index_first = static_cast<std::uint32_t>(result.overlay.indices.size());
+    if (!coarse_only && (rock_focus.has_value() || band <= MetroZoomBand::Block)) {
+        const auto focus = rock_focus.value_or(center);
+        append_terrain_rocks(result.overlay,heightfield,roads,structures,result.bounds,
+            focus.x,focus.y,heightfield.config().seed);
+    }
+    result.rock_index_count = static_cast<std::uint32_t>(
+        result.overlay.indices.size() - result.rock_index_first);
     if (draw_structure_overlay) {
-        const double minimum_footprint = band >= MetroZoomBand::Metropolitan ? 70.0 :
-            band >= MetroZoomBand::City ? 22.0 : 4.0;
+        // Coverage/zoom must not widen a physical building into its streets.
+        // These are world silhouettes, not minimum-pixel map symbols.
+        constexpr double minimum_footprint = 0.0;
         for (const auto& structure : structures) {
             if (!point_in_bounds(structure.center_x, structure.center_z, result.bounds)) continue;
             const auto use = std::min<std::uint8_t>(structure.use, 4U);
             const auto visual = static_cast<std::uint8_t>(42U + use);
-            const double base_height = heightfield.sample_render_height(
-                structure.center_x, structure.center_z) +
-                metro_overview_structure_base_offset_m;
+            const double base_height = (structure.base_elevation.has_value() ?
+                *structure.base_elevation : heightfield.sample_render_height(
+                    structure.center_x, structure.center_z)) + metro_overview_structure_base_offset_m;
             append_structure_box(result.overlay, structure, base_height,
                 minimum_footprint, visual);
             ++result.urban_cells;
@@ -1295,6 +1687,9 @@ MetroOverviewMesh build_metro_overview(
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(config.fixture));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(band));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(width_class));
+    result.content_hash = mix_u64(result.content_hash, coarse_only ? 1U : 0U);
+    result.content_hash = mix_u64(result.content_hash, result.rock_index_first);
+    result.content_hash = mix_u64(result.content_hash, result.rock_index_count);
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(std::llround(center.x)));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(std::llround(center.y)));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.core_vertex_count));
@@ -1312,6 +1707,7 @@ MetroOverviewMesh build_metro_overview(
         static_cast<std::uint64_t>(result.authored_lake_triangles));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.urban_cells));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.major_road_segments));
+    result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.road_segments));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.rail_edges));
     if (draw_structure_overlay) {
         for (const auto& structure : structures) {
@@ -1329,6 +1725,10 @@ MetroOverviewMesh build_metro_overview(
                 std::bit_cast<std::uint64_t>(structure.rotation));
             result.content_hash = mix_u64(result.content_hash,
                 std::bit_cast<std::uint64_t>(structure.height));
+            result.content_hash = mix_u64(result.content_hash, structure.base_elevation.has_value());
+            if (structure.base_elevation)
+                result.content_hash = mix_u64(result.content_hash,
+                    std::bit_cast<std::uint64_t>(*structure.base_elevation));
             result.content_hash = mix_u64(result.content_hash, structure.use);
         }
     }
@@ -1383,6 +1783,529 @@ MetroOverviewMesh build_metro_overview(
         result.content_hash = mix_u64(result.content_hash, structural);
     }
     if (water != nullptr) result.content_hash = mix_u64(result.content_hash, water->state_hash());
+    return result;
+}
+
+MetroOverviewMesh build_metro_resident_landscape(
+    const terrain::TerrainHeightfield& heightfield,
+    const RoadRenderBounds& requested_bounds,
+    transport::RoadWorldPosition focus,
+    bool include_water) {
+    MetroOverviewMesh result;
+    if (!metro_bounds_valid(requested_bounds) || !std::isfinite(focus.x) ||
+        !std::isfinite(focus.y)) return result;
+    constexpr double root_size=2048.0;
+    constexpr double minimum_size=4.0;
+    result.bounds={std::floor(requested_bounds.minimum_x/root_size)*root_size,
+        std::floor(requested_bounds.minimum_y/root_size)*root_size,
+        std::ceil(requested_bounds.maximum_x/root_size)*root_size,
+        std::ceil(requested_bounds.maximum_y/root_size)*root_size};
+    result.extent=std::max(result.bounds.maximum_x-result.bounds.minimum_x,
+        result.bounds.maximum_y-result.bounds.minimum_y);
+    result.resolution=64U;
+    // Bounds describe the locally refined sampling region and remain a valid
+    // readiness/collision hint. They are not a rectangular ownership mask:
+    // every resident detail page may replace this complete physical fallback.
+    result.detail_ready_bounds={focus.x-352.0,focus.y-352.0,focus.x+352.0,focus.y+352.0};
+    result.detail_pages_unrestricted=true;
+
+    struct StreamSegment { double ax,az,bx,bz,radius,cell_size; };
+    std::vector<StreamSegment> streams;
+    for(const auto& waterway:heightfield.authored_waterways())
+        for(std::size_t i=1;i<waterway.centerline.size();++i) {
+            const auto& a=waterway.centerline[i-1U];const auto& b=waterway.centerline[i];
+            const double radius=std::max(a.width,b.width)*.5+8.0;
+            if(std::max(a.world_x,b.world_x)+radius<result.bounds.minimum_x||
+                std::min(a.world_x,b.world_x)-radius>result.bounds.maximum_x||
+                std::max(a.world_z,b.world_z)+radius<result.bounds.minimum_y||
+                std::min(a.world_z,b.world_z)-radius>result.bounds.maximum_y) continue;
+            streams.push_back({a.world_x,a.world_z,b.world_x,b.world_z,radius,
+                std::clamp(std::min(a.width,b.width)*.25,16.0,64.0)});
+        }
+    auto lakes=heightfield.authored_lakes();
+    std::erase_if(lakes,[&](const auto& lake) {
+        const double radius=std::max(lake.major_radius,lake.minor_radius)+lake.shoreline_width;
+        return lake.world_x+radius<result.bounds.minimum_x||lake.world_x-radius>result.bounds.maximum_x||
+            lake.world_z+radius<result.bounds.minimum_y||lake.world_z-radius>result.bounds.maximum_y;
+    });
+    const auto distance_to_box=[](double x,double z,double x0,double z0,double size) {
+        return std::hypot(std::max({x0-x,0.0,x-(x0+size)}),
+            std::max({z0-z,0.0,z-(z0+size)}));
+    };
+    const auto water_cell_size=[&](double x,double z,double size) {
+        const double half_diagonal=size*.7071067811865476;
+        const double cx=x+size*.5,cz=z+size*.5;
+        double required=root_size;
+        const double bank_collar=distance_to_box(focus.x,focus.y,x,z,size)<=1024.0?40.0:0.0;
+        for(const auto& stream:streams) {
+            const double dx=stream.bx-stream.ax,dz=stream.bz-stream.az;
+            const double t=std::clamp(((cx-stream.ax)*dx+(cz-stream.az)*dz)/
+                std::max(1.e-9,dx*dx+dz*dz),0.0,1.0);
+            if(std::hypot(cx-stream.ax-dx*t,cz-stream.az-dz*t)<=
+                stream.radius+bank_collar+half_diagonal) required=std::min(required,stream.cell_size);
+        }
+        for(const auto& lake:lakes)
+            if(std::hypot(cx-lake.world_x,cz-lake.world_z)<=
+                std::max(lake.major_radius,lake.minor_radius)+lake.shoreline_width+half_diagonal)
+                required=std::min(required,32.0);
+        return required;
+    };
+    struct Leaf { double x,z,size; };
+    const bool alpine_landscape=heightfield.config().generator_version==
+        terrain::terrain_generator_alpine_blueprint_version || heightfield.config().generator_version==
+        terrain::terrain_generator_alpine_hachiyo_version;
+    const bool landform_blueprint=heightfield.config().generator_version==
+        terrain::terrain_generator_landform_blueprint_version || heightfield.config().generator_version==
+        terrain::terrain_generator_alpine_blueprint_version;
+    std::vector<Leaf> leaves;
+    std::function<void(double,double,double)> subdivide;
+    subdivide=[&](double x,double z,double size) {
+        const double focus_distance=distance_to_box(focus.x,focus.y,x,z,size);
+        const double water_step=water_cell_size(x,z,size);
+        const bool water=water_step<root_size;
+        double target=root_size;
+        if(focus_distance<=512.0) target=water?4.0:16.0;
+        else if(focus_distance<=2048.0) target=64.0;
+        if(landform_blueprint && focus_distance<=8192.0) {
+            // The two authored terrace scarps are only 75-110 m wide. A 64 m
+            // face can still turn their forest material into a visible stair.
+            const double scarp_step=focus_distance<=2048.0?16.0:
+                focus_distance<=4096.0?32.0:64.0;
+            if(size>scarp_step && target>scarp_step) {
+                const auto is_scarp=[&](double px,double pz) {
+                    const auto sample=heightfield.sample_authored_surface(px,pz);
+                    return sample.available && !sample.water &&
+                        sample.landform==terrain::TerrainLandform::TerraceScarp;
+                };
+                bool scarp=is_scarp(x+size*.5,z+size*.5);
+                for(const auto& point:std::array<std::array<double,2>,8>{{
+                        {{x,z}},{{x+size,z}},{{x,z+size}},{{x+size,z+size}},
+                        {{x+size*.5,z}},{{x+size*.5,z+size}},
+                        {{x,z+size*.5}},{{x+size,z+size*.5}}}}) {
+                    if(scarp) break;
+                    scarp=is_scarp(point[0],point[1]);
+                }
+                if(scarp) target=scarp_step;
+            }
+        }
+        // This permanent surface is visible beneath the streamed pages, even
+        // at street height. Distance alone used to leave 2 km triangles across
+        // the neighboring mountain, flattening valleys and producing wedges
+        // whenever a detailed page replaced only part of the slope.
+        if(size>(alpine_landscape?32.0:64.0) && (landform_blueprint || alpine_landscape ||
+                heightfield.config().generator_version ==
+                    terrain::terrain_generator_landform_hachiyo_version)) {
+            const auto middle=heightfield.sample_landscape_surface(x+size*.5,z+size*.5);
+            const double a=heightfield.sample_render_height(x,z);
+            const double b=heightfield.sample_render_height(x+size,z);
+            const double c=heightfield.sample_render_height(x,z+size);
+            const double d=heightfield.sample_render_height(x+size,z+size);
+            const double error=std::abs(middle.height-(a+b+c+d)*.25);
+            const auto [low,high]=std::minmax({a,b,c,d,double(middle.height)});
+            const bool mountain=middle.authored.available &&
+                (middle.authored.landform==terrain::TerrainLandform::Mountain ||
+                 middle.authored.landform==terrain::TerrainLandform::Ridge);
+            if(mountain || (high-low>12.0 && error>3.0)) {
+                // The 16 km resident fallback must retain its vertex budget.
+                // Keep detailed shoulders near the focus and reduce distant
+                // mountain cells progressively; water retains its own rule.
+                const double geomorphic_step=alpine_landscape ?
+                    (focus_distance<=4096.0?32.0:focus_distance<=8192.0?64.0:128.0) :
+                    (focus_distance<=2048.0?64.0:focus_distance<=8192.0?128.0:256.0);
+                target=std::min(target,geomorphic_step);
+            }
+            if(landform_blueprint && focus_distance<=8192.0) {
+                const double cover_step=focus_distance<=4096.0?128.0:256.0;
+                if(size>cover_step && target>cover_step) {
+                    const auto forest=[](const terrain::TerrainAuthoredSurfaceSample& sample) {
+                        return sample.available && !sample.water &&
+                            (sample.land_cover==terrain::TerrainLandCover::Forest ||
+                             sample.land_cover==terrain::TerrainLandCover::SparseForest ||
+                             sample.land_cover==terrain::TerrainLandCover::RiparianForest);
+                    };
+                    bool cover_transition=false;
+                    bool wooded=forest(middle.authored);
+                    for(const auto& point:std::array<std::array<double,2>,8>{{
+                            {{x,z}},{{x+size,z}},{{x,z+size}},{{x+size,z+size}},
+                            {{x+size*.5,z}},{{x+size*.5,z+size}},
+                            {{x,z+size*.5}},{{x+size,z+size*.5}}}}) {
+                        if(wooded || cover_transition) break;
+                        const auto corner=heightfield.sample_authored_surface(point[0],point[1]);
+                        wooded|=forest(corner);
+                        cover_transition|=corner.available!=middle.authored.available ||
+                            (corner.available && middle.authored.available &&
+                             corner.land_cover!=middle.authored.land_cover);
+                    }
+                    if(wooded || cover_transition) target=cover_step;
+                }
+            }
+        }
+        // Waterways must survive even when the camera focus is elsewhere.
+        // A 128 m triangle can entirely bridge over a narrow carved channel.
+        target=std::min(target,water_step);
+        if(size<=target||size<=minimum_size) {leaves.push_back({x,z,size});return;}
+        const double half=size*.5;
+        subdivide(x,z,half);subdivide(x+half,z,half);
+        subdivide(x,z+half,half);subdivide(x+half,z+half,half);
+    };
+    for(double z=result.bounds.minimum_y;z<result.bounds.maximum_y;z+=root_size)
+        for(double x=result.bounds.minimum_x;x<result.bounds.maximum_x;x+=root_size)
+            subdivide(x,z,root_size);
+    const bool conforming_v7=landform_blueprint;
+
+    struct LeafKey { std::int64_t x,z;std::uint16_t level;
+        bool operator==(const LeafKey&)const noexcept=default; };
+    struct LeafKeyHash { std::size_t operator()(const LeafKey& key)const noexcept {
+        auto h=static_cast<std::uint64_t>(key.x)*0x9E3779B185EBCA87ULL;
+        h^=static_cast<std::uint64_t>(key.z)+0xC2B2AE3D27D4EB4FULL+(h<<6U)+(h>>2U);
+        return static_cast<std::size_t>(h^key.level);
+    }};
+    const auto level_of=[](double size) {return static_cast<std::uint16_t>(
+        std::llround(std::log2(size/minimum_size)));};
+    std::unordered_map<LeafKey,std::size_t,LeafKeyHash> leaf_map;
+    if(!conforming_v7) {
+        leaf_map.reserve(leaves.size()*2U);
+        for(std::size_t i=0;i<leaves.size();++i)
+            leaf_map.emplace(LeafKey{static_cast<std::int64_t>(std::llround(leaves[i].x/minimum_size)),
+                static_cast<std::int64_t>(std::llround(leaves[i].z/minimum_size)),level_of(leaves[i].size)},i);
+    }
+    const auto find_leaf=[&](double x,double z)->const Leaf* {
+        for(double size=root_size;size>=minimum_size;size*=.5) {
+            const double ox=std::floor(x/size)*size,oz=std::floor(z/size)*size;
+            const LeafKey key{static_cast<std::int64_t>(std::llround(ox/minimum_size)),
+                static_cast<std::int64_t>(std::llround(oz/minimum_size)),level_of(size)};
+            if(const auto found=leaf_map.find(key);found!=leaf_map.end()) return &leaves[found->second];
+        }
+        return nullptr;
+    };
+    struct SampleKey { std::int64_t x,z;bool operator==(const SampleKey&)const noexcept=default; };
+    struct SampleKeyHash { std::size_t operator()(const SampleKey& key)const noexcept {
+        return static_cast<std::size_t>(static_cast<std::uint64_t>(key.x)*0x9E3779B185EBCA87ULL^
+            static_cast<std::uint64_t>(key.z)); }};
+    struct CachedSample { float height;terrain::TerrainAuthoredSurfaceSample authored; };
+    struct ThreadSampleCache {
+        std::uint64_t content_hash{};
+        bool initialized{};
+        std::unordered_map<SampleKey,CachedSample,SampleKeyHash> samples;
+    };
+    static thread_local ThreadSampleCache thread_sample_cache;
+    constexpr std::size_t maximum_cached_samples=600000U;
+    const std::uint64_t content_hash=heightfield.render_content_hash();
+    if(!thread_sample_cache.initialized||thread_sample_cache.content_hash!=content_hash) {
+        thread_sample_cache.samples.clear();
+        thread_sample_cache.content_hash=content_hash;
+        thread_sample_cache.initialized=true;
+    }
+    if(thread_sample_cache.samples.bucket_count()<leaves.size()*2U)
+        thread_sample_cache.samples.reserve(std::min(maximum_cached_samples,leaves.size()*2U));
+    const auto sample_at=[&](double x,double z)->CachedSample {
+        const SampleKey key{static_cast<std::int64_t>(std::llround(x/minimum_size)),
+            static_cast<std::int64_t>(std::llround(z/minimum_size))};
+        if(const auto found=thread_sample_cache.samples.find(key);
+            found!=thread_sample_cache.samples.end()) return found->second;
+        const auto sampled=heightfield.sample_landscape_surface(x,z);
+        const CachedSample result{sampled.height,sampled.authored};
+        if(thread_sample_cache.samples.size()<maximum_cached_samples)
+            thread_sample_cache.samples.emplace(key,result);
+        return result;
+    };
+    std::unordered_map<SampleKey,float,SampleKeyHash> stitched_samples;
+    if(!conforming_v7) stitched_samples.reserve(leaves.size()*2U);
+    const auto stitched_height=[&](const Leaf& leaf,double x,double z) {
+        const SampleKey point_key{static_cast<std::int64_t>(std::llround(x/minimum_size)),
+            static_cast<std::int64_t>(std::llround(z/minimum_size))};
+        if(const auto found=stitched_samples.find(point_key);found!=stitched_samples.end())
+            return found->second;
+        double height=sample_at(x,z).height;
+        constexpr double epsilon=.01;
+        const std::array<std::array<double,2>,4> probes{{{leaf.x-epsilon,z},
+            {leaf.x+leaf.size+epsilon,z},{x,leaf.z-epsilon},{x,leaf.z+leaf.size+epsilon}}};
+        const Leaf* governing=nullptr;
+        std::size_t governing_side=0U;
+        for(std::size_t side=0;side<4U;++side) {
+            const bool on_edge=side==0U?x==leaf.x:side==1U?x==leaf.x+leaf.size:
+                side==2U?z==leaf.z:z==leaf.z+leaf.size;
+            if(!on_edge) continue;
+            const auto* neighbor=find_leaf(probes[side][0],probes[side][1]);
+            if(neighbor==nullptr||neighbor->size<=leaf.size) continue;
+            if(governing==nullptr||neighbor->size>governing->size) {
+                governing=neighbor;governing_side=side;
+            }
+        }
+        if(governing!=nullptr) {
+            const bool vertical=governing_side<2U;
+            const double coordinate=vertical?z:x;
+            const double begin=vertical?governing->z:governing->x;
+            const double t=std::clamp((coordinate-begin)/governing->size,0.0,1.0);
+            const double fixed=vertical?x:z;
+            const double h0=vertical?sample_at(fixed,begin).height:sample_at(begin,fixed).height;
+            const double h1=vertical?sample_at(fixed,begin+governing->size).height:
+                sample_at(begin+governing->size,fixed).height;
+            height=std::lerp(h0,h1,t);
+        }
+        const auto value=static_cast<float>(height);
+        stitched_samples.emplace(point_key,value);
+        return value;
+    };
+    if(conforming_v7) {
+        // A height-only stitch leaves a material T junction: a fine forest
+        // midpoint meets a coarse grass edge with no vertex at that midpoint.
+        // Give both leaves the same boundary knots and canonical attributes.
+        using GridCoordinate=std::int64_t;
+        std::unordered_map<GridCoordinate,std::vector<GridCoordinate>> rows,columns;
+        rows.reserve(leaves.size());columns.reserve(leaves.size());
+        const auto grid=[](double coordinate) {
+            return static_cast<GridCoordinate>(std::llround(coordinate/minimum_size));
+        };
+        for(const auto& leaf:leaves) {
+            const auto left=grid(leaf.x),right=grid(leaf.x+leaf.size);
+            const auto top=grid(leaf.z),bottom=grid(leaf.z+leaf.size);
+            for(const auto row:{top,bottom}) {
+                rows[row].push_back(left);rows[row].push_back(right);
+            }
+            for(const auto column:{left,right}) {
+                columns[column].push_back(top);columns[column].push_back(bottom);
+            }
+        }
+        const auto sort_knots=[](auto& lines) {
+            for(auto& [coordinate,knots]:lines) {
+                (void)coordinate;
+                std::sort(knots.begin(),knots.end());
+                knots.erase(std::unique(knots.begin(),knots.end()),knots.end());
+            }
+        };
+        sort_knots(rows);sort_knots(columns);
+        std::unordered_map<SampleKey,std::uint32_t,SampleKeyHash> vertex_indices;
+        vertex_indices.reserve(leaves.size()*2U);
+        result.terrain.vertices.reserve(leaves.size()*3U);
+        result.terrain_visual.reserve(leaves.size()*3U);
+        result.terrain.indices.reserve(leaves.size()*6U);
+        const auto vertex=[&](SampleKey point) {
+            if(const auto found=vertex_indices.find(point);found!=vertex_indices.end())
+                return found->second;
+            const double x=point.x*minimum_size,z=point.z*minimum_size;
+            const auto sampled=sample_at(x,z);
+            const double sx=(sample_at(x+8.0,z).height-sample_at(x-8.0,z).height)/16.0;
+            const double sz=(sample_at(x,z+8.0).height-sample_at(x,z-8.0).height)/16.0;
+            const double ny=1.0/std::sqrt(1.0+sx*sx+sz*sz);
+            const auto index=static_cast<std::uint32_t>(result.terrain.vertices.size());
+            result.terrain.vertices.push_back({{static_cast<float>(x),sampled.height,
+                static_cast<float>(z)},{static_cast<float>(-sx*ny),static_cast<float>(ny),
+                static_cast<float>(-sz*ny)},-2.0F});
+            const auto& bank=sampled.authored;
+            if(bank.available) result.terrain.vertices.back().shore_distance=
+                static_cast<float>(std::max(0.0,bank.river_bank_distance));
+            if(bank.available && bank.landform==terrain::TerrainLandform::Floodplain &&
+                bank.river_bank_distance<36.0) {
+                result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
+                    terrain::WaterBodyType::River,
+                    static_cast<float>(std::clamp(.30+.70*bank.river_bank_distance/36.0,0.0,1.0)),.5F));
+            } else {
+                const auto cover=bank.available&&!bank.water?bank.land_cover:
+                    terrain::TerrainLandCover::OpenLand;
+                result.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(cover,.5F));
+            }
+            vertex_indices.emplace(point,index);
+            return index;
+        };
+        std::vector<std::uint32_t> perimeter;
+        perimeter.reserve(16U);
+        for(const auto& leaf:leaves) {
+            const auto left=grid(leaf.x),right=grid(leaf.x+leaf.size);
+            const auto top=grid(leaf.z),bottom=grid(leaf.z+leaf.size);
+            perimeter.clear();
+            const auto append_edge=[&](const auto& knots,GridCoordinate begin,
+                GridCoordinate end,GridCoordinate fixed,bool vertical,bool reverse) {
+                const auto first=std::lower_bound(knots.begin(),knots.end(),begin);
+                const auto last=std::upper_bound(first,knots.end(),end);
+                const auto append=[&](GridCoordinate coordinate) {
+                    perimeter.push_back(vertical?vertex({fixed,coordinate}):
+                        vertex({coordinate,fixed}));
+                };
+                if(!reverse) {
+                    for(auto it=first;it!=last && *it<end;++it)append(*it);
+                } else {
+                    for(auto it=last;it!=first;) {--it;if(*it>begin)append(*it);}
+                }
+            };
+            append_edge(columns.at(left),top,bottom,left,true,false);
+            append_edge(rows.at(bottom),left,right,bottom,false,false);
+            append_edge(columns.at(right),top,bottom,right,true,true);
+            append_edge(rows.at(top),left,right,top,false,true);
+            if(perimeter.size()==4U) {
+                result.terrain.indices.insert(result.terrain.indices.end(),
+                    {perimeter[0],perimeter[1],perimeter[3],
+                     perimeter[3],perimeter[1],perimeter[2]});
+            } else {
+                const auto center=vertex({(left+right)/2,(top+bottom)/2});
+                for(std::size_t i=0U;i<perimeter.size();++i)
+                    result.terrain.indices.insert(result.terrain.indices.end(),
+                        {center,perimeter[i],perimeter[(i+1U)%perimeter.size()]});
+            }
+        }
+    } else {
+    result.terrain.vertices.reserve(leaves.size()*4U);
+    result.terrain.indices.reserve(leaves.size()*6U);
+    result.terrain_visual.reserve(leaves.size()*4U);
+    for(const auto& leaf:leaves) {
+        const std::array<std::array<double,2>,4> points{{{leaf.x,leaf.z},
+            {leaf.x+leaf.size,leaf.z},{leaf.x,leaf.z+leaf.size},
+            {leaf.x+leaf.size,leaf.z+leaf.size}}};
+        std::array<float,4> h{};
+        for(std::size_t i=0;i<4U;++i) h[i]=stitched_height(leaf,points[i][0],points[i][1]);
+        const double dx=((h[1]-h[0])+(h[3]-h[2]))/(2.0*leaf.size);
+        const double dz=((h[2]-h[0])+(h[3]-h[1]))/(2.0*leaf.size);
+        const double inv=1.0/std::sqrt(1.0+dx*dx+dz*dz);
+        const auto base=static_cast<std::uint32_t>(result.terrain.vertices.size());
+        for(std::size_t i=0;i<4U;++i) {
+            const auto& sampled=sample_at(points[i][0],points[i][1]);
+            double nx=-dx*inv,ny=inv,nz=-dz*inv;
+            if(terrain::terrain_generator_is_blueprint(heightfield.config().generator_version) ||
+                terrain::terrain_generator_is_hachiyo(heightfield.config().generator_version) ||
+                std::hypot(points[i][0]-focus.x,points[i][1]-focus.y)<=2048.0) {
+                const double sx=(sample_at(points[i][0]+8.0,points[i][1]).height-
+                    sample_at(points[i][0]-8.0,points[i][1]).height)/16.0;
+                const double sz=(sample_at(points[i][0],points[i][1]+8.0).height-
+                    sample_at(points[i][0],points[i][1]-8.0).height)/16.0;
+                ny=1.0/std::sqrt(1.0+sx*sx+sz*sz);nx=-sx*ny;nz=-sz*ny;
+            }
+            result.terrain.vertices.push_back({{static_cast<float>(points[i][0]),h[i],
+                static_cast<float>(points[i][1])},{static_cast<float>(nx),
+                static_cast<float>(ny),static_cast<float>(nz)},-2.0F});
+            const auto cover=sampled.authored.available&&!sampled.authored.water?
+                sampled.authored.land_cover:terrain::TerrainLandCover::OpenLand;
+            const auto& bank=sampled.authored;
+            if(bank.available) result.terrain.vertices.back().shore_distance=
+                static_cast<float>(std::max(0.0,bank.river_bank_distance));
+            if(bank.available&&bank.landform==terrain::TerrainLandform::Floodplain&&
+                bank.river_bank_distance<36.0) {
+                result.terrain_visual.push_back(terrain::pack_terrain_visual(true,terrain::WaterBodyType::River,
+                    static_cast<float>(std::clamp(.30+.70*bank.river_bank_distance/36.0,0.0,1.0)),.5F));
+            } else result.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(cover,.5F));
+        }
+        result.terrain.indices.insert(result.terrain.indices.end(),
+            {base,base+2U,base+1U,base+1U,base+2U,base+3U});
+    }
+    }
+    result.core_vertex_count=result.terrain.vertices.size();
+    result.core_index_count=result.terrain.indices.size();
+    if(include_water && terrain::terrain_generator_is_blueprint(heightfield.config().generator_version)) {
+        result.continuous_water_surface=true;
+        constexpr double water_offset=0.02;
+        for(const auto& waterway:heightfield.authored_waterways()) {
+            std::vector<OverviewWaterRibbonPoint> strip;
+            std::uint32_t strip_cross_sections=8U;
+            const auto flush=[&] {
+                const auto count=append_water_strip(result.terrain,result.terrain_visual,
+                    strip,heightfield,water_offset,strip_cross_sections);
+                result.authored_river_segments+=count;
+                if(!waterway.main_channel) result.authored_tributary_segments+=count;
+                strip.clear();
+            };
+            for(std::size_t i=1;i<waterway.centerline.size();++i) {
+                const auto& a=waterway.centerline[i-1U];const auto& b=waterway.centerline[i];
+                double t0=0.0,t1=1.0;
+                if(!clip_segment_to_bounds(a.world_x,a.world_z,b.world_x,b.world_z,
+                    result.bounds,t0,t1)) {flush();continue;}
+                const auto lerp=[](double x,double y,double t){return std::lerp(x,y,t);};
+                const double x0=lerp(a.world_x,b.world_x,t0),z0=lerp(a.world_z,b.world_z,t0);
+                const double x1=lerp(a.world_x,b.world_x,t1),z1=lerp(a.world_z,b.world_z,t1);
+                // Optical depth and bank intersections must be independent of
+                // camera focus. This sparse water-only mesh is cheap enough to
+                // keep a fixed longitudinal lattice across the whole river.
+                constexpr double step=16.0;
+                // Keep one continuous strip across the near/far boundary.
+                // Splitting here gave the shared cross-section two different
+                // tangents, opening a visible transverse seam in curved rivers.
+                const std::uint32_t cross_sections=8U;
+                if(!strip.empty()&&cross_sections!=strip_cross_sections) {
+                    if(std::hypot(strip.back().x-x0,strip.back().z-z0)>1.e-4)
+                        strip.push_back({x0,z0,lerp(a.water_surface,b.water_surface,t0)+.02,
+                            lerp(a.width,b.width,t0)});
+                    flush();
+                }
+                strip_cross_sections=cross_sections;
+                if(strip.empty()) strip.push_back({x0,z0,lerp(a.water_surface,b.water_surface,t0)+.02,
+                    lerp(a.width,b.width,t0)});
+                const double length=std::hypot(x1-x0,z1-z0);
+                const auto subdivisions=std::max(1U,static_cast<std::uint32_t>(std::ceil(length/step)));
+                for(std::uint32_t part=1U;part<=subdivisions;++part) {
+                    const double local=static_cast<double>(part)/subdivisions;
+                    const double x=lerp(x0,x1,local),z=lerp(z0,z1,local);
+                    const double source_t=lerp(t0,t1,local);
+                    strip.push_back({x,z,lerp(a.water_surface,b.water_surface,source_t)+.02,
+                        lerp(a.width,b.width,source_t)});
+                }
+            }
+            flush();
+        }
+        for(const auto& lake:heightfield.authored_lakes()) {
+            if(lake.world_x+lake.major_radius<result.bounds.minimum_x||
+                lake.world_x-lake.major_radius>result.bounds.maximum_x||
+                lake.world_z+lake.major_radius<result.bounds.minimum_y||
+                lake.world_z-lake.major_radius>result.bounds.maximum_y) continue;
+            result.authored_lake_triangles+=append_lake_disc(result.terrain,
+                result.terrain_visual,lake,lake.water_surface+.02,128U,
+                heightfield,water_offset,16U);
+        }
+    }
+    result.content_hash=0x5245534C414E4401ULL;
+    result.content_hash=mix_u64(result.content_hash,heightfield.state_hash());
+    result.content_hash=mix_u64(result.content_hash,result.core_vertex_count);
+    result.content_hash=mix_u64(result.content_hash,include_water?1U:0U);
+    for(const auto& vertex:result.terrain.vertices)
+        for(const auto value:vertex.position)
+            result.content_hash=mix_u64(result.content_hash,std::bit_cast<std::uint32_t>(value));
+    return result;
+}
+
+RoadRenderMesh metro_continuous_water_surface(const MetroOverviewMesh& mesh) {
+    RoadRenderMesh result;
+    if(!mesh.continuous_water_surface) return result;
+    if(mesh.core_vertex_count>mesh.terrain.vertices.size()||
+        mesh.horizon_skirt_vertex_count>
+            mesh.terrain.vertices.size()-mesh.core_vertex_count||
+        mesh.core_index_count>mesh.terrain.indices.size()||
+        mesh.horizon_skirt_index_count>
+            mesh.terrain.indices.size()-mesh.core_index_count) return result;
+    const auto first_vertex=mesh.core_vertex_count+mesh.horizon_skirt_vertex_count;
+    const auto first_index=mesh.core_index_count+mesh.horizon_skirt_index_count;
+    if(first_vertex>mesh.terrain_visual.size()) return result;
+    const auto vertex_count=mesh.terrain.vertices.size()-first_vertex;
+    const auto index_count=mesh.terrain.indices.size()-first_index;
+    if(vertex_count==0U||index_count==0U||index_count%3U!=0U||
+        mesh.terrain_visual.size()<mesh.terrain.vertices.size()||
+        vertex_count>std::numeric_limits<std::uint32_t>::max()) return result;
+    for(std::size_t index=first_index;index<mesh.terrain.indices.size();++index) {
+        const auto source=static_cast<std::size_t>(mesh.terrain.indices[index]);
+        if(source<first_vertex||source>=mesh.terrain.vertices.size()) return {};
+    }
+    result.vertices.reserve(vertex_count);
+    result.structural_values.reserve(vertex_count);
+    for(std::size_t index=first_vertex;index<mesh.terrain.vertices.size();++index) {
+        const auto& source=mesh.terrain.vertices[index];
+        bool near_water=false;
+        terrain::WaterBodyType type=terrain::WaterBodyType::River;
+        float proximity=0.0F,curvature=0.0F;
+        terrain::unpack_terrain_visual(mesh.terrain_visual[index],near_water,type,
+            proximity,curvature);
+        if(!near_water) return {};
+        RoadRenderVertex vertex{};
+        std::copy(std::begin(source.position),std::end(source.position),
+            std::begin(vertex.position));
+        vertex.color[0]=0.07F;
+        vertex.color[1]=0.22F;
+        vertex.color[2]=0.40F;
+        vertex.color[3]=1.0F;
+        vertex.road_coordinates[0]=std::max(0.0F,source.water_depth);
+        result.vertices.push_back(vertex);
+        result.structural_values.push_back(type==terrain::WaterBodyType::Ocean?20U:
+            type==terrain::WaterBodyType::Lake?22U:23U);
+    }
+    result.indices.reserve(index_count);
+    for(std::size_t index=first_index;index<mesh.terrain.indices.size();++index)
+        result.indices.push_back(static_cast<std::uint32_t>(
+            static_cast<std::size_t>(mesh.terrain.indices[index])-first_vertex));
     return result;
 }
 

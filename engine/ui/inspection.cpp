@@ -1,4 +1,5 @@
 #include "engine/ui/inspection.h"
+#include "engine/assets/business_identity.h"
 
 #include "engine/ui/production_ui.h"
 
@@ -103,7 +104,13 @@ std::string display_road_name(const transport::RoadSourceSegment& segment,
 }
 
 std::string display_building_name(const building::BuildingEntity& building,
-    std::string_view district) {
+    std::string_view district, const assets::AssetDocument* authored) {
+    if(authored && authored->provenance.starts_with("Metroplex metropolitan architecture"))
+        return authored->name;
+    if (authored && building.land_use != building::BuildingUse::Residential) {
+        const auto signed_name = assets::signed_building_name(*authored);
+        if (!signed_name.empty()) return signed_name;
+    }
     const auto seed = name_mix(building.variation_seed != 0U ?
         building.variation_seed : building.id);
     const std::string place{district};

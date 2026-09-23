@@ -1,0 +1,17 @@
+Generator: OpenAI built-in image generation tool
+Generated: 2026-09-17
+Source artifact: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-8eb5c8c7-8650-4cb1-9ad4-c7dc06209c79.png
+Workspace copy: assets_source/textures/buildings/window_residential_curtain_light_01.png
+Use case: stylized-concept
+Asset type: square game texture for a nighttime building-window emissive interior, residential variant
+Primary request: a straight-on orthographic view through a modest contemporary Japanese apartment window interior, seen only as the shallow interior layer behind glass; warm light filtered through semi-sheer curtains
+Scene/backdrop: dim, unoccupied residential room at night with only vague low-contrast depth behind translucent curtain fabric
+Subject: curtain folds, a restrained warm lamp glow, subtle dark room shapes; no visible exterior and no window frame
+Style/medium: photorealistic material texture, physically plausible low-dynamic-range source suitable for an emissive map
+Composition/framing: perfectly front-facing, square, edge-to-edge interior surface; no perspective convergence; broad quiet tonal zones that remain stable in mipmaps
+Lighting/mood: warm 2700K–3000K practical light diffused by curtains, most pixels dark amber or brown, small gentle midtone glow, never white
+Color palette: desaturated warm beige, muted amber, charcoal-brown shadows
+Materials/textures: realistic semi-sheer woven curtain texture, soft folds, faint interior depth, no baked specular reflection
+Constraints: no people or silhouettes; no text; no signs; no logos; no window frame, mullion, sill, wall border, exterior view, watermark; no baked bloom or halo; no clipped whites; no full-frame brightness; no dramatic focal object; usable as a repeating game texture; neutral diffuse capture rather than a finished game screenshot
+Avoid: visible person, human shadow, furniture close-up, ceiling light panel, office, storefront, cinematic bloom, orange color cast over the whole image, high contrast, fisheye or angled camera
+Inspection: 1254x1254 RGB; mean RGB 80.35, 62.43, 45.00; generated source retained unchanged.

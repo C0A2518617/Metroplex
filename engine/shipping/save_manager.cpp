@@ -87,6 +87,25 @@ std::int64_t unix_seconds(std::filesystem::file_time_type value) noexcept {
     return system_time.time_since_epoch().count();
 }
 
+std::string load_failure_user_message(std::string_view primary,
+                                      std::string_view backup) {
+    const auto contains = [&](std::string_view text) {
+        return primary.find(text) != std::string_view::npos ||
+            backup.find(text) != std::string_view::npos;
+    };
+    if (contains("memory"))
+        return "Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed.";
+    if (contains("unsupported"))
+        return "Unable to load save. This save uses an unsupported or newer format. Current city was not changed.";
+    return "Unable to load save. Save data is corrupted or incompatible. Current city was not changed.";
+}
+
+std::string backup_recovery_user_message(std::string_view primary) {
+    if (primary.find("unsupported") != std::string_view::npos)
+        return "Loaded a compatible backup because the primary save uses an unsupported or newer format.";
+    return "Loaded backup save after the primary save was corrupted.";
+}
+
 } // namespace
 
 std::filesystem::path SaveManager::metadata_path(
@@ -273,19 +292,21 @@ bool SaveManager::load(SaveSlot slot, game::GameSessionPersistentState& state, S
     SaveLoadReport local{}; auto* target = report != nullptr ? report : &local;
     *target = {};
     std::string error;
-    if (game::load_game_session(slot_path(slot), state, &error, &target->metadata)) {
+    game::GameSessionPersistentState decoded{};
+    if (game::load_game_session(slot_path(slot), decoded, &error, &target->metadata)) {
+        state = std::move(decoded);
         target->user_message.clear(); target->diagnostic.clear(); return true;
     }
     target->diagnostic = error;
     std::string backup_error;
-    if (game::load_game_session(backup_path(slot), state, &backup_error, &target->metadata)) {
+    decoded = {};
+    if (game::load_game_session(backup_path(slot), decoded, &backup_error, &target->metadata)) {
+        state = std::move(decoded);
         target->recovered_backup = true;
-        target->user_message = "Loaded backup save after the primary save was corrupted.";
+        target->user_message = backup_recovery_user_message(error);
         return true;
     }
-    target->user_message = (error.find("memory") != std::string::npos || backup_error.find("memory") != std::string::npos)
-        ? "Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed."
-        : "Unable to load save. Save data is corrupted or incompatible.";
+    target->user_message = load_failure_user_message(error, backup_error);
     target->diagnostic += "; backup: " + backup_error;
     return false;
 }
@@ -295,10 +316,8 @@ bool SaveManager::load(SaveSlot slot, CitySaveState& state, SaveLoadReport* repo
     *target = {};
     if (load_city(slot_path(slot), state, &error, &target->metadata)) { target->user_message.clear(); target->diagnostic.clear(); return true; }
     target->diagnostic = error; std::string backup_error;
-    if (load_city(backup_path(slot), state, &backup_error, &target->metadata)) { target->recovered_backup = true; target->user_message = "Loaded backup save after the primary save was corrupted."; return true; }
-    target->user_message = (error.find("memory") != std::string::npos || backup_error.find("memory") != std::string::npos)
-        ? "Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed."
-        : "Unable to load save. Save data is corrupted or incompatible."; target->diagnostic += "; backup: " + backup_error; return false;
+    if (load_city(backup_path(slot), state, &backup_error, &target->metadata)) { target->recovered_backup = true; target->user_message = backup_recovery_user_message(error); return true; }
+    target->user_message = load_failure_user_message(error, backup_error); target->diagnostic += "; backup: " + backup_error; return false;
 }
 
 bool SaveManager::has_save(SaveSlot slot) const {
@@ -486,25 +505,28 @@ bool SaveManager::save_autosave(const CitySaveState& state,
     for (std::uint32_t generation = 2U; generation > 0U; --generation) {
         const auto source = city_save_path(state.session.rules.city_id,
             CitySaveKind::Autosave, generation - 1U);
-        if (!std::filesystem::is_regular_file(source, fs_error)) {
+        const auto source_backup=std::filesystem::path{source.string()+".bak"};
+        const bool has_primary=std::filesystem::is_regular_file(source,fs_error);
+        fs_error.clear();
+        const bool has_backup=std::filesystem::is_regular_file(source_backup,fs_error);
+        if (!has_primary && !has_backup) {
             fs_error.clear();
             continue;
         }
         const auto destination = city_save_path(state.session.rules.city_id,
             CitySaveKind::Autosave, generation);
-        SaveSlotSummary rotated_summary{};
-        const auto source_signature = file_signature(source);
-        const bool has_source_metadata = read_summary_metadata(
-            source, source_signature, rotated_summary);
-        std::filesystem::copy_file(source, destination,
-            std::filesystem::copy_options::overwrite_existing, fs_error);
-        if (fs_error) {
+        std::string rotation_error;
+        const auto rotated=rotate_city_save(source,destination,&rotation_error);
+        if (rotated==CitySaveRotationResult::IoFailure) {
             mark_autosave(std::chrono::steady_clock::now());
-            return error != nullptr ? (*error = "cannot rotate city autosaves", false) : false;
+            return error != nullptr ? (*error = rotation_error.empty() ?
+                "cannot rotate city autosaves" : rotation_error,false) : false;
         }
-        if (!has_source_metadata ||
-            !write_summary_metadata(destination, rotated_summary))
-            remove_summary_metadata(destination);
+        if (rotated==CitySaveRotationResult::NoValidSource) continue;
+        // File timestamps and backup ancestry change during verified rotation;
+        // stale signature-bound sidecars must never advertise another state.
+        remove_summary_metadata(destination);
+        remove_summary_metadata(std::filesystem::path{destination.string()+".bak"});
     }
     const auto newest = city_save_path(state.session.rules.city_id,
         CitySaveKind::Autosave, 0U);
@@ -609,12 +631,10 @@ bool SaveManager::load_path(const std::filesystem::path& path, CitySaveState& st
     std::string backup_error;
     if (load_city(path.string() + ".bak", state, &backup_error, &target->metadata)) {
         target->recovered_backup = true;
-        target->user_message = "Loaded backup save after the primary save was corrupted.";
+        target->user_message = backup_recovery_user_message(error);
         return true;
     }
-    target->user_message = (error.find("memory") != std::string::npos || backup_error.find("memory") != std::string::npos)
-        ? "Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed."
-        : "Unable to load save. Save data is corrupted or incompatible.";
+    target->user_message = load_failure_user_message(error, backup_error);
     target->diagnostic += "; backup: " + backup_error;
     return false;
 }

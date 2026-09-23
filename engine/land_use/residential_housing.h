@@ -12,6 +12,22 @@
 
 namespace metroplex::land_use {
 
+// ResidentialHousingSystem and ParcelBuildingSystem both store dwelling
+// units. Migration consumes people, so only the migration boundary converts
+// completed dwellings to resident capacity. A shape mismatch returns one zero
+// per world chunk: an empty vector means "unconstrained" to migration and
+// would fail open when parcel publication is temporarily out of sync.
+[[nodiscard]] std::vector<std::uint64_t> cap_receiving_capacity_to_completed_housing(
+    std::span<const std::uint64_t> estimated_people,
+    std::span<const std::uint64_t> completed_dwelling_units,
+    const world::ChunkWorld& world,
+    double residents_per_unit = 3.0);
+// Kept as the explicit synchronization boundary: completed parcel capacity is
+// already expressed in dwelling units and must not be divided a second time.
+[[nodiscard]] std::vector<std::uint64_t> completed_housing_dwelling_units(
+    std::span<const std::uint64_t> completed_dwelling_units,
+    double residents_per_unit);
+
 enum class DensityClass : std::uint8_t {
     Low,
     Medium,
@@ -131,6 +147,8 @@ public:
     [[nodiscard]] const ResidentialHousingConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const HousingChunkState> chunks() const noexcept { return states_; }
     [[nodiscard]] std::span<HousingChunkState> chunks() noexcept { return states_; }
+    // Remaining resident places in published integer dwelling capacity. This
+    // includes unused places inside a partially occupied household dwelling.
     [[nodiscard]] std::span<const std::uint64_t> receiving_capacity_people() const noexcept { return receiving_capacity_people_; }
     [[nodiscard]] std::span<const HousingMarketInput> market_inputs() const noexcept { return market_inputs_; }
     [[nodiscard]] std::size_t bytes_per_chunk() const noexcept { return sizeof(HousingChunkState) + sizeof(HousingMarketInput); }

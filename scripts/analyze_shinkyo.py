@@ -5,6 +5,25 @@ import math
 from pathlib import Path
 from statistics import mean
 
+INFO_VIEWS = frozenset(("none", "economy", "land-value", "power", "water",
+                        "sewage", "air", "other"))
+
+
+def parse_frame(row: dict[str, str]) -> dict[str, float | str]:
+    """Keep the named info view while requiring every timing/count field to be numeric."""
+    result: dict[str, float | str] = {}
+    for key, value in row.items():
+        if key == "info_view":
+            if value not in INFO_VIEWS:
+                raise ValueError(f"unknown info_view: {value!r}")
+            result[key] = value
+        else:
+            number = float(value)
+            if not math.isfinite(number):
+                raise ValueError(f"nonfinite frame field {key}: {value!r}")
+            result[key] = number
+    return result
+
 
 def simulation_pauses(frames: list[dict[str, float]]) -> list[float]:
     """Consecutive rendered time without a sim tick; excludes intentional pause.
@@ -34,12 +53,11 @@ def analyze(root: Path, expected_speed: int = 1, allow_simulation_lag: bool = Fa
     for report in reports:
         data = dict(line.split("=", 1) for line in report.read_text().splitlines() if "=" in line)
         with Path(str(report) + ".frames.csv").open(newline="") as handle:
-            frames = [{key: float(value) for key, value in row.items()} for row in csv.DictReader(handle)]
+            frames = [parse_frame(row) for row in csv.DictReader(handle)]
         assert frames and len(frames) == int(data["frames"]), "frame count mismatch"
         phases = ("simulation_ms", "web_snapshot_ms", "native_ui_ms", "render_call_ms", "frame_cap_ms", "other_ms")
         subsets = tuple(key for key in ("overview_prepare_ms", "render_prewarm_ms") if key in frames[0])
         for row in frames:
-            assert all(math.isfinite(value) for value in row.values()), "nonfinite timing"
             assert abs(row["frame_ms"] - sum(row[key] for key in phases)) < 1e-6, "frame accounting mismatch"
             assert row["other_ms"] > -0.1, "overlapping/misaligned phase timing"
             assert sum(row[key] for key in subsets) <= row["other_ms"] + 0.1, "sub-timing exceeds parent other_ms"
@@ -80,12 +98,28 @@ def analyze(root: Path, expected_speed: int = 1, allow_simulation_lag: bool = Fa
                     # The legacy 1500 m arc exits Shinkyo; do not mistake an
                     # empty out-of-city endpoint for an actor worker failure.
                     # CityLoop remains in the city and must never publish empty.
-                    if "road_activity_async_nonempty_completed" in data:
-                        assert int(data["road_activity_async_nonempty_completed"]) > 0, "actor worker only published empty meshes"
-                    if data.get("perf_wide_pan") != "1" or data.get("perf_city_loop") == "1":
-                        assert int(data["road_activity_async_last_vertices"]) > 0, "actor mesh empty"
-                    if data.get("perf_city_loop") == "1":
-                        assert int(data["road_activity_async_empty_completed"]) == 0, "in-city actors disappeared during traversal"
+                    in_city_endpoint = data.get("perf_wide_pan") != "1" or data.get("perf_city_loop") == "1"
+                    # In current captures async road activity enables compact
+                    # instances. The old mesh then contains flow ribbons only,
+                    # so its vertex/empty counters cannot establish actor draw.
+                    compact_instances = all(key in data for key in (
+                        "road_activity_async_actor_completed",
+                        "compact_actor_visible_last_frame",
+                        "compact_actor_draws_last_frame"))
+                    if compact_instances:
+                        assert int(data["road_activity_async_actor_completed"]) > 0, "actor worker never published instances"
+                        assert (int(data["road_activity_async_max_published_vehicles"]) +
+                                int(data["road_activity_async_max_published_pedestrians"])) > 0, "actor worker published no actors"
+                        if in_city_endpoint:
+                            assert int(data["compact_actor_visible_last_frame"]) > 0, "no compact actors visible"
+                            assert int(data["compact_actor_draws_last_frame"]) > 0, "no compact actor draws"
+                    else:
+                        if "road_activity_async_nonempty_completed" in data:
+                            assert int(data["road_activity_async_nonempty_completed"]) > 0, "actor worker only published empty meshes"
+                        if in_city_endpoint:
+                            assert int(data["road_activity_async_last_vertices"]) > 0, "actor mesh empty"
+                        if data.get("perf_city_loop") == "1":
+                            assert int(data["road_activity_async_empty_completed"]) == 0, "in-city actors disappeared during traversal"
             print("  actor worker: completed=" + data["road_activity_async_completed"] +
                   " discarded=" + data["road_activity_async_discarded"] +
                   " coalesced=" + data["road_activity_async_coalesced"] +

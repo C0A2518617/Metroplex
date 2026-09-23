@@ -2,11 +2,16 @@
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/app/rail_vertical_slice.h"
+#include "engine/app/rail_screen_snap.h"
 #include "engine/rail/station_builder.h"
 #include "engine/rail/train_builder.h"
 #include "engine/rail/rail_vertical_alignment.h"
+#include "engine/rail/rail_construction_tangent.h"
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/road_activity.h"
+#include "shaders/vehicle_material.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/building/parcel_building.h"
 #include <chrono>
 #include <algorithm>
 #include <array>
@@ -295,7 +300,8 @@ int main() {
             return value == graphics::rail_train_visual_code;
         }));
     const auto silverVertices = std::count_if(trainVisual.vertices.begin(), trainVisual.vertices.end(),
-        [](const auto& vertex) { return vertex.color[0] == 0.64F && vertex.color[1] == 0.68F; });
+        [](const auto& vertex) { return graphics::vehicle_material_from(vertex.road_flags)==graphics::vehicle_material_metal &&
+            vertex.color[0] == 0.49F && vertex.color[1] == 0.53F; });
     const auto blueVertices = std::count_if(trainVisual.vertices.begin(), trainVisual.vertices.end(),
         [](const auto& vertex) { return vertex.color[0] == 0.02F && vertex.color[1] == 0.46F; });
     const auto bogieVertices = std::count_if(trainVisual.vertices.begin(), trainVisual.vertices.end(),
@@ -319,8 +325,28 @@ int main() {
     const auto deterministicTrainVisual = graphics::build_commuter_train_visual(commuterPreset,
         graphics::RailPresetPlacement{});
     CHECK(deterministicTrainVisual.indices == trainVisual.indices);
+    CHECK(deterministicTrainVisual.structural_values == trainVisual.structural_values);
     CHECK(std::memcmp(deterministicTrainVisual.vertices.data(), trainVisual.vertices.data(),
         trainVisual.vertices.size() * sizeof(trainVisual.vertices.front())) == 0);
+    // Capacity planning in the runtime service builder must remain an allocation-only
+    // optimization. Cover moving wheels, open doors and curved-track headings with
+    // byte-identical repeated output so no geometry or vertex attribute can drift.
+    const std::array<graphics::RailPresetPlacement, 4U> dynamicTrainPlacements{{
+        {120.0, -75.0, 8.0, 0.71, 137.25, 0.0, 0.0},
+        {-48.0, 211.0, 2.5, -1.19, 842.75, 0.63, -1.0},
+        {6.0, 9.0, 31.0, std::numbers::pi_v<double> * 0.5, 0.0, 1.0, 1.0},
+        {-330.0, -104.0, -4.0, std::numbers::pi_v<double>, 19.0, 0.27, 1.0}}};
+    for (const auto& placement : dynamicTrainPlacements) {
+        const auto firstVisual = graphics::build_commuter_train_visual(
+            commuterPreset, placement);
+        const auto repeatedVisual = graphics::build_commuter_train_visual(
+            commuterPreset, placement);
+        CHECK(firstVisual.indices == repeatedVisual.indices);
+        CHECK(firstVisual.structural_values == repeatedVisual.structural_values);
+        CHECK(firstVisual.vertices.size() == repeatedVisual.vertices.size());
+        CHECK(std::memcmp(firstVisual.vertices.data(), repeatedVisual.vertices.data(),
+            firstVisual.vertices.size() * sizeof(firstVisual.vertices.front())) == 0);
+    }
     graphics::RailPresetPlacement invalidPlacement{};
     invalidPlacement.heading_radians = std::numeric_limits<double>::quiet_NaN();
     CHECK(graphics::build_commuter_train_visual(commuterPreset, invalidPlacement).vertices.empty());
@@ -346,7 +372,8 @@ int main() {
     rail::StationRuntimeDescriptor stationPresetRuntime;
     CHECK(rail::compile_station(stationPreset, stationPresetRuntime, &error) && stationPresetRuntime.platforms == 2 && stationPresetRuntime.tracks == 2);
     const auto stationVisual = graphics::build_station_preset_visual(stationPresetRuntime, {});
-    CHECK(stationVisual.vertices.size() == 80 && stationVisual.indices.size() == 360);
+    CHECK(stationVisual.vertices.size() > 1000 && stationVisual.indices.size() > 3000);
+    CHECK(std::all_of(stationVisual.indices.begin(),stationVisual.indices.end(),[&](auto index){return index<stationVisual.vertices.size();}));
     CHECK(stationVisual.structural_values.size() == stationVisual.vertices.size());
     std::size_t concreteVertices = 0U;
     std::size_t tileVertices = 0U;
@@ -363,9 +390,40 @@ int main() {
         else if (surface == 0U && stationVisual.structural_values[index] ==
             graphics::rail_track_visual_code) ++untexturedTrackVertices;
     }
-    CHECK(concreteVertices == 8U && tileVertices == 24U &&
+    CHECK(concreteVertices > 100U && tileVertices >= 16U &&
         tactileDotVertices == 16U && tactileStripeVertices == 16U &&
-        untexturedTrackVertices == 16U);
+        untexturedTrackVertices > 100U);
+    // Every station preset platform and bridge must clear the production car
+    // envelope; a detailed mesh must not conceal old platform/train collisions.
+    for(std::size_t i=0;i<stationVisual.vertices.size();++i) {
+        const auto& v=stationVisual.vertices[i];
+        if(stationVisual.structural_values[i]!=graphics::rail_station_visual_code)continue;
+        if(v.position[1]>.10F && v.position[1]<4.9F)
+            CHECK(std::abs(v.position[2])>3.0F);
+    }
+    CHECK(rail::rail_station_platform_offset(rail::RailStationLayout::LocalThreeCar,1)-
+        rail::rail_station_platform_half_width(rail::RailStationLayout::LocalThreeCar)-
+        rail::rail_station_track_offset(rail::RailStationLayout::LocalThreeCar,1)>1.50);
+    for(std::uint8_t style:std::array<std::uint8_t,2>{4,5}) {
+        const auto local=graphics::build_parked_road_vehicle_visual(style,0,0,0,0);
+        const auto moved=graphics::build_parked_road_vehicle_visual(style,17,-9,2,std::numbers::pi*.5);
+        CHECK(local.vertices.size()==moved.vertices.size() && local.indices==moved.indices);
+        std::array<std::size_t,6> materials{};
+        for(std::size_t i=0;i<local.vertices.size();++i) {
+            const auto& p=local.vertices[i];const auto& q=moved.vertices[i];
+            CHECK(std::abs(q.position[0]-(17-p.position[2]))<.0001F);
+            CHECK(std::abs(q.position[2]-(-9+p.position[0]))<.0001F);
+            CHECK(std::abs(q.position[1]-(2+p.position[1]))<.0001F);
+            if(local.structural_values[i]==graphics::road_activity_actor_visual_code) {
+                const auto material=graphics::vehicle_material_from(p.road_flags)>>10U;
+                CHECK(material<materials.size());++materials[material];
+            }
+        }
+        // A box truck has cab glazing and mirrors, while the van also has
+        // cargo-side/rear windows. Verify both material palettes without
+        // requiring the truck to contain a van's extra window geometry.
+        CHECK(materials[1]>0 && materials[2]>=30 && materials[3]>300 && materials[4]>0 && materials[5]>50);
+    }
     auto oversizedStationVisual = stationPresetRuntime;
     oversizedStationVisual.components.resize(graphics::maximum_station_visual_components + 1U);
     CHECK(graphics::build_station_preset_visual(oversizedStationVisual, {}).vertices.empty());
@@ -515,6 +573,44 @@ int main() {
     topologyTerrain.update_residency(32.0, 0.0, 2U);
     rail::RailNetwork topologyNetwork;
     {
+        rail::RailNetwork crossingRail;
+        CHECK(crossingRail.build_track({0,20,50,20},topologyTerrain).success());
+        transport::RoadNetworkSource crossingRoad;
+        CHECK(crossingRoad.add_node({1U,{25,0},{}}));
+        CHECK(crossingRoad.add_node({2U,{25,40},{}}));
+        CHECK(crossingRoad.add_segment({1U,1U,2U,transport::RoadProfile::Local,
+            transport::RoadDirectionality::TwoWay,128.0,1.0,{}}));
+        const auto state=crossingRail.state_hash();
+        const auto mesh=graphics::build_rail_mesh(crossingRail,0,&topologyTerrain,nullptr,&crossingRoad);
+        std::size_t gate_vertices=0;double gate_top=0;
+        for(const auto& v:mesh.vertices)if(v.asset_material&graphics::rail_crossing_detail_marker) {
+            ++gate_vertices;gate_top=std::max(gate_top,static_cast<double>(v.position[1])-
+                topologyTerrain.sample_render_height(v.position[0],v.position[2]));
+        }
+        CHECK(gate_vertices>400 && gate_top>4.0);
+        CHECK(crossingRail.state_hash()==state);
+        const auto noRoad=graphics::build_rail_mesh(crossingRail,0,&topologyTerrain);
+        CHECK(std::none_of(noRoad.vertices.begin(),noRoad.vertices.end(),[](const auto& v){return (v.asset_material&graphics::rail_crossing_detail_marker)!=0;}));
+        for(const auto layout:{rail::RailStationLayout::LocalThreeCar,rail::RailStationLayout::CentralTenCar}) {
+            rail::RailNetwork elevated;
+            CHECK(elevated.add_station(0,0,"Deck check",topologyTerrain,2,
+                rail::RailElevationMode::Elevated,{},layout)!=0);
+            const double top=elevated.stations().front().elevation-.08;
+            for(const auto lod:{graphics::CorridorRenderLod::Near,graphics::CorridorRenderLod::Far}) {
+                const auto bridge=graphics::build_rail_mesh(elevated,0,&topologyTerrain,nullptr,nullptr,lod);
+                bool center_supported=false;
+                for(std::size_t i=0;i+2<bridge.indices.size();i+=3) {
+                    const auto& a=bridge.vertices[bridge.indices[i]],&b=bridge.vertices[bridge.indices[i+1]],&c=bridge.vertices[bridge.indices[i+2]];
+                    if(std::abs(a.position[1]-top)>.001||std::abs(b.position[1]-top)>.001||std::abs(c.position[1]-top)>.001)continue;
+                    const auto sign=[](const auto& p,const auto& q){return p.position[0]*q.position[2]-q.position[0]*p.position[2];};
+                    const auto ab=sign(a,b),bc=sign(b,c),ca=sign(c,a);
+                    center_supported=center_supported||((ab>=0&&bc>=0&&ca>=0)||(ab<=0&&bc<=0&&ca<=0));
+                }
+                CHECK(center_supported);
+            }
+        }
+    }
+    {
         struct Point {double x,y;};
         topologyTerrain.update_residency(50,0,5);
         const std::array<Point,2> endpoints{{{-50,20},{150,20}}};
@@ -575,6 +671,184 @@ int main() {
         CHECK(branch.build_track(ramp_branch,topologyTerrain).success());
         CHECK(branch.edges().size()==3 && branch.nodes().size()==4);
     }
+    {
+        // Occupancy covers the actual cut and its interpolated sample boundary,
+        // not only the 1.7 m train envelope. Preview and commit use this helper.
+        auto config=topologyConfig;config.sample_spacing=.5;
+        terrain::TerrainHeightfield field(config);field.update_residency(0,0,2);
+        rail::RailNetwork footprint_network;
+        rail::RailTrackPlacementRequest cut{0,0,20,0};
+        cut.start_elevation=-3;cut.end_elevation=-3;cut.automatic_structure=true;
+        const auto intersects=[](const building::ParcelFootprint& parcel,
+            const rail::RailConstructionFootprint& footprint) {
+            const std::array<std::array<double,2>,2> points{{
+                {footprint.start_x,footprint.start_z},{footprint.end_x,footprint.end_z}}};
+            return building::parcel_footprint_intersects_polyline(parcel,points,footprint.half_width);
+        };
+        const building::ParcelFootprint neighbor{10,2.75,2,.5,0};
+        const std::array<std::array<double,2>,2> axis{{{0,0},{20,0}}};
+        CHECK(!building::parcel_footprint_intersects_polyline(neighbor,axis,1.70));
+        const auto preview=rail::rail_construction_footprints(cut,
+            footprint_network.validate_track(cut,field).applied_mode,field);
+        CHECK(preview.size()==1 && intersects(neighbor,preview.front()));
+        // The final changed source sample can affect its next interpolation
+        // cell even beyond the analytic 3.25 m brush radius.
+        const building::ParcelFootprint boundary{10,3.4,2,.05,0};
+        CHECK(intersects(boundary,preview.front()));
+        // Default construction leaves the lazy hash unset until a restore/update.
+        CHECK(footprint_network.restore_persistent_state(footprint_network.capture_persistent_state()));
+        const auto before_graph=footprint_network.state_hash(), before_terrain=field.render_content_hash();
+        terrain::TerrainEditResult edit;
+        CHECK(!footprint_network.build_tracks_with_earthworks_atomic(std::span{&cut,1U},field,edit,nullptr,
+            [&](const auto& footprint){return intersects(neighbor,footprint);}).success());
+        CHECK(footprint_network.state_hash()==before_graph && field.render_content_hash()==before_terrain);
+        CHECK(edit.delta.empty());
+        const building::ParcelFootprint safe_neighbor{10,6,2,.5,0};
+        CHECK(footprint_network.build_tracks_with_earthworks_atomic(std::span{&cut,1U},field,edit,nullptr,
+            [&](const auto& footprint){return intersects(safe_neighbor,footprint);}).success());
+        CHECK(field.sample_render_height(10,2.75)<-0.1F);
+        CHECK(field.sample_render_height(10,3.4)<-0.01F);
+        CHECK(std::abs(field.sample_render_height(10,6))<1e-6F);
+        // Surface connections may predate terrain edits or come from anarchy.
+        // A completely buried request still excavates its real 2 m portal at
+        // either connected end; a building beyond that pocket remains legal.
+        for(const bool reverse:{false,true}) {
+            terrain::TerrainHeightfield portal_field(config);portal_field.update_residency(0,0,2);
+            rail::RailNetwork portal;
+            rail::RailTrackPlacementRequest surface{-4,0,0,0};
+            surface.start_elevation=-6;surface.end_elevation=-6;
+            surface.ignore_environment_constraints=true;
+            CHECK(portal.build_track(surface,portal_field).success());
+            auto buried=cut;buried.start_elevation=-6;buried.end_elevation=-6;
+            if(reverse) {buried.start_x=20;buried.end_x=0;}
+            const auto checked=portal.validate_track(buried,portal_field);
+            CHECK(checked.applied_mode==rail::RailElevationMode::Underground);
+            CHECK(rail::rail_construction_footprints(buried,checked.applied_mode,portal_field).empty());
+            const auto pocket=rail::rail_construction_footprints(buried,checked.applied_mode,
+                portal_field,!reverse,reverse);
+            const building::ParcelFootprint entrance_neighbor{1,2.75,1,.5,0};
+            CHECK(pocket.size()==1 && intersects(entrance_neighbor,pocket.front()));
+            const auto graph_before=portal.state_hash(), terrain_before=portal_field.render_content_hash();
+            CHECK(!portal.build_tracks_with_earthworks_atomic(std::span{&buried,1U},portal_field,edit,nullptr,
+                [&](const auto& footprint){return intersects(entrance_neighbor,footprint);}).success());
+            CHECK(portal.state_hash()==graph_before && portal_field.render_content_hash()==terrain_before);
+            CHECK(edit.delta.empty());
+            const building::ParcelFootprint above_tunnel{12,0,2,2,0};
+            CHECK(portal.build_tracks_with_earthworks_atomic(std::span{&buried,1U},portal_field,edit,nullptr,
+                [&](const auto& footprint){return intersects(above_tunnel,footprint);}).success());
+            CHECK(edit.success && portal_field.sample_render_height(1,0)<-5.9F);
+            CHECK(std::abs(portal_field.sample_render_height(12,0))<1e-6F);
+        }
+    }
+    {
+        // One signed-height gesture traverses surface / viaduct / underground,
+        // preserves exact endpoint topology, survives saves and grades each
+        // sampled section rather than merely changing its UI structure label.
+        struct Point { double x,y; };
+        terrain::TerrainHeightfield cutTerrain(topologyTerrain.config());
+        cutTerrain.update_residency(50,0,5);
+        const double ground=cutTerrain.sample_render_height(-50,20);
+        const std::array<Point,2> endpoints{{{-50,20},{150,20}}};
+        const auto samples=rail::sample_vertical_alignment_path<Point>(endpoints);
+        const auto descend=rail::vertical_alignment_heights<Point>(samples,ground,ground-6);
+        std::vector<rail::RailTrackPlacementRequest> requests;
+        for (std::size_t i=1;i<samples.size();++i) {
+            rail::RailTrackPlacementRequest request{samples[i-1].x,samples[i-1].y,samples[i].x,samples[i].y,
+                rail::RailElevationMode::Surface,false,.06};
+            request.start_elevation=descend[i-1];request.end_elevation=descend[i];
+            request.automatic_structure=true;
+            requests.push_back(request);
+        }
+        rail::RailNetwork tunnel;
+        const auto graph_before=tunnel.capture_persistent_state();
+        terrain::TerrainEditResult earthwork;
+        const auto built=tunnel.build_tracks_with_earthworks_atomic(requests,cutTerrain,earthwork);
+        CHECK(built.success());
+        CHECK(tunnel.nodes().size()==samples.size());
+        CHECK(tunnel.edges().back().elevation_mode==rail::RailElevationMode::Underground);
+        CHECK(earthwork.success && earthwork.cut_volume>0 && !earthwork.delta.empty());
+        std::vector<double> preview_x,preview_z;
+        for(const auto& p:samples) {preview_x.push_back(p.x);preview_z.push_back(p.y);}
+        const auto preview=graphics::build_rail_preview_mesh(preview_x,preview_z,false,
+            rail::RailElevationMode::Underground,&cutTerrain,descend);
+        CHECK(!preview.vertices.empty());
+        CHECK(std::abs(preview.vertices.front().position[1]-descend.front()-.10)<.001);
+        for(std::size_t i=0;i<samples.size();++i)
+            CHECK(std::abs(tunnel.nodes()[i].elevation-descend[i])<.001);
+        CHECK(std::abs(cutTerrain.sample_render_height(50,20)-(ground-3.0))<.06);
+        CHECK(std::abs(cutTerrain.sample_render_height(50,30)-ground)<.001);
+        CHECK(earthwork.changed_pages.size()<64); // Local strip, never a world pass.
+        const auto terrain_after=cutTerrain.capture_persistent_state();
+        const auto graph_after=tunnel.capture_persistent_state();
+        CHECK(tunnel.restore_persistent_state(graph_before));
+        CHECK(tunnel.edges().empty());
+        CHECK(terrain::apply_terrain_delta(cutTerrain,earthwork.delta,false).success);
+        CHECK(std::abs(cutTerrain.sample_render_height(50,20)-ground)<.001);
+        CHECK(terrain::apply_terrain_delta(cutTerrain,earthwork.delta,true).success);
+        CHECK(tunnel.restore_persistent_state(graph_after));
+        CHECK(tunnel.nodes().size()==samples.size());
+        CHECK(std::abs(cutTerrain.sample_render_height(50,20)-(ground-3.0))<.06);
+        terrain::TerrainHeightfield restored_cut_terrain(cutTerrain.config());
+        CHECK(restored_cut_terrain.restore_persistent_state(terrain_after));
+        CHECK(std::abs(restored_cut_terrain.sample_render_height(50,20)-(ground-3.0))<.06);
+        CHECK(std::abs(tunnel.nodes().back().elevation-(ground-6))<1e-6);
+        rail::RailNetwork restored;
+        CHECK(restored.restore_persistent_state(tunnel.capture_persistent_state()));
+        CHECK(restored.state_hash()==tunnel.state_hash());
+        const auto portal_count=[](const graphics::RoadRenderMesh& mesh) {
+            return std::count_if(mesh.vertices.begin(),mesh.vertices.end(),[](const auto& v) {
+                return std::abs(v.color[0]-.045F)<1e-5F && std::abs(v.color[1]-.055F)<1e-5F;
+            }) / 8;
+        };
+        for(const auto lod:{graphics::CorridorRenderLod::Near,graphics::CorridorRenderLod::Far}) {
+            const auto mesh=graphics::build_rail_mesh(tunnel,0,&cutTerrain,nullptr,nullptr,lod);
+            CHECK(!mesh.vertices.empty());
+            CHECK(portal_count(mesh)==1); // Not one fake surface portal per sample.
+        }
+        rail::RailNetwork buried;
+        auto deep=requests.back();deep.start_elevation=ground-8;deep.end_elevation=ground-8;
+        CHECK(buried.build_track(deep,cutTerrain).success());
+        CHECK(graphics::build_rail_mesh(buried,0,&cutTerrain).vertices.empty());
+        auto steep=requests.front();steep.end_elevation=ground-12;
+        CHECK(tunnel.validate_track(steep,cutTerrain).status==rail::RailConstructionStatus::InvalidGrade);
+        const auto before=tunnel.state_hash();
+        const auto terrain_hash=cutTerrain.render_content_hash();
+        terrain::TerrainEditResult rejected;
+        CHECK(!tunnel.build_tracks_with_earthworks_atomic(std::span{&steep,1},cutTerrain,rejected).success());
+        CHECK(rejected.delta.empty() && cutTerrain.render_content_hash()==terrain_hash);
+        // A late invalid section must also leave the earlier valid trench
+        // proposal untouched, not just reject before the first mutation.
+        const std::array<rail::RailTrackPlacementRequest,2> invalid_tail{{requests[10],steep}};
+        CHECK(!tunnel.build_tracks_with_earthworks_atomic(invalid_tail,cutTerrain,rejected).success());
+        CHECK(rejected.delta.empty() && cutTerrain.render_content_hash()==terrain_hash);
+        CHECK(tunnel.state_hash()==before);
+        // A physical connection between different-level station ports survives
+        // the mode transition and allows a real service route.
+        rail::RailNetwork line;
+        const auto surface=line.add_station(-50,0,"Surface",cutTerrain,2,rail::RailElevationMode::Surface);
+        const auto underground_stop=line.add_station(150,0,"Underground",cutTerrain,2,rail::RailElevationMode::Underground);
+        CHECK(surface && underground_stop);
+        const auto start=line.station_ports(surface)[1],end=line.station_ports(underground_stop)[0];
+        const std::array<Point,2> station_endpoints{{{start.x,start.z},{end.x,end.z}}};
+        const auto station_samples=rail::sample_vertical_alignment_path<Point>(station_endpoints);
+        const auto station_heights=rail::vertical_alignment_heights<Point>(station_samples,start.elevation,end.elevation);
+        requests.clear();
+        for(std::size_t i=1;i<station_samples.size();++i) {
+            rail::RailTrackPlacementRequest request{station_samples[i-1].x,station_samples[i-1].y,
+                station_samples[i].x,station_samples[i].y,rail::RailElevationMode::Surface,false,.12};
+            request.start_elevation=station_heights[i-1];request.end_elevation=station_heights[i];
+            request.automatic_structure=true;requests.push_back(request);
+        }
+        terrain::TerrainEditResult station_earthwork;
+        CHECK(line.build_tracks_with_earthworks_atomic(requests,cutTerrain,station_earthwork).success());
+        CHECK(!line.route_between_stations(surface,underground_stop).empty());
+        // No vertical welding to a crossing rail at the same plan coordinate.
+        auto overpass=requests.back();overpass.start_elevation=ground+6;overpass.end_elevation=ground+6;
+        const auto node_count=line.nodes().size();
+        const auto upper=line.build_track(overpass,cutTerrain);
+        CHECK(upper.success() && upper.applied_mode==rail::RailElevationMode::Elevated);
+        CHECK(line.nodes().size()==node_count+2);
+    }
     const auto topologyStationA = topologyNetwork.add_station(0.0, 0.0, "Port A", topologyTerrain);
     const auto topologyStationB = topologyNetwork.add_station(60.0, 0.0, "Port B", topologyTerrain);
     const auto portsA = topologyNetwork.station_ports(topologyStationA);
@@ -608,6 +882,14 @@ int main() {
         std::numbers::pi_v<double> * 0.5) < 1.0e-9);
     CHECK(std::abs(localPorts[0].x - 162.2) < 1.0e-9);
     CHECK(std::abs(localPorts[0].z + 34.0) < 1.0e-9);
+    const auto rotatedSnap = topologyNetwork.find_snap_target({localPorts[0].x,
+        localPorts[0].z, 1.75, rail::RailElevationMode::Surface, false, true, false});
+    CHECK(rotatedSnap && rotatedSnap->kind == rail::RailSnapKind::StationPort &&
+        rotatedSnap->node_id == localPorts[0].node_id);
+    if (rotatedSnap) {
+        const auto tangent = rail::station_port_construction_tangent(topologyNetwork, *rotatedSnap);
+        CHECK(std::abs(tangent[0]) < 1.0e-9 && std::abs(tangent[1] - 1.0) < 1.0e-9);
+    }
     CHECK(std::abs(centralPorts[0].x - (320.0 - 104.0)) < 1.0e-9);
     CHECK(std::abs(centralPorts[0].z + 10.4) < 1.0e-9);
     // Each central island lies between its two boarding tracks with visible
@@ -637,6 +919,89 @@ int main() {
     // station sites. Restore the original test corridor before constructing
     // its paired approaches.
     topologyTerrain.update_residency(32.0, 0.0, 2U);
+    rail::RailNetwork rotatedApproachNetwork;
+    const auto rotatedStation = rotatedApproachNetwork.add_station(0.0, 0.0,
+        "Rotated port", topologyTerrain, 2U, rail::RailElevationMode::Surface, {},
+        rail::RailStationLayout::LocalThreeCar, std::numbers::pi_v<double> * 0.5);
+    CHECK(rotatedStation != 0U);
+    const auto rotatedPort = rotatedApproachNetwork.station_port(rotatedStation, 0U, 0U);
+    CHECK(rotatedPort.has_value());
+    if (rotatedPort) {
+        const auto snap = rotatedApproachNetwork.find_snap_target({rotatedPort->x,
+            rotatedPort->z - 1.2, 1.75, rail::RailElevationMode::Surface, false, true, false});
+        CHECK(snap && snap->node_id == rotatedPort->node_id);
+        if (snap) {
+            const auto tangent = rail::station_port_construction_tangent(rotatedApproachNetwork, *snap);
+            CHECK(std::abs(tangent[0]) < 1.0e-9 && std::abs(tangent[1] - 1.0) < 1.0e-9);
+            const auto approach = rotatedApproachNetwork.build_track({snap->x, snap->z,
+                snap->x, snap->z - 22.0}, topologyTerrain);
+            CHECK(approach.success() && approach.from == rotatedPort->node_id &&
+                rotatedApproachNetwork.validate_invariants());
+        }
+    }
+    // Oblique terrain picking lands several metres behind an elevated rail
+    // port. The bounded screen target still resolves its exact graph node.
+    rail::RailNetwork elevatedPickNetwork;
+    const auto elevatedStation = elevatedPickNetwork.add_station(0.0, 0.0,
+        "Elevated pick", topologyTerrain, 2U, rail::RailElevationMode::Elevated, {},
+        rail::RailStationLayout::LocalThreeCar, std::numbers::pi_v<double> * 0.5);
+    CHECK(elevatedStation != 0U);
+    const auto elevatedPort = elevatedPickNetwork.station_port(elevatedStation, 0U, 0U);
+    CHECK(elevatedPort.has_value());
+    if (elevatedPort) {
+        graphics::RoadCamera pickCamera;
+        pickCamera.center_x = elevatedPort->x;
+        pickCamera.center_y = elevatedPort->z;
+        pickCamera.target_height = elevatedPort->elevation;
+        pickCamera.world_height = 100.0;
+        pickCamera.distance = 100.0;
+        pickCamera.pitch = 0.7;
+        double origin[3]{}, direction[3]{};
+        pickCamera.screen_ray(640.0, 360.0, 1280U, 720U, origin, direction);
+        const double surface = elevatedPort->elevation - 6.0;
+        const double t = (surface - origin[1]) / direction[1];
+        const double cursor_x = origin[0] + t * direction[0];
+        const double cursor_z = origin[2] + t * direction[2];
+        CHECK(std::hypot(cursor_x - elevatedPort->x, cursor_z - elevatedPort->z) > 4.0);
+        const auto picked = app::find_station_port_screen_snap(elevatedPickNetwork,
+            pickCamera, 1280U, 720U, 640.0, 360.0, cursor_x, cursor_z,
+            surface, rail::RailElevationMode::Elevated);
+        CHECK(picked && picked->node_id == elevatedPort->node_id);
+        CHECK(!app::find_station_port_screen_snap(elevatedPickNetwork,
+            pickCamera, 1280U, 720U, 700.0, 360.0, cursor_x, cursor_z,
+            surface, rail::RailElevationMode::Elevated));
+        CHECK(!app::find_station_port_screen_snap(elevatedPickNetwork,
+            pickCamera, 1280U, 720U, 640.0, 360.0, cursor_x + 100.0, cursor_z,
+            surface, rail::RailElevationMode::Elevated));
+        CHECK(!app::find_station_port_screen_snap(elevatedPickNetwork,
+            pickCamera, 1280U, 720U, 640.0, 360.0, cursor_x, cursor_z,
+            surface, rail::RailElevationMode::Underground));
+    }
+    rail::RailNetwork undergroundPickNetwork;
+    const auto undergroundStation = undergroundPickNetwork.add_station(0.0, 0.0,
+        "Underground pick", topologyTerrain, 2U, rail::RailElevationMode::Underground, {},
+        rail::RailStationLayout::LocalThreeCar);
+    CHECK(undergroundStation != 0U);
+    const auto undergroundPort = undergroundPickNetwork.station_port(undergroundStation, 0U, 0U);
+    CHECK(undergroundPort.has_value());
+    if (undergroundPort) {
+        graphics::RoadCamera pickCamera;
+        pickCamera.center_x = undergroundPort->x;
+        pickCamera.center_y = undergroundPort->z;
+        pickCamera.target_height = undergroundPort->elevation;
+        pickCamera.world_height = 100.0;
+        pickCamera.distance = 100.0;
+        pickCamera.pitch = 0.7;
+        double origin[3]{}, direction[3]{};
+        pickCamera.screen_ray(640.0, 360.0, 1280U, 720U, origin, direction);
+        const double surface = undergroundPort->elevation + 6.0;
+        const double t = (surface - origin[1]) / direction[1];
+        const auto picked = app::find_station_port_screen_snap(undergroundPickNetwork,
+            pickCamera, 1280U, 720U, 640.0, 360.0,
+            origin[0] + t * direction[0], origin[2] + t * direction[2],
+            surface, rail::RailElevationMode::Underground);
+        CHECK(picked && picked->node_id == undergroundPort->node_id);
+    }
     const auto portSnap = topologyNetwork.find_snap_target({portsA[1].x + 0.1, portsA[1].z, 1.0,
         rail::RailElevationMode::Surface, false, true, false});
     CHECK(portSnap && portSnap->kind == rail::RailSnapKind::StationPort && portSnap->node_id == portsA[1].node_id);
@@ -1125,7 +1490,17 @@ int main() {
     CHECK(maximumStationX - minimumStationX <=
         static_cast<float>(rail::rail_standard_station_half_length * 2.0 + 0.01));
     CHECK(maximumStationX - minimumStationX > 18.0F &&
-        maximumStationZ - minimumStationZ < 10.0F);
+        maximumStationZ - minimumStationZ > 12.0F &&
+        maximumStationZ - minimumStationZ < 18.0F);
+    // Only the outboard ticket hall intersects this view. Its roof extends
+    // to local Z=10.975, well beyond the former 5 m station culling radius.
+    const graphics::RoadRenderBounds hallOnlyBounds{-3.0,30.2,1.0,30.7};
+    graphics::RoadRenderMesh hallOnlyVisual;
+    app::RailVerticalSliceMeshMetrics hallOnlyMetrics;
+    CHECK(verticalSlice.append_static_visuals(hallOnlyVisual,diagonalNetwork,
+        0.0,20.0,0.0,&hallOnlyMetrics,&hallOnlyBounds));
+    CHECK(hallOnlyMetrics.vertices==diagonalStationMetrics.vertices &&
+        hallOnlyMetrics.indices==diagonalStationMetrics.indices && !hallOnlyVisual.vertices.empty());
 
     // Distinct immutable Asset Builder revisions decorate otherwise identical
     // structural stations with distinct safe OBJ geometry.
@@ -1156,7 +1531,8 @@ int main() {
     app::RailVerticalSliceMeshMetrics unprimedMetricsA;
     CHECK(decoratorSliceA.append_static_visuals(unprimedStationA, decoratorNetworkA,
         0.0, 0.0, 0.0, &unprimedMetricsA, nullptr, &restarted, publishRoot));
-    CHECK(unprimedMetricsA.vertices == 80U && unprimedMetricsA.indices == 360U);
+    CHECK(unprimedMetricsA.vertices == stationVisual.vertices.size() &&
+        unprimedMetricsA.indices == stationVisual.indices.size());
     CHECK(decoratorSliceA.prime_station_asset_decorators(decoratorNetworkA,
         restarted, publishRoot, &error));
     CHECK(decoratorSliceB.prime_station_asset_decorators(decoratorNetworkB,
@@ -1219,8 +1595,8 @@ int main() {
     CHECK(missingDecoratorSlice.append_static_visuals(missingDecoratorVisual,
         missingDecoratorNetwork, 0.0, 0.0, 0.0, &missingDecoratorMetrics, nullptr,
         &missingDecoratorCatalog, publishRoot));
-    CHECK(missingDecoratorMetrics.vertices == 80U &&
-        missingDecoratorMetrics.indices == 360U);
+    CHECK(missingDecoratorMetrics.vertices == stationVisual.vertices.size() &&
+        missingDecoratorMetrics.indices == stationVisual.indices.size());
 
     // Keep the HLSL/mesh contract explicit: traffic=29 decorators must use
     // their packed Asset material branch and skip the generic rail material.

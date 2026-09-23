@@ -193,14 +193,12 @@ void RoadPlacementTool::toggle_mode() noexcept {
     mode_ = mode_ == RoadToolMode::Straight ? RoadToolMode::Curve :
         mode_ == RoadToolMode::Curve ? RoadToolMode::Freeform :
         mode_ == RoadToolMode::Freeform ? RoadToolMode::Grid : RoadToolMode::Straight;
-    curve_anchor_.reset();
-    grid_width_anchor_.reset();
+    cancel();
 }
 void RoadPlacementTool::set_mode(RoadToolMode mode) noexcept {
     if (mode_ == mode) return;
     mode_ = mode;
-    curve_anchor_.reset();
-    grid_width_anchor_.reset();
+    cancel();
 }
 void RoadPlacementTool::set_grid_spacing(double spacing) noexcept {
     if (std::isfinite(spacing)) grid_config_.block_spacing = std::clamp(spacing, 8.0, 192.0);

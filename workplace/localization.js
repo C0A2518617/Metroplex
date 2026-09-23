@@ -9,6 +9,32 @@
   // source phrase beside its translation lets legacy UI handlers recover the
   // semantic value even after the visible label has changed.
   const english = new Map(Object.entries({
+    '都市操作と状態':'City controls and status',
+    '俯瞰・カメラ':'Overview / Camera',
+    'カメラ':'Camera',
+    '中心':'Center',
+    '建設カテゴリ':'Construction categories',
+    '鉄道・公共交通':'Rail / Public Transport',
+    '水道':'Water',
+    '都市管理':'City management',
+    '運行':'Operations',
+    '需要グラフを開く':'Open demand chart',
+    'グラフの需要を直接開く':'Open demand directly in Charts',
+    '住宅需要':'Residential demand',
+    '商業需要':'Commercial demand',
+    '工業需要':'Industrial demand',
+    'オフィス需要':'Office demand',
+    '人口グラフを開く':'Open population chart',
+    '資金グラフを開く':'Open cash chart',
+    '収支グラフを開く':'Open balance chart',
+    '都市フィードを開く':'Open City Feed',
+    '都市の変化を待っています':'Waiting for city changes',
+    '都市の進捗':'City progress',
+    '都市危機':'City crisis',
+    '都市目標':'City goals',
+    '次の目標':'Next goal',
+    '集落を目指す':'Aim for Settlement',
+    '人口と開発床面積を増やすと、実在する建設機能が解禁されます。':'Grow population and developed floor area to unlock real construction features.',
     '美観優先：材質・反射・間接光・大気。RT/PT/FG不使用。GPU負荷増。':'Beauty first: materials, reflections, indirect light and atmosphere. No RT/PT/FG. Higher GPU cost.',
     'フィルム効果':'Film effects',
     'Cinematic専用：カメラブラー・微粒子・色収差。被写界深度はPhotoで調整。':'Cinematic only: camera motion blur, grain and chromatic aberration. Adjust depth of field in Photo.',
@@ -80,7 +106,13 @@
     '効果音をテスト':'Test sound effect',
     '実際に読み込める形式はOBJです。GLB / glTF / FBXのインポートは未対応です。':'Only OBJ import is supported. GLB / glTF / FBX import is not implemented.',
     '公開済みアセットの配置は都市セーブに保存されます。装飾用で、人口・雇用・公共サービスは発生しません。別PCでは同じ公開済みアセットも必要です。':'Published asset placements are saved with the city. They are decorative: no population, jobs or services. The same published assets are required on another PC.',
-    'Zoning density limit':'Zoning density limit',
+    '用途地域の密度上限':'Zoning density limit',
+    '高密度化は許可されていますが、必ず起きるわけではありません':'Higher density is permitted, not guaranteed',
+    '需要・地価・交通アクセスが開発規模を決めます':'Demand, land value and access determine development',
+    '需要と交通アクセスを改善し、再開発を待ってください':'Improve demand and access, then allow time for redevelopment',
+    '既存の建物が新しい密度上限を超えています':'Existing building exceeds the new zoning limit',
+    'ゾーン変更だけでは入居中の建物は撤去されません':'Repainting does not demolish occupied buildings',
+    '新しい密度上限は今後の開発に適用されます':'The new density limit applies to future development',
     '需要はありますが、この用途の未建設区画がありません。道路沿いのゾーン追加を検討してください。':'Demand exists, but there are no unbuilt parcels for this use. Consider zoning more land along roads.',
     'この道路は撤去済みです。最新の交通レポートを確認してください。':'This road no longer exists. Open the latest traffic report.',
     '都市中心へ戻る':'Return to City Center',
@@ -444,6 +476,10 @@
     '言語':'Language', '日本語':'Japanese', '英語':'English', '表示言語':'Display Language',
     '言語設定は自動的に保存されます。':'Language preference is saved automatically.',
     '都市生成設定':'World Generation', '都市生成設定 / WORLD GENERATION':'WORLD GENERATION',
+    'ゲームモード':'Game Mode',
+    'Standardは資金・解禁・都市失敗があります。Sandboxは全解禁・失敗なしですが、この通常の新規開始では選択できません。':'Standard uses money, unlocks, and city failure. Sandbox unlocks everything and disables failure, but is not selectable from this normal New Game flow.',
+    '地形ごとに平地、水辺、急斜面の割合が変わり、建設しやすい場所が変わります。':'Terrain presets change the proportions of flat land, waterfront, and steep slopes, changing where construction is easiest.',
+    'Normal：開始資金 $500,000。標準の建設費・維持費・需要・イベントです。':'Normal: Start with $500,000 and standard construction, upkeep, demand, and events.',
     '開始プラン':'Start Plan', '空の都市':'Blank City', '鉄道準備型':'Rail-Ready',
     '空の土地からすべてを建設します。':'Build everything from empty land.',
     '小さな道路、住宅ゾーン、電力・上水・下水と2か所の駅前候補を含みます。通常の資金・経済・解放条件で鉄道を目指します。':'Includes a small road, residential zones, power, water, sewage, and two station-site candidates. Reach rail under the normal economy and unlock rules.',
@@ -492,6 +528,12 @@
     '屋根テクスチャ':'Roof Texture', '基礎テクスチャ':'Foundation Texture', '反射率':'Reflectivity', '粗さ':'Roughness',
     '発光':'Emission', 'テクスチャ実寸(m)':'Texture Size (m)', '透過方式':'Alpha Mode', '不透明':'Opaque',
     'マスク / 切り抜き':'Mask / Cutout', '透過しきい値':'Alpha Cutoff', '両面表示':'Double-sided',
+    '外観セット · 壁・屋根・ガラス・トリム・看板':'Appearance Sets · Walls, Roofs, Glass, Trim, Signs',
+    '一棟の素材をまとまった配色として登録します。公開後は区画ごとに重み付きで選ばれます。':'Save coordinated material palettes for one building. After publishing, each parcel chooses a set by weight.',
+    '+ 外観':'+ Appearance', '外観を複製':'Duplicate Appearance', '外観を削除':'Delete Appearance',
+    '外観名':'Appearance Name', '出現重み':'Selection Weight', '素材スロット':'Material Slot',
+    'テクスチャ':'Texture', 'マスク':'Mask', '両面':'Double-sided',
+    '選択中の外観素材を適用':'Apply Selected Appearance Material',
     'プロジェクト未選択':'No Project Selected', 'プレビュー / 検証':'Preview / Validate', 'プロジェクト保存':'Save Project',
     '別名保存':'Save As', '実行用にビルド':'Build Runtime Revision', '完成物を配置':'Place Built Asset',
     '鉄道用プリセット':'Rail Presets', '列車プリセット':'Train Preset', '未生成':'Not Generated', 'プロジェクト':'Projects',
@@ -509,6 +551,24 @@
     '住宅ゾーンを指定':'Zone for Homes', 'ゾーニングを開き、道路沿いを住宅ゾーンに指定してください。':'Open Zoning and apply Residential zoning beside a road.',
     'ゾーニングを開いて住宅を選びます。':'Open Zoning and choose Residential.',
     'ゾーンは建設を許可します。実際の着工時期は需要・道路・インフラで決まります。':'Zoning permits development; demand, roads, and utilities determine when construction begins.',
+    '電力を接続':'Connect Power', '電力ビューで住宅地への供給を確認してください。':'Open the Power view and verify supply to the residential area.',
+    '新規都市は最初の道路に容量限定の外部供給が接続されます。':'A new city connects limited external supply to its first road.',
+    '地区内は地上道路が自動配電。離れた地区は送電線で接続し、容量不足なら発電所を増設します。旧セーブは従来の接続方式です。':'Surface roads distribute power within a district. Connect separate districts with power lines and add generation when capacity runs short. Legacy saves retain their original connection rules.',
+    '発電所の接続点から住宅地へ送電線を延ばしてください。':'Extend a power line from the power plant connection point to the residential area.',
+    '発電所と送電線を同じ電力網へ接続し、時間を進めて接続を確認してください。':'Connect the power plant and line to the same grid, then run time to verify the connection.',
+    '接続は電気が届く経路、発電能力は供給できる量です。需要超過は電力ビューで確認できます。':'Connection is the path electricity follows; generation capacity is the amount available. Check excess demand in the Power view.',
+    '上水を接続':'Connect Water', '上水ビューで住宅地への供給を確認してください。':'Open the Water view and verify supply to the residential area.',
+    '外部契約があれば最初から浄水場を建てる必要はありません。':'With an external contract, you do not need to build a water plant immediately.',
+    '離れた地区には水道管の両端を道路脇に配置。需要が増えたら道路沿いに浄水場を建設します。':'Place both ends of a water pipe beside roads to connect separate districts. Add a roadside water plant as demand grows.',
+    '浄水場の接続点から住宅地へ水道管を延ばしてください。':'Extend a water pipe from the water plant connection point to the residential area.',
+    '浄水場と水道管を同じ上水網へ接続し、時間を進めて接続を確認してください。':'Connect the water plant and pipe to the same network, then run time to verify the connection.',
+    '管の到達範囲と浄水場の供給能力は別です。不足は上水ビューで確認できます。':'Pipe reach and water plant capacity are separate. Check shortages in the Water view.',
+    '下水を接続':'Connect Sewage', '下水ビューで住宅地の処理状況を確認してください。':'Open the Sewage view and verify treatment for the residential area.',
+    '外部契約の処理容量にも上限があります。':'External treatment capacity is also limited.',
+    '下水は上水と別の幹線です。容量不足なら下水処理場を道路沿いに増設します。':'Sewage uses a separate trunk from water. Add a roadside treatment plant when capacity runs short.',
+    '下水処理場の接続点から住宅地へ下水管を延ばしてください。':'Extend a sewage pipe from the treatment plant connection point to the residential area.',
+    '下水処理場と下水管を同じ下水網へ接続し、時間を進めて接続を確認してください。':'Connect the treatment plant and pipe to the same sewage network, then run time to verify the connection.',
+    '管の到達範囲と処理場の処理能力は別です。不足は下水ビューで確認できます。':'Pipe reach and treatment capacity are separate. Check shortages in the Sewage view.',
     '電力網':'Electricity', '生活インフラから電力を選び、異なる2地点を送電線で接続してください。':'Open Utilities, select Power, and connect two distinct points with a power line.',
     '生活インフラを開いて電力を選びます。':'Open Utilities and choose Power.',
     '始点と終点をクリックします。送電線の建設に成功すると完了です。':'Click a start and end point. The step completes when the power line is built.',
@@ -519,27 +579,36 @@
     '生活インフラを開いて下水を選びます。':'Open Utilities and choose Sewage.',
     '2地点をクリックします。下水処理能力は上水供給とは別に必要です。':'Click two points. Sewage capacity is required separately from water supply.',
     'シミュレーション速度':'Simulation Speed',
-    '0～9キー、または画面右下の停止・1倍・10倍ボタンで速度を変更してください。':'Use keys 0–9 or the lower-right Stop, 1x, and 10x buttons to change simulation speed.',
+    '0～9キー、または画面下端の停止・1倍・10倍ボタンで速度を変更してください。':'Use keys 0–9 or the Stop, 1x, and 10x buttons in the bottom status bar to change simulation speed.',
     '0は停止、1は1倍、2は2倍、3以降は10～100倍です。':'0 stops; 1 is 1x; 2 is 2x; keys 3–9 range from 10x to 100x.',
-    '速度ボタンは画面右下にあります。':'Speed controls are in the lower-right dock.', '現在とは異なる速度を選びます。':'Choose a speed different from the current one.',
-    '都市を調査':'Inspect the City', '調査ツールを選び、建物・道路・施設・インフラのいずれかを選択してください。':'Choose Inspect and select a building, road, facility, or utility.',
+    '速度ボタンは画面下端の状態バーにあります。':'Speed controls are in the bottom status bar.', '現在とは異なる速度を選びます。':'Choose a speed different from the current one.',
+    '最初の住民':'First Residents',
+    '時間を進め、住宅の着工・完成と最初の住民の入居を待ってください。':'Run the simulation and wait for a home to start construction, finish, and welcome its first resident.',
+    '画面下端の1倍または10倍を選ぶと時間が進みます。':'Select 1x or 10x in the bottom status bar to run the simulation.',
+    '着工しないときは、住宅ゾーンの道路接道、電力・上水・下水、住宅需要の順に確認します。対象を直接クリックすると個別の原因を確認できます。':'If construction does not start, check residential road frontage, power, water, sewage, then residential demand. Click an existing object directly to inspect its specific cause.',
+    '住宅が着工しました。時間を進めて完成を待ってください。':'Home construction has started. Keep time running until it is complete.',
+    '住宅が完成しました。最初の住民が入居するまで時間を進めてください。':'The home is complete. Keep time running until the first resident moves in.',
+    '都市を調査':'Inspect the City', 'Escで建設を終了し、建物・道路・施設・インフラのいずれかを直接クリックしてください。':'Press Esc to finish construction, then click a building, road, facility, or utility directly.',
     '選択・調査':'Select / Inspect', '建設パネルを閉じて選択モードへ戻る':'Close construction and return to Select mode',
-    '疑問符の付いた調査ツールを選びます。':'Choose the Inspect tool.', '何もない地面ではなく、既存の対象をクリックして詳細を開きます。':'Click an existing entity, not empty terrain, to open its details.',
+    '建設トレイや配置モードが開いている場合はEscで閉じます。':'If a construction tray or placement mode is open, press Esc to close it.', '何もない地面ではなく、既存の対象をクリックして詳細を開きます。':'Click an existing entity, not empty terrain, to open its details.',
     '情報ビューを開き、利用可能な診断オーバーレイを1つ有効にしてください。':'Open Info Views and enable one available diagnostic overlay.',
-    '左上の情報ビューボタンを使います。':'Use the Info Views button in the upper left.', '開発、インフラ、交通、地価から確認するのがおすすめです。':'Development, utilities, traffic, and land value are good places to start.',
+    '下端バー上段の「情報ビュー」を使います。':'Use Info Views in the upper row of the bottom bar.', '開発、インフラ、交通、地価から確認するのがおすすめです。':'Development, utilities, traffic, and land value are good places to start.',
     '都市財政':'City Finances', '財政画面を開き、収入・経常支出・現金・準備金・債務を確認してください。':'Open Finances and review revenue, operating expenses, cash, reserves, and debt.',
-    '財政画面を開いてください。画面内を順番に案内します。':'Open Finances. The tutorial will guide you through each section.',
-    '収支、税率、サービス予算、市債を順に確認します。数値を変更する必要はありません。':'Review the balance, tax rates, service budgets, and municipal bonds in order. You do not need to change any values.',
-    '予算タブでは、今期の収入と支出、手元資金、準備金を確認できます。次に「税率」を開いてください。':'The Budget tab shows current revenue, expenses, cash, and reserves. Next, open Tax Rates.',
+    '財政画面を開き、予算・税率・維持費・債務を任意の順で確認してください。':'Open Finances and review Budget, Tax Rates, Maintenance, and Debt in any order.',
+    '4つのタブは好きな順で確認できます。数値を変更する必要はありません。':'Review the four tabs in any order. You do not need to change any values.',
+    '予算タブでは、今期の収入と支出、手元資金、準備金を確認できます。ほかの未確認タブも開いてください。':'The Budget tab shows current revenue, expenses, cash, and reserves. Open the other unchecked tabs too.',
     '黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。':'A surplus adds cash and a deficit reduces it. Higher taxes increase revenue but affect demand.',
-    '税率タブでは住宅・商業・工業・オフィスの税率を調整できます。次に「維持費」を開いてください。':'The Tax Rates tab adjusts residential, commercial, industrial, and office taxes. Next, open Maintenance.',
+    '税率タブでは住宅・商業・工業・オフィスの税率を調整できます。ほかの未確認タブも開いてください。':'The Tax Rates tab adjusts residential, commercial, industrial, and office taxes. Open the other unchecked tabs too.',
     '税率は用途ごとの需要と税収へ反映されます。ここでは確認だけで進められます。':'Tax rates affect demand and revenue for each use. Viewing this tab is enough to continue.',
-    '維持費タブのサービス予算は、消防・警察・医療・教育の能力と運営費を調整します。次に「債務」を開いてください。':'Service budgets under Maintenance adjust the capacity and operating cost of fire, police, healthcare, and education. Next, open Debt.',
+    '維持費タブのサービス予算は、消防・警察・医療・教育の能力と運営費を調整します。ほかの未確認タブも開いてください。':'Service budgets under Maintenance adjust the capacity and operating cost of fire, police, healthcare, and education. Open the other unchecked tabs too.',
     '予算を下げると支出は減りますが、施設の処理能力も下がります。到達範囲とは別の指標です。':'Lower budgets reduce expenses and facility capacity. Coverage is a separate measure.',
     '債務タブでは市債の発行、利払い、満期、繰上償還を管理できます。確認できたら財政画面を閉じてください。':'The Debt tab manages municipal bond issuance, interest, maturity, and early repayment. Close Finances when finished.',
     '市債は建設資金を先に得る手段です。返済額と利払いは将来の会計へ反映されます。':'Municipal bonds provide construction cash now. Principal and interest affect future accounts.',
     '下部メニューから財政を選びます。':'Choose Finances from the bottom menu.', '画面を開くだけで完了します。税率や予算を変更する必要はありません。':'Opening the screen completes this step; no tax or budget change is required.',
     '公共サービス':'Public Services', '公共施設を1つ建設してください。到達範囲と処理能力は別の指標です。':'Build one public facility. Coverage and capacity are separate measures.',
+    '公共施設は集落マイルストーン到達で解禁されます。人口または開発床面積を増やしてください。':'Public facilities unlock at the Settlement milestone. Grow population or developed floor area.',
+    '鉄道は集落マイルストーン到達で解禁されます。人口または開発床面積を増やしてください。':'Rail unlocks at the Settlement milestone. Grow population or developed floor area.',
+    '住宅を増やして集落マイルストーンの解禁進捗を100%にします。':'Add homes to bring Settlement milestone progress to 100%.',
     '公共施設を開き、消防・警察・医療・教育から建設可能な施設を選びます。':'Open Public Services and choose an available fire, police, healthcare, or education facility.',
     '範囲内でも、利用者が多すぎると処理能力不足になります。':'Even within coverage, too many users can exceed capacity.',
     '鉄道路線を開設':'Open a Rail Service', '2駅と車両基地を先に配置し、接続口どうしを線路で結んで普通列車の路線を作成してください。':'Place two stations and a depot first, connect their throats with track, then create a local rail service.',
@@ -571,6 +640,11 @@
 
   // Exact translations take precedence. These fragments cover composed live
   // readouts without requiring every number/date combination in the catalog.
+  // Whole sentences must precede fragment fallback; otherwise composed HUD
+  // guidance can become Japanese sentences with English building-use words.
+  english.set('外部接続あり · 移住には空き住宅が必要', 'City connected · Vacant homes welcome new residents');
+  english.set('外部接続待ち · まず道路を建設', 'No outside link · Build a road');
+  english.set('都市フィード', 'CITY FEED');
   const fragments = new Map(Object.entries({
     'チュートリアル ·':'Tutorial ·', '建設可能':'Buildable', '建設不可':'Cannot Build', '費用':'Cost',
     '棟を建設中':' buildings under construction', '棟が完成':' buildings completed', '建設保留：':'Development blocked: ',
@@ -696,13 +770,17 @@
     applying = false;
   };
 
-  const setLocale = nextLocale => {
+  const setLocale = (nextLocale, options = {}) => {
     const normalized = SUPPORTED.has(nextLocale) ? nextLocale : DEFAULT_LOCALE;
     if (normalized === locale) { translate(document, true); return; }
     locale = normalized;
-    try { localStorage.setItem(STORAGE_KEY, locale); } catch (_) {}
+    if (options.persist !== false) {
+      try { localStorage.setItem(STORAGE_KEY, locale); } catch (_) {}
+    }
     translate(document, true);
-    document.dispatchEvent(new CustomEvent('metroplex:localechange', { detail:{ locale } }));
+    document.dispatchEvent(new CustomEvent('metroplex:localechange', {
+      detail:{ locale, source:options.source === 'native' ? 'native' : 'ui' }
+    }));
   };
 
   const api = {

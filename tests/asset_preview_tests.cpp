@@ -1,9 +1,12 @@
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/kansa_building_rebuild.h"
+#include "engine/assets/business_identity.h"
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/growable_building_mesh.h"
+#include "engine/graphics/japanese_signs.h"
 
 #include <iostream>
 #include <algorithm>
@@ -20,7 +23,7 @@ using metroplex::assets::AssetDocument;
 using metroplex::graphics::AssetPreviewLimits;
 using metroplex::graphics::RoadRenderMesh;
 
-#define CHECK(expression) do { if (!(expression)) { std::cerr << "asset preview check failed: " << #expression << '\\n'; return 1; } } while (false)
+#define CHECK(expression) do { if (!(expression)) { std::cerr << "asset preview check failed at line " << __LINE__ << ": " << #expression << '\n'; return 1; } } while (false)
 
 std::filesystem::path write_obj(const std::filesystem::path& root, const std::string& name, const std::string& body) {
     std::filesystem::create_directories(root / "models");
@@ -38,6 +41,36 @@ std::string read_text(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
+struct TemporalHistoryBounds {
+    float minimum;
+    float maximum;
+    float clipped;
+};
+TemporalHistoryBounds temporal_history_bounds(
+    const std::array<float,9U>& neighborhood,float history) {
+    const auto [minimum,maximum]=std::minmax_element(
+        neighborhood.begin(),neighborhood.end());
+    float sum=0.0F, square_sum=0.0F;
+    for (const float sample:neighborhood) {
+        sum+=sample;
+        square_sum+=sample*sample;
+    }
+    const float mean=sum/9.0F;
+    const float sigma=std::sqrt(std::max(0.0F,square_sum/9.0F-mean*mean));
+    const float lower=std::max(*minimum,mean-sigma*1.25F);
+    const float upper=std::min(*maximum,mean+sigma*1.25F);
+    return {lower,upper,std::clamp(history,lower,upper)};
+}
+double cinema_height_optical_length(double distance,double eye_height,double surface_height) {
+    constexpr double scale_height=1800.0;
+    const double start=std::clamp(eye_height,-100.0,12000.0);
+    const double end=std::clamp(surface_height,-100.0,12000.0);
+    const double delta=(end-start)/scale_height;
+    const double density=std::exp(-start/scale_height);
+    const double average=std::abs(delta)<1.0e-8 ? density :
+        density*(1.0-std::exp(-delta))/delta;
+    return std::max(0.0,distance)*std::max(0.0,average);
+}
 AssetDocument procedural_document(metroplex::assets::AssetObjectKind kind) {
     AssetDocument d{}; d.id=metroplex::assets::make_test_asset_uuid(71); d.name="procedural";
     d.materials.push_back({"Facade","",.1F,.7F,0.0F});
@@ -49,6 +82,67 @@ AssetDocument procedural_document(metroplex::assets::AssetObjectKind kind) {
 }
 
 int main() {
+    // Exact production height transform: an unrelated triangle prefix breaks
+    // six-index alignment, and ordinary backing vertices must remain ordinary.
+    for(unsigned texture:{46U,47U,48U,49U,50U,51U,52U,53U,58U,59U,60U,61U,62U,63U,64U,65U,66U,67U,68U,69U,70U,71U,72U,73U}) {
+        RoadRenderMesh source;
+        source.vertices.resize(3);source.indices={0,1,2};source.structural_values.resize(3);
+        const double aspect=texture>=70U?.25:4.;
+        metroplex::graphics::append_japanese_sign_face(source,1,3,2,aspect,1,.71,texture,{1,1,1,1},aspect);
+        const auto centers=metroplex::graphics::japanese_sign_face_centers(source);
+        for(unsigned i=0;i<3;++i) CHECK(!std::isfinite(centers[i]));
+        for(unsigned i=3;i<7;++i) CHECK(std::abs(centers[i]-3.5F)<1e-6F);
+        auto shared=source;shared.indices.insert(shared.indices.end(),{3U,1U,2U});
+        const auto shared_centers=metroplex::graphics::japanese_sign_face_centers(shared);
+        for(unsigned i=3;i<7;++i) CHECK(!std::isfinite(shared_centers[i]));
+        for(float height:{.86F,1.18F}) for(float vertical:{1.F,2.60F}) for(float scale:{.75F,1.25F}) {
+            CHECK(metroplex::graphics::japanese_sign_world_height(12.3F,centers[0],scale,height,vertical,7.F)==
+                7.F+12.3F*scale*height*vertical);
+            auto world=source;
+            for(std::size_t i=0;i<world.vertices.size();++i) {
+                auto& v=world.vertices[i];
+                v.position[0]*=scale;v.position[2]*=scale;
+                v.position[1]=metroplex::graphics::japanese_sign_world_height(v.position[1],centers[i],scale,height,vertical,7.F);
+                for(float p:v.position) CHECK(std::isfinite(p));
+                CHECK(v.road_flags==source.vertices[i].road_flags && v.road_coordinates[0]==source.vertices[i].road_coordinates[0] &&
+                    v.road_coordinates[1]==source.vertices[i].road_coordinates[1]);
+            }
+            const auto& a=world.vertices[3];const auto& b=world.vertices[4];const auto& c=world.vertices[5];
+            CHECK(std::abs(std::hypot(a.position[0]-b.position[0],a.position[2]-b.position[2])/
+                (c.position[1]-b.position[1])-aspect)<.00002);
+            CHECK(world.vertices.size()==source.vertices.size() && world.indices==source.indices);
+            CHECK(std::abs((a.position[1]+c.position[1])*.5F-(7.F+3.5F*scale*height*vertical))<.00001F);
+        }
+    }
+    for(const double aspect:{4.0,.25}) for(const double rotation:{0.0,.71,1.57}) {
+        RoadRenderMesh sign;
+        metroplex::graphics::append_japanese_sign_face(sign,2,3,5,3.2,1.2,rotation,58,{1,1,1,1},aspect);
+        CHECK(sign.vertices.size()==4 && sign.indices.size()==6);
+        const auto& a=sign.vertices[0];const auto& b=sign.vertices[1];const auto& c=sign.vertices[2];
+        const double width=std::hypot(b.position[0]-a.position[0],b.position[2]-a.position[2]);
+        const double height=c.position[1]-b.position[1];
+        CHECK(std::abs(width/height-aspect)<.00001 && width<=3.20001 && height<=1.20001);
+        CHECK(std::abs((a.position[0]+c.position[0])*.5-2)<.00001);
+        CHECK(std::abs((a.position[1]+c.position[1])*.5-3.6)<.00001);
+        CHECK(std::abs((a.position[2]+c.position[2])*.5-5)<.00001);
+    }
+    const auto atmosphere_extinction=[](double distance,double eye,double surface,
+        double strength,double rain) {
+        const double sigma=.000022+(.000040-.000022)*std::clamp(strength,0.0,1.0)+
+            rain*.000090;
+        return 1.0-std::exp(-cinema_height_optical_length(distance,eye,surface)*sigma);
+    };
+    const double near_clear=atmosphere_extinction(100.0,80.0,20.0,.5,0.0);
+    const double far_clear=atmosphere_extinction(6000.0,1100.0,50.0,.5,0.0);
+    CHECK(near_clear<.01 && far_clear>near_clear && far_clear<.22);
+    CHECK(atmosphere_extinction(5000.0,3000.0,3000.0,.5,0.0)<
+        atmosphere_extinction(5000.0,100.0,100.0,.5,0.0));
+    CHECK(atmosphere_extinction(3000.0,500.0,50.0,.5,1.0)>
+        atmosphere_extinction(3000.0,500.0,50.0,.5,0.0));
+    const double whole=cinema_height_optical_length(6000.0,1000.0,100.0);
+    const double segmented=cinema_height_optical_length(2400.0,1000.0,640.0)+
+        cinema_height_optical_length(3600.0,640.0,100.0);
+    CHECK(std::abs(whole-segmented)<whole*1.0e-9);
     // Landmark scaling must preserve existing cities and remain bounded even
     // when a loaded save contains an unexpectedly large floor count.
     using metroplex::graphics::growable_skyline_vertical_scale;
@@ -61,6 +155,18 @@ int main() {
     CHECK(growable_skyline_vertical_scale(64)>growable_skyline_vertical_scale(58));
     CHECK(growable_skyline_vertical_scale(72)>growable_skyline_vertical_scale(64));
     CHECK(growable_skyline_vertical_scale(65535)<=2.60F);
+    using metroplex::graphics::growable_authored_vertical_scale;
+    for (const auto floors:{std::uint16_t{3},std::uint16_t{24},std::uint16_t{39}})
+        CHECK(growable_authored_vertical_scale(floors,46.F,1.2F,1.18F,true)==
+            growable_skyline_vertical_scale(floors));
+    CHECK(growable_authored_vertical_scale(72,46.F,1.2F,1.18F,false)==
+        growable_skyline_vertical_scale(72));
+    for (const auto height:{46.F,95.F}) for (const auto scale:{.75F,1.2F,2.F})
+        for (const auto variation:{.86F,1.18F}) {
+            const auto vertical=growable_authored_vertical_scale(72,height,scale,variation,true);
+            CHECK(height*scale*variation*vertical<=height*1.20F+.001F);
+            CHECK(vertical>0.F && vertical<=growable_skyline_vertical_scale(72));
+        }
     const auto root = std::filesystem::temp_directory_path() / "metroplex_asset_preview_tests";
     std::error_code ec; std::filesystem::remove_all(root, ec); std::filesystem::create_directories(root);
     const auto tri_path = write_obj(root, "tri.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\n vn 0 0 1\nf 1//1 2//1 3//1\n");
@@ -72,6 +178,21 @@ int main() {
     const auto nonfinite = write_obj(root, "nonfinite.obj", "v 0 0 nan\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
 
     RoadRenderMesh mesh{}; std::string error;
+    // Matching theme/use and familiar part names do not opt user models into
+    // the new aperture-wall topology. Preserve all six faces without its marker.
+    for(const auto* name : {"Living room glazing","Side window surround jambs",
+                           "Upper front meeting rail","Timber entrance door"}) {
+        auto user_home=procedural_document(metroplex::assets::AssetObjectKind::Box);
+        user_home.growable.theme="japan";
+        user_home.growable.use=metroplex::assets::GrowableBuildingUse::Residential;
+        user_home.growable.density=metroplex::assets::GrowableBuildingDensity::Low;
+        user_home.objects.front().name=name;
+        user_home.objects.front().dimensions={1.2F,1.6F,.08F};
+        user_home.objects.front().position={0,2,3};
+        RoadRenderMesh user_mesh;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(root,user_home,user_mesh,&error));
+        CHECK(user_mesh.vertices.size()==24U && user_mesh.indices.size()==36U);
+    }
     // Distant facade panels keep their outward surface and material, in all
     // four orientations, while reducing a 24-vertex box to one 4-vertex panel.
     for (int side=0; side<4; ++side) {
@@ -160,7 +281,7 @@ int main() {
     auto caps = AssetPreviewLimits{}; caps.max_input_bytes = 1U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 4U; CHECK(!loads(root, document("models/quad.obj"), mesh, nullptr, caps)); caps = {}; caps.max_indices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 0U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps));
     const auto packaged_assets = std::filesystem::current_path()/"bin"/"assets";
     const auto builtins = metroplex::assets::make_builtin_growable_buildings();
-    CHECK(builtins.size() == 58U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
+    CHECK(builtins.size() == 81U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     CHECK(builtins[42U].document.name == "Split Atrium Offices");
     CHECK(builtins[44U].document.name == "Two Tone Townhouse");
     CHECK(builtins[48U].document.name == "Business Street Slab");
@@ -191,8 +312,7 @@ int main() {
     }
     for (std::size_t i = 0; i < 2; ++i) {
         const auto& objects = builtins[i].document.objects;
-        for (const auto name : {"Cottage rain shutter pocket", "Cottage window hood",
-                "Cottage shutter slats"}) {
+        for (const auto name : {"Cottage rain shutter pocket", "Cottage shutter slats"}) {
             const auto found = std::find_if(objects.begin(), objects.end(),
                 [&](const auto& object) { return object.name == name; });
             CHECK(found != objects.end());
@@ -200,6 +320,39 @@ int main() {
                 CHECK(found->position[1] - found->dimensions[1] * .5F > .18F);
                 CHECK(found->position[0] + found->dimensions[0] * .5F <
                     builtins[i].document.growable.footprint_width * .5F);
+            }
+        }
+        const auto hood = std::find_if(objects.begin(), objects.end(),
+            [](const auto& object) { return object.name == "Cottage window hood"; });
+        if (i == 0U) {
+            CHECK(hood == objects.end());
+            const auto canopy = std::find_if(objects.begin(), objects.end(),
+                [](const auto& object) { return object.name == "Entrance canopy"; });
+            CHECK(canopy != objects.end());
+            if (canopy != objects.end()) {
+                const auto wall_width=builtins[i].document.growable.footprint_width-.70F;
+                const auto wall_depth=builtins[i].document.growable.footprint_depth-1.20F;
+                const auto front=-.25F+wall_depth*.5F;
+                CHECK(std::abs(canopy->dimensions[0]-(wall_width+.12F)) < 1.e-6F);
+                CHECK(std::abs(canopy->position[0]) < 1.e-6F);
+                CHECK(std::abs(canopy->position[1]-2.40F) < 1.e-6F);
+                CHECK(std::abs(canopy->position[2]-(front+.20F)) < 1.e-6F);
+                CHECK(std::abs(canopy->dimensions[1]-.12F) < 1.e-6F &&
+                    std::abs(canopy->dimensions[2]-.62F) < 1.e-6F);
+                CHECK(std::abs(canopy->rotation_degrees[0]-8.0F) < 1.e-6F);
+            }
+        } else {
+            CHECK(hood != objects.end());
+            if (hood != objects.end()) {
+                const auto wall_width=builtins[i].document.growable.footprint_width-.70F;
+                const auto wall_depth=builtins[i].document.growable.footprint_depth-1.20F;
+                const auto front=-.25F+wall_depth*.5F;
+                CHECK(std::abs(hood->position[0]-wall_width*.22F) < 1.e-6F &&
+                    std::abs(hood->position[1]-2.08F) < 1.e-6F &&
+                    std::abs(hood->position[2]-(front+.19F)) < 1.e-6F);
+                CHECK(std::abs(hood->dimensions[0]-wall_width*.53F) < 1.e-6F &&
+                    std::abs(hood->dimensions[1]-.08F) < 1.e-6F &&
+                    std::abs(hood->dimensions[2]-.36F) < 1.e-6F);
             }
         }
     }
@@ -346,7 +499,7 @@ int main() {
     RoadRenderMesh shipped_gallery_page;
     metroplex::graphics::GrowableBuildingGalleryLayout shipped_gallery_layout{};
     CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(
-        shipped_growables, packaged_assets, 58U, 1U, shipped_gallery_page,
+        shipped_growables, packaged_assets, builtins.size(), 1U, shipped_gallery_page,
         &shipped_gallery_layout, &error));
     CHECK(shipped_gallery_layout.building_count == 1U &&
         !shipped_gallery_page.vertices.empty() &&
@@ -403,18 +556,131 @@ int main() {
     bool industrial_long_span=false;
     bool industrial_clerestory=false;
     std::array<bool, 3U> industrial_roof_palette_seen{};
+    std::size_t rebuilt_buildings=0U;
     for (const auto& builtin : builtins) {
+        const auto catalog_index=static_cast<std::size_t>(&builtin-builtins.data());
+        if(metroplex::assets::is_kansa_building(catalog_index)) {
+            // The audit explicitly replaced these architectures. Preserve every
+            // old assertion below for approved IDs; exercise new geometry here
+            // and the per-model structural/rotated-footprint contract in kansa tests.
+            ++rebuilt_buildings;
+            const auto& doc=builtin.document;
+            CHECK(metroplex::assets::validate(doc,&error));
+            CHECK(doc.provenance.starts_with("Metroplex kansa architecture rebuild "));
+            CHECK(doc.materials.size()>=16U && doc.materials.size()<=24U);
+            CHECK(doc.objects.size()<=256U);
+            CHECK(doc.materials[0].emission==0 && doc.materials[5].emission==0);
+            RoadRenderMesh rebuilt_mesh;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,rebuilt_mesh,&error));
+            const std::size_t vertex_budget=catalog_index<=7U?26000U:
+                doc.growable.use==metroplex::assets::GrowableBuildingUse::Industrial?9000U:
+                doc.growable.density==metroplex::assets::GrowableBuildingDensity::Low?5000U:9000U;
+            CHECK(!rebuilt_mesh.vertices.empty() && rebuilt_mesh.vertices.size()<=vertex_budget);
+            CHECK(!rebuilt_mesh.indices.empty() && rebuilt_mesh.indices.size()<=vertex_budget*2U);
+            for(const auto& v:rebuilt_mesh.vertices) {
+                CHECK(std::isfinite(v.position[0]) && std::isfinite(v.position[1]) && std::isfinite(v.position[2]));
+                CHECK(std::abs(v.position[0])<=doc.growable.footprint_width*.5F+.025F);
+                CHECK(std::abs(v.position[2])<=doc.growable.footprint_depth*.5F+.025F);
+            }
+            continue;
+        }
+        // The three retail anchors have their own architectural grammar, not
+        // the original tenant-window/podium grammar asserted below. Exercise
+        // their compiler here; physical openings, signs, parking and bounds
+        // are checked separately in product_geometry_tests.
+        if (catalog_index >= 58U && catalog_index <= 60U) {
+            CHECK(metroplex::assets::validate(builtin.document, &error));
+            RoadRenderMesh anchor_preview;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(
+                packaged_assets, builtin.document, anchor_preview, &error));
+            CHECK(!anchor_preview.vertices.empty() &&
+                !anchor_preview.indices.empty());
+            CHECK(!anchor_preview.rigid_height_groups.empty());
+            CHECK(builtin.document.growable.use ==
+                metroplex::assets::GrowableBuildingUse::Commercial);
+            continue;
+        }
+        if(catalog_index>=61U && catalog_index<=72U) {
+            const auto& doc=builtin.document;
+            const bool residential=catalog_index<=65U;
+            const bool commercial=catalog_index>=66U && catalog_index<=69U;
+            CHECK(doc.growable.use==(residential?metroplex::assets::GrowableBuildingUse::Residential:
+                commercial?metroplex::assets::GrowableBuildingUse::Commercial:metroplex::assets::GrowableBuildingUse::Office));
+            CHECK(metroplex::assets::validate(doc,&error));
+            CHECK(doc.provenance.starts_with("Metroplex urban block architecture "));
+            RoadRenderMesh full,compact,detail;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,full,&error));
+            AssetPreviewLimits compact_limits;compact_limits.compact_facade_panels=true;
+            AssetPreviewLimits detail_limits;detail_limits.facade_detail_only=true;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,compact,&error,compact_limits));
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,detail,&error,detail_limits));
+            CHECK(!compact.vertices.empty() && !detail.vertices.empty() && full.vertices.size()<27000U);
+            // Compact and streamed-detail faces partition the exact authored
+            // mesh: inner courtyard windows must survive the compact half.
+            CHECK(compact.vertices.size()+detail.vertices.size()==full.vertices.size());
+            CHECK(compact.indices.size()+detail.indices.size()==full.indices.size());
+            CHECK(std::any_of(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
+                return o.name.ends_with(" [face +Z]");
+            }));
+            CHECK(residential?full.rigid_height_groups.empty():!full.rigid_height_groups.empty());
+            for(const auto& v:full.vertices) {
+                CHECK(std::isfinite(v.position[0]) && std::isfinite(v.position[1]) && std::isfinite(v.position[2]));
+                CHECK(std::abs(v.position[0])<=doc.growable.footprint_width*.5F+.025F);
+                CHECK(std::abs(v.position[2])<=doc.growable.footprint_depth*.5F+.025F);
+            }
+            std::cout<<doc.name<<" full="<<full.vertices.size()<<" compact="<<compact.vertices.size()<<" detail="<<detail.vertices.size()<<'\n';
+            continue;
+        }
+        if(catalog_index>=73U && catalog_index<=80U) {
+            // Metropolitan geometry and individual solid letter fixings have
+            // their own structural suite. Exercise the integrated catalog and
+            // staged compiler here without inheriting legacy slot counts.
+            const auto& doc=builtin.document;
+            CHECK(metroplex::assets::validate(doc,&error));
+            CHECK(doc.provenance.starts_with("Metroplex metropolitan architecture "));
+            CHECK(doc.objects.size()>100U && doc.objects.size()<450U);
+            CHECK(doc.materials[4].name=="Metropolitan ceramic accent");
+            CHECK(std::any_of(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
+                return o.name=="Extruded channel letter body";
+            }));
+            RoadRenderMesh metropolitan_mesh;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,metropolitan_mesh,&error));
+            CHECK(!metropolitan_mesh.vertices.empty() && metropolitan_mesh.vertices.size()<36000U);
+            CHECK(!metropolitan_mesh.indices.empty());
+            continue;
+        }
         const bool narrow_house = builtin.document.growable.use ==
             metroplex::assets::GrowableBuildingUse::Residential &&
             builtin.document.growable.density == metroplex::assets::GrowableBuildingDensity::Low;
         if (narrow_house) {
             const auto& doc = builtin.document;
             const bool terrace = doc.name == "Roof Terrace House";
-            CHECK(doc.growable.theme == "japan" && doc.materials.size() == (terrace?11U:8U));
+            CHECK(doc.growable.theme == "japan" && doc.materials.size() == (terrace?12U:9U));
             CHECK(metroplex::assets::validate(doc,&error));
             CHECK(doc.materials[0].name == "Roof" && doc.materials[5].name == "Glass" &&
                 doc.materials[5].emission == 1.0F);
-            CHECK(doc.objects.size() >= 24U && doc.objects.size() <= (terrace?128U:64U));
+            std::size_t wall_panels=0U,cladding_panels=0U,front_windows=0U,side_windows=0U,joinery=0U;
+            for(const auto& o:doc.objects) {
+                wall_panels+=o.name.starts_with("Residential aperture wall");
+                cladding_panels+=o.name.starts_with("Two tone lower ");
+                if(o.name=="Side window glazing") side_windows=o.array_count[0]*o.array_count[1]*o.array_count[2];
+                else front_windows+=o.name.ends_with(" glazing");
+                if(o.name.find("surround")!=std::string::npos) {
+                    joinery+=o.array_count[0]*o.array_count[1]*o.array_count[2];
+                    CHECK(std::min({o.dimensions[0],o.dimensions[1],o.dimensions[2]})<=.051F);
+                }
+            }
+            CHECK(wall_panels>=20U && wall_panels<=38U && cladding_panels<=18U);
+            CHECK(front_windows>=2U && front_windows<=5U && (side_windows==4U || side_windows==8U));
+            CHECK(joinery==4U*(front_windows+side_windows));
+            const std::size_t entrances=doc.name=="Canal Row House"?2U:1U;
+            const bool two_tone=doc.name=="Two Tone Townhouse";
+            // Debit only the new wall partition, four-piece joinery, eave and
+            // entrance components; every pre-existing model keeps its budget.
+            const auto added_objects=wall_panels+cladding_panels+11U+2U*entrances+front_windows-(two_tone?2U:0U);
+            const auto added_instances=wall_panels+cladding_panels+4U+5U*entrances+
+                3U*(front_windows+side_windows)-(two_tone?3U:0U);
+            CHECK(doc.objects.size() >= 24U && doc.objects.size()-added_objects <= (terrace?128U:64U));
             CHECK(terrace ? doc.mesh_path.empty() : doc.mesh_path.starts_with("models/houses/"));
             const auto has = [&](std::string_view part) {
                 return std::any_of(doc.objects.begin(), doc.objects.end(),
@@ -424,6 +690,14 @@ int main() {
                 has("Rear kitchen window") && has("Rain downpipes") && has("Condenser grille"));
             CHECK(has("House side boundary wall") && has("House front garden wall") &&
                 has("House boundary coping"));
+            if(doc.name=="Maple Detached") {
+                CHECK(doc.mesh_path=="models/houses/maple_roof.obj");
+                CHECK(has("Residential eave fascia") && has("Residential eave soffit") && has("Foundation drip edge"));
+                const auto door=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name=="Timber entrance door";});
+                CHECK(door!=doc.objects.end() && door->dimensions[0]>=.78F && door->dimensions[1]>=1.98F);
+                for(const auto& o:doc.objects) if(o.name=="House front garden wall" || o.name=="House front garden coping")
+                    CHECK(o.position[0]-o.dimensions[0]*.5F>door->position[0]+door->dimensions[0]*.5F);
+            }
             if (doc.name == "Maple Detached" || doc.name == "Canal Row House" || doc.name == "Compact Hipped House") {
                 CHECK(has("House boundary fence posts") && has("House boundary fence rails") &&
                     has("House boundary fence pickets"));
@@ -448,10 +722,88 @@ int main() {
             }
             RoadRenderMesh house_mesh;
             CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,house_mesh,&error));
-            CHECK(house_mesh.indices.size()/3U < 2200U);
+            // Compile the same construction volumes without the residential
+            // hidden-face policy. Existing roof/cylinder costs cancel exactly;
+            // all new instances are boxes (24 vertices apiece before pruning).
+            auto construction_doc=doc;
+            construction_doc.growable.theme="construction-budget-check";
+            RoadRenderMesh construction_mesh,compact_house,detail_house;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,construction_doc,construction_mesh,&error));
+            CHECK(construction_mesh.vertices.size()>=house_mesh.vertices.size());
+            const auto saved_vertices=construction_mesh.vertices.size()-house_mesh.vertices.size();
+            CHECK(saved_vertices+140U>=24U*added_instances);
+            metroplex::graphics::AssetPreviewLimits compact_limits;
+            compact_limits.compact_facade_panels=true;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,compact_house,&error,compact_limits));
+            metroplex::graphics::AssetPreviewLimits detail_limits;
+            detail_limits.facade_detail_only=true;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,detail_house,&error,detail_limits));
+            CHECK(compact_house.vertices.size()+detail_house.vertices.size()==house_mesh.vertices.size());
+            CHECK(compact_house.indices.size()+detail_house.indices.size()==house_mesh.indices.size());
+            // Conservative 100K regression: even if all 1,597 baseline
+            // buildings were the worst +140-vertex house, landscape still
+            // fits the unchanged 5M city allocation. Not a replacement for
+            // the live fixture capture, which also tests placement/truncation.
+            static_assert(4'110'186U+1'597U*140U+581'713U<5'000'000U);
+            CHECK(house_mesh.indices.size()/3U < 2200U+12U*added_instances);
             std::size_t instances = 0U;
             for (const auto& o : doc.objects) instances += o.array_count[0]*o.array_count[1]*o.array_count[2];
-            CHECK(instances <= 160U);
+            CHECK(instances <= 160U+added_instances);
+            CHECK(has("Residential end fascia") && has("Residential eave soffit") &&
+                has("Entrance raised threshold") && has("Entrance reveal jambs"));
+            const float wall_front=(doc.growable.footprint_depth-1.20F)*.5F-.25F;
+            const float wall_side=(doc.growable.footprint_width-.70F)*.5F;
+            const bool continuous_cottage_eave=doc.name=="Maple Detached";
+            const float porch_recess=doc.name=="Cedar Cottage" ? .30F : 0.F;
+            for(const auto& o:doc.objects) {
+                if(o.name=="Residential eave fascia") CHECK(o.dimensions[1]>=.159F);
+                if(o.name=="Entrance raised threshold") {
+                    CHECK(std::abs(o.position[1]+o.dimensions[1]*.5F-.25F)<.001F);
+                    CHECK(std::abs(o.position[2]-(wall_front+.09F-porch_recess*.5F))<.001F);
+                    CHECK(std::abs(o.dimensions[2]-(.24F+porch_recess))<.001F);
+                    // The deeper porch keeps the outside edge fixed while
+                    // carrying the raised landing back to the recessed door.
+                    CHECK(std::abs(o.position[2]+o.dimensions[2]*.5F-
+                        (wall_front+.21F))<.001F);
+                }
+                if(o.name=="Entrance canopy" || o.name=="Reference entrance canopy") {
+                    if(continuous_cottage_eave) {
+                        CHECK(std::abs(o.dimensions[1]-.12F)<.001F);
+                        CHECK(std::abs(o.rotation_degrees[0]-8.F)<.001F);
+                        const float angle=o.rotation_degrees[0]*.01745329252F;
+                        const float underside=o.position[1]-(o.dimensions[1]*std::cos(angle)+
+                            o.dimensions[2]*std::abs(std::sin(angle)))*.5F;
+                        CHECK(underside>2.25F); // Clear the entire door head.
+                    } else CHECK(o.dimensions[1]>=.139F);
+                }
+                if(o.name=="Timber entrance door" || o.name=="Reference entrance door") {
+                    CHECK(std::abs(o.position[2]-(wall_front-.09F-porch_recess))<.001F);
+                    CHECK(std::abs(o.position[0]+wall_side*(entrances==2U?.5F:.56F))<.001F);
+                }
+                if(o.name.find("glazing")==std::string::npos) continue;
+                const bool side=o.name=="Side window glazing";
+                const unsigned normal=side?0U:2U,tangent=side?2U:0U;
+                for(unsigned x=0;x<o.array_count[0];++x)
+                for(unsigned y=0;y<o.array_count[1];++y)
+                for(unsigned z=0;z<o.array_count[2];++z) {
+                    const std::array<float,3> p{o.position[0]+x*o.array_spacing[0],
+                        o.position[1]+y*o.array_spacing[1],o.position[2]+z*o.array_spacing[2]};
+                    const float centered=p[normal]+(side?0.F:.25F);
+                    const float extent=side?wall_side:wall_front+.25F;
+                    CHECK(std::abs(extent-std::abs(centered)-.095F)<.001F);
+                    // Entire glazing rectangle, not just its centre, must be
+                    // unobstructed by wall or decorative lower cladding.
+                    for(const auto& panel:doc.objects) {
+                        if(!panel.name.starts_with("Residential aperture wall") && !panel.name.starts_with("Two tone lower ")) continue;
+                        if(panel.dimensions[normal]>.17F || std::abs(panel.position[normal]-p[normal])>.20F) continue;
+                        const bool overlap_u=std::abs(panel.position[tangent]-p[tangent])<
+                            (panel.dimensions[tangent]+o.dimensions[tangent])*.5F-.001F;
+                        const bool overlap_y=std::abs(panel.position[1]-p[1])<
+                            (panel.dimensions[1]+o.dimensions[1])*.5F-.001F;
+                        CHECK(!(overlap_u && overlap_y));
+                    }
+                }
+            }
             float min_y = 100.0F;
             for (const auto& v : house_mesh.vertices) {
                 CHECK(std::isfinite(v.position[0]) && std::isfinite(v.position[1]) && std::isfinite(v.position[2]));
@@ -472,10 +824,173 @@ int main() {
              builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Office);
         const bool balcony_resident=builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Residential;
         const bool tenant_frontage=builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Commercial && !signed_business;
-        const auto reference_materials=builtin.document.name=="Neighborhood Cafe" ||
-            builtin.document.name=="Repair Workshop" ? 3U : 0U;
-        CHECK(builtin.document.materials.size()==(balcony_resident || tenant_frontage ? 11U : signed_business ? 9U : 8U)+reference_materials);
-        if (tenant_frontage) {
+        const auto reference_materials=builtin.document.name=="Repair Workshop" ? 3U : 0U;
+        const bool reference_shop=builtin.document.name=="Corner Grocery" ||
+            builtin.document.name=="Ekimae Tenant Building" || builtin.document.name=="Shopping Street Hall" ||
+            builtin.document.name=="Neighborhood Cafe" || builtin.document.name=="Market Arcade";
+        if(builtin.document.name=="Sakura Walkup" || builtin.document.name=="Split Atrium Offices") {
+            const auto& doc=builtin.document;
+            const auto part=[&](const char* name) {
+                return std::find_if(doc.objects.begin(),doc.objects.end(),[&](const auto& o){return o.name==name;});
+            };
+            const bool apartment=doc.name=="Sakura Walkup";
+            const auto podium=part(apartment?"Residential podium":"Office podium");
+            const auto glass=part(apartment?"Residential entrance bay":"Office lobby");
+            const auto landing=part("Reference lobby landing"),lintel=part("Reference lobby lintel");
+            const auto canopy=part("Entrance canopy");
+            CHECK(podium!=doc.objects.end() && glass!=doc.objects.end() && landing!=doc.objects.end() &&
+                lintel!=doc.objects.end() && canopy!=doc.objects.end());
+            CHECK(glass->position[2]-glass->dimensions[2]*.5F>podium->position[2]+podium->dimensions[2]*.5F);
+            CHECK(glass->position[2]+glass->dimensions[2]*.5F<doc.growable.footprint_depth*.5F-.60F);
+            CHECK(glass->position[1]+glass->dimensions[1]*.5F<lintel->position[1]-lintel->dimensions[1]*.5F);
+            CHECK(landing->position[1]-landing->dimensions[1]*.5F==0);
+            CHECK(landing->dimensions[0]>=2.F && landing->dimensions[2]>=.65F);
+            unsigned lobby_parts=0;
+            for(const auto& o:doc.objects) {
+                CHECK(!o.name.starts_with("Street entrance"));
+                if(o.name.starts_with("Reference lobby") || o.name=="Street frontage piers" ||
+                    o.name=="Entrance canopy" || o.name=="Residential entrance bay" || o.name=="Office lobby") {
+                    ++lobby_parts;
+                    CHECK(std::abs(o.position[0])+o.dimensions[0]*.5F<=doc.growable.footprint_width*.5F+.001F);
+                    CHECK(std::abs(o.position[2])+o.dimensions[2]*.5F<=doc.growable.footprint_depth*.5F+.001F);
+                }
+                if(o.name=="Reference lobby canopy bracket") {
+                    CHECK(o.position[2]-o.dimensions[2]*.5F<=podium->position[2]+podium->dimensions[2]*.5F);
+                    CHECK(o.position[1]+o.dimensions[1]*.5F>=canopy->position[1]-canopy->dimensions[1]*.5F-.001F);
+                }
+                if(o.name=="Apartment balcony slabs") {
+                    const auto wing=part("Apartment wing");CHECK(wing!=doc.objects.end());
+                    CHECK(o.dimensions[2]>=.95F);
+                    CHECK(o.position[2]-o.dimensions[2]*.5F<=wing->position[2]+wing->dimensions[2]*.5F);
+                }
+            }
+            CHECK(lobby_parts==14U);
+        }
+        const auto storefront_materials=reference_shop?
+            (builtin.document.name=="Corner Grocery"?6U:
+                builtin.document.name=="Ekimae Tenant Building"?5U:4U):0U;
+        const bool urban_sidewall=builtin.document.growable.density==
+                metroplex::assets::GrowableBuildingDensity::Medium &&
+            builtin.document.growable.use!=metroplex::assets::GrowableBuildingUse::Industrial;
+        const auto sidewall_materials=urban_sidewall?1U:0U;
+        const auto expression_materials=static_cast<std::size_t>(std::count_if(builtin.document.materials.begin(),builtin.document.materials.end(),
+            [](const auto& m){return m.name=="Architectural ceramic accent" || m.name=="Architectural metal accent";}));
+        CHECK(expression_materials==0 || expression_materials==2);
+        const auto identity_materials=static_cast<std::size_t>(std::count_if(builtin.document.materials.begin(),builtin.document.materials.end(),
+            [](const auto& m){return m.name=="Architectural office identity";}));
+        CHECK(identity_materials<=1U);
+        CHECK(builtin.document.materials.size()==
+            (balcony_resident || tenant_frontage ? 11U : signed_business ? 9U : 8U)+
+            reference_materials+storefront_materials+sidewall_materials+expression_materials+identity_materials);
+        const auto sidewall_material=std::find_if(builtin.document.materials.begin(),
+            builtin.document.materials.end(),[](const auto& material) {
+                return material.name=="Sidewall service render";
+            });
+        CHECK((sidewall_material!=builtin.document.materials.end())==urban_sidewall);
+        if(urban_sidewall) {
+            CHECK(sidewall_material->texture=="wall_sprayed_mortar_japan_02" &&
+                sidewall_material->texture_scale_m==2.4F && sidewall_material->emission==0.0F);
+            const auto sidewall_index=static_cast<std::uint16_t>(
+                std::distance(builtin.document.materials.begin(),sidewall_material));
+            CHECK(std::any_of(builtin.document.objects.begin(),builtin.document.objects.end(),
+                [sidewall_index](const auto& object) {
+                    return object.name.starts_with("Sidewall ") &&
+                        std::find(object.face_materials.begin(),object.face_materials.end(),sidewall_index)!=
+                            object.face_materials.end();
+                }));
+        }
+        if (reference_shop) {
+            const auto& doc=builtin.document;
+            unsigned signs=0,handles=0,frontage_parts=0,store_panes=0;
+            std::string first_sign;
+            for(const auto& o:doc.objects) {
+                CHECK(!o.name.starts_with("Street entrance")); // removed legacy freestanding doorway
+                if(o.name.starts_with("Reference ") || o.name=="Tenant sign face" ||
+                    o.name=="Tenant door handle" || o.name=="Street frontage piers" ||
+                    o.name=="Shopfront" || o.name=="Continuous shopfront" || o.name=="Entrance canopy") {
+                    ++frontage_parts;
+                    CHECK(o.kind==(o.name=="Reference produce display"?metroplex::assets::AssetObjectKind::Cylinder:metroplex::assets::AssetObjectKind::Box));
+                    if(o.name=="Reference produce display") CHECK(o.segments==6U);
+                    CHECK(o.array_count[0]==1 && o.array_count[1]==1 && o.array_count[2]==1);
+                }
+                if(o.name=="Tenant sign face") {
+                    ++signs;CHECK(std::abs(o.dimensions[0]/o.dimensions[1]-4.F)<.001F);
+                    CHECK(o.dimensions[0]<=3.36F && o.dimensions[1]>=.45F);
+                    CHECK(doc.materials[o.face_materials[0]].texture.starts_with("sign_"));
+                    if(first_sign.empty()) first_sign=doc.materials[o.face_materials[0]].texture;
+                    else if(doc.name=="Ekimae Tenant Building") CHECK(first_sign!=doc.materials[o.face_materials[0]].texture);
+                    for(unsigned face=1;face<6;++face) CHECK(!doc.materials[o.face_materials[face]].texture.starts_with("sign_"));
+                    for(const auto& wall:doc.objects) {
+                        if(wall.id==o.id) continue;
+                        for(unsigned ix=0;ix<wall.array_count[0];++ix)
+                        for(unsigned iy=0;iy<wall.array_count[1];++iy)
+                        for(unsigned iz=0;iz<wall.array_count[2];++iz) {
+                            const float x=wall.position[0]+ix*wall.array_spacing[0];
+                            const float y=wall.position[1]+iy*wall.array_spacing[1];
+                            const float z=wall.position[2]+iz*wall.array_spacing[2];
+                            const bool overlap_x=std::abs(x-o.position[0])<(wall.dimensions[0]+o.dimensions[0])*.5F;
+                            const bool overlap_y=std::abs(y-o.position[1])<(wall.dimensions[1]+o.dimensions[1])*.5F;
+                            if(overlap_x && overlap_y)
+                                CHECK(o.position[2]+o.dimensions[2]*.5F>=z+wall.dimensions[2]*.5F+.025F);
+                        }
+                    }
+                }
+                if(o.name=="Tenant door handle") {
+                    ++handles;
+                    const float door_center=o.position[0]-.30F;
+                    for(const auto& obstruction:doc.objects) {
+                        if(!obstruction.name.starts_with("Reference produce") &&
+                            obstruction.name!="Reference collection counter" &&
+                            obstruction.name!="Reference shopfront sill") continue;
+                        // Full 0.88m door opening continues out through the shop
+                        // forecourt: neither a sill nor a display crosses it.
+                        CHECK(obstruction.position[0]+obstruction.dimensions[0]*.5F<=door_center-.44F ||
+                            obstruction.position[0]-obstruction.dimensions[0]*.5F>=door_center+.44F);
+                    }
+                }
+                if(o.name=="Reference sleeve housing") CHECK(std::abs(o.dimensions[2]/o.dimensions[1]-.25F)<.001F);
+                if(o.name.starts_with("Reference ") || o.name=="Tenant sign face" || o.name=="Tenant door handle") {
+                    CHECK(std::abs(o.position[0])+o.dimensions[0]*.5F<=doc.growable.footprint_width*.5F+.001F);
+                    CHECK(std::abs(o.position[2])+o.dimensions[2]*.5F<=doc.growable.footprint_depth*.5F+.001F);
+                    CHECK(o.position[1]-o.dimensions[1]*.5F>=0);
+                }
+                if(o.name=="Shopfront" || o.name=="Continuous shopfront") {
+                    ++store_panes;
+                    const auto& m=doc.materials[o.face_materials[0]];
+                    CHECK(m.name.starts_with("Storefront glazing: ") && m.texture.empty());
+                    if(doc.name=="Corner Grocery") CHECK(m.name=="Storefront glazing: grocery");
+                    if(doc.name=="Neighborhood Cafe") CHECK(m.name=="Storefront glazing: cafe");
+                    if(doc.name=="Shopping Street Hall") CHECK(m.name=="Storefront glazing: laundry");
+                    if(doc.name=="Market Arcade") CHECK(m.name=="Storefront glazing: retail");
+                    CHECK(m.roughness<.34F && m.reflectivity>=.23F && m.emission>.05F);
+                    for(unsigned face=1;face<6;++face)
+                        CHECK(!doc.materials[o.face_materials[face]].name.starts_with("Storefront glazing: "));
+                    CHECK(o.position[2]+o.dimensions[2]*.5F<doc.growable.footprint_depth*.5F-.5F);
+                } else {
+                    for(auto face_material_index:o.face_materials) CHECK(!doc.materials[face_material_index].name.starts_with("Storefront glazing: "));
+                }
+                if((doc.name=="Neighborhood Cafe" || doc.name=="Market Arcade") &&
+                    (o.name.starts_with("Urban window") || o.name.starts_with("Ground side window"))) {
+                    CHECK(o.dimensions[1]<=1.24F);
+                    CHECK(std::min(o.dimensions[0],o.dimensions[2])<.20F);
+                    CHECK(std::max(o.dimensions[0],o.dimensions[2])<=1.34F);
+                }
+            }
+            CHECK(signs==(doc.name=="Ekimae Tenant Building"?2U:1U));
+            CHECK(handles==signs);
+            CHECK(store_panes==(doc.name=="Shopping Street Hall"?3U:doc.name=="Ekimae Tenant Building"?2U:1U));
+            CHECK(frontage_parts==(doc.name=="Corner Grocery"?31U:doc.name=="Ekimae Tenant Building"?32U:doc.name=="Shopping Street Hall"?22U:15U));
+            if(doc.name=="Corner Grocery") {
+                std::vector<const metroplex::assets::AssetObject*> baskets,produce;
+                for(const auto& o:doc.objects) {
+                    if(o.name=="Reference produce tray") baskets.push_back(&o);
+                    if(o.name=="Reference produce display") produce.push_back(&o);
+                }
+                CHECK(baskets.size()==2U && produce.size()==6U);
+                CHECK(baskets[0]->dimensions[0]>baskets[1]->dimensions[0] && baskets[0]->position[1]>baskets[1]->position[1]);
+                CHECK(produce[0]->face_materials[0]!=produce[3]->face_materials[0]);
+            }
+        } else if (tenant_frontage) {
             const auto& doc=builtin.document;
             std::size_t sign_count=0U,door_count=0U,shutter_count=0U;
             for (const auto& o:doc.objects) {
@@ -484,7 +999,11 @@ int main() {
                 if (o.name=="Tenant closed shutter") ++shutter_count;
                 if (o.name.starts_with("Tenant ")) {
                     CHECK(o.position[1]-o.dimensions[1]*.5F >= .1999F);
-                    CHECK(o.position[1]+o.dimensions[1]*.5F <= 3.4F);
+                    if(o.name=="Tenant sign face" || o.name=="Tenant sign backing") {
+                        CHECK(o.position[1]-o.dimensions[1]*.5F>=2.989F);
+                        CHECK(o.position[1]+o.dimensions[1]*.5F<=3.90F);
+                        if(o.name=="Tenant sign face") CHECK(std::abs(o.dimensions[0]/o.dimensions[1]-4.F)<.001F);
+                    } else CHECK(o.position[1]+o.dimensions[1]*.5F <= 3.4F);
                     CHECK(std::abs(o.position[0])+o.dimensions[0]*.5F <= doc.growable.footprint_width*.5F);
                     CHECK(o.position[2]>doc.growable.footprint_depth*.5F);
                 }
@@ -539,7 +1058,11 @@ int main() {
                     if (o.name=="Apartment balcony guards") {
                         CHECK(o.array_count[0]==1U && o.array_count[2]==1U);
                         CHECK(o.dimensions[0] > builtin.document.growable.footprint_width*.8F);
-                        CHECK(o.face_materials[0]==5U);
+                        const auto& guard=builtin.document.materials[o.face_materials[0]];
+                        CHECK(guard.name=="Architectural ceramic accent" || guard.name=="Architectural metal accent");
+                        CHECK(guard.texture.empty() && guard.emission==0.F);
+                        CHECK(std::all_of(o.face_materials.begin(),o.face_materials.end(),
+                            [&](const auto slot){return slot==o.face_materials[0];}));
                     }
                 }
                 CHECK(has_named_part("Apartment balcony end cheeks"));
@@ -615,7 +1138,7 @@ int main() {
                         return object.name == "Continuous shopfront";
                     });
                 CHECK(shopfront != builtin.document.objects.end());
-                CHECK(shopfront->face_materials[0] == 6U);
+                CHECK(reference_shop ? builtin.document.materials[shopfront->face_materials[0]].name.starts_with("Storefront glazing: ") : shopfront->face_materials[0] == 6U);
                 CHECK(shopfront->face_materials[1] == 4U);
             }
             ++structured_window_bay_assets;
@@ -727,7 +1250,9 @@ int main() {
         if (low_business) {
             const auto& wall = builtin.document.materials[5];
             CHECK(wall.texture == "wall_mortar_light_01" ||
+                wall.texture == "wall_sprayed_mortar_japan_02" ||
                 wall.texture == "wall_tile_beige_01" ||
+                wall.texture == "wall_small_tile_japan_02" ||
                 wall.texture == "wall_concrete_stained_01" ||
                 wall.texture == "wall_microtile_warm_02");
             CHECK(wall.emission == 0.0F);
@@ -739,16 +1264,30 @@ int main() {
                         object.name == "Office block";
                 });
             CHECK(body != builtin.document.objects.end());
-            CHECK(body->face_materials[0] == 5U);
+            if (reference_shop) {
+                // Named low shops now own a plaster/panel finish instead of
+                // sharing the legacy grey wall slot. Verify the actual body
+                // assignment, not just the still-present unused slot 5.
+                const auto finish_index=body->face_materials[0];
+                CHECK(finish_index<builtin.document.materials.size());
+                const auto& finish=builtin.document.materials[finish_index];
+                CHECK(finish.name==(builtin.document.name=="Shopping Street Hall" ?
+                    "Reference clean panel wall":"Reference warm plaster wall"));
+                CHECK(finish.texture=="wall_sprayed_mortar_japan_02" && finish.emission==0.0F &&
+                    finish.roughness>=.80F && finish.reflectivity<=.03F);
+                CHECK(std::all_of(body->face_materials.begin(),body->face_materials.begin()+4,
+                    [finish_index](auto index){return index==finish_index;}));
+                CHECK(body->face_materials[4]==1U && body->face_materials[5]==2U);
+            } else CHECK(body->face_materials[0] == 5U);
             CHECK(has_named_part("Roof equipment"));
             ++low_business_readable_walls;
             if (builtin.document.growable.use ==
                     metroplex::assets::GrowableBuildingUse::Commercial) {
-                CHECK(has_named_part("Shop sign backing"));
+                CHECK(has_named_part(reference_shop?"Tenant sign face":"Shop sign backing"));
                 ++low_commercial_roof_copings;
                 ++low_commercial_side_bays;
-                CHECK(has_named_part("Shop canvas awning"));
-                CHECK(has_named_part("Shop canvas valance"));
+                CHECK(has_named_part(reference_shop?"Entrance canopy":"Shop canvas awning"));
+                CHECK(has_named_part(reference_shop?"Reference shopfront awning support":"Shop canvas valance"));
                 CHECK(has_named_part("Shop rear window glazing"));
                 CHECK(has_named_part("Shop rear service door"));
                 const auto& shop=builtin.document;
@@ -859,8 +1398,10 @@ int main() {
         if (high_urban) {
             const auto& secondary = builtin.document.materials[5];
             CHECK(secondary.texture == "wall_mortar_light_01" ||
+                secondary.texture == "wall_sprayed_mortar_japan_02" ||
                 secondary.texture == "wall_siding_masonry_white_01" ||
                 secondary.texture == "wall_tile_beige_01" ||
+                secondary.texture == "wall_small_tile_japan_02" ||
                 secondary.texture == "wall_concrete_stained_01" ||
                 secondary.texture == "wall_microtile_warm_02");
             CHECK(secondary.emission == 0.0F);
@@ -964,41 +1505,44 @@ int main() {
         }
     }
     CHECK(emissive_window_facades==0U);
-    CHECK(structured_window_bay_assets==35U);
+    CHECK(rebuilt_buildings==23U);
+    // Counts below describe the 38 approved, unreplaced catalogue entries.
+    CHECK(structured_window_bay_assets==29U);
     CHECK(medium_residential_mass_variants==5U);
     CHECK(medium_residential_courtyard_assets==0U);
-    CHECK(medium_commercial_mass_variants==7U);
-    CHECK(medium_commercial_plate_assets==4U);
-    CHECK(medium_commercial_l_shaped_assets==1U);
+    CHECK(medium_commercial_mass_variants==5U);
+    CHECK(medium_commercial_plate_assets==3U);
+    CHECK(medium_commercial_l_shaped_assets==0U);
     CHECK(medium_commercial_rounded_assets==1U);
     CHECK(medium_commercial_stepped_assets==1U);
     CHECK(medium_office_mass_variants==7U);
     CHECK(medium_office_paired_assets==1U);
-    // Harbor Offices is now a calm plate; Station Mall retains the L block.
-    CHECK(medium_l_shaped_assets==1U);
+    // The replaced Station Mall has an atrium; retained approved models have no L block.
+    CHECK(medium_l_shaped_assets==0U);
     CHECK(medium_stepped_assets==0U); // Ordinary office walls no longer form tiered towers.
-    CHECK(broad_high_density_assets==18U);
+    CHECK(broad_high_density_assets==12U);
     CHECK(pitched_low_residential==7U);
     CHECK(terrace_low_residential==1U && two_tone_low_residential==1U);
     CHECK(gable_low_residential==3U);
     CHECK(hip_low_residential==2U);
     CHECK(mono_pitch_low_residential==2U);
-    CHECK(low_business_readable_walls==8U);
-    CHECK(low_commercial_roof_copings==4U);
-    CHECK(low_commercial_side_bays==4U);
-    CHECK(low_office_roof_copings==4U);
-    CHECK(low_office_window_bays==4U);
+    CHECK(low_business_readable_walls==1U);
+    CHECK(low_commercial_roof_copings==0U);
+    CHECK(low_commercial_side_bays==0U);
+    CHECK(low_office_roof_copings==1U);
+    CHECK(low_office_window_bays==1U);
     CHECK(attached_storefronts==1U);
-    CHECK(industrial_roof_variants==7U);
-    CHECK(industrial_roof_materials==7U);
-    CHECK(industrial_loading_door_rows==7U);
+    // All seven industrial IDs are rebuilt and checked by the dedicated geometry test.
+    CHECK(industrial_roof_variants==0U);
+    CHECK(industrial_roof_materials==0U);
+    CHECK(industrial_loading_door_rows==0U);
     CHECK(std::all_of(industrial_roof_palette_seen.begin(),
-        industrial_roof_palette_seen.end(), [](const bool seen) { return seen; }));
-    CHECK(industrial_wide_halls==7U);
-    CHECK(industrial_low_medium_scale_contracts==5U);
-    CHECK(industrial_sawtooth && industrial_long_span && industrial_clerestory);
-    CHECK(setback_terraces>=4U);
-    CHECK(high_urban_light_walls==16U);
+        industrial_roof_palette_seen.end(), [](const bool seen) { return !seen; }));
+    CHECK(industrial_wide_halls==0U);
+    CHECK(industrial_low_medium_scale_contracts==0U);
+    CHECK(!industrial_sawtooth && !industrial_long_span && !industrial_clerestory);
+    CHECK(setback_terraces>=2U);
+    CHECK(high_urban_light_walls==12U);
     CHECK(high_urban_dark_faces==0U); // No upper mass retains the legacy photo material slot.
     CHECK(high_urban_warm_walls>=6U);
     CHECK(high_urban_cool_walls>=4U);
@@ -1006,15 +1550,110 @@ int main() {
     CHECK(high_paired_mass_assets==2U);
     metroplex::assets::GrowableBuildingCatalog gallery_catalog;
     gallery_catalog.reset_to_builtins();
+    constexpr std::array<std::string_view,4U> storefront_material_names{
+        "Storefront glazing: grocery","Storefront glazing: cafe",
+        "Storefront glazing: laundry","Storefront glazing: retail"};
+    // Start from an ordinary apartment glazing quad so each exact storefront
+    // name is the only marked family in this focused metadata/UV fixture.
+    auto storefront_source=gallery_catalog.assets()[3U].document;
+    // This fixture renames a base material to probe storefront metadata. Its
+    // copied builtin appearance overrides still name the original slot and
+    // are irrelevant to this independently edited document.
+    storefront_source.appearances.clear();
+    const auto glazing_slot=std::find_if(storefront_source.materials.begin(),
+        storefront_source.materials.end(),[](const auto& material) {
+            return material.name=="Daytime glazing";
+        });
+    CHECK(glazing_slot!=storefront_source.materials.end());
+    const auto glazing_index=static_cast<std::size_t>(
+        std::distance(storefront_source.materials.begin(),glazing_slot));
+    for (std::size_t family=0U;family<storefront_material_names.size();++family) {
+        auto storefront_document=storefront_source;
+        storefront_document.materials[glazing_index].name=storefront_material_names[family];
+        storefront_document.materials[glazing_index].texture.clear();
+        storefront_document.materials[glazing_index].alpha_mode=
+            metroplex::assets::AssetAlphaMode::Opaque;
+        RoadRenderMesh storefront_mesh;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,
+            storefront_document,storefront_mesh,&error));
+        std::size_t marked=0U;
+        std::array<float,2U> uv_min{1.0F,1.0F},uv_max{0.0F,0.0F};
+        for (const auto& vertex:storefront_mesh.vertices) {
+            if ((vertex.asset_material&metroplex::graphics::storefront_glazing_material_marker)==0U)
+                continue;
+            ++marked;
+            CHECK(((vertex.asset_material&
+                metroplex::graphics::storefront_glazing_family_mask)>>
+                metroplex::graphics::storefront_glazing_family_shift)==family);
+            CHECK((vertex.asset_material&3U)==0U);
+            CHECK(vertex.road_coordinates[0]>=0.0F&&vertex.road_coordinates[0]<=1.0F);
+            CHECK(vertex.road_coordinates[1]>=0.0F&&vertex.road_coordinates[1]<=1.0F);
+            for (std::size_t axis=0U;axis<2U;++axis) {
+                uv_min[axis]=std::min(uv_min[axis],vertex.road_coordinates[axis]);
+                uv_max[axis]=std::max(uv_max[axis],vertex.road_coordinates[axis]);
+            }
+        }
+        CHECK(marked>0U&&uv_min[0]==0.0F&&uv_min[1]==0.0F&&
+            uv_max[0]==1.0F&&uv_max[1]==1.0F);
+    }
+    RoadRenderMesh ordinary_glazing_mesh;
+    CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,
+        storefront_source,ordinary_glazing_mesh,&error));
+    CHECK(std::none_of(ordinary_glazing_mesh.vertices.begin(),ordinary_glazing_mesh.vertices.end(),
+        [](const auto& vertex) {
+            return (vertex.asset_material&
+                metroplex::graphics::storefront_glazing_material_marker)!=0U;
+        }));
+    // Integration regression: a valid document is insufficient. Gallery and
+    // live city both append lot dressing AFTER compiling that document; the
+    // retired threshold-name heuristic used to create a second entrance here.
+    unsigned recessed_gallery_checks=0;
+    for(std::size_t index=0;index<gallery_catalog.assets().size();++index) {
+        const auto& doc=gallery_catalog.assets()[index].document;
+        if(doc.name!="Corner Grocery" && doc.name!="Ekimae Tenant Building" &&
+            doc.name!="Shopping Street Hall" && doc.name!="Sakura Walkup" &&
+            doc.name!="Split Atrium Offices" && doc.name!="Neighborhood Cafe" && doc.name!="Market Arcade") continue;
+        RoadRenderMesh body,complete;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,body,&error));
+        CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(
+            gallery_catalog,packaged_assets,index,1U,complete,nullptr,&error));
+        CHECK(complete.vertices.size()>body.vertices.size()); // foundation/lot still present
+        const auto centers=metroplex::graphics::japanese_sign_face_centers(body);
+        for(std::size_t i=0;i<body.vertices.size();++i) if(std::isfinite(centers[i])) {
+            for(std::size_t j=i+1;j<std::min(body.vertices.size(),i+4);++j) {
+                if(centers[j]!=centers[i]) continue;
+                // This is the final world body after append_transformed, not
+                // merely the source document's nominal width/height ratio.
+                CHECK(std::abs((complete.vertices[j].position[1]-complete.vertices[i].position[1])-
+                    (body.vertices[j].position[1]-body.vertices[i].position[1]))<.00001F);
+                const float source_width=std::hypot(body.vertices[j].position[0]-body.vertices[i].position[0],
+                    body.vertices[j].position[2]-body.vertices[i].position[2]);
+                const float world_width=std::hypot(complete.vertices[j].position[0]-complete.vertices[i].position[0],
+                    complete.vertices[j].position[2]-complete.vertices[i].position[2]);
+                CHECK(std::abs(source_width-world_width)<.00001F);
+            }
+        }
+        for(std::size_t i=body.vertices.size();i<complete.vertices.size();++i) {
+            const auto& v=complete.vertices[i];
+            // Single-item page is at origin, rotated pi. No dressing-generated
+            // vertical door or canopy may stand beyond the authored street face.
+            CHECK(!(v.position[1]>.5F && v.position[1]<3.1F &&
+                -v.position[2]>doc.growable.footprint_depth*.5F+.001F));
+            CHECK(!(std::abs(v.color[0]-.82F)<1e-6F && std::abs(v.color[1]-.64F)<1e-6F &&
+                std::abs(v.color[2]-.35F)<1e-6F)); // fallback wooden deck
+        }
+        ++recessed_gallery_checks;
+    }
+    CHECK(recessed_gallery_checks==7U);
     metroplex::graphics::GrowableBuildingGalleryLayout gallery_layout{};
     RoadRenderMesh gallery_mesh;
     CHECK(metroplex::graphics::build_growable_building_gallery_mesh(
         gallery_catalog, packaged_assets, gallery_mesh, &gallery_layout, &error));
-    CHECK(gallery_layout.building_count==58U);
+    CHECK(gallery_layout.building_count==builtins.size());
     CHECK(gallery_layout.width>80.0 && gallery_layout.depth>70.0);
     CHECK(gallery_layout.maximum_height>=44.0);
     CHECK(!gallery_mesh.vertices.empty() && !gallery_mesh.indices.empty());
-    std::array<bool, 7U> medium_commercial_selection_coverage{};
+    std::array<bool, 11U> medium_commercial_selection_coverage{};
     for (std::uint64_t seed = 0U; seed < 256U; ++seed) {
         const auto selection = gallery_catalog.select(
             metroplex::assets::GrowableBuildingUse::Commercial,
@@ -1037,8 +1676,18 @@ int main() {
             medium_commercial_selection_coverage[5] = true;
         else if (selected->name == "Civic Terrace Block")
             medium_commercial_selection_coverage[6] = true;
-        else
+        else if (selected->name == "Mitsuba Department Store")
+            medium_commercial_selection_coverage[7] = true;
+        else if (selected->name == "Corner Retail Court")
+            medium_commercial_selection_coverage[8] = true;
+        else if (selected->name == "Neon Lane Tenants")
+            medium_commercial_selection_coverage[9] = true;
+        else if (selected->name == "Luna Corner")
+            medium_commercial_selection_coverage[10] = true;
+        else {
+            std::cerr<<"Unexpected medium commercial selection: "<<selected->name<<'\n';
             CHECK(false);
+        }
     }
     CHECK(std::all_of(medium_commercial_selection_coverage.begin(),
         medium_commercial_selection_coverage.end(),
@@ -1061,10 +1710,348 @@ int main() {
     CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(
         gallery_catalog,packaged_assets,24U,12U,final_page_mesh,&final_page_layout,&error));
     CHECK(final_page_layout.building_count==12U);
+    constexpr std::array<std::size_t,6> japan_baseline_indices{0U,3U,8U,45U,56U,42U};
+    RoadRenderMesh japan_baseline_mesh;
+    CHECK(metroplex::graphics::build_growable_building_mixed_street_mesh(
+        gallery_catalog,packaged_assets,japan_baseline_indices,japan_baseline_mesh,&error));
+    CHECK(!japan_baseline_mesh.vertices.empty()&&!japan_baseline_mesh.indices.empty());
+    std::size_t resolved_storefront_vertices=0U,storefront_interior_vertices=0U;
+    std::array<bool,4U> storefront_families_seen{};
+    std::array<bool,4U> expected_storefront_families{};
+    // This street now mixes rebuilt physical storefronts and preserved legacy
+    // interior-parallax storefronts. Require exactly the source families to
+    // survive world transforms; all four encodings are tested above separately.
+    for(const auto index:japan_baseline_indices) {
+        const auto& source=gallery_catalog.assets()[index].document;
+        for(const auto& object:source.objects)for(const auto slot:object.face_materials) {
+            const auto& source_material=source.materials[slot];
+            if(!source_material.texture.empty() || source_material.alpha_mode!=metroplex::assets::AssetAlphaMode::Opaque)
+                continue;
+            for(std::size_t family=0;family<storefront_material_names.size();++family)
+                if(source_material.name==storefront_material_names[family])expected_storefront_families[family]=true;
+        }
+    }
+    for (const auto& vertex:japan_baseline_mesh.vertices) {
+        const auto texture=(vertex.road_flags>>24U)&0x7fU;
+        CHECK(texture!=46U); // generic sign_shop must be resolved in the world path
+        resolved_storefront_vertices+=texture>=58U&&texture<=69U?1U:0U;
+        if ((vertex.asset_material&
+                metroplex::graphics::storefront_glazing_material_marker)!=0U) {
+            ++storefront_interior_vertices;
+            const auto family=(vertex.asset_material&
+                metroplex::graphics::storefront_glazing_family_mask)>>
+                metroplex::graphics::storefront_glazing_family_shift;
+            storefront_families_seen[family]=true;
+            CHECK((vertex.asset_material&(1U<<22U))!=0U); // schedule survives transform
+            CHECK((vertex.asset_material&3U)==0U); // opaque, single sided
+            CHECK(vertex.road_coordinates[0]>=0.0F&&vertex.road_coordinates[0]<=1.0F);
+            CHECK(vertex.road_coordinates[1]>=0.0F&&vertex.road_coordinates[1]<=1.0F);
+        }
+    }
+    CHECK(resolved_storefront_vertices>0U&&storefront_interior_vertices>0U);
+    CHECK(storefront_families_seen==expected_storefront_families);
+    for (std::size_t triangle=0U;triangle+2U<japan_baseline_mesh.indices.size();triangle+=3U) {
+        const auto first=(japan_baseline_mesh.vertices[
+            japan_baseline_mesh.indices[triangle]].road_flags>>24U)&0x7fU;
+        if (first<58U||first>69U) continue;
+        CHECK(((japan_baseline_mesh.vertices[japan_baseline_mesh.indices[triangle+1U]].road_flags>>24U)&0x7fU)==first);
+        CHECK(((japan_baseline_mesh.vertices[japan_baseline_mesh.indices[triangle+2U]].road_flags>>24U)&0x7fU)==first);
+    }
+    RoadRenderMesh repeated_japan_baseline;
+    CHECK(metroplex::graphics::build_growable_building_mixed_street_mesh(
+        gallery_catalog,packaged_assets,japan_baseline_indices,repeated_japan_baseline,&error));
+    CHECK(repeated_japan_baseline.vertices.size()==japan_baseline_mesh.vertices.size());
+    for (std::size_t vertex=0U;vertex<japan_baseline_mesh.vertices.size();++vertex)
+        CHECK(repeated_japan_baseline.vertices[vertex].road_flags==
+            japan_baseline_mesh.vertices[vertex].road_flags);
+    // Built-ins now own their business identity before preview/world rendering.
+    // Placeholder randomization must not rename a signed building per street copy.
+    for(const auto& asset:gallery_catalog.assets()) {
+        if(asset.document.growable.use==metroplex::assets::GrowableBuildingUse::Residential)continue;
+        for(const auto placeholder:{"sign_shop","sign_office","sign_factory"})
+            CHECK(!metroplex::assets::uses_business_texture(asset.document,placeholder));
+    }
+    constexpr std::array<std::size_t,20> signed_identity_indices{
+        8U,45U,49U,53U,66U,68U,69U,22U,23U,24U,25U,47U,70U,71U,72U,15U,17U,19U,20U,21U};
+    unsigned identity_checks=0;
+    for(const auto index:signed_identity_indices) {
+        const auto& doc=gallery_catalog.assets()[index].document;
+        const auto* primary=metroplex::assets::primary_business_identity(doc);
+        CHECK(primary!=nullptr && !metroplex::assets::signed_building_name(doc).empty());
+        const auto printed_name=metroplex::assets::signed_building_name(doc);
+        CHECK(printed_name.find(primary->name)!=std::string::npos);
+        RoadRenderMesh source,world;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,source,&error));
+        const std::array<std::size_t,1> indices{index};
+        CHECK(metroplex::graphics::build_growable_building_mixed_street_mesh(
+            gallery_catalog,packaged_assets,indices,world,&error));
+        unsigned active_identities=0;
+        for(const auto& identity:metroplex::assets::business_sign_identities) {
+            const auto has_texture=[&](const auto& mesh) {
+                return std::any_of(mesh.vertices.begin(),mesh.vertices.end(),[&](const auto& v) {
+                    return ((v.road_flags>>24U)&0x7fU)==identity.id;
+                });
+            };
+            const bool authored=metroplex::assets::uses_business_texture(doc,identity.texture);
+            CHECK(has_texture(source)==authored);
+            CHECK(has_texture(world)==authored);
+            active_identities+=authored?1U:0U;
+        }
+        CHECK(active_identities>0U);
+        ++identity_checks;
+    }
+    CHECK(identity_checks==signed_identity_indices.size());
+    // Caller order and exact catalogue IDs are part of the QA contract. A
+    // reordered set must not silently collapse into a consecutive page or a
+    // repeated first model.
+    constexpr std::array<std::size_t,6> reordered_baseline{42U,56U,45U,8U,3U,0U};
+    RoadRenderMesh reordered_baseline_mesh;
+    CHECK(metroplex::graphics::build_growable_building_mixed_street_mesh(
+        gallery_catalog,packaged_assets,reordered_baseline,reordered_baseline_mesh,&error));
+    CHECK(reordered_baseline_mesh.vertices.size()==japan_baseline_mesh.vertices.size());
+    CHECK(reordered_baseline_mesh.indices.size()==japan_baseline_mesh.indices.size());
+    CHECK(!std::equal(reordered_baseline_mesh.vertices.begin(),
+        reordered_baseline_mesh.vertices.end(),japan_baseline_mesh.vertices.begin(),
+        [](const auto& left,const auto& right) {
+            return std::equal(std::begin(left.position),std::end(left.position),
+                std::begin(right.position))&&left.road_flags==right.road_flags;
+        }));
+    RoadRenderMesh invalid_mixed_mesh;
+    const std::array<std::size_t,1> invalid_mixed_index{gallery_catalog.size()};
+    CHECK(!metroplex::graphics::build_growable_building_mixed_street_mesh(
+        gallery_catalog,packaged_assets,std::span<const std::size_t>{},
+        invalid_mixed_mesh,&error));
+    CHECK(!metroplex::graphics::build_growable_building_mixed_street_mesh(
+        gallery_catalog,packaged_assets,invalid_mixed_index,invalid_mixed_mesh,&error));
     auto source_root=std::filesystem::path(__FILE__).parent_path().parent_path();
     if (!std::filesystem::exists(source_root/"shaders"/"basic.hlsl"))
         source_root=std::filesystem::current_path().parent_path().parent_path();
+    const auto growableMeshSource=read_text(source_root/"engine"/"graphics"/
+        "growable_building_mesh.cpp");
+    // The mutation gate is deliberately exact: office and wayfinding IDs must
+    // never enter the storefront identity pool.
+    CHECK(growableMeshSource.find(
+            "use==assets::GrowableBuildingUse::Commercial")!=std::string::npos &&
+        growableMeshSource.find(
+            "((vertex.road_flags>>24U)&0x7fU)==46U")!=std::string::npos);
     const auto shader=read_text(source_root/"shaders"/"basic.hlsl");
+    CHECK(shader.find("(encodedTexture >= 96U && encodedTexture <= 101U)") != std::string::npos);
+    const auto storefrontShaderBegin=shader.find("float4 storefrontInterior(");
+    const auto storefrontShaderEnd=shader.find("bool vegetationTexturesAvailable",
+        storefrontShaderBegin);
+    const auto storefrontShader=storefrontShaderBegin!=std::string::npos&&
+        storefrontShaderEnd!=std::string::npos ?
+        shader.substr(storefrontShaderBegin,storefrontShaderEnd-storefrontShaderBegin) :
+        std::string{};
+    CHECK(shader.find("float storefrontUvPhysicalAspect(PixelInput input)")!=
+            std::string::npos &&
+        shader.find("uvDx.x*uvDy.y-uvDy.x*uvDx.y")!=std::string::npos &&
+        shader.find("if(abs(determinant)<1.0e-7f) return 1.0f")!=
+            std::string::npos &&
+        shader.find("metresU/metresV,.08f,12.0f")!=std::string::npos &&
+        shader.find("machineUv.x*panePhysicalAspect/3.0f")!=
+            std::string::npos &&
+        shader.find("length(physicalDoorUv)")!=std::string::npos &&
+        shader.find("float2 storefrontInteriorCoverUv(float2 sourceUv,float panePhysicalAspect)")!=
+            std::string::npos &&
+        shader.find("const float imageAspect=1.5f")!=std::string::npos &&
+        shader.find("imageAspect/panePhysicalAspect")!=std::string::npos &&
+        shader.find("panePhysicalAspect/imageAspect")!=std::string::npos &&
+        shader.find("float4 storefrontInterior(float2 sourceUv,uint family,float footprint,")!=
+            std::string::npos &&
+        shader.find("family==0U")!=std::string::npos &&
+        shader.find("family==1U")!=std::string::npos &&
+        shader.find("family==2U")!=std::string::npos &&
+        shader.find("storefrontFootprint=max(length(ddx(input.roadCoordinates))")!=
+            std::string::npos &&
+        shader.find("if(roadTextureSliceCount>=77U)")!=std::string::npos &&
+        shader.find("float3(interiorUv,73.0f+storefrontFamily)")!=std::string::npos &&
+        shader.find("SampleGrad(")!=std::string::npos &&
+        shader.find("reflectedLight*=.88f*(1.0f-paneFresnel)")!=std::string::npos &&
+        shader.find("diagnosticGlazingRadiance*=.16f+.62f*paneFresnel")!=
+            std::string::npos &&
+        shader.find("authoredEmissionMask=.07f+interior.a*.16f")!=std::string::npos &&
+        storefrontShader.find("camera")==std::string::npos &&
+        storefrontShader.find("nightFactor")==std::string::npos);
+    const auto postShader=read_text(source_root/"shaders"/"post_process.hlsl");
+    CHECK(postShader.find("atmosphere_optical_depth(")!=
+            std::string::npos &&
+        postShader.find("color=color*transmission+activeAir*(1.0f-transmission)")!=
+            std::string::npos &&
+        postShader.find("if (!cinemaEnabled() && horizonHaze > 0.0f")==
+            std::string::npos &&
+        postShader.find("max(0.0f,centerDepth-80.0f)*.00014f")==std::string::npos);
+    const auto terrainShader=read_text(source_root/"shaders"/"terrain.hlsl");
+    // Source contract only: river-close and H1100 captures still own visual
+    // acceptance. Generated non-seamless RGB must use three interior patches;
+    // its relative detail may modulate, but never replace, macro ecology.
+    CHECK(terrainShader.find(
+            "float4 sampleTerrainInteriorPatches(float2 worldXZ")!=
+            std::string::npos &&
+        terrainShader.find("for (uint index = 0U; index < 3U; ++index)")!=
+            std::string::npos &&
+        terrainShader.find("0.055f.xx, 0.945f.xx")!=std::string::npos &&
+        terrainShader.find("const bool sampleMeadowPhoto")!=std::string::npos &&
+        terrainShader.find("const bool sampleAlluviumPhoto")!=std::string::npos &&
+        terrainShader.find("const float3 macroMeadow=cinemaMeadow")!=
+            std::string::npos &&
+        terrainShader.find("meadow = macroMeadow * lerp")!=std::string::npos &&
+        terrainShader.find("float3 woodlandWeights : TEXCOORD5")!=
+            std::string::npos &&
+        terrainShader.find("dry_cover == 3U ? 1.0f : 0.0f")!=
+            std::string::npos &&
+        terrainShader.find("dry_cover == 4U ? 1.0f : 0.0f")!=
+            std::string::npos &&
+        terrainShader.find("dry_cover == 5U ? 1.0f : 0.0f")!=
+            std::string::npos &&
+        terrainShader.find("const float woodlandMembership = saturate")!=
+            std::string::npos &&
+        terrainShader.find("color = lerp(color, woodlandFloor, woodlandWeight * .90f)")!=
+            std::string::npos &&
+        terrainShader.find("surface_roughness = lerp(surface_roughness, woodlandRoughness")!=
+            std::string::npos &&
+        terrainShader.find("const float wetBank = 1.0f - smoothstep")!=
+            std::string::npos &&
+        terrainShader.find("const float dryBank = smoothstep")!=
+            std::string::npos &&
+        terrainShader.find("color=lerp(color,bank,shore_f);")!=
+            std::string::npos);
+    const auto woodland_one_hot=[](unsigned cover) {
+        return std::array<double,3U>{cover==3U?1.0:0.0,
+            cover==4U?1.0:0.0,cover==5U?1.0:0.0};
+    };
+    const auto interpolated_woodland=[&](unsigned left,unsigned right,double t) {
+        const auto a=woodland_one_hot(left),b=woodland_one_hot(right);
+        double sum=0.0;
+        for(std::size_t i=0;i<a.size();++i) sum+=(1.0-t)*a[i]+t*b[i];
+        return sum;
+    };
+    for(double t:{0.0,0.25,0.5,0.75,1.0}) {
+        CHECK(interpolated_woodland(2U,6U,t)==0.0); // grass -> rock
+        CHECK(std::abs(interpolated_woodland(4U,2U,t)-(1.0-t))<1.0e-12);
+        CHECK(std::abs(interpolated_woodland(3U,5U,t)-1.0)<1.0e-12);
+    }
+    // Routing contract: the non-cinematic path must apply the same ecological
+    // palette before lighting, with neither zoom nor detail fading its weight.
+    // Visual acceptance still requires the same forest at near/far cameras.
+    const auto normalWoodlandBegin=terrainShader.find(
+        "if (!cinemaEnabled()) {\n        // Normal quality also retains");
+    const auto normalWoodlandEnd=terrainShader.find(
+        "const float3 sun = normalize(sunDirection);",normalWoodlandBegin);
+    CHECK(normalWoodlandBegin!=std::string::npos && normalWoodlandEnd!=std::string::npos);
+    const auto normalWoodland=terrainShader.substr(normalWoodlandBegin,
+        normalWoodlandEnd-normalWoodlandBegin);
+    CHECK(normalWoodland.find("woodlandFloorAlbedo(normalizedWoodland,")!=std::string::npos &&
+        normalWoodland.find("woodlandMembership * saturate(1.0f - rock_f - shore_f)")!=std::string::npos &&
+        normalWoodland.find("color = lerp(color, woodlandFloor, woodlandWeight);")!=std::string::npos &&
+        normalWoodland.find("cameraWorldHeight")==std::string::npos &&
+        normalWoodland.find("* lod")==std::string::npos &&
+        normalWoodland.find("* detail")==std::string::npos);
+    const auto temporalBegin=postShader.find(
+        "float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET");
+    const auto temporalEnd=postShader.find(
+        "float4 bloomExtractPS(FullscreenOutput input) : SV_TARGET",temporalBegin);
+    CHECK(temporalBegin!=std::string::npos && temporalEnd!=std::string::npos);
+    const auto temporalShader=postShader.substr(
+        temporalBegin,temporalEnd-temporalBegin);
+    // TAA history is constrained by the measured 3x3 colour population. A
+    // fixed HDR allowance can preserve a distinct mean on an otherwise flat
+    // resident page, so the contract explicitly excludes that former path.
+    CHECK(temporalShader.find("clampDirections[8]")!=std::string::npos &&
+        temporalShader.find("neighborhoodSum / 9.0f")!=std::string::npos &&
+        temporalShader.find("neighborhoodSquareSum / 9.0f")!=std::string::npos &&
+        temporalShader.find("max(neighborhoodMin,")!=std::string::npos &&
+        temporalShader.find("min(neighborhoodMax,")!=std::string::npos &&
+        temporalShader.find("history = clamp(history, historyMinimum, historyMaximum)")!=
+            std::string::npos &&
+        temporalShader.find("0.012f")==std::string::npos);
+    const auto lampDiagnosticBegin=postShader.find(
+        "if (photoFocusDepth == -9.0f)");
+    const auto lampDiagnosticEnd=postShader.find(
+        "if (photoFocusDepth == -8.0f)",lampDiagnosticBegin);
+    CHECK(lampDiagnosticBegin!=std::string::npos &&
+        lampDiagnosticEnd!=std::string::npos);
+    const auto lampDiagnostic=postShader.substr(
+        lampDiagnosticBegin,lampDiagnosticEnd-lampDiagnosticBegin);
+    // Both halves replay the complete camera through litScene. The only
+    // difference is whether the production local-lamp depth-ray is applied.
+    CHECK(postShader.find("float3 litScene(FullscreenOutput input,float localOcclusionEnabled)")!=
+            std::string::npos &&
+        postShader.find("if(localOcclusionEnabled>.5f && weight>.001f)")!=
+            std::string::npos &&
+        postShader.find("float localLampDepthSoftness(float receiverDistance)")!=
+            std::string::npos &&
+        postShader.find("float localLampOcclusionVisibility(float maximumOcclusion,float continuousSupport)")!=
+            std::string::npos &&
+        postShader.find("currentMaximum=max(currentMaximum,sampleOcclusion)")!=
+            std::string::npos &&
+        postShader.find("if(currentSupport>=2.0f)")!=
+            std::string::npos &&
+        postShader.find("static const float2 emitterPattern[5]")!=
+            std::string::npos &&
+        postShader.find("const float emitterRadius=.30f")!=std::string::npos &&
+        postShader.find("emitterNormal=normalize(localLampUpCutoff.xyz")!=
+            std::string::npos &&
+        postShader.find("emitterTangent=cross(emitterNormal,delta/max(.01f,distance))")!=
+            std::string::npos &&
+        postShader.find("emitterBitangent=normalize(")!=std::string::npos &&
+        postShader.find("float3(emitterPattern[emitterSample]*emitterRadius,0.0f)")==
+            std::string::npos &&
+        postShader.find("emitterSample<5")!=std::string::npos &&
+        postShader.find("step<=8")!=std::string::npos &&
+        postShader.find("weight*=areaVisibility/5.0f")!=
+            std::string::npos &&
+        postShader.find("weight*=1-smoothstep(thickness,thickness+.65f,difference)")==
+            std::string::npos &&
+        lampDiagnostic.find("input.uv.x=frac(input.uv.x*2.0f)")!=
+            std::string::npos &&
+        lampDiagnostic.find("litScene(input,panel==0U ? 0.0f : 1.0f)")!=
+            std::string::npos);
+    const auto smooth_step=[](double edge0,double edge1,double value) {
+        const auto t=std::clamp((value-edge0)/(edge1-edge0),0.0,1.0);
+        return t*t*(3.0-2.0*t);
+    };
+    const auto local_lamp_visibility=[&](double maximum_occlusion,double support) {
+        const auto confidence=smooth_step(.75,2.5,support);
+        return 1.0-std::clamp(maximum_occlusion,0.0,1.0)*confidence*.92;
+    };
+    CHECK(local_lamp_visibility(0.0,8.0)==1.0);
+    CHECK(local_lamp_visibility(1.0,1.0)>.90); // isolated depth hit
+    CHECK(local_lamp_visibility(1.0,3.0)<.10); // continuous wall remains a shadow
+    // Four open rays and one solid-wall ray retain most illumination; five
+    // solid rays retain the real wall shadow instead of disabling occlusion.
+    CHECK((4.0*local_lamp_visibility(0.0,0.0)+
+        local_lamp_visibility(1.0,3.0))/5.0>.80);
+    CHECK(local_lamp_visibility(1.0,3.0)<.10);
+    // Never compensate for an opaque/alpha PSO mismatch by lifting scene AO.
+    CHECK(postShader.find("color*=lerp(1.0f,ao,aoWeight)")!=std::string::npos &&
+        postShader.find("const float aoWeight=.82f*(1-.72f*brightnessProtection)")!=std::string::npos &&
+        postShader.find("glazingAoProtection")==std::string::npos);
+    // Depth-guided broad AO and metric full-resolution contact use point-depth
+    // rays consistently; no bilinear depth or room/glass exemption at edges.
+    CHECK(postShader.find("Texture2D<float4> ambientOcclusion")!=std::string::npos &&
+        postShader.find("uv=(floor(uv/inverseFullResolution)+.5f)*inverseFullResolution")!=std::string::npos &&
+        postShader.find("float4 surface=depthNormalConfidence(uv,p)")!=std::string::npos &&
+        postShader.find("const float3 current = applyAmbientOcclusion(input.uv,depth,raw)")!=std::string::npos &&
+        postShader.find("abs(tap.y-p.z)")!=std::string::npos &&
+        postShader.find("dot(n,tapNormal)")!=std::string::npos);
+    const std::array<float,9U> flatNeighborhood{
+        .2F,.2F,.2F,.2F,.2F,.2F,.2F,.2F,.2F};
+    const auto flatHistory=temporal_history_bounds(flatNeighborhood,.8F);
+    CHECK(std::abs(flatHistory.minimum-.2F)<1.0e-5F &&
+        std::abs(flatHistory.maximum-.2F)<1.0e-5F &&
+        std::abs(flatHistory.clipped-.2F)<1.0e-5F);
+    const std::array<float,9U> nearlyFlatNeighborhood{
+        .199F,.200F,.201F,.200F,.200F,.201F,.199F,.200F,.200F};
+    const auto nearlyFlatHistory=temporal_history_bounds(nearlyFlatNeighborhood,.24F);
+    CHECK(nearlyFlatHistory.clipped>=.199F && nearlyFlatHistory.clipped<=.201F &&
+        nearlyFlatHistory.clipped<=nearlyFlatHistory.maximum);
+    const std::array<float,9U> brightEdgeNeighborhood{
+        .2F,.2F,.2F,.2F,.2F,.2F,.2F,.2F,1.0F};
+    const auto brightEdgeHistory=temporal_history_bounds(brightEdgeNeighborhood,2.0F);
+    CHECK(brightEdgeHistory.clipped>=.2F && brightEdgeHistory.clipped<=1.0F &&
+        brightEdgeHistory.clipped==brightEdgeHistory.maximum &&
+        brightEdgeHistory.maximum<1.0F);
     CHECK(shader.find("uint windowRoomHash(PixelInput input")!=std::string::npos);
     CHECK(shader.find("opening * 0x165667b1U")!=std::string::npos);
     CHECK(shader.find("windowCurtainTransmission(input.roadCoordinates, roomHash)")!=std::string::npos);
@@ -1073,9 +2060,63 @@ int main() {
     CHECK(shader.find("smoothstep(roomRandom - 0.035f")!=std::string::npos);
     CHECK(shader.find("morningHome")!=std::string::npos &&
         shader.find("eveningHome")!=std::string::npos);
-    CHECK(shader.find("liftedGlass")!=std::string::npos);
+    // Dark window photography is now treated as a pane mask over a neutral
+    // absorptive base, then receives analytic environment radiance. Preserve
+    // that current glass contract instead of checking the removed lift scalar.
+    CHECK(shader.find("glazingPaneMask")!=std::string::npos &&
+        shader.find("neutralPane")!=std::string::npos &&
+        shader.find("cinemaArchitecturalGlazing(reflectedView")!=std::string::npos &&
+        shader.find("assetWindowGraphic || analyticPane")!=std::string::npos);
+    CHECK(shader.find("const bool architecturalRelief=")!=std::string::npos &&
+        shader.find("parcelGroundSurface ? .016f : .022f")!=std::string::npos &&
+        shader.find("roughness+materialFamilyVariation*.075f")!=std::string::npos);
+    CHECK(shader.find("const bool authoredHedge=")!=std::string::npos &&
+        shader.find("(input.assetMaterial&0x2e000000U)==0x2a000000U")!=std::string::npos &&
+        shader.find("const float3 hedgeAxis=abs(n)")!=std::string::npos &&
+        shader.find("hedgeAxis.y>.65f ? input.worldPosition.xz")!=std::string::npos &&
+        shader.find("float3(hedgeUv,91.0f)")!=std::string::npos &&
+        shader.find("roadTextureSliceCount>=92U")!=std::string::npos);
+    const auto groundMaterialBegin=shader.find("const bool parcelGroundSurface");
+    const auto groundMaterialEnd=shader.find("const bool waterSurface",groundMaterialBegin);
+    CHECK(groundMaterialBegin!=std::string::npos && groundMaterialEnd!=std::string::npos);
+    const auto groundMaterial=groundMaterialBegin!=std::string::npos &&
+        groundMaterialEnd!=std::string::npos ?
+        shader.substr(groundMaterialBegin,groundMaterialEnd-groundMaterialBegin) :
+        std::string{};
+    // Ground texture detail must select mips from pixel derivatives. This
+    // scope deliberately excludes the foliage proxy helper: it samples the
+    // leaf atlas terminal mip as a representative material statistic, not as
+    // a spatial ground texture.
+    CHECK(shader.find("windowSourceLuma=dot(assetTexture.rgb")!=std::string::npos &&
+        shader.find("smoothstep(.003f,.022f,windowSourceLuma)")!=std::string::npos &&
+        shader.find("(input.roadFlags & 0x80000000U) != 0U || parcelGroundSurface")!=
+            std::string::npos &&
+        shader.find("groundWorldFootprint")!=std::string::npos &&
+        shader.find("smoothstep(12.0f,58.0f,groundWorldFootprint)")!=std::string::npos &&
+        shader.find("pavingMacroFade")!=std::string::npos &&
+        shader.find("groundFamily==41U ? .94f")!=std::string::npos &&
+        groundMaterial.find("SampleLevel(roadTextureSampler") == std::string::npos);
     CHECK(shader.find("roadMoonSpec")!=std::string::npos);
     CHECK(shader.find("streetLampPool(input, activityProfile)")!=std::string::npos);
+    const auto roadLightingBegin = shader.find("const bool ordinaryRoadMaterial");
+    const auto roadLightingEnd = shader.find("const bool signalLamp", roadLightingBegin);
+    CHECK(roadLightingBegin != std::string::npos && roadLightingEnd != std::string::npos);
+    const auto roadLighting = shader.substr(
+        roadLightingBegin, roadLightingEnd - roadLightingBegin);
+    // Source contract only: same-time captures own visual acceptance. The
+    // cinematic override is restricted to undecorated ordinary road material,
+    // shares the production shadow value, and fades in without replacing the
+    // established night/lamp baseline.
+    CHECK(roadLighting.find("input.roadProfile != 0U && input.traffic == 0U") !=
+            std::string::npos &&
+        roadLighting.find("roadFurnitureMask") != std::string::npos &&
+        roadLighting.find("cinemaAmbient(materialNormal, daylight, nightFactor, wetness)") !=
+            std::string::npos &&
+        roadLighting.find("cinemaDirect(roadAlbedo") != std::string::npos &&
+        roadLighting.find("daylight * shadow") != std::string::npos &&
+        roadLighting.find("smoothstep(0.08f, 0.72f, daylight)") != std::string::npos &&
+        roadLighting.find("lit = lerp(lit, cinematicRoad, cinematicDaylightBlend)") !=
+            std::string::npos);
     const auto authoredBegin = shader.find("if (authoredAssetMaterial)");
     const auto authoredEnd = shader.find("const bool railSurface", authoredBegin);
     CHECK(authoredBegin != std::string::npos && authoredEnd != std::string::npos &&
@@ -1084,6 +2125,82 @@ int main() {
         shader.substr(authoredBegin, authoredEnd - authoredBegin).find(
             "daylight * shadow") != std::string::npos);
     const auto buildingShader=read_text(source_root/"shaders"/"building.hlsl");
+    const auto cinematicShader=read_text(source_root/"shaders"/"cinematic.hlsli");
+    const auto populationFixtureSource=read_text(
+        source_root/"engine"/"app"/"population_city_fixture.cpp");
+    CHECK(cinematicShader.find("float3 cinemaArchitecturalGlazing")!=std::string::npos &&
+        cinematicShader.find("smoothstep(.18f,.72f,r)*.38f")!=std::string::npos &&
+        buildingShader.find("cinemaArchitecturalGlazing(reflected")!=std::string::npos &&
+        buildingShader.find("buildingTextures.SampleBias(buildingSampler")!=std::string::npos &&
+        buildingShader.find("input.surface == SurfaceWall ? lerp(0.44f, wallFloor")!=
+            std::string::npos &&
+        buildingShader.find("smoothstep(180.0f, 1800.0f, cameraWorldHeight)")!=
+            std::string::npos &&
+        buildingShader.find("aerial_view * 0.42f")!=std::string::npos &&
+        buildingShader.find("weatherBroad=cinemaNoise")!=std::string::npos);
+    // Source routing contract only; GPU captures remain responsible for
+    // legibility. Sign faces must keep authored 0..1 UVs (no facade-width
+    // repeat), and the generalized building path must use business identities
+    // rather than entrance/parking wayfinding art.
+    const auto signSliceBegin=buildingShader.find(
+        "else if (surface == SurfaceSignage)");
+    const auto signSliceEnd=buildingShader.find("} else {",signSliceBegin);
+    const auto signUvBegin=buildingShader.find(
+        "output.uv = input.surface == SurfaceSignage");
+    const auto signUvEnd=buildingShader.find("output.surface",signUvBegin);
+    const auto signSlice=signSliceBegin!=std::string::npos&&
+        signSliceEnd!=std::string::npos ?
+        buildingShader.substr(signSliceBegin,signSliceEnd-signSliceBegin) :
+        std::string{};
+    const auto signUv=signUvBegin!=std::string::npos&&signUvEnd!=std::string::npos ?
+        buildingShader.substr(signUvBegin,signUvEnd-signUvBegin) : std::string{};
+    CHECK(signSlice.find("57U + ((materialVariant + assetId) % 12U)")!=
+            std::string::npos &&
+        signUv.find("input.surface == SurfaceSignage ? input.uv")!=
+            std::string::npos &&
+        signUv.find("input.uv * max(1.0f, input.instanceSize.x * 0.16f)")!=
+            std::string::npos &&
+        shader.find("encodedTexture >= 58U && encodedTexture <= 73U")!=
+            std::string::npos);
+    CHECK(shader.find("encodedTexture >= 88U && encodedTexture <= 91U")!=
+        std::string::npos &&
+        shader.find("smoothstep(260.0f,1200.0f,cameraWorldHeight)")!=
+            std::string::npos &&
+        shader.find("lerp(0.68f, 0.08f, aerialWindowStabilization)")!=
+            std::string::npos);
+    // Source routing contract only. Captures still own perceived brightness
+    // and scale: paved lots and the station forecourt must enter the same
+    // explicit concrete/asphalt material families as other parcel ground.
+    CHECK(shader.find("float3(0.32f, 0.33f, 0.31f)")!=std::string::npos &&
+        shader.find("const float materialMeso=water_hash01")!=std::string::npos &&
+        shader.find("groundSeed^0x4d45534fU,5.5f")!=std::string::npos &&
+        shader.find("groundSeed^0x50415443U,13.0f")!=std::string::npos &&
+        populationFixtureSource.find(
+            "pedestrian_paver{{0.40F, 0.405F, 0.38F, 1.0F}}")!=
+            std::string::npos &&
+        populationFixtureSource.find("} else if (paved) {")!=std::string::npos &&
+        populationFixtureSource.find(
+            "textured_ground(graphics::parcel_life_ground_concrete_texture)")!=
+            std::string::npos);
+    // Opt-in source-routing diagnostic only; the raw-linear post diagnostic
+    // owns capture visibility, while debugMode zero keeps production shading
+    // byte-for-byte on its normal path.
+    CHECK(shader.find("if (debugMode == 18U)")!=std::string::npos &&
+        shader.find("diagnosticWindowGraphic")!=std::string::npos &&
+        shader.find("diagnosticAnalyticPane")!=std::string::npos &&
+        shader.find("diagnosticPaneMask")!=std::string::npos &&
+        buildingShader.find("cbuffer TerrainMaterialConstants : register(b2)")!=
+            std::string::npos &&
+        buildingShader.find("input.surface == SurfaceWindow ? float3(.03f,.82f,.12f)")!=
+            std::string::npos);
+    CHECK(shader.find("normalize(cameraEyeRelative-input.cameraRelativePosition)")!=
+            std::string::npos &&
+        shader.find("if (debugMode == 19U)")!=std::string::npos &&
+        shader.find("diagnosticGlazingRadiance")!=std::string::npos &&
+        buildingShader.find("cameraRelativeWorld.xz-=cameraOriginXZ")!=std::string::npos &&
+        buildingShader.find("normalize(cameraEyeRelative-cameraRelativeWorld)")!=
+            std::string::npos &&
+        buildingShader.find("if(debugMode==19U) return glazing")!=std::string::npos);
     const auto attachmentBegin=buildingShader.find(
         "else if (surface == SurfaceAttachment)");
     const auto attachmentEnd=buildingShader.find("else if",attachmentBegin+1U);
@@ -1099,15 +2216,364 @@ int main() {
         buildingShader.substr(attachmentBegin,attachmentEnd-attachmentBegin).find(
             "28U")==std::string::npos);
     const auto rendererSource = read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer.cpp");
+    const auto terrainVegetationSource = read_text(
+        source_root/"engine"/"graphics"/"terrain_vegetation.cpp");
+    const auto terrainVegetationHeader = read_text(
+        source_root/"engine"/"graphics"/"terrain_vegetation.h");
+    const auto shaderBuild = read_text(source_root/"cmake"/"MetroplexShaders.cmake");
+    const auto standaloneShaderBuild = read_text(
+        source_root/"scripts"/"compile_shaders.py");
+    const auto packageValidation = read_text(
+        source_root/"scripts"/"validate_package.ps1");
+    // Source wiring only; captures still own density, transition and shadow QA.
+    CHECK(shader.find("PixelInput foliageInstancedVS")!=std::string::npos &&
+        shader.find("INSTANCE_POSITION")!=std::string::npos &&
+        rendererSource.find("DrawIndexedInstanced(foliage_prototype_index_counts_")!=
+            std::string::npos &&
+        rendererSource.find("foliage_instance_shadow_pipeline_state_")!=std::string::npos &&
+        shaderBuild.find("foliage_instanced_vs.cso")!=std::string::npos &&
+        shaderBuild.find("foliage_transition_ps.cso")!=std::string::npos);
+    const auto foliageTransitionHelper=shader.find("void clipFoliageLodTransition");
+    const auto foliageDepthEntry=shader.find("void foliageDepthPS(PixelInput input)");
+    const auto foliageColorEntry=shader.find("float4 foliageTransitionPS");
+    CHECK(foliageTransitionHelper!=std::string::npos &&
+        foliageDepthEntry!=std::string::npos && foliageColorEntry!=std::string::npos &&
+        shader.find("(readyMask & 3U) == 3U",foliageTransitionHelper)!=std::string::npos &&
+        shader.find("(readyMask & 6U) == 6U",foliageTransitionHelper)!=std::string::npos &&
+        shader.find("threshold >= nearToMid ? 1.0f : -1.0f",
+            foliageTransitionHelper)!=std::string::npos &&
+        shader.find("threshold >= midToFar ? 1.0f : -1.0f",
+            foliageTransitionHelper)!=std::string::npos &&
+        shader.find("clipFoliageLodTransition(input, float2(clipMinX, clipMinZ));",
+            foliageDepthEntry)<foliageColorEntry &&
+        shader.find("clipFoliageLodTransition(input, cameraOriginXZ);",
+            foliageColorEntry)!=std::string::npos &&
+        // The encoding now uses the shared CPU/HLSL contract, whose mask and
+        // shadow behavior is exercised by forest_lod_tests.
+        shader.find("#include \"vegetation_lod.h\"")!=std::string::npos &&
+        shader.find("vegetation_lod_transition_data(clipPad, instance.landCover)")!=
+            std::string::npos &&
+        rendererSource.find("forest_lod_instance_buffers_")!=std::string::npos &&
+        rendererSource.find("terrain_vegetation_ready_draw_mask(distance,found->second)")!=
+            std::string::npos &&
+        terrainVegetationHeader.find("terrain_vegetation_lod_rings")!=std::string::npos &&
+        terrainVegetationHeader.find("terrain_vegetation_ready_lod")!=std::string::npos);
+    CHECK(rendererSource.find("shadow_terrain_constants[6U]")!=std::string::npos &&
+        rendererSource.find("shadow_terrain_constants[7U]")!=std::string::npos &&
+        rendererSource.find("static_cast<float>(camera_.center_x)")!=std::string::npos &&
+        rendererSource.find("static_cast<float>(camera_.center_y)")!=std::string::npos);
+    const auto cascadeShadowKeysBegin=rendererSource.find(
+        "for(UINT cascade=0;cascade<active_cascades;++cascade) {");
+    const auto foliageShadowKeyBegin=rendererSource.find(
+        "const bool has_shadow_foliage=std::any_of(",cascadeShadowKeysBegin);
+    const auto foliageShadowKeyEnd=rendererSource.find(
+        "buffer(authored_building_vertex_buffer_)",foliageShadowKeyBegin);
+    CHECK(cascadeShadowKeysBegin!=std::string::npos &&
+        foliageShadowKeyBegin!=std::string::npos && foliageShadowKeyEnd!=std::string::npos &&
+        rendererSource.find("auto& shadow_key=shadow_key_scratch_[cascade]",
+            cascadeShadowKeysBegin)<foliageShadowKeyBegin &&
+        rendererSource.find("for(float value:cascade_constants[cascade])",
+            cascadeShadowKeysBegin)<foliageShadowKeyBegin);
+    const auto foliageShadowKey=rendererSource.substr(
+        foliageShadowKeyBegin,foliageShadowKeyEnd-foliageShadowKeyBegin);
+    CHECK(foliageShadowKey.find("shadow_key.push_back(std::bit_cast<std::uint32_t>(")!=
+            std::string::npos &&
+        foliageShadowKey.find("static_cast<float>(camera_.center_x)")!=std::string::npos &&
+        foliageShadowKey.find("static_cast<float>(camera_.center_y)")!=std::string::npos);
+    CHECK(terrainVegetationSource.find("constexpr double authored_step = 8.0")!=
+            std::string::npos &&
+        terrainVegetationSource.find("right.terrain_height-left.terrain_height")!=
+            std::string::npos &&
+        terrainVegetationSource.find("front.terrain_height-back.terrain_height")!=
+            std::string::npos);
+    CHECK(rendererSource.find("buffer(foliage_shadow_instance_buffers_[variant])")!=
+            std::string::npos &&
+        rendererSource.find("buffer(forest_mid_shadow_instance_buffers_[variant])")!=
+            std::string::npos &&
+        rendererSource.find("Every following shared")!=std::string::npos &&
+        rendererSource.find("Authored opaque meshes use the ordinary basic VS")!=std::string::npos);
+    const auto opaqueAuthoredStart=rendererSource.find("// Authored opaque meshes use");
+    const auto opaqueAuthoredDraw=rendererSource.find("if (authored_building_vertex_buffer_ && authored_building_index_buffer_",
+        opaqueAuthoredStart);
+    const auto opaqueResidentDraw=rendererSource.find(
+        "draw_authored_tiles(detail_camera_constants, false)",opaqueAuthoredDraw);
+    const auto alphaDetails=rendererSource.find("// Detail/prop streams can mix",opaqueAuthoredDraw);
+    CHECK(opaqueAuthoredStart!=std::string::npos && opaqueAuthoredDraw!=std::string::npos &&
+        opaqueResidentDraw!=std::string::npos && alphaDetails!=std::string::npos &&
+        opaqueAuthoredDraw<opaqueResidentDraw && opaqueResidentDraw<alphaDetails &&
+        rendererSource.find("SetPipelineState(pipeline_state_.Get())",opaqueAuthoredStart)<opaqueAuthoredDraw &&
+        rendererSource.find("SetPipelineState(preview_pipeline_state_.Get())",opaqueAuthoredStart)>opaqueResidentDraw);
+    // Mixed overlay buffers use mutually-exclusive shader clips: opaque
+    // surfaces retain HDR alpha as SSR metadata under a non-blended PSO,
+    // while true fades/smoke expose only saturated physical opacity.
+    CHECK(shader.find("bool trueOverlayTransparency(PixelInput input)")!=std::string::npos &&
+        shader.find("void opaqueOverlayDepthPS(PixelInput input)")!=std::string::npos &&
+        shader.find("clip(trueOverlayTransparency(input) ? -1.0f : 1.0f);")!=
+            std::string::npos &&
+        shader.find("float4 opaqueOverlayPS(PixelInput input)")!=std::string::npos &&
+        shader.find("float4 transparentOverlayPS(PixelInput input)")!=std::string::npos &&
+        shader.find("result.a=saturate(result.a)")!=std::string::npos &&
+        rendererSource.find("opaque_overlay_ps.cso")!=std::string::npos &&
+        rendererSource.find("opaque_overlay_depth_ps.cso")!=std::string::npos &&
+        rendererSource.find("transparent_overlay_ps.cso")!=std::string::npos &&
+        rendererSource.find("opaque_overlay_pipeline_state_.Get()")!=std::string::npos &&
+        rendererSource.find("opaque_overlay_shadow_pipeline_state_.Get()")!=
+            std::string::npos &&
+        rendererSource.find("pipeline_description.PS = {pixel_shader.data(), pixel_shader.size()};")!=
+            std::string::npos &&
+        shaderBuild.find("-E opaqueOverlayPS")!=std::string::npos &&
+        shaderBuild.find("-E opaqueOverlayDepthPS")!=std::string::npos &&
+        shaderBuild.find("-E transparentOverlayPS")!=std::string::npos &&
+        standaloneShaderBuild.find("opaqueOverlayDepthPS")!=std::string::npos &&
+        standaloneShaderBuild.find("opaque_overlay_depth_ps.cso")!=std::string::npos &&
+        packageValidation.find("shaders\\opaque_overlay_depth_ps.cso")!=
+            std::string::npos);
+    const auto materialConstantsBind=rendererSource.find("bind_terrain_constants(0U);");
+    const auto buildingColorPass=rendererSource.find(
+        "command_list_->SetPipelineState(building_pipeline_state_.Get())");
+    CHECK(materialConstantsBind!=std::string::npos &&
+        buildingColorPass!=std::string::npos && materialConstantsBind<buildingColorPass &&
+        rendererSource.find("SetGraphicsRoot32BitConstants(3, 10, &constants, 0)")!=
+            std::string::npos);
+    CHECK(rendererSource.find("set_riparian_dressing_mesh")!=std::string::npos &&
+        rendererSource.find("buffer(riparian_vertex_buffer_)")!=std::string::npos &&
+        rendererSource.find("zoom_band <= MetroZoomBand::Block && riparian_vertex_buffer_")!=
+            std::string::npos);
+    const auto mainSource=read_text(source_root/"engine"/"app"/"main.cpp");
+    const auto captureDetailFocus=mainSource.find(
+        "growable_detail_focus.enabled && playable_city_capture");
+    CHECK(captureDetailFocus!=std::string::npos &&
+        mainSource.find("growable_detail_focus.x = camera.center_x",captureDetailFocus)!=
+            std::string::npos &&
+        mainSource.find("growable_detail_focus.z = camera.center_y",captureDetailFocus)!=
+            std::string::npos);
+    const auto vegetationWorkerSource=read_text(source_root/"engine"/"graphics"/
+        "async_terrain_vegetation.cpp");
+    CHECK(mainSource.find("camera.target_height, true")!=std::string::npos &&
+        mainSource.find("next_vegetation_bounds")!=std::string::npos &&
+        mainSource.find("constexpr double vegetation_priority_snap = 64.0")!=std::string::npos &&
+        mainSource.find("vegetation_priority_changed")!=std::string::npos &&
+        mainSource.find("view.center = {camera.center_x, camera.center_y}")!=
+            std::string::npos &&
+        vegetationWorkerSource.find("request.priority_center = view.center")!=std::string::npos &&
+        mainSource.find("terrain_vegetation_worker.request")!=std::string::npos &&
+        mainSource.find("terrain_vegetation_worker.poll()")!=std::string::npos &&
+        mainSource.find("vegetation_tile_bounds = next_vegetation_bounds")!=std::string::npos);
+    // Spatial tile rings bound work; the instance quota is explicitly
+    // unlimited so it cannot empty a visible outer tile.
+    CHECK(vegetationWorkerSource.find("request.base_instances_per_tile = 4096U")!=std::string::npos &&
+        vegetationWorkerSource.find("terrain_vegetation_lod_rings")!=std::string::npos &&
+        terrainVegetationHeader.find("{0.0,1100.0,800.0,49U,std::numeric_limits<std::size_t>::max()}")!=
+            std::string::npos &&
+        terrainVegetationHeader.find("{500.0,3200.0,2600.0,225U,std::numeric_limits<std::size_t>::max()}")!=
+            std::string::npos &&
+        terrainVegetationHeader.find("{1900.0,12128.0,12128.0,2500U,std::numeric_limits<std::size_t>::max()}")!=
+            std::string::npos);
+    CHECK(vegetationWorkerSource.find("cache.select_lod")!=std::string::npos &&
+        rendererSource.find("instance.stable_id & 3U")!=std::string::npos &&
+        rendererSource.find("build_terrain_tree_mid_prototype")!=std::string::npos &&
+        rendererSource.find("build_terrain_tree_far_prototype")!=std::string::npos);
+    CHECK(rendererSource.find("update_terrain_vegetation_visibility")!=std::string::npos &&
+        rendererSource.find("foliage_shadow_instance_buffers_")!=std::string::npos &&
+        rendererSource.find("MeshVisibilityFrustum frustum(camera_constants)")!=std::string::npos &&
+        rendererSource.find("append_visible_vegetation_instances(source[variant],chunks[variant],frustum")!=
+            std::string::npos &&
+        rendererSource.find("forest_tree_lod_bounds.radius,")!=std::string::npos &&
+        rendererSource.find("vegetation_visibility_chunks(")!=std::string::npos &&
+        mainSource.find("renderer.update_terrain_vegetation_visibility()")!=
+            std::string::npos);
+    CHECK(rendererSource.find("forest_mid_shadow_instance_buffers_")!=std::string::npos &&
+        rendererSource.find("MeshVisibilityFrustum light_frustum")!=std::string::npos &&
+        rendererSource.find("forest_lod_visibility_chunks_[0U][variant],light_frustum")!=std::string::npos &&
+        rendererSource.find("shadow_key!=vegetation_shadow_visibility_key_")!=std::string::npos &&
+        rendererSource.find("vegetation_shadow_visibility_dirty_ = true")!=std::string::npos &&
+        rendererSource.find("forest_mid_shadow_visible_instances_[variant]")!=std::string::npos &&
+        rendererSource.find("forest_mid_shadow_instance_counts_[variant]")!=std::string::npos);
+    CHECK(rendererSource.find("vegetation_ready_lods_[variant]")!=std::string::npos &&
+        rendererSource.find("ready[instance.stable_id]")!=std::string::npos);
+    CHECK(mainSource.find("constexpr double riparian_snap = 256.0")!=std::string::npos &&
+        mainSource.find("road_source.segments_in_bounds(minimum, maximum)")!=std::string::npos &&
+        mainSource.find("building::parcel_footprints_overlap(parcel, prop)")!=std::string::npos &&
+        mainSource.find("renderer.set_riparian_dressing_mesh(mesh)")!=std::string::npos);
+    // This is a source-routing contract, not visual acceptance: GPU captures
+    // must still prove scale, mip stability and material response. Keep the
+    // compact 15-slice road heap distinct from manifest id routing, and keep
+    // parcel ground from being sampled again through roadFlags below.
+    const auto parcelGroundBegin=shader.find("if (parcelGroundSurface)");
+    const auto parcelGroundEnd=shader.find("const bool waterSurface",parcelGroundBegin);
+    CHECK(parcelGroundBegin!=std::string::npos &&
+        parcelGroundEnd!=std::string::npos);
+    const auto parcelGround=parcelGroundBegin!=std::string::npos &&
+        parcelGroundEnd!=std::string::npos ?
+        shader.substr(parcelGroundBegin,parcelGroundEnd-parcelGroundBegin) :
+        std::string{};
+    CHECK(rendererSource.find("std::array<std::filesystem::path, 17> paths")!=
+            std::string::npos &&
+        rendererSource.find("texture_root / \"asphalt_fine_japan_02.png\"")!=
+            std::string::npos &&
+        rendererSource.find("texture_root / \"pavement_concrete_japan_02.png\"")!=
+            std::string::npos &&
+        parcelGround.find("const bool manifestGroundHeap=roadTextureSliceCount>=54U;")!=
+            std::string::npos &&
+        parcelGround.find("encodedGroundTexture==3U ? 3U")!=std::string::npos &&
+        parcelGround.find("encodedGroundTexture==41U ? 8U")!=std::string::npos &&
+        parcelGround.find("encodedGroundTexture==41U ? 53U")!=std::string::npos &&
+        parcelGround.find("encodedGroundTexture-1U")!=std::string::npos);
+    CHECK(shader.find(
+        "if (!parcelGroundSurface && input.traffic == 254U && encodedTexture != 0U")!=
+        std::string::npos);
+    // Source-level wiring contract only: real GPU captures still own visual
+    // approval. The compact road heap stores leaf/bark at slices 13/14, while
+    // the manifest heap omits fallback id 0 and therefore maps ids 56/57 to
+    // slices 55/56. Both colour and depth must call the same alpha mask.
+    const auto textureManifest=read_text(source_root/"assets_source"/"textures"/
+        "buildings"/"textures.manifest");
+    CHECK(textureManifest.find(
+            "texture|16|window01_light|window_residential_curtain_light_01.png|Emissive")!=
+            std::string::npos &&
+        textureManifest.find(
+            "texture|18|window02_light|window_office_dim_light_01.png|Emissive")!=
+            std::string::npos &&
+        textureManifest.find(
+            "texture|20|window03_light|window_residential_curtain_light_01.png|Emissive")!=
+            std::string::npos &&
+        textureManifest.find(
+            "texture|22|window04_light|window_office_dim_light_01.png|Emissive")!=
+            std::string::npos &&
+        std::filesystem::exists(source_root/"assets_source"/"textures"/"buildings"/
+            "window_residential_curtain_light_01.png") &&
+        std::filesystem::exists(source_root/"assets_source"/"textures"/"buildings"/
+            "window_office_dim_light_01.png"));
+    CHECK(shader.find("const bool residentialInterior = lightWindowTexture == 16U")!=
+            std::string::npos &&
+        shader.find("smoothstep(0.024f, 0.105f, emissiveLuminance)")!=
+            std::string::npos &&
+        shader.find("smoothstep(0.016f, 0.060f, emissiveLuminance)")!=
+            std::string::npos &&
+        shader.find("const float windowOpeningMask")!=std::string::npos &&
+        shader.find("const float3 interiorChroma")!=std::string::npos &&
+        shader.find("windowCurtainTransmission(input.roadCoordinates, roomHash)")!=
+            std::string::npos);
+    CHECK(rendererSource.find("std::array<std::filesystem::path, 17> paths")!=
+            std::string::npos &&
+        rendererSource.find("texture_root / \"foliage_broadleaf_spray_02.png\", texture_root / \"bark_zelkova_01.png\"")!=
+            std::string::npos &&
+        rendererSource.find("texture.id==56U")!=std::string::npos &&
+        rendererSource.find("slice==13U")!=std::string::npos &&
+        rendererSource.find("alpha_weighted_terminal_mip(")!=std::string::npos);
+    CHECK(textureManifest.find("texture|56|foliage_broadleaf_spray_02|../roads/foliage_broadleaf_spray_02.png|BaseColor")!=
+            std::string::npos &&
+        textureManifest.find("texture|57|bark_zelkova_01|../roads/bark_zelkova_01.png|BaseColor")!=
+            std::string::npos);
+    CHECK(shader.find("roadTextureSliceCount == 15U || roadTextureSliceCount == 17U")!=
+            std::string::npos &&
+        shader.find("vegetationCompactTextureHeap() || roadTextureSliceCount >= 57U")!=
+            std::string::npos &&
+        shader.find("vegetationCompactTextureHeap() ? 13.0f : 55.0f")!=
+            std::string::npos &&
+        shader.find("vegetationCompactTextureHeap() ? 14.0f : 56.0f")!=
+            std::string::npos &&
+        shader.find("float3 vegetationLeafRepresentativeColor()")!=
+            std::string::npos &&
+        shader.find("float3(.5f,.5f,vegetationLeafSlice()),20.0f")!=
+            std::string::npos &&
+        shader.find("atlasMean.rgb/max(atlasMean.a,.015f)")!=
+            std::string::npos &&
+        shader.find("const bool opaqueForestProxy=input.traffic==254U")!=
+            std::string::npos &&
+        shader.find("(input.assetMaterial&0x0e000000U)==0x0a000000U")!=
+            std::string::npos &&
+        shader.find("vegetationLeafRepresentativeColor()*(")!=
+            std::string::npos);
+    const auto depthBegin=shader.find("void foliageDepthPS(PixelInput input)");
+    const auto colorBegin=shader.find("float4 mainPS(PixelInput input) : SV_TARGET");
+    constexpr std::string_view sharedLeafClip=
+        "clip(leafSprayMask(input.roadCoordinates))";
+    CHECK(depthBegin!=std::string::npos && colorBegin!=std::string::npos &&
+        shader.substr(depthBegin,colorBegin-depthBegin).find(sharedLeafClip)!=std::string::npos &&
+        shader.find(sharedLeafClip,colorBegin)!=std::string::npos &&
+        shader.find("float3(leafUv,vegetationLeafSlice())",colorBegin)!=std::string::npos);
     const auto shadowPassBegin = rendererSource.find(
         "if (draw_local_roads && road_shadow_pipeline_state_)");
     const auto shadowPassEnd = rendererSource.find(
         "std::swap(to_depth.Transition.StateBefore", shadowPassBegin);
+    const auto dynamicShadowPassBegin=rendererSource.find(
+        "// Preserve cached timeless depth exactly",shadowPassEnd);
+    const auto dynamicShadowPassEnd=rendererSource.find(
+        "command_list_->EndQuery(timestamp_query_heap_",dynamicShadowPassBegin);
     CHECK(shadowPassBegin != std::string::npos && shadowPassEnd != std::string::npos &&
+        dynamicShadowPassBegin!=std::string::npos && dynamicShadowPassEnd!=std::string::npos &&
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
             "authored_building_vertex_buffer_") != std::string::npos &&
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
+            "building_texture_heap_") != std::string::npos &&
+        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
+            "building_texture_slices_") != std::string::npos &&
+        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
+            "shadow_key.push_back(draw_local_roads ? rail_revision_ : 0U)") !=
+            std::string::npos &&
+        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
+            "rail_vertex_buffers_[frame_index_]") != std::string::npos &&
+        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
+            "rail_traffic_buffers_[frame_index_]") != std::string::npos &&
+        rendererSource.substr(dynamicShadowPassBegin,
+            dynamicShadowPassEnd-dynamicShadowPassBegin).find(
+            "rail_train_vertex_buffers_[frame_index_]") != std::string::npos &&
+        rendererSource.substr(dynamicShadowPassBegin,
+            dynamicShadowPassEnd-dynamicShadowPassBegin).find(
+            "rail_train_traffic_buffers_[frame_index_]") != std::string::npos &&
+        rendererSource.substr(dynamicShadowPassBegin,
+            dynamicShadowPassEnd-dynamicShadowPassBegin).find(
+            "opaque_overlay_shadow_pipeline_state_.Get()") != std::string::npos &&
+        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
             "light_camera_constants, false, draw_shadow_range, authored_culling_") != std::string::npos);
+    // Quality tree specimens use the production authored-building path. Keep
+    // semantic-surface specimens on their dedicated rail uploader; the static
+    // rail shadow contract below must cover that path independently.
+    const auto appSource=read_text(source_root/"engine"/"app"/"main.cpp");
+    const auto qualityUploadBegin=appSource.find(
+        "if (asset_utility_capture && quality_index>=0 &&");
+    const auto qualityUploadEnd=appSource.find(
+        "authored_building_upload_required = false;",qualityUploadBegin);
+    CHECK(qualityUploadBegin!=std::string::npos &&
+        qualityUploadEnd!=std::string::npos);
+    const auto qualityUpload=appSource.substr(
+        qualityUploadBegin,qualityUploadEnd-qualityUploadBegin);
+    CHECK(qualityUpload.find("quality_kind==L\"station\"")!=std::string::npos &&
+        qualityUpload.find("quality_kind==L\"train-car\"")!=std::string::npos &&
+        qualityUpload.find("quality_kind==L\"road-vehicle\"")!=std::string::npos &&
+        qualityUpload.find("quality_kind==L\"pedestrian\"")!=std::string::npos &&
+        qualityUpload.find("quality_kind==L\"tree\"")==std::string::npos &&
+        qualityUpload.find("renderer.set_rail_mesh(authored_building_mesh)")!=std::string::npos &&
+        qualityUpload.find("else renderer.set_authored_building_mesh(authored_building_mesh)")!=std::string::npos);
+    // Source routing is not visual acceptance. It does ensure actor QA uses a
+    // quiet rough receiver rather than judging contact against macro meadow,
+    // and that the capture terrain cannot tilt through that receiver.
+    const auto qualityCaptureScript=read_text(
+        source_root/"scripts"/"capture_model_quality.ps1");
+    CHECK(appSource.find("quality_actor_ground_pad(")!=std::string::npos &&
+        appSource.find("parcel_life_ground_material_marker|")!=std::string::npos &&
+        appSource.find("parcel_life_ground_concrete_texture")!=std::string::npos &&
+        appSource.find("mesh.structural_values.push_back(254U)")!=std::string::npos &&
+        appSource.find("quality_kind==L\"road-vehicle\" || quality_kind==L\"pedestrian\"")!=
+            std::string::npos &&
+        qualityCaptureScript.find("$kind -eq 'road-vehicle' -or $kind -eq 'pedestrian'")!=
+            std::string::npos &&
+        qualityCaptureScript.find("$arguments += '--flat-terrain'")!=std::string::npos);
+    const auto sequenceBegin=appSource.find(
+        "const bool g0_scene_sequence = perf_ui_soak &&");
+    const auto sequenceEnd=appSource.find(
+        "if (benchmark_capture_path",sequenceBegin);
+    CHECK(sequenceBegin!=std::string::npos && sequenceEnd!=std::string::npos);
+    const auto sequenceGate=appSource.substr(
+        sequenceBegin,sequenceEnd-sequenceBegin);
+    // The zoom sequence measures the completed scene, not the temporary
+    // loading island. A separate startup diagnostic remains free to capture
+    // that state; this gate changes no ordinary play path.
+    CHECK(sequenceGate.find("metro_overview_hash != 0U")!=std::string::npos &&
+        sequenceGate.find("g0_sequence_overview_ready_frame")!=std::string::npos &&
+        sequenceGate.find("g0_sequence_overview_ready_frame + 30U")!=std::string::npos &&
+        sequenceGate.find("g0_sequence_index < 72U")!=std::string::npos);
     const auto utility_projects = packaged_assets/"projects"/"utilities";
     std::size_t utility_count=0U, masked_utility_count=0U;
     std::size_t replayed_utility_count=0U, upgraded_utility_count=0U;
@@ -1123,14 +2589,9 @@ int main() {
             [](const auto& vertex){return (vertex.asset_material&1U)!=0U;}))
             ++masked_utility_count;
         const auto slug=entry.path().stem().string();
-        const bool upgraded=slug=="coal_power_plant" ||
-            slug=="nuclear_power_plant" || slug=="mega_solar" ||
-            slug=="wind_turbine" || slug=="water_pump_station" ||
-            slug=="sewage_pump_station" || slug=="large_wind_turbine";
 
-        // Every checked-in command batch is the editable source of truth, not
-        // just the six projects refreshed for this visual-quality pass. A
-        // direct replay must produce byte-for-byte-equivalent asset state.
+        // Every checked-in command batch must reproduce its packaged project,
+        // including all eleven rebuilt assemblies and the preserved solar site.
         const auto command_path=source_root/"examples"/"asset_builder"/
             "utilities"/(slug+".commands.json");
         CHECK(std::filesystem::exists(command_path));
@@ -1144,111 +2605,120 @@ int main() {
             utility.objects.size()+2U);
         ++replayed_utility_count;
 
-        if (upgraded) {
-            CHECK(utility.objects.size()>=12U && utility.objects.size()<=24U);
-            std::size_t expanded_instances=0U;
-            std::array<bool,64U> used_materials{};
-            for (const auto& object:utility.objects) {
-                expanded_instances+=static_cast<std::size_t>(object.array_count[0])*
-                    object.array_count[1]*object.array_count[2];
-                CHECK(object.face_materials[0]<used_materials.size());
-                used_materials[object.face_materials[0]]=true;
+        std::size_t expanded_instances=0U;
+        std::array<bool,64U> used_materials{};
+        for (const auto& object:utility.objects) {
+            expanded_instances+=static_cast<std::size_t>(object.array_count[0])*
+                object.array_count[1]*object.array_count[2];
+            for(const auto slot:object.face_materials) {
+                CHECK(slot<used_materials.size());
+                used_materials[slot]=true;
             }
-            CHECK(expanded_instances>=20U);
-            CHECK(std::count(used_materials.begin(),used_materials.end(),true)>=5);
-            CHECK(utility_mesh.indices.size()/3U>=500U);
-
-            std::array<float,3U> minimum{
-                std::numeric_limits<float>::infinity(),
-                std::numeric_limits<float>::infinity(),
-                std::numeric_limits<float>::infinity()};
-            std::array<float,3U> maximum{
-                -std::numeric_limits<float>::infinity(),
-                -std::numeric_limits<float>::infinity(),
-                -std::numeric_limits<float>::infinity()};
-            for (const auto& vertex:utility_mesh.vertices)
-                for (std::size_t axis=0U;axis<3U;++axis) {
-                    minimum[axis]=std::min(minimum[axis],vertex.position[axis]);
-                    maximum[axis]=std::max(maximum[axis],vertex.position[axis]);
-                }
-            const auto span_x=maximum[0]-minimum[0];
-            const auto span_z=maximum[2]-minimum[2];
-            const auto has_part=[&](const std::string& name) {
-                return std::any_of(utility.objects.begin(),utility.objects.end(),
-                    [&](const auto& object){return object.name==name;});
+        }
+        std::array<float,3U> minimum{
+            std::numeric_limits<float>::infinity(),
+            std::numeric_limits<float>::infinity(),
+            std::numeric_limits<float>::infinity()};
+        std::array<float,3U> maximum{
+            -std::numeric_limits<float>::infinity(),
+            -std::numeric_limits<float>::infinity(),
+            -std::numeric_limits<float>::infinity()};
+        for (const auto& vertex:utility_mesh.vertices)
+            for (std::size_t axis=0U;axis<3U;++axis) {
+                CHECK(std::isfinite(vertex.position[axis]));
+                minimum[axis]=std::min(minimum[axis],vertex.position[axis]);
+                maximum[axis]=std::max(maximum[axis],vertex.position[axis]);
+            }
+        const auto span_x=maximum[0]-minimum[0];
+        const auto span_z=maximum[2]-minimum[2];
+        const auto has_part=[&](const std::string& name) {
+            return std::any_of(utility.objects.begin(),utility.objects.end(),
+                [&](const auto& object){return object.name==name;});
+        };
+        CHECK(std::count(used_materials.begin(),used_materials.end(),true)>=5);
+        CHECK(utility_mesh.indices.size()/3U>=500U);
+        if (slug=="mega_solar") {
+            // Approved solar remains the exact legacy editable assembly.
+            CHECK(utility.objects.size()>=12U && utility.objects.size()<=24U);
+            CHECK(has_part("North Panel Tables") && has_part("South Panel Tables") &&
+                has_part("Inverter Skids") && has_part("Main Transformer") &&
+                has_part("Substation Bus"));
+            CHECK(has_part("Fence North") && has_part("Fence South") &&
+                has_part("Fence West") && has_part("Fence East"));
+            CHECK(expanded_instances>=140U && span_x>=62.0F &&
+                span_z>=50.0F && maximum[1]>=5.0F);
+        } else {
+            // Authored assemblies replace the former 12--24-object primitives:
+            // assert bounded real meshes, site envelopes and process components.
+            struct UtilityAssemblyContract {
+                std::string_view slug;
+                float width,depth,min_height;
+                std::array<std::string_view,3> parts;
             };
-            const auto has_secure_perimeter=has_part("Fence North") &&
-                has_part("Fence South") && has_part("Fence West") &&
-                has_part("Fence East");
-
-            if (slug=="coal_power_plant") {
-                CHECK(has_part("Boiler House") && has_part("Coal Conveyor Gallery") &&
-                    has_part("Flue Stack") && has_part("Steam Header") &&
-                    has_part("Transformer Yard"));
-                CHECK(has_secure_perimeter && span_x>=50.0F && span_z>=42.0F &&
-                    maximum[1]>=30.0F);
-            } else if (slug=="nuclear_power_plant") {
-                CHECK(has_part("Reactor Containment") &&
-                    has_part("Containment Service Ring") && has_part("Cooling Towers") &&
-                    has_part("Cooling Water Header") && has_part("Emergency Generators"));
-                CHECK(has_secure_perimeter && span_x>=60.0F && span_z>=54.0F &&
-                    maximum[1]>=24.0F);
-            } else if (slug=="mega_solar") {
-                CHECK(has_part("North Panel Tables") && has_part("South Panel Tables") &&
-                    has_part("Inverter Skids") && has_part("Main Transformer") &&
-                    has_part("Substation Bus"));
-                CHECK(has_secure_perimeter && expanded_instances>=140U &&
-                    span_x>=62.0F && span_z>=50.0F && maximum[1]>=5.0F);
-            } else if (slug=="wind_turbine") {
-                CHECK(has_part("Tower Lower") && has_part("Tower Upper") &&
-                    has_part("Rotor Hub") && has_part("Blade A") &&
-                    has_part("Blade B") && has_part("Blade C") &&
-                    has_part("Pad Transformer"));
-                const auto blade_b=std::find_if(utility.objects.begin(),utility.objects.end(),
-                    [](const auto& object){return object.name=="Blade B";});
-                const auto blade_c=std::find_if(utility.objects.begin(),utility.objects.end(),
-                    [](const auto& object){return object.name=="Blade C";});
-                const auto blade_b_tip=std::find_if(utility.objects.begin(),utility.objects.end(),
-                    [](const auto& object){return object.name=="Blade B Tip";});
-                const auto blade_c_tip=std::find_if(utility.objects.begin(),utility.objects.end(),
-                    [](const auto& object){return object.name=="Blade C Tip";});
-                CHECK(blade_b!=utility.objects.end() && blade_c!=utility.objects.end() &&
-                    blade_b_tip!=utility.objects.end() && blade_c_tip!=utility.objects.end());
-                CHECK(std::abs(blade_b->rotation_degrees[2]-120.0F)<0.01F &&
-                    std::abs(blade_c->rotation_degrees[2]+120.0F)<0.01F &&
-                    std::abs(blade_b_tip->rotation_degrees[2]-120.0F)<0.01F &&
-                    std::abs(blade_c_tip->rotation_degrees[2]+120.0F)<0.01F);
-                CHECK(!has_secure_perimeter && maximum[1]>=43.0F &&
-                    span_x>=18.0F && span_z>=36.0F);
-            } else if (slug=="large_wind_turbine") {
-                CHECK(has_part("Tower Lower") && has_part("Tower Middle") &&
-                    has_part("Tower Upper") && has_part("Yaw Deck Collar") &&
-                    has_part("Nacelle Cooling Grille") && has_part("Rotor Hub") &&
-                    has_part("Blade A") && has_part("Blade B") &&
-                    has_part("Blade C") && has_part("Pad Transformer") &&
-                    has_part("Switchgear Cabinets") && has_part("Access Track"));
-                CHECK(!has_secure_perimeter && maximum[1]>=123.0F &&
-                    span_x>=69.0F && span_z>=40.0F && minimum[2]<=-34.0F);
-            } else if (slug=="water_pump_station") {
-                CHECK(has_part("Intake Basin Water") && has_part("Intake Pump Casings") &&
-                    has_part("Suction Header") && has_part("Discharge Header") &&
-                    has_part("Valve Actuators"));
-                CHECK(has_secure_perimeter && span_x>=42.0F && span_z>=36.0F &&
-                    maximum[1]>=7.5F);
-            } else if (slug=="sewage_pump_station") {
-                CHECK(has_part("Wet Well") && has_part("Inlet Sewer") &&
-                    has_part("Force Main") && has_part("Odor Control Tank") &&
-                    has_part("Valve Actuators"));
-                CHECK(has_secure_perimeter && span_x>=36.0F && span_z>=30.0F &&
-                    maximum[1]>=14.0F);
+            constexpr std::array<UtilityAssemblyContract,11> assembly_contracts{{
+                {"coal_power_plant",50,42,30,{"Boiler house walls","Conveyor truss","Flue scrubber"}},
+                {"oil_power_plant",40,34,24,{"Fuel storage","Fuel transfer","Grid transformer"}},
+                {"nuclear_power_plant",60,54,24,{"Reactor containment","Containment dome course","Seawater cooling cell"}},
+                {"water_tower",26,24,20,{"Tower load column","Load distribution ring","Full-height access"}},
+                {"water_pump_station",42,36,7.5F,{"Vertical intake pump","Pump service bridge","Pump discharge rack"}},
+                {"sewage_pump_station",36,30,10,{"Sealed wet well","Odour scrubber","Crane support"}},
+                {"sewage_treatment_plant",48,44,7.5F,{"Clarifier","Aeration service deck","Sludge digester"}},
+                {"landfill",48,40,5,{"Compacted landfill terrace","Leachate collection","Weighbridge deck"}},
+                {"waste_incinerator",40,34,34,{"Tipping bay recess","Flue gas scrubber","Incinerator stack"}},
+                {"wind_turbine",24,70,43,{"Tapered tubular tower","Rotor hub","Turbine transformer"}},
+                {"large_wind_turbine",72,70,123,{"Tapered tubular tower","Rotor hub","Turbine transformer"}}
+            }};
+            const auto contract=std::find_if(assembly_contracts.begin(),assembly_contracts.end(),
+                [&](const auto& item){return item.slug==slug;});
+            CHECK(contract!=assembly_contracts.end());
+            CHECK(utility.objects.size()>=100U && utility.objects.size()<=512U);
+            CHECK(expanded_instances>=150U && expanded_instances<=2000U);
+            CHECK(utility_mesh.vertices.size()<=60'000U && utility_mesh.indices.size()<=180'000U);
+            CHECK(minimum[0]>=-contract->width*.5F-.025F &&
+                maximum[0]<=contract->width*.5F+.025F &&
+                minimum[2]>=-contract->depth*.5F-.025F &&
+                maximum[2]<=contract->depth*.5F+.025F);
+            CHECK(minimum[1]>=-.025F && maximum[1]>=contract->min_height);
+            for(const auto part:contract->parts)
+                CHECK(std::any_of(utility.objects.begin(),utility.objects.end(),
+                    [&](const auto& object){return object.name.find(part)!=std::string::npos;}));
+            if(slug=="wind_turbine" || slug=="large_wind_turbine") {
+                std::array<unsigned,3> blade_sections{};
+                for(const auto& object:utility.objects)if(object.name.find("Airfoil ")!=std::string::npos) {
+                    for(unsigned blade=0;blade<3;++blade)
+                        if(object.name.find("Airfoil "+std::to_string(blade)+" section ")!=std::string::npos) {
+                            CHECK(std::abs(object.rotation_degrees[2]-120.0F*blade)<.01F);
+                            ++blade_sections[blade];
+                        }
+                }
+                CHECK((blade_sections==std::array<unsigned,3>{20,20,20}));
+                CHECK(minimum[2]<=-34.0F); // actual service track, not an empty site plane
+            }
+            if(slug=="water_tower") {
+                const auto ring=std::find_if(utility.objects.begin(),utility.objects.end(),
+                    [](const auto& object){return object.name.find("Load distribution ring")!=std::string::npos;});
+                CHECK(ring!=utility.objects.end());
+                unsigned columns=0;
+                for(const auto& object:utility.objects)if(object.name.find("Tower load column")!=std::string::npos) {
+                    columns+=object.array_count[0]*object.array_count[1]*object.array_count[2];
+                    CHECK((object.rotation_degrees==std::array<float,3>{0,0,0}));
+                    CHECK(object.position[1]+object.dimensions[1]*.5F>=ring->position[1]);
+                    const float far_x=std::max(std::abs(object.position[0]),std::abs(object.position[0]+
+                        (object.array_count[0]-1U)*object.array_spacing[0]));
+                    const float far_z=std::max(std::abs(object.position[2]),std::abs(object.position[2]+
+                        (object.array_count[2]-1U)*object.array_spacing[2]));
+                    CHECK(std::hypot(far_x,far_z)+object.dimensions[0]*.5F<
+                        ring->dimensions[0]*.5F);
+                }
+                CHECK(columns==4U);
             }
             ++upgraded_utility_count;
         }
         ++utility_count;
     }
     CHECK(utility_count==12U && replayed_utility_count==utility_count &&
-        masked_utility_count==10U &&
-        upgraded_utility_count==7U);
+        masked_utility_count==1U && // preserved solar fence; rebuilt railings are real geometry
+        upgraded_utility_count==11U);
     std::filesystem::remove_all(root, ec);
     return 0;
 }

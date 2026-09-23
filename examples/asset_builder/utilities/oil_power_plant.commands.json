@@ -122,45 +122,247 @@
       "double_sided": false
     },
     {
-      "op": "upsert_object",
-      "name": "Tank Farm",
-      "kind": "cylinder",
-      "position": [
-        -8,
-        4,
-        -7
+      "op": "upsert_material",
+      "name": "Steel",
+      "texture": "iron_plate",
+      "reflectivity": 0.34,
+      "roughness": 0.56,
+      "emission": 0,
+      "color": [
+        0.6,
+        0.64,
+        0.65,
+        1
       ],
-      "rotation": [
-        0,
-        0,
-        0
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Dark",
+      "texture": "",
+      "reflectivity": 0.15,
+      "roughness": 0.7,
+      "emission": 0,
+      "color": [
+        0.11,
+        0.15,
+        0.16,
+        1
       ],
-      "dimensions": [
-        8,
-        8,
-        8
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Glass",
+      "texture": "window03_dark",
+      "reflectivity": 0.48,
+      "roughness": 0.25,
+      "emission": 0,
+      "color": [
+        0.28,
+        0.42,
+        0.48,
+        1
       ],
-      "materials": "IronPlate",
-      "array_count": [
-        2,
-        1,
-        2
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Cladding",
+      "texture": "wall_corrugated_zinc_bluegrey_02",
+      "reflectivity": 0.12,
+      "roughness": 0.75,
+      "emission": 0,
+      "color": [
+        0.73,
+        0.75,
+        0.72,
+        1
       ],
-      "array_spacing": [
-        11,
-        0,
-        11
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Pipe",
+      "texture": "",
+      "reflectivity": 0.28,
+      "roughness": 0.54,
+      "emission": 0,
+      "color": [
+        0.29,
+        0.43,
+        0.43,
+        1
       ],
-      "segments": 16
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "White",
+      "texture": "",
+      "reflectivity": 0.2,
+      "roughness": 0.5,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.79,
+        0.77,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Yard",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.97,
+      "emission": 0,
+      "color": [
+        0.36,
+        0.37,
+        0.34,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Water",
+      "texture": "",
+      "reflectivity": 0.35,
+      "roughness": 0.24,
+      "emission": 0,
+      "color": [
+        0.15,
+        0.28,
+        0.29,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Earth",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.35,
+        0.29,
+        0.21,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "SoilCap",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.37,
+        0.4,
+        0.26,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Coal",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.96,
+      "emission": 0,
+      "color": [
+        0.1,
+        0.11,
+        0.11,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Ceramic",
+      "texture": "",
+      "reflectivity": 0.18,
+      "roughness": 0.36,
+      "emission": 0,
+      "color": [
+        0.39,
+        0.27,
+        0.19,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Safety",
+      "texture": "",
+      "reflectivity": 0.12,
+      "roughness": 0.68,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.6,
+        0.18,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
     },
     {
       "op": "upsert_object",
-      "name": "Tank Farm Bund",
+      "name": "0000 Service yard",
       "kind": "box",
       "position": [
-        -8,
-        0.3,
-        -7
+        0,
+        0.09,
+        0
       ],
       "rotation": [
         0,
@@ -168,73 +370,4966 @@
         0
       ],
       "dimensions": [
-        25,
-        0.6,
-        24
+        39.6,
+        0.18,
+        33.6
       ],
-      "materials": "Concrete"
+      "materials": "Yard"
     },
     {
       "op": "upsert_object",
-      "name": "Fuel Transfer Header",
+      "name": "0001 Gate fence handrail",
       "kind": "cylinder",
       "position": [
-        0,
-        7.0,
-        -7
+        -11.55,
+        0.62,
+        -16.9
       ],
       "rotation": [
-        0,
-        0,
-        90
-      ],
-      "dimensions": [
-        0.8,
-        13,
-        0.8
-      ],
-      "materials": "IronPlate",
-      "segments": 10
-    },
-    {
-      "op": "upsert_object",
-      "name": "Pipe Rack Posts",
-      "kind": "cylinder",
-      "position": [
-        -1,
-        2.7,
-        -7
-      ],
-      "rotation": [
-        0,
-        0,
+        90.0,
+        90.0,
         0
       ],
       "dimensions": [
-        0.45,
-        5.4,
-        0.45
+        0.09,
+        16.699999999999996,
+        0.09
       ],
-      "materials": "IronPlate",
+      "materials": "Steel",
+      "segments": 8,
       "array_count": [
         2,
         1,
         1
       ],
       "array_spacing": [
-        5,
+        23.1,
         0,
         0
-      ],
-      "segments": 8
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Generator Hall",
+      "name": "0002 Gate fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -11.55,
+        1.1500000000000001,
+        -16.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        16.699999999999996,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        23.1,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0003 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -16.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        33.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0004 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -16.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        11,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6700000000000017,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0005 Gate fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        3.200000000000001,
+        0.62,
+        -16.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        11,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.67,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0006 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        19.9,
+        0.62,
+        -16.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        33.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0007 Rear fence handrail",
+      "kind": "cylinder",
+      "position": [
+        0.0,
+        0.62,
+        16.9
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        39.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        2,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.5300000000000001,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0008 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        16.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        24,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.7304347826086968,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0009 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        33.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0010 Side fence handrail",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        1.1500000000000001,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        33.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0011 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -15.121052631578946
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0012 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -13.342105263157894
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0013 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -11.563157894736841
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0014 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -9.784210526315789
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0015 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -8.005263157894735
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0016 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -6.226315789473684
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0017 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -4.447368421052632
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0018 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -2.6684210526315795
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0019 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        -0.8894736842105253
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0020 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        0.8894736842105289
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0021 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        2.6684210526315795
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0022 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        4.44736842105263
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0023 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        6.226315789473684
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0024 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        8.005263157894735
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0025 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        9.784210526315789
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0026 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        11.56315789473684
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0027 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        13.34210526315789
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0028 Side fence stanchion",
+      "kind": "cylinder",
+      "position": [
+        -19.9,
+        0.62,
+        15.121052631578948
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        1.05,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        39.8,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0029 Entrance road",
       "kind": "box",
       "position": [
-        10,
-        4,
+        0,
+        0.195,
+        -13.9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.6,
+        0.03,
+        6
+      ],
+      "materials": "Asphalt"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0030 Fuel storage ring foundation",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        0.15,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.960000000000001,
+        0.3,
+        7.960000000000001
+      ],
+      "materials": "Concrete",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0031 Fuel storage shell",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        4.2,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.4,
+        7.8,
+        7.4
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0032 Fuel storage roof course 0",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.135,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.4,
+        0.045,
+        7.4
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0033 Fuel storage roof course 1",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.174999999999999,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.783333333333333,
+        0.045,
+        6.783333333333333
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0034 Fuel storage roof course 2",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.215,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.166666666666667,
+        0.045,
+        6.166666666666667
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0035 Fuel storage roof course 3",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.254999999999999,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.550000000000001,
+        0.045,
+        5.550000000000001
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0036 Fuel storage roof course 4",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.295,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.9333333333333345,
+        0.045,
+        4.9333333333333345
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0037 Fuel storage roof course 5",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.334999999999999,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.316666666666666,
+        0.045,
+        4.316666666666666
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0038 Fuel storage roof course 6",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.375,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.7,
+        0.045,
+        3.7
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0039 Fuel storage roof course 7",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.415,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.083333333333333,
+        0.045,
+        3.083333333333333
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0040 Fuel storage roof course 8",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.455,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.4666666666666672,
+        0.045,
+        2.4666666666666672
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0041 Fuel storage roof course 9",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.495,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.85,
+        0.045,
+        1.85
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0042 Fuel storage roof course 10",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.535,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.2333333333333332,
+        0.045,
+        1.2333333333333332
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0043 Fuel storage roof course 11",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.575,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.6166666666666669,
+        0.045,
+        0.6166666666666669
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0044 Fuel storage circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        0.5,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.470000000000001,
+        0.045,
+        7.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0045 Fuel storage circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        2.8739999999999997,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.470000000000001,
+        0.045,
+        7.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0046 Fuel storage circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        5.4479999999999995,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.470000000000001,
+        0.045,
+        7.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0047 Fuel storage circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        7.9799999999999995,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.470000000000001,
+        0.045,
+        7.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0048 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -15.71,
+        4.2,
+        -6.999999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.420000000000002,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0049 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -6.71,
+        4.2,
+        -6.999999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.42,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0050 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -15.212954248040267,
+        4.2,
+        -5.1450000000000005
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.425908496080535,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0051 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -6.212954248040267,
+        4.2,
+        -5.1450000000000005
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.425908496080535,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0052 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -13.854999999999999,
+        4.2,
+        -3.7870457519597323
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.709999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0053 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -4.854999999999999,
+        4.2,
+        -3.7870457519597323
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.709999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0054 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        4.2,
+        -3.29
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0055 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -15.212954248040267,
+        4.2,
+        -8.855
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.425908496080533,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0056 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -6.212954248040267,
+        4.2,
+        -8.855
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.425908496080534,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0057 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -13.855000000000002,
+        4.2,
+        -10.212954248040267
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.7100000000000026,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0058 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -4.855000000000001,
+        4.2,
+        -10.212954248040267
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.7100000000000017,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0059 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        4.2,
+        -10.71
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0060 Fuel storage ladder rail",
+      "kind": "cylinder",
+      "position": [
+        -12.34,
+        4.6000000000000005,
+        -10.92
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        8.6,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0061 Fuel storage ladder rail",
+      "kind": "cylinder",
+      "position": [
+        -3.34,
+        4.6000000000000005,
+        -10.92
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        8.6,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0062 Fuel storage ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        0.3,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0063 Fuel storage ladder rung 1",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        0.6,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0064 Fuel storage ladder rung 2",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        0.8999999999999999,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0065 Fuel storage ladder rung 3",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        1.2,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0066 Fuel storage ladder rung 4",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        1.5,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0067 Fuel storage ladder rung 5",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        1.8,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0068 Fuel storage ladder rung 6",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        2.0999999999999996,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0069 Fuel storage ladder rung 7",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        2.4,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0070 Fuel storage ladder rung 8",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        2.6999999999999997,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0071 Fuel storage ladder rung 9",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        2.9999999999999996,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0072 Fuel storage ladder rung 10",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        3.3,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0073 Fuel storage ladder rung 11",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        3.5999999999999996,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0074 Fuel storage ladder rung 12",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        3.8999999999999995,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0075 Fuel storage ladder rung 13",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        4.2,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0076 Fuel storage ladder rung 14",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        4.5,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0077 Fuel storage ladder rung 15",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        4.8,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0078 Fuel storage ladder rung 16",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        5.1,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0079 Fuel storage ladder rung 17",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        5.3999999999999995,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0080 Fuel storage ladder rung 18",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        5.699999999999999,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0081 Fuel storage ladder rung 19",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        6.0,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0082 Fuel storage ladder rung 20",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        6.3,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0083 Fuel storage ladder rung 21",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        6.6,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0084 Fuel storage ladder rung 22",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        6.8999999999999995,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0085 Fuel storage ladder rung 23",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        7.199999999999999,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0086 Fuel storage ladder rung 24",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        7.499999999999999,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0087 Fuel storage ladder rung 25",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        7.8,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0088 Fuel storage ladder rung 26",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        8.1,
+        -10.92
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0089 Fuel storage roof vent",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.75,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.32,
+        0.42,
+        0.32
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0090 Fuel storage access hatch",
+      "kind": "cylinder",
+      "position": [
+        -11.5,
+        8.45,
+        -7.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.76,
+        0.12,
+        0.76
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0091 Fuel storage outlet",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        0.8500000000000001,
+        -11.2
+      ],
+      "rotation": [
+        90.0,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.0,
+        0.4
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0092 Fuel storage ring foundation",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        0.15,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.960000000000001,
+        0.3,
+        7.960000000000001
+      ],
+      "materials": "Concrete",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0093 Fuel storage shell",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        4.2,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.4,
+        7.8,
+        7.4
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0094 Fuel storage roof course 0",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.135,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.4,
+        0.045,
+        7.4
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0095 Fuel storage roof course 1",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.174999999999999,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.783333333333333,
+        0.045,
+        6.783333333333333
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0096 Fuel storage roof course 2",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.215,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.166666666666667,
+        0.045,
+        6.166666666666667
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0097 Fuel storage roof course 3",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.254999999999999,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.550000000000001,
+        0.045,
+        5.550000000000001
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0098 Fuel storage roof course 4",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.295,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.9333333333333345,
+        0.045,
+        4.9333333333333345
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0099 Fuel storage roof course 5",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.334999999999999,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.316666666666666,
+        0.045,
+        4.316666666666666
+      ],
+      "materials": "Steel",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0100 Fuel storage roof course 6",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.375,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.7,
+        0.045,
+        3.7
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0101 Fuel storage roof course 7",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.415,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.083333333333333,
+        0.045,
+        3.083333333333333
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0102 Fuel storage roof course 8",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.455,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.4666666666666672,
+        0.045,
+        2.4666666666666672
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0103 Fuel storage roof course 9",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.495,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.85,
+        0.045,
+        1.85
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0104 Fuel storage roof course 10",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.535,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.2333333333333332,
+        0.045,
+        1.2333333333333332
+      ],
+      "materials": "Steel",
+      "segments": 16,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0105 Fuel storage roof course 11",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.575,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.6166666666666669,
+        0.045,
+        0.6166666666666669
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0106 Fuel storage circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        0.5,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.470000000000001,
+        0.045,
+        7.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0107 Fuel storage circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        2.8739999999999997,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.470000000000001,
+        0.045,
+        7.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0108 Fuel storage circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        5.4479999999999995,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.470000000000001,
+        0.045,
+        7.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0109 Fuel storage circumferential seam",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        7.9799999999999995,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.470000000000001,
+        0.045,
+        7.470000000000001
+      ],
+      "materials": "Dark",
+      "segments": 32,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0110 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -15.71,
+        4.2,
+        2.0000000000000004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.420000000000002,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0111 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -6.71,
+        4.2,
+        2.0000000000000004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        7.42,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0112 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -15.212954248040267,
+        4.2,
+        3.8549999999999995
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.425908496080535,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0113 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -6.212954248040267,
+        4.2,
+        3.8549999999999995
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.425908496080535,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0114 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -13.854999999999999,
+        4.2,
+        5.212954248040267
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.709999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0115 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -4.854999999999999,
+        4.2,
+        5.212954248040267
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.709999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0116 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        4.2,
+        5.71
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0117 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -15.212954248040267,
+        4.2,
+        0.14499999999999957
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.425908496080533,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0118 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -6.212954248040267,
+        4.2,
+        0.14499999999999957
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        6.425908496080534,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0119 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -13.855000000000002,
+        4.2,
+        -1.2129542480402669
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.7100000000000026,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0120 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -4.855000000000001,
+        4.2,
+        -1.2129542480402669
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.7100000000000017,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0121 Fuel storage shell weld",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        4.2,
+        -1.71
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.036,
+        7.8,
+        0.036
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0122 Fuel storage ladder rail",
+      "kind": "cylinder",
+      "position": [
+        -12.34,
+        4.6000000000000005,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        8.6,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0123 Fuel storage ladder rail",
+      "kind": "cylinder",
+      "position": [
+        -3.34,
+        4.6000000000000005,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        8.6,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0124 Fuel storage ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        0.3,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0125 Fuel storage ladder rung 1",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        0.6,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0126 Fuel storage ladder rung 2",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        0.8999999999999999,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0127 Fuel storage ladder rung 3",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        1.2,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0128 Fuel storage ladder rung 4",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        1.5,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0129 Fuel storage ladder rung 5",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        1.8,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0130 Fuel storage ladder rung 6",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        2.0999999999999996,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0131 Fuel storage ladder rung 7",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        2.4,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0132 Fuel storage ladder rung 8",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        2.6999999999999997,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0133 Fuel storage ladder rung 9",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        2.9999999999999996,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0134 Fuel storage ladder rung 10",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        3.3,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0135 Fuel storage ladder rung 11",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        3.5999999999999996,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0136 Fuel storage ladder rung 12",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        3.8999999999999995,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0137 Fuel storage ladder rung 13",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        4.2,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0138 Fuel storage ladder rung 14",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        4.5,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0139 Fuel storage ladder rung 15",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        4.8,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0140 Fuel storage ladder rung 16",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        5.1,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0141 Fuel storage ladder rung 17",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        5.3999999999999995,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0142 Fuel storage ladder rung 18",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        5.699999999999999,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0143 Fuel storage ladder rung 19",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        6.0,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0144 Fuel storage ladder rung 20",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        6.3,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0145 Fuel storage ladder rung 21",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        6.6,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0146 Fuel storage ladder rung 22",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        6.8999999999999995,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0147 Fuel storage ladder rung 23",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        7.199999999999999,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0148 Fuel storage ladder rung 24",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        7.499999999999999,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0149 Fuel storage ladder rung 25",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        7.8,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0150 Fuel storage ladder rung 26",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        8.1,
+        -1.9200000000000002
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0151 Fuel storage roof vent",
+      "kind": "cylinder",
+      "position": [
+        -12,
+        8.75,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.32,
+        0.42,
+        0.32
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0152 Fuel storage access hatch",
+      "kind": "cylinder",
+      "position": [
+        -11.5,
+        8.45,
+        1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.76,
+        0.12,
+        0.76
+      ],
+      "materials": "Dark",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0153 Fuel storage outlet",
+      "kind": "cylinder",
+      "position": [
+        -12.0,
+        0.8500000000000001,
+        -2.2
+      ],
+      "rotation": [
+        90.0,
+        180.0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.0,
+        0.4
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0154 Fuel bund",
+      "kind": "box",
+      "position": [
+        -7.5,
+        0.7,
+        -12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        19,
+        0.9,
+        0.3
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        19
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0155 Fuel bund side",
+      "kind": "box",
+      "position": [
+        -17,
+        0.7,
+        -2.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.3,
+        0.9,
+        19
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        19,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0156 Diesel turbine house foundation",
+      "kind": "box",
+      "position": [
+        11,
+        0.25,
         5
       ],
       "rotation": [
@@ -243,20 +5338,20 @@
         0
       ],
       "dimensions": [
-        12,
-        8,
-        15
+        11.3,
+        0.5,
+        14.3
       ],
-      "materials": "Roof"
+      "materials": "Concrete"
     },
     {
       "op": "upsert_object",
-      "name": "Control Room",
+      "name": "0157 Diesel turbine house walls",
       "kind": "box",
       "position": [
-        10,
-        2.8,
-        11
+        11,
+        4.2,
+        5
       ],
       "rotation": [
         0,
@@ -264,19 +5359,1377 @@
         0
       ],
       "dimensions": [
-        5,
-        5.6,
-        4
+        11,
+        7.6,
+        14
       ],
-      "materials": "Window"
+      "materials": "Cladding"
     },
     {
       "op": "upsert_object",
-      "name": "Transformer Yard",
+      "name": "0158 Diesel turbine house roof membrane",
       "kind": "box",
       "position": [
+        11,
+        8.08,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        11,
+        0.16,
+        14
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0159 Diesel turbine house parapet",
+      "kind": "box",
+      "position": [
+        11,
+        8.23,
+        -1.9000000000000004
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        11,
+        0.46,
+        0.2
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        13.8
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0160 Diesel turbine house parapet end",
+      "kind": "box",
+      "position": [
+        5.6,
+        8.23,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.2,
+        0.46,
+        14
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.799999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0161 Diesel turbine house recessed window",
+      "kind": "box",
+      "position": [
+        7.333333333333333,
+        4.8,
+        -2.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3833333333333333,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
         3,
-        1.2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.666666666666667,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0162 Diesel turbine house window mullion",
+      "kind": "box",
+      "position": [
+        7.333333333333333,
+        4.8,
+        -2.09
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.666666666666667,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0163 Diesel turbine house sill",
+      "kind": "box",
+      "position": [
+        7.333333333333333,
+        4.08,
+        -2.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.6766666666666663,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.666666666666667,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0164 Diesel turbine house recessed window",
+      "kind": "box",
+      "position": [
+        7.333333333333333,
+        4.8,
+        12.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3833333333333333,
+        1.3,
+        0.08
+      ],
+      "materials": "Glass",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.666666666666667,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0165 Diesel turbine house window mullion",
+      "kind": "box",
+      "position": [
+        7.333333333333333,
+        4.8,
+        12.09
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        1.38,
+        0.06
+      ],
+      "materials": "Steel",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.666666666666667,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0166 Diesel turbine house sill",
+      "kind": "box",
+      "position": [
+        7.333333333333333,
+        4.08,
+        12.04
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.6766666666666663,
+        0.12,
+        0.25
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.666666666666667,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0167 Diesel turbine house column bay",
+      "kind": "box",
+      "position": [
+        5.5,
+        4.2,
+        -2.08
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        7.6,
+        0.17
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.666666666666666,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0168 Diesel turbine house AHU plinth",
+      "kind": "box",
+      "position": [
+        8.469999999999999,
+        8.23,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        0.3,
+        1.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.0600000000000005,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0169 Diesel turbine house AHU",
+      "kind": "box",
+      "position": [
+        8.469999999999999,
+        8.85,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.8,
+        1.1,
+        1.5
+      ],
+      "materials": "Steel",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.0600000000000005,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0170 Diesel turbine house AHU louvre",
+      "kind": "box",
+      "position": [
+        8.469999999999999,
+        8.49,
+        4.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.0600000000000005,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0171 Diesel turbine house AHU louvre",
+      "kind": "box",
+      "position": [
+        8.469999999999999,
+        8.66,
+        4.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.0600000000000005,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0172 Diesel turbine house AHU louvre",
+      "kind": "box",
+      "position": [
+        8.469999999999999,
+        8.83,
+        4.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.0600000000000005,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0173 Diesel turbine house AHU louvre",
+      "kind": "box",
+      "position": [
+        8.469999999999999,
+        9.0,
+        4.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.0600000000000005,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0174 Diesel turbine house AHU louvre",
+      "kind": "box",
+      "position": [
+        8.469999999999999,
+        9.17,
+        4.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.065,
+        0.08
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.0600000000000005,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0175 Diesel turbine house service door",
+      "kind": "box",
+      "position": [
+        11,
+        1.75,
+        -2.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3,
+        3,
+        0.12
+      ],
+      "materials": "Dark"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0176 Diesel turbine house shutter slat",
+      "kind": "box",
+      "position": [
+        11,
+        0.4,
+        -2.18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.25,
+        0.04,
+        0.05
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        12,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.24,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0177 Diesel turbine house door hood",
+      "kind": "box",
+      "position": [
+        11,
+        3.4,
+        -2.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.8,
+        0.16,
+        1.1
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0178 Diesel turbine house rainwater pipe",
+      "kind": "cylinder",
+      "position": [
+        5.7,
+        4.0,
+        12.12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.16,
+        8,
+        0.16
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10.600000000000001,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0179 Fuel transfer footing",
+      "kind": "box",
+      "position": [
+        -16.0,
+        0.25,
+        -3.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        0.5,
+        0.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0180 Fuel transfer column",
+      "kind": "cylinder",
+      "position": [
+        -16.0,
+        1.95,
+        -3.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        2.9,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0181 Fuel transfer footing",
+      "kind": "box",
+      "position": [
+        -16.0,
+        0.25,
+        -1.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8,
+        0.5,
+        0.8
+      ],
+      "materials": "Concrete",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0182 Fuel transfer column",
+      "kind": "cylinder",
+      "position": [
+        -16.0,
+        1.95,
+        -1.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.22,
+        2.9,
+        0.22
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0183 Fuel transfer crosshead",
+      "kind": "cylinder",
+      "position": [
+        -16.0,
+        3.4,
+        -2.5
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.24,
+        2.3,
+        0.24
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        9.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0184 Fuel transfer header",
+      "kind": "cylinder",
+      "position": [
+        -7.0,
+        3.58,
+        -3.15
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.3,
+        18.0,
+        0.3
+      ],
+      "materials": "Pipe",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        0.6499999999999999
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0185 Exhaust footing",
+      "kind": "cylinder",
+      "position": [
+        14,
+        0.4,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.1,
+        0.8,
+        3.1
+      ],
+      "materials": "Concrete",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0186 Exhaust shaft",
+      "kind": "cylinder",
+      "position": [
+        14,
+        12.0,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2,
+        24,
+        2
+      ],
+      "materials": "Concrete",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0187 Exhaust open dark flue",
+      "kind": "cylinder",
+      "position": [
+        14,
+        24.015,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.6,
+        0.03,
+        1.6
+      ],
+      "materials": "Dark",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0188 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.06,
+        24.15,
+        -8.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.879999999999999,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0189 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.092029723288276,
+        24.15,
+        -7.75671009760363
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.8159405534234487,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0190 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.185936120442628,
+        24.15,
+        -7.53
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6281277591147436,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0191 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.335319625684646,
+        24.15,
+        -7.335319625684646
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.3293607486307089,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0192 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.530000000000001,
+        24.15,
+        -7.185936120442627
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.9399999999999995,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0193 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.75671009760363,
+        24.15,
+        -7.092029723288276
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.4865798047927399,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0194 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        14.0,
+        24.15,
+        -8.94
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        1,
+        2
+      ],
+      "array_spacing": [
+        0,
+        0,
+        1.879999999999999
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0195 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.092029723288276,
+        24.15,
+        -8.24328990239637
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.8159405534234487,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0196 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.185936120442628,
+        24.15,
+        -8.469999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.6281277591147436,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0197 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.335319625684646,
+        24.15,
+        -8.664680374315354
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        1.3293607486307089,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0198 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.53,
+        24.15,
+        -8.814063879557372
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.9400000000000013,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0199 Exhaust rim",
+      "kind": "cylinder",
+      "position": [
+        13.75671009760363,
+        24.15,
+        -8.907970276711724
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.3,
+        0.28
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.4865798047927399,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0200 Exhaust ladder rail",
+      "kind": "cylinder",
+      "position": [
+        13.66,
+        12.299999999999999,
+        -9.18
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0
+      ],
+      "dimensions": [
+        0.09,
+        23.8,
+        0.09
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6799999999999997,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0201 Exhaust ladder rung 0",
+      "kind": "cylinder",
+      "position": [
+        14.0,
+        0.4,
+        -9.18
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        64,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.29999999999999993,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0202 Exhaust ladder rung 64",
+      "kind": "cylinder",
+      "position": [
+        14.0,
+        19.599999999999998,
+        -9.18
+      ],
+      "rotation": [
+        90.0,
+        90.0,
+        0
+      ],
+      "dimensions": [
+        0.07,
+        0.6799999999999997,
+        0.07
+      ],
+      "materials": "Steel",
+      "segments": 8,
+      "array_count": [
+        1,
+        13,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0.3000000000000007,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0203 Grid transformer plinth",
+      "kind": "box",
+      "position": [
+        2,
+        0.25,
         12
       ],
       "rotation": [
@@ -285,30 +6738,289 @@
         0
       ],
       "dimensions": [
-        3,
-        2.4,
-        2.4
+        3.4,
+        0.5,
+        3
       ],
-      "materials": "IronPlate",
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0204 Grid transformer core",
+      "kind": "box",
+      "position": [
+        2,
+        1.35,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        2.2,
+        1.5
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0205 Grid transformer cooling fin",
+      "kind": "box",
+      "position": [
+        0.8400000000000001,
+        1.4,
+        11.28
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
       "array_count": [
         2,
         1,
         1
       ],
       "array_spacing": [
-        4.5,
+        2.3200000000000003,
         0,
         0
       ]
     },
     {
       "op": "upsert_object",
-      "name": "Exhaust Stack",
+      "name": "0206 Grid transformer cooling fin",
+      "kind": "box",
+      "position": [
+        0.8400000000000001,
+        1.4,
+        11.479999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0207 Grid transformer cooling fin",
+      "kind": "box",
+      "position": [
+        0.8400000000000001,
+        1.4,
+        11.68
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0208 Grid transformer cooling fin",
+      "kind": "box",
+      "position": [
+        0.8400000000000001,
+        1.4,
+        11.879999999999999
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0209 Grid transformer cooling fin",
+      "kind": "box",
+      "position": [
+        0.8400000000000001,
+        1.4,
+        12.08
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0210 Grid transformer cooling fin",
+      "kind": "box",
+      "position": [
+        0.8400000000000001,
+        1.4,
+        12.28
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0211 Grid transformer cooling fin",
+      "kind": "box",
+      "position": [
+        0.8400000000000001,
+        1.4,
+        12.48
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0212 Grid transformer cooling fin",
+      "kind": "box",
+      "position": [
+        0.8400000000000001,
+        1.4,
+        12.68
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0213 Grid transformer bushing",
       "kind": "cylinder",
       "position": [
-        14,
-        12,
-        -7
+        1.35,
+        2.9,
+        12
       ],
       "rotation": [
         0,
@@ -316,21 +7028,31 @@
         0
       ],
       "dimensions": [
-        2.4,
-        24,
-        2.4
+        0.24,
+        1,
+        0.24
       ],
-      "materials": "IronPlate",
-      "segments": 12
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6499999999999999,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Exhaust Stack Cap",
+      "name": "0214 Grid transformer insulator skirt",
       "kind": "cylinder",
       "position": [
-        14,
-        24.5,
-        -7
+        1.35,
+        2.55,
+        12
       ],
       "rotation": [
         0,
@@ -338,96 +7060,366 @@
         0
       ],
       "dimensions": [
-        3.0,
-        0.8,
-        3.0
+        0.38,
+        0.07,
+        0.38
       ],
-      "materials": "IronPlate",
-      "segments": 12
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6499999999999999,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence North",
-      "kind": "plane",
+      "name": "0215 Grid transformer insulator skirt",
+      "kind": "cylinder",
       "position": [
-        0,
-        1.1,
-        -17.0
+        1.35,
+        2.77,
+        12
       ],
       "rotation": [
-        90,
+        0,
         0,
         0
       ],
       "dimensions": [
-        40,
-        1,
-        2.2
+        0.38,
+        0.07,
+        0.38
       ],
-      "materials": "Fence"
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6499999999999999,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence South",
-      "kind": "plane",
+      "name": "0216 Grid transformer insulator skirt",
+      "kind": "cylinder",
       "position": [
-        0,
-        1.1,
-        17.0
+        1.35,
+        2.9899999999999998,
+        12
       ],
       "rotation": [
-        90,
+        0,
         0,
         0
       ],
       "dimensions": [
-        40,
-        1,
-        2.2
+        0.38,
+        0.07,
+        0.38
       ],
-      "materials": "Fence"
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6499999999999999,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence West",
-      "kind": "plane",
+      "name": "0217 Grid transformer insulator skirt",
+      "kind": "cylinder",
       "position": [
-        -20.0,
-        1.1,
-        0
+        1.35,
+        3.21,
+        12
       ],
       "rotation": [
-        90,
-        90,
+        0,
+        0,
         0
       ],
       "dimensions": [
-        34,
-        1,
-        2.2
+        0.38,
+        0.07,
+        0.38
       ],
-      "materials": "Fence"
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6499999999999999,
+        0,
+        0
+      ]
     },
     {
       "op": "upsert_object",
-      "name": "Fence East",
-      "kind": "plane",
+      "name": "0218 Radiator bank",
+      "kind": "box",
       "position": [
-        20.0,
-        1.1,
+        17,
+        2,
         0
       ],
       "rotation": [
-        90,
-        90,
+        0,
+        0,
         0
       ],
       "dimensions": [
-        34,
-        1,
-        2.2
+        1.4,
+        3,
+        2.5
       ],
-      "materials": "Fence"
+      "materials": "Dark",
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0219 Radiator fin",
+      "kind": "box",
+      "position": [
+        17,
+        1.0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.06,
+        2.55
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0220 Radiator fin",
+      "kind": "box",
+      "position": [
+        17,
+        1.32,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.06,
+        2.55
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0221 Radiator fin",
+      "kind": "box",
+      "position": [
+        17,
+        1.6400000000000001,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.06,
+        2.55
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0222 Radiator fin",
+      "kind": "box",
+      "position": [
+        17,
+        1.96,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.06,
+        2.55
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0223 Radiator fin",
+      "kind": "box",
+      "position": [
+        17,
+        2.2800000000000002,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.06,
+        2.55
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0224 Radiator fin",
+      "kind": "box",
+      "position": [
+        17,
+        2.6,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.06,
+        2.55
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0225 Radiator fin",
+      "kind": "box",
+      "position": [
+        17,
+        2.92,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.5,
+        0.06,
+        2.55
+      ],
+      "materials": "Steel",
+      "array_count": [
+        1,
+        1,
+        3
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4
+      ]
     }
   ]
 }

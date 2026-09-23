@@ -45,6 +45,7 @@ public:
     bool set_hud_hidden(bool hidden) noexcept;
     // Fixed Web UI regression actions, not a general script execution API.
     bool exercise_hud_key_for_test(bool repeat = false) noexcept;
+    bool exercise_escape_key_for_test() noexcept;
     bool check_hud_for_test(bool hidden, std::function<void(bool)> completed) noexcept;
     bool check_news_feed_for_test(std::function<void(bool)> completed) noexcept;
     bool release_news_feed_for_test(std::function<void(bool)> completed) noexcept;

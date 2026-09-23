@@ -1,5 +1,7 @@
 #include "engine/simulation/migration_feedback.h"
 
+#include "engine/game/game_session.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -46,6 +48,20 @@ struct Candidate {
 };
 
 } // namespace
+
+MigrationAttractivenessConfig standard_city_migration_config() noexcept {
+    MigrationAttractivenessConfig config{};
+    config.enabled = true;
+    config.update_period = std::max<std::uint32_t>(1U,
+        game::realtime_ticks_per_city_month / 12U);
+    config.candidate_radius = 3U;
+    // Fractions are applied once per decision interval above. They must not be
+    // evaluated at the engine's 20 Hz fixed-tick cadence: doing so compounds a
+    // ten-million-person city by almost ten percent in ten seconds.
+    config.external_in_migration_rate = 0.002;
+    config.external_out_migration_rate = 0.001;
+    return config;
+}
 
 MigrationAttractivenessSystem::MigrationAttractivenessSystem(
     std::size_t chunk_count,
@@ -160,14 +176,24 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     std::span<const std::uint64_t> housing_capacity_people) {
     last_metrics_ = {};
     last_flows_.clear();
-    std::fill(last_destination_desired_.begin(), last_destination_desired_.end(), 0);
-    std::fill(last_destination_realized_.begin(), last_destination_realized_.end(), 0);
-    std::fill(last_destination_housing_blocked_.begin(), last_destination_housing_blocked_.end(), 0);
-    if (!config_.enabled || tick_value % config_.update_period != 0 || states_.size() != world.chunks().size() ||
+    const auto clear_destination_feedback = [this]() {
+        std::fill(last_destination_desired_.begin(), last_destination_desired_.end(), 0);
+        std::fill(last_destination_realized_.begin(), last_destination_realized_.end(), 0);
+        std::fill(last_destination_housing_blocked_.begin(),
+            last_destination_housing_blocked_.end(), 0);
+    };
+    if (!config_.enabled || config_.update_period == 0U ||
+        states_.size() != world.chunks().size() ||
         economy.chunk_count() != world.chunks().size() ||
         (!housing_capacity_people.empty() && housing_capacity_people.size() != world.chunks().size())) {
+        clear_destination_feedback();
         return last_metrics_;
     }
+    // Destination demand is an input to the housing market on every engine
+    // tick. Between migration decisions retain the preceding decision's
+    // feedback; only the per-tick metrics and flows above are idle/empty.
+    if (tick_value % config_.update_period != 0U) return last_metrics_;
+    clear_destination_feedback();
     const bool housing_constraint_active = !housing_capacity_people.empty();
 
     const auto generation_start = std::chrono::steady_clock::now();
@@ -289,6 +315,8 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
                 const auto blocked = rate_limited - amount;
                 last_metrics_.housing_blocked_population += blocked;
                 last_destination_housing_blocked_[candidate.index] += blocked;
+                states_[candidate.index].blocked_in_migration +=
+                    static_cast<double>(blocked);
             }
             if (amount == 0) continue;
             last_flows_.push_back({static_cast<std::uint32_t>(origin), static_cast<std::uint32_t>(candidate.index), amount});
@@ -426,8 +454,13 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     for (std::size_t index = 0; index < states_.size(); ++index) {
         const auto population = world.chunks()[index].aggregate().population;
         const auto disadvantage = mean_attractiveness - states_[index].smoothed_attractiveness;
-        const auto desired_external_out = bounded_population(static_cast<double>(population),
-            config_.external_out_migration_rate * std::max(0.0, disadvantage - config_.external_attractiveness_threshold));
+        // The external gateway is a physical prerequisite in both directions.
+        // A disconnected district cannot silently lose residents to the same
+        // regional market that it cannot receive arrivals from.
+        const auto desired_external_out = external_access_ ?
+            bounded_population(static_cast<double>(population),
+                config_.external_out_migration_rate * std::max(0.0,
+                    disadvantage - config_.external_attractiveness_threshold)) : 0U;
         external_out[index] = std::min(desired_external_out,
             population > internal_outgoing[index] ? population - internal_outgoing[index] : 0ULL);
         states_[index].desired_out_migration += static_cast<double>(desired_external_out);

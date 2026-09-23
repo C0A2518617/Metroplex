@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <tuple>
 #include <unordered_set>
 
 namespace metroplex::graphics {
@@ -81,6 +82,21 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
     const terrain::TerrainHeightfield* terrain,
     const std::vector<building::BuildingId>* rendered_authored,
     GrowableRevisionCache* grounding_cache) {
+    PreparedParcelBuildingProjection prepared;
+    prepare_parcel_buildings(system, assets, tick, terrain, rendered_authored,
+        grounding_cache, prepared);
+    if (output_metrics != nullptr) *output_metrics = prepared.metrics;
+    return materialize_parcel_buildings(prepared, system.metrics().state_hash);
+}
+
+void prepare_parcel_buildings(
+    const building::ParcelBuildingSystem& system,
+    const BuildingAssetCatalog& assets,
+    std::uint64_t tick,
+    const terrain::TerrainHeightfield* terrain,
+    const std::vector<building::BuildingId>* rendered_authored,
+    GrowableRevisionCache* grounding_cache,
+    PreparedParcelBuildingProjection& output) {
     if (grounding_cache) grounding_cache->prepare(terrain);
     std::unordered_set<building::BuildingId> emitted;
     const bool ordered_ids = rendered_authored &&
@@ -90,9 +106,10 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
     if (rendered_authored && !ordered_ids)
         emitted.insert(rendered_authored->begin(), rendered_authored->end());
     std::size_t emitted_index = 0;
-    ParcelBuildingProjectionMetrics metrics{}; metrics.simulation_buildings = system.buildings().size(); std::vector<BuildingVisualPage> pages(system.chunk_count());
-    const auto chunk_size = system.config().chunk_world_size;
-    for (std::size_t chunk = 0; chunk < pages.size(); ++chunk) { auto& page = pages[chunk]; page.chunk_index = static_cast<std::uint32_t>(chunk); page.coord = {static_cast<std::int32_t>(chunk % 1024U), static_cast<std::int32_t>(chunk / 1024U)}; page.resident = true; page.minimum_x = static_cast<double>(page.coord.x) * chunk_size; page.minimum_z = static_cast<double>(page.coord.y) * chunk_size; page.maximum_x = page.minimum_x + chunk_size; page.maximum_z = page.minimum_z + chunk_size; }
+    ParcelBuildingProjectionMetrics metrics{}; metrics.simulation_buildings = system.buildings().size();
+    output.pages.resize(system.chunk_count());
+    for (auto& page : output.pages) page.records.clear();
+    output.chunk_size = system.config().chunk_world_size;
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) { ++metrics.skipped_demolished; continue; }
         // A valid binding is not proof that its body survived the mesh budget.
@@ -110,10 +127,9 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
         }
         const auto* parcel = system.find(building.parcel);
         const auto* asset = compatible_fallback_asset(assets, building);
-        if (parcel == nullptr || asset == nullptr || parcel->chunk_index >= pages.size()) { ++metrics.skipped_missing_asset; continue; }
+        if (parcel == nullptr || asset == nullptr || parcel->chunk_index >= output.pages.size()) { ++metrics.skipped_missing_asset; continue; }
         // This projection has no camera-distance input. Keep the full facade and
         // attachment vocabulary until a camera-aware LOD pass owns the choice.
-        auto& page = pages[parcel->chunk_index];
         constexpr auto lod = static_cast<std::uint8_t>(BuildingVisualLod::Near);
         const auto age = tick > building.age_ticks ? building.age_ticks : tick;
         BuildingInstance instance{};
@@ -154,11 +170,104 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
         instance.foundation_depth = grounding.foundation_depth;
         instance.residential_capacity = static_cast<float>(building.residential_capacity); instance.commercial_capacity = static_cast<float>(building.commercial_capacity);
         instance.industrial_capacity = static_cast<float>(building.industrial_capacity); instance.civic_capacity = 0.0F;
-        page.instances.push_back(instance); ++metrics.visual_buildings; ++metrics.lod_counts[lod];
-        page.target_capacity += static_cast<std::uint64_t>(std::llround(building.residential_capacity)); page.visual_capacity = page.target_capacity; page.target_use_capacity[0] += building.residential_capacity; page.target_use_capacity[1] += building.commercial_capacity; page.target_use_capacity[2] += building.industrial_capacity; page.visual_use_capacity = page.target_use_capacity;
+        output.pages[parcel->chunk_index].records.push_back({instance,
+            building.residential_capacity, building.commercial_capacity,
+            building.industrial_capacity});
+        ++metrics.visual_buildings; ++metrics.lod_counts[lod];
     }
-    for (auto& page : pages) { std::sort(page.instances.begin(), page.instances.end(), [](const auto& a, const auto& b) { return a.stable_id < b.stable_id; }); std::uint64_t hash = mix(0x50415243454C5649ULL, page.chunk_index); for (const auto& instance : page.instances) { hash = mix(hash, instance.stable_id); hash = mix(hash, instance.visual_seed); hash = mix(hash, instance.asset_id); hash = mix(hash, instance.lod); } page.input_hash = system.metrics().state_hash; page.placement_hash = hash; page.projection_hash = hash; }
-    if (output_metrics != nullptr) *output_metrics = metrics; return pages;
+    output.metrics = metrics;
+}
+
+namespace {
+bool same_instance(const BuildingInstance& a, const BuildingInstance& b) noexcept {
+    if (std::tie(a.stable_id, a.visual_seed, a.chunk_index, a.candidate_index,
+        a.asset_id, a.flags, a.lod, a.value_class, a.age_class, a.condition_class,
+        a.material_variant, a.roof_variant, a.window_variant, a.prop_variant) !=
+        std::tie(b.stable_id, b.visual_seed, b.chunk_index, b.candidate_index,
+        b.asset_id, b.flags, b.lod, b.value_class, b.age_class, b.condition_class,
+        b.material_variant, b.roof_variant, b.window_variant, b.prop_variant)) return false;
+    const std::array<float, 10> left{a.position_x, a.position_y, a.position_z,
+        a.rotation, a.scale, a.residential_capacity, a.commercial_capacity,
+        a.industrial_capacity, a.civic_capacity, a.foundation_depth};
+    const std::array<float, 10> right{b.position_x, b.position_y, b.position_z,
+        b.rotation, b.scale, b.residential_capacity, b.commercial_capacity,
+        b.industrial_capacity, b.civic_capacity, b.foundation_depth};
+    for (std::size_t i = 0; i < left.size(); ++i)
+        if (std::bit_cast<std::uint32_t>(left[i]) !=
+            std::bit_cast<std::uint32_t>(right[i])) return false;
+    return true;
+}
+bool same_metrics(const ParcelBuildingProjectionMetrics& a,
+    const ParcelBuildingProjectionMetrics& b) noexcept {
+    return std::tie(a.simulation_buildings, a.visual_buildings,
+        a.skipped_missing_asset, a.authored_buildings, a.skipped_demolished,
+        a.skipped_steep_terrain, a.lod_counts) ==
+        std::tie(b.simulation_buildings, b.visual_buildings,
+        b.skipped_missing_asset, b.authored_buildings, b.skipped_demolished,
+        b.skipped_steep_terrain, b.lod_counts);
+}
+}
+
+bool equivalent_parcel_building_projection(
+    const PreparedParcelBuildingProjection& left,
+    const PreparedParcelBuildingProjection& right) noexcept {
+    if (std::bit_cast<std::uint64_t>(left.chunk_size) !=
+            std::bit_cast<std::uint64_t>(right.chunk_size) ||
+        !same_metrics(left.metrics, right.metrics) ||
+        left.pages.size() != right.pages.size()) return false;
+    for (std::size_t page = 0; page < left.pages.size(); ++page) {
+        const auto& a = left.pages[page].records;
+        const auto& b = right.pages[page].records;
+        if (a.size() != b.size()) return false;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            if (!same_instance(a[i].instance, b[i].instance) ||
+                std::bit_cast<std::uint64_t>(a[i].residential_capacity) !=
+                    std::bit_cast<std::uint64_t>(b[i].residential_capacity) ||
+                std::bit_cast<std::uint64_t>(a[i].commercial_capacity) !=
+                    std::bit_cast<std::uint64_t>(b[i].commercial_capacity) ||
+                std::bit_cast<std::uint64_t>(a[i].industrial_capacity) !=
+                    std::bit_cast<std::uint64_t>(b[i].industrial_capacity)) return false;
+        }
+    }
+    return true;
+}
+
+std::vector<BuildingVisualPage> materialize_parcel_buildings(
+    const PreparedParcelBuildingProjection& prepared,
+    std::uint64_t input_hash) {
+    std::vector<BuildingVisualPage> pages(prepared.pages.size());
+    for (std::size_t chunk = 0; chunk < pages.size(); ++chunk) {
+        auto& page = pages[chunk];
+        page.chunk_index = static_cast<std::uint32_t>(chunk);
+        page.coord = {static_cast<std::int32_t>(chunk % 1024U),
+            static_cast<std::int32_t>(chunk / 1024U)};
+        page.resident = true;
+        page.minimum_x = static_cast<double>(page.coord.x) * prepared.chunk_size;
+        page.minimum_z = static_cast<double>(page.coord.y) * prepared.chunk_size;
+        page.maximum_x = page.minimum_x + prepared.chunk_size;
+        page.maximum_z = page.minimum_z + prepared.chunk_size;
+        page.instances.reserve(prepared.pages[chunk].records.size());
+        for (const auto& record : prepared.pages[chunk].records) {
+            page.instances.push_back(record.instance);
+            page.target_capacity += static_cast<std::uint64_t>(
+                std::llround(record.residential_capacity));
+            page.visual_capacity = page.target_capacity;
+            page.target_use_capacity[0] += record.residential_capacity;
+            page.target_use_capacity[1] += record.commercial_capacity;
+            page.target_use_capacity[2] += record.industrial_capacity;
+            page.visual_use_capacity = page.target_use_capacity;
+        }
+        std::sort(page.instances.begin(), page.instances.end(), [](const auto& a, const auto& b) {
+            return a.stable_id < b.stable_id;
+        });
+        auto hash = mix(0x50415243454C5649ULL, page.chunk_index);
+        for (const auto& instance : page.instances) {
+            hash = mix(hash, instance.stable_id); hash = mix(hash, instance.visual_seed);
+            hash = mix(hash, instance.asset_id); hash = mix(hash, instance.lod);
+        }
+        page.input_hash = input_hash; page.placement_hash = hash; page.projection_hash = hash;
+    }
+    return pages;
 }
 
 } // namespace metroplex::graphics

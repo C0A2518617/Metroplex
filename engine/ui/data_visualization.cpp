@@ -2,11 +2,17 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <limits>
 
 namespace metroplex::ui {
 namespace {
+
+std::uint64_t next_history_revision() noexcept {
+    static std::atomic<std::uint64_t> next{0};
+    return ++next;
+}
 
 constexpr std::array<ColorStop, 5> Pollution{{
     {0.0, {.15F,.80F,.45F,.24F}}, {.25, {.35F,.63F,.375F,.355F}},
@@ -156,6 +162,7 @@ const DataSample* DataViewCache::find(world::ChunkCoord chunk) const noexcept {
 }
 
 HistoryStore::HistoryStore(std::size_t capacity, std::uint64_t cadence) : capacity_(std::max<std::size_t>(capacity, 2U)), cadence_(std::max<std::uint64_t>(cadence, 1U)) {
+    revision_ = next_history_revision();
     samples_.reserve(capacity_);
 }
 
@@ -164,7 +171,8 @@ bool HistoryStore::record(std::uint64_t tick, std::span<const double, HistoryMet
     HistorySnapshot snapshot{}; snapshot.tick = tick;
     std::copy(values.begin(), values.end(), snapshot.values.begin());
     if (samples_.size() == capacity_) samples_.erase(samples_.begin());
-    samples_.push_back(snapshot); last_tick_ = tick; has_tick_ = true; return true;
+    samples_.push_back(snapshot); last_tick_ = tick; has_tick_ = true;
+    revision_ = next_history_revision(); return true;
 }
 
 bool HistoryStore::record_month(std::uint64_t tick, std::uint64_t year,
@@ -177,10 +185,12 @@ bool HistoryStore::record_month(std::uint64_t tick, std::uint64_t year,
         const auto requested_key = year * 12U + static_cast<std::uint64_t>(month - 1U);
         if (requested_key < latest_key) return false;
         if (requested_key == latest_key) {
+            const bool changed = !std::equal(values.begin(),values.end(),latest.values.begin());
             latest.tick = tick;
             std::copy(values.begin(), values.end(), latest.values.begin());
             last_tick_ = tick;
             has_tick_ = true;
+            if (changed) revision_ = next_history_revision();
             return true;
         }
     }
@@ -193,6 +203,7 @@ bool HistoryStore::record_month(std::uint64_t tick, std::uint64_t year,
     samples_.push_back(snapshot);
     last_tick_ = tick;
     has_tick_ = true;
+    revision_ = next_history_revision();
     return true;
 }
 
@@ -221,10 +232,11 @@ bool HistoryStore::restore_persistent_state(const HistoryPersistentState& state)
         samples_.erase(samples_.begin(), samples_.end() - static_cast<std::ptrdiff_t>(capacity_));
     has_tick_ = !samples_.empty();
     last_tick_ = has_tick_ ? samples_.back().tick : 0U;
+    revision_ = next_history_revision();
     return true;
 }
 
-void HistoryStore::clear() noexcept { samples_.clear(); last_tick_ = 0U; has_tick_ = false; }
+void HistoryStore::clear() noexcept { samples_.clear(); last_tick_ = 0U; has_tick_ = false; revision_ = next_history_revision(); }
 
 std::vector<double> HistoryStore::series(HistoryMetric metric) const {
     std::vector<double> result; result.reserve(samples_.size());

@@ -1,0 +1,120 @@
+// Shared scalar air-column integration. The raster pass and CPU regressions
+// use the same world-metre model; no zoom, city bounds or screen-Y input.
+#ifndef METROPLEX_ATMOSPHERE_H
+#define METROPLEX_ATMOSPHERE_H
+#ifdef __cplusplus
+#include <algorithm>
+#include <cmath>
+namespace metroplex::graphics {
+#define ATM_INLINE inline
+#define ATM_CLAMP std::clamp
+#define ATM_MIN std::min
+#define ATM_MAX std::max
+#define ATM_ABS std::abs
+#define ATM_EXP std::exp
+#else
+#define ATM_INLINE
+#define ATM_CLAMP clamp
+#define ATM_MIN min
+#define ATM_MAX max
+#define ATM_ABS abs
+#define ATM_EXP exp
+#endif
+
+ATM_INLINE float atmosphere_height_optical_length(float distanceMetres,
+    float eyeHeight, float surfaceHeight, float scaleHeight) {
+    const float scale = ATM_MAX(scaleHeight, 1.0f);
+    const float start = ATM_CLAMP(eyeHeight, -100.0f, 12000.0f);
+    const float end = ATM_CLAMP(surfaceHeight, -100.0f, 12000.0f);
+    const float delta = ATM_ABS(end - start) / scale;
+    // The symmetric form avoids cancellation/overflow when looking down
+    // from altitude and gives the same air column with endpoints reversed.
+    const float averageDensity = delta < 0.001f ?
+        ATM_EXP(-(start + end) * 0.5f / scale) :
+        ATM_EXP(-ATM_MIN(start, end) / scale) * (1.0f - ATM_EXP(-delta)) / delta;
+    return ATM_MAX(distanceMetres, 0.0f) * averageDensity;
+}
+
+struct AtmosphereOpticalDepth {
+    float molecular;
+    float aerosol;
+};
+
+ATM_INLINE AtmosphereOpticalDepth atmosphere_optical_depth(float distanceMetres,
+    float eyeHeight, float surfaceHeight, float strength, float rain) {
+    AtmosphereOpticalDepth result;
+    const float air = ATM_CLAMP(strength, 0.0f, 1.0f);
+    const float wet = ATM_CLAMP(rain, 0.0f, 1.0f);
+    // Molecular scattering remains aloft; low aerosols collect in valleys.
+    // Rain increases the low layer without painting nearby roofs with fog.
+    result.molecular = atmosphere_height_optical_length(distanceMetres,
+        eyeHeight, surfaceHeight, 8000.0f) * (0.000008f + air * 0.000006f);
+    result.aerosol = atmosphere_height_optical_length(distanceMetres,
+        eyeHeight, surfaceHeight, 420.0f + wet * 380.0f) *
+        (0.000025f + air * 0.000025f + wet * 0.000190f);
+    return result;
+}
+
+#ifndef __cplusplus
+// The visible sky and both water LODs use the same directional radiance. Keep
+// this inexpensive: the post pass can add its volumetric clouds on top.
+float3 atmosphere_moon_direction(float3 sun) {
+    return normalize(float3(-sun.x, max(.32f, sun.y), -sun.z));
+}
+
+float3 atmosphere_sky_base(float3 ray, float3 sun, float day, float twilight,
+    float morning) {
+    const float elevation=max(0.0f,ray.y);
+    const float horizon=exp2(-elevation*10.0f);
+    const float facingSun=pow(saturate(dot(ray,sun)),5.0f);
+    float3 zenith=lerp(float3(.008f,.014f,.035f),float3(.045f,.19f,.42f),day);
+    zenith=lerp(zenith,lerp(float3(.12f,.085f,.23f),
+        float3(.045f,.08f,.18f),morning),twilight*.65f);
+    float3 horizonColor=lerp(float3(.028f,.040f,.070f),
+        float3(.38f,.56f,.72f),day);
+    const float3 twilightHorizon=lerp(float3(.84f,.32f,.16f),
+        float3(.40f,.32f,.34f),morning);
+    horizonColor=lerp(horizonColor,twilightHorizon,
+        twilight*(.48f+.42f*facingSun));
+    return lerp(zenith,horizonColor,horizon);
+}
+
+float3 atmosphere_celestial_radiance(float3 ray,float3 sun,float day,
+    float night,float cloudCoverage) {
+    const float visibility=1.0f-saturate(cloudCoverage)*.82f;
+    const float sunDot=saturate(dot(ray,sun));
+    const float sunDisk=1.0f-smoothstep(.0092f,.0115f,length(ray-sun));
+    float3 radiance=float3(1.0f,.65f,.32f)*pow(sunDot,80.0f)*day*.24f;
+    radiance+=float3(2.6f,1.7f,.95f)*sunDisk*day*visibility;
+    if (night>.01f) {
+        const float3 moon=atmosphere_moon_direction(sun);
+        // Tangent-plane coordinates alone also match the antipodal ray.
+        if (dot(ray,moon)>0.0f) {
+            const float3 axis=abs(moon.y)>.95f ? float3(0,0,1) : float3(0,1,0);
+            const float3 east=normalize(cross(axis,moon));
+            const float3 north=normalize(cross(moon,east));
+            const float2 moonUv=float2(dot(ray,east),dot(ray,north))/.012f;
+            const float moonDisk=1.0f-smoothstep(.86f,1.02f,length(moonUv));
+            if (moonDisk>0.0f) {
+                const float phase=smoothstep(-.25f,.20f,moonUv.x+.26f);
+                const float mottling=.80f+.11f*sin(moonUv.x*18.0f+moonUv.y*9.0f)*
+                    sin(moonUv.y*21.0f-moonUv.x*7.0f);
+                radiance+=float3(.64f,.72f,.85f)*moonDisk*phase*mottling*
+                    saturate(night)*visibility;
+            }
+        }
+    }
+    return radiance;
+}
+#endif
+
+#undef ATM_INLINE
+#undef ATM_CLAMP
+#undef ATM_MIN
+#undef ATM_MAX
+#undef ATM_ABS
+#undef ATM_EXP
+#ifdef __cplusplus
+}
+#endif
+#endif

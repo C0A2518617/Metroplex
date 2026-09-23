@@ -8,6 +8,8 @@ import json
 import subprocess
 from pathlib import Path
 
+from utility_detail_models import detailed_models, export_runtime_header
+
 
 def material(name: str, texture: str, *, roughness: float = 0.7,
              reflectivity: float = 0.05, alpha_mode: str = "opaque",
@@ -354,7 +356,7 @@ def models() -> list[tuple[str, str, list[dict]]]:
         obj("Ash Transfer", "box", [0, 7.2, 8], [8, 0.8, 1.0], "IronPlate"),
         obj("Truck Apron", "box", [-5, 0.15, 12], [22, 0.3, 8], "Asphalt"),
     ] + fenced(40, 34)
-    return [
+    original_models = [
         ("coal_power_plant", "Coal Power Plant", coal),
         ("oil_power_plant", "Oil Power Plant", oil),
         ("nuclear_power_plant", "Nuclear Power Plant", nuclear),
@@ -368,6 +370,35 @@ def models() -> list[tuple[str, str, list[dict]]]:
         ("waste_incinerator", "Waste Incinerator", incinerator),
         ("large_wind_turbine", "Large Wind Turbine", large_wind),
     ]
+    rebuilt = detailed_models(obj)
+    return [(slug, title, rebuilt.get(slug, objects))
+            for slug, title, objects in original_models]
+
+
+def detail_materials() -> list[dict]:
+    # Restrained physical materials: painted tanks do not inherit the old
+    # corrugated/rusted roof texture and flat metal is not pure white.
+    palette = [
+        ("Steel", "iron_plate", [.60,.64,.65,1], .56, .34),
+        ("Dark", "", [.11,.15,.16,1], .70, .15),
+        ("Glass", "window03_dark", [.28,.42,.48,1], .25, .48),
+        ("Cladding", "wall_corrugated_zinc_bluegrey_02", [.73,.75,.72,1], .75, .12),
+        ("Pipe", "", [.29,.43,.43,1], .54, .28),
+        ("White", "", [.77,.79,.77,1], .50, .20),
+        ("Yard", "", [.36,.37,.34,1], .97, .02),
+        ("Water", "", [.15,.28,.29,1], .24, .35),
+        ("Earth", "", [.35,.29,.21,1], .98, .01),
+        ("SoilCap", "", [.37,.40,.26,1], .98, .01),
+        ("Coal", "", [.10,.11,.11,1], .96, .02),
+        ("Ceramic", "", [.39,.27,.19,1], .36, .18),
+        ("Safety", "", [.77,.60,.18,1], .68, .12),
+    ]
+    items = []
+    for name, texture, color, rough, refl in palette:
+        m = material(name, texture, roughness=rough, reflectivity=refl)
+        m["color"] = color
+        items.append(m)
+    return items
 
 
 def main() -> int:
@@ -376,6 +407,8 @@ def main() -> int:
     parser.add_argument("--asset-root", type=Path, required=True)
     parser.add_argument("--output-root", type=Path, required=True)
     parser.add_argument("--command-root", type=Path)
+    parser.add_argument("--runtime-header", type=Path,
+                        help="also export matching runtime fallback assemblies")
     parser.add_argument("--only", action="append", default=[], metavar="SLUG",
                         help="generate only the named model; may be repeated")
     args = parser.parse_args()
@@ -383,6 +416,8 @@ def main() -> int:
     command_root = args.command_root or args.output_root
     command_root.mkdir(parents=True, exist_ok=True)
     available_models = models()
+    if args.runtime_header:
+        export_runtime_header(args.runtime_header,available_models)
     selected = set(args.only)
     unknown = selected.difference(slug for slug, _, _ in available_models)
     if unknown:
@@ -400,7 +435,7 @@ def main() -> int:
                 "orbit:140,100,165" if slug == "large_wind_turbine" else
                 "orbit:42,28,55",
             "thumbnail": f"bundled/utilities/{slug}",
-        }, *MATERIALS,
+        }, *MATERIALS, *(detail_materials() if slug != "mega_solar" else []),
             *([AVIATION_BEACON] if slug in {"wind_turbine", "large_wind_turbine"}
               else []), *objects]
         command_path = command_root / f"{slug}.commands.json"

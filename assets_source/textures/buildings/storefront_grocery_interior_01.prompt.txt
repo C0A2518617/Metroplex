@@ -1,0 +1,10 @@
+Tool: OpenAI built-in image_gen
+Generated source: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-9aa3fad4-6c2e-4c56-94b4-bebec8225303.png
+
+Create a NEW raster game texture, not a screenshot edit.
+
+Subject: shallow interior of a small independent Japanese greengrocer, viewed almost perfectly straight-on from outside at eye level, for use as a storefront-window interior impostor. Show believable low produce shelving and wooden crates with varied leafy greens, daikon, citrus, apples and seasonal vegetables, arranged naturally with small gaps and a dim aisle receding only a short distance. Calm lived-in local-shop character, restrained natural materials, slightly desaturated color, gentle diffuse interior illumination, low contrast, plausible depth but not a dramatic photograph.
+
+Composition/output: exact 3:2 landscape composition, all useful interior content fills the canvas edge-to-edge. Near-orthographic frontal view, no perspective skew, no fisheye. Seam-free edges are not required. This is a color/albedo-plus-subtle-interior-light game window impostor.
+
+Strict exclusions: no window frame, no mullions, no glass reflections, no exterior wall, no facade, no door, no sign, no price cards, no readable writing, no logos, no people, no silhouettes, no vehicles, no street, no sky, no baked exterior sunlight, no hard cast sunlight, no bloom, no blown whites, no cinematic color grade. Do not render a completed game screenshot or a standalone building. Keep highlights soft and below clipping; preserve dark recesses and shelf depth.

@@ -201,22 +201,63 @@ def main() -> int:
                       '.mp-feature-tray', '.mp-construction-tray',
                       '.mp-planned-list', '.modular-construction-open .tutorial-card')),
                   "modular construction features or typed bridge are missing from the bundle")
-    check.require(all(token in html for token in (
-                      'class="hud-cluster hud-city-cluster"',
-                      'class="tool-group-divider"', 'role="textbox"',
+    hud_start = html.find('<div class="bottom" aria-label="都市操作と状態">')
+    hud_end = html.find('<div class="article-layer"', hud_start)
+    bottom_hud = html[hud_start:hud_end] if hud_start >= 0 and hud_end > hud_start else ""
+    hud_category_tokens = (
+        'data-tool="roads"', 'data-tool="zones"', 'data-tool="transit"',
+        'data-build-category="power"', 'data-build-category="water"',
+        'data-build-category="fire"', 'data-build-category="police"',
+        'data-build-category="healthcare"', 'data-build-category="education"',
+        'data-build-category="parks"', 'data-tool="terrain"',
+        'class="icon-btn tool tool-demolish" data-tool="demolish"',
+    )
+    hud_category_positions = [bottom_hud.find(token) for token in hud_category_tokens]
+    check.require(bool(bottom_hud) and
+                  all(token in bottom_hud for token in (
+                      'class="bottom-primary"', 'class="bottom-overview-tools"',
+                      'class="tools construction-tools"',
+                      'class="tools management-tools"', 'class="bottom-secondary"',
+                      'id="cameraBtn"', 'id="cameraMenu" hidden',
+                      'id="demandBlock"', 'class="speed compact-speed"',
+                      'id="cityName" role="textbox"', 'data-chart="pop"',
+                      'data-chart="money"', 'data-chart="net"',
+                      'id="cityFeedTicker"')) and
+                  all(token in html for token in (
                       'data-ui-density="compact"', 'data-ui-density="standard"',
                       'data-ui-density="accessible"')) and
+                  bottom_hud.find('class="bottom-primary"') <
+                  bottom_hud.find('class="bottom-secondary"') and
+                  all(position >= 0 for position in hud_category_positions) and
+                  hud_category_positions == sorted(hud_category_positions) and
+                  'data-ui-icon="Bulldozer"' in bottom_hud and
+                  'class="tool legacy-demolish-tool"' not in bottom_hud and
                   all(token in legacy_app for token in (
                       'metroplex.ui.density', 'applyUiDensity',
                       'beginCityNameEdit', 'e.isComposing')) and
-                  '.hud-city-cluster' in legacy_css and
-                  '.tool-group-divider' in legacy_css and
-                  '.hud-city-cluster .city { display:none; }' not in legacy_css and
-                  '.hud-city-cluster { display:none; }' not in legacy_css and
+                  all(token in legacy_css for token in (
+                      '.bottom {', 'grid-template-rows:50px minmax(38px,1fr);',
+                      'align-items:stretch;',
+                      '.bottom-primary,\n.bottom-secondary',
+                      '.bottom .construction-tools', '.bottom .management-tools',
+                      '.demand-bar.office i { background:#9b63e6; }',
+                      '@media (max-width:1280px)',
+                      'position:absolute;\n  left:50%;',
+                      'padding-inline:6px;',
+                      'transform:translateX(-50%);',
+                      'overflow-x:auto;\n  overflow-y:hidden;',
+                      'scrollbar-width:none;',
+                      '.bottom .construction-tools::-webkit-scrollbar { width:0; height:0; }',
+                      'max-width:calc(100% - 270px); justify-content:flex-start;',
+                      '@media (max-width:900px)',
+                      'body[data-ui-density] .bottom .construction-tools .icon-btn')) and
+                  re.search(
+                      r'\.bottom \.icon-btn\.selected,.*?\{[^}]*transform:none;',
+                      legacy_css, flags=re.DOTALL) is not None and
                   '.mp-placement-hint' in modular_css and
                   'mp-placement-hint' in modular_app and
                   'id="constructionReadout"' not in html,
-                  "map-first HUD islands, density modes, or cursor placement feedback are missing")
+                  "unified two-row HUD, ordered categories, responsive overflow, density modes, or cursor placement feedback are missing")
     check.require('MIT License' in react_license and 'Meta Platforms' in react_license,
                   "bundled React runtime is missing its distribution notice")
     check.require('window.MetroplexUI?.openFeature(key)' in legacy_app and
@@ -276,12 +317,15 @@ def main() -> int:
                   'set_visible(false)' not in native_app,
                   "New World, settings, or demo-ending still depend on the legacy native UI")
     check.require("event.key === 'F11' || event.key === 'F2'" in runtime and
-                  "if (!event.repeat) send({ type: 'key', phase: 'down'" in runtime and
+                  "if (!event.repeat) forwardedKeys.press(event.keyCode)" in runtime and
+                  "send({ type:'key', phase, key })" in runtime and
                   all(token in native_app for token in (
                       'player_ui.toggle_hud_visibility()',
                       'web_ui.set_hud_hidden(player_ui.hud_hidden)',
                       'native_player_ui_input = !web_ui_enabled && !player_ui.hud_hidden',
                       'commercial_price_shortcut_pressed',
+                      "world_input_allowed && window.key_down('W')",
+                      'if (!world_input_allowed) cancel_native_world_input();',
                       'graphics::orbit_camera(camera, keyboard_rotation, keyboard_angle)')),
                   "F2 HUD visibility or full-range interactive camera routing is missing")
     check.require('web_ui.set_visible(' not in native_app and
@@ -333,9 +377,9 @@ def main() -> int:
                   all(token in native_app for token in (
                       'rail_ridership_overlay_mesh(', 'ui::DataMetric::RailRidership',
                       'player_ui.active_option == ui::UiControlId::DataRail',
-                      'parcel_buildings.parcels(), visual_land_value.chunks()',
-                      'build_growable_building_data_overlay_mesh(',
-                      'parcel_data_overlay_mesh(', 'chunk_data_overlay_colors(',
+                      'publish_information_colors(land_value_building_colors(',
+                      'renderer.set_information_regions(',
+                      'publish_road_utility_preview(network)', 'chunk_data_overlay_colors(',
                       'set_information_view_strength(information_view_active ?')),
                   "info views are missing their live legend, selected state, or rail overlay")
     check.require('id="dataHoverTooltip"' in html and 'state.dataHover' in runtime and

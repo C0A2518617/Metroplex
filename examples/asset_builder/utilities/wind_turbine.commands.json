@@ -123,6 +123,240 @@
     },
     {
       "op": "upsert_material",
+      "name": "Steel",
+      "texture": "iron_plate",
+      "reflectivity": 0.34,
+      "roughness": 0.56,
+      "emission": 0,
+      "color": [
+        0.6,
+        0.64,
+        0.65,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Dark",
+      "texture": "",
+      "reflectivity": 0.15,
+      "roughness": 0.7,
+      "emission": 0,
+      "color": [
+        0.11,
+        0.15,
+        0.16,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Glass",
+      "texture": "window03_dark",
+      "reflectivity": 0.48,
+      "roughness": 0.25,
+      "emission": 0,
+      "color": [
+        0.28,
+        0.42,
+        0.48,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Cladding",
+      "texture": "wall_corrugated_zinc_bluegrey_02",
+      "reflectivity": 0.12,
+      "roughness": 0.75,
+      "emission": 0,
+      "color": [
+        0.73,
+        0.75,
+        0.72,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Pipe",
+      "texture": "",
+      "reflectivity": 0.28,
+      "roughness": 0.54,
+      "emission": 0,
+      "color": [
+        0.29,
+        0.43,
+        0.43,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "White",
+      "texture": "",
+      "reflectivity": 0.2,
+      "roughness": 0.5,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.79,
+        0.77,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Yard",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.97,
+      "emission": 0,
+      "color": [
+        0.36,
+        0.37,
+        0.34,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Water",
+      "texture": "",
+      "reflectivity": 0.35,
+      "roughness": 0.24,
+      "emission": 0,
+      "color": [
+        0.15,
+        0.28,
+        0.29,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Earth",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.35,
+        0.29,
+        0.21,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "SoilCap",
+      "texture": "",
+      "reflectivity": 0.01,
+      "roughness": 0.98,
+      "emission": 0,
+      "color": [
+        0.37,
+        0.4,
+        0.26,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Coal",
+      "texture": "",
+      "reflectivity": 0.02,
+      "roughness": 0.96,
+      "emission": 0,
+      "color": [
+        0.1,
+        0.11,
+        0.11,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Ceramic",
+      "texture": "",
+      "reflectivity": 0.18,
+      "roughness": 0.36,
+      "emission": 0,
+      "color": [
+        0.39,
+        0.27,
+        0.19,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Safety",
+      "texture": "",
+      "reflectivity": 0.12,
+      "roughness": 0.68,
+      "emission": 0,
+      "color": [
+        0.77,
+        0.6,
+        0.18,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
       "name": "AviationBeacon",
       "texture": "window01_light",
       "reflectivity": 0.3,
@@ -141,7 +375,7 @@
     },
     {
       "op": "upsert_object",
-      "name": "Foundation Pad",
+      "name": "0000 Reinforced foundation",
       "kind": "cylinder",
       "position": [
         0,
@@ -159,15 +393,15 @@
         8
       ],
       "materials": "Concrete",
-      "segments": 20
+      "segments": 32
     },
     {
       "op": "upsert_object",
-      "name": "Tower Lower",
+      "name": "0001 Tapered tubular tower",
       "kind": "cylinder",
       "position": [
         0,
-        8.5,
+        0.7268749999999999,
         0
       ],
       "rotation": [
@@ -177,19 +411,19 @@
       ],
       "dimensions": [
         2.8,
-        17,
+        0.7567499999999999,
         2.8
       ],
-      "materials": "IronPlate",
+      "materials": "White",
       "segments": 16
     },
     {
       "op": "upsert_object",
-      "name": "Tower Upper",
+      "name": "0002 Tapered tubular tower",
       "kind": "cylinder",
       "position": [
         0,
-        23.5,
+        1.4806249999999999,
         0
       ],
       "rotation": [
@@ -198,21 +432,21 @@
         0
       ],
       "dimensions": [
-        1.9,
-        13,
-        1.9
+        2.765,
+        0.7567499999999999,
+        2.765
       ],
-      "materials": "IronPlate",
+      "materials": "White",
       "segments": 16
     },
     {
       "op": "upsert_object",
-      "name": "Tower Access Door",
-      "kind": "box",
+      "name": "0003 Tapered tubular tower",
+      "kind": "cylinder",
       "position": [
         0,
-        1.8,
-        1.45
+        2.234375,
+        0
       ],
       "rotation": [
         0,
@@ -220,20 +454,835 @@
         0
       ],
       "dimensions": [
-        1.1,
-        2.4,
-        0.18
+        2.73,
+        0.7567499999999999,
+        2.73
       ],
-      "materials": "Window"
+      "materials": "White",
+      "segments": 16
     },
     {
       "op": "upsert_object",
-      "name": "Nacelle",
+      "name": "0004 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        2.9881249999999997,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.695,
+        0.7567499999999999,
+        2.695
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0005 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        3.741875,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.6599999999999997,
+        0.7567499999999999,
+        2.6599999999999997
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0006 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        4.4956249999999995,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.625,
+        0.7567499999999999,
+        2.625
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0007 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        5.249375,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.59,
+        0.7567499999999999,
+        2.59
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0008 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        6.003125,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.5549999999999997,
+        0.7567499999999999,
+        2.5549999999999997
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0009 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        6.756874999999999,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.52,
+        0.7567499999999999,
+        2.52
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0010 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        7.510625,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.485,
+        0.7567499999999999,
+        2.485
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0011 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        8.264375,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.4499999999999997,
+        0.7567499999999999,
+        2.4499999999999997
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0012 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        9.018125,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.415,
+        0.7567499999999999,
+        2.415
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0013 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        9.771875,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.38,
+        0.7567499999999999,
+        2.38
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0014 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        10.525625,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3449999999999998,
+        0.7567499999999999,
+        2.3449999999999998
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0015 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        11.279374999999998,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.3099999999999996,
+        0.7567499999999999,
+        2.3099999999999996
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0016 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        12.033125,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.275,
+        0.7567499999999999,
+        2.275
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0017 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        12.786874999999998,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.2399999999999998,
+        0.7567499999999999,
+        2.2399999999999998
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0018 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        13.540625,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.2049999999999996,
+        0.7567499999999999,
+        2.2049999999999996
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0019 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        14.294374999999999,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.17,
+        0.7567499999999999,
+        2.17
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0020 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        15.048124999999999,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.135,
+        0.7567499999999999,
+        2.135
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0021 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        15.801874999999997,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.0999999999999996,
+        0.7567499999999999,
+        2.0999999999999996
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0022 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        16.555625000000003,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.065,
+        0.7567499999999999,
+        2.065
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0023 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        17.309375000000003,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.03,
+        0.7567499999999999,
+        2.03
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0024 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        18.063125,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9949999999999999,
+        0.7567499999999999,
+        1.9949999999999999
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0025 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        18.816875,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9599999999999997,
+        0.7567499999999999,
+        1.9599999999999997
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0026 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        19.570625,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9249999999999998,
+        0.7567499999999999,
+        1.9249999999999998
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0027 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        20.324375,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.89,
+        0.7567499999999999,
+        1.89
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0028 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        21.078125,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.8549999999999998,
+        0.7567499999999999,
+        1.8549999999999998
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0029 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        21.831875,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.8199999999999998,
+        0.7567499999999999,
+        1.8199999999999998
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0030 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        22.585625,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.7849999999999997,
+        0.7567499999999999,
+        1.7849999999999997
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0031 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        23.339375,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.75,
+        0.7567499999999999,
+        1.75
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0032 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        24.093125,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.715,
+        0.7567499999999999,
+        1.715
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0033 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        24.846875,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.68,
+        0.7567499999999999,
+        1.68
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0034 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        25.600625,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.645,
+        0.7567499999999999,
+        1.645
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0035 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        26.354375,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.6099999999999999,
+        0.7567499999999999,
+        1.6099999999999999
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0036 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        27.108125,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.575,
+        0.7567499999999999,
+        1.575
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0037 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        27.861874999999998,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.54,
+        0.7567499999999999,
+        1.54
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0038 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        28.615625,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.505,
+        0.7567499999999999,
+        1.505
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0039 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        29.369374999999998,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.47,
+        0.7567499999999999,
+        1.47
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0040 Tapered tubular tower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        30.123125,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.4349999999999998,
+        0.7567499999999999,
+        1.4349999999999998
+      ],
+      "materials": "White",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "0041 Nacelle main shell",
       "kind": "box",
       "position": [
         0,
         30.5,
-        0
+        -0.7
       ],
       "rotation": [
         0,
@@ -241,20 +1290,72 @@
         0
       ],
       "dimensions": [
-        5.5,
-        2.4,
-        2.3
+        2.8,
+        2.2,
+        5.5
       ],
-      "materials": "IronPlate"
+      "materials": "White"
     },
     {
       "op": "upsert_object",
-      "name": "Rotor Hub",
+      "name": "0042 Nacelle rear cooling",
+      "kind": "box",
+      "position": [
+        0,
+        30.5,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2,
+        0.9,
+        0.13
+      ],
+      "materials": "Dark"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0043 Cooling grille louvre",
+      "kind": "box",
+      "position": [
+        -0.9,
+        30.5,
+        -3.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.06,
+        1,
+        0.08
+      ],
+      "materials": "Steel",
+      "array_count": [
+        9,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.22499999999999998,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0044 Rotor hub",
       "kind": "cylinder",
       "position": [
         0,
         30.5,
-        1.8
+        3
       ],
       "rotation": [
         90,
@@ -262,21 +1363,21 @@
         0
       ],
       "dimensions": [
-        2.2,
-        2.8,
-        2.2
+        2,
+        2,
+        2
       ],
-      "materials": "IronPlate",
+      "materials": "White",
       "segments": 16
     },
     {
       "op": "upsert_object",
-      "name": "Blade A",
+      "name": "0045 Airfoil 0 section 0",
       "kind": "box",
       "position": [
-        0,
-        37.0,
-        3.1
+        0.04589857100078929,
+        30.825,
+        4.1
       ],
       "rotation": [
         0,
@@ -284,20 +1385,419 @@
         0
       ],
       "dimensions": [
-        0.7,
-        13,
-        0.35
+        1.0546250000000001,
+        0.675,
+        0.17928625000000004
       ],
-      "materials": "IronPlate"
+      "materials": "White"
     },
     {
       "op": "upsert_object",
-      "name": "Blade B",
+      "name": "0046 Airfoil 0 section 1",
       "kind": "box",
       "position": [
-        -5.63,
-        27.25,
-        3.1
+        0.13656553785570463,
+        31.475,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.005875,
+        0.675,
+        0.17099875000000003
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0047 Airfoil 0 section 2",
+      "kind": "box",
+      "position": [
+        0.2238698079335775,
+        32.125,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.957125,
+        0.675,
+        0.16271125
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0048 Airfoil 0 section 3",
+      "kind": "box",
+      "position": [
+        0.30566166035883,
+        32.775,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.9083749999999999,
+        0.675,
+        0.15442375
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0049 Airfoil 0 section 4",
+      "kind": "box",
+      "position": [
+        0.3799271082731574,
+        33.425,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.8596249999999999,
+        0.675,
+        0.14613625
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0050 Airfoil 0 section 5",
+      "kind": "box",
+      "position": [
+        0.4448374898760181,
+        34.075,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.810875,
+        0.675,
+        0.13784875000000002
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0051 Airfoil 0 section 6",
+      "kind": "box",
+      "position": [
+        0.4987944961471439,
+        34.725,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.762125,
+        0.675,
+        0.12956125000000002
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0052 Airfoil 0 section 7",
+      "kind": "box",
+      "position": [
+        0.5404695265191027,
+        35.375,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.713375,
+        0.675,
+        0.12127375
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0053 Airfoil 0 section 8",
+      "kind": "box",
+      "position": [
+        0.5688364034326407,
+        36.025,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.6646249999999999,
+        0.675,
+        0.11298625
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0054 Airfoil 0 section 9",
+      "kind": "box",
+      "position": [
+        0.5831966402338798,
+        36.675,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.615875,
+        0.675,
+        0.10469875
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0055 Airfoil 0 section 10",
+      "kind": "box",
+      "position": [
+        0.5831966402338798,
+        37.325,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.567125,
+        0.675,
+        0.09641125
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0056 Airfoil 0 section 11",
+      "kind": "box",
+      "position": [
+        0.5688364034326409,
+        37.975,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.518375,
+        0.675,
+        0.08812375000000001
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0057 Airfoil 0 section 12",
+      "kind": "box",
+      "position": [
+        0.5404695265191027,
+        38.625,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.46962499999999996,
+        0.675,
+        0.07983625
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0058 Airfoil 0 section 13",
+      "kind": "box",
+      "position": [
+        0.49879449614714394,
+        39.275,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.420875,
+        0.675,
+        0.07154875000000001
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0059 Airfoil 0 section 14",
+      "kind": "box",
+      "position": [
+        0.44483748987601807,
+        39.925,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.37212500000000004,
+        0.675,
+        0.06326125
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0060 Airfoil 0 section 15",
+      "kind": "box",
+      "position": [
+        0.37992710827315745,
+        40.575,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.32337499999999997,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0061 Airfoil 0 section 16",
+      "kind": "box",
+      "position": [
+        0.3056616603588301,
+        41.225,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.27462500000000006,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0062 Airfoil 0 section 17",
+      "kind": "box",
+      "position": [
+        0.22386980793357758,
+        41.875,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.22587500000000002,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0063 Airfoil 0 section 18",
+      "kind": "box",
+      "position": [
+        0.13656553785570472,
+        42.525,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.17712499999999995,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0064 Airfoil 0 section 19",
+      "kind": "box",
+      "position": [
+        0.04589857100078936,
+        43.175,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.12837500000000002,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0065 Airfoil 1 section 0",
+      "kind": "box",
+      "position": [
+        -0.30440754173033724,
+        30.377249328484087,
+        4.1
       ],
       "rotation": [
         0,
@@ -305,62 +1805,20 @@
         120
       ],
       "dimensions": [
-        0.7,
-        13,
-        0.35
+        1.0546250000000001,
+        0.675,
+        0.17928625000000004
       ],
-      "materials": "IronPlate"
+      "materials": "White"
     },
     {
       "op": "upsert_object",
-      "name": "Blade C",
+      "name": "0066 Airfoil 1 section 1",
       "kind": "box",
       "position": [
-        5.63,
-        27.25,
-        3.1
-      ],
-      "rotation": [
-        0,
-        0,
-        -120
-      ],
-      "dimensions": [
-        0.7,
-        13,
-        0.35
-      ],
-      "materials": "IronPlate"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Blade A Tip",
-      "kind": "box",
-      "position": [
-        0,
-        42.2,
-        3.15
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        0.85,
-        2.6,
-        0.45
-      ],
-      "materials": "Roof"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Blade B Tip",
-      "kind": "box",
-      "position": [
-        -10.13,
-        24.65,
-        3.15
+        -0.91265753761768,
+        30.130769225064526,
+        4.1
       ],
       "rotation": [
         0,
@@ -368,41 +1826,818 @@
         120
       ],
       "dimensions": [
-        0.85,
-        2.6,
-        0.45
+        1.005875,
+        0.675,
+        0.17099875000000003
       ],
-      "materials": "Roof"
+      "materials": "White"
     },
     {
       "op": "upsert_object",
-      "name": "Blade C Tip",
+      "name": "0067 Airfoil 1 section 2",
       "kind": "box",
       "position": [
-        10.13,
-        24.65,
-        3.15
+        -1.5192261851165016,
+        29.88137694081082,
+        4.1
       ],
       "rotation": [
         0,
         0,
-        -120
+        120
       ],
       "dimensions": [
-        0.85,
-        2.6,
-        0.45
+        0.957125,
+        0.675,
+        0.16271125
       ],
-      "materials": "Roof"
+      "materials": "White"
     },
     {
       "op": "upsert_object",
-      "name": "Aviation Beacon",
-      "kind": "cylinder",
+      "name": "0068 Airfoil 1 section 3",
+      "kind": "box",
+      "position": [
+        -2.1230386237890126,
+        29.627210762833677,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.9083749999999999,
+        0.675,
+        0.15442375
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0069 Airfoil 1 section 4",
+      "kind": "box",
+      "position": [
+        -2.723087860206062,
+        29.366526527350917,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.8596249999999999,
+        0.675,
+        0.14613625
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0070 Airfoil 1 section 5",
+      "kind": "box",
+      "position": [
+        -3.3184595634673775,
+        29.097740566788335,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.810875,
+        0.675,
+        0.13784875000000002
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0071 Airfoil 1 section 6",
+      "kind": "box",
+      "position": [
+        -3.908354579062826,
+        28.819468704931285,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.762125,
+        0.675,
+        0.12956125000000002
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0072 Airfoil 1 section 7",
+      "kind": "box",
+      "position": [
+        -4.4921086067086895,
+        28.53056033993689,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.713375,
+        0.675,
+        0.12127375
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0073 Airfoil 1 section 8",
+      "kind": "box",
+      "position": [
+        -5.069208557625345,
+        28.230126775970042,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.6646249999999999,
+        0.675,
+        0.11298625
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0074 Airfoil 1 section 9",
+      "kind": "box",
+      "position": [
+        -5.6393051884858485,
+        27.917563105844277,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.615875,
+        0.675,
+        0.10469875
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0075 Airfoil 1 section 10",
+      "kind": "box",
+      "position": [
+        -6.202221700945734,
+        27.592563105844278,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.567125,
+        0.675,
+        0.09641125
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0076 Airfoil 1 section 11",
+      "kind": "box",
+      "position": [
+        -6.757958095005,
+        27.255126775970044,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.518375,
+        0.675,
+        0.08812375000000001
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0077 Airfoil 1 section 12",
+      "kind": "box",
+      "position": [
+        -7.306691169008116,
+        26.90556033993689,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.46962499999999996,
+        0.675,
+        0.07983625
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0078 Airfoil 1 section 13",
+      "kind": "box",
+      "position": [
+        -7.848770166282022,
+        26.544468704931287,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.420875,
+        0.675,
+        0.07154875000000001
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0079 Airfoil 1 section 14",
+      "kind": "box",
+      "position": [
+        -8.384708175606344,
+        26.172740566788335,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.37212500000000004,
+        0.675,
+        0.06326125
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0080 Airfoil 1 section 15",
+      "kind": "box",
+      "position": [
+        -8.915169497264799,
+        25.791526527350918,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.32337499999999997,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0081 Airfoil 1 section 16",
+      "kind": "box",
+      "position": [
+        -9.44095328576752,
+        25.40221076283368,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.27462500000000006,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0082 Airfoil 1 section 17",
+      "kind": "box",
+      "position": [
+        -9.96297387201478,
+        25.006376940810824,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.22587500000000002,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0083 Airfoil 1 section 18",
+      "kind": "box",
+      "position": [
+        -10.48223824943573,
+        24.60576922506453,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.17712499999999995,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0084 Airfoil 1 section 19",
+      "kind": "box",
+      "position": [
+        -10.999821278468156,
+        24.20224932848409,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.12837500000000002,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0085 Airfoil 2 section 0",
+      "kind": "box",
+      "position": [
+        0.25850897072954787,
+        30.29775067151591,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        1.0546250000000001,
+        0.675,
+        0.17928625000000004
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0086 Airfoil 2 section 1",
+      "kind": "box",
+      "position": [
+        0.7760919997619751,
+        29.894230774935473,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        1.005875,
+        0.675,
+        0.17099875000000003
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0087 Airfoil 2 section 2",
+      "kind": "box",
+      "position": [
+        1.2953563771829235,
+        29.49362305918918,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.957125,
+        0.675,
+        0.16271125
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0088 Airfoil 2 section 3",
+      "kind": "box",
+      "position": [
+        1.8173769634301822,
+        29.097789237166324,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.9083749999999999,
+        0.675,
+        0.15442375
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0089 Airfoil 2 section 4",
+      "kind": "box",
+      "position": [
+        2.3431607519329036,
+        28.708473472649082,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.8596249999999999,
+        0.675,
+        0.14613625
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0090 Airfoil 2 section 5",
+      "kind": "box",
+      "position": [
+        2.8736220735913585,
+        28.327259433211665,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.810875,
+        0.675,
+        0.13784875000000002
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0091 Airfoil 2 section 6",
+      "kind": "box",
+      "position": [
+        3.4095600829156805,
+        27.955531295068713,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.762125,
+        0.675,
+        0.12956125000000002
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0092 Airfoil 2 section 7",
+      "kind": "box",
+      "position": [
+        3.951639080189586,
+        27.59443966006311,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.713375,
+        0.675,
+        0.12127375
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0093 Airfoil 2 section 8",
+      "kind": "box",
+      "position": [
+        4.500372154192702,
+        27.244873224029956,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.6646249999999999,
+        0.675,
+        0.11298625
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0094 Airfoil 2 section 9",
+      "kind": "box",
+      "position": [
+        5.0561085482519665,
+        26.907436894155722,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.615875,
+        0.675,
+        0.10469875
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0095 Airfoil 2 section 10",
+      "kind": "box",
+      "position": [
+        5.619025060711852,
+        26.582436894155723,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.567125,
+        0.675,
+        0.09641125
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0096 Airfoil 2 section 11",
+      "kind": "box",
+      "position": [
+        6.189121691572356,
+        26.269873224029954,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.518375,
+        0.675,
+        0.08812375000000001
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0097 Airfoil 2 section 12",
+      "kind": "box",
+      "position": [
+        6.76622164248901,
+        25.969439660063106,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.46962499999999996,
+        0.675,
+        0.07983625
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0098 Airfoil 2 section 13",
+      "kind": "box",
+      "position": [
+        7.349975670134875,
+        25.68053129506871,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.420875,
+        0.675,
+        0.07154875000000001
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0099 Airfoil 2 section 14",
+      "kind": "box",
+      "position": [
+        7.939870685730323,
+        25.40225943321166,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.37212500000000004,
+        0.675,
+        0.06326125
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0100 Airfoil 2 section 15",
+      "kind": "box",
+      "position": [
+        8.53524238899164,
+        25.13347347264908,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.32337499999999997,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0101 Airfoil 2 section 16",
+      "kind": "box",
+      "position": [
+        9.135291625408687,
+        24.87278923716632,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.27462500000000006,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0102 Airfoil 2 section 17",
+      "kind": "box",
+      "position": [
+        9.739104064081198,
+        24.618623059189176,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.22587500000000002,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0103 Airfoil 2 section 18",
+      "kind": "box",
+      "position": [
+        10.34567271158002,
+        24.369230774935467,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.17712499999999995,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0104 Airfoil 2 section 19",
+      "kind": "box",
+      "position": [
+        10.953922707467362,
+        24.122750671515906,
+        4.1
+      ],
+      "rotation": [
+        0,
+        0,
+        240
+      ],
+      "dimensions": [
+        0.12837500000000002,
+        0.675,
+        0.055
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0105 Tower door recess",
+      "kind": "box",
       "position": [
         0,
-        32.15,
-        -0.4
+        1.55,
+        1.43
       ],
       "rotation": [
         0,
@@ -410,21 +2645,20 @@
         0
       ],
       "dimensions": [
-        0.45,
-        0.7,
-        0.45
+        0.85,
+        2.5,
+        0.09
       ],
-      "materials": "AviationBeacon",
-      "segments": 10
+      "materials": "Dark"
     },
     {
       "op": "upsert_object",
-      "name": "Transformer Plinth",
+      "name": "0106 Tower door leaf",
       "kind": "box",
       "position": [
-        7,
-        0.3,
-        2
+        0,
+        1.55,
+        1.5
       ],
       "rotation": [
         0,
@@ -432,41 +2666,41 @@
         0
       ],
       "dimensions": [
-        5,
-        0.6,
-        4
+        0.74,
+        2.35,
+        0.08
+      ],
+      "materials": "White"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0107 Entry step",
+      "kind": "box",
+      "position": [
+        0,
+        0.25,
+        2.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.2,
+        0.5,
+        1.1
       ],
       "materials": "Concrete"
     },
     {
       "op": "upsert_object",
-      "name": "Pad Transformer",
-      "kind": "box",
-      "position": [
-        7,
-        1.5,
-        2
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        3.5,
-        2.4,
-        2.8
-      ],
-      "materials": "IronPlate"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Crane Hardstand",
+      "name": "0108 Crane hardstand",
       "kind": "box",
       "position": [
         0,
-        0.1,
-        -10
+        0.08,
+        -15
       ],
       "rotation": [
         0,
@@ -475,19 +2709,19 @@
       ],
       "dimensions": [
         18,
-        0.2,
-        12
+        0.16,
+        19
       ],
-      "materials": "Asphalt"
+      "materials": "Yard"
     },
     {
       "op": "upsert_object",
-      "name": "Access Track",
+      "name": "0109 Access track",
       "kind": "box",
       "position": [
         0,
-        0.08,
-        -24
+        0.06,
+        -27
       ],
       "rotation": [
         0,
@@ -496,19 +2730,19 @@
       ],
       "dimensions": [
         5,
-        0.16,
-        22
+        0.12,
+        16
       ],
-      "materials": "Asphalt"
+      "materials": "Yard"
     },
     {
       "op": "upsert_object",
-      "name": "Cable Marker Posts",
-      "kind": "cylinder",
+      "name": "0110 Turbine transformer plinth",
+      "kind": "box",
       "position": [
-        4,
-        0.7,
-        -18
+        7,
+        0.25,
+        4
       ],
       "rotation": [
         0,
@@ -516,21 +2750,461 @@
         0
       ],
       "dimensions": [
-        0.25,
-        1.4,
-        0.25
+        3.4,
+        0.5,
+        3
       ],
-      "materials": "Roof",
-      "array_count": [
-        1,
-        1,
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0111 Turbine transformer core",
+      "kind": "box",
+      "position": [
+        7,
+        1.35,
         4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        2.2,
+        1.5
+      ],
+      "materials": "Steel"
+    },
+    {
+      "op": "upsert_object",
+      "name": "0112 Turbine transformer cooling fin",
+      "kind": "box",
+      "position": [
+        5.84,
+        1.4,
+        3.2800000000000002
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
       ],
       "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0113 Turbine transformer cooling fin",
+      "kind": "box",
+      "position": [
+        5.84,
+        1.4,
+        3.4800000000000004
+      ],
+      "rotation": [
         0,
         0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0114 Turbine transformer cooling fin",
+      "kind": "box",
+      "position": [
+        5.84,
+        1.4,
+        3.68
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0115 Turbine transformer cooling fin",
+      "kind": "box",
+      "position": [
+        5.84,
+        1.4,
+        3.8800000000000003
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0116 Turbine transformer cooling fin",
+      "kind": "box",
+      "position": [
+        5.84,
+        1.4,
+        4.08
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0117 Turbine transformer cooling fin",
+      "kind": "box",
+      "position": [
+        5.84,
+        1.4,
+        4.28
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0118 Turbine transformer cooling fin",
+      "kind": "box",
+      "position": [
+        5.84,
+        1.4,
+        4.48
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0119 Turbine transformer cooling fin",
+      "kind": "box",
+      "position": [
+        5.84,
+        1.4,
+        4.680000000000001
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.4,
+        1.6,
+        0.07
+      ],
+      "materials": "Dark",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.3200000000000003,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0120 Turbine transformer bushing",
+      "kind": "cylinder",
+      "position": [
+        6.35,
+        2.9,
         4
       ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.24,
+        1,
+        0.24
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0121 Turbine transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        6.35,
+        2.55,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0122 Turbine transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        6.35,
+        2.77,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0123 Turbine transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        6.35,
+        2.9899999999999998,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0124 Turbine transformer insulator skirt",
+      "kind": "cylinder",
+      "position": [
+        6.35,
+        3.21,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.38,
+        0.07,
+        0.38
+      ],
+      "materials": "Ceramic",
+      "segments": 8,
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0.6500000000000004,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "0125 Aviation beacon",
+      "kind": "cylinder",
+      "position": [
+        0,
+        33.0,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.44,
+        0.4,
+        0.44
+      ],
+      "materials": "AviationBeacon",
       "segments": 8
     }
   ]

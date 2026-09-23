@@ -17,5 +17,7 @@ declare global {
       closeFeature(): void;
       activeFeature(): string | null;
     };
+    MetroplexBuildCategory?: string;
+    updateCityFeedTicker?(items: readonly unknown[]): void;
   }
 }

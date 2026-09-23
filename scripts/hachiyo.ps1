@@ -1,6 +1,7 @@
 param(
     [ValidateSet('Play','Capture')][string]$Mode='Play',
     [switch]$SkipBuild,
+    [switch]$Build,
     [ValidateSet('Downtown','Region','Nishihara','Higashihama','Kitamori','Minato','Haruno','Aoba','Shiramine')]
     [string]$View='Downtown',
     [string]$OutputDirectory='out/hachiyo',
@@ -8,9 +9,15 @@ param(
 )
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
-if (-not $SkipBuild) {
+$executable=Join-Path $repo 'build/web-ui-release/bin/metroplex.exe'
+# Interactive launch reuses the release already built. Compilation belongs to
+# build.bat / -Build, not every double-click of the player's city shortcut.
+if (-not $SkipBuild -and ($Build -or $Mode -eq 'Capture' -or -not (Test-Path -LiteralPath $executable))) {
     & "$repo/build.bat" build
     if ($LASTEXITCODE -ne 0) { throw 'web-ui-release build failed' }
+}
+if (-not (Test-Path -LiteralPath $executable)) {
+    throw 'No web-ui-release executable. Run build.bat build or launch with -Build.'
 }
 $output=[IO.Path]::GetFullPath((Join-Path $repo $OutputDirectory))
 New-Item -ItemType Directory -Force -Path $output | Out-Null

@@ -50,14 +50,6 @@
     <span id="cabViewRate">×1 REAL</span><span>Vで戻る</span>
   </div>
 
-  <div class="corner-left">
-    <button class="icon-btn" id="heatBtn"><span class="icon" data-ui-icon="StatusInfoViews" data-ui-icon-size="21"></span><span class="tip">情報ビュー</span></button>
-    <button class="icon-btn" id="mapBtn"><span class="icon" data-ui-icon="Overview" data-ui-icon-size="21"></span><span class="tip">都市俯瞰</span></button>
-    <button class="icon-btn" id="cityCenterBtn" aria-label="都市中心へ戻る"><span class="icon" data-ui-icon="CityCenter" data-ui-icon-size="21"></span><span class="tip">都市中心へ戻る</span></button>
-    <button class="icon-btn" id="hiResBtn" aria-label="Hi-Res" aria-pressed="false"><strong style="font-size:15px;letter-spacing:-1px">Hi-Res</strong><span class="tip">前方の詳細描画を4倍に拡張（GPU負荷増）</span></button>
-    <button class="icon-btn" id="photoModeBtn" aria-label="Photo" aria-pressed="false"><strong style="font-size:13px">Photo</strong><span class="tip">カーソルへピント・Shift＋クリックで撮影設定</span></button>
-  </div>
-
   <div class="corner-right">
     <div class="performance-hud" id="performanceHud" hidden role="status" aria-label="パフォーマンス">
       <div class="performance-headline"><strong id="performanceFps">— FPS</strong><span id="performanceSimulationSpeed" aria-label="実効シミュレーション速度">x—(—%)</span></div><span id="performanceDetail">CPU — · GPU —</span>
@@ -166,7 +158,7 @@
 
   <div class="news-dock">
     <div class="toasts" id="toastStack"></div>
-    <button class="news-pill" id="feedBtn"><span>☰</span><span>都市フィード</span><span class="badge" id="feedBadge" hidden>0</span></button>
+    <button class="news-pill legacy-feed-entry" id="feedBtn" hidden><span>☰</span><span>都市フィード</span><span class="badge" id="feedBadge" hidden>0</span></button>
   </div>
 
   <div class="context-dock" id="contextDock">
@@ -235,58 +227,76 @@
 
   <div id="metroplexFeatureRoot" aria-live="polite"></div>
 
-  <div class="bottom">
-    <div class="hud-cluster hud-city-cluster">
-      <div class="block city">
-        <div class="city-name" id="cityName" role="textbox" tabindex="0"
-          aria-label="街名" aria-multiline="false" spellcheck="false" title="クリックして改名">蘇我</div>
-      </div>
-
-      <div class="block demand-block">
-        <div class="demand" id="demandBlock" title="用途別の開発圧力 0–100。クリックで要因を表示">
-          <span>住宅</span><div class="bar"><div class="fill" data-demand-fill="0" style="width:0%"></div></div><span class="demand-value" data-demand-value="0">0</span>
-          <span>商業</span><div class="bar"><div class="fill" data-demand-fill="1" style="width:0%"></div></div><span class="demand-value" data-demand-value="1">0</span>
-          <span>工業</span><div class="bar"><div class="fill" data-demand-fill="2" style="width:0%"></div></div><span class="demand-value" data-demand-value="2">0</span>
-          <span>オフィス</span><div class="bar"><div class="fill" data-demand-fill="3" style="width:0%"></div></div><span class="demand-value" data-demand-value="3">0</span>
+  <div class="bottom" aria-label="都市操作と状態">
+    <div class="bottom-primary">
+      <div class="bottom-overview-tools" aria-label="俯瞰・カメラ">
+        <button class="icon-btn hud-action overview-action" id="mapBtn"><span class="icon" data-ui-icon="Overview" data-ui-icon-size="21"></span><span class="tip">都市俯瞰</span></button>
+        <button class="icon-btn hud-action camera-action" id="cameraBtn" aria-expanded="false" aria-controls="cameraMenu"><span class="icon" data-ui-icon="CityCenter" data-ui-icon-size="21"></span><span class="tip">カメラ</span></button>
+        <div class="camera-menu" id="cameraMenu" hidden>
+          <button class="icon-btn" id="cityCenterBtn" aria-label="都市中心へ戻る"><span class="icon" data-ui-icon="CityCenter" data-ui-icon-size="18"></span><span>中心</span></button>
+          <button class="icon-btn" id="photoModeBtn" aria-label="Photo" aria-pressed="false"><span class="icon" data-ui-icon="Overview" data-ui-icon-size="18"></span><span>Photo</span></button>
+          <button class="icon-btn" id="hiResBtn" aria-label="Hi-Res" aria-pressed="false"><span class="icon" data-ui-icon="StatusInfoViews" data-ui-icon-size="18"></span><span>Hi-Res</span></button>
         </div>
       </div>
 
-      <div class="block vitals-block">
-        <div class="vitals">
-          <div class="metric" data-chart="pop"><div class="label">人口</div><div class="value">0</div></div>
-          <div class="metric" data-chart="money"><div class="label">資金</div><div class="value">$0</div></div>
-          <div class="metric" data-chart="net"><div class="label">収支</div><div class="value">$0/月</div></div>
-        </div>
-      </div>
+      <nav class="tools construction-tools" aria-label="建設カテゴリ">
+        <button class="icon-btn tool tool-roads" data-tool="roads"><span class="icon" data-ui-icon="Roads" data-ui-icon-size="21"></span><span class="tip">道路</span></button>
+        <button class="icon-btn tool tool-zones" data-tool="zones"><span class="icon" data-ui-icon="Zoning" data-ui-icon-size="21"></span><span class="tip">ゾーニング</span></button>
+        <button class="icon-btn tool tool-transit" data-tool="transit" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">鉄道・公共交通</span></button>
+        <button class="tool legacy-select-tool" data-tool="select" hidden aria-hidden="true"><span data-ui-icon="Search"></span><span>選択・調査</span></button>
+        <button class="tool legacy-props-tool" data-tool="props" hidden aria-hidden="true">Props</button>
+        <button class="icon-btn tool tool-power" data-tool="build" data-build-category="power"><span class="icon" data-ui-icon="Electricity" data-ui-icon-size="21"></span><span class="tip">電力</span></button>
+        <button class="icon-btn tool tool-water" data-tool="build" data-build-category="water"><span class="icon" data-ui-icon="Water" data-ui-icon-size="21"></span><span class="tip">水道</span></button>
+        <button class="icon-btn tool tool-fire" data-tool="build" data-build-category="fire" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Fire" data-ui-icon-size="21"></span><span class="tip">消防</span></button>
+        <button class="icon-btn tool tool-police" data-tool="build" data-build-category="police" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Police" data-ui-icon-size="21"></span><span class="tip">警察</span></button>
+        <button class="icon-btn tool tool-healthcare" data-tool="build" data-build-category="healthcare" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Healthcare" data-ui-icon-size="21"></span><span class="tip">医療</span></button>
+        <button class="icon-btn tool tool-education" data-tool="build" data-build-category="education" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Education" data-ui-icon-size="21"></span><span class="tip">教育</span></button>
+        <button class="icon-btn tool tool-parks" data-tool="build" data-build-category="parks"><span class="icon" data-ui-icon="TreesNature" data-ui-icon-size="21"></span><span class="tip">公園</span></button>
+        <button class="icon-btn tool tool-terrain" data-tool="terrain"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地形</span></button>
+        <button class="icon-btn tool tool-demolish" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
+      </nav>
+
+      <nav class="tools management-tools" aria-label="都市管理">
+        <button class="icon-btn hud-action" id="heatBtn"><span class="icon" data-ui-icon="StatusInfoViews" data-ui-icon-size="21"></span><span class="tip">情報ビュー</span></button>
+        <button class="icon-btn tool" data-tool="budget"><span class="icon" data-ui-icon="Budget" data-ui-icon-size="21"></span><span class="tip">財政</span></button>
+        <button class="icon-btn tool" data-tool="routes" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="TransitRouteMap" data-ui-icon-size="21"></span><span class="tip">運行</span></button>
+        <button class="icon-btn tool" data-tool="stats"><span class="icon" data-ui-icon="Statistics" data-ui-icon-size="21"></span><span class="tip">グラフ</span></button>
+      </nav>
     </div>
 
-    <div class="block tools">
-      <button class="icon-btn tool" data-tool="select"><span class="icon" data-ui-icon="Search" data-ui-icon-size="21"></span><span class="tip">選択・調査</span></button>
-      <button class="icon-btn tool" data-tool="roads"><span class="icon" data-ui-icon="Roads" data-ui-icon-size="21"></span><span class="tip">道路</span></button>
-      <button class="icon-btn tool" data-tool="zones"><span class="icon" data-ui-icon="Zoning" data-ui-icon-size="21"></span><span class="tip">ゾーニング</span></button>
-      <button class="icon-btn tool" data-tool="terrain"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地形編集</span></button>
-      <button class="icon-btn tool" data-tool="build"><span class="icon" data-ui-icon="CivicServices" data-ui-icon-size="21"></span><span class="tip">建築・公共施設</span></button>
-      <button class="icon-btn tool" data-tool="transit" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">交通</span></button>
-      <button class="icon-btn tool" data-tool="props" aria-label="Props"><span class="icon" data-ui-icon="TreesNature" data-ui-icon-size="21"></span><span class="tip">Props・街の装飾</span></button>
-      <button class="icon-btn tool" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
-      <span class="tool-group-divider" aria-hidden="true"></span>
-      <button class="icon-btn tool" data-tool="budget"><span class="icon" data-ui-icon="Budget" data-ui-icon-size="21"></span><span class="tip">予算</span></button>
-      <button class="icon-btn tool" data-tool="stats"><span class="icon" data-ui-icon="Statistics" data-ui-icon-size="21"></span><span class="tip">グラフ</span></button>
-      <button class="icon-btn tool" data-tool="routes" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="TransitRouteMap" data-ui-icon-size="21"></span><span class="tip">路線図</span></button>
-    </div>
+    <div class="bottom-secondary">
+      <button class="demand-bars" id="demandBlock" type="button" aria-label="需要グラフを開く" title="グラフの需要を直接開く">
+        <span class="demand-bar residential" aria-label="住宅需要"><i data-demand-fill="0" style="width:0%"></i></span>
+        <span class="demand-bar commercial" aria-label="商業需要"><i data-demand-fill="1" style="width:0%"></i></span>
+        <span class="demand-bar industrial" aria-label="工業需要"><i data-demand-fill="2" style="width:0%"></i></span>
+        <span class="demand-bar office" aria-label="オフィス需要"><i data-demand-fill="3" style="width:0%"></i></span>
+        <span data-demand-value="0" hidden>0</span><span data-demand-value="1" hidden>0</span>
+        <span data-demand-value="2" hidden>0</span><span data-demand-value="3" hidden>0</span>
+      </button>
 
-    <div class="block speed">
-      <div class="clock"><span id="clockText">1950/01 · 08:00 · 朝</span><strong class="speed-readout" id="speedReadout">STOP</strong></div>
-      <div class="speed-actions">
-        <button id="trainCabButton" aria-label="列車の前面展望へ切り替え" title="列車の前面展望（速度変更ではありません） (V)"><span data-ui-icon="Train" data-ui-icon-size="17"></span><span class="tip">前面展望 · 速度変更ではありません</span></button>
+      <div class="speed compact-speed" aria-label="シミュレーション速度">
         <div class="speed-btns">
-          <button class="active" data-speed="0" aria-pressed="true" aria-label="停止（0キー）" title="停止 · 0キー"><span data-ui-icon="Pause" data-ui-icon-size="16"></span></button>
-          <button data-speed="1" aria-pressed="false" aria-label="1倍速（1キー）" title="1倍速 · 1キー"><span data-ui-icon="Play" data-ui-icon-size="16"></span></button>
+          <button class="active" data-speed="0" aria-pressed="true" aria-label="停止（0キー）" title="停止 · 0キー"><span data-ui-icon="Pause" data-ui-icon-size="15"></span></button>
+          <button data-speed="1" aria-pressed="false" aria-label="1倍速（1キー）" title="1倍速 · 1キー"><span data-ui-icon="Play" data-ui-icon-size="15"></span></button>
           <button data-speed="2" aria-pressed="false" aria-label="2倍速（2キー）" title="2倍速 · 2キー">2×</button>
-          <button data-speed="10" aria-pressed="false" aria-label="10倍速以上（3〜9キー）" title="10倍速（3キー）／20〜100倍速（4〜9キー）"><span data-ui-icon="FastForward" data-ui-icon-size="16"></span></button>
+          <button data-speed="10" aria-pressed="false" aria-label="10倍速以上（3〜9キー）" title="10倍速（3キー）／20〜100倍速（4〜9キー）"><span data-ui-icon="FastForward" data-ui-icon-size="15"></span></button>
         </div>
+        <strong class="speed-readout" id="speedReadout">STOP</strong>
       </div>
-      <div class="month-progress" id="monthProgress" role="progressbar" aria-label="今月の進行" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="month-progress-fill"></div></div>
+
+      <div class="clock city-clock"><span id="clockText">1950/01 · 08:00 · 朝</span>
+        <div class="month-progress" id="monthProgress" role="progressbar" aria-label="今月の進行" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="month-progress-fill"></div></div>
+      </div>
+      <div class="city-name" id="cityName" role="textbox" tabindex="0" aria-label="街名" aria-multiline="false" spellcheck="false" title="クリックして改名">蘇我</div>
+      <button class="metric" type="button" data-chart="pop" aria-label="人口グラフを開く"><span class="label">人口</span><strong class="value">0</strong><small id="populationDelta">±0</small></button>
+      <div class="cash-metrics">
+        <button class="metric" type="button" data-chart="money" aria-label="資金グラフを開く"><span class="label">資金</span><strong class="value">$0</strong></button>
+        <button class="metric metric-delta" type="button" data-chart="net" aria-label="収支グラフを開く"><span class="value">$0/月</span></button>
+      </div>
+      <button class="city-feed-ticker" id="cityFeedTicker" type="button" aria-label="都市フィードを開く">
+        <span class="ticker-kicker">CITY FEED</span><span class="ticker-window"><span id="cityFeedTickerText">都市の変化を待っています</span></span><span class="badge" id="cityFeedTickerBadge" hidden>0</span>
+      </button>
+      <button id="trainCabButton" hidden aria-hidden="true" tabindex="-1" aria-label="列車の前面展望へ切り替え"><span data-ui-icon="Train" data-ui-icon-size="17"></span></button>
     </div>
   </div>
 
@@ -867,7 +877,20 @@
         </div>
         <div class="win-right">
           <section class="challenge-panel" id="challengePanel">
-            <div class="fin-head"><span>都市プログラム</span><span id="challengeState">Cityで解放</span></div>
+            <div class="fin-head"><span id="progressionPanelTitle">都市の進捗</span><span id="challengeState">次の目標</span></div>
+            <article class="challenge-card" id="progressionSummary" aria-live="polite">
+              <div><strong id="progressionHeadline">集落を目指す</strong><span id="progressionPercent">0%</span></div>
+              <p id="progressionDetail">人口と開発床面積を増やすと、実在する建設機能が解禁されます。</p>
+              <i id="progressionBar" style="width:0%"></i>
+            </article>
+            <article class="challenge-card" id="crisisPanel" aria-live="assertive" hidden>
+              <div><strong id="crisisTitle">都市危機</strong><span id="crisisDeadline"></span></div>
+              <p id="crisisDetail"></p>
+              <em id="crisisAction"></em>
+              <i id="crisisBar" style="width:0%"></i>
+            </article>
+            <div class="challenge-list" id="activeEventList" aria-live="polite"></div>
+            <div class="fin-head"><span id="objectiveListTitle">都市目標</span><span id="objectiveCount">0 / 6</span></div>
             <div class="challenge-list" id="challengeList"></div>
           </section>
           <div class="adv-list" id="advList" aria-busy="true"></div>
@@ -1036,9 +1059,13 @@
             <div class="terrain-seed-preview-caption"><strong id="newWorldTerrainPreviewSummary">地形を解析中…</strong><span><i class="terrain-start-key"></i>開始地点</span></div>
           </div>
           <div class="new-world-controls">
+            <div class="system-row"><span class="system-label">ゲームモード</span><div class="system-controls"><strong class="system-value" id="newWorldMode">Standard</strong></div></div>
+            <div class="system-note" id="newWorldModeNote">Standardは資金・解禁・都市失敗があります。Sandboxは全解禁・失敗なしですが、この通常の新規開始では選択できません。</div>
             <div class="system-row"><span class="system-label">地形プリセット</span><div class="system-controls"><button class="system-btn" data-system-control="NewGameTerrainPrev">◀</button><strong class="system-value" id="newWorldTerrain">—</strong><button class="system-btn" data-system-control="NewGameTerrainNext">▶</button></div></div>
+            <div class="system-note" id="newWorldTerrainNote">地形ごとに平地、水辺、急斜面の割合が変わり、建設しやすい場所が変わります。</div>
             <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
             <div class="system-row"><span class="system-label">難易度</span><div class="system-controls"><button class="system-btn" data-new-game-difficulty="Easy">Easy</button><button class="system-btn" data-new-game-difficulty="Normal">Normal</button><button class="system-btn" data-new-game-difficulty="Hard">Hard</button></div></div>
+            <div class="system-note" id="newWorldDifficultyNote">Normal：開始資金 $500,000。標準の建設費・維持費・需要・イベントです。</div>
             <div class="system-row"><span class="system-label">開始プラン</span><div class="system-controls"><button class="system-btn" data-new-game-preset="Empty">空の都市</button><button class="system-btn" data-new-game-preset="RailReady">鉄道準備型</button></div></div>
             <div class="system-note" id="newWorldPresetNote">空の土地からすべてを建設します。</div>
             <div class="system-row"><span class="system-label">水位</span><div class="system-controls"><button class="system-btn" id="newWorldWaterDown" data-system-control="NewGameWaterDown">−</button><strong class="system-value" id="newWorldWater">—</strong><button class="system-btn" id="newWorldWaterUp" data-system-control="NewGameWaterUp">＋</button></div></div>
@@ -1164,6 +1191,14 @@
       <fieldset><legend>マテリアル</legend><datalist id="buildingTextureNames"><option value="window01_dark"><option value="window01_light"><option value="window02_dark"><option value="window02_light"><option value="window03_dark"><option value="window04_dark"><option value="brick001"><option value="concrete001"><option value="totan"><option value="tile_roof"><option value="terracotta_tile_dark"><option value="iron_fence"><option value="iron_plate"></datalist>
         <div class="asset-grid3"><label>外壁テクスチャ <input name="facadeTexture" list="buildingTextureNames"></label><label>屋根テクスチャ <input name="roofTexture" list="buildingTextureNames"></label><label>基礎テクスチャ <input name="foundationTexture" list="buildingTextureNames"></label></div>
         <div class="asset-grid3"><label>反射率 <input name="facadeReflectivity" type="number" min="0" max="1" step=".01"></label><label>粗さ <input name="facadeRoughness" type="number" min="0" max="1" step=".01"></label><label>発光 <input name="facadeEmission" type="number" min="0" max="1000" step=".01"></label><label>テクスチャ実寸(m) <input name="facadeTextureScale" type="number" min=".01" step=".1"></label><label>透過方式 <select name="facadeAlphaMode"><option value="0">不透明</option><option value="1">マスク / 切り抜き</option></select></label><label>透過しきい値 <input name="facadeAlphaCutoff" type="number" min="0" max="1" step=".05"></label><label style="display:flex;align-items:center;gap:6px;margin-top:18px"><input name="facadeDoubleSided" type="checkbox" style="width:auto">両面表示</label><label>色 R <input name="facadeR" type="number" min="0" max="1" step=".05"></label><label>色 G <input name="facadeG" type="number" min="0" max="1" step=".05"></label><label>色 B <input name="facadeB" type="number" min="0" max="1" step=".05"></label></div>
+      </fieldset>
+      <fieldset id="assetAppearanceEditor"><legend>外観セット · 壁・屋根・ガラス・トリム・看板</legend>
+        <p>一棟の素材をまとまった配色として登録します。公開後は区画ごとに重み付きで選ばれます。</p>
+        <div id="assetAppearanceList" class="asset-actions"></div>
+        <div class="asset-actions"><button type="button" data-asset-action="addAppearance">+ 外観</button><button type="button" data-asset-action="duplicateAppearance">外観を複製</button><button type="button" data-asset-action="deleteAppearance">外観を削除</button></div>
+        <div class="asset-grid3"><label>外観名 <input name="appearanceName" maxlength="96"></label><label>出現重み <input name="appearanceWeight" type="number" min="0.01" max="1000" step="0.01" value="1"></label><label>素材スロット <select name="appearanceSlot" id="assetAppearanceSlot"></select></label></div>
+        <div class="asset-grid3"><label>テクスチャ <input name="appearanceTexture" list="buildingTextureNames"></label><label>反射率 <input name="appearanceReflectivity" type="number" min="0" max="1" step=".01"></label><label>粗さ <input name="appearanceRoughness" type="number" min="0" max="1" step=".01"></label><label>発光 <input name="appearanceEmission" type="number" min="0" max="1000" step=".01"></label><label>テクスチャ実寸(m) <input name="appearanceTextureScale" type="number" min=".01" step=".1"></label><label>透過方式 <select name="appearanceAlphaMode"><option value="0">不透明</option><option value="1">マスク</option></select></label><label>透過しきい値 <input name="appearanceAlphaCutoff" type="number" min="0" max="1" step=".05"></label><label>色 R <input name="appearanceR" type="number" min="0" max="1" step=".01"></label><label>色 G <input name="appearanceG" type="number" min="0" max="1" step=".01"></label><label>色 B <input name="appearanceB" type="number" min="0" max="1" step=".01"></label><label><input name="appearanceDoubleSided" type="checkbox"> 両面</label></div>
+        <button type="button" data-asset-action="setAppearance">選択中の外観素材を適用</button>
       </fieldset>
       <div id="assetBuilderMetrics" style="color:#9db9ae">オブジェクト 0</div><div id="assetBuilderStatus">プロジェクト未選択</div><div class="asset-actions"><button type="button" data-asset-action="preview">プレビュー / 検証</button><button type="button" data-asset-action="save">プロジェクト保存</button><button type="button" data-asset-action="saveAs">別名保存</button><button type="button" data-asset-action="publish">実行用にビルド</button><button type="button" data-asset-action="place">完成物を配置</button></div>
       <fieldset><legend>列車プリセット</legend><div id="railPresetStatus" style="color:#9ddbb8;min-height:18px">未生成</div><div class="asset-actions"><button type="button" data-asset-action="generateTrain">列車を生成</button><button type="button" data-asset-action="loadTrainPreset">列車を再読込</button><button type="button" data-asset-action="clearTrainPreset">列車を削除</button></div></fieldset>

@@ -11,21 +11,29 @@ const modes = [
   ["Smooth", "滑らか", "Smooth"], ["Slope", "勾配", "Slope"],
 ] as const;
 
+const terrainModeNames = modes.map(([mode]) => mode);
+export const terrainModeSelection = (mode: unknown) =>
+  terrainModeNames.includes(mode as typeof terrainModeNames[number]) ? `terrain.${mode}` : "terrain.Raise";
+export const infrastructureHistoryLabel = (action: "undo" | "redo", english: boolean) =>
+  action === "undo" ? (english ? "Construction undo" : "建設を戻す") :
+    (english ? "Construction redo" : "建設をやり直す");
+
 export function TerrainTray({ close }: FeatureProps) {
   const snapshot = useExternalStore(authoritativeSnapshotStore);
   const terrain = snapshot?.terrain ?? {};
   const english = useEnglishUi();
   const text = trayText(english);
-  const [selectedId, setSelectedId] = useState("terrain.Raise");
-  const [radius, setRadius] = useState(8);
-  const [strength, setStrength] = useState(.8);
-  const [falloff, setFalloff] = useState("Smooth");
+  const [selectedId, setSelectedId] = useState(() => terrainModeSelection(terrain.mode));
+  const [radius, setRadius] = useState(() => Number(terrain.radius) || 8);
+  const [strength, setStrength] = useState(() => Number(terrain.strength) || .8);
+  const [falloff, setFalloff] = useState(() => terrain.falloff || "Smooth");
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   useEffect(() => {
+    setSelectedId(terrainModeSelection(terrain.mode));
     if (Number(terrain.radius)) setRadius(Number(terrain.radius));
     if (Number(terrain.strength)) setStrength(Number(terrain.strength));
     if (terrain.falloff) setFalloff(terrain.falloff);
-  }, [terrain.radius, terrain.strength, terrain.falloff]);
+  }, [terrain.mode, terrain.radius, terrain.strength, terrain.falloff]);
 
   const items: CompactItem[] = modes.map(([mode, ja, en]) => ({
     id:`terrain.${mode}`, label:english ? en : ja, price:english ? "$0 (current)" : "$0（現行）",
@@ -44,11 +52,11 @@ export function TerrainTray({ close }: FeatureProps) {
     <span>{english ? "Radius" : "半径"}</span><button onClick={() => changeRadius(-1)}>−</button><strong>{Math.round(radius)}m</strong><button onClick={() => changeRadius(1)}>＋</button>
     <span className="mp-assist-separator"/><span>{english ? "Strength" : "強さ"}</span><button onClick={() => changeStrength(-.05)}>−</button><strong>{Math.round(strength * 100)}%</strong><button onClick={() => changeStrength(.05)}>＋</button>
     <select value={falloff} onChange={(event) => changeFalloff(event.target.value)} aria-label={english ? "Falloff" : "減衰"}><option value="Smooth">{english ? "Smooth" : "滑らか"}</option><option value="Linear">{english ? "Linear" : "線形"}</option><option value="Constant">{english ? "Constant" : "一定"}</option></select>
-    <button disabled={terrain.canUndo === false} onClick={() => sendCommand("terrainHistory", { action:"undo" })}>↶ Undo</button>
-    <button disabled={terrain.canRedo === false} onClick={() => sendCommand("terrainHistory", { action:"redo" })}>↷ Redo</button>
+    <button disabled={terrain.canUndo !== true} onClick={() => sendCommand("terrainHistory", { action:"undo" })}>↶ Undo</button>
+    <button disabled={terrain.canRedo !== true} onClick={() => sendCommand("terrainHistory", { action:"redo" })}>↷ Redo</button>
     <button className={terrain.underground ? "active" : ""} onClick={() => sendCommand("undergroundView", { enabled:!terrain.underground })}>{english ? "Underground" : "地下表示"}</button>
   </div>;
-  const status = <><strong>CUT {Number(terrain.cut || 0).toFixed(1)}m³ · FILL {Number(terrain.fill || 0).toFixed(1)}m³</strong><span>{Number(terrain.affected || 0).toLocaleString()} {english ? "points affected" : "点を編集"}</span><span className="mp-status-actions"><button disabled={terrain.canInfrastructureUndo === false} onClick={() => sendCommand("infrastructureHistory", { action:"undo" })}>{english ? "Road undo" : "道路を戻す"}</button><button disabled={terrain.canInfrastructureRedo === false} onClick={() => sendCommand("infrastructureHistory", { action:"redo" })}>{english ? "Road redo" : "道路をやり直す"}</button></span></>;
+  const status = <><strong>CUT {Number(terrain.cut || 0).toFixed(1)}m³ · FILL {Number(terrain.fill || 0).toFixed(1)}m³</strong><span>{Number(terrain.affected || 0).toLocaleString()} {english ? "points affected" : "点を編集"}</span><span className="mp-status-actions"><button disabled={terrain.canInfrastructureUndo !== true} onClick={() => sendCommand("infrastructureHistory", { action:"undo" })}>{infrastructureHistoryLabel("undo", english)}</button><button disabled={terrain.canInfrastructureRedo !== true} onClick={() => sendCommand("infrastructureHistory", { action:"redo" })}>{infrastructureHistoryLabel("redo", english)}</button></span></>;
   return <CompactConstructionTray ariaLabel={english ? "Terrain tools" : "地形編集"} title={english ? "Terrain" : "地形編集"}
     items={items} selectedId={selectedId} onSelect={(item) => { setSelectedId(item.id); setDetailsExpanded(false); sendCommand("terrainTool", { mode:item.id.slice(8) }); }}
     close={close} assist={assist} status={status} {...text} detailsExpanded={detailsExpanded}

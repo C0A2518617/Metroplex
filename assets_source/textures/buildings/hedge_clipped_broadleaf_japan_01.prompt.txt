@@ -1,0 +1,5 @@
+Generator: OpenAI built-in image generation
+Date: 2026-09-20
+Use: fully opaque seamless tile candidate for low-poly clipped Japanese hedges
+Prompt: Photorealistic orthographic dense clipped Japanese evergreen broadleaf hedge surface, overlapping irregular small oval 3–6 cm leaves, occasional thin twig glimpses, restrained olive/deep/young greens; straight-on, fully filled and opaque, uniform scale, seamless on all four edges; neutral diffuse overcast exposure with no directional light, cast shadow, large ambient-occlusion pool, or baked macro shading. No flowers, fruit, background, soil, planter, wall, text, logo, watermark, vignette, border, holes, large branches, wet gloss, rows, bands, rosettes, or unique focal landmark.
+Inspection: accepted as the dedicated opaque hedge candidate. Dense leaf coverage and fine branch overlap replace the flat green-box read while keeping large-scale exposure even. Source is 1254 square; measured mean RGB 68.0/82.4/40.7, channel standard deviation 34.0/37.4/28.1, opposite-edge mean absolute difference 20.2. Runtime wrap seam, 0.75 m world scale, mip stability, and color calibration require in-game QA before approval.

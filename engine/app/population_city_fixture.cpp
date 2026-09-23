@@ -1,5 +1,9 @@
 #include "engine/app/population_city_fixture.h"
 #include "engine/graphics/parcel_life_dressing.h"
+#include "engine/graphics/broadleaf_tree.h"
+#include "engine/graphics/forest_lod.h"
+#include "engine/graphics/opaque_hedge.h"
+#include "engine/graphics/parcel_ground_plan.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -981,6 +985,9 @@ PopulationCityConfig hachiyo_city_config() {
     config.blocks_z = 192U;
     config.chunk_count = 192U;
     config.enable_megaregion = true;
+    // The 32 m lattice can hold a complete corner podium when its central
+    // frontage is assigned to one building instead of several narrow lots.
+    config.maximum_frontage = 28.0;
     return config;
 }
 
@@ -994,38 +1001,55 @@ std::span<const MegaregionCityCenter> hachiyo_city_centers() { return hachiyo_ce
 std::vector<CityCivicSite> reserve_city_civic_sites(PopulationCityBlueprint& blueprint) {
     std::vector<CityCivicSite> sites;
     std::vector<bool> used(blueprint.parcels.size(), false);
+    std::vector<bool> chunk_has_buildable(blueprint.config.chunk_count, false);
+    for (const auto& parcel : blueprint.parcels)
+        if (parcel.buildable && parcel.chunk_index < chunk_has_buildable.size())
+            chunk_has_buildable[parcel.chunk_index] = true;
+    const auto region_columns = population_city_region_columns(blueprint.config);
+    const auto region_rows = std::max(1U,
+        blueprint.config.chunk_count / region_columns);
+    const double region_width = blueprint.config.blocks_x *
+        blueprint.config.block_spacing / region_columns;
+    const double region_depth = blueprint.config.blocks_z *
+        blueprint.config.block_spacing / region_rows;
     // Place larger hospitals/schools first. Never consume residential lots,
     // station landings, rail reserves, rivers or narrow roadside strips.
     constexpr std::array<unsigned, 4> order{2U, 3U, 0U, 1U};
     constexpr std::array<double, 4> widths{18.0,16.0,22.0,24.0};
     constexpr std::array<double, 4> depths{14.0,14.0,20.0,18.0};
     for (const auto service : order) {
+        std::vector<std::size_t> eligible;
+        eligible.reserve(blueprint.parcels.size() / 8U);
+        for (std::size_t i = 0; i < blueprint.parcels.size(); ++i) {
+            const auto& p = blueprint.parcels[i];
+            if (!p.civic_site && !p.buildable &&
+                p.district != CityDistrict::StationFront &&
+                (p.open_space == OpenSpaceType::VacantLot ||
+                 p.open_space == OpenSpaceType::ParkingLot ||
+                 p.open_space == OpenSpaceType::Yard ||
+                 p.open_space == OpenSpaceType::School ||
+                 p.open_space == OpenSpaceType::Park) &&
+                p.formation.footprint.width >= widths[service] + .4 &&
+                p.formation.footprint.depth >= depths[service] + .4)
+                eligible.push_back(i);
+        }
         for (std::uint32_t chunk = 0; chunk < blueprint.config.chunk_count; ++chunk) {
-            if (blueprint.config.enable_megaregion && std::none_of(blueprint.parcels.begin(),
-                    blueprint.parcels.end(), [chunk](const auto& p) { return p.buildable && p.chunk_index == chunk; }))
+            if (blueprint.config.enable_megaregion && !chunk_has_buildable[chunk])
                 continue;
             auto best = blueprint.parcels.size();
             auto best_score = std::numeric_limits<std::uint64_t>::max();
             double best_distance=std::numeric_limits<double>::max();
-            for (std::size_t i = 0; i < blueprint.parcels.size(); ++i) {
+            for (const auto i : eligible) {
                 const auto& p = blueprint.parcels[i];
-                if (used[i] || p.civic_site || p.buildable ||
-                    p.district == CityDistrict::StationFront ||
-                    (p.open_space != OpenSpaceType::VacantLot && p.open_space != OpenSpaceType::ParkingLot &&
-                     p.open_space != OpenSpaceType::Yard && p.open_space != OpenSpaceType::School &&
-                     p.open_space != OpenSpaceType::Park) ||
-                    p.formation.footprint.width < widths[service] + .4 ||
-                    p.formation.footprint.depth < depths[service] + .4) continue;
+                if (used[i]) continue;
                 const auto score = mix(blueprint.config.seed ^ (i * 0x9E3779B97F4A7C15ULL) ^
                     (static_cast<std::uint64_t>(chunk) << 32U) ^ service);
                 double distance=0.0;
                 if(blueprint.config.enable_metropolis_hierarchy) {
-                    const auto columns=population_city_region_columns(blueprint.config);
-                    const auto rows=blueprint.config.chunk_count/columns;
-                    const double cell_width=blueprint.config.blocks_x*blueprint.config.block_spacing/columns;
-                    const double cell_depth=blueprint.config.blocks_z*blueprint.config.block_spacing/rows;
-                    const double dx=p.formation.footprint.center_x/cell_width-(chunk%columns+.5);
-                    const double dz=p.formation.footprint.center_z/cell_depth-(chunk/columns+.5);
+                    const double dx=p.formation.footprint.center_x/region_width-
+                        (chunk%region_columns+.5);
+                    const double dz=p.formation.footprint.center_z/region_depth-
+                        (chunk/region_columns+.5);
                     distance=dx*dx+dz*dz;
                 }
                 // A large campus may serve the adjacent district when no
@@ -1115,7 +1139,11 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             return ::metroplex::app::district_for(x, z, width, depth);
         const auto [index, distance] = megaregion_center_at(x / width, z / depth);
         const auto& city = hachiyo_centers[index];
-        if (distance < .24) return index == 0 ? CityDistrict::Cbd : CityDistrict::Subcenter;
+        // Settlement radii describe whole urban centres. A 0.24 cutoff left
+        // only a few tower blocks at each heart and immediately fell to low
+        // residential roofs, making the 80M skyline look flat and scattered.
+        if (distance < (index == 0 ? .60 : .52))
+            return index == 0 ? CityDistrict::Cbd : CityDistrict::Subcenter;
         if (city.specialty == CityDistrict::Industrial && distance < .72 && x / width > city.x)
             return CityDistrict::Industrial;
         return distance > .78 ? CityDistrict::Suburban : CityDistrict::Residential;
@@ -1789,9 +1817,76 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
         ++ordinal;
         }
     }
+    // Conservative broad phase for parcel authoring. Every previously
+    // accepted parcel is indexed by all block-sized cells touched by its AABB;
+    // queries still run the original exact OBB predicate. This avoids relying
+    // on an inferred cross-block separation invariant.
+    std::vector<std::vector<std::size_t>> authored_overlap_cells(
+        static_cast<std::size_t>(config.blocks_x) * config.blocks_z);
+    std::vector<std::size_t> authored_overlap_stamps;
+    std::size_t authored_overlap_indexed = 0U;
+    std::size_t authored_overlap_query = 0U;
+    const auto authored_cell_range = [&](const building::ParcelFootprint& footprint) {
+        const auto bounds = expanded_footprint_bounds(footprint, 0.0);
+        const auto column = [&](double value) {
+            return static_cast<std::size_t>(std::clamp(
+                std::floor(value / config.block_spacing), 0.0,
+                static_cast<double>(config.blocks_x - 1U)));
+        };
+        const auto row = [&](double value) {
+            return static_cast<std::size_t>(std::clamp(
+                std::floor(value / config.block_spacing), 0.0,
+                static_cast<double>(config.blocks_z - 1U)));
+        };
+        return std::array<std::size_t, 4U>{column(bounds.minimum_x),
+            row(bounds.minimum_z), column(bounds.maximum_x), row(bounds.maximum_z)};
+    };
+    const auto index_authored_parcels = [&]() {
+        authored_overlap_stamps.resize(result.parcels.size(), 0U);
+        while (authored_overlap_indexed < result.parcels.size()) {
+            const auto range = authored_cell_range(result.parcels[
+                authored_overlap_indexed].formation.footprint);
+            for (auto row = range[1U]; row <= range[3U]; ++row)
+                for (auto column = range[0U]; column <= range[2U]; ++column)
+                    authored_overlap_cells[row * config.blocks_x + column]
+                        .push_back(authored_overlap_indexed);
+            ++authored_overlap_indexed;
+        }
+    };
     for (std::uint32_t z = 0U; z < config.blocks_z; ++z) {
         for (std::uint32_t x = 0U; x < config.blocks_x; ++x) {
             const auto block_parcel_start = result.parcels.size();
+            const auto overlaps_existing_parcel = [&](const building::ParcelFootprint& footprint,
+                                                       bool buildable_only) {
+                if (!config.enable_megaregion)
+                    return std::any_of(result.parcels.begin(), result.parcels.end(),
+                        [&](const auto& other) {
+                            return (!buildable_only || other.buildable) &&
+                                other.open_space != OpenSpaceType::RailCorridor &&
+                                footprints_overlap(footprint,
+                                    other.formation.footprint);
+                        });
+                index_authored_parcels();
+                ++authored_overlap_query;
+                const auto range = authored_cell_range(footprint);
+                for (auto row = range[1U]; row <= range[3U]; ++row) {
+                    for (auto column = range[0U]; column <= range[2U]; ++column) {
+                        for (const auto index : authored_overlap_cells[
+                                row * config.blocks_x + column]) {
+                            if (authored_overlap_stamps[index] ==
+                                authored_overlap_query) continue;
+                            authored_overlap_stamps[index] =
+                                authored_overlap_query;
+                            const auto& other = result.parcels[index];
+                            if ((!buildable_only || other.buildable) &&
+                                other.open_space != OpenSpaceType::RailCorridor &&
+                                footprints_overlap(footprint,
+                                    other.formation.footprint)) return true;
+                        }
+                    }
+                }
+                return false;
+            };
             const double center_x = (xs[x] + xs[x + 1U]) * 0.5;
             const double center_z = (zs[z] + zs[z + 1U]) * 0.5;
             const auto random = mix(config.seed ^ (static_cast<std::uint64_t>(z) << 32U) ^ x);
@@ -1800,6 +1895,8 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 district_for(center_x, center_z, city_width, city_depth);
             const double nx = city_width > 0.0 ? center_x / city_width : 0.5;
             const double nz = city_depth > 0.0 ? center_z / city_depth : 0.5;
+            const double megaregion_center_distance = config.enable_megaregion ?
+                megaregion_center_at(nx, nz).second : 1.0;
             const auto open_roll = mix(random ^ 0xA5A5A5A5ULL) % 100U;
             const double rail_z = rail_corridor_z_at(config, city_width, city_depth, center_x);
             const bool reserve_rail_corridor = rail_intersects_block(x, z);
@@ -1824,7 +1921,12 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
             // right-of-way remains visually continuous. Other inactive cells
             // simply become the irregular urban edge / internal void.
             if (!active_block(x, z) && !reserve_rail_corridor) continue;
-            const auto open_space_threshold = district == CityDistrict::Industrial ? 22U :
+            const auto open_space_threshold = config.enable_megaregion &&
+                (district == CityDistrict::Cbd ||
+                 district == CityDistrict::Subcenter ||
+                 district == CityDistrict::StationFront) ?
+                    (megaregion_center_distance < .38 ? 2U : 4U) :
+                district == CityDistrict::Industrial ? 22U :
                 district == CityDistrict::Suburban ? 18U :
                 district == CityDistrict::StationFront ? 8U :
                 district == CityDistrict::Cbd ? 10U : 14U;
@@ -1958,7 +2060,11 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 mix(side_random ^ 0x534B594C494E45ULL) % 100U;
             const bool consolidated_skyline_block = !secondary_rail_side &&
                 skyline_district &&
-                (station_skyline_block || (tamagawa_scale && skyline_consolidation_roll <
+                (station_skyline_block ||
+                 (config.enable_megaregion && skyline_consolidation_roll <
+                    (megaregion_center_distance < .30 ? 76U :
+                     megaregion_center_distance < .52 ? 62U : 46U)) ||
+                 (tamagawa_scale && skyline_consolidation_roll <
                     (district == CityDistrict::Cbd ? 24U : 16U)) ||
                  (near_rail_axis && skyline_consolidation_roll <
                     (megacity_scale ? 58U : metropolitan_scale ? 36U :
@@ -1971,6 +2077,20 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 district == CityDistrict::Residential ? 4U :
                 district == CityDistrict::StationFront ||
                     district == CityDistrict::Cbd ? (tamagawa_scale ? 3U : 2U) : 3U;
+            // Hachiyo's 32 m block can fit an actual broad authored plan only
+            // with one frontage column; two columns max out near 11.5 m after
+            // road setbacks. Mix single broad parcels, paired street walls and
+            // three fine-grained columns within the same centre districts.
+            const auto frontage_roll = mix(side_random ^ 0x42524F4144535452ULL) % 100U;
+            const bool wide_urban_block = config.enable_megaregion &&
+                !reserve_rail_corridor &&
+                ((district == CityDistrict::Subcenter && frontage_roll < 38U) ||
+                 ((district == CityDistrict::StationFront ||
+                    district == CityDistrict::Cbd) && frontage_roll < 24U));
+            const bool broad_subcenter_block = config.enable_megaregion &&
+                district == CityDistrict::Subcenter && frontage_roll < 70U;
+            if (broad_subcenter_block) preferred_count = 2U;
+            if (wide_urban_block) preferred_count = 1U;
             if (consolidated_skyline_block) preferred_count = 1U;
             if (reserve_rail_corridor) {
                 if (district == CityDistrict::Industrial && secondary_rail_side)
@@ -2009,7 +2129,9 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 !consolidated_skyline_block;
             const bool metropolitan_two_sided_tower_block =
                 (metropolitan_scale || regional_scale) && !tamagawa_scale &&
-                consolidated_skyline_block && !reserve_rail_corridor;
+                consolidated_skyline_block && !reserve_rail_corridor &&
+                !config.enable_metropolitan_redevelopment &&
+                !config.enable_megaregion;
             const bool double_frontage_rows =
                 (ordinary_housing_district || two_sided_urban_block ||
                     metropolitan_two_sided_tower_block) &&
@@ -2034,7 +2156,10 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                     ordinary_housing_district ?
                         std::min(config.maximum_frontage,
                             district == CityDistrict::Suburban ? 9.0 : 7.25) :
-                    dense_frontage ? std::min(config.maximum_frontage, 7.5) : config.maximum_frontage;
+                    dense_frontage ? std::min(config.maximum_frontage, 7.5) :
+                    (config.enable_metropolitan_redevelopment || config.enable_megaregion) &&
+                        !consolidated_skyline_block ?
+                        std::min(config.maximum_frontage,18.0) : config.maximum_frontage;
                 const double district_min_frontage = district == CityDistrict::Industrial ?
                     std::min(district_max_frontage, 10.0) :
                     ordinary_housing_district ?
@@ -2070,7 +2195,9 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 const bool regional_off_axis_tower = regional_scale &&
                     !near_rail_axis && ((candidate_random >> 25U) % 100U < 22U);
                 const bool skyline_tower_candidate = skyline_district &&
-                    ((tamagawa_scale && consolidated_skyline_block) ||
+                    ((config.enable_megaregion &&
+                        megaregion_center_distance < .72) ||
+                     (tamagawa_scale && consolidated_skyline_block) ||
                         near_rail_axis || metropolitan_off_axis_tower ||
                         regional_off_axis_tower) &&
                     frontage_column == skyline_slot && config.maximum_frontage >= 13.0;
@@ -2093,6 +2220,23 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                                 ((candidate_random >> 31U) % 12U)) :
                             static_cast<std::uint16_t>(12U +
                                 ((candidate_random >> 31U) % 9U));
+                }
+                if (config.enable_megaregion && skyline_tower_candidate &&
+                    !secondary_rail_side) {
+                    // Every centre has a legible crest and descending shoulder.
+                    // The footprint choice below determines whether this site
+                    // can carry the height; narrow neighbouring lots become
+                    // the continuous mid-rise street wall instead.
+                    const bool primary_centre =
+                        megaregion_center_at(nx, nz).first == 0U;
+                    const auto variation = static_cast<std::uint16_t>(
+                        (candidate_random >> 31U) % 15U);
+                    floors = megaregion_center_distance < .27 ?
+                        static_cast<std::uint16_t>((primary_centre ? 50U : 36U) + variation) :
+                        megaregion_center_distance < .48 ?
+                        static_cast<std::uint16_t>((primary_centre ? 35U : 26U) + variation) :
+                        static_cast<std::uint16_t>((primary_centre ? 22U : 18U) +
+                            variation / 2U);
                 }
                 const auto secondary_height_limit = megacity_scale ? 14U :
                     metropolitan_scale ? 9U :
@@ -2134,9 +2278,19 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                         std::max(1.0, district_max_frontage - district_min_frontage + 1.0)));
                 if (floors >= 10U) width = std::max(width, 13.0);
                 width = std::min(width, slot_maximum_frontage);
+                const bool metropolitan_site =
+                    (config.enable_metropolitan_redevelopment || config.enable_megaregion) &&
+                    consolidated_skyline_block && !reserve_rail_corridor && floors>=10U;
+                if(metropolitan_site)
+                    width=std::max(width,std::min(slot_maximum_frontage,30.0));
+                if (wide_urban_block && use == building::BuildingUse::Residential &&
+                    floors >= 4U)
+                    width = std::max(width, std::min(slot_maximum_frontage,
+                        12.5 + unit(candidate_random ^ 0x5245535749445448ULL) * 3.0));
                 const bool central_streetwall = !consolidated_skyline_block &&
                     (district == CityDistrict::StationFront ||
-                        district == CityDistrict::Cbd) &&
+                        district == CityDistrict::Cbd || broad_subcenter_block ||
+                        wide_urban_block) &&
                     (use == building::BuildingUse::Commercial ||
                         use == building::BuildingUse::Office);
                 if (central_streetwall) {
@@ -2164,6 +2318,8 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                 const double maximum_depth = safe_depth - parcel_gap;
                 if (maximum_depth + 1.0e-6 < minimum_depth) continue;
                 depth = std::clamp(depth, minimum_depth, maximum_depth);
+                if(metropolitan_site)
+                    depth=std::max(depth,std::min(maximum_depth,28.0));
                 if (floors >= 10U && (width < 13.0 || depth < 10.0)) {
                     // The rail split can create a valid but shallow frontage.
                     // Keep it urban without asking the high-rise mesh to fit a
@@ -2399,10 +2555,7 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                     frontage_pose->rotation};
                 if (footprint_intersects_any_road(result.roads, parcel.formation.footprint) ||
                     footprint_intersects_rail(config, parcel.formation.footprint) ||
-                    std::any_of(result.parcels.begin(), result.parcels.end(), [&](const auto& other) {
-                        return other.buildable && footprints_overlap(
-                            parcel.formation.footprint, other.formation.footprint);
-                    })) continue;
+                    overlaps_existing_parcel(parcel.formation.footprint, true)) continue;
                 // Preserve land ownership and footprints while giving the 100K
                 // centre a mid-rise street wall punctuated by fewer landmarks.
                 // This affects newly generated fixtures, never loaded saves.
@@ -2617,13 +2770,8 @@ PopulationCityBlueprint make_population_city_blueprint(PopulationCityConfig conf
                         residual_width, residual_depth, 0.0};
                     if (footprint_intersects_any_road(result.roads, footprint) ||
                         footprint_intersects_rail(config, footprint)) continue;
-                    const bool overlaps_existing = std::any_of(
-                        result.parcels.begin(), result.parcels.end(),
-                        [&](const auto& existing) {
-                            return existing.open_space != OpenSpaceType::RailCorridor &&
-                                footprints_overlap(footprint,
-                                    existing.formation.footprint);
-                        });
+                    const bool overlaps_existing =
+                        overlaps_existing_parcel(footprint, false);
                     if (overlaps_existing) continue;
                     selected_area = area;
                     selected_residual = footprint;
@@ -3260,6 +3408,42 @@ PopulationCityMetrics measure_population_city_blueprint(const PopulationCityBlue
         previous_width = width; previous_depth = depth;
     }
     if (current_run > 1U) ++metrics.repeated_footprint_runs;
+    // Broad-phase building overlap checks by the same city cells used to author
+    // the fixture.  The former all-pairs pass was quadratic (and dominated the
+    // 80M Hachiyo startup) even though almost every parcel can only overlap
+    // parcels in its own or an adjacent cell.  A parcel is entered in every
+    // cell touched by its axis-aligned bounds; the existing oriented-footprint
+    // test remains the authoritative narrow phase, so metrics and validation
+    // results are unchanged.
+    const bool valid_overlap_grid = blueprint.config.blocks_x > 0U &&
+        blueprint.config.blocks_z > 0U &&
+        finite_positive(blueprint.config.block_spacing);
+    // measure_population_city_blueprint is public and historically tolerated
+    // partially constructed blueprints. Keep that behaviour: an invalid grid
+    // becomes one broad-phase cell, which is exactly the former all-pairs pass.
+    const auto overlap_columns = valid_overlap_grid ?
+        static_cast<std::size_t>(blueprint.config.blocks_x) : 1U;
+    const auto overlap_rows = valid_overlap_grid ?
+        static_cast<std::size_t>(blueprint.config.blocks_z) : 1U;
+    std::vector<std::vector<std::size_t>> overlap_cells(overlap_columns * overlap_rows);
+    std::vector<std::size_t> overlap_candidate_stamp(blueprint.parcels.size(), 0U);
+    const auto overlap_cell_range = [&](const building::ParcelFootprint& footprint) {
+        if (!valid_overlap_grid)
+            return std::array<std::size_t, 4U>{0U, 0U, 0U, 0U};
+        const auto bounds = expanded_footprint_bounds(footprint, 0.0);
+        const auto column = [&](double x) {
+            return static_cast<std::size_t>(std::clamp(
+                std::floor(x / blueprint.config.block_spacing), 0.0,
+                static_cast<double>(overlap_columns - 1U)));
+        };
+        const auto row = [&](double z) {
+            return static_cast<std::size_t>(std::clamp(
+                std::floor(z / blueprint.config.block_spacing), 0.0,
+                static_cast<double>(overlap_rows - 1U)));
+        };
+        return std::array<std::size_t, 4U>{column(bounds.minimum_x),
+            row(bounds.minimum_z), column(bounds.maximum_x), row(bounds.maximum_z)};
+    };
     for (std::size_t first_index = 0U; first_index < blueprint.parcels.size(); ++first_index) {
         const auto& first = blueprint.parcels[first_index];
         if (!first.buildable) continue;
@@ -3267,12 +3451,20 @@ PopulationCityMetrics measure_population_city_blueprint(const PopulationCityBlue
             ++metrics.building_road_clearance_violations;
         if (footprint_intersects_rail(blueprint.config, first.formation.footprint))
             ++metrics.building_rail_clearance_violations;
-        for (std::size_t second_index = first_index + 1U;
-             second_index < blueprint.parcels.size(); ++second_index) {
-            const auto& second = blueprint.parcels[second_index];
-            if (second.buildable && footprints_overlap(
-                    first.formation.footprint, second.formation.footprint))
-                ++metrics.building_building_overlap_violations;
+        const auto range = overlap_cell_range(first.formation.footprint);
+        const auto stamp = first_index + 1U;
+        for (auto row = range[1U]; row <= range[3U]; ++row) {
+            for (auto column = range[0U]; column <= range[2U]; ++column) {
+                auto& cell = overlap_cells[row * overlap_columns + column];
+                for (const auto second_index : cell) {
+                    if (overlap_candidate_stamp[second_index] == stamp) continue;
+                    overlap_candidate_stamp[second_index] = stamp;
+                    if (footprints_overlap(first.formation.footprint,
+                            blueprint.parcels[second_index].formation.footprint))
+                        ++metrics.building_building_overlap_violations;
+                }
+                cell.push_back(first_index);
+            }
         }
     }
 
@@ -3653,6 +3845,8 @@ struct LandscapeWriter {
     std::size_t maximum_vertices;
     std::size_t maximum_indices;
     bool truncated = false;
+    std::vector<building::ParcelFootprint>* public_ground = nullptr;
+    std::vector<std::vector<std::array<double,2>>>* public_polygons = nullptr;
 
     [[nodiscard]] bool can_add(std::size_t vertices, std::size_t indices) noexcept {
         if (vertices > maximum_vertices - std::min(maximum_vertices, mesh.vertices.size()) ||
@@ -3820,64 +4014,13 @@ struct LandscapeWriter {
         return true;
     }
 
-    // A small faceted broadleaf crown. Varying ring radii and centres gives
-    // the city a tree silhouette instead of the former green cylinder while
-    // staying cheap enough for the 50K fixture.
+    // Compact branchlet cards preserve the former crown's exact index budget.
     bool foliage_crown(double cx, double y, double cz, double radius,
                        double height, const std::array<float, 4>& color,
                        std::uint64_t shape_seed, std::uint32_t segments = 10U) {
-        constexpr std::size_t ring_count = 4U;
-        if (segments < 6U || radius <= 0.0 || height <= 0.0 ||
-            !can_add(ring_count * static_cast<std::size_t>(segments) + 2U,
-                static_cast<std::size_t>(segments) * 24U)) return false;
-
-        constexpr std::array<double, ring_count> ring_height{{0.08, 0.34, 0.68, 0.92}};
-        constexpr std::array<double, ring_count> ring_radius{{0.42, 1.00, 0.82, 0.34}};
-        const auto signed_unit = [](std::uint64_t bits) {
-            return static_cast<double>(bits & 0xFFU) / 127.5 - 1.0;
-        };
-        const double offset_x = signed_unit(shape_seed >> 8U) * radius * 0.12;
-        const double offset_z = signed_unit(shape_seed >> 20U) * radius * 0.12;
-        const double phase = static_cast<double>((shape_seed >> 32U) & 0xFFU) /
-            255.0 * 2.0 * pi;
-
-        const auto bottom_center = vertex(static_cast<float>(cx),
-            static_cast<float>(y), static_cast<float>(cz), color);
-        const auto top_center = vertex(static_cast<float>(cx + offset_x),
-            static_cast<float>(y + height), static_cast<float>(cz + offset_z), color);
-        std::array<std::vector<std::uint32_t>, ring_count> rings;
-        for (std::size_t ring = 0U; ring < ring_count; ++ring) {
-            rings[ring].reserve(segments);
-            const double amount = ring_height[ring];
-            const double ring_cx = cx + offset_x * amount;
-            const double ring_cz = cz + offset_z * amount;
-            for (std::uint32_t index = 0U; index < segments; ++index) {
-                const double angle = phase + 2.0 * pi *
-                    static_cast<double>(index) / static_cast<double>(segments) +
-                    (ring & 1U ? pi / static_cast<double>(segments) : 0.0);
-                const double irregular = 1.0 + 0.055 *
-                    std::sin(angle * 3.0 + static_cast<double>(ring));
-                rings[ring].push_back(vertex(
-                    static_cast<float>(ring_cx + std::cos(angle) * radius *
-                        ring_radius[ring] * irregular),
-                    static_cast<float>(y + height * amount),
-                    static_cast<float>(ring_cz + std::sin(angle) * radius *
-                        ring_radius[ring] * irregular), color));
-            }
-        }
-        for (std::uint32_t index = 0U; index < segments; ++index) {
-            const auto next = (index + 1U) % segments;
-            if (!triangle(bottom_center, rings[0U][next], rings[0U][index]))
-                return false;
-            for (std::size_t ring = 0U; ring + 1U < ring_count; ++ring) {
-                if (!triangle(rings[ring][index], rings[ring][next],
-                        rings[ring + 1U][next]) ||
-                    !triangle(rings[ring][index], rings[ring + 1U][next],
-                        rings[ring + 1U][index])) return false;
-            }
-            if (!triangle(rings[ring_count - 1U][index],
-                    rings[ring_count - 1U][next], top_center)) return false;
-        }
+        if(segments<6U || radius<=0.0 || height<=0.0 ||
+            !can_add(segments*8U,segments*24U)) return false;
+        graphics::append_compact_foliage_crown(mesh,cx,y,cz,radius,height,color,shape_seed,segments);
         return true;
     }
 
@@ -4004,6 +4147,26 @@ void append_population_city_periurban_band(
     const double inner_setback = std::max(9.0,
         blueprint.config.block_spacing * 0.34);
     const double rail_extension = band_depth * 1.45;
+    const bool hachiyo_hills = terrain != nullptr &&
+        terrain::terrain_generator_is_hachiyo(terrain->config().generator_version);
+    const auto natural_hillside = [&](const LandscapeGroundPoint& point) {
+        return hachiyo_hills && terrain->sample_render_height(point[0U], point[1U]) > 1.0F;
+    };
+    const auto touches_natural_hillside = [&](const std::vector<LandscapeGroundPoint>& polygon) {
+        if (!hachiyo_hills) return false;
+        LandscapeGroundPoint center{};
+        for (std::size_t i = 0U; i < polygon.size(); ++i) {
+            const auto& a = polygon[i];
+            const auto& b = polygon[(i + 1U) % polygon.size()];
+            if (natural_hillside(a) || natural_hillside({(a[0U] + b[0U]) * 0.5,
+                    (a[1U] + b[1U]) * 0.5})) return true;
+            center[0U] += a[0U];
+            center[1U] += a[1U];
+        }
+        center[0U] /= polygon.size();
+        center[1U] /= polygon.size();
+        return natural_hillside(center);
+    };
 
     const auto object_conflicts = [&](const building::ParcelFootprint& footprint,
                                       double rail_clearance) {
@@ -4046,6 +4209,7 @@ void append_population_city_periurban_band(
     };
 
     const auto append_tree = [&](double x, double z, std::uint64_t random) {
+        if (natural_hillside({x, z})) return;
         const double radius = 0.88 + unit(random >> 11U) * 0.46;
         const building::ParcelFootprint footprint{
             x, z, radius * 2.0, radius * 2.0, 0.0};
@@ -4112,6 +4276,9 @@ void append_population_city_periurban_band(
                 point_at(boundaries[field + 1U], inner_second),
                 point_at(boundaries[field + 1U], outer_second),
                 point_at(boundaries[field], outer_first)};
+            // Four-corner fields span hundreds of metres. A single triangle
+            // fan would cut through the Hachiyo hillside between its corners.
+            if (touches_natural_hillside(polygon)) continue;
             const auto color_index = static_cast<std::size_t>(
                 (side * 2U + field + (random & 1U)) %
                     field_colors.size());
@@ -4178,6 +4345,10 @@ void append_population_city_periurban_band(
             const double length = outer - inner_setback;
             const double center_distance = (outer + inner_setback) * 0.5;
             const auto center = point_at(boundaries[boundary], center_distance);
+            const std::vector<LandscapeGroundPoint> division{
+                point_at(boundaries[boundary], inner_setback),
+                point_at(boundaries[boundary], outer), center};
+            if (touches_natural_hillside(division)) continue;
             const building::ParcelFootprint division_footprint{
                 center[0U], center[1U],
                 horizontal ? 0.90 : length,
@@ -4358,6 +4529,7 @@ void append_buildable_lot_ground(LandscapeWriter& writer, const CityParcelBluepr
     };
 
     constexpr std::array<float, 4> residential_soil{{0.36F, 0.39F, 0.31F, 1.0F}};
+    constexpr std::array<float, 4> residential_earth{{0.39F, 0.34F, 0.27F, 1.0F}};
     constexpr std::array<float, 4> residential_gravel{{0.40F, 0.40F, 0.36F, 1.0F}};
     constexpr std::array<float, 4> residential_concrete{{0.44F, 0.45F, 0.42F, 1.0F}};
     constexpr std::array<float, 4> commercial_paving{{0.27F, 0.29F, 0.30F, 1.0F}};
@@ -4467,25 +4639,38 @@ void append_buildable_lot_ground(LandscapeWriter& writer, const CityParcelBluepr
     }
 
     std::array<float, 4> ground = residential_soil;
+    std::uint32_t ground_texture = 0U;
     if (industrial) ground = (random & 1U) == 0U ? industrial_concrete : industrial_asphalt;
     else if (paved) ground = (random & 1U) == 0U ? commercial_paving : commercial_light_paving;
     else {
-        const auto surface_roll = random % 10U;
-        ground = surface_roll < 5U ? residential_soil :
-            surface_roll < 8U ? residential_gravel : residential_concrete;
+        // One selector owns both colour and texture. The former independent
+        // rolls paired a soil tint with pale gravel (or vice versa) and made
+        // most housing lots read as white editor slabs. Japanese residential
+        // backland is a stable mixture of sparse groundcover, compacted earth
+        // and gravel; the separate access strips below remain concrete.
+        const auto surface_roll = (random >> 4U) % 10U;
+        if (surface_roll < 4U) {
+            ground = residential_soil;
+            ground_texture = graphics::parcel_life_ground_weedy_soil_texture;
+        } else if (surface_roll < 7U) {
+            ground = residential_earth;
+            ground_texture = graphics::parcel_life_ground_compacted_earth_texture;
+        } else if (surface_roll < 9U) {
+            ground = residential_gravel;
+            ground_texture = graphics::parcel_life_ground_gravel_02_texture;
+        } else {
+            ground = residential_concrete;
+            ground_texture = graphics::parcel_life_ground_concrete_texture;
+        }
     }
-    std::uint32_t ground_texture = 0U;
     if (industrial) {
         ground_texture = (random & 1U) == 0U ?
-            graphics::parcel_life_ground_compacted_earth_texture :
-            graphics::parcel_life_ground_gravel_02_texture;
-    } else if (!paved) {
-        const auto texture_roll = (random >> 4U) % 10U;
-        ground_texture = texture_roll == 0U ?
-            graphics::parcel_life_ground_weedy_soil_texture :
-            texture_roll < 5U ? graphics::parcel_life_ground_gravel_01_texture :
-            texture_roll < 8U ? graphics::parcel_life_ground_gravel_02_texture :
-            graphics::parcel_life_ground_compacted_earth_texture;
+            graphics::parcel_life_ground_concrete_texture :
+            graphics::parcel_life_ground_asphalt_texture;
+    } else if (paved) {
+        ground_texture = (random & 1U) == 0U ?
+            graphics::parcel_life_ground_asphalt_texture :
+            graphics::parcel_life_ground_concrete_texture;
     }
     const auto ground_material = ground_texture == 0U ? 0U :
         graphics::parcel_life_ground_material_marker | ground_texture;
@@ -4716,6 +4901,8 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                        std::size_t* river_water_segments = nullptr,
                        std::size_t* river_footbridges = nullptr) {
     const auto& footprint = parcel.formation.footprint;
+    if(writer.public_ground && parcel.open_space!=OpenSpaceType::RailCorridor)
+        writer.public_ground->push_back(footprint);
     const double x = footprint.center_x;
     const double z = footprint.center_z;
     // Open-space surfaces sit above the block-wide urban base.  The former
@@ -4734,7 +4921,9 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
     constexpr std::array<float, 4> asphalt{{0.18F, 0.19F, 0.20F, 1.0F}};
     constexpr std::array<float, 4> white{{0.88F, 0.86F, 0.71F, 1.0F}};
     constexpr std::array<float, 4> concrete{{0.48F, 0.50F, 0.48F, 1.0F}};
-    constexpr std::array<float, 4> pedestrian_paver{{0.59F, 0.58F, 0.53F, 1.0F}};
+    // Dry pedestrian concrete is a mid-value mineral surface, not white
+    // paint. The shader supplies aggregate and weather-scale variation.
+    constexpr std::array<float, 4> pedestrian_paver{{0.40F, 0.405F, 0.38F, 1.0F}};
     constexpr std::array<float, 4> station_path{{0.42F, 0.44F, 0.40F, 1.0F}};
     constexpr std::array<float, 4> tactile_paver{{0.72F, 0.55F, 0.12F, 1.0F}};
     constexpr std::array<float, 4> school{{0.73F, 0.57F, 0.34F, 1.0F}};
@@ -4757,6 +4946,12 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                                  const std::array<float, 4>& color, double base_y_offset = 0.0,
                                  std::uint32_t asset_material = 0U) {
         const auto point = local_point(local_x, local_z);
+        if(color==hedge && item_width>.12 && item_depth>.12) {
+            if(!writer.can_add(graphics::opaque_hedge_vertices,graphics::opaque_hedge_indices))return false;
+            graphics::append_opaque_hedge(writer.mesh,point[0],y+base_y_offset,point[1],item_width,.42,
+                item_depth,rotation,mix(config.seed^static_cast<std::uint64_t>(std::abs(point[0]*113+point[1]*17))));
+            return true;
+        }
         return writer.quad_rotated(point[0], y + base_y_offset, point[1], item_width,
             item_depth, rotation, color, asset_material);
     };
@@ -4780,6 +4975,12 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
     const auto box_local = [&](double local_x, double local_z, double item_width, double item_height, double item_depth,
                                const std::array<float, 4>& color, double base_y_offset = 0.0) {
         const auto point = local_point(local_x, local_z);
+        if(color==hedge) {
+            if(!writer.can_add(graphics::opaque_hedge_vertices,graphics::opaque_hedge_indices))return false;
+            graphics::append_opaque_hedge(writer.mesh,point[0],y+base_y_offset,point[1],item_width,item_height,
+                item_depth,rotation,mix(config.seed^static_cast<std::uint64_t>(std::abs(point[0]*113+point[1]*17))));
+            return true;
+        }
         return writer.box_rotated(point[0], y + base_y_offset, point[1], item_width, item_height, item_depth, rotation, color);
     };
     const auto box_local_heading = [&](double local_x, double local_z,
@@ -4806,28 +5007,14 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
         const auto crown_color = (tree_seed & 1U) == 0U ?
             std::array<float, 4>{{.20F,.36F,.18F,1.0F}} :
             std::array<float, 4>{{.14F,.29F,.17F,1.0F}};
-        const double trunk_radius = std::clamp(crown_radius * 0.115, 0.09, 0.22);
         const double crown_height = std::max(1.25, crown_radius * 1.55);
-        // Tall, narrow trees must not expose a bare pole above their crown.
-        // Crown placement still uses the authored height; stop the trunk well
-        // inside the common volume of the three foliage lobes.
-        const double visible_trunk_height=std::min(trunk_height,
-            trunk_height*.52+crown_height*.58);
-        if (!writer.cylinder(point[0], y + base_y_offset, point[1],
-                trunk_radius, visible_trunk_height, trunk, 8U)) return false;
-        // Three offset lobes preserve the original planting envelope while
-        // breaking the single faceted balloon silhouette. Shade is in the
-        // geometry as well as the palette; no billboard/image substitution.
-        for (unsigned lobe = 0; lobe < 3; ++lobe) {
-            const double angle = lobe * 2.094395102 + unit(tree_seed) * 6.28;
-            auto color = crown_color;
-            for (unsigned c = 0; c < 3; ++c) color[c] *= .92F + lobe * .065F;
-            if (!writer.foliage_crown(point[0] + std::cos(angle) * crown_radius * .30,
-                y + base_y_offset + trunk_height * .52 + (lobe == 1 ? crown_height * .13 : 0.0),
-                point[1] + std::sin(angle) * crown_radius * .30,
-                crown_radius * .68, crown_height * .82, color,
-                mix(tree_seed + lobe), 8U)) return false;
-        }
+        if(!writer.can_add(graphics::broadleaf_tree_vertices,graphics::broadleaf_tree_indices))
+            return false;
+        auto shaded=crown_color;
+        for(unsigned c=0;c<3;++c) shaded[c]*=.66F;
+        graphics::append_broadleaf_tree(writer.mesh,point[0],y+base_y_offset,point[1],
+            trunk_height*.52+crown_height*.95,crown_radius,tree_seed,
+            static_cast<unsigned>(tree_seed&3U),shaded,crown_color);
         return true;
     };
     const auto parked_car_local = [&](double cx, double cz, const std::array<float,4>& color) {
@@ -4874,6 +5061,8 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
     const auto textured_ground = [](std::uint32_t texture) {
         return graphics::parcel_life_ground_material_marker | texture;
     };
+    const auto meadow_ground = textured_ground(
+        graphics::parcel_life_ground_weedy_soil_texture);
     const auto append_station_transition_ground = [&]() {
         // Continue the bounded maintenance surface toward the fence, then
         // clip it against the actual curved rail reserve. A lawn here made
@@ -4939,16 +5128,30 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
         if (output.size() < 3U ||
             !writer.can_add(output.size(), (output.size() - 2U) * 3U))
             return false;
-        std::vector<std::uint32_t> vertices;
-        vertices.reserve(output.size());
-        for (const auto& point : output)
-            vertices.push_back(writer.vertex(static_cast<float>(point[0]),
-                static_cast<float>(y), static_cast<float>(point[1]),
-                rail_gravel, textured_ground(graphics::parcel_life_ground_gravel_01_texture)));
-        for (std::size_t index = 1U; index + 1U < vertices.size(); ++index) {
-            if (!writer.triangle(vertices[0U], vertices[index],
-                    vertices[index + 1U])) return false;
-        }
+        if(writer.public_polygons)writer.public_polygons->push_back(output);
+        // Partition, do not layer, the same public reserve into a continuous
+        // avenue footway, a planted buffer and a narrow rail maintenance edge.
+        // The old all-gravel span read as an enormous sidewalk with loose props.
+        const std::array<double,2> normal{-si,co};
+        const double origin=x*normal[0]+z*normal[1];
+        const double path_edge=-depth*.16+.95;
+        const double planted_end=depth*.5+railward_extension-1.45;
+        const auto append_band=[&](double minimum,double maximum,
+            const std::array<float,4>& color,std::uint32_t texture) {
+            auto polygon=graphics::parcel_ground::clip(output,normal,origin+maximum);
+            polygon=graphics::parcel_ground::clip(std::move(polygon),{-normal[0],-normal[1]},-origin-minimum);
+            if(polygon.size()<3)return true;
+            if(!writer.can_add(polygon.size(),(polygon.size()-2)*3))return false;
+            std::vector<std::uint32_t> vertices;
+            for(auto point:polygon)vertices.push_back(writer.vertex(static_cast<float>(point[0]),
+                static_cast<float>(y),static_cast<float>(point[1]),color,textured_ground(texture)));
+            for(std::size_t i=1;i+1<vertices.size();++i)
+                if(!writer.triangle(vertices[0],vertices[i],vertices[i+1]))return false;
+            return true;
+        };
+        if(!append_band(-depth*.5,path_edge,station_path,graphics::parcel_life_ground_concrete_texture) ||
+            !append_band(path_edge,planted_end,rail_grass,graphics::parcel_life_ground_weedy_soil_texture) ||
+            !append_band(planted_end,depth*.5+railward_extension,rail_gravel,graphics::parcel_life_ground_gravel_01_texture))return false;
         return true;
     };
     switch (parcel.open_space) {
@@ -4960,17 +5163,21 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
             // link between the street threshold and the street-side square.
             // Readable civic square from above: warm hardscape and two
             // continuous planted beds, not an empty rectangular grass carpet.
-            quad_local(0.0, 0.0, width, depth, pedestrian_paver);
+            quad_local(0.0, 0.0, width, depth, pedestrian_paver, 0.0,
+                textured_ground(graphics::parcel_life_ground_concrete_texture));
             for (const double side : {-1.0, 1.0})
                 quad_local(side * width * .32, 0.0, width * .24,
-                    depth * .78, grass, .046);
+                    depth * .78, grass, .046, meadow_ground);
             const auto hardscape = station_forecourt_hardscape_plan(
                 footprint, config);
-            quad_footprint(hardscape.walk, pedestrian_paver, 0.050);
+            quad_footprint(hardscape.walk, pedestrian_paver, 0.050,
+                textured_ground(graphics::parcel_life_ground_concrete_texture));
             quad_footprint(hardscape.station_threshold,
-                pedestrian_paver, 0.051);
+                pedestrian_paver, 0.051,
+                textured_ground(graphics::parcel_life_ground_concrete_texture));
             quad_footprint(hardscape.street_threshold,
-                pedestrian_paver, 0.051);
+                pedestrian_paver, 0.051,
+                textured_ground(graphics::parcel_life_ground_concrete_texture));
             quad_footprint(hardscape.tactile, tactile_paver, 0.054);
 
             const double tree_scale = std::min(width, depth);
@@ -5034,7 +5241,8 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
             const double planted_side = (random & 1U) == 0U ? -1.0 : 1.0;
             if (parcel.district == CityDistrict::StationFront) {
                 quad_local(planted_side * width * 0.25, depth * 0.06,
-                    width * 0.40, depth * 0.74, grass, 0.046);
+                    width * 0.40, depth * 0.74, grass, 0.046,
+                    meadow_ground);
                 quad_local(-planted_side * width * 0.19, depth * 0.04,
                     width * 0.36, depth * 0.42, bank, 0.047,
                     textured_ground(
@@ -5043,7 +5251,8 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                     width * 0.38, depth * 0.10, pedestrian_paver, 0.048);
             } else {
                 quad_local(planted_side * width * 0.24, depth * 0.08,
-                    width * 0.30, depth * 0.66, grass, 0.046);
+                    width * 0.30, depth * 0.66, grass, 0.046,
+                    meadow_ground);
                 quad_local(-planted_side * width * 0.12, -depth * 0.31,
                     width * 0.54, depth * 0.10, asphalt, 0.047);
             }
@@ -5069,7 +5278,8 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
         // pocket plazas with planting around the edge; only one family is a
         // continuous lawn.
         if (park_plan == 0U) {
-            quad_local(0.0, 0.0, width, depth, grass);
+            quad_local(0.0, 0.0, width, depth, grass, 0.0,
+                meadow_ground);
             quad_local(0.0, -depth * 0.02, width * 0.69,
                 depth * 0.58, dirt, 0.045,
                 textured_ground(
@@ -5077,7 +5287,8 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
             quad_local(0.0, -depth * 0.36, width * 0.12,
                 depth * 0.22, concrete, 0.047);
         } else if (park_plan == 1U) {
-            quad_local(0.0, 0.0, width, depth, grass);
+            quad_local(0.0, 0.0, width, depth, grass, 0.0,
+                meadow_ground);
             const double heading = (random & 1U) == 0U ? 0.56 : -0.56;
             quad_local_heading(0.0, 0.0, width * 0.070,
                 std::hypot(width, depth) * 0.78, heading,
@@ -5088,7 +5299,7 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
             quad_local(0.0, 0.0, width, depth, concrete, 0.0,
                 textured_ground(graphics::parcel_life_ground_concrete_texture));
             quad_local(-width * 0.18, depth * 0.04, width * 0.46,
-                depth * 0.66, grass, 0.046);
+                depth * 0.66, grass, 0.046, meadow_ground);
             // A play/sand area, not an unexplained black asphalt rectangle.
             quad_local(width * 0.27, -depth * 0.18, width * 0.28,
                 depth * 0.20, {.61F,.51F,.34F,1.0F}, 0.047);
@@ -5296,7 +5507,7 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
             if (station_transition_landscape) {
                 // One continuous longitudinal walk replaces the former grey
                 // crossbar at every 32 m lattice boundary.
-                quad_local(0.0, -depth * 0.16, width * 0.96, 1.45,
+                quad_local(0.0, -depth * 0.16, width * 0.998, 1.75,
                     station_path, 0.047);
                 const double cluster_side = (random & 1U) == 0U ? -1.0 : 1.0;
                 for (std::size_t tree = 0U; tree < 2U; ++tree) {
@@ -5305,34 +5516,36 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                         (unit(random >> (12U + tree * 9U)) - 0.5) * 2.2;
                     const double tree_z = depth *
                         (0.18 + unit(random >> (31U + tree * 7U)) * 0.12);
-                    tree_local(tree_x, tree_z, tree_scale * 0.072,
+                    tree_local(tree_x, tree_z, std::clamp(tree_scale*.18,1.15,1.65),
                         1.85 + static_cast<double>(tree) * 0.18,
                         mix(random ^ (0x53544154494f4eULL + tree)), 0.05);
                 }
-                quad_local(-cluster_side * width * 0.30, depth * 0.24,
-                    width * 0.12, depth * 0.12, hedge, 0.052);
+                box_local(-cluster_side * width * 0.20, depth * 0.12,
+                    width * 0.30,.48,.65,hedge,.052);
             } else if (station_transition_plaza) {
                 // The rail station now owns one coherent opposite landing.
                 // These two underlying transition parcels remain landscape
                 // and a longitudinal footway only; paving independently
                 // rotated halves here produced the diagonal fan seam visible
                 // in the former store crop.
-                quad_local(0.0, -depth * 0.16, width * 0.96, 1.45,
+                quad_local(0.0, -depth * 0.16, width * 0.998, 1.75,
                     station_path, 0.047);
                 const double station_side = x <
                     static_cast<double>(config.blocks_x) *
                         config.block_spacing * 0.50 ? 1.0 : -1.0;
                 const double plaza_tree_x = -station_side * width * 0.32;
                 tree_local(plaza_tree_x, depth * 0.24,
-                    tree_scale * 0.090, 2.1,
+                    std::clamp(tree_scale*.19,1.2,1.75), 2.1,
                     mix(random ^ 0x504c415a41545245ULL), 0.05);
-                box_local(station_side * width * 0.29, depth * 0.24,
-                    1.35, 0.36, 0.24, trunk, 0.06);
+                const double seat_x=plaza_tree_x+station_side*1.35,seat_z=-depth*.16+1.35;
+                box_local(seat_x,seat_z,1.65,.10,.42,trunk,.45);
+                box_local(seat_x,seat_z+.19,1.65,.34,.065,trunk,.55);
+                for(double leg:{-.55,.55})box_local(seat_x+leg,seat_z,.07,.45,.35,yard_fence,.05);
             } else {
                 // The flanking spans keep the same narrow longitudinal walk
                 // and add only a compact bicycle/taxi pocket.  Paving the
                 // complete 32 m parcel produced two conspicuous runway bars.
-                quad_local(0.0, -depth * 0.16, width * 0.96, 1.45,
+                quad_local(0.0, -depth * 0.16, width * 0.998, 1.75,
                     station_path, 0.047);
                 const double pocket_side = (random & 1U) == 0U ? -1.0 : 1.0;
                 const double pocket_x = pocket_side * width * 0.20;
@@ -5342,8 +5555,7 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 quad_local(pocket_x, depth * 0.17,
                     std::min(13.0, width * 0.42), depth * 0.42,
                     bicycle_pocket ? pedestrian_paver : concrete, 0.049);
-                quad_local(-pocket_side * width * 0.30, depth * 0.29,
-                    width * 0.12, depth * 0.13, hedge, 0.052);
+                box_local(-pocket_side*width*.26,depth*.14,width*.22,.45,.65,hedge,.052);
                 if (bicycle_pocket) {
                     for (const double along : {-0.12, 0.02, 0.16}) {
                         box_local(pocket_x + width * along, depth * 0.17,
@@ -5352,12 +5564,13 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 } else {
                     for (const double along : {-0.11, 0.13}) {
                         box_local(pocket_x + width * along, depth * 0.17,
-                            1.65, 0.38, 0.32, trunk, 0.055);
+                            1.65, 0.10, 0.42, trunk, 0.45);
+                        box_local(pocket_x+width*along,depth*.17+.19,1.65,.34,.065,trunk,.55);
                     }
                 }
                 const double tree_x = -pocket_side * width * 0.31;
                 tree_local(tree_x, depth * 0.28,
-                    tree_scale * 0.072, 1.9,
+                    std::clamp(tree_scale*.18,1.15,1.65), 1.9,
                     mix(random ^ 0x504f434b45545452ULL), 0.05);
             }
             break;
@@ -5366,27 +5579,44 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
             (parcel.district == CityDistrict::StationFront ||
                 parcel.district == CityDistrict::Cbd ||
                 parcel.district == CityDistrict::Subcenter)) {
-            // Residual central land becomes a small pedestrian/service court.
-            // Dedicated Greenway parcels remain green below; this branch is
-            // deliberately muted so station blocks do not alternate between
-            // full-bright lawn and black parking rectangles.
-            quad_local(0.0, 0.0, width, depth, concrete);
-            quad_local(-width * 0.34, 0.0, width * 0.20,
-                depth * 0.86, grass, 0.046);
-            quad_local(width * 0.10, 0.0, width * 0.58,
-                depth * 0.18, asphalt, 0.047);
-            const double tree_scale = std::min(width, depth);
-            for (const double tree_z : {-depth * 0.25, depth * 0.25}) {
-                tree_local(-width * 0.34, tree_z,
-                    tree_scale * 0.058, 1.80,
-                    mix(random ^ static_cast<std::uint64_t>(
-                        std::llround((tree_z + depth) * 100.0))), 0.05);
+            // A shaded pocket garden: two mature approved-species Mid trees,
+            // an L-shaped entrance walk and a bench face each other. This
+            // replaces the repeated gray plate/asphalt dash/tiny saplings at
+            // fewer vertices; all three existing ground patches are reused.
+            const double planted_side=(random&1U)?-1.:1.;
+            const double walk_x=-planted_side*width*.22;
+            quad_local(0,0,width,depth,grass,0,meadow_ground);
+            quad_local(walk_x,0,std::min(2.2,width*.24),depth,
+                pedestrian_paver,.046,textured_ground(graphics::parcel_life_ground_concrete_texture));
+            quad_local(0,-depth*.28,width*.86,std::min(1.8,depth*.16),
+                pedestrian_paver,.047,textured_ground(graphics::parcel_life_ground_concrete_texture));
+            static const std::array<graphics::RoadRenderMesh,4> court_trees{
+                graphics::build_terrain_tree_mid_prototype(0),graphics::build_terrain_tree_mid_prototype(1),
+                graphics::build_terrain_tree_mid_prototype(2),graphics::build_terrain_tree_mid_prototype(3)};
+            const double tree_height=std::clamp(std::min(width,depth)*.40,3.8,5.7);
+            const double scale=tree_height/graphics::forest_tree_lod_bounds.height;
+            for(unsigned tree=0;tree<2;++tree) {
+                const auto point=local_point(planted_side*width*.24,depth*(tree==0?-.18:.27));
+                const auto& source=court_trees[(random+tree)%court_trees.size()];
+                if(!writer.can_add(source.vertices.size(),source.indices.size()))break;
+                const auto base=static_cast<std::uint32_t>(writer.mesh.vertices.size());
+                for(auto vertex:source.vertices) {
+                    vertex.position[0]=static_cast<float>(point[0]+vertex.position[0]*scale);
+                    vertex.position[1]=static_cast<float>(y+.05+vertex.position[1]*scale);
+                    vertex.position[2]=static_cast<float>(point[1]+vertex.position[2]*scale);
+                    writer.mesh.vertices.push_back(vertex);
+                }
+                for(auto index:source.indices)writer.mesh.indices.push_back(base+index);
+                writer.mesh.structural_values.insert(writer.mesh.structural_values.end(),source.structural_values.begin(),source.structural_values.end());
             }
-            box_local(width * 0.23, depth * 0.23, 1.70, 0.34, 0.42,
-                trunk, 0.05);
+            box_local(planted_side*width*.46,0,.35,.50,depth*.80,hedge,.05);
+            box_local(0,depth*.46,width*.82,.50,.35,hedge,.05);
+            box_local(walk_x,depth*.24,1.70,.10,.42,trunk,.45);
+            box_local(walk_x,depth*.24+.19,1.70,.34,.065,trunk,.55);
             break;
         }
-        quad_local(0.0, 0.0, width, depth, grass);
+        quad_local(0.0, 0.0, width, depth, grass, 0.0,
+            meadow_ground);
         quad_local(0.0, 0.0, width * 0.095, depth * 0.92,
             concrete, 0.045);
         const double tree_scale = std::min(width, depth);
@@ -5531,7 +5761,8 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
         break;
     }
     case OpenSpaceType::School:
-        quad_local(0.0, 0.0, width, depth, grass);
+        quad_local(0.0, 0.0, width, depth, grass, 0.0,
+            meadow_ground);
         quad_local(0.0, depth * 0.27, width * 0.84, depth * 0.18, concrete, 0.05);
         box_local(-width * 0.20, -depth * 0.14, width * 0.38, 2.4, depth * 0.30, school, 0.06);
         quad_local(width * 0.26, -depth * 0.18, width * 0.06, depth * 0.58, hedge, 0.08);
@@ -5566,7 +5797,7 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                     depth * 0.20, white, 0.055);
             }
             quad_local(-width * 0.34, 0.0, width * 0.14,
-                depth * 0.62, grass, 0.052);
+                depth * 0.62, grass, 0.052, meadow_ground);
             tree_local(-width * 0.34, depth * 0.18,
                 std::min(width, depth) * 0.060, 1.75,
                 mix(random ^ 0x5041524b494e4754ULL), 0.055);
@@ -6328,17 +6559,19 @@ void append_population_city_rail_corridor(
 
 PopulationCityLandscapeResult build_population_city_landscape_mesh(
     const PopulationCityBlueprint& blueprint, const terrain::TerrainHeightfield* terrain,
-    bool include_rail_visuals, std::size_t maximum_vertices, std::size_t maximum_indices) {
+    bool include_rail_visuals, std::size_t maximum_vertices, std::size_t maximum_indices,
+    PopulationCityParcelSurfaceOwner parcel_surface_owner) {
     PopulationCityLandscapeResult result{};
     LandscapeWriter writer{result.mesh, maximum_vertices, maximum_indices};
+    const bool owns_private_ground=parcel_surface_owner==PopulationCityParcelSurfaceOwner::LandscapePreview;
+    writer.public_ground=&result.public_ground_footprints;
+    writer.public_polygons=&result.public_ground_polygons;
     const double city_width = static_cast<double>(blueprint.config.blocks_x) * blueprint.config.block_spacing;
     const double city_depth = static_cast<double>(blueprint.config.blocks_z) * blueprint.config.block_spacing;
 
-    // Lay down one subdued urban block surface before parcel-specific
-    // dressing. The flat terrain remains visible around the ragged city edge
-    // and internal voids, while occupied blocks no longer look like houses
-    // scattered across a golf course. Parks, yards and rail reserves are
-    // authored later and therefore remain visually distinct.
+    // Build the shared block/public-space plan in both modes. Only an explicit
+    // landscape-only preview paints illustrative private block/lot surfaces;
+    // gameplay uses real parcel footprints in ParcelLife instead.
     const auto block_count = static_cast<std::size_t>(blueprint.config.blocks_x) *
         static_cast<std::size_t>(blueprint.config.blocks_z);
     std::vector<double> xs(blueprint.config.blocks_x + 1U);
@@ -6454,6 +6687,8 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                 parcel.formation.footprint);
     }
     std::vector<bool> station_protected_blocks(block_count, false);
+    result.public_ground_footprints.insert(result.public_ground_footprints.end(),
+        station_public_realm_obstacles.begin(),station_public_realm_obstacles.end());
     for (const auto& obstacle : station_obstacles) {
         for (std::uint32_t block_z = 0U;
              block_z < blueprint.config.blocks_z; ++block_z) {
@@ -8927,6 +9162,14 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                 for (int x=cell(std::min(a->position.x,b->position.x)-margin,true);x<=cell(std::max(a->position.x,b->position.x)+margin,true);++x)
                     reserved[static_cast<std::size_t>(z)*blueprint.config.blocks_x+x]=true;
         }
+        const auto hachiyo_versioned_height = [&](double x, double z) {
+            return terrain && terrain->config().generator_version ==
+                terrain::terrain_generator_alpine_hachiyo_version ?
+                terrain::hachiyo_alpine_height(x, z) :
+                terrain && terrain->config().generator_version ==
+                terrain::terrain_generator_landform_hachiyo_version ?
+                terrain::hachiyo_landform_height(x, z) : terrain::hachiyo_height(x, z);
+        };
         constexpr std::array<std::array<float,4>,5> fields{{
             {{.39F,.46F,.25F,1}},{{.50F,.47F,.29F,1}},{{.32F,.41F,.25F,1}},
             {{.44F,.38F,.27F,1}},{{.42F,.49F,.30F,1}}}};
@@ -8939,8 +9182,14 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                 const double cx=(xs[x]+xs[x+1])*.5, cz=(zs[z]+zs[z+1])*.5;
                 if (terrain::hachiyo_height(cx,cz)<-.01 ||
                     std::abs(cx-terrain::hachiyo_river_x(cz))<105.0 || terrain::hachiyo_coast_x(cz)-cx<65.0) continue;
+                // V5 natural hillsides belong to canonical world vegetation.
+                // Do not bake a rectangular green patch and one tree per 64 m
+                // block over them: that produces a visible dotted plantation.
+                // The buildable terraces retain their existing parks/fields.
+                if (terrain && terrain::terrain_generator_is_hachiyo(terrain->config().generator_version) &&
+                    hachiyo_versioned_height(cx,cz)>1.0) continue;
                 const auto r=mix(blueprint.config.seed ^ (static_cast<std::uint64_t>(z/4)<<32U) ^ (x/5));
-                const bool forest=terrain::hachiyo_height(cx,cz)>1.0 ||
+                const bool forest=hachiyo_versioned_height(cx,cz)>1.0 ||
                     std::sin(cx/310.0)+std::cos(cz/390.0)+.5*std::sin((cx+cz)/180.0)>.85;
                 const double inset=forest ? 0.0 : .45;
                 const std::vector<LandscapeGroundPoint> polygon{{xs[x]+inset,zs[z]+inset},
@@ -8950,6 +9199,10 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                 if (!forest && r%4!=0) continue;
                 const auto tree_seed=mix(r ^ x ^ (static_cast<std::uint64_t>(z)<<24));
                 const double tx=cx+(unit(tree_seed)-.5)*12.0, tz=cz+(unit(tree_seed>>16)-.5)*12.0;
+                // Boundary blocks can straddle the terrace edge; their actual
+                // tree position must use the same handoff as the world layer.
+                if (terrain && terrain::terrain_generator_is_hachiyo(terrain->config().generator_version) &&
+                    hachiyo_versioned_height(tx,tz)>1.0) continue;
                 const double h=6.0+unit(tree_seed>>32)*5.0;
                 const double ty=landscape_height(terrain,tx,tz);
                 const std::array<float,4> crown{{.10F+static_cast<float>(unit(tree_seed))*.06F,.24F+static_cast<float>(unit(tree_seed>>20))*.09F,.10F,1}};
@@ -8998,53 +9251,67 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                 if (!borders_city) continue;
 
                 // Keep the transition well inside the inactive lattice cell,
-                // away from any real perimeter street. Small overlapping
-                // meadow disks and a sparse tree group break the fixture edge
-                // without drawing a rectangular parcel, inventing zoning or
-                // adding a collision-bearing object.
-                constexpr std::array<float, 4> meadow{{0.37F, 0.43F, 0.30F, 1.0F}};
-                constexpr std::array<float, 4> scrub{{0.38F, 0.40F, 0.29F, 1.0F}};
+                // away from any real perimeter street. Some cells deliberately
+                // remain open, walkable meadow; the others carry one small,
+                // terrain-conforming irregular planting bed and a real tree
+                // group. The former three pale circles per cell read as giant
+                // flat stepping stones from the aerial camera.
+                constexpr std::array<float, 4> groundcover{{0.31F, 0.38F, 0.25F, 1.0F}};
                 constexpr std::array<float, 4> trunk{{0.24F, 0.15F, 0.08F, 1.0F}};
-                constexpr std::array<float, 4> canopy{{0.12F, 0.30F, 0.11F, 1.0F}};
+                constexpr std::array<float, 4> canopy{{0.11F, 0.28F, 0.10F, 1.0F}};
                 const auto transition_random = mix(blueprint.config.seed ^
                     (static_cast<std::uint64_t>(z) << 32U) ^ x ^
                     0x454447455452414EULL);
-                constexpr std::uint32_t patch_count = 3U;
-                for (std::uint32_t patch = 0U; patch < patch_count; ++patch) {
-                    const auto patch_random = mix(transition_random ^
-                        (0x504154434800ULL + patch));
-                    const double patch_x = center_x +
-                        (unit(patch_random) - 0.5) * block_width * 0.28;
-                    const double patch_z = center_z +
-                        (unit(patch_random >> 17U) - 0.5) * block_depth * 0.28;
-                    const double patch_radius = std::min(block_width, block_depth) *
-                        (0.085 + unit(patch_random >> 33U) * 0.045);
-                    const auto& patch_color = patch == 1U ? scrub : meadow;
-                    if (writer.disk(patch_x, y + 0.010 + patch * 0.001,
-                            patch_z, patch_radius, patch_color, 12U))
-                        ++result.metrics.outer_transition_ground_patches;
+                const bool planted_cluster=(transition_random&3U)!=0U;
+                if(!planted_cluster) {
+                    ++result.metrics.outer_transition_cells;
+                    continue;
                 }
+                const double cluster_x=center_x+
+                    (unit(transition_random>>7U)-.5)*block_width*.24;
+                const double cluster_z=center_z+
+                    (unit(transition_random>>19U)-.5)*block_depth*.24;
+                constexpr std::size_t bed_points=6U;
+                std::vector<LandscapeGroundPoint> bed;
+                bed.reserve(bed_points);
+                const double bed_scale=std::min(block_width,block_depth)*
+                    (.050+unit(transition_random>>31U)*.025);
+                for(std::size_t point=0;point<bed_points;++point) {
+                    const auto point_random=mix(transition_random^
+                        (0x4245440000ULL+point));
+                    const double angle=6.283185307179586*
+                        static_cast<double>(point)/static_cast<double>(bed_points)+
+                        (unit(point_random)-.5)*.22;
+                    const double radius=bed_scale*(.82+unit(point_random>>21U)*.24);
+                    bed.push_back({cluster_x+std::cos(angle)*radius,
+                        cluster_z+std::sin(angle)*radius});
+                }
+                if(append_terrain_polygon(writer,bed,terrain,groundcover,.012,
+                        graphics::parcel_life_ground_material_marker|
+                            graphics::parcel_life_ground_weedy_soil_texture))
+                    ++result.metrics.outer_transition_ground_patches;
 
                 const auto tree_count = 2U + static_cast<std::uint32_t>(
-                    (transition_random >> 43U) & 1U);
+                    (transition_random >> 43U) % 3U);
                 for (std::uint32_t tree = 0U; tree < tree_count; ++tree) {
                     const auto tree_random = mix(transition_random ^
                         (0x545245450000ULL + tree));
-                    const double tree_x = center_x +
-                        (unit(tree_random) - 0.5) * block_width * 0.42;
-                    const double tree_z = center_z +
-                        (unit(tree_random >> 17U) - 0.5) * block_depth * 0.42;
+                    const double tree_angle=6.283185307179586*unit(tree_random);
+                    const double tree_spread=bed_scale*
+                        (.18+unit(tree_random>>13U)*.70);
+                    const double tree_x = cluster_x+std::cos(tree_angle)*tree_spread;
+                    const double tree_z = cluster_z+std::sin(tree_angle)*tree_spread;
                     const double tree_y = landscape_height(
                         terrain, tree_x, tree_z) + 0.055;
-                    const double tree_height = 1.35 +
-                        unit(tree_random >> 29U) * 0.65;
-                    const double crown_radius = 0.55 +
-                        unit(tree_random >> 41U) * 0.30;
+                    const double tree_height = 3.0 +
+                        unit(tree_random >> 29U) * 2.4;
+                    const double crown_radius = 1.0 +
+                        unit(tree_random >> 41U) * 0.65;
                     const bool trunk_added = writer.cylinder(tree_x, tree_y,
-                        tree_z, 0.10, tree_height, trunk, 6U);
+                        tree_z, 0.13, tree_height * .62, trunk, 6U);
                     const bool crown_added = writer.foliage_crown(tree_x,
-                        tree_y + tree_height * 0.52, tree_z, crown_radius,
-                        std::max(tree_height * 0.72, crown_radius * 1.45),
+                        tree_y + tree_height * 0.36, tree_z, crown_radius,
+                        std::max(tree_height * 0.68, crown_radius * 1.55),
                         canopy, tree_random, 10U);
                     if (trunk_added && crown_added)
                         ++result.metrics.outer_transition_trees;
@@ -9072,13 +9339,13 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
             } else if (*district == CityDistrict::Residential ||
                        *district == CityDistrict::Suburban) {
                 const auto texture_roll = block_random % 10U;
-                block_ground_texture = texture_roll == 0U ?
+                block_ground_texture = texture_roll < 4U ?
                     graphics::parcel_life_ground_weedy_soil_texture :
-                    texture_roll < 5U ?
-                        graphics::parcel_life_ground_gravel_01_texture :
-                    texture_roll < 8U ?
+                    texture_roll < 7U ?
+                        graphics::parcel_life_ground_compacted_earth_texture :
+                    texture_roll < 9U ?
                         graphics::parcel_life_ground_gravel_02_texture :
-                        graphics::parcel_life_ground_compacted_earth_texture;
+                        graphics::parcel_life_ground_gravel_01_texture;
             } else if (*district == CityDistrict::Cbd) {
                 block_ground_texture =
                     graphics::parcel_life_ground_asphalt_texture;
@@ -9091,9 +9358,6 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                 block_ground_texture =
                     graphics::parcel_life_ground_concrete_texture;
             }
-            const auto block_ground_material = block_ground_texture == 0U ? 0U :
-                graphics::parcel_life_ground_material_marker |
-                    block_ground_texture;
             // Exactly meet the adjacent lattice tile.  The previous 94%
             // coverage exposed a 1.92 m grass seam on every 32 m index line,
             // including omitted local-road axes, so superblocks read as a
@@ -9143,6 +9407,34 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
             }
             const auto surface_random = mix(blueprint.config.seed ^ surface_unit ^
                 (static_cast<std::uint64_t>(color_index) << 56U));
+            if (*district == CityDistrict::Residential ||
+                *district == CityDistrict::Suburban) {
+                // Developable backland is not an endless equal-green carpet.
+                // A road-bounded component shares one restrained ground family
+                // (weedy verge, dry soil or gravel), while individual private
+                // paths and gardens remain owned by their parcel dressing.
+                switch (surface_random % 4U) {
+                case 0U:
+                    block_ground_texture=graphics::parcel_life_ground_weedy_soil_texture;
+                    block_ground_color={{.34F,.39F,.29F,1.F}};
+                    break;
+                case 1U:
+                    block_ground_texture=graphics::parcel_life_ground_compacted_earth_texture;
+                    block_ground_color={{.42F,.38F,.31F,1.F}};
+                    break;
+                case 2U:
+                    block_ground_texture=graphics::parcel_life_ground_gravel_02_texture;
+                    block_ground_color={{.40F,.41F,.36F,1.F}};
+                    break;
+                default:
+                    block_ground_texture=graphics::parcel_life_ground_weedy_soil_texture;
+                    block_ground_color={{.38F,.40F,.32F,1.F}};
+                    break;
+                }
+            }
+            const auto block_ground_material = block_ground_texture == 0U ? 0U :
+                graphics::parcel_life_ground_material_marker |
+                    block_ground_texture;
             const float tonal_shift = static_cast<float>(
                 (unit(surface_random) - 0.5) * 0.052);
             const float warmth = static_cast<float>(
@@ -9164,10 +9456,13 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                     zs[z + 1U] &&
                 std::max(first_rail_z, second_rail_z) + rail_clearance >
                     zs[z];
-            if (!block_surface_enters_rail) {
+            // Runtime parcel life owns only actual properties; undeveloped
+            // residual land stays terrain. Do not cover it with one enormous
+            // block rectangle and then paint overlapping private pads on top.
+            if (owns_private_ground && !block_surface_enters_rail) {
                 writer.quad(center_x, y, center_z, block_width, block_depth,
                     block_ground_color, block_ground_material);
-            } else {
+            } else if (owns_private_ground) {
                 // A lattice block is only an indexing cell, not permission for
                 // its district surface to continue below the railway. Preserve
                 // both useful land remnants while cutting the centre out at the
@@ -9234,7 +9529,7 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                 append_polygon(clip_side(-rail_clearance, false));
                 append_polygon(clip_side(rail_clearance, true));
             }
-            if (!writer.truncated &&
+            if (owns_private_ground && !writer.truncated &&
                 !building_property_surface_plan[block_index].empty()) {
                 bool completed_property = false;
                 const bool metropolitan_property_palette =
@@ -9827,6 +10122,7 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                         const double court_z = (empty->minimum_z + empty->maximum_z) * 0.5 +
                             (unit(court_random >> 39U) - 0.5) *
                                 std::max(0.0, gap_depth - court_depth) * 0.72;
+                        result.public_ground_footprints.push_back({court_x,court_z,court_width,court_depth,0});
                         constexpr std::array<float, 4U> muted_garden{{
                             0.32F, 0.36F, 0.26F, 1.0F}};
                         constexpr std::array<float, 4U> warm_gravel{{
@@ -10000,6 +10296,7 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                     const auto append_surface = [&](const ResidentialMicroblockRect& rect,
                                                      const std::array<float, 4U>& color,
                                                      std::uint32_t material) {
+                        result.public_ground_footprints.push_back({rect.center_x,rect.center_z,rect.width,rect.depth,0});
                         return writer.quad(rect.center_x,
                             landscape_height(terrain, rect.center_x, rect.center_z) + 0.050,
                             rect.center_z, rect.width, rect.depth, color, material);
@@ -10176,6 +10473,7 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                 const auto append_microcourt =
                     [&](const building::ParcelFootprint& forecourt,
                         std::size_t court_index) {
+                result.public_ground_footprints.push_back(forecourt);
                 constexpr std::array<float, 4U> worn_asphalt{{
                     0.20F, 0.22F, 0.22F, 1.0F}};
                 constexpr std::array<float, 4U> court_aggregate{{
@@ -10403,6 +10701,7 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                                 });
                     }
                     if (overlaps_authored_use) continue;
+                    result.public_ground_footprints.push_back(court_footprint);
                     if (industrial_district &&
                         block_single_buildable_use[block_index] ==
                             building::BuildingUse::Industrial) {
@@ -10595,7 +10894,7 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     }
     for (const auto& parcel : blueprint.parcels) {
         if (parcel.civic_site) continue; // Its authoritative facility owns the lot surface and props.
-        if (parcel.buildable) {
+        if (parcel.buildable && owns_private_ground) {
             append_buildable_lot_ground(writer, parcel, blueprint.config,
                 blueprint.config.seed, terrain,
                 station_public_realm_obstacles,
@@ -10627,6 +10926,8 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
             graphics::parcel_life_ground_material_marker |
                 graphics::parcel_life_ground_concrete_texture;
         for (const auto& plan : central_frontage_bands) {
+            result.public_ground_footprints.push_back(plan.band);
+            if(plan.entrance)result.public_ground_footprints.push_back(*plan.entrance);
             const auto append_surface = [&](const building::ParcelFootprint& surface,
                                             const std::array<float, 4U>& color,
                                             double height) {
@@ -10662,6 +10963,21 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
         append_population_city_rail_corridor(
             writer, blueprint, terrain, city_width, include_rail_visuals,
             &result.metrics);
+    if (writer.truncated) {
+        // Reservation topology is gameplay input for parcel ground clipping,
+        // not optional render detail. Complete it even when the detailed
+        // landscape mesh reaches its allocation-safety boundary.
+        for (const auto& parcel : blueprint.parcels)
+            if (!parcel.buildable && parcel.open_space != OpenSpaceType::None &&
+                parcel.open_space != OpenSpaceType::RailCorridor)
+                result.public_ground_footprints.push_back(
+                    parcel.formation.footprint);
+        for (const auto& plan : central_frontage_bands) {
+            result.public_ground_footprints.push_back(plan.band);
+            if (plan.entrance)
+                result.public_ground_footprints.push_back(*plan.entrance);
+        }
+    }
     result.metrics.vertex_count = result.mesh.vertices.size();
     result.metrics.index_count = result.mesh.indices.size();
     // Open-space, lot-ground, railway/train, district block, and shared rear

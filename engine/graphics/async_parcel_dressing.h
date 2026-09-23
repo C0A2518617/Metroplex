@@ -1,0 +1,66 @@
+#pragma once
+#include "engine/graphics/async_building_base.h"
+#include "engine/graphics/parcel_ground_plan.h"
+#include "engine/graphics/parcel_life_dressing.h"
+
+namespace metroplex::graphics {
+// Plain immutable source data. The worker prepares spatial indices and ground
+// polygons; callers do not copy or rebuild landscape geometry to edit a lot.
+struct ParcelDressingGroundSupport {
+    std::uint64_t revision = 0;
+    std::vector<parcel_ground::Corridor> corridors;
+    std::vector<parcel_ground::Polygon> reserved_surfaces;
+};
+struct ParcelDressingFallback {
+    building::BuildingId id = 0;
+    building::ParcelFootprint occupancy;
+};
+struct ParcelDressingOptions {
+    GrowableDetailFocus focus;
+    bool surface_only_far = false;
+};
+struct ParcelDressingTileResult {
+    RoadRenderMesh mesh;
+    ParcelLifeDressingMetrics metrics;
+};
+// Same production context as the legacy city assembly: property boundaries,
+// terrain support, exact authored/fallback occupancy and street entrance.
+// plan must be prepared against system.parcels().
+[[nodiscard]] ParcelDressingTileResult build_parcel_dressing_tile(
+    const building::ParcelBuildingSystem&, const assets::GrowableBuildingCatalog&,
+    const terrain::TerrainHeightfield&, const parcel_ground::Plan&,
+    std::span<const building::BuildingId> authored_ids,
+    std::span<const ParcelDressingFallback> fallbacks,
+    ParcelDressingOptions, BuildingDetailTile);
+
+struct ParcelDressingScene {
+    std::uint64_t epoch = 0, revision = 0;
+    std::vector<std::shared_ptr<const BuildingBaseTile>> tiles;
+    std::vector<BuildingDetailTile> removed_tiles;
+    ParcelLifeDressingMetrics metrics;
+    std::size_t rebuilt_tiles = 0, reused_tiles = 0;
+    double build_ms = 0;
+};
+struct ParcelDressingResult {
+    std::shared_ptr<const ParcelDressingScene> scene;
+    std::string error;
+};
+// One active job + newest pending snapshot. Tile revisions include neighbouring
+// parcel layouts, so moving/deleting a lot also repairs adjacent properties.
+class AsyncParcelDressing {
+public:
+    AsyncParcelDressing();
+    ~AsyncParcelDressing();
+    void request(const building::ParcelBuildingSystem&, const assets::GrowableBuildingCatalog&,
+        const terrain::TerrainHeightfield&, std::span<const building::BuildingId> authored_ids,
+        std::span<const ParcelDressingFallback> fallbacks,
+        std::shared_ptr<const ParcelDressingGroundSupport>, ParcelDressingOptions,
+        std::uint64_t scene_epoch);
+    void invalidate();
+    [[nodiscard]] bool busy() const noexcept;
+    [[nodiscard]] std::optional<ParcelDressingResult> poll();
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+}

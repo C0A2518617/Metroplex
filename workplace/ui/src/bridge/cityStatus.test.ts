@@ -56,6 +56,9 @@ function renderStatuses(statuses: Record<string, unknown>[], locale = "ja-JP") {
   runInNewContext(runtimeSource, {
     document, window, location: { search: "?native=1" }, URLSearchParams,
     setTimeout() {}, performance:{now:()=>0}, CustomEvent: class {},
+    MutationObserver: class { observe() {} disconnect() {} },
+    HTMLInputElement: class {}, HTMLTextAreaElement: class {},
+    HTMLSelectElement: class {},
   });
   if (!listener) throw new Error("The native snapshot listener was not installed");
   listener({ data: { type: "snapshot", cityStatus: statuses } });

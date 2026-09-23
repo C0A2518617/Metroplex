@@ -1,0 +1,15 @@
+Generator: OpenAI built-in image generation tool
+Generated: 2026-09-17
+Built-in source artifact: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-3a3102d8-683b-445f-8c3f-028dae0a89ca.png
+Workspace copy: assets_source/textures/roads/terrain_meadow_lowland_02.png
+Use case: stylized-concept
+Asset type: seamless tileable base-color game texture for Metroplex terrain ground, temperate Japanese lowland meadow floor
+Primary request: physically plausible natural grass-and-soil ground that breaks up flat green terrain: short mixed meadow grasses, tiny clover and broadleaf weeds, scattered fine dry straw, small irregular windows of dark gray-brown loam
+Scene/backdrop: uniform continuous ground surface only
+Style/medium: photorealistic top-down orthographic material scan, diffuse/base-color albedo only
+Composition/framing: exact square top-down view; visually seamless tiling on every edge; balanced stochastic distribution with no center focal point, no large clusters, no directional sweep
+Lighting/mood: flat soft overcast illumination, neutral color balance
+Color palette: restrained low-saturation moss, olive, muted spring green, straw beige, charcoal-brown soil; moderate value variation without dark overall cast
+Materials/textures: believable fine grass blades and small weeds at a 3 meter square real-world scale; enough exposed earth and straw to remain varied from city-camera distance
+Constraints: no horizon, no perspective, no border, no text, no logo, no watermark, no baked directional shadows, no specular highlights, no depth-of-field, no normal-map colors; edges must continue naturally for tiling
+Avoid: flat solid green carpet, neon green, dense tangled artificial turf, lawn stripes, flowers, large leaves, stones, paths, footprints, obvious repeating motifs, radial arrangement, high-frequency sharpening halos

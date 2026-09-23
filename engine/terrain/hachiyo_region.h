@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/terrain/terrain_geomorphology.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,6 +14,10 @@ namespace metroplex::terrain {
 inline constexpr double hachiyo_width = 7680.0;
 inline constexpr double hachiyo_depth = 6144.0;
 inline constexpr double hachiyo_water_level = -2.0;
+// The analytic channel and coast cross the -2 m water plane at these offsets.
+// They are the inverse smoothstep roots used in hachiyo_height below.
+inline constexpr double hachiyo_river_water_bank_radius = 34.0 + 52.0 * 0.7408509852556853;
+inline constexpr double hachiyo_coast_water_bank_offset = -80.0 + 130.0 * 0.79269191952203;
 // Normalized settlement geometry is shared by the fixture and distant ground.
 // This prevents a forest/field mask from running straight through downtown.
 inline constexpr std::array<std::array<double,4>,8> hachiyo_settlements{{
@@ -87,6 +93,57 @@ inline double hachiyo_height(double x, double z) noexcept {
     const double north = ramp((260.0 + 90.0*std::sin(x/630.0) - z) / 580.0);
     const double ridges = .70 + .18*std::sin(x/170.0+z/280.0) + .12*std::cos(z/130.0);
     return (240.0*west + 155.0*north) * ridges;
+}
+// V8 outer mountain texture. The base V5 height remains available for old saves.
+// Relief scales with the authored hill height, so all zero-height development
+// terraces, road approaches, river and coast retain their exact geometry.
+inline double hachiyo_landform_height(double x, double z) noexcept {
+    const double base = hachiyo_height(x, z);
+    if (base <= 0.0) return base;
+    const double west = std::clamp((660.0 - x) / 900.0, 0.0, 1.0);
+    const double north = std::clamp((440.0 - z) / 760.0, 0.0, 1.0);
+    const double mountain = std::max(west, north);
+    if (mountain <= 0.0) return base;
+    const double west_weight = drainage_ramp(-0.12, 0.12, west - north);
+    const auto west_flow = west_weight > 0.0 ?
+        linear_drainage((x + 310.0) / 970.0,z,121.0,670.0) : TerrainDrainage{};
+    const auto north_flow = west_weight < 1.0 ?
+        linear_drainage((z + 260.0) / 780.0,x,267.0,590.0) : TerrainDrainage{};
+    const double incision = std::lerp(north_flow.incision,
+        west_flow.incision, west_weight);
+    const double deposition = std::lerp(north_flow.deposition,
+        west_flow.deposition, west_weight);
+    const double west_shoulder = 0.035 * std::sin(z / 152.0 +
+        ((x + 310.0) / 970.0) * 1.4);
+    const double north_shoulder = 0.035 * std::sin(x / 152.0 +
+        ((z + 260.0) / 780.0) * 1.4);
+    const double shoulder = std::lerp(north_shoulder,west_shoulder,west_weight);
+    return base * (1.0 + mountain * (shoulder -
+        incision * 0.24 + deposition * 0.055));
+}
+// V10 adds a finer, branching watershed on the outer hills. All changes are
+// proportional to the V8 relief, leaving the authored level terraces and
+// hydraulic bank crossings exactly where they were.
+inline double hachiyo_alpine_height(double x, double z) noexcept {
+    const double base = hachiyo_landform_height(x, z);
+    if (base <= 0.0) return base;
+    const double west = std::clamp((660.0 - x) / 900.0, 0.0, 1.0);
+    const double north = std::clamp((440.0 - z) / 760.0, 0.0, 1.0);
+    const double mountain = std::max(west, north);
+    if (mountain <= 0.0) return base;
+    const double weight = drainage_ramp(-0.12, 0.12, west - north);
+    const auto west_flow = linear_drainage((x + 310.0) / 970.0,
+        z + 39.0 * std::sin(x / 121.0 + z / 490.0), 73.0, 315.0);
+    const auto north_flow = linear_drainage((z + 260.0) / 780.0,
+        x + 34.0 * std::sin(z / 117.0 + x / 470.0), 181.0, 285.0);
+    const double incision = std::lerp(north_flow.incision,
+        west_flow.incision, weight);
+    const double interfluve = std::lerp(1.0 - north_flow.moisture,
+        1.0 - west_flow.moisture, weight);
+    const double rugged = 0.05 * std::sin(x / 67.0 + z / 105.0) +
+        0.025 * std::sin(x / 29.0 - z / 51.0);
+    return base * (1.0 + mountain *
+        (rugged + 0.07 * interfluve - 0.33 * incision));
 }
 inline bool hachiyo_buildable_land(double x, double z, double clearance = 28.0) noexcept {
     return std::abs(x - hachiyo_river_x(z)) > 86.0 + clearance &&

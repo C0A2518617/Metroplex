@@ -1,0 +1,10 @@
+Tool: OpenAI built-in image_gen
+Generated source: C:\Users\toru3700X\.codex\generated_images\01a0aabe-cf29-7e60-bb87-743b37ede1d9\exec-c293d459-9a61-46a0-8517-563e3421a887.png
+
+Create a NEW raster game texture, not a screenshot edit.
+
+Subject: shallow interior of a small traditional Japanese kissaten cafe, viewed almost perfectly straight-on from outside at eye level, for use as a storefront-window interior impostor. Show a warm but restrained dark-wood counter, a few counter stools, neatly arranged ceramic cups and saucers, hand-drip coffee gear, siphon or grinder equipment, and shallow shelving behind the counter. The room should feel quiet, believable, locally owned and modest rather than luxurious. Slightly desaturated wood, brass and ceramic tones, low contrast, gentle diffuse interior illumination, plausible shallow depth.
+
+Composition/output: exact 3:2 landscape composition, useful interior content fills the canvas edge-to-edge. Near-orthographic frontal view, no perspective skew, no fisheye. This is a color/albedo-plus-subtle-interior-light game window impostor.
+
+Strict exclusions: no window frame, no mullions, no glass reflections, no exterior wall, no facade, no door, no sign, no menu, no price cards, no readable writing, no logos, no people, no silhouettes, no vehicles, no street, no sky, no baked exterior sunlight, no hard cast sunlight, no bloom, no blown whites, no cinematic color grade. Do not render a completed game screenshot or a standalone building. Keep highlights soft and below clipping; preserve dark recesses and shelf depth.

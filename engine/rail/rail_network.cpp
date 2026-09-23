@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <queue>
 #include <unordered_map>
@@ -334,8 +335,28 @@ RailConstructionResult RailNetwork::validate_track(
         request.start_elevation.value_or(elevation_for_mode(start.height,request.elevation_mode))) / result.length;
     result.maximum_grade = horizontal_grade;
     result.applied_mode = request.elevation_mode;
+    if (request.automatic_structure && request.start_elevation && request.end_elevation) {
+        double minimum_clearance = std::numeric_limits<double>::infinity();
+        double maximum_clearance = -minimum_clearance;
+        const auto probes = std::clamp(static_cast<int>(std::ceil(result.length / 2.0)), 2, 4096);
+        for (int i = 0; i <= probes; ++i) {
+            const double t = static_cast<double>(i) / probes;
+            const double clearance = std::lerp(*request.start_elevation, *request.end_elevation, t) -
+                terrain.sample_render_height(std::lerp(request.start_x, request.end_x, t),
+                    std::lerp(request.start_z, request.end_z, t));
+            minimum_clearance = std::min(minimum_clearance, clearance);
+            maximum_clearance = std::max(maximum_clearance, clearance);
+        }
+        // Open cuts continue until the railhead has 5.6 m clearance plus
+        // 0.3 m ground cover. They are real terrain edits in the transactional
+        // builder; merely relabelling a shallow negative rail as tunnel would
+        // create a long exposed concrete tube.
+        result.applied_mode = minimum_clearance < -5.90 ? RailElevationMode::Underground :
+            minimum_clearance < -0.02 ? RailElevationMode::Surface :
+            maximum_clearance > 0.02 ? RailElevationMode::Elevated : RailElevationMode::Surface;
+    }
     if (!request.ignore_environment_constraints && (request.start_elevation || request.end_elevation) &&
-        request.elevation_mode!=RailElevationMode::Underground) {
+        result.applied_mode!=RailElevationMode::Underground) {
         const double h0=request.start_elevation.value_or(elevation_for_mode(start.height,request.elevation_mode));
         const double h1=request.end_elevation.value_or(elevation_for_mode(end.height,request.elevation_mode));
         const auto probes=std::max(2,static_cast<int>(std::ceil(result.length/2.0)));
@@ -344,7 +365,7 @@ RailConstructionResult RailNetwork::validate_track(
             const double x=request.start_x+(request.end_x-request.start_x)*t;
             const double z=request.start_z+(request.end_z-request.start_z)*t;
             const double height=h0+(h1-h0)*t;
-            if (height < terrain.sample_render_height(x,z)-.15) {
+            if (height < terrain.sample_render_height(x,z)-.15 && !request.automatic_structure) {
                 result.status=RailConstructionStatus::InvalidGrade;return result;
             }
             if (water) {
@@ -362,12 +383,24 @@ RailConstructionResult RailNetwork::validate_track(
             if (water->sample(request.start_x + (request.end_x - request.start_x) * t,
                     request.start_z + (request.end_z - request.start_z) * t, terrain.config().sample_spacing)) {
                 result.crosses_water = true;
+                if (request.automatic_structure && !request.ignore_environment_constraints &&
+                    result.applied_mode == RailElevationMode::Underground &&
+                    request.start_elevation && request.end_elevation) {
+                    const double x=std::lerp(request.start_x,request.end_x,t);
+                    const double z=std::lerp(request.start_z,request.end_z,t);
+                    if (std::lerp(*request.start_elevation,*request.end_elevation,t)+5.6 >
+                        terrain.sample_render_height(x,z)-.25) {
+                        result.status=RailConstructionStatus::InvalidWaterCrossing;
+                        return result;
+                    }
+                    continue; // Check cover along the entire submerged tube.
+                }
                 break;
             }
         }
     }
     if (!request.ignore_environment_constraints &&
-        (request.elevation_mode == RailElevationMode::Surface || request.start_elevation || request.end_elevation) &&
+        (result.applied_mode == RailElevationMode::Surface || request.start_elevation || request.end_elevation) &&
         horizontal_grade > request.max_grade) {
         if (result.crosses_water && request.allow_automatic_bridge &&
             !request.start_elevation && !request.end_elevation) {
@@ -459,6 +492,7 @@ RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest&
         result.applied_mode == RailElevationMode::Bridge ? 18.0 : 24.0,
         result.applied_mode, result.crosses_water, true, 0.0, 0.0});
     recompute_connectivity();
+    (void)repair_disconnected_services();
     recompute_hash();
     return result;
 }
@@ -495,6 +529,125 @@ RailBatchConstructionResult RailNetwork::build_tracks_atomic(
     return result;
 }
 
+std::vector<RailConstructionFootprint> rail_construction_footprints(
+    const RailTrackPlacementRequest& request, RailElevationMode applied_mode,
+    const terrain::TerrainHeightfield& terrain, bool start_surface_connection,
+    bool end_surface_connection) {
+    std::vector<RailConstructionFootprint> footprints;
+    const auto append = [&](double first, double last, double width) {
+        footprints.push_back({std::lerp(request.start_x,request.end_x,first),
+            std::lerp(request.start_z,request.end_z,first),
+            std::lerp(request.start_x,request.end_x,last),
+            std::lerp(request.start_z,request.end_z,last),width});
+    };
+    const bool explicit_heights = request.start_elevation && request.end_elevation;
+    bool fully_buried = explicit_heights;
+    for (int i=0; fully_buried && i<=4; ++i) {
+        const double t=static_cast<double>(i)/4.0;
+        fully_buried = std::lerp(*request.start_elevation,*request.end_elevation,t)+6.0 <=
+            terrain.sample_render_height(std::lerp(request.start_x,request.end_x,t),
+                std::lerp(request.start_z,request.end_z,t))+.01;
+    }
+    const double soil_width = rail_earthwork_half_width +
+        std::sqrt(2.0)*terrain.config().sample_spacing;
+    if (request.automatic_structure && explicit_heights && applied_mode==RailElevationMode::Surface) {
+        append(0.0,1.0,soil_width);
+    } else {
+        if (!fully_buried) append(0.0,1.0,1.70);
+        if (request.automatic_structure && explicit_heights && applied_mode==RailElevationMode::Underground) {
+            const double fraction=std::min(.5,rail_portal_pocket_length/std::max(.5,
+                std::hypot(request.end_x-request.start_x,request.end_z-request.start_z)));
+            if (start_surface_connection) append(0.0,fraction,soil_width);
+            if (end_surface_connection) append(1.0-fraction,1.0,soil_width);
+        }
+    }
+    return footprints;
+}
+
+RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
+    std::span<const RailTrackPlacementRequest> requests, terrain::TerrainHeightfield& terrain,
+    terrain::TerrainEditResult& earthwork, const terrain::WaterGeographySnapshot* water,
+    const RailConstructionOccupancy& occupied) {
+    earthwork = {};
+    RailBatchConstructionResult result{};
+    if (requests.empty()) { result.error="no rail segments requested"; return result; }
+    const auto before=capture_persistent_state();
+    const auto rollback=[&] {
+        if (!earthwork.delta.empty()) (void)terrain::apply_terrain_delta(terrain,earthwork.delta,false);
+        std::string ignored; (void)restore_persistent_state(before,&ignored);
+        earthwork={};result.segments.clear();result.edge_ids.clear();
+    };
+    // Validate and construct against untouched terrain, then apply only this
+    // transaction's local cut. A later section failure leaves no earthworks.
+    for(std::size_t i=0;i<requests.size();++i) {
+        const auto built=build_track(requests[i],terrain,water);
+        if(!built.success()) {
+            result.status=built.status;result.failed_segment=i;
+            result.error="rail segment "+std::to_string(i)+" failed validation";
+            rollback();return result;
+        }
+        result.segments.push_back(built);result.edge_ids.push_back(built.edge);
+    }
+    std::unordered_set<RailNodeId> surface_nodes;
+    for(const auto& edge:edges_) if(edge.enabled && edge.elevation_mode==RailElevationMode::Surface) {
+        surface_nodes.insert(edge.from);surface_nodes.insert(edge.to);
+    }
+    // Validate actual node connections before touching any soil. This catches
+    // the short portal pocket even when the tunnel centreline is fully buried.
+    if (occupied) for(std::size_t i=0;i<requests.size();++i) {
+        const auto& built=result.segments[i];
+        for(const auto& footprint:rail_construction_footprints(requests[i],built.applied_mode,
+                terrain,surface_nodes.contains(built.from),surface_nodes.contains(built.to))) {
+            if (!occupied(footprint)) continue;
+            result.status=RailConstructionStatus::InvalidCoordinate;result.failed_segment=i;
+            result.error="rail construction footprint enters an occupied building";
+            rollback();return result;
+        }
+    }
+    const auto grade=[&](const RailTrackPlacementRequest& request,double t0,double t1) {
+        terrain::TerrainBrush brush{};
+        brush.operation=terrain::TerrainEditOperation::Slope;
+        brush.center_x=std::lerp(request.start_x,request.end_x,t0);
+        brush.center_z=std::lerp(request.start_z,request.end_z,t0);
+        brush.end_x=std::lerp(request.start_x,request.end_x,t1);
+        brush.end_z=std::lerp(request.start_z,request.end_z,t1);
+        brush.target_height=std::lerp(*request.start_elevation,*request.end_elevation,t0);
+        brush.end_height=std::lerp(*request.start_elevation,*request.end_elevation,t1);
+        brush.radius=rail_earthwork_half_width;brush.inner_radius=rail_earthwork_core_half_width;brush.strength=1.0;
+        brush.falloff=terrain::TerrainBrushFalloff::Smooth;brush.clamp_to_segment_ends=true;
+        auto edit=terrain::apply_terrain_brush(terrain,brush);
+        if(!edit.success) {
+            if(edit.error=="terrain brush changed no samples") return true;
+            result.error=edit.error;return false;
+        }
+        earthwork.cut_volume+=edit.cut_volume;earthwork.fill_volume+=edit.fill_volume;
+        terrain::merge_terrain_deltas(earthwork.delta,edit.delta);
+        return true;
+    };
+    for(std::size_t i=0;i<requests.size();++i) {
+        const auto& request=requests[i];const auto& built=result.segments[i];
+        if(!request.automatic_structure || !request.start_elevation || !request.end_elevation) continue;
+        if(built.applied_mode==RailElevationMode::Surface) {
+            if(!grade(request,0.0,1.0)) { result.status=RailConstructionStatus::InvalidCoordinate;rollback();return result; }
+        } else if(built.applied_mode==RailElevationMode::Underground) {
+            // Cut a short real entrance pocket behind the opaque portal. This
+            // is part of saved earthworks, not a renderer-only terrain hole.
+            const double fraction=std::min(.5,rail_portal_pocket_length/std::max(.5,built.length));
+            if(surface_nodes.contains(built.from) && !grade(request,0.0,fraction)) {
+                result.status=RailConstructionStatus::InvalidCoordinate;rollback();return result;
+            }
+            if(surface_nodes.contains(built.to) && !grade(request,1.0-fraction,1.0)) {
+                result.status=RailConstructionStatus::InvalidCoordinate;rollback();return result;
+            }
+        }
+    }
+    for(const auto& page:earthwork.delta.pages) {
+        earthwork.changed_pages.push_back(page.coord);earthwork.changed_samples+=page.samples.size();
+    }
+    earthwork.rollback_bytes=earthwork.delta.byte_size();earthwork.success=!earthwork.delta.empty();
+    result.status=RailConstructionStatus::Valid;return result;
+}
+
 RailStationId RailNetwork::add_station(double x, double z, std::string name,
     const terrain::TerrainHeightfield& terrain, std::uint32_t platforms,
     RailElevationMode elevation_mode, StationDocumentRevision document_revision,
@@ -526,6 +679,7 @@ RailStationId RailNetwork::add_station(double x, double z, std::string name,
     stations_.push_back(std::move(station));
     ensure_station_topology();
     recompute_connectivity();
+    (void)repair_disconnected_services();
     recompute_hash();
     return id;
 }
@@ -1130,6 +1284,7 @@ bool RailNetwork::remove_edge(RailEdgeId id) {
     // removal request reached one.
     ensure_station_topology();
     recompute_connectivity();
+    (void)repair_disconnected_services();
     recompute_hash();
     return true;
 }
@@ -1186,6 +1341,7 @@ std::size_t RailNetwork::remove_track_section(RailEdgeId id) {
     }
     ensure_station_topology();
     recompute_connectivity();
+    (void)repair_disconnected_services();
     recompute_hash();
     return section.size();
 }
@@ -1511,6 +1667,172 @@ bool RailNetwork::set_service_vehicle_asset(RailServiceId id,
     return true;
 }
 
+std::string_view rail_service_opening_status_message(
+    RailServiceOpeningStatus status) noexcept {
+    switch (status) {
+    case RailServiceOpeningStatus::Ready:
+        return "The service is ready to operate.";
+    case RailServiceOpeningStatus::ServiceMissing:
+        return "The selected rail service does not exist.";
+    case RailServiceOpeningStatus::StopsInvalid:
+        return "The service needs at least two valid station stops.";
+    case RailServiceOpeningStatus::RouteMissing:
+        return "No connected track route exists between the selected stops.";
+    case RailServiceOpeningStatus::RouteEdgeMissing:
+        return "The route references track that has been removed; reconnect the stops.";
+    case RailServiceOpeningStatus::RouteEdgeDisabled:
+        return "A route segment is disabled; repair or replace that track.";
+    case RailServiceOpeningStatus::RouteDisconnected:
+        return "The ordered route is disconnected from a selected station platform.";
+    case RailServiceOpeningStatus::RouteTooComplex:
+        return "The route contains too many track segments; simplify the alignment.";
+    case RailServiceOpeningStatus::DepotMissing:
+        return "Assign a rail depot to this service.";
+    case RailServiceOpeningStatus::DepotDisabled:
+        return "The assigned rail depot is unavailable.";
+    case RailServiceOpeningStatus::DepotDisconnected:
+        return "Connect the assigned depot throat to surface track.";
+    case RailServiceOpeningStatus::NoTrainsets:
+        return "Assign at least one trainset to this service.";
+    case RailServiceOpeningStatus::TooManyTrainsets:
+        return "The requested trainsets exceed the supported service limit.";
+    case RailServiceOpeningStatus::PlatformTooShortForFormation:
+        return "The train formation is longer than a station platform on this service.";
+    case RailServiceOpeningStatus::RouteTooShortForFormation:
+        return "The route is too short for the assigned trainsets and safe separation.";
+    case RailServiceOpeningStatus::InvalidFormation:
+        return "The selected train formation has invalid operating specifications.";
+    }
+    return "The service cannot be opened.";
+}
+
+RailServiceOpeningResult RailNetwork::service_opening_status(
+    RailServiceId id) const {
+    RailServiceOpeningResult result{};
+    result.service_id = id;
+    const auto* service = find_service(id);
+    if (service == nullptr) return result;
+    if (service->stops.size() < 2U ||
+        service->stop_points.size() != service->stops.size() ||
+        service->stopping_pattern.size() != service->stops.size() ||
+        std::count(service->stopping_pattern.begin(),
+            service->stopping_pattern.end(), true) < 2) {
+        result.status = RailServiceOpeningStatus::StopsInvalid;
+        return result;
+    }
+    if (service->route_edges.empty()) {
+        result.status = RailServiceOpeningStatus::RouteMissing;
+        return result;
+    }
+    const auto* depot = find_depot(service->depot_id);
+    if (depot == nullptr) {
+        result.status = RailServiceOpeningStatus::DepotMissing;
+        return result;
+    }
+    if (!depot->enabled) {
+        result.status = RailServiceOpeningStatus::DepotDisabled;
+        return result;
+    }
+    if (!depot_has_physical_connection(depot->id)) {
+        result.status = RailServiceOpeningStatus::DepotDisconnected;
+        return result;
+    }
+    if (service->assigned_trainsets == 0U) {
+        result.status = RailServiceOpeningStatus::NoTrainsets;
+        return result;
+    }
+    for (const auto station_id : service->stops) {
+        const auto* station = find_station(station_id);
+        if (station == nullptr) {
+            result.status = RailServiceOpeningStatus::StopsInvalid;
+            result.station_id = station_id;
+            return result;
+        }
+        if (station->layout == RailStationLayout::LegacyCompact) continue;
+        const auto platform_length = rail_station_layout_spec(station->layout).platform_length;
+        if (service->motion.train_length_metres > platform_length + 1.0e-6) {
+            result.status = RailServiceOpeningStatus::PlatformTooShortForFormation;
+            result.station_id = station_id;
+            result.available_metres = platform_length;
+            result.required_metres = service->motion.train_length_metres;
+            return result;
+        }
+    }
+
+    RailVehicleRuntime preflight;
+    const auto binding = preflight.bind_service(*this, service->id,
+        service->motion, service->assigned_trainsets);
+    result.edge_id = binding.edge_id;
+    switch (binding.status) {
+    case RailVehicleBindStatus::Valid:
+        result.status = RailServiceOpeningStatus::Ready;
+        break;
+    case RailVehicleBindStatus::ServiceHasNoRoute:
+        result.status = RailServiceOpeningStatus::RouteMissing;
+        break;
+    case RailVehicleBindStatus::MissingRouteEdge:
+        result.status = RailServiceOpeningStatus::RouteEdgeMissing;
+        break;
+    case RailVehicleBindStatus::DisabledRouteEdge:
+        result.status = RailServiceOpeningStatus::RouteEdgeDisabled;
+        break;
+    case RailVehicleBindStatus::RouteDisconnected:
+    case RailVehicleBindStatus::MissingRouteNode:
+    case RailVehicleBindStatus::InvalidRouteGeometry:
+        result.status = RailServiceOpeningStatus::RouteDisconnected;
+        break;
+    case RailVehicleBindStatus::NoTrainsets:
+        result.status = RailServiceOpeningStatus::NoTrainsets;
+        break;
+    case RailVehicleBindStatus::TooManyTrainsets:
+        result.status = RailServiceOpeningStatus::TooManyTrainsets;
+        break;
+    case RailVehicleBindStatus::TooManyRouteEdges:
+        result.status = RailServiceOpeningStatus::RouteTooComplex;
+        break;
+    case RailVehicleBindStatus::InsufficientBlockCapacity:
+        result.status = RailServiceOpeningStatus::RouteTooShortForFormation;
+        break;
+    case RailVehicleBindStatus::InvalidMotionSpec:
+    case RailVehicleBindStatus::InvalidRuntimeConfig:
+        result.status = RailServiceOpeningStatus::InvalidFormation;
+        break;
+    case RailVehicleBindStatus::InvalidStoppingPattern:
+        result.status = RailServiceOpeningStatus::StopsInvalid;
+        break;
+    case RailVehicleBindStatus::ServiceMissing:
+        result.status = RailServiceOpeningStatus::ServiceMissing;
+        break;
+    }
+    return result;
+}
+
+std::size_t RailNetwork::repair_disconnected_services() {
+    std::size_t repaired = 0U;
+    for (auto& service : services_) {
+        if (service.state != RailOperatingState::Disconnected ||
+            service.stop_points.size() < 2U) continue;
+        std::vector<RailEdgeId> replacement;
+        bool connected = true;
+        for (std::size_t stop = 1U; stop < service.stop_points.size(); ++stop) {
+            auto leg = route_between_stops(service.stop_points[stop - 1U],
+                service.stop_points[stop]);
+            if (leg.empty()) {
+                connected = false;
+                break;
+            }
+            replacement.insert(replacement.end(), leg.begin(), leg.end());
+        }
+        if (!connected || replacement.empty()) continue;
+        service.route_edges = std::move(replacement);
+        service.timing_signature = 0U;
+        service.state = RailOperatingState::Suspended;
+        ++repaired;
+    }
+    if (repaired != 0U) recompute_hash();
+    return repaired;
+}
+
 bool RailNetwork::set_service_state(RailServiceId id, RailOperatingState state) {
     auto* service = find_service(id);
     if (service == nullptr) return false;
@@ -1535,6 +1857,7 @@ bool RailNetwork::set_service_formation(RailServiceId id, RailVehicleMotionSpec 
     service->motion = motion;
     service->vehicle_capacity = capacity;
     service->timing_signature = 0;
+    recompute_hash();
     return true;
 }
 
@@ -1735,7 +2058,10 @@ bool RailNetwork::restore_persistent_state(const RailPersistentState& state, std
             "invalid rail station stop reference";
         return false;
     }
-    recompute_connectivity(); recompute_hash(); return true;
+    recompute_connectivity();
+    (void)repair_disconnected_services();
+    recompute_hash();
+    return true;
 }
 
 RailNode* RailNetwork::find_node(RailNodeId id) noexcept { return find_by_id(nodes_, id); }
@@ -1747,6 +2073,7 @@ const RailNode* RailNetwork::find_node(RailNodeId id) const noexcept { return fi
 const RailEdge* RailNetwork::find_edge(RailEdgeId id) const noexcept { return find_by_id(edges_, id); }
 const RailStation* RailNetwork::find_station(RailStationId id) const noexcept { return find_by_id(stations_, id); }
 const RailDepot* RailNetwork::find_depot(RailDepotId id) const noexcept { return find_by_id(depots_, id); }
+const RailService* RailNetwork::find_service(RailServiceId id) const noexcept { return find_by_id(services_, id); }
 
 bool RailNetwork::depot_has_physical_connection(RailDepotId depot_id) const noexcept {
     const auto* depot = find_depot(depot_id);
@@ -1833,7 +2160,16 @@ void RailNetwork::recompute_hash() noexcept {
         hash = mix(hash, double_bits(service.fare));
         hash = mix(hash, static_cast<std::uint8_t>(service.type));
         hash = mix(hash, static_cast<std::uint8_t>(service.state));
+        hash = mix(hash, service.depot_id);
         hash = mix(hash, service.assigned_trainsets);
+        hash = mix(hash, service.vehicle_capacity);
+        hash = mix(hash, double_bits(service.motion.train_length_metres));
+        hash = mix(hash, double_bits(service.motion.maximum_speed_kmh));
+        hash = mix(hash, double_bits(
+            service.motion.acceleration_metres_per_second_squared));
+        hash = mix(hash, double_bits(
+            service.motion.deceleration_metres_per_second_squared));
+        for (const auto edge_id : service.route_edges) hash = mix(hash, edge_id);
         for (const auto& stop : service.stop_points) {
             hash = mix(hash, stop.station_id);
             hash = mix(hash, stop.stop_node_id);
@@ -1852,10 +2188,38 @@ void RailNetwork::recompute_hash() noexcept {
 
 
 void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> locations,
-    std::size_t chunk_count) {
+    std::size_t chunk_count, bool reuse_static_work) {
+    demand_work_metrics_ = {};
     demand_ = {};
     demand_.chunk_share.resize(chunk_count);
     const auto count = stations_.size();
+    auto& cache = demand_cache_;
+    const auto cell = [](double coordinate) -> std::optional<std::int64_t> {
+        // Leave room for the neighbouring cells; invalid imported coordinates
+        // retain the exhaustive comparison's behaviour instead of overflowing.
+        const double value = std::floor(coordinate / 500.0);
+        if (!std::isfinite(value) || std::abs(value) > 9.0e15) return {};
+        return static_cast<std::int64_t>(value);
+    };
+    if (reuse_static_work) {
+        std::vector<std::array<std::uint64_t, 3>> keys;
+        keys.reserve(count);
+        for (const auto& station : stations_)
+            keys.push_back({station.id, double_bits(station.x), double_bits(station.z)});
+        if (!cache.grid_valid || cache.station_keys != keys) {
+            cache.station_keys = std::move(keys);
+            cache.station_cells.clear(); cache.locations.clear();
+            cache.grid_valid = true;
+            for (std::size_t index = 0; index < count; ++index) {
+                const auto x = cell(stations_[index].x), z = cell(stations_[index].z);
+                if (!x || !z) { cache.grid_valid = false; break; }
+                cache.station_cells[{*x, *z}].push_back(index);
+            }
+        }
+        // This limits retained scratch memory, never the number of locations
+        // evaluated. Larger inputs use indexed queries for the remaining rows.
+        cache.locations.resize(std::min<std::size_t>(locations.size(), 262'144U));
+    }
     std::vector<double> origins(count), destinations(count), walk(count), chunk_trips(chunk_count);
     std::vector<std::size_t> nearest(locations.size(), count);
     std::vector<double> trips(locations.size());
@@ -1865,9 +2229,32 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         demand_.trips += trips[i];
         if (point.chunk < chunk_count) chunk_trips[point.chunk] += trips[i];
         double distance = 500.0; // Walking catchment: no city-wide access floor.
-        for (std::size_t j = 0; j < count; ++j) {
+        const auto consider = [&](std::size_t j) {
+            ++demand_work_metrics_.station_distance_tests;
             const double d = std::hypot(point.x - stations_[j].x, point.z - stations_[j].z);
-            if (d < distance) { distance = d; nearest[i] = j; }
+            // The exhaustive scan resolves equal distances by station order.
+            if (d < distance || (d == distance && d < 500.0 && j < nearest[i])) {
+                distance = d; nearest[i] = j;
+            }
+        };
+        const auto x = cell(point.x), z = cell(point.z);
+        auto* access = reuse_static_work && i < cache.locations.size() ? &cache.locations[i] : nullptr;
+        if (access && access->valid && double_bits(access->x) == double_bits(point.x) &&
+                double_bits(access->z) == double_bits(point.z)) {
+            nearest[i] = access->station; distance = access->distance;
+            ++demand_work_metrics_.location_cache_hits;
+        } else {
+            if (reuse_static_work && cache.grid_valid && x && z) {
+                for (std::int64_t dz = -1; dz <= 1; ++dz)
+                    for (std::int64_t dx = -1; dx <= 1; ++dx) {
+                        const auto found = cache.station_cells.find({*x + dx, *z + dz});
+                        if (found != cache.station_cells.end())
+                            for (const auto j : found->second) consider(j);
+                    }
+            } else {
+                for (std::size_t j = 0; j < count; ++j) consider(j);
+            }
+            if (access) *access = {point.x, point.z, distance, nearest[i], true};
         }
         if (nearest[i] == count) continue;
         const auto j = nearest[i];
@@ -1880,7 +2267,7 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         stations_[i].usage = stations_[i].waiting_passengers = 0.0;
         demand_.stations.push_back({stations_[i].id});
     }
-    struct Link { std::size_t to, service; double minutes; };
+    using Link = DemandLink;
     std::vector<std::vector<Link>> graph(count);
     for (std::size_t k = 0; k < services_.size(); ++k) {
         auto& service = services_[k];
@@ -1912,26 +2299,64 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
     // Track/station upkeep remains payable when trains are suspended.
     for (const auto& edge : edges_) demand_.operating_per_hour += edge.length * 0.002;
     demand_.operating_per_hour += static_cast<double>(count) * 5.0;
+    if (reuse_static_work && (cache.graph != graph || cache.service_count != services_.size())) {
+        cache.graph = graph; cache.service_count = services_.size(); cache.paths.clear();
+    }
+    if (reuse_static_work) {
+        constexpr std::size_t route_cache_bytes = 64U * 1024U * 1024U;
+        const auto bytes_per_origin = count * (sizeof(double) + 2U * sizeof(std::size_t));
+        cache.paths.resize(bytes_per_origin == 0U ? 0U :
+            std::min(count, route_cache_bytes / bytes_per_origin));
+    }
     struct Journey { std::size_t from, to; double wanted; double fare = 0.0; std::vector<Link> legs; };
     std::vector<Journey> journeys;
     std::vector<double> wanted(services_.size()), station_wanted(count);
     for (std::size_t origin = 0; origin < count; ++origin) {
         if (origins[origin] <= 0.0) continue;
-        std::vector<double> distance(count, 1.0e12);
-        std::vector<std::size_t> previous(count, count), via(count, services_.size());
-        std::vector<bool> settled(count);
-        distance[origin] = 0.0;
-        for (std::size_t pass = 0; pass < count; ++pass) {
-            auto node = count;
-            for (std::size_t j = 0; j < count; ++j)
-                if (!settled[j] && (node == count || distance[j] < distance[node])) node = j;
-            if (node == count || distance[node] >= 1.0e12) break;
-            settled[node] = true;
-            for (const auto& link : graph[node]) if (distance[node] + link.minutes < distance[link.to]) {
-                distance[link.to] = distance[node] + link.minutes;
-                previous[link.to] = node; via[link.to] = link.service;
+        DemandPath scratch;
+        auto& path = reuse_static_work && origin < cache.paths.size() ? cache.paths[origin] : scratch;
+        if (path.distance.size() == count) {
+            ++demand_work_metrics_.route_cache_hits;
+        } else {
+            ++demand_work_metrics_.route_searches;
+            path.distance.assign(count, 1.0e12);
+            path.previous.assign(count, count); path.via.assign(count, services_.size());
+            auto& distance = path.distance; auto& previous = path.previous; auto& via = path.via;
+            std::vector<bool> settled(count);
+            distance[origin] = 0.0;
+            if (reuse_static_work) {
+                // Distance then station index reproduces the original scan's
+                // tie order. Equal-cost relaxations keep the first service leg.
+                using Pending = std::pair<double, std::size_t>;
+                std::priority_queue<Pending, std::vector<Pending>, std::greater<Pending>> pending;
+                pending.emplace(0.0, origin);
+                while (!pending.empty()) {
+                    const auto [cost, node] = pending.top(); pending.pop();
+                    if (settled[node] || cost != distance[node] || cost >= 1.0e12) continue;
+                    settled[node] = true;
+                    for (const auto& link : graph[node]) if (distance[node] + link.minutes < distance[link.to]) {
+                        distance[link.to] = distance[node] + link.minutes;
+                        previous[link.to] = node; via[link.to] = link.service;
+                        pending.emplace(distance[link.to], link.to);
+                    }
+                }
+            } else {
+                for (std::size_t pass = 0; pass < count; ++pass) {
+                    auto node = count;
+                    for (std::size_t j = 0; j < count; ++j)
+                        if (!settled[j] && (node == count || distance[j] < distance[node])) node = j;
+                    if (node == count || distance[node] >= 1.0e12) break;
+                    settled[node] = true;
+                    for (const auto& link : graph[node]) if (distance[node] + link.minutes < distance[link.to]) {
+                        distance[link.to] = distance[node] + link.minutes;
+                        previous[link.to] = node; via[link.to] = link.service;
+                    }
+                }
             }
         }
+        const auto& distance = path.distance;
+        const auto& previous = path.previous;
+        const auto& via = path.via;
         double weights = 0.0;
         for (std::size_t j = 0; j < count; ++j)
             weights += destinations[j] / (1.0 + std::hypot(stations_[origin].x-stations_[j].x, stations_[origin].z-stations_[j].z) / 1500.0);

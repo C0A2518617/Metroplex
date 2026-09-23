@@ -17,6 +17,12 @@ struct BuildingDetailTile {
 // Nearest first. Every parcel in the original 260 m detail circle is covered,
 // plus a guard for zoom/pan; negative coordinates have half-open ownership.
 [[nodiscard]] std::vector<BuildingDetailTile> building_detail_tiles(double x, double z);
+inline constexpr std::size_t building_detail_maximum_requested_tiles = 96U;
+// Optional-detail demand follows viewport resolution/projection, with a spatial
+// guard and screen-prioritized bounded working set. Permanent ground surfaces
+// belong to CompactBase and never depend on this request list.
+[[nodiscard]] std::vector<BuildingDetailTile> building_detail_tiles(
+    const RoadCamera& camera, std::uint32_t viewport_width, std::uint32_t viewport_height);
 struct BuildingDetailResult {
     BuildingDetailTile tile;
     RoadRenderMesh mesh;

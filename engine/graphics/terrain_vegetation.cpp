@@ -1,4 +1,6 @@
 #include "engine/graphics/terrain_vegetation.h"
+#include "engine/graphics/broadleaf_tree.h"
+#include "engine/graphics/forest_lod.h"
 
 #include "engine/transport/road_geometry.h"
 
@@ -6,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <unordered_set>
 
 namespace metroplex::graphics {
 namespace {
@@ -20,41 +23,68 @@ double unit(std::uint64_t value) noexcept {
     return static_cast<double>((mix(value) >> 11U) & 0x1FFFFFULL) / 2097151.0;
 }
 
-void vertex(RoadRenderMesh& mesh, double x, double y, double z,
-    std::array<float, 4> color) {
-    RoadRenderVertex result{};
-    result.position[0] = static_cast<float>(x);
-    result.position[1] = static_cast<float>(y);
-    result.position[2] = static_cast<float>(z);
-    std::copy(color.begin(), color.end(), result.color);
-    mesh.vertices.push_back(result);
-    mesh.structural_values.push_back(254U);
+double smooth_unit(double value) noexcept {
+    const double t = std::clamp(value, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+double vegetation_noise(std::uint64_t seed, double x, double z, double scale) noexcept {
+    const double gx = x / scale, gz = z / scale;
+    const auto ix = static_cast<std::int64_t>(std::floor(gx));
+    const auto iz = static_cast<std::int64_t>(std::floor(gz));
+    const double tx = smooth_unit(gx - static_cast<double>(ix));
+    const double tz = smooth_unit(gz - static_cast<double>(iz));
+    const auto value = [&](std::int64_t cx, std::int64_t cz) {
+        return unit(seed ^ mix(static_cast<std::uint64_t>(cx)) ^
+            mix(static_cast<std::uint64_t>(cz)) * 0xD1B54A32D192ED03ULL);
+    };
+    const double a = std::lerp(value(ix, iz), value(ix + 1, iz), tx);
+    const double b = std::lerp(value(ix, iz + 1), value(ix + 1, iz + 1), tx);
+    return std::lerp(a, b, tz);
+}
+
+double projected_lod_density(terrain::TerrainLandCover cover,
+    TerrainVegetationLod lod, double moisture, double patch,
+    terrain::TerrainLandform landform) noexcept {
+    // LOD is geometry only. Every level represents the same canonical 9 m
+    // world-cell tree, so ecology acceptance must not change with distance.
+    // Keeping the parameter makes that contract explicit at the call site.
+    (void)lod;
+    double near_density = 0.0;
+    switch (cover) {
+    case terrain::TerrainLandCover::Water: return 0.0;
+    case terrain::TerrainLandCover::Wetland: near_density = 0.16 + moisture * 0.12; break;
+    case terrain::TerrainLandCover::OpenLand: near_density = 0.02 + moisture * 0.02; break;
+    case terrain::TerrainLandCover::Grassland: near_density = 0.025 + moisture * 0.025; break;
+    case terrain::TerrainLandCover::RiparianForest: near_density = 0.78; break;
+    case terrain::TerrainLandCover::Forest: near_density = 0.94; break;
+    case terrain::TerrainLandCover::SparseForest: near_density = 0.42; break;
+    case terrain::TerrainLandCover::Rock: near_density = 0.008; break;
+    }
+    // The authored biome defines where woodland is possible. World-space
+    // noise then gives it dense grove interiors, feathered edges and clearings;
+    // geometry LOD never changes either the placement or acceptance test.
+    const bool woodland = cover == terrain::TerrainLandCover::Forest ||
+        cover == terrain::TerrainLandCover::SparseForest ||
+        cover == terrain::TerrainLandCover::RiparianForest;
+    if (woodland) {
+        // Keep the seeded grove pattern, but let the authored drainage and
+        // landform determine how much of it survives. This ties clearings and
+        // thin ridgeline woods to the same geography as the terrain material.
+        const double wetness = smooth_unit((moisture - 0.16) / 0.64);
+        const double landform_factor = landform == terrain::TerrainLandform::Ridge ? 0.70 :
+            landform == terrain::TerrainLandform::Mountain ? 0.80 :
+            landform == terrain::TerrainLandform::TerraceScarp ? 0.76 : 1.0;
+        const double grove = smooth_unit((patch + (wetness - 0.5) * 0.18 - 0.24) / 0.43);
+        near_density *= (0.07 + 0.93 * grove) * (0.72 + 0.28 * wetness) * landform_factor;
+    } else {
+        near_density *= 0.75 + patch * 0.50;
+    }
+    return std::clamp(near_density, 0.0, 0.98);
 }
 
 void tree(RoadRenderMesh& mesh, double x, double y, double z,
     double scale, std::uint64_t random, terrain::TerrainLandCover cover) {
-    constexpr double tau = 6.28318530717958647692;
-    const auto trunk_base = static_cast<std::uint32_t>(mesh.vertices.size());
-    const std::array<float, 4> trunk{0.20F, 0.13F, 0.075F, 1.0F};
-    constexpr std::uint32_t sides = 6U;
-    for (std::uint32_t level = 0; level < 2U; ++level) {
-        for (std::uint32_t side = 0; side < sides; ++side) {
-            const double angle = tau * side / sides;
-            const double thickness=scale*(level ? .042 : .10);
-            auto bark=trunk;
-            const float variation=.76F+static_cast<float>(unit(random^side))* .30F;
-            for(unsigned c=0;c<3;++c) bark[c]*=variation;
-            vertex(mesh, x + std::cos(angle) * thickness,
-                y + level * scale * 1.95, z + std::sin(angle) * thickness, bark);
-        }
-    }
-    for (std::uint32_t side = 0; side < sides; ++side) {
-        const auto next = (side + 1U) % sides;
-        mesh.indices.insert(mesh.indices.end(), {trunk_base + side,
-            trunk_base + sides + side, trunk_base + sides + next,
-            trunk_base + side, trunk_base + sides + next, trunk_base + next});
-    }
-
     const float shade = static_cast<float>((unit(random >> 9U) - 0.5) * 0.08);
     std::array<float, 4> lower{0.075F + shade, 0.245F + shade,
         0.075F + shade * 0.5F, 1.0F};
@@ -71,75 +101,8 @@ void tree(RoadRenderMesh& mesh, double x, double y, double z,
         lower = {0.10F + shade, 0.235F + shade, 0.07F + shade * 0.5F, 1.0F};
         upper = {0.15F + shade, 0.31F + shade, 0.09F + shade * 0.5F, 1.0F};
     }
-    // Several overlapping rounded lobes form an asymmetric broadleaf crown;
-    // a single six-sided pointed hull made every tree read as a green crystal.
-    const auto species = static_cast<unsigned>((random >> 31U) & 3U);
-    // Open branching silhouette: smaller independent leaf clusters leave sky
-    // gaps between branches instead of five overlapping balloon-sized masses.
-    constexpr unsigned lobes=12U;
-    for (unsigned lobe = 0; lobe < lobes; ++lobe) {
-        const auto lobe_seed = mix(random ^ (lobe + 1U) * 0x9E3779B97F4A7C15ULL);
-        const double tier=static_cast<double>(lobe)/static_cast<double>(lobes-1U);
-        const double angle = lobe * 2.39996323 + unit(random) * tau;
-        const double spread = scale*(species==2U ? .55*(1-tier) :
-            (species==1U ? .31 : .68)*(lobe>=9U ? .46 : 1.0));
-        const double cx = x + std::cos(angle) * spread;
-        const double cz = z + std::sin(angle) * spread;
-        const double cy = y + scale * (species == 2U ? 1.05 + tier * 1.55 :
-            (species == 1U ? 1.20 + tier * 1.40 :
-            1.42 + tier*.74 + unit(lobe_seed)*.20));
-        const double radius = scale * (species == 2U ? .46-tier*.22 :
-            (.29 + unit(lobe_seed >> 12U) * .13) * (species == 1U ? .86 : 1.0));
-        const double vertical_ratio = species == 3U ? .65 : species == 1U ? 1.25 : .95;
-        const auto branch=static_cast<std::uint32_t>(mesh.vertices.size());
-        for(unsigned level=0;level<2;++level) for(unsigned side=0;side<4;++side) {
-            const double a=tau*side/4,thickness=scale*(level ? .025 : .045);
-            vertex(mesh,(level?cx:x)+std::cos(a)*thickness,
-                level?cy:y+scale*(1.05+tier*.55),(level?cz:z)+std::sin(a)*thickness,trunk);
-        }
-        for(unsigned side=0;side<4;++side) {
-            const auto next=(side+1)%4;
-            mesh.indices.insert(mesh.indices.end(),{branch+side,branch+side+4,branch+next+4,
-                branch+side,branch+next+4,branch+next});
-        }
-        // Open, folded sprays cast matching silhouettes in the depth-only
-        // shadow pass, without alpha textures or a larger vertex budget.
-        for(unsigned spray=0;spray<8;++spray) {
-            const auto seed=mix(lobe_seed^((spray+1U)*0x85ebca6bULL));
-            const double azimuth=spray*2.39996323+unit(seed)*.8;
-            const double extent=radius*(.60+unit(seed>>22)*.42);
-            const double px=cx+std::cos(azimuth)*radius*.54;
-            const double pz=cz+std::sin(azimuth)*radius*.54;
-            const double py=cy+(unit(seed>>13)-.5)*1.5*radius*vertical_ratio;
-            const double ux=std::cos(azimuth),uz=std::sin(azimuth);
-            const double vx=-uz,vz=ux,slope=(unit(seed>>35)-.5)*1.2;
-            const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
-            const std::array<std::array<double,3>,5> shape{{
-                {{0,.07,0}},{{-.95,0,0}},{{-.12,0,-.42}},{{1.0,0,0}},{{-.12,0,.42}}}};
-            for(const auto& q:shape) {
-                auto color=lower;
-                const float leaf_tone=static_cast<float>(unit(seed>>8));
-                for(unsigned c=0;c<3;++c) color[c]=std::lerp(lower[c],upper[c],leaf_tone);
-                vertex(mesh,px+(ux*q[0]+vx*q[2])*extent,
-                    py+(q[0]*slope+q[1])*extent,pz+(uz*q[0]+vz*q[2])*extent,color);
-                auto& leaf=mesh.vertices.back();
-                const double denom=1+std::abs(slope*ux)+std::abs(slope*uz);
-                leaf.road_coordinates[0]=static_cast<float>(q[0]);
-                leaf.road_coordinates[1]=static_cast<float>(q[2]/.42);
-                const auto nu=static_cast<std::uint32_t>(std::clamp(-slope*ux/denom*.5+.5,0.0,1.0)*31+.5);
-                const auto nv=static_cast<std::uint32_t>(std::clamp(-slope*uz/denom*.5+.5,0.0,1.0)*31+.5);
-                const auto flex=static_cast<std::uint32_t>(std::clamp(
-                    (leaf.position[1]-y)/(scale*3.4),0.0,1.0)*255);
-                leaf.asset_material=foliage_normal_material_marker | (1U<<26U) |
-                    static_cast<std::uint32_t>(random&255U)|(flex<<8U)|(nu<<16U)|(nv<<21U);
-            }
-            for(unsigned edge=1;edge<=4;++edge) {
-                const auto next=edge==4?1:edge+1;
-                mesh.indices.insert(mesh.indices.end(),{base,base+edge,base+next,
-                    base,base+next,base+edge});
-            }
-        }
-    }
+    append_broadleaf_tree(mesh, x, y, z, scale * 3.0, scale * 1.10,
+        random, static_cast<unsigned>((random >> 31U) & 3U), lower, upper);
 }
 
 double authored_cluster_density(const terrain::TerrainAuthoredSurfaceSample& sample) noexcept {
@@ -194,13 +157,451 @@ RoadRenderMesh build_terrain_tree_specimen(std::uint64_t seed) {
     return mesh;
 }
 
+RoadRenderMesh build_terrain_tree_prototype(unsigned variant) {
+    RoadRenderMesh mesh;
+    append_broadleaf_tree(mesh, 0.0, 0.0, 0.0, 10.5, 3.85,
+        0x7A31D5E9ULL ^ variant, variant & 3U,
+        {0.075F, 0.245F, 0.075F, 1.0F}, {0.105F, 0.325F, 0.095F, 1.0F});
+    return mesh;
+}
+
+RoadRenderMesh build_terrain_forest_lod_prototype(TerrainVegetationLod lod, unsigned variant) {
+    RoadRenderMesh mesh;
+    if (lod == TerrainVegetationLod::MidCluster)
+        append_forest_mid_cluster(mesh, 0.0, 0.0, 0.0, 0x4D4944464F524553ULL ^ variant, variant);
+    else if (lod == TerrainVegetationLod::FarCanopy)
+        append_forest_far_mass(mesh, 0.0, 0.0, 0.0, 0x464152464F524553ULL ^ variant, variant);
+    return mesh;
+}
+
+std::vector<TerrainVegetationTile> build_terrain_vegetation_tiles(
+    const terrain::TerrainHeightfield& terrain, const transport::RoadNetworkSource& roads,
+    std::uint64_t seed, const TerrainVegetationTileRequest& request,
+    TerrainVegetationMetrics* output_metrics) {
+    TerrainVegetationMetrics local{};
+    std::vector<TerrainVegetationTile> result;
+    if (!std::isfinite(request.tile_size) || !(request.tile_size > 0.0) ||
+        !std::isfinite(request.bounds.minimum_x) || !std::isfinite(request.bounds.minimum_y) ||
+        !std::isfinite(request.bounds.maximum_x) || !std::isfinite(request.bounds.maximum_y) ||
+        !std::isfinite(request.minimum_distance) || !std::isfinite(request.maximum_distance) ||
+        request.minimum_distance < 0.0 || request.maximum_distance <= request.minimum_distance ||
+        request.maximum_resident_tiles == 0U || request.maximum_instances == 0U ||
+        request.base_instances_per_tile == 0U ||
+        request.bounds.maximum_x <= request.bounds.minimum_x ||
+        request.bounds.maximum_y <= request.bounds.minimum_y) {
+        if (output_metrics) *output_metrics = local;
+        return result;
+    }
+    const bool authored_blueprint = terrain::terrain_generator_is_blueprint(terrain.config().generator_version);
+    const double first_x_value = std::floor(request.bounds.minimum_x / request.tile_size);
+    const double last_x_value = std::ceil(request.bounds.maximum_x / request.tile_size) - 1.0;
+    const double first_z_value = std::floor(request.bounds.minimum_y / request.tile_size);
+    const double last_z_value = std::ceil(request.bounds.maximum_y / request.tile_size) - 1.0;
+    constexpr double tile_index_min = static_cast<double>(std::numeric_limits<std::int32_t>::min());
+    constexpr double tile_index_max = static_cast<double>(std::numeric_limits<std::int32_t>::max());
+    if (first_x_value < tile_index_min || last_x_value > tile_index_max ||
+        first_z_value < tile_index_min || last_z_value > tile_index_max) {
+        ++local.budget_rejected;
+        if (output_metrics) *output_metrics = local;
+        return result;
+    }
+    const auto first_x = static_cast<std::int32_t>(first_x_value);
+    const auto last_x = static_cast<std::int32_t>(last_x_value);
+    const auto first_z = static_cast<std::int32_t>(first_z_value);
+    const auto last_z = static_cast<std::int32_t>(last_z_value);
+    // Every LOD starts from the same world-cell population. Different cell
+    // sizes made the overlap bands unrelated plantations and exposed three
+    // regular grids during a transition.
+    constexpr double cell = 9.0;
+    std::vector<TerrainVegetationTileId> tile_ids;
+    const std::size_t tile_limit = std::min(request.maximum_resident_tiles,
+        request.maximum_instances);
+    tile_ids.reserve(tile_limit);
+    const double bounds_center_x = request.bounds.minimum_x * 0.5 + request.bounds.maximum_x * 0.5;
+    const double bounds_center_z = request.bounds.minimum_y * 0.5 + request.bounds.maximum_y * 0.5;
+    const bool finite_priority = request.has_priority_center &&
+        std::isfinite(request.priority_center.x) && std::isfinite(request.priority_center.y);
+    const double request_center_x = finite_priority ?
+        std::clamp(request.priority_center.x, request.bounds.minimum_x, request.bounds.maximum_x) :
+        bounds_center_x;
+    const double request_center_z = finite_priority ?
+        std::clamp(request.priority_center.y, request.bounds.minimum_y, request.bounds.maximum_y) :
+        bounds_center_z;
+    const auto center_x = std::clamp(static_cast<std::int32_t>(
+        std::floor(request_center_x / request.tile_size)), first_x, last_x);
+    const auto center_z = std::clamp(static_cast<std::int32_t>(
+        std::floor(request_center_z / request.tile_size)), first_z, last_z);
+    bool resident_tile_overflow = false;
+    const auto add_tile = [&](std::int64_t x, std::int64_t z) {
+        if (x < first_x || x > last_x || z < first_z || z > last_z) return;
+        const double tile_min_x = static_cast<double>(x) * request.tile_size;
+        const double tile_min_z = static_cast<double>(z) * request.tile_size;
+        const double tile_max_x = tile_min_x + request.tile_size;
+        const double tile_max_z = tile_min_z + request.tile_size;
+        const double nearest_x = std::clamp(request_center_x, tile_min_x, tile_max_x);
+        const double nearest_z = std::clamp(request_center_z, tile_min_z, tile_max_z);
+        const double nearest = std::hypot(nearest_x - request_center_x,
+            nearest_z - request_center_z);
+        const double farthest = std::max({
+            std::hypot(tile_min_x-request_center_x,tile_min_z-request_center_z),
+            std::hypot(tile_max_x-request_center_x,tile_min_z-request_center_z),
+            std::hypot(tile_min_x-request_center_x,tile_max_z-request_center_z),
+            std::hypot(tile_max_x-request_center_x,tile_max_z-request_center_z)});
+        if (nearest >= request.maximum_distance || farthest < request.minimum_distance) return;
+        if (tile_ids.size() >= tile_limit) {
+            ++local.resident_tiles_omitted;
+            resident_tile_overflow = true;
+            return;
+        }
+        tile_ids.push_back({static_cast<std::int32_t>(x), static_cast<std::int32_t>(z)});
+    };
+    const std::uint64_t maximum_radius = static_cast<std::uint64_t>(std::max({
+        static_cast<std::int64_t>(center_x) - first_x,
+        static_cast<std::int64_t>(last_x) - center_x,
+        static_cast<std::int64_t>(center_z) - first_z,
+        static_cast<std::int64_t>(last_z) - center_z}));
+    for (std::uint64_t radius = 0U; radius <= maximum_radius && !resident_tile_overflow; ++radius) {
+        const auto r = static_cast<std::int64_t>(radius);
+        if (r == 0) { add_tile(center_x, center_z); continue; }
+        for (std::int64_t x = static_cast<std::int64_t>(center_x) - r;
+             x <= static_cast<std::int64_t>(center_x) + r && !resident_tile_overflow; ++x) {
+            add_tile(x, static_cast<std::int64_t>(center_z) - r);
+            add_tile(x, static_cast<std::int64_t>(center_z) + r);
+        }
+        for (std::int64_t z = static_cast<std::int64_t>(center_z) - r + 1;
+             z < static_cast<std::int64_t>(center_z) + r && !resident_tile_overflow; ++z) {
+            add_tile(static_cast<std::int64_t>(center_x) - r, z);
+            add_tile(static_cast<std::int64_t>(center_x) + r, z);
+        }
+    }
+    std::stable_sort(tile_ids.begin(), tile_ids.end(), [&](const auto& a, const auto& b) {
+        const auto distance = [&](const auto& id) {
+            const double dx = (id.x + 0.5) * request.tile_size - request_center_x;
+            const double dz = (id.z + 0.5) * request.tile_size - request_center_z;
+            return dx * dx + dz * dz;
+        };
+        const double da = distance(a), db = distance(b);
+        return da != db ? da < db : (a.z != b.z ? a.z < b.z : a.x < b.x);
+    });
+    std::size_t remaining_instances = request.maximum_instances;
+    for (const auto tile_id : tile_ids) {
+            const auto tx = tile_id.x, tz = tile_id.z;
+            const double tile_min_x = tx * request.tile_size, tile_max_x = tile_min_x + request.tile_size;
+            const double tile_min_z = tz * request.tile_size, tile_max_z = tile_min_z + request.tile_size;
+            TerrainVegetationTile tile;
+            tile.id = {tx, tz};
+            tile.bounds = {tile_min_x, tile_min_z, tile_max_x, tile_max_z};
+            // Candidate points use a continuous, seeded woodland warp. Visit
+            // a bounded halo because a candidate may migrate across its source
+            // tile; half-open final ownership still emits it exactly once.
+            constexpr double maximum_warp = (86.0 + 34.0) * 0.5;
+            const std::int64_t candidate_halo =
+                static_cast<std::int64_t>(std::ceil(maximum_warp / cell)) + 1;
+            const auto ix0 = static_cast<std::int64_t>(std::floor(tile_min_x / cell)) - candidate_halo;
+            const auto ix1 = static_cast<std::int64_t>(std::ceil(tile_max_x / cell)) + candidate_halo;
+            const auto iz0 = static_cast<std::int64_t>(std::floor(tile_min_z / cell)) - candidate_halo;
+            const auto iz1 = static_cast<std::int64_t>(std::ceil(tile_max_z / cell)) + candidate_halo;
+            for (auto iz = iz0; iz < iz1; ++iz) {
+                for (auto ix = ix0; ix < ix1; ++ix) {
+                    const auto random = mix(seed ^ static_cast<std::uint64_t>(ix) * 0x9E3779B97F4A7C15ULL ^
+                        static_cast<std::uint64_t>(iz) * 0xD1B54A32D192ED03ULL);
+                    // All LODs use the same ecological acceptance. The 0.98
+                    // ceiling is the only safe precheck before querying the
+                    // authored surface; it rejects exactly the same world IDs
+                    // in every ring and never converts a cluster into a tree.
+                    if (unit(random) > 0.98) {
+                        ++local.biome_rejected;
+                        continue;
+                    }
+                    const double source_x = (static_cast<double>(ix) + 0.04 + unit(random >> 7U) * 0.92) * cell;
+                    const double source_z = (static_cast<double>(iz) + 0.04 + unit(random >> 19U) * 0.92) * cell;
+                    // Smooth coordinate compression/expansion creates groves
+                    // and clearings without square cluster borders. Two scales
+                    // break the source lattice while remaining world-stable.
+                    const double x = source_x +
+                        (vegetation_noise(seed ^ 0x47524F5631000000ULL,
+                            source_x, source_z, 224.0) - 0.5) * 86.0 +
+                        (vegetation_noise(seed ^ 0x47524F5632000000ULL,
+                            source_x, source_z, 510.0) - 0.5) * 34.0;
+                    const double z = source_z +
+                        (vegetation_noise(seed ^ 0x47524F5633000000ULL,
+                            source_x, source_z, 224.0) - 0.5) * 86.0 +
+                        (vegetation_noise(seed ^ 0x47524F5634000000ULL,
+                            source_x, source_z, 510.0) - 0.5) * 34.0;
+                    // Half-open ownership is the seam contract.
+                    if (x < tile_min_x || x >= tile_max_x || z < tile_min_z || z >= tile_max_z) continue;
+                    if (x < request.bounds.minimum_x || x >= request.bounds.maximum_x ||
+                        z < request.bounds.minimum_y || z >= request.bounds.maximum_y) continue;
+                    const double camera_distance = std::hypot(x-request_center_x,z-request_center_z);
+                    if (camera_distance < request.minimum_distance ||
+                        camera_distance >= request.maximum_distance) continue;
+                    const auto authored = terrain.sample_authored_surface(x, z);
+                    if (authored_blueprint && !authored.available) { ++local.biome_rejected; continue; }
+                    const auto cover = authored.available ? authored.land_cover :
+                        terrain::TerrainLandCover::SparseForest;
+                    const double broad_patch = vegetation_noise(seed ^ 0x574F4F4431000000ULL,
+                        x, z, 760.0);
+                    const double local_patch = vegetation_noise(seed ^ 0x574F4F4432000000ULL,
+                        x + 113.0, z - 71.0, 270.0);
+                    const double patch = broad_patch * 0.64 + local_patch * 0.36;
+                    const double density = projected_lod_density(cover, request.lod,
+                        authored.available ? authored.moisture : 0.5, patch,
+                        authored.available ? authored.landform : terrain::TerrainLandform::Foothill);
+                    if (unit(random) > density) { ++local.biome_rejected; continue; }
+                    const auto gradient = terrain.sample_gradient(x, z);
+                    double slope = 0.0;
+                    if (gradient) {
+                        slope = std::hypot(gradient.dx, gradient.dz);
+                    } else {
+                        // Streaming can temporarily make the detailed gradient
+                        // unavailable. Never reinterpret that as flat land:
+                        // the authored overview remains authoritative here.
+                        constexpr double authored_step = 8.0;
+                        const auto left = terrain.sample_authored_surface(x-authored_step,z);
+                        const auto right = terrain.sample_authored_surface(x+authored_step,z);
+                        const auto back = terrain.sample_authored_surface(x,z-authored_step);
+                        const auto front = terrain.sample_authored_surface(x,z+authored_step);
+                        if (!left.available || !right.available || !back.available || !front.available) {
+                            ++local.slope_rejected; continue;
+                        }
+                        const double dx=(right.terrain_height-left.terrain_height)/(2.0*authored_step);
+                        const double dz=(front.terrain_height-back.terrain_height)/(2.0*authored_step);
+                        slope=std::hypot(dx,dz);
+                    }
+                    const double y = terrain.sample_render_height(x, z);
+                    const bool water_margin = authored.available ?
+                        y <= authored.water_surface + 1.1 &&
+                            (authored.water || std::abs(authored.terrain_height - y) < 4.0) :
+                        y <= terrain.config().water_level + 1.1;
+                    if (slope > 0.75 || water_margin) { ++local.slope_rejected; continue; }
+                    const double road_clearance = 30.0;
+                    if (close_to_road(roads, {x, z}, road_clearance)) {
+                        ++local.road_rejected; continue;
+                    }
+                    TerrainVegetationInstance instance{};
+                    instance.position[0] = static_cast<float>(x);
+                    instance.position[1] = static_cast<float>(y);
+                    instance.position[2] = static_cast<float>(z);
+                    const double forest_scale = cover == terrain::TerrainLandCover::Forest ? 1.08 :
+                        cover == terrain::TerrainLandCover::RiparianForest ? 1.04 : 1.0;
+                    instance.scale = static_cast<float>(
+                        (2.5 + unit(random >> 31U) * 2.0) / 3.5 * forest_scale);
+                    instance.yaw = static_cast<float>(unit(random >> 43U) * 6.283185307179586);
+                    instance.land_cover = static_cast<std::uint32_t>(authored.available ?
+                        authored.land_cover : terrain::TerrainLandCover::SparseForest) |
+                        (static_cast<std::uint32_t>(request.lod) << 8U);
+                    // XORing signed cell products made (x,z) and (-x,-z)
+                    // aliases. Hash each signed coordinate independently and
+                    // retain all 64 bits for identity, LOD and variant choice.
+                    instance.stable_id = mix(seed ^ mix(static_cast<std::uint64_t>(ix)) ^
+                        mix(static_cast<std::uint64_t>(iz)) * 0x9E3779B97F4A7C15ULL);
+                    tile.instances.push_back(instance);
+                }
+            }
+            std::stable_sort(tile.instances.begin(), tile.instances.end(), [](const auto& a, const auto& b) {
+                const auto cover_rank=[](std::uint32_t packed) {
+                    const auto cover=static_cast<terrain::TerrainLandCover>(packed&255U);
+                    return cover==terrain::TerrainLandCover::Forest ? 0U :
+                        cover==terrain::TerrainLandCover::RiparianForest ? 1U : 2U;
+                };
+                const auto ar=cover_rank(a.land_cover),br=cover_rank(b.land_cover);
+                return ar!=br ? ar<br : a.stable_id < b.stable_id;
+            });
+            if (tile.instances.size() > request.base_instances_per_tile) {
+                local.budget_rejected += tile.instances.size() - request.base_instances_per_tile;
+                tile.instances.resize(request.base_instances_per_tile);
+            }
+            if (request.mid_lod) std::erase_if(tile.instances, [](const auto& instance) {
+                return (mix(static_cast<std::uint64_t>(instance.stable_id) ^
+                    0xA24BAED4963EE407ULL) & 3U) != 0U;
+            });
+            if (tile.instances.size() > remaining_instances) {
+                local.budget_rejected += tile.instances.size() - remaining_instances;
+                tile.instances.resize(remaining_instances);
+            }
+            remaining_instances -= tile.instances.size();
+            local.trees += tile.instances.size();
+            if (!tile.instances.empty()) result.push_back(std::move(tile));
+            if (remaining_instances == 0U) break;
+    }
+    local.clusters = local.trees;
+    if (output_metrics) *output_metrics = local;
+    return result;
+}
+
+void TerrainVegetationCanonicalCache::invalidate(std::uint64_t seed,
+    std::uint64_t terrain_revision, std::uint64_t road_revision) {
+    if (configured_ && seed_ == seed && terrain_revision_ == terrain_revision &&
+        road_revision_ == road_revision) return;
+    seed_ = seed;
+    terrain_revision_ = terrain_revision;
+    road_revision_ = road_revision;
+    configured_ = true;
+    tile_size_ = 0.0;
+    tiles_.clear();
+}
+
+std::vector<TerrainVegetationTile> TerrainVegetationCanonicalCache::select_lod(
+    const terrain::TerrainHeightfield& terrain,
+    const transport::RoadNetworkSource& roads,
+    std::uint64_t seed,
+    const TerrainVegetationTileRequest& request,
+    TerrainVegetationMetrics* output_metrics) {
+    TerrainVegetationMetrics local{};
+    std::vector<TerrainVegetationTile> result;
+    const bool finite_bounds = std::isfinite(request.bounds.minimum_x) &&
+        std::isfinite(request.bounds.minimum_y) && std::isfinite(request.bounds.maximum_x) &&
+        std::isfinite(request.bounds.maximum_y);
+    const bool finite_ring = std::isfinite(request.minimum_distance) &&
+        std::isfinite(request.maximum_distance) && request.minimum_distance >= 0.0 &&
+        request.maximum_distance > request.minimum_distance;
+    if (!configured_ || seed != seed_ || !(request.tile_size > 0.0) ||
+        !std::isfinite(request.tile_size) || !finite_bounds || !finite_ring ||
+        request.bounds.maximum_x <= request.bounds.minimum_x ||
+        request.bounds.maximum_y <= request.bounds.minimum_y ||
+        request.maximum_instances == 0U || request.maximum_resident_tiles == 0U ||
+        request.base_instances_per_tile == 0U) {
+        if (output_metrics) *output_metrics = local;
+        return result;
+    }
+    if (tile_size_ != 0.0 && tile_size_ != request.tile_size) tiles_.clear();
+    tile_size_ = request.tile_size;
+    const auto pack = [](std::int32_t x, std::int32_t z) {
+        return static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32U |
+            static_cast<std::uint32_t>(z);
+    };
+    const bool finite_priority=request.has_priority_center &&
+        std::isfinite(request.priority_center.x) && std::isfinite(request.priority_center.y);
+    const double cx = finite_priority ? request.priority_center.x :
+        (request.bounds.minimum_x + request.bounds.maximum_x) * 0.5;
+    const double cz = finite_priority ? request.priority_center.y :
+        (request.bounds.minimum_y + request.bounds.maximum_y) * 0.5;
+    const double first_x_value=std::floor(request.bounds.minimum_x/request.tile_size);
+    const double last_x_value=std::floor(std::nextafter(request.bounds.maximum_x,
+        request.bounds.minimum_x)/request.tile_size);
+    const double first_z_value=std::floor(request.bounds.minimum_y/request.tile_size);
+    const double last_z_value=std::floor(std::nextafter(request.bounds.maximum_y,
+        request.bounds.minimum_y)/request.tile_size);
+    constexpr double index_min=static_cast<double>(std::numeric_limits<std::int32_t>::min());
+    constexpr double index_max=static_cast<double>(std::numeric_limits<std::int32_t>::max());
+    if(first_x_value<index_min || last_x_value>index_max || first_z_value<index_min ||
+        last_z_value>index_max) {
+        ++local.budget_rejected;
+        if(output_metrics) *output_metrics=local;
+        return result;
+    }
+    const auto first_x=static_cast<std::int32_t>(first_x_value);
+    const auto last_x=static_cast<std::int32_t>(last_x_value);
+    const auto first_z=static_cast<std::int32_t>(first_z_value);
+    const auto last_z=static_cast<std::int32_t>(last_z_value);
+    const auto tile_width=static_cast<std::uint64_t>(
+        static_cast<std::int64_t>(last_x)-static_cast<std::int64_t>(first_x)+1);
+    const auto tile_depth=static_cast<std::uint64_t>(
+        static_cast<std::int64_t>(last_z)-static_cast<std::int64_t>(first_z)+1);
+    // Production's 24 km Far footprint is below 2,500 intersecting tiles.
+    // Reject pathological finite rectangles before their Cartesian product
+    // can monopolize memory or CPU.
+    if(tile_width>100'000U || tile_depth>100'000U ||
+        tile_width*tile_depth>100'000U) {
+        ++local.budget_rejected;
+        if(output_metrics) *output_metrics=local;
+        return result;
+    }
+    std::vector<TerrainVegetationTileId> selected;
+    for (std::int64_t z = first_z; z <= static_cast<std::int64_t>(last_z); ++z)
+    for (std::int64_t x = first_x; x <= static_cast<std::int64_t>(last_x); ++x) {
+        const double x0 = static_cast<double>(x) * request.tile_size;
+        const double z0 = static_cast<double>(z) * request.tile_size;
+        const double x1 = x0 + request.tile_size, z1 = z0 + request.tile_size;
+        const double nearest = std::hypot(std::clamp(cx, x0, x1) - cx,
+            std::clamp(cz, z0, z1) - cz);
+        const double farthest = std::max({std::hypot(x0-cx,z0-cz), std::hypot(x1-cx,z0-cz),
+            std::hypot(x0-cx,z1-cz), std::hypot(x1-cx,z1-cz)});
+        if (nearest < request.maximum_distance && farthest >= request.minimum_distance)
+            selected.push_back({static_cast<std::int32_t>(x),static_cast<std::int32_t>(z)});
+    }
+    std::stable_sort(selected.begin(), selected.end(), [&](const auto& a, const auto& b) {
+        const double ax=(a.x+.5)*request.tile_size-cx,az=(a.z+.5)*request.tile_size-cz;
+        const double bx=(b.x+.5)*request.tile_size-cx,bz=(b.z+.5)*request.tile_size-cz;
+        const double da=ax*ax+az*az,db=bx*bx+bz*bz;
+        return da!=db ? da<db : (a.z!=b.z ? a.z<b.z : a.x<b.x);
+    });
+    constexpr std::size_t maximum_cached_tiles = 3'000U;
+    const auto selected_limit=std::min(request.maximum_resident_tiles,maximum_cached_tiles);
+    if (selected.size() > selected_limit) {
+        local.resident_tiles_omitted = selected.size() - selected_limit;
+        selected.resize(selected_limit);
+    }
+    // Bound exploration memory without omitting the current request. Count
+    // only cache misses; repeated Near/Mid/Far selection of one footprint is
+    // entirely reuse. When space is needed, retain every currently selected
+    // tile and evict stale footprint entries only.
+    // The three current residency envelopes total at most 2,774 tiles. Keep
+    // one complete camera footprint so Near/Mid queries do not evict Far.
+    std::unordered_set<std::uint64_t> selected_keys;
+    selected_keys.reserve(selected.size());
+    std::size_t missing=0U;
+    for(const auto id:selected) {
+        const auto key=pack(id.x,id.z);
+        selected_keys.insert(key);
+        missing+=tiles_.contains(key)?0U:1U;
+    }
+    if(tiles_.size()+missing>maximum_cached_tiles) {
+        for(auto it=tiles_.begin();it!=tiles_.end() && tiles_.size()+missing>maximum_cached_tiles;) {
+            if(!selected_keys.contains(it->first)) it=tiles_.erase(it); else ++it;
+        }
+    }
+    std::size_t remaining = request.maximum_instances;
+    for (const auto id : selected) {
+        const auto key = pack(id.x,id.z);
+        auto found = tiles_.find(key);
+        if (found == tiles_.end()) {
+            TerrainVegetationTileRequest canonical = request;
+            const double tile_x=static_cast<double>(id.x),tile_z=static_cast<double>(id.z);
+            canonical.bounds = {tile_x*request.tile_size,tile_z*request.tile_size,
+                (tile_x+1.0)*request.tile_size,(tile_z+1.0)*request.tile_size};
+            canonical.priority_center = {(id.x+.5)*request.tile_size,(id.z+.5)*request.tile_size};
+            canonical.maximum_resident_tiles = 1U;
+            canonical.maximum_instances = 4'096U;
+            canonical.base_instances_per_tile = 4'096U;
+            canonical.lod = TerrainVegetationLod::Near;
+            canonical.minimum_distance = 0.0;
+            canonical.maximum_distance = std::numeric_limits<double>::max();
+            canonical.mid_lod = false;
+            auto generated = build_terrain_vegetation_tiles(terrain,roads,seed,canonical,nullptr);
+            TerrainVegetationTile tile{};
+            tile.id=id; tile.bounds=canonical.bounds;
+            if (!generated.empty()) tile.instances=std::move(generated.front().instances);
+            found=tiles_.emplace(key,std::move(tile)).first;
+            ++generated_tiles_;
+        }
+        TerrainVegetationTile view{};
+        view.id=id; view.bounds=found->second.bounds;
+        view.instances.reserve(std::min(remaining,found->second.instances.size()));
+        for (auto instance : found->second.instances) {
+            const double distance=std::hypot(instance.position[0]-cx,instance.position[2]-cz);
+            if (distance < request.minimum_distance || distance >= request.maximum_distance) continue;
+            instance.land_cover=(instance.land_cover&255U)|
+                (static_cast<std::uint32_t>(request.lod)<<8U);
+            view.instances.push_back(instance);
+            if (--remaining==0U) break;
+        }
+        local.trees += view.instances.size();
+        if (!view.instances.empty()) result.push_back(std::move(view));
+        if (remaining==0U) break;
+    }
+    if (remaining==0U) ++local.budget_rejected;
+    local.clusters=local.trees;
+    if (output_metrics) *output_metrics=local;
+    return result;
+}
+
 RoadRenderMesh build_terrain_vegetation_mesh(const terrain::TerrainHeightfield& terrain,
     const transport::RoadNetworkSource& roads, std::uint64_t seed,
     TerrainVegetationMetrics* output_metrics) {
     TerrainVegetationMetrics local{};
     RoadRenderMesh mesh;
-    const bool authored_blueprint = terrain.config().generator_version ==
-        terrain::terrain_generator_blueprint_version;
+    const bool authored_blueprint = terrain::terrain_generator_is_blueprint(terrain.config().generator_version);
     double min_x = -700.0, max_x = 700.0, min_z = -700.0, max_z = 700.0;
     if (!roads.nodes().empty()) {
         min_x = min_z = std::numeric_limits<double>::max();

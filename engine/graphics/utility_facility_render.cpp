@@ -1,6 +1,9 @@
 #include "engine/graphics/utility_facility_render.h"
+#include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/japanese_signs.h"
+#include "engine/graphics/industrial_smoke.h"
+#include "engine/graphics/utility_authored_details.h"
 
 #include "engine/terrain/terrain_footprint.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -9,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <span>
 
 namespace metroplex::graphics {
 namespace {
@@ -169,7 +173,7 @@ void append_cylinder(RoadRenderMesh& mesh, double x, double z, double rotation,
     double local_x, double local_z, double radius, double bottom, double height,
     std::uint32_t segments, const Material& material) {
     if (radius <= 0.0 || height <= 0.0) return;
-    segments = std::clamp(segments, 6U, 12U);
+    segments = std::clamp(segments, 6U, 32U);
     constexpr double tau = 6.28318530717958647692;
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::uint32_t level = 0U; level < 2U; ++level) {
@@ -692,7 +696,8 @@ void waste_incinerator_mesh(RoadRenderMesh& mesh, double x, double z,
 }
 
 void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
-    double rotation, double ground, const FacilityMaterials& m) {
+    double rotation, double ground, const FacilityMaterials& m,
+    bool preview, bool placement_valid) {
     append_box(mesh, x, z, rotation, 0.0, 0.0, 17.6, 17.6,
         ground + 0.02, 0.08, m.soil_cap);
     append_box(mesh, x, z, rotation, 0.0, 0.0, 3.0, 17.2,
@@ -704,10 +709,14 @@ void pocket_park_mesh(RoadRenderMesh& mesh, double x, double z,
         append_box(mesh,x,z,rotation,side,0,6.4,6.4,ground+.112,.018,play_court);
     for (const auto [tree_x, tree_z] : {std::pair{-5.4,-5.4},
             std::pair{5.4,-4.7}, std::pair{-5.2,5.0}, std::pair{5.3,5.4}}) {
-        append_cylinder(mesh, x, z, rotation, tree_x, tree_z, 0.28,
-            ground + 0.12, 2.6, 8U, m.soil);
-        append_cylinder_frustum(mesh, x, z, rotation, tree_x, tree_z,
-            2.15, 0.55, ground + 2.2, 3.1, 10U, m.soil_cap, true, true);
+        const double c=std::cos(rotation),s=std::sin(rotation);
+        const double px=x+tree_x*c-tree_z*s,pz=z+tree_x*s+tree_z*c;
+        const auto seed=static_cast<std::uint64_t>(std::llround(px*100)) ^
+            (static_cast<std::uint64_t>(std::llround(pz*100))*0x9E3779B97F4A7C15ULL);
+        append_broadleaf_tree(mesh,px,ground+.12,pz,5.3,2.15,seed,
+            static_cast<unsigned>(seed&3U),
+            preview_color({.10F,.23F,.11F,1.0F},preview,placement_valid),
+            preview_color({.22F,.38F,.17F,1.0F},preview,placement_valid));
     }
     for (const double bench_z : {-4.0, 4.0}) {
         append_box(mesh, x, z, rotation, 2.6, bench_z, 3.2, 0.55,
@@ -767,6 +776,145 @@ void station_plaza_mesh(RoadRenderMesh& mesh, double x, double z,
         append_box(mesh,x,z,rotation,local_x,0.0,.58,.22,
             ground+3.52,.025,lamp);
     }
+}
+
+// Runtime and editor share the very same process assemblies. This is also a
+// real fallback for asset loading/capture: missing assets must not turn a wind
+// turbine into an empty grass rectangle or a solar farm into a white slab.
+bool append_detailed_utility(RoadRenderMesh& mesh, ui::UtilityFacilityKind kind,
+    double x, double z, double rotation, double ground,
+    const FacilityMaterials& m, bool preview, bool valid) {
+    std::span<const utility_detail::Part> parts;
+    switch (kind) {
+    case ui::UtilityFacilityKind::WaterPlant: parts=utility_detail::water_tower; break;
+    case ui::UtilityFacilityKind::SewagePlant: parts=utility_detail::sewage_treatment_plant; break;
+    case ui::UtilityFacilityKind::OilPowerPlant: parts=utility_detail::oil_power_plant; break;
+    case ui::UtilityFacilityKind::Landfill: parts=utility_detail::landfill; break;
+    case ui::UtilityFacilityKind::WasteIncinerator: parts=utility_detail::waste_incinerator; break;
+    case ui::UtilityFacilityKind::WindTurbine: parts=utility_detail::wind_turbine; break;
+    case ui::UtilityFacilityKind::LargeWindTurbine: parts=utility_detail::large_wind_turbine; break;
+    default: break;
+    }
+    const auto painted = [&](Color color, float rough=.60F, float reflect=.18F) {
+        return make_material(color,reflect,rough,0,0,preview,valid);
+    };
+    const std::array<Material,17> materials{{
+        m.concrete, painted({.60F,.64F,.65F,1},.56F,.34F),
+        painted({.11F,.15F,.16F,1},.70F,.15F), m.window,
+        m.wall_metal, painted({.29F,.43F,.43F,1},.54F,.28F),
+        painted({.77F,.79F,.77F,1},.50F,.20F),
+        painted({.36F,.37F,.34F,1},.97F,.02F),
+        painted({.15F,.28F,.29F,1},.24F,.35F),
+        painted({.35F,.29F,.21F,1},.98F,.01F),
+        painted({.37F,.40F,.26F,1},.98F,.01F),
+        painted({.10F,.11F,.11F,1},.96F,.02F),
+        painted({.39F,.27F,.19F,1},.36F,.18F), m.warning,
+        painted({.31F,.35F,.35F,1},.85F,.06F),m.asphalt,
+        make_material({.78F,.08F,.025F,1},.2F,.4F,.8F,0,preview,valid)
+    }};
+    constexpr double radians=0.017453292519943295;
+    const double wc=std::cos(rotation),ws=std::sin(rotation);
+    for (const auto& part:parts) {
+        const auto& material=materials[static_cast<std::size_t>(part.material)];
+        const double cx=std::cos(part.r[0]*radians),sx=std::sin(part.r[0]*radians);
+        const double cy=std::cos(part.r[1]*radians),sy=std::sin(part.r[1]*radians);
+        const double cz=std::cos(part.r[2]*radians),sz=std::sin(part.r[2]*radians);
+        for(int ix=0;ix<part.count[0];++ix)
+        for(int iy=0;iy<part.count[1];++iy)
+        for(int iz=0;iz<part.count[2];++iz) {
+            const auto first=mesh.vertices.size();
+            if(part.kind==1)
+                append_cylinder(mesh,0,0,0,0,0,part.d[0]*.5,-part.d[1]*.5,
+                    part.d[1],static_cast<std::uint32_t>(part.segments),material);
+            else
+                append_box(mesh,0,0,0,0,0,part.d[0],part.d[2],-part.d[1]*.5,
+                    part.d[1],material);
+            for(auto i=first;i<mesh.vertices.size();++i) {
+                auto& v=mesh.vertices[i];
+                const double px=v.position[0],py=v.position[1],pz=v.position[2];
+                const double ax=px,ay=py*cx-pz*sx,az=py*sx+pz*cx;
+                const double bx=ax*cy+az*sy,by=ay,bz=-ax*sy+az*cy;
+                const double lx=bx*cz-by*sz+part.p[0]+ix*part.spacing[0];
+                const double ly=bx*sz+by*cz+part.p[1]+iy*part.spacing[1];
+                const double lz=bz+part.p[2]+iz*part.spacing[2];
+                v.position[0]=static_cast<float>(x+lx*wc-lz*ws);
+                v.position[1]=static_cast<float>(ground+ly);
+                v.position[2]=static_cast<float>(z+lx*ws+lz*wc);
+            }
+        }
+    }
+    if(!parts.empty()) return true;
+    if(kind==ui::UtilityFacilityKind::MegaSolar) {
+        const auto cell=painted({.07F,.16F,.25F,1},.31F,.32F);
+        const auto gravel=painted({.33F,.35F,.31F,1},.98F,.01F);
+        append_box(mesh,x,z,rotation,0,0,63.6,51.6,ground+.05,.12,gravel);
+        for(int row=0;row<8;++row) for(int col=0;col<7;++col) {
+            const double px=-23+col*6.8,pz=-21+row*5.5;
+            // A tilted panel is a volume, with a metal frame, individual
+            // dark cell laminates and two cross-braced support bents.
+            const auto first=mesh.vertices.size();
+            append_box(mesh,0,0,0,0,0,5.8,3.1,-.07,.14,m.steel);
+            for(int c=0;c<6;++c) for(int r=0;r<3;++r)
+                append_box(mesh,0,0,0,-2.43+c*.97,-1.01+r*1.01,.90,.94,.075,.03,cell);
+            for(auto i=first;i<mesh.vertices.size();++i) {
+                auto& v=mesh.vertices[i];
+                const double lx=px+v.position[0];
+                const double ly=2.1+v.position[1]*.97-v.position[2]*.24;
+                const double lz=pz+v.position[1]*.24+v.position[2]*.97;
+                v.position[0]=static_cast<float>(x+lx*wc-lz*ws);
+                v.position[1]=static_cast<float>(ground+ly);
+                v.position[2]=static_cast<float>(z+lx*ws+lz*wc);
+            }
+            for(double dx:{-2.1,2.1}) for(double dz:{-1.0,1.0})
+                append_box(mesh,x,z,rotation,px+dx,pz+dz,.09,.09,ground+.2,
+                    1.9-dz*.24,m.steel);
+            append_pipe(mesh,x,z,rotation,px-2.7,pz,px+2.7,pz,ground+1.88,.1,m.steel);
+        }
+        for(double pz:{-18.0,-6.0,6.0,18.0}) {
+            append_box(mesh,x,z,rotation,27,pz,4,3,ground+.18,.4,m.concrete);
+            append_box(mesh,x,z,rotation,27,pz,3.1,2.3,ground+.58,2.3,m.body);
+            for(int j=0;j<7;++j)
+                append_box(mesh,x,z,rotation,27,pz-1.19,2.7,.07,
+                    ground+.9+j*.24,.08,m.steel);
+        }
+        append_perimeter(mesh,x,z,rotation,63.7,51.7,ground,m.steel,27,5);
+        return true;
+    }
+    if(kind==ui::UtilityFacilityKind::StationPlaza) {
+        const auto paver=painted({.57F,.56F,.51F,1},.92F,.02F);
+        append_box(mesh,x,z,rotation,0,0,23.7,15.7,ground+.05,.15,paver);
+        // Walkable station forecourt, sheltered waiting edge, planted seating
+        // islands and an unobstructed tactile route between both entrances.
+        for(int i=0;i<21;++i) for(int j=0;j<3;++j)
+            append_box(mesh,x,z,rotation,-10+i,1+j*.12,.82,.055,
+                ground+.21,.025,m.warning);
+        for(double px:{-7.5,-2.5,2.5,7.5}) {
+            append_box(mesh,x,z,rotation,px,5.5,.16,.18,ground+.2,3.15,m.steel);
+            append_box(mesh,x,z,rotation,px,4.7,.12,2.5,ground+3.21,.14,m.steel);
+            append_box(mesh,x,z,rotation,px,4.7,4.95,2.8,ground+3.39,.15,m.roof);
+            for(double dx:{-2.1,0.0,2.1})
+                append_box(mesh,x,z,rotation,px+dx,4.7,.06,2.8,ground+3.55,.05,m.steel);
+            append_box(mesh,x,z,rotation,px,5.3,3.4,.58,ground+.62,.16,m.body);
+            append_box(mesh,x,z,rotation,px,5.57,3.4,.10,ground+.77,.54,m.steel);
+            for(double dx:{-1.3,1.3})
+                append_box(mesh,x,z,rotation,px+dx,5.3,.14,.4,ground+.2,.42,m.steel);
+        }
+        for(double px:{-7.0,7.0}) {
+            append_box(mesh,x,z,rotation,px,-3.8,5,3,ground+.2,.5,m.concrete);
+            append_box(mesh,x,z,rotation,px,-3.8,4.5,2.5,ground+.71,.05,m.soil);
+            const double tx=x+px*wc+3.8*ws,tz=z+px*ws-3.8*wc;
+            append_broadleaf_tree(mesh,tx,ground+.76,tz,4.2,1.65,
+                px<0?771U:772U,0U,
+                preview_color({.16F,.30F,.11F,1},preview,valid),
+                preview_color({.30F,.47F,.18F,1},preview,valid));
+        }
+        for(double px:{-10.6,10.6}) {
+            append_cylinder(mesh,x,z,rotation,px,-.8,.09,ground+.2,3.6,8,m.steel);
+            append_box(mesh,x,z,rotation,px,-.8,.7,.5,ground+3.8,.16,m.white);
+        }
+        return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -840,6 +988,22 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
         depth - 0.20, grounding.foundation_bottom,
         ground + foundation_top_offset - grounding.foundation_bottom,
         wind_site ? soil_cap : concrete);
+    const auto oil_smoke = [&] (double local_z, double top_height) {
+        if (preview || kind != ui::UtilityFacilityKind::OilPowerPlant) return;
+        const double c=std::cos(rotation),s=std::sin(rotation);
+        const double stack_x=x+14.0*c-local_z*s;
+        const double stack_z=z+14.0*s+local_z*c;
+        const auto seed=static_cast<std::uint32_t>(
+            std::floor(std::abs(x)*17.0+std::abs(z)*31.0));
+        append_industrial_smoke(mesh,static_cast<float>(stack_x),
+            static_cast<float>(ground+top_height),static_cast<float>(stack_z),
+            seed,2U);
+    };
+    if (authored_model == nullptr && append_detailed_utility(mesh,kind,x,z,
+        rotation,ground,m,preview,placement_valid)) {
+        oil_smoke(-8.0,24.4);
+        return mesh;
+    }
     switch (kind) {
     case ui::UtilityFacilityKind::WaterPlant:
         water_tower_mesh(mesh, x, z, rotation, ground, m); break;
@@ -852,7 +1016,7 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
     case ui::UtilityFacilityKind::WasteIncinerator:
         waste_incinerator_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::PocketPark:
-        pocket_park_mesh(mesh, x, z, rotation, ground, m); break;
+        pocket_park_mesh(mesh, x, z, rotation, ground, m,preview,placement_valid); break;
     case ui::UtilityFacilityKind::StationPlaza:
         station_plaza_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::MegaSolar:
@@ -883,6 +1047,7 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
         }
         break;
     }
+    oil_smoke(-7.0,22.6);
     return mesh;
 }
 

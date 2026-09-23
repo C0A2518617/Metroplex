@@ -18,6 +18,7 @@ namespace {
 constexpr std::uintmax_t maximum_asset_document_bytes = 16ULL * 1024ULL * 1024ULL;
 constexpr std::size_t maximum_materials = 256U;
 constexpr std::size_t maximum_objects = 512U;
+constexpr std::size_t maximum_appearances = 16U;
 constexpr std::uint64_t maximum_instances = 4096U;
 
 bool fail(std::string* error, const char* message) {
@@ -29,6 +30,22 @@ bool bad_text(const std::string& value) {
     for (const unsigned char character : value)
         if (character < 0x20U || character == 0x7fU) return true;
     return false;
+}
+
+bool valid_material_slot(const AssetMaterialSlot& material) {
+    if (material.name.empty() || bad_text(material.name) || bad_text(material.texture) ||
+        !std::isfinite(material.reflectivity) || material.reflectivity < 0 || material.reflectivity > 1 ||
+        !std::isfinite(material.roughness) || material.roughness < 0 || material.roughness > 1 ||
+        !std::isfinite(material.emission) || material.emission < 0 || material.emission > 1000 ||
+        !std::isfinite(material.texture_scale_m) || material.texture_scale_m <= 0 ||
+        material.texture_scale_m > 10000 ||
+        static_cast<unsigned>(material.alpha_mode) > static_cast<unsigned>(AssetAlphaMode::Mask) ||
+        !std::isfinite(material.alpha_cutoff) || material.alpha_cutoff < 0 ||
+        material.alpha_cutoff > 1 ||
+        (material.alpha_mode == AssetAlphaMode::Mask && material.texture.empty())) return false;
+    for (const auto component : material.base_color)
+        if (!std::isfinite(component) || component < 0 || component > 1) return false;
+    return true;
 }
 
 bool same_bits(float left, float right) noexcept {
@@ -43,6 +60,14 @@ bool same_floats(const std::array<float, Size>& left,
     return true;
 }
 
+bool same_material(const AssetMaterialSlot& a, const AssetMaterialSlot& b) noexcept {
+    return a.name == b.name && a.texture == b.texture &&
+        same_bits(a.reflectivity, b.reflectivity) && same_bits(a.roughness, b.roughness) &&
+        same_bits(a.emission, b.emission) && same_floats(a.base_color, b.base_color) &&
+        same_bits(a.texture_scale_m, b.texture_scale_m) && a.alpha_mode == b.alpha_mode &&
+        same_bits(a.alpha_cutoff, b.alpha_cutoff) && a.double_sided == b.double_sided;
+}
+
 bool same_document(const AssetDocument& left, const AssetDocument& right) noexcept {
     if (left.id != right.id || left.revision != right.revision ||
         left.name != right.name || left.mesh_path != right.mesh_path ||
@@ -54,19 +79,21 @@ bool same_document(const AssetDocument& left, const AssetDocument& right) noexce
         left.preview.camera != right.preview.camera ||
         left.preview.thumbnail != right.preview.thumbnail ||
         left.materials.size() != right.materials.size() ||
+        left.appearances.size() != right.appearances.size() ||
         left.objects.size() != right.objects.size()) return false;
     for (std::size_t index = 0; index < left.materials.size(); ++index) {
         const auto& a = left.materials[index];
         const auto& b = right.materials[index];
-        if (a.name != b.name || a.texture != b.texture ||
-            !same_bits(a.reflectivity, b.reflectivity) ||
-            !same_bits(a.roughness, b.roughness) ||
-            !same_bits(a.emission, b.emission) ||
-            !same_floats(a.base_color, b.base_color) ||
-            !same_bits(a.texture_scale_m, b.texture_scale_m) ||
-            a.alpha_mode != b.alpha_mode ||
-            !same_bits(a.alpha_cutoff, b.alpha_cutoff) ||
-            a.double_sided != b.double_sided) return false;
+        if (!same_material(a, b)) return false;
+    }
+    for (std::size_t index = 0; index < left.appearances.size(); ++index) {
+        const auto& a = left.appearances[index];
+        const auto& b = right.appearances[index];
+        if (a.id != b.id || a.name != b.name || !same_bits(a.weight, b.weight) ||
+            a.overrides.size() != b.overrides.size()) return false;
+        for (std::size_t slot = 0; slot < a.overrides.size(); ++slot)
+            if (a.overrides[slot].slot != b.overrides[slot].slot ||
+                !same_material(a.overrides[slot].material, b.overrides[slot].material)) return false;
     }
     for (std::size_t index = 0; index < left.objects.size(); ++index) {
         const auto& a = left.objects[index];
@@ -155,6 +182,59 @@ void write_material(std::ostream& output, const AssetMaterialSlot& material) {
         << ' ' << (material.double_sided ? 1U : 0U) << '\n';
 }
 
+void write_appearances(std::ostream& output, const AssetDocument& document) {
+    output << document.appearances.size() << '\n';
+    for (const auto& appearance : document.appearances) {
+        output << appearance.id << '\t' << appearance.name << '\t' << appearance.weight
+            << '\t' << appearance.overrides.size() << '\n';
+        for (const auto& entry : appearance.overrides) {
+            output << entry.slot << '\t';
+            write_material(output, entry.material);
+        }
+    }
+}
+
+bool read_appearances(std::istream& input, AssetDocument& document, std::string* error) {
+    std::string line;
+    std::size_t count = 0U;
+    if (!std::getline(input, line) || !parse_size(line, maximum_appearances, count))
+        return fail(error, "malformed appearance count");
+    for (std::size_t index = 0U; index < count; ++index) {
+        if (!std::getline(input, line)) return fail(error, "truncated appearance");
+        std::stringstream stream(line);
+        stream.imbue(std::locale::classic());
+        AssetAppearanceVariant appearance;
+        std::size_t override_count = 0U;
+        std::string weight_text, count_text;
+        if (!std::getline(stream, appearance.id, '\t') ||
+            !std::getline(stream, appearance.name, '\t') ||
+            !std::getline(stream, weight_text, '\t') ||
+            !std::getline(stream, count_text, '\t') ||
+            !parse_size(count_text, maximum_materials, override_count))
+            return fail(error, "malformed appearance");
+        try {
+            std::size_t consumed = 0U;
+            appearance.weight = std::stof(weight_text, &consumed);
+            if (consumed != weight_text.size()) return fail(error, "malformed appearance weight");
+        } catch (...) { return fail(error, "malformed appearance weight"); }
+        for (std::size_t slot = 0U; slot < override_count; ++slot) {
+            if (!std::getline(input, line)) return fail(error, "truncated appearance material");
+            const auto separator = line.find('\t');
+            std::size_t parsed_slot = 0U;
+            if (separator == std::string::npos ||
+                !parse_size(line.substr(0U, separator), maximum_materials - 1U, parsed_slot))
+                return fail(error, "malformed appearance slot");
+            AssetAppearanceMaterialOverride entry;
+            entry.slot = static_cast<std::uint16_t>(parsed_slot);
+            if (!parse_material(line.substr(separator + 1U), false, true, entry.material))
+                return fail(error, "malformed appearance material");
+            appearance.overrides.push_back(std::move(entry));
+        }
+        document.appearances.push_back(std::move(appearance));
+    }
+    return true;
+}
+
 void write_object(std::ostream& output, const AssetObject& object) {
     output << object.id << '\t' << static_cast<unsigned>(object.kind) << '\t'
         << object.name << '\t';
@@ -198,7 +278,8 @@ bool parse_growable(const std::string& line, GrowableBuildingMetadata& metadata)
 }
 
 bool read_current_body(std::istream& input, AssetDocument& document,
-    bool growable_metadata, bool alpha_metadata, std::string* error) {
+    bool growable_metadata, bool alpha_metadata, bool appearance_metadata,
+    std::string* error) {
     std::string line;
     if (!std::getline(input, document.name) || !std::getline(input, line))
         return fail(error, "truncated asset identity");
@@ -245,6 +326,7 @@ bool read_current_body(std::istream& input, AssetDocument& document,
     if (!std::getline(input, document.preview.camera) ||
         !std::getline(input, document.preview.thumbnail))
         return fail(error, "truncated preview");
+    if (appearance_metadata && !read_appearances(input, document, error)) return false;
     return true;
 }
 
@@ -381,22 +463,36 @@ bool validate(const AssetDocument& document, std::string* error) {
 
     std::vector<std::string> material_names;
     for (const auto& material : document.materials) {
-        if (material.name.empty() || bad_text(material.name) || bad_text(material.texture) ||
-            std::find(material_names.begin(), material_names.end(), material.name) != material_names.end() ||
-            !std::isfinite(material.reflectivity) || material.reflectivity < 0 || material.reflectivity > 1 ||
-            !std::isfinite(material.roughness) || material.roughness < 0 || material.roughness > 1 ||
-            !std::isfinite(material.emission) || material.emission < 0 || material.emission > 1000 ||
-            !std::isfinite(material.texture_scale_m) || material.texture_scale_m <= 0 ||
-            material.texture_scale_m > 10000 ||
-            static_cast<unsigned>(material.alpha_mode) > static_cast<unsigned>(AssetAlphaMode::Mask) ||
-            !std::isfinite(material.alpha_cutoff) || material.alpha_cutoff < 0 ||
-            material.alpha_cutoff > 1) return fail(error, "invalid material");
-        if (material.alpha_mode == AssetAlphaMode::Mask && material.texture.empty())
-            return fail(error, "alpha mask material requires a texture");
-        for (const auto component : material.base_color)
-            if (!std::isfinite(component) || component < 0 || component > 1)
-                return fail(error, "invalid material color");
+        if (!valid_material_slot(material) ||
+            std::find(material_names.begin(), material_names.end(), material.name) != material_names.end())
+            return fail(error, "invalid material");
         material_names.push_back(material.name);
+    }
+    if (document.appearances.size() > maximum_appearances)
+        return fail(error, "too many appearances");
+    std::vector<std::string> appearance_ids;
+    for (const auto& appearance : document.appearances) {
+        if (appearance.id.empty() || appearance.id.size() > 64U || appearance.name.empty() ||
+            appearance.name.size() > 96U || bad_text(appearance.name) ||
+            !std::all_of(appearance.id.begin(), appearance.id.end(), [](unsigned char character) {
+                return (character >= 'a' && character <= 'z') ||
+                    (character >= '0' && character <= '9') || character == '-' || character == '_';
+            }) ||
+            std::find(appearance_ids.begin(), appearance_ids.end(), appearance.id) != appearance_ids.end() ||
+            !std::isfinite(appearance.weight) || appearance.weight <= 0.0F ||
+            appearance.weight > 1000.0F || appearance.overrides.empty() ||
+            appearance.overrides.size() > document.materials.size())
+            return fail(error, "invalid appearance identity or weight");
+        appearance_ids.push_back(appearance.id);
+        std::vector<std::uint16_t> slots;
+        for (const auto& entry : appearance.overrides) {
+            if (entry.slot >= document.materials.size() ||
+                std::find(slots.begin(), slots.end(), entry.slot) != slots.end() ||
+                !valid_material_slot(entry.material) ||
+                entry.material.name != document.materials[entry.slot].name)
+                return fail(error, "invalid appearance material slot");
+            slots.push_back(entry.slot);
+        }
     }
 
     std::vector<std::uint32_t> object_ids;
@@ -473,7 +569,71 @@ std::uint64_t deterministic_hash(const AssetDocument& document) noexcept {
         integer(object.segments);
     }
     text(document.preview.camera); text(document.preview.thumbnail);
+    // Keep hashes of every pre-appearance asset exactly stable. Published
+    // revisions and existing placed buildings continue to resolve unchanged.
+    if (!document.appearances.empty()) {
+        integer(0x415050454152414eULL);
+        integer(document.appearances.size());
+        for (const auto& appearance : document.appearances) {
+            text(appearance.id); text(appearance.name); real(appearance.weight);
+            integer(appearance.overrides.size());
+            for (const auto& entry : appearance.overrides) {
+                integer(entry.slot);
+                const auto& material = entry.material;
+                text(material.name); text(material.texture);
+                real(material.reflectivity); real(material.roughness); real(material.emission);
+                for (const auto component : material.base_color) real(component);
+                real(material.texture_scale_m); integer(static_cast<unsigned>(material.alpha_mode));
+                real(material.alpha_cutoff); integer(material.double_sided ? 1U : 0U);
+            }
+        }
+    }
     return value;
+}
+
+const AssetAppearanceVariant* select_asset_appearance(const AssetDocument& document,
+    std::uint64_t site_seed) noexcept {
+    if (document.appearances.empty()) return nullptr;
+    // Ordering variants by stable ID makes editing/list order irrelevant to
+    // existing sites. Weight changes intentionally redistribute future binds.
+    const AssetAppearanceVariant* sorted[maximum_appearances]{};
+    const auto count = std::min(document.appearances.size(), maximum_appearances);
+    for (std::size_t index = 0U; index < count; ++index) sorted[index] = &document.appearances[index];
+    std::sort(sorted, sorted + count, [](const auto* a, const auto* b) { return a->id < b->id; });
+    double total = 0.0;
+    for (std::size_t index = 0U; index < count; ++index)
+        total += std::isfinite(sorted[index]->weight) && sorted[index]->weight > 0 ?
+            sorted[index]->weight : 0.0;
+    if (total <= 0.0) return nullptr;
+    std::uint64_t hash = site_seed ^ 0x9e3779b97f4a7c15ULL;
+    for (const auto word : document.id.words) {
+        hash ^= word;
+        hash *= 0xbf58476d1ce4e5b9ULL;
+        hash ^= hash >> 31U;
+    }
+    hash ^= hash >> 30U; hash *= 0xbf58476d1ce4e5b9ULL;
+    hash ^= hash >> 27U; hash *= 0x94d049bb133111ebULL; hash ^= hash >> 31U;
+    const double unit = static_cast<double>(hash >> 11U) * (1.0 / 9007199254740992.0);
+    double ticket = unit * total;
+    for (std::size_t index = 0U; index < count; ++index) {
+        ticket -= sorted[index]->weight;
+        if (ticket < 0.0 || index + 1U == count) return sorted[index];
+    }
+    return nullptr;
+}
+
+ResolvedAssetAppearance resolve_asset_appearance(const AssetDocument& document,
+    std::uint64_t site_seed) {
+    ResolvedAssetAppearance result{document, {}, {}};
+    if (const auto* chosen = select_asset_appearance(document, site_seed)) {
+        result.id = chosen->id;
+        result.name = chosen->name;
+        for (const auto& entry : chosen->overrides)
+            if (entry.slot < result.document.materials.size())
+                result.document.materials[entry.slot] = entry.material;
+    }
+    result.document.appearances.clear();
+    return result;
 }
 
 bool save_document(const std::filesystem::path& path, const AssetDocument& document,
@@ -484,7 +644,8 @@ bool save_document(const std::filesystem::path& path, const AssetDocument& docum
     if (!output) return fail(error, "open temp failed");
     output.imbue(std::locale::classic());
     output << std::setprecision(std::numeric_limits<float>::max_digits10);
-    output << "MPLX_ASSET_BUILDER 5\n" << to_string(document.id) << '\n'
+    output << (document.appearances.empty() ? "MPLX_ASSET_BUILDER 5\n" :
+        "MPLX_ASSET_BUILDER 6\n") << to_string(document.id) << '\n'
         << document.name << '\n' << static_cast<unsigned>(document.asset_type) << '\n'
         << document.mesh_path << '\n' << document.provenance << '\n';
     write_growable(output, document.growable);
@@ -494,6 +655,7 @@ bool save_document(const std::filesystem::path& path, const AssetDocument& docum
     output << document.objects.size() << '\n';
     for (const auto& object : document.objects) write_object(output, object);
     output << document.preview.camera << '\n' << document.preview.thumbnail << '\n';
+    if (!document.appearances.empty()) write_appearances(output, document);
     output.close();
     if (!output) {
         std::error_code cleanup; std::filesystem::remove(temporary, cleanup);
@@ -529,15 +691,16 @@ bool load_document(const std::filesystem::path& path, AssetDocument& output,
     AssetDocument document;
     std::string line;
     if (!std::getline(input, line)) return fail(error, "malformed header");
+    const bool version_six = line == "MPLX_ASSET_BUILDER 6";
     const bool current = line == "MPLX_ASSET_BUILDER 5";
     const bool version_four = line == "MPLX_ASSET_BUILDER 4";
     const bool version_three = line == "MPLX_ASSET_BUILDER 3";
-    if (!current && !version_four && !version_three && line != "MPLX_ASSET_BUILDER 2")
+    if (!version_six && !current && !version_four && !version_three && line != "MPLX_ASSET_BUILDER 2")
         return fail(error, "unsupported project version");
     if (!std::getline(input, line) || !parse_uuid(line, document.id))
         return fail(error, "malformed project uuid");
-    if (!((current || version_four || version_three) ? read_current_body(input, document,
-        current || version_four, current, error) :
+    if (!((version_six || current || version_four || version_three) ? read_current_body(input, document,
+        version_six || current || version_four, version_six || current, version_six, error) :
         read_legacy_body(input, document, true, error))) return false;
     if (std::getline(input, line)) return fail(error, "trailing project data");
     if (!validate(document, error)) return false;
@@ -553,7 +716,8 @@ bool encode_runtime(const AssetDocument& document, AssetRevision reference,
     std::ostringstream stream;
     stream.imbue(std::locale::classic());
     stream << std::setprecision(std::numeric_limits<float>::max_digits10);
-    stream << "MPLX_RUNTIME 5\n" << to_string(document.id) << ' ' << reference.revision << '\n'
+    stream << (document.appearances.empty() ? "MPLX_RUNTIME 5\n" : "MPLX_RUNTIME 6\n")
+        << to_string(document.id) << ' ' << reference.revision << '\n'
         << document.name << '\n' << static_cast<unsigned>(document.asset_type) << '\n'
         << document.mesh_path << '\n' << document.provenance << '\n';
     write_growable(stream, document.growable);
@@ -563,6 +727,7 @@ bool encode_runtime(const AssetDocument& document, AssetRevision reference,
     stream << document.objects.size() << '\n';
     for (const auto& object : document.objects) write_object(stream, object);
     stream << document.preview.camera << '\n' << document.preview.thumbnail << '\n';
+    if (!document.appearances.empty()) write_appearances(stream, document);
     const auto text = stream.str();
     std::vector<std::byte> encoded(text.size());
     std::memcpy(encoded.data(), text.data(), text.size());
@@ -579,10 +744,11 @@ bool decode_runtime(std::span<const std::byte> bytes, AssetDocument& output,
     input.imbue(std::locale::classic());
     std::string line;
     if (!std::getline(input, line)) return fail(error, "missing runtime header");
+    const bool version_six = line == "MPLX_RUNTIME 6";
     const bool current = line == "MPLX_RUNTIME 5";
     const bool version_four = line == "MPLX_RUNTIME 4";
     const bool version_three = line == "MPLX_RUNTIME 3";
-    const bool editor_metadata = current || version_four || version_three || line == "MPLX_RUNTIME 2";
+    const bool editor_metadata = version_six || current || version_four || version_three || line == "MPLX_RUNTIME 2";
     if (!editor_metadata && line != "MPLX_RUNTIME 1")
         return fail(error, "unsupported runtime payload version");
     if (!std::getline(input, line)) return fail(error, "missing runtime revision");
@@ -599,8 +765,8 @@ bool decode_runtime(std::span<const std::byte> bytes, AssetDocument& output,
     } catch (...) { return fail(error, "malformed runtime revision"); }
     AssetDocument document;
     document.id = reference.id;
-    if (!((current || version_four || version_three) ? read_current_body(input, document,
-        current || version_four, current, error) :
+    if (!((version_six || current || version_four || version_three) ? read_current_body(input, document,
+        version_six || current || version_four, version_six || current, version_six, error) :
         read_legacy_body(input, document, editor_metadata, error))) return false;
     if (std::getline(input, line)) return fail(error, "trailing runtime data");
     if (!validate(document, error)) return false;

@@ -24,6 +24,58 @@ struct FakeSteam {
     bool store() { ++stores; return accept_store; }
 };
 
+constexpr std::size_t serialized_observed_actions_size = sizeof(std::uint64_t);
+constexpr std::size_t serialized_failure_state_size = sizeof(std::uint8_t) +
+    sizeof(std::uint32_t) + sizeof(bool) + sizeof(std::uint8_t) + sizeof(bool);
+constexpr std::size_t serialized_achievement_state_size =
+    sizeof(bool) + sizeof(std::uint64_t);
+constexpr std::size_t serialized_crisis_state_size =
+    sizeof(std::uint8_t) + sizeof(std::uint64_t) + sizeof(bool);
+
+void patch_save_version(std::string& bytes, std::uint32_t version) {
+    CHECK(bytes.size() >= 22U);
+    std::memcpy(bytes.data() + 8U, &version, sizeof(version));
+    std::uint32_t build_length = 0U;
+    std::memcpy(&build_length, bytes.data() + 14U, sizeof(build_length));
+    const auto metadata_version_offset = 18U + static_cast<std::size_t>(build_length);
+    CHECK(metadata_version_offset + sizeof(version) <= bytes.size());
+    std::memcpy(bytes.data() + metadata_version_offset, &version, sizeof(version));
+}
+
+std::string session_fixture_for_version(const std::string& version_nine,
+                                        std::uint32_t version) {
+    CHECK(version >= 6U && version <= 9U);
+    constexpr auto complete_tail_size = serialized_observed_actions_size +
+        serialized_failure_state_size + serialized_achievement_state_size +
+        serialized_crisis_state_size;
+    CHECK(version_nine.size() >= complete_tail_size);
+    const auto tail = version_nine.size() - complete_tail_size;
+    std::string fixture = version_nine.substr(0U, tail);
+    if (version >= 8U)
+        fixture.append(version_nine, tail, serialized_observed_actions_size);
+    const auto failure = tail + serialized_observed_actions_size;
+    fixture.append(version_nine, failure, serialized_failure_state_size);
+    if (version >= 7U) {
+        const auto achievements = failure + serialized_failure_state_size;
+        fixture.append(version_nine, achievements,
+            serialized_achievement_state_size);
+    }
+    if (version >= 9U) {
+        const auto crisis = failure + serialized_failure_state_size +
+            serialized_achievement_state_size;
+        fixture.append(version_nine, crisis, serialized_crisis_state_size);
+    }
+    patch_save_version(fixture, version);
+    return fixture;
+}
+
+void write_bytes(const std::filesystem::path& path, const std::string& bytes) {
+    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+    CHECK(static_cast<bool>(stream));
+    stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    CHECK(static_cast<bool>(stream));
+}
+
 void sync_tests() {
     using metroplex::platform::steam::AchievementSync;
     FakeSteam backend;
@@ -101,36 +153,60 @@ void session_tests(const std::filesystem::path& dir) {
 
     const auto path=dir/"achievements.session";
     std::string error;
-    CHECK(save_game_session(path,programmes.capture_persistent_state(),&error));
+    auto saved = programmes.capture_persistent_state();
+    saved.tutorial.observed_actions = 1ULL <<
+        static_cast<std::uint8_t>(TutorialAction::CameraPan);
+    CHECK(saved.active_events.empty() && saved.event_history.empty());
+    CHECK(save_game_session(path,saved,&error));
     GameSessionPersistentState loaded; SaveMetadata metadata;
-    CHECK(load_game_session(path,loaded,&error,&metadata) && metadata.save_version==7);
+    CHECK(load_game_session(path,loaded,&error,&metadata) && metadata.save_version==9);
     GameSession restored; CHECK(restored.restore_persistent_state(loaded,&error));
     CHECK(restored.achievements_eligible() && restored.achievements_earned()==programmes.achievements_earned());
+    CHECK(loaded.tutorial.observed_actions==saved.tutorial.observed_actions);
     loaded.achievements_earned|=1ULL<<63;
     CHECK(!restored.restore_persistent_state(loaded,&error));
     loaded=programmes.capture_persistent_state(); loaded.achievements_eligible=false;
     CHECK(!restored.restore_persistent_state(loaded,&error));
 
-    // v6 is exactly the v7 layout without the new trailing fields.
+    // The versioned tail changed three times: v7 added achievements, v8 added
+    // tutorial action history before the failure state, and v9 added event
+    // diagnostics plus crisis state.  This fixture has no events, so its
+    // pre-tail payload is identical across v6-v9; rebuild each real tail
+    // instead of pretending every schema change was a final append.
     std::ifstream in(path,std::ios::binary);
-    std::string bytes((std::istreambuf_iterator<char>(in)),{}); in.close();
-    bytes.resize(bytes.size()-sizeof(bool)-sizeof(std::uint64_t));
-    const std::uint32_t v6=6;
-    std::memcpy(bytes.data()+8,&v6,sizeof(v6));
-    std::uint32_t build_length=0; std::memcpy(&build_length,bytes.data()+14,sizeof(build_length));
-    std::memcpy(bytes.data()+18+build_length,&v6,sizeof(v6));
-    const auto legacy=dir/"legacy-v6.session";
-    std::ofstream out(legacy,std::ios::binary); out.write(bytes.data(),bytes.size()); out.close();
-    CHECK(load_game_session(legacy,loaded,&error,&metadata) && metadata.save_version==6);
-    CHECK(!loaded.achievements_eligible && loaded.achievements_earned==0);
-    CHECK(restored.restore_persistent_state(loaded,&error));
-    restored.tick(100,metrics); CHECK(restored.achievements_earned()==0);
-    // Truncated new fields must not be silently treated as a legacy save.
-    const std::uint32_t v7=7;
-    std::memcpy(bytes.data()+8,&v7,sizeof(v7));
-    const auto truncated=dir/"truncated.session";
-    std::ofstream bad(truncated,std::ios::binary); bad.write(bytes.data(),bytes.size()); bad.close();
-    CHECK(!load_game_session(truncated,loaded,&error));
+    const std::string version_nine((std::istreambuf_iterator<char>(in)),{});
+    in.close();
+    for (std::uint32_t version = 6U; version <= 9U; ++version) {
+        const auto version_bytes = session_fixture_for_version(version_nine, version);
+        const auto legacy = dir/("legacy-v"+std::to_string(version)+".session");
+        write_bytes(legacy,version_bytes);
+        loaded = {};
+        CHECK(load_game_session(legacy,loaded,&error,&metadata));
+        CHECK(metadata.save_version==version);
+        CHECK(loaded.achievements_eligible==(version>=7U));
+        CHECK(loaded.achievements_earned==(version>=7U ? saved.achievements_earned : 0U));
+        CHECK(loaded.tutorial.observed_actions==(version>=8U ?
+            saved.tutorial.observed_actions : 0U));
+        CHECK(loaded.failure_cause==CrisisCause::None &&
+            loaded.peak_population==(version>=9U ? saved.peak_population : 0U) &&
+            !loaded.crisis_recovering);
+        GameSession migrated{rules};
+        CHECK(migrated.restore_persistent_state(loaded,&error));
+        if (version < 7U) {
+            migrated.tick(100U,metrics);
+            CHECK(migrated.achievements_earned()==0U);
+        }
+
+        // Cutting one byte from an otherwise exact fixture removes a required
+        // field in every supported schema and must never load successfully.
+        auto truncated_bytes = version_bytes;
+        truncated_bytes.pop_back();
+        const auto truncated = dir/("truncated-v"+
+            std::to_string(version)+".session");
+        write_bytes(truncated,truncated_bytes);
+        loaded = {};
+        CHECK(!load_game_session(truncated,loaded,&error));
+    }
 }
 
 int main() {

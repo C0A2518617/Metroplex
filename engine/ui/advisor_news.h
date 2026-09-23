@@ -79,7 +79,22 @@ struct AdvisorInputs {
     std::uint64_t population = 0;
     std::array<double, 5> utility_service{1.0, 1.0, 1.0, 1.0, 1.0};
     std::array<double, 5> utility_reliability{1.0, 1.0, 1.0, 1.0, 1.0};
+    // Per-kind connectivity keeps an isolated pipe from being described as a
+    // city-wide capacity shortage (power, water, sewage, waste, telecom).
+    std::array<std::size_t, 5> utility_disconnected_by_kind{};
     std::size_t utility_disconnected_areas = 0;
+    bool external_utility_import_enabled = false;
+    double external_utility_import_monthly_cost = 0.0;
+    std::size_t owned_core_utility_facilities = 0;
+    bool external_connection = true;
+    double completed_housing_capacity = 0.0;
+    double available_housing_capacity = 0.0;
+    std::uint64_t housing_under_construction = 0;
+    double desired_in_migration = 0.0;
+    double blocked_in_migration = 0.0;
+    double residential_air_exposure = 0.0;
+    double residential_noise_exposure = 0.0;
+    double drinking_water_quality = 1.0;
     double maximum_road_volume_capacity = 0.0;
     double accessibility = 1.0;
     double commuting_burden = 0.0;
@@ -114,6 +129,9 @@ struct AdvisorInputs {
     double industrial_freight_constraint = 0.0;
     std::array<double, 4> civic_coverage{1.0, 1.0, 1.0, 1.0};
     std::array<double, 4> civic_capacity{1.0, 1.0, 1.0, 1.0};
+    // Delivered demand divided by currently accessible funded capacity.
+    // This differs from civic_capacity, which is the resident service ratio.
+    std::array<double, 4> civic_utilization{1.0, 1.0, 1.0, 1.0};
     double operating_balance = 0.0;
     double cash = 0.0;
     double reserve_ratio = 1.0;

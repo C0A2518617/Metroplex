@@ -65,17 +65,38 @@ bool validate_city_file(const std::filesystem::path& path) {
     std::string validation_error;
     return load_city(path, *checked, &validation_error, &metadata);
 }
+bool flush_city_file(const std::filesystem::path& path) {
+#ifdef _WIN32
+    const HANDLE file=CreateFileW(path.c_str(),GENERIC_READ|GENERIC_WRITE,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,nullptr);
+    if (file==INVALID_HANDLE_VALUE) return false;
+    const bool flushed=FlushFileBuffers(file)!=FALSE;
+    const bool closed=CloseHandle(file)!=FALSE;
+    return flushed&&closed;
+#else
+    (void)path;
+    return true;
+#endif
+}
 bool replace_atomic(const std::filesystem::path& temp, const std::filesystem::path& destination, const std::filesystem::path& backup, std::string* error) {
     std::error_code ec; const bool had_destination = std::filesystem::exists(destination, ec); ec.clear();
     if (!destination.parent_path().empty()) std::filesystem::create_directories(destination.parent_path(), ec);
     const bool destination_is_valid = had_destination && validate_city_file(destination);
-    bool backup_is_valid = std::filesystem::is_regular_file(backup, ec) && !ec &&
-        validate_city_file(backup);
+    // A valid destination is about to become the new backup, so decoding the
+    // old backup first would add a full large-city load with no safety value.
+    bool backup_is_valid = destination_is_valid;
+    if (!destination_is_valid)
+        backup_is_valid = std::filesystem::is_regular_file(backup, ec) && !ec &&
+            validate_city_file(backup);
     ec.clear();
     if (destination_is_valid) {
         std::filesystem::copy_file(destination, backup,
             std::filesystem::copy_options::overwrite_existing, ec);
-        if (ec || !validate_city_file(backup))
+        // The backup is the last recovery boundary after primary replacement.
+        // A successful byte count is insufficient evidence: decode the flushed
+        // copy before the old recovery generation can be considered replaced.
+        if (ec || !flush_city_file(backup) || !validate_city_file(backup))
             return fail(error, "cannot create verified city backup");
         backup_is_valid = true;
     } else if (!backup_is_valid) {
@@ -84,7 +105,7 @@ bool replace_atomic(const std::filesystem::path& temp, const std::filesystem::pa
         // from the already verified temporary save before replacing primary.
         std::filesystem::copy_file(temp, backup,
             std::filesystem::copy_options::overwrite_existing, ec);
-        if (ec || !validate_city_file(backup))
+        if (ec || !flush_city_file(backup) || !validate_city_file(backup))
             return fail(error, "cannot create verified city backup");
         backup_is_valid = true;
     }
@@ -153,6 +174,10 @@ bool save_city(const std::filesystem::path& path, const CitySaveState& state, co
         std::filesystem::remove(temp, ec);
         return fail(error, "cannot flush city save");
     }
+    if (!flush_city_file(temp)) {
+        std::filesystem::remove(temp,ec);
+        return fail(error,"cannot commit city save to storage");
+    }
     if (!validate_city_file(temp)) {
         std::filesystem::remove(temp, ec);
         return fail(error, "city save failed read-back validation");
@@ -162,6 +187,44 @@ bool save_city(const std::filesystem::path& path, const CitySaveState& state, co
         return false;
     }
     return true;
+}
+
+CitySaveRotationResult rotate_city_save(const std::filesystem::path& source,
+    const std::filesystem::path& destination, std::string* error) {
+    if (error != nullptr) error->clear();
+    const auto source_backup=std::filesystem::path{source.string()+".bak"};
+    const std::filesystem::path* selected=nullptr;
+    if (validate_city_file(source)) selected=&source;
+    else if (validate_city_file(source_backup)) selected=&source_backup;
+    else return CitySaveRotationResult::NoValidSource;
+
+    const auto staging=std::filesystem::path{destination.string()+".rotation.tmp"};
+    std::error_code ec;
+    if (!destination.parent_path().empty())
+        std::filesystem::create_directories(destination.parent_path(),ec);
+    if (ec) {
+        if (error != nullptr) *error="cannot create autosave rotation directory";
+        return CitySaveRotationResult::IoFailure;
+    }
+    ec.clear();
+    std::filesystem::copy_file(*selected,staging,
+        std::filesystem::copy_options::overwrite_existing,ec);
+    // copy_file completion and equal length cannot prove content identity.
+    // Fully decode the durable staging copy before it is allowed to replace a
+    // user generation; correctness takes priority over rotation throughput.
+    if (ec || !flush_city_file(staging) || !validate_city_file(staging)) {
+        ec.clear();
+        (void)std::filesystem::remove(staging,ec);
+        if (error != nullptr) *error="cannot stage verified autosave generation";
+        return CitySaveRotationResult::IoFailure;
+    }
+    if (!replace_atomic(staging,destination,
+            std::filesystem::path{destination.string()+".bak"},error)) {
+        ec.clear();
+        (void)std::filesystem::remove(staging,ec);
+        return CitySaveRotationResult::IoFailure;
+    }
+    return CitySaveRotationResult::Rotated;
 }
 
 bool load_city(const std::filesystem::path& path, CitySaveState& state, std::string* error, game::SaveMetadata* metadata, persistence::LoadMemoryBudget* shared_budget) try {
@@ -179,9 +242,11 @@ bool load_city(const std::filesystem::path& path, CitySaveState& state, std::str
     std::array<char, 8> header{};
     std::uint32_t file_version{};
     std::uint64_t session_size{}, world_size{};
-    if (!in.read(header.data(), header.size()) || header != magic ||
-        !read(in, file_version) || file_version != version ||
-        !read(in, session_size) || !read(in, world_size) ||
+    if (!in.read(header.data(), header.size()) || header != magic)
+        return fail(error, "invalid city save magic");
+    if (!read(in, file_version)) return fail(error, "city save version is truncated");
+    if (file_version != version) return fail(error, "unsupported city save version");
+    if (!read(in, session_size) || !read(in, world_size) ||
         session_size < 12 || session_size > 64ULL * 1024ULL * 1024ULL ||
         world_size < 40 || world_size > 2ULL * 1024ULL * 1024ULL * 1024ULL)
         return fail(error, "invalid city save header");

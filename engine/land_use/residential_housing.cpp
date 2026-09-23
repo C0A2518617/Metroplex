@@ -31,6 +31,34 @@ std::uint64_t double_bits(double value) noexcept {
 
 } // namespace
 
+std::vector<std::uint64_t> cap_receiving_capacity_to_completed_housing(
+    std::span<const std::uint64_t> estimated_people,
+    std::span<const std::uint64_t> completed_dwelling_units,
+    const world::ChunkWorld& world,
+    double residents_per_unit) {
+    std::vector<std::uint64_t> result(world.chunks().size(), 0U);
+    if (estimated_people.size() != completed_dwelling_units.size() ||
+        estimated_people.size() != world.chunks().size()) return result;
+    const auto household_size = std::isfinite(residents_per_unit) ?
+        std::max(1.0, residents_per_unit) : 1.0;
+    for (std::size_t index = 0; index < result.size(); ++index) {
+        const auto population = world.chunks()[index].aggregate().population;
+        const auto resident_capacity = ceil_to_u64(
+            static_cast<double>(completed_dwelling_units[index]) * household_size);
+        const auto authored_spare = resident_capacity > population ?
+            resident_capacity - population : 0U;
+        result[index] = std::min(estimated_people[index], authored_spare);
+    }
+    return result;
+}
+
+std::vector<std::uint64_t> completed_housing_dwelling_units(
+    std::span<const std::uint64_t> completed_dwelling_units,
+    double residents_per_unit) {
+    (void)residents_per_unit;
+    return {completed_dwelling_units.begin(), completed_dwelling_units.end()};
+}
+
 ResidentialHousingSystem::ResidentialHousingSystem(
     const world::ChunkWorld& world,
     ResidentialHousingConfig config)
@@ -113,8 +141,17 @@ void ResidentialHousingSystem::refresh_chunk(std::size_t chunk_index) noexcept {
 
 void ResidentialHousingSystem::refresh_receiving_capacity() noexcept {
     for (std::size_t index = 0; index < states_.size(); ++index) {
-        const auto people = static_cast<double>(states_[index].vacant_units) * config_.residents_per_unit;
-        receiving_capacity_people_[index] = ceil_to_u64(people);
+        // A non-empty dwelling is not necessarily full. Household count is
+        // ceil(population / residents_per_unit), so vacant_units alone drops
+        // the remaining places in partially occupied households. Migration is
+        // measured in people: derive its headroom from the same completed
+        // integer dwelling capacity and the authoritative population instead.
+        const auto resident_capacity = ceil_to_u64(
+            static_cast<double>(states_[index].residential_capacity) *
+            config_.residents_per_unit);
+        const auto population = world_.chunks()[index].aggregate().population;
+        receiving_capacity_people_[index] = resident_capacity > population ?
+            resident_capacity - population : 0U;
     }
 }
 

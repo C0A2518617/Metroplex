@@ -1,3 +1,4 @@
+# Roof UV metres/repeat: U=3.60 (12 metal pitches x 0.30m), V=3.00; U along eave, V up slope.
 # Original Metroplex roof shell; metres, Y up, +Z frontage.
 # Shared Asset Builder OBJ reader; material slot 0 is Roof.
 v -1.93 5.3 -3.53
@@ -8,10 +9,10 @@ v -1.93 5.22 -3.53
 v 1.93 5.22 -3.53
 v 1.93 5.22 3.03
 v -1.93 5.22 3.03
-vt 0.000000 0.000000
-vt 6.560000 0.000000
-vt 6.560000 3.975186
-vt 0.000000 3.975186
+vt -0.980556 -0.202490
+vt 0.841667 -0.202490
+vt 0.841667 1.122572
+vt -0.980556 1.122572
 f 1/1 4/2 3/3 2/4
 vt 0.000000 0.000000
 vt 3.860000 0.000000

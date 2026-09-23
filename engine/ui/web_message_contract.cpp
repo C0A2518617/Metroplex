@@ -200,6 +200,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "renameBuilding") return "type id name";
     if (type == "newGameDifficulty" || type == "newGamePreset") return "type value";
     if (type == "audioSettings") return "type channel value";
+    if (type == "uiLocale") return "type language";
     if (type == "audioTest") return "type";
     if (type == "utilityImport") return "type enabled";
     if (type == "utilityReport") return "type enabled";
@@ -217,7 +218,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "photoSettings") return "type autofocus depth range blur grade";
     if (type == "photoTime") return "type minutes running";
     if (type == "zoningDepth") return "type depth";
-    if (type == "railTrackConfig") return "type tracks elevation";
+    if (type == "railTrackConfig") return "type tracks elevation height";
     if (type == "roadElevation") return "type height";
     if (type == "roadGridSpacing") return "type spacing";
     if (type == "terrainTool") return "type mode";
@@ -239,7 +240,10 @@ std::string_view allowed_keys(std::string_view type) noexcept {
         "foundationRoughness foundationEmission foundationTextureScale foundationAlphaMode foundationAlphaCutoff "
         "foundationDoubleSided foundationR foundationG foundationB objectX objectY objectZ rotationX rotationY "
         "rotationZ dimensionX dimensionY dimensionZ spacingX spacingY spacingZ countX countY countZ "
-        "sideMaterial topMaterial bottomMaterial segments";
+        "sideMaterial topMaterial bottomMaterial segments targetAppearance appearanceSlot "
+        "appearanceName appearanceWeight appearanceTexture appearanceReflectivity appearanceRoughness "
+        "appearanceEmission appearanceTextureScale appearanceAlphaMode appearanceAlphaCutoff "
+        "appearanceDoubleSided appearanceR appearanceG appearanceB";
     if (type == "railService") return "type action serviceId name fare stopIndex serviceType";
     if (type == "loadSave" || type == "deleteSave") return "type id";
     if (type == "focusRoad") return "type segmentId";
@@ -247,6 +251,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "networkUpgrade") return "type kind enabled";
     if (type == "assist") return "type name";
     if (type == "speed") return "type value";
+    if (type == "uiInputCapture") return "type modal text pointer";
     if (type == "pointer") return "type phase button x y viewportWidth viewportHeight";
     if (type == "wheel") return "type delta x y viewportWidth viewportHeight";
     if (type == "key") return "type phase key";
@@ -307,9 +312,13 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     }
     const auto required = [&]() -> std::string_view {
         if (type == "renameBuilding") return "id name";
-        if (type == "newGameDifficulty" || type == "newGamePreset" || type == "zoneStyle" || type == "zoningDepth" ||
-            type == "roadElevation" || type == "roadGridSpacing" || type == "speed") return "value";
+        if (type == "newGameDifficulty" || type == "newGamePreset" || type == "speed") return "value";
+        if (type == "zoneStyle") return "density";
+        if (type == "zoningDepth") return "depth";
+        if (type == "roadElevation") return "height";
+        if (type == "roadGridSpacing") return "spacing";
         if (type == "audioSettings") return "channel value";
+        if (type == "uiLocale") return "language";
         if (type == "focusBuilding") return "id generation";
         if (type == "financeTax") return "category rate";
         if (type == "financeFunding") return "service funding";
@@ -328,7 +337,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "photoFocus") return "u v";
         if (type == "photoSettings") return "autofocus depth range blur grade";
         if (type == "photoTime") return "minutes running";
-        if (type == "railTrackConfig") return "tracks elevation";
+        if (type == "railTrackConfig") return {};
         if (type == "terrainTool") return "mode";
         if (type == "terrainSettings") return "radius strength falloff";
         if (type == "undergroundView") return "enabled";
@@ -340,6 +349,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "control") return "name";
         if (type == "networkUpgrade") return "kind enabled";
         if (type == "assist") return "name";
+        if (type == "uiInputCapture") return "modal text pointer";
         if (type == "pointer") return "phase button x y viewportWidth viewportHeight";
         if (type == "wheel") return "delta x y viewportWidth viewportHeight";
         if (type == "key") return "phase key";
@@ -412,19 +422,26 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         number_is("range",1.0,2000.0) && number_is("blur",0.0,2.0) && number_is("grade",0.0,1.0);
     else if (type == "photoTime") valid = number_is("minutes",0.0,1439.0,true) && bool_is("running");
     else if (type == "zoningDepth") valid = number_is("depth", 1.0, 12.0, true);
-    else if (type == "railTrackConfig") valid = number_is("tracks", 1.0, 2.0, true) && string_is("elevation", {"Surface", "Elevated", "Underground"});
+    else if (type == "railTrackConfig") {
+        // Height-only edits retain the gesture and track count. Empty commands
+        // and malformed optional fields must still be rejected.
+        valid = (find_field(fields, "height") || find_field(fields, "tracks") || find_field(fields, "elevation")) &&
+            (!find_field(fields, "height") || number_is("height", -12.0, 30.0)) &&
+            (!find_field(fields, "tracks") || number_is("tracks", 1.0, 2.0, true)) &&
+            (!find_field(fields, "elevation") || string_is("elevation", {"Surface", "Elevated", "Underground"}));
+    }
     else if (type == "roadElevation") valid = number_is("height", -12.0, 30.0);
     else if (type == "roadGridSpacing") valid = number_is("spacing", 4.0, 512.0);
     else if (type == "terrainTool") valid = string_is("mode", {"Raise", "Lower", "Level", "Smooth", "Slope", "None"});
-    else if (type == "terrainSettings") valid = number_is("radius", 1.0, 64.0) && number_is("strength", 0.05, 1.0) && string_is("falloff", {"Smooth", "Linear", "Sharp"});
+    else if (type == "terrainSettings") valid = number_is("radius", 1.0, 64.0) && number_is("strength", 0.05, 1.0) && string_is("falloff", {"Smooth", "Linear", "Constant"});
     else if (type == "terrainHistory" || type == "infrastructureHistory") valid = string_is("action", {"undo", "redo"});
     else if (type == "undergroundView") valid = bool_is("enabled");
     else if (type == "tutorialShown") valid = number_is("step", 0.0, 64.0, true);
     else if (type == "financeCitizenPolicy") valid = string_is("policy", {"healthcareFee", "householdSupport"}) && number_is("tier", 0.0, 2.0, true) && number_is("value", 0.0, 1000000.0);
     else if (type == "tutorialSelect") valid = string_is("course", {"FirstSteps", "CityFoundation", "FirstCity"});
-    else if (type == "tutorialFinance") valid = string_is("action", {"closed", "debt", "maintenance", "tax"});
+    else if (type == "tutorialFinance") valid = string_is("action", {"closed", "debt", "maintenance", "tax", "citizen"});
     else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});
-    else if (type == "assetBuilder") valid = string_is("action", {"addBox", "addCylinder", "addPlane", "clearStationPreset", "clearTrainPreset", "close", "deleteObject", "duplicateObject", "generateStation", "generateTrain", "load", "loadProject", "loadStationPreset", "loadTrainPreset", "new", "open", "place", "preview", "publish", "save", "saveAs", "select", "selectObject"});
+    else if (type == "assetBuilder") valid = string_is("action", {"addAppearance", "addBox", "addCylinder", "addPlane", "clearStationPreset", "clearTrainPreset", "close", "deleteAppearance", "deleteObject", "duplicateAppearance", "duplicateObject", "generateStation", "generateTrain", "load", "loadProject", "loadStationPreset", "loadTrainPreset", "new", "open", "place", "preview", "publish", "save", "saveAs", "select", "selectAppearance", "selectAppearanceSlot", "selectObject", "setAppearance"});
     else if (type == "railService") {
         valid = string_is("action", {"addType", "deleteLine", "deleteType", "rename", "renameLine", "select", "setFare", "start", "suspend", "toggle", "toggleStop", "trainsetsDown", "trainsetsUp"}) &&
             number_is("serviceId", 1.0, 4'294'967'295.0, true);
@@ -440,6 +457,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "deleteAllSaves") valid = true;
     else if (type == "focusRoad") valid = number_is("segmentId",1.0,9007199254740991.0,true);
     else if (type == "audioTest") valid = true;
+    else if (type == "uiLocale") valid = string_is("language", {"ja", "en"});
     else if (type == "utilityImport") valid = bool_is("enabled");
     else if (type == "utilityReport") valid = bool_is("enabled");
     else if (type == "focusUtility") valid = string_is("target", {"district","facility"}) &&
@@ -448,6 +466,8 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "control") valid = string_field("name");
     else if (type == "assist") valid = string_is("name", {"Anarchy", "RailSnap", "FacilityPositionSnap", "FacilityAngleSnap", "Snap", "SnapMaster", "スナップ", "SnapNode", "SnapSegment", "Angle", "SnapGuideline", "角度", "SnapOrthogonal", "Length", "SnapLength", "長さ", "SnapGrid", "GridMode", "FreeMode", "Brush", "Marquee", "Fill", "Rotate", "Parallel", "並行", "RoadGrid", "Straight", "Curve", "曲面"});
     else if (type == "speed") valid = number_is("value", 0.0, 10.0, true);
+    else if (type == "uiInputCapture") valid = bool_is("modal") &&
+        bool_is("text") && bool_is("pointer");
     else if (type == "pointer") valid = string_is("phase", {"down", "move", "up", "cancel"}) && number_is("button", 0.0, 2.0, true) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);
     else if (type == "wheel") valid = number_is("delta", -8.0, 8.0) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);
     else if (type == "key") valid = string_is("phase", {"down", "up"}) && number_is("key", 0.0, 255.0, true);

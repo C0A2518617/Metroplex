@@ -999,7 +999,7 @@ bool read_municipal_finance(Reader& r, finance::MunicipalFinancePersistentState&
 }
 
 void write_terrain_config(Writer& w, const terrain::TerrainConfig& c) { w.u32(c.resolution); w.f64(c.sample_spacing); w.u8(static_cast<std::uint8_t>(c.fixture)); w.u64(c.seed); w.f64(c.amplitude); w.f64(c.frequency); w.f64(c.water_level); w.u32(c.generator_version); w.u8(static_cast<std::uint8_t>(c.blueprint_preset)); }
-bool read_terrain_config(Reader& r, terrain::TerrainConfig& c, std::uint32_t section_version) { std::uint8_t fixture{}; if (!r.u32(c.resolution) || !r.f64(c.sample_spacing) || !r.u8(fixture) || fixture > static_cast<std::uint8_t>(terrain::TerrainFixture::RiverValley) || !r.u64(c.seed) || !r.f64(c.amplitude) || !r.f64(c.frequency) || !r.f64(c.water_level)) return false; c.fixture = static_cast<terrain::TerrainFixture>(fixture); if (section_version >= 2U) { if (!r.u32(c.generator_version)) return false; } else c.generator_version = terrain::terrain_generator_legacy_version; std::uint8_t preset = 0U; if (section_version >= 3U && (!r.u8(preset) || preset > static_cast<std::uint8_t>(terrain::TerrainBlueprintPreset::LakesideBasin))) return false; c.blueprint_preset = static_cast<terrain::TerrainBlueprintPreset>(preset); return c.generator_version >= terrain::terrain_generator_legacy_version && c.generator_version <= terrain::terrain_generator_max_supported_version && c.generator_version != 4U && (c.generator_version == terrain::terrain_generator_blueprint_version || c.blueprint_preset == terrain::TerrainBlueprintPreset::RiverTerrace) && (c.generator_version != terrain::terrain_generator_blueprint_version || c.fixture == terrain::TerrainFixture::RiverValley); }
+bool read_terrain_config(Reader& r, terrain::TerrainConfig& c, std::uint32_t section_version) { std::uint8_t fixture{}; if (!r.u32(c.resolution) || !r.f64(c.sample_spacing) || !r.u8(fixture) || fixture > static_cast<std::uint8_t>(terrain::TerrainFixture::RiverValley) || !r.u64(c.seed) || !r.f64(c.amplitude) || !r.f64(c.frequency) || !r.f64(c.water_level)) return false; c.fixture = static_cast<terrain::TerrainFixture>(fixture); if (section_version >= 2U) { if (!r.u32(c.generator_version)) return false; } else c.generator_version = terrain::terrain_generator_legacy_version; std::uint8_t preset = 0U; if (section_version >= 3U && (!r.u8(preset) || preset > static_cast<std::uint8_t>(terrain::TerrainBlueprintPreset::LakesideBasin))) return false; c.blueprint_preset = static_cast<terrain::TerrainBlueprintPreset>(preset); return c.generator_version >= terrain::terrain_generator_legacy_version && c.generator_version <= terrain::terrain_generator_max_supported_version && c.generator_version != 4U && (terrain::terrain_generator_is_blueprint(c.generator_version) || c.blueprint_preset == terrain::TerrainBlueprintPreset::RiverTerrace) && (!terrain::terrain_generator_is_blueprint(c.generator_version) || c.fixture == terrain::TerrainFixture::RiverValley); }
 void write_terrain(Writer& w, const terrain::TerrainPersistentState& s) {
     write_terrain_config(w, s.config); write_count(w, s.edited_pages);
     for (const auto& p : s.edited_pages) { w.i32(p.coord.x); w.i32(p.coord.z); w.u32(p.resolution); w.f64(p.sample_spacing); w.u64(p.version); w.boolean(p.dirty); w.boolean(p.edited); w.u64(static_cast<std::uint64_t>(p.heights.size())); for (const auto v : p.heights) w.f32(v); }
@@ -1607,8 +1607,24 @@ bool validate_road_distribution(const WorldSaveState& state, SaveError* error_ou
     const auto fail = [&] { error(error_out, SaveErrorCode::InvalidReference, "invalid road utility distribution ownership"); return false; };
     if (!d.enabled) {
         if (d.import_enabled || d.import_node || !d.generated_nodes.empty() ||
-            std::any_of(d.import_sources.begin(), d.import_sources.end(), [](auto id) { return id != 0; }) ||
-            std::any_of(d.generated_edges.begin(), d.generated_edges.end(), [](const auto& ids) { return !ids.empty(); })) return fail();
+            std::any_of(d.import_sources.begin(), d.import_sources.end(), [](auto id) { return id != 0; })) return fail();
+        // Ordinary corridor coverage also owns automatic parcel/facility and
+        // crossing attachments. Persist those IDs so a later line removal or
+        // load never mistakes an automatic connection for a player corridor.
+        // Existing saves with empty ownership lists remain valid unchanged.
+        const auto local_edges_valid = [&](const auto& nodes,const auto& edges,const auto& ids) {
+            if(ids.size()>1'000'000U)return false;
+            std::unordered_set<std::uint64_t> node_ids,seen;
+            for(const auto& node:nodes)node_ids.insert(node.id);
+            std::unordered_map<std::uint64_t,bool> valid;
+            for(const auto& edge:edges)valid.emplace(edge.id,edge.id!=0 && edge.from!=edge.to &&
+                node_ids.contains(edge.from) && node_ids.contains(edge.to));
+            for(auto id:ids) if(!seen.insert(id).second || !valid.contains(id) || !valid.at(id))return false;
+            return true;
+        };
+        if(!local_edges_valid(state.power.nodes,state.power.lines,d.generated_edges[0]) ||
+            !local_edges_valid(state.water.nodes,state.water.pipes,d.generated_edges[1]) ||
+            !local_edges_valid(state.sewage.nodes,state.sewage.pipes,d.generated_edges[2]))return fail();
         return true;
     }
     if (d.generated_nodes.size() > 1'000'000U) return fail();

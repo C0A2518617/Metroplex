@@ -6,8 +6,18 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../workplace/runtime.js'), 'utf8');
 const monthContext = {window:{}};
 const hudHtml = fs.readFileSync(path.join(__dirname, '../workplace/final.html'), 'utf8');
-const speedHtml = hudHtml.slice(hudHtml.indexOf('<div class="block speed">'), hudHtml.indexOf('<div class="article-layer"'));
-assert.match(speedHtml, /id="monthProgress"[^>]*><div class="month-progress-fill"><\/div><\/div>\s*<\/div>\s*<\/div>\s*$/);
+const secondaryHtml = hudHtml.slice(hudHtml.indexOf('<div class="bottom-secondary">'),
+  hudHtml.indexOf('<div class="article-layer"'));
+const speedStart = secondaryHtml.indexOf('class="speed compact-speed"');
+const clockStart = secondaryHtml.indexOf('class="clock city-clock"');
+const monthStart = secondaryHtml.indexOf('id="monthProgress"');
+const cityNameStart = secondaryHtml.indexOf('id="cityName"');
+const cityElementStart = secondaryHtml.lastIndexOf('<div ', cityNameStart);
+assert(speedStart >= 0 && speedStart < clockStart && clockStart < monthStart &&
+  monthStart < cityElementStart && cityElementStart < cityNameStart);
+assert(!secondaryHtml.slice(speedStart, clockStart).includes('id="monthProgress"'));
+assert.match(secondaryHtml.slice(clockStart, cityElementStart),
+  /class="clock city-clock"[^>]*>.*id="monthProgress"[^>]*><div class="month-progress-fill"><\/div><\/div>\s*<\/div>\s*$/s);
 assert.equal(hudHtml.split('id="monthProgress"').length, 2);
 vm.runInNewContext(source.slice(source.indexOf('// BEGIN MONTH PROGRESS'), source.indexOf('// END MONTH PROGRESS')), monthContext);
 const monthBar = {firstElementChild:{style:{}}, attributes:{}, setAttribute(name,value){this.attributes[name]=value;}};
@@ -21,7 +31,7 @@ monthContext.window.updateMonthProgress(monthBar,.5,'en-US');
 assert.equal(monthBar.attributes['aria-label'],'Current month progress');
 monthContext.window.updateMonthProgress(null,.5,'en-US');
 assert(source.includes("window.updateMonthProgress(document.getElementById('monthProgress'), state.monthProgress, currentLocale())"));
-console.log('Month progress fill, rollover, invalid values and accessibility checks passed');
+console.log('Independent city clock progress, rollover, invalid values and accessibility checks passed');
 const start = source.indexOf('// BEGIN CITY FEED MODEL');
 const end = source.indexOf('// END CITY FEED MODEL');
 assert(start >= 0 && end > start);
@@ -142,25 +152,42 @@ console.log('Numeric articles and stationary button identity regression passed')
 // Challenge refresh runs before City Feed in the real snapshot handler. A
 // ReferenceError here used to prevent every downstream news update.
 const legacy = fs.readFileSync(path.join(__dirname, '../workplace/legacy/app.js'), 'utf8');
-const challengeStart = legacy.indexOf('window.applyChallengeSnapshot = challenges => {');
-const challengeEnd = legacy.indexOf('\ndocument.getElementById(\'advRegion\')', challengeStart);
+const challengeStart = legacy.indexOf('window.applyChallengeSnapshot = (challenges, progression = {}, crisis = {}, events = []) => {');
+const challengeEnd = legacy.indexOf("\ndocument.addEventListener('metroplex:localechange'", challengeStart);
 assert(challengeStart >= 0 && challengeEnd > challengeStart);
-const cards = [];
-const list = { textContent:'', appendChild:card=>cards.push(card) };
-const state = {};
-const challengeContext = { window:{MetroplexI18n:{text:value=>value}},
-  document:{ getElementById:id=>id==='challengeList'?list:state, createElement:()=>({}) },
-  uiString:(_ja,en)=>en };
+const progressionElements = new Map();
+const makeProgressionElement = () => {
+  let text = '';
+  return {
+    children:[], style:{}, hidden:false, className:'',
+    get textContent(){ return text; },
+    set textContent(value){ text=String(value ?? ''); if(text==='')this.children=[]; },
+    appendChild(child){ this.children.push(child); return child; }
+  };
+};
+const challengeContext = { window:{MetroplexI18n:{locale:'en-US'}},
+  document:{
+    getElementById(id){
+      if(!progressionElements.has(id)) progressionElements.set(id,makeProgressionElement());
+      return progressionElements.get(id);
+    },
+    createElement:makeProgressionElement
+  } };
 vm.runInNewContext(legacy.slice(challengeStart, challengeEnd), challengeContext);
-for (const unlocked of [false,true]) {
-  challengeContext.window.applyChallengeSnapshot({unlocked, items:[
-    {name:'A living city', condition:'Sustain services', reward:'Planning options', progress:0.5, sustainedMonths:1.5},
-    {name:'Completed', condition:'Done', reward:'Done', progress:1, completed:true}
-  ]});
-}
-assert.equal(cards.length,4);
-assert(cards[0].innerHTML.includes('A living city'));
-assert(cards[2].innerHTML.includes('50%'));
+const challengeSnapshot = {items:[
+  {type:'ReachPopulation',available:true,progress:0.5},
+  {type:'ReachEmployment',available:true,progress:1,completed:true}
+]};
+for (const progress of [.5,.75])
+  challengeContext.window.applyChallengeSnapshot(challengeSnapshot,
+    {track:'objective',objective:'ReachPopulation',progress,totalObjectives:6},
+    {state:'Healthy'},[]);
+const challengeCards = progressionElements.get('challengeList').children;
+assert.equal(challengeCards.length,2);
+const challengeText = node => node.textContent+
+  node.children.map(challengeText).join(' ');
+assert(challengeText(challengeCards[0]).includes('Reach 5,000 residents'));
+assert(challengeText(challengeCards[0]).includes('50%'));
 console.log('Challenge refresh cannot abort downstream news updates');
 
 // HUD demand is a city signal; missing land is explained separately, not zeroed.

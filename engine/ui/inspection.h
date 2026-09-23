@@ -70,7 +70,8 @@ private:
     const transport::RoadSourceSegment& segment,
     const transport::RoadNetworkSource& roads);
 [[nodiscard]] std::string display_building_name(
-    const building::BuildingEntity& building, std::string_view district);
+    const building::BuildingEntity& building, std::string_view district,
+    const assets::AssetDocument* authored = nullptr);
 
 [[nodiscard]] InspectionModel inspect_building(const building::BuildingEntity& entity,
     const building::ParcelRecord* parcel = nullptr, const building::ParcelDevelopmentInput* environment = nullptr,

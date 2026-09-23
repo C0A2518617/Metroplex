@@ -2,7 +2,9 @@
 #include "engine/assets/asset_command.h"
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/graphics/asset_preview.h"
+#include "tools/asset_cli/export_builtin.h"
 
+#include <charconv>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -22,7 +24,8 @@ void usage() {
         "  metroplex_asset_cli validate <project.massetproj> [--asset-root <assets>]\n"
         "  metroplex_asset_cli build <project.massetproj> <publish-root>"
         " [--asset-root <assets>]\n"
-        "  metroplex_asset_cli inspect <project.massetproj>\n";
+        "  metroplex_asset_cli inspect <project.massetproj>\n"
+        "  metroplex_asset_cli export-builtin <index> <output.massetproj>\n";
 }
 
 std::string json_escape(std::string_view input) {
@@ -222,6 +225,51 @@ int build(int argc, char** argv) {
     return 0;
 }
 
+int export_builtin(int argc, char** argv) {
+    if (argc != 4) { usage(); return 2; }
+    const std::filesystem::path output = argv[3];
+    if (!project_extension(output)) {
+        print_error("output must use .massetproj"); return 2;
+    }
+    std::size_t index = 0U;
+    const std::string index_text = argv[2];
+    const auto parsed = std::from_chars(index_text.data(),
+        index_text.data() + index_text.size(), index);
+    if (parsed.ec != std::errc{} || parsed.ptr != index_text.data() + index_text.size()) {
+        print_error("built-in index must be a nonnegative integer"); return 2;
+    }
+    metroplex::assets::GrowableBuildingCatalog catalog;
+    catalog.reset_to_builtins();
+    const auto document = metroplex::asset_cli::editable_builtin(catalog, index);
+    if (!document) { print_error("built-in index is out of range"); return 2; }
+    std::string error;
+    if (!metroplex::assets::validate(*document, &error)) {
+        print_error(error); return 1;
+    }
+    std::error_code filesystem_error;
+    if (std::filesystem::exists(output, filesystem_error)) {
+        print_error("output project already exists"); return 1;
+    }
+    if (filesystem_error) { print_error(filesystem_error.message()); return 1; }
+    const auto parent = output.parent_path();
+    if (!parent.empty() && !std::filesystem::create_directories(parent, filesystem_error) &&
+        filesystem_error) {
+        print_error(filesystem_error.message()); return 1;
+    }
+    if (!metroplex::assets::save_document(output, *document, &error)) {
+        print_error(error); return 1;
+    }
+    std::cout << "{\"ok\":true,\"operation\":\"export-builtin\",\"builtin_index\":"
+        << index << ",\"builtin_id\":\""
+        << metroplex::assets::to_string(catalog.assets()[index].revision.id)
+        << "\",\"project\":\"" << json_escape(output.generic_string())
+        << "\",\"id\":\"" << metroplex::assets::to_string(document->id)
+        << "\",\"name\":\"" << json_escape(document->name)
+        << "\",\"provenance\":\"" << json_escape(document->provenance)
+        << "\",\"appearances\":" << document->appearances.size() << "}\n";
+    return 0;
+}
+
 const char* type_name(metroplex::assets::AssetBuilderType type) {
     using metroplex::assets::AssetBuilderType;
     switch (type) {
@@ -299,7 +347,21 @@ int inspect(int argc, char** argv) {
             << document.materials[index].alpha_cutoff << ",\"double_sided\":"
             << (document.materials[index].double_sided ? "true" : "false") << '}';
     }
-    std::cout << "],\"objects\":[";
+    std::cout << "],\"appearances\":[";
+    for (std::size_t index = 0U; index < document.appearances.size(); ++index) {
+        if (index != 0U) std::cout << ',';
+        const auto& appearance = document.appearances[index];
+        std::cout << "{\"id\":\"" << json_escape(appearance.id)
+            << "\",\"name\":\"" << json_escape(appearance.name)
+            << "\",\"weight\":" << appearance.weight << ",\"slots\":[";
+        for (std::size_t slot = 0U; slot < appearance.overrides.size(); ++slot) {
+            if (slot != 0U) std::cout << ',';
+            std::cout << appearance.overrides[slot].slot;
+        }
+        std::cout << "]}";
+    }
+    std::cout << "],\"provenance\":\"" << json_escape(document.provenance)
+        << "\",\"objects\":[";
     for (std::size_t index = 0U; index < document.objects.size(); ++index) {
         if (index != 0U) std::cout << ',';
         const auto& object = document.objects[index];
@@ -320,6 +382,7 @@ int main(int argc, char** argv) {
         if (operation == "validate") return validate_project(argc, argv);
         if (operation == "build") return build(argc, argv);
         if (operation == "inspect") return inspect(argc, argv);
+        if (operation == "export-builtin") return export_builtin(argc, argv);
         usage();
         return 2;
     } catch (const std::exception& exception) {

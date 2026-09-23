@@ -91,6 +91,18 @@ TerrainMaterialDebugMode parse_terrain_debug_mode(std::string_view name) noexcep
     if (name == "lod") return TerrainMaterialDebugMode::MaterialLod;
     if (name == "macro" || name == "noise") return TerrainMaterialDebugMode::MacroNoise;
     if (name == "curvature") return TerrainMaterialDebugMode::Curvature;
+    if (name == "albedo") return TerrainMaterialDebugMode::SurfaceAlbedo;
+    if (name == "shadow") return TerrainMaterialDebugMode::ShadowVisibility;
+    if (name == "lighting") return TerrainMaterialDebugMode::SceneLighting;
+    if (name == "representation") return TerrainMaterialDebugMode::Representation;
+    if (name == "depth") return TerrainMaterialDebugMode::SceneDepth;
+    if (name == "ao") return TerrainMaterialDebugMode::AmbientOcclusion;
+    if (name == "stages") return TerrainMaterialDebugMode::PostStages;
+    if (name == "lamp-occlusion") return TerrainMaterialDebugMode::LocalLampOcclusion;
+    if (name == "surface-material") return TerrainMaterialDebugMode::SurfaceMaterial;
+    if (name == "glazing-radiance") return TerrainMaterialDebugMode::GlazingRadiance;
+    if (name == "surface-components") return TerrainMaterialDebugMode::SurfaceComponents;
+    if (name == "overview-albedo") return TerrainMaterialDebugMode::OverviewAlbedo;
     return TerrainMaterialDebugMode::None;
 }
 
@@ -105,6 +117,18 @@ const char* terrain_debug_mode_name(TerrainMaterialDebugMode mode) noexcept {
     case TerrainMaterialDebugMode::MaterialLod: return "lod";
     case TerrainMaterialDebugMode::MacroNoise: return "macro";
     case TerrainMaterialDebugMode::Curvature: return "curvature";
+    case TerrainMaterialDebugMode::SurfaceAlbedo: return "albedo";
+    case TerrainMaterialDebugMode::ShadowVisibility: return "shadow";
+    case TerrainMaterialDebugMode::SceneLighting: return "lighting";
+    case TerrainMaterialDebugMode::Representation: return "representation";
+    case TerrainMaterialDebugMode::SceneDepth: return "depth";
+    case TerrainMaterialDebugMode::AmbientOcclusion: return "ao";
+    case TerrainMaterialDebugMode::PostStages: return "stages";
+    case TerrainMaterialDebugMode::LocalLampOcclusion: return "lamp-occlusion";
+    case TerrainMaterialDebugMode::SurfaceMaterial: return "surface-material";
+    case TerrainMaterialDebugMode::GlazingRadiance: return "glazing-radiance";
+    case TerrainMaterialDebugMode::SurfaceComponents: return "surface-components";
+    case TerrainMaterialDebugMode::OverviewAlbedo: return "overview-albedo";
     default: return "none";
     }
 }

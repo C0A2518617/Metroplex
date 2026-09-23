@@ -1,8 +1,11 @@
 #include "engine/graphics/async_building_details.h"
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/building_material_palette.h"
+#include "engine/graphics/japanese_signs.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <bit>
 #include <chrono>
+#include <cstring>
 #include <iostream>
 #include <map>
 #include <set>
@@ -10,7 +13,7 @@
 #include <thread>
 using namespace metroplex;
 namespace {
-void require(bool ok, const char* reason) { if (!ok) throw std::runtime_error(reason); }
+void require(bool ok, const std::string& reason) { if (!ok) throw std::runtime_error(reason); }
 // Compare oriented triangles INCLUDING material, UV, tint and lighting bits;
 // multiplicity catches duplicated outward panels / z-fighting as well as holes.
 using Triangle = std::array<std::uint32_t,36>;
@@ -49,19 +52,269 @@ std::optional<graphics::BuildingDetailResult> drain(graphics::AsyncBuildingDetai
 }
 int main() {
     try {
+        using assets::GrowableBuildingDensity;
+        using assets::GrowableBuildingUse;
+        const std::array<float, 3> palette_base{.52F, .56F, .57F};
+        const auto paint = [&](std::uint32_t texture, GrowableBuildingDensity density,
+                               std::uint64_t key) {
+            return graphics::authored_building_material_color(
+                palette_base, texture, GrowableBuildingUse::Office, density, key);
+        };
+        require(paint(91U, GrowableBuildingDensity::High, 0U) ==
+            paint(91U, GrowableBuildingDensity::High, 0U), "roof palette not stable");
+        require(paint(91U, GrowableBuildingDensity::High, 0U) !=
+            paint(91U, GrowableBuildingDensity::High, 8U), "roof coatings did not vary");
+        require(paint(91U, GrowableBuildingDensity::High, 0U)[0] >
+            paint(91U, GrowableBuildingDensity::High, 32U)[0], "white/charcoal roof contrast missing");
+        require(paint(91U, GrowableBuildingDensity::Low, 8U) == palette_base,
+            "approved low-rise roof recolored");
+        require(paint(18U, GrowableBuildingDensity::High, 8U) == palette_base &&
+            paint(46U, GrowableBuildingDensity::High, 8U) == palette_base &&
+            paint(0U, GrowableBuildingDensity::High, 8U) == palette_base,
+            "glass, sign or untextured equipment recolored");
+        require(paint(95U, GrowableBuildingDensity::High, 0U) !=
+            paint(95U, GrowableBuildingDensity::High, 2560U),
+            "mineral wall district colors did not vary");
+        require(paint(88U, GrowableBuildingDensity::Medium, 0U) !=
+            paint(88U, GrowableBuildingDensity::Medium, 1U),
+            "adjacent midrise buildings collapsed to one district color");
+        require(paint(96U, GrowableBuildingDensity::High, 1U) == palette_base &&
+            paint(101U, GrowableBuildingDensity::High, 1U) == palette_base,
+            "business lettering was tinted as wall paint");
+        const auto light_wall = paint(88U, GrowableBuildingDensity::Medium, 0U);
+        const auto dark_wall = paint(88U, GrowableBuildingDensity::Medium, 2560U);
+        require(light_wall[0] - dark_wall[0] > .35F,
+            "midrise wall lightness contrast collapsed");
         const auto root=std::filesystem::current_path()/"bin/assets";
         assets::GrowableBuildingCatalog catalog;
         catalog.reset_to_builtins();
+        require(catalog.assets()[0].document.appearances.empty(),
+            "legacy detached-home appearance was changed");
+        const auto& appearance_asset=catalog.assets()[61U].document;
+        require(appearance_asset.appearances.size()>=3U,
+            "urban catalog has no coherent appearance sets");
+        for (const auto& variant:appearance_asset.appearances) {
+            const auto color_for=[&variant](std::uint16_t slot) {
+                const auto found=std::find_if(variant.overrides.begin(),
+                    variant.overrides.end(),[slot](const auto& item) {
+                        return item.slot==slot;
+                    });
+                return found==variant.overrides.end() ?
+                    std::array<float,4>{} : found->material.base_color;
+            };
+            require(color_for(0U)!=std::array<float,4>{} &&
+                color_for(5U)!=std::array<float,4>{} &&
+                color_for(0U)!=color_for(5U) &&
+                color_for(1U)!=color_for(0U),
+                "appearance lost primary/secondary wall and roof contrast");
+        }
+        const auto& anchor_appearances=catalog.assets()[58U].document.appearances;
+        require(!anchor_appearances.empty(),"commercial anchor lacks appearances");
+        const auto& anchor_overrides=anchor_appearances.front().overrides;
+        const auto anchor_color=[&anchor_overrides](std::uint16_t slot) {
+            const auto found=std::find_if(anchor_overrides.begin(),
+                anchor_overrides.end(),[slot](const auto& item) {
+                    return item.slot==slot;
+                });
+            return found==anchor_overrides.end() ?
+                std::array<float,4>{} : found->material.base_color;
+        };
+        require(anchor_color(7U)!=std::array<float,4>{} &&
+            anchor_color(7U)!=anchor_color(6U),
+            "window frame was colored as glazing");
+        const auto appearance_seed=0x123456789abcdef0ULL;
+        const auto* selected_appearance=assets::select_asset_appearance(
+            appearance_asset,appearance_seed);
+        require(selected_appearance!=nullptr &&
+            selected_appearance==assets::select_asset_appearance(
+                appearance_asset,appearance_seed),
+            "appearance selection is not stable for saved site seed");
+        const auto materialized_appearance=assets::resolve_asset_appearance(
+            appearance_asset,appearance_seed);
+        require(materialized_appearance.id==selected_appearance->id &&
+            materialized_appearance.document.appearances.empty() &&
+            materialized_appearance.document.id==appearance_asset.id,
+            "appearance resolution lost variant identity or asset binding");
         std::string error;
+        auto material_probe=appearance_asset;
+        material_probe.appearances.clear();
+        auto glass=material_probe.materials[6U];
+        glass.base_color={.17F,.48F,.63F,1.0F};
+        glass.reflectivity=.71F;
+        glass.roughness=.11F;
+        glass.emission=.29F;
+        assets::AssetAppearanceVariant glass_variant;
+        glass_variant.id="glass-probe";
+        glass_variant.name="Glass probe";
+        glass_variant.overrides.push_back({6U,glass});
+        material_probe.appearances.push_back(glass_variant);
+        const auto glass_document=assets::resolve_asset_appearance(material_probe,1U);
+        graphics::RoadRenderMesh glass_mesh;
+        require(graphics::build_asset_preview_mesh(root,glass_document.document,
+            glass_mesh,&error),error);
+        const auto glass_compiled=std::any_of(glass_mesh.vertices.begin(),
+            glass_mesh.vertices.end(),[](const auto& vertex) {
+                return vertex.color[0]==.17F && vertex.color[1]==.48F &&
+                    vertex.color[2]==.63F &&
+                    (vertex.road_flags&255U)==static_cast<std::uint32_t>(
+                        std::lround(.71F*255.0F)) &&
+                    ((vertex.road_flags>>8U)&255U)==static_cast<std::uint32_t>(
+                        std::lround(.11F*255.0F)) &&
+                    ((vertex.road_flags>>16U)&255U)==static_cast<std::uint32_t>(
+                        std::lround(.29F*255.0F));
+            });
+        require(glass_compiled,
+            "selected appearance glazing color, reflection or emission did not compile");
+        graphics::RoadRenderMesh appearance_capture;
+        require(graphics::build_growable_building_gallery_page_mesh(catalog,root,
+            61U,1U,appearance_capture,nullptr,&error,false,
+            materialized_appearance.id) && !appearance_capture.vertices.empty(),
+            "quality appearance capture did not compile selected preset");
+        require(!graphics::build_growable_building_gallery_page_mesh(catalog,root,
+            61U,1U,appearance_capture,nullptr,&error,false,"missing-preset") &&
+            error=="unknown growable appearance ID",
+            "quality appearance capture accepted an unknown preset");
+        // The complete gallery goes through the production lot-dressing path,
+        // not just the authored document. Only the eight finished house IDs
+        // suppress the legacy solid-green planter boxes.
+        for(const std::size_t house_index:std::array<std::size_t,10>{0,1,2,36,37,38,43,44,3,4}) {
+            const bool finished_site=house_index!=3 && house_index!=4;
+            const auto& house_doc=catalog.assets()[house_index].document;
+            graphics::RoadRenderMesh site_mesh;
+            require(graphics::build_growable_building_gallery_page_mesh(catalog,root,house_index,1,site_mesh,nullptr,&error),error);
+            std::size_t planter_vertices=0;
+            for(const auto& site_vertex:site_mesh.vertices)
+                if(std::abs(site_vertex.color[0]-.20F)<1e-6F &&
+                    std::abs(site_vertex.color[1]-.29F)<1e-6F &&
+                    std::abs(site_vertex.color[2]-.15F)<1e-6F) ++planter_vertices;
+            const auto site_seed=static_cast<std::uint64_t>(house_index+1U)*0x9E3779B97F4A7C15ULL;
+            const auto site_variant=(site_seed^(site_seed>>32U))&3U;
+            require(planter_vertices==(finished_site?0U:site_variant==0?8U:16U),
+                "finished house IDs suppress green boxes; other residential seeds retain exact planter count");
+            if(!finished_site) continue;
+            const bool modern_site=house_index==37 || house_index==38 || house_index==43 || house_index==44;
+            unsigned boundary_pieces=0;
+            for(const auto& boundary:house_doc.objects) {
+                if(boundary.name!="House side boundary wall" && boundary.name!="House boundary coping" &&
+                    boundary.name!="House front garden wall" && boundary.name!="House front garden coping") continue;
+                ++boundary_pieces;
+                const auto boundary_slot=boundary.face_materials[0];
+                require(boundary_slot!=2 && boundary_slot!=4,"boundary finish independent of foundation and sash");
+                const auto& boundary_finish=house_doc.materials[boundary_slot];
+                require(boundary_finish.texture==(modern_site?"wall_mortar_light_01":"wall_concrete_stained_01"),
+                    "boundary age profile uses an existing explicit texture");
+                require(boundary_finish.emission==0,"boundary is not luminous");
+                require(boundary.position[1]+boundary.dimensions[1]*.5F<=(modern_site?.481F:.841F),
+                    "new homes have low clean boundaries, old homes retain their established walls");
+                require(std::abs(boundary.position[0])+boundary.dimensions[0]*.5F<=house_doc.growable.footprint_width*.5F+.001F &&
+                    std::abs(boundary.position[2])+boundary.dimensions[2]*.5F<=house_doc.growable.footprint_depth*.5F+.001F,
+                    "boundary replacement remains inside the original lot");
+            }
+            require(boundary_pieces==4,"boundary variation replaces four existing pieces without adding props");
+        }
+        bool horizontal_sign_housing=false,vertical_sign_housing=false;
+        bool mixed_sign_housing=false,ordinary_height_growth=false;
         for (const auto& asset:catalog.assets()) {
             graphics::RoadRenderMesh full,base,detail;
             graphics::AssetPreviewLimits compact,extra;
             compact.compact_facade_panels=true; extra.facade_detail_only=true;
-            require(graphics::build_asset_preview_mesh(root,asset.document,full,&error),error.c_str());
-            require(graphics::build_asset_preview_mesh(root,asset.document,base,&error,compact),error.c_str());
-            require(graphics::build_asset_preview_mesh(root,asset.document,detail,&error,extra),error.c_str());
+            require(graphics::build_asset_preview_mesh(root,asset.document,full,&error),error);
+            require(graphics::build_asset_preview_mesh(root,asset.document,base,&error,compact),error);
+            require(graphics::build_asset_preview_mesh(root,asset.document,detail,&error,extra),error);
             combined_equal(full,base,detail);
+            const auto verify_groups=[&](const graphics::RoadRenderMesh& mesh) {
+                const auto centers=graphics::japanese_sign_face_centers(mesh);
+                std::vector<bool> grouped(mesh.vertices.size(),false);
+                for(const auto& group:mesh.rigid_height_groups) {
+                    require(group.vertex_count>0U &&
+                        group.first_vertex<=mesh.vertices.size() &&
+                        group.vertex_count<=mesh.vertices.size()-group.first_vertex,
+                        "invalid rigid sign housing range");
+                    float min_x=std::numeric_limits<float>::max(),max_x=-min_x;
+                    float min_y=min_x,max_y=-min_x,min_z=min_x,max_z=-min_x;
+                    bool sign_face=false,plain_housing=false;
+                    for(std::size_t i=group.first_vertex;
+                        i<group.first_vertex+group.vertex_count;++i) {
+                        grouped[i]=true;
+                        const auto& vertex=mesh.vertices[i];
+                        min_x=std::min(min_x,vertex.position[0]); max_x=std::max(max_x,vertex.position[0]);
+                        min_y=std::min(min_y,vertex.position[1]); max_y=std::max(max_y,vertex.position[1]);
+                        min_z=std::min(min_z,vertex.position[2]); max_z=std::max(max_z,vertex.position[2]);
+                        require(std::abs(centers[i]-group.center_y)<1e-5F,
+                            "sign housing faces do not share their object centre");
+                        const auto texture=(vertex.road_flags>>24U)&127U;
+                        const bool sign=graphics::is_japanese_sign_texture(texture);
+                        sign_face|=sign; plain_housing|=!sign;
+                        constexpr float scale=1.31F,height_factor=1.47F,vertical_scale=2.25F,ground=7.0F;
+                        const auto transformed=graphics::japanese_sign_world_height(vertex.position[1],
+                            centers[i],scale,height_factor,vertical_scale,ground);
+                        const auto expected_center=ground+scale*group.center_y*height_factor*vertical_scale;
+                        require(std::abs((transformed-expected_center)-scale*(vertex.position[1]-group.center_y))<2e-4F,
+                            "high-rise scale distorted a rigid sign housing");
+                    }
+                    mixed_sign_housing|=sign_face&&plain_housing;
+                    const float width=std::max(max_x-min_x,max_z-min_z),height=max_y-min_y;
+                    horizontal_sign_housing|=sign_face&&width>height*3.5F;
+                    vertical_sign_housing|=sign_face&&height>width*3.5F;
+                }
+                if(!mesh.rigid_height_groups.empty()) {
+                    float low=std::numeric_limits<float>::max(),high=-low;
+                    for(std::size_t i=0;i<mesh.vertices.size();++i) if(!grouped[i]) {
+                        low=std::min(low,mesh.vertices[i].position[1]);
+                        high=std::max(high,mesh.vertices[i].position[1]);
+                    }
+                    if(high>low) {
+                        constexpr float scale=1.31F,height_factor=1.47F,vertical_scale=2.25F;
+                        const float before=high-low;
+                        const float after=graphics::japanese_sign_world_height(high,
+                            std::numeric_limits<float>::quiet_NaN(),scale,height_factor,vertical_scale,0)-
+                            graphics::japanese_sign_world_height(low,
+                            std::numeric_limits<float>::quiet_NaN(),scale,height_factor,vertical_scale,0);
+                        ordinary_height_growth|=std::abs(after-before*scale*height_factor*vertical_scale)<2e-4F;
+                    }
+                }
+            };
+            verify_groups(full); verify_groups(base); verify_groups(detail);
+            const auto group_vertices=[](const graphics::RoadRenderMesh& mesh) {
+                std::size_t count=0; for(const auto& group:mesh.rigid_height_groups) count+=group.vertex_count;
+                return count;
+            };
+            require(group_vertices(full)==group_vertices(base)+group_vertices(detail),
+                "compact/detail split lost rigid sign housing faces");
+            auto placed=full;
+            graphics::transform_asset_preview_mesh(placed,13.0,5.5,-7.0,0.73);
+            require(placed.rigid_height_groups.size()==full.rigid_height_groups.size(),
+                "preview world transform lost rigid sign metadata");
+            for(std::size_t i=0;i<full.rigid_height_groups.size();++i)
+                require(std::abs(placed.rigid_height_groups[i].center_y-
+                    (full.rigid_height_groups[i].center_y+5.5F))<1e-5F,
+                    "preview world transform left a stale rigid sign centre");
+            graphics::RoadRenderMesh reused=full;
+            const auto reused_vertices=reused.vertices;
+            const auto reused_indices=reused.indices;
+            const auto reused_groups=reused.rigid_height_groups;
+            graphics::AssetPreviewLimits invalid{}; invalid.max_vertices=0U;
+            require(!graphics::build_asset_preview_mesh(root,asset.document,reused,&error,invalid),
+                "invalid preview limits unexpectedly succeeded");
+            require(reused.vertices.size()==reused_vertices.size()&&
+                std::memcmp(reused.vertices.data(),reused_vertices.data(),
+                    reused_vertices.size()*sizeof(graphics::RoadRenderVertex))==0&&
+                reused.indices==reused_indices&&
+                reused.rigid_height_groups.size()==reused_groups.size(),
+                "failed preview changed transactional mesh output");
+            for(std::size_t i=0;i<reused_groups.size();++i)
+                require(reused.rigid_height_groups[i].first_vertex==reused_groups[i].first_vertex&&
+                    reused.rigid_height_groups[i].vertex_count==reused_groups[i].vertex_count&&
+                    reused.rigid_height_groups[i].center_y==reused_groups[i].center_y,
+                    "failed preview changed transactional rigid metadata");
+            require(graphics::build_asset_preview_mesh(root,asset.document,reused,&error,extra),error);
+            require(group_vertices(reused)==group_vertices(detail),
+                "reused preview retained rigid groups from its previous document");
         }
+        require(horizontal_sign_housing&&vertical_sign_housing,
+            "catalog lacks verified horizontal and sleeve sign housings");
+        require(mixed_sign_housing,"sign metadata does not include the untextured housing");
+        require(ordinary_height_growth,"ordinary walls lost growable height scaling");
         // Tile ownership and bounded working set across positive/negative edges.
         for (double x:{-5000.1,-128.0,-.001,0.,127.99,5000.1}) {
             const auto tiles=graphics::building_detail_tiles(x,x);
@@ -78,6 +331,58 @@ int main() {
                     require(owners==1,"near detail hole or duplicate at tile boundary");
                 }
         }
+        // Optional geometry demand follows actual viewport scale. In
+        // particular, the former 320 m zoom switch must not drop every tile.
+        graphics::RoadCamera demand_camera;
+        demand_camera.world_height=319.9;demand_camera.distance=300.0;
+        demand_camera.pitch=.75;
+        const auto before_zoom=graphics::building_detail_tiles(demand_camera,1920U,1080U);
+        demand_camera.world_height=320.1;
+        const auto after_zoom=graphics::building_detail_tiles(demand_camera,1920U,1080U);
+        require(!before_zoom.empty()&&!after_zoom.empty(),"320 m zoom boundary dropped all building details");
+        for(const auto projection:{graphics::CameraProjection::Perspective,graphics::CameraProjection::Orthographic})
+        for(const auto height:{360U,1080U,2160U})
+        for(const auto position:{-5000.1,-128.0,-.001,0.0,127.99,5000.1}) {
+            demand_camera.projection=projection;
+            demand_camera.world_height=320.1;
+            demand_camera.center_x=position;demand_camera.center_y=position;
+            const auto demand=graphics::building_detail_tiles(demand_camera,height*2U,height);
+            require(!demand.empty()&&demand.size()<=graphics::building_detail_maximum_requested_tiles,
+                "screen-aware building detail demand is empty or exceeds its bounded cache share");
+            const auto repeated=graphics::building_detail_tiles(demand_camera,height*2U,height);
+            std::set<std::uint64_t> keys;
+            for(std::size_t index=0U;index<demand.size();++index) {
+                require(keys.insert(demand[index].key()).second,"screen-aware detail demand duplicated a tile");
+                require(demand[index].key()==repeated[index].key(),"screen-aware detail ordering is nondeterministic");
+            }
+            const graphics::BuildingDetailTile focused{
+                static_cast<std::int32_t>(std::floor(position/128.0)),
+                static_cast<std::int32_t>(std::floor(position/128.0))};
+            require(keys.contains(focused.key()),"screen-aware detail demand lost the camera focus tile");
+        }
+        demand_camera.world_height=250000.0;
+        require(graphics::building_detail_tiles(demand_camera,3840U,2160U).empty(),
+            "subpixel overview requested full-world facade details");
+        graphics::RoadCamera shallow_camera;
+        shallow_camera.world_height=2500.0;
+        shallow_camera.pitch=1.55;shallow_camera.allow_horizon=true;
+        const auto shallow_demand=graphics::building_detail_tiles(shallow_camera,1920U,1080U);
+        require(!shallow_demand.empty()&&shallow_demand.size()<=graphics::building_detail_maximum_requested_tiles,
+            "subpixel far focus discarded legible near-eye perspective details");
+        const auto shallow_eye=shallow_camera.eye_position();
+        const graphics::BuildingDetailTile foreground{
+            static_cast<std::int32_t>(std::floor(shallow_eye[0]/128.0)),
+            static_cast<std::int32_t>(std::floor(shallow_eye[2]/128.0))};
+        require(std::any_of(shallow_demand.begin(),shallow_demand.end(),[&](auto tile) {
+            return tile.key()==foreground.key();
+        }),"shallow perspective demand omitted the foreground tile");
+        shallow_camera.pitch=0.0;shallow_camera.world_height=250000.0;
+        require(graphics::building_detail_tiles(shallow_camera,3840U,2160U).empty(),
+            "high-altitude perspective requested subpixel ground details");
+        demand_camera.world_height=80.0;
+        require(graphics::building_detail_tiles(demand_camera,0U,1080U).empty(),"zero viewport accepted");
+        demand_camera.center_x=std::numeric_limits<double>::quiet_NaN();
+        require(graphics::building_detail_tiles(demand_camera,1920U,1080U).empty(),"invalid camera accepted");
         building::ParcelBuildingConfig config{};
         config.chunk_world_size=16; config.minimum_area=20; config.minimum_frontage=4;
         config.maximum_frontage=16; config.usable_depth=10; config.update_period=1;
@@ -98,7 +403,7 @@ int main() {
         graphics::RoadRenderMesh full,base,detail;
         const graphics::GrowableDetailFocus focus{true,0,0,1e9};
         auto build=[&](auto layer,auto& mesh,const graphics::RoadRenderBounds* bounds=nullptr) {
-            require(graphics::build_growable_building_mesh(system,catalog,root,&terrain,720,mesh,nullptr,&error,focus,layer,bounds),error.c_str());
+            require(graphics::build_growable_building_mesh(system,catalog,root,&terrain,720,mesh,nullptr,&error,focus,layer,bounds),error);
         };
         build(graphics::GrowableMeshLayer::Combined,full);
         build(graphics::GrowableMeshLayer::CompactBase,base);
@@ -108,6 +413,176 @@ int main() {
         build(graphics::GrowableMeshLayer::NearDetails,detail);
         require(!detail.indices.empty(),"fixture lacks near details");
         combined_equal(full,base,detail);
+        const auto ground_support_vertices=[](const graphics::RoadRenderMesh& mesh) {
+            return std::count_if(mesh.vertices.begin(),mesh.vertices.end(),[](const auto& vertex) {
+                return vertex.color[0]==.40F&&vertex.color[1]==.41F&&vertex.color[2]==.39F;
+            });
+        };
+        require(ground_support_vertices(full)>=8,"fixture lacks required ground-support box");
+        require(ground_support_vertices(base)==ground_support_vertices(full)&&ground_support_vertices(detail)==0,
+            "persistent foundation/entrance support depends on streamed detail tiles");
+        graphics::RoadRenderMesh distant_combined;
+        require(graphics::build_growable_building_mesh(system,catalog,root,&terrain,720,
+            distant_combined,nullptr,&error,{true,100000.0,100000.0,1.0},graphics::GrowableMeshLayer::Combined),
+            error);
+        require(triangles(distant_combined)==triangles(base),
+            "far combined representation lost permanent support or retained optional details");
+        // End-to-end high-rise regression: bind an actual catalogue asset that
+        // contains both a horizontal fascia and a projecting sleeve, then run
+        // the normal growable body/cache/detail route. This catches metadata
+        // that is correct in a preview but lost before append_transformed.
+        const auto tenant_asset=std::find_if(catalog.assets().begin(),catalog.assets().end(),[](const auto& asset) {
+            bool fascia=false,sleeve=false;
+            for(const auto& object:asset.document.objects) {
+                fascia|=object.name=="Tenant sign face";
+                sleeve|=object.name=="Reference sleeve housing";
+            }
+            return fascia&&sleeve;
+        });
+        require(tenant_asset!=catalog.assets().end(),"catalog lacks fascia+sleeve integration asset");
+        auto tower_state=system.capture_persistent_state();
+        require(tower_state.buildings.size()==1U&&tower_state.parcels.size()==1U,
+            "high-rise fixture is not isolated");
+        auto& tower_building=tower_state.buildings.front();
+        tower_building.floor_count=72U;
+        tower_building.floor_area=tower_state.parcels.front().area*.55*72.0;
+        tower_building.development_level=building::DevelopmentDensity::High;
+        tower_building.variation_seed=0x123456789abcdef0ULL;
+        constexpr float requested_asset_scale=1.12F;
+        tower_state.asset_bindings={{tower_building.id,tenant_asset->revision,requested_asset_scale}};
+        tower_state.metrics.state_hash=0U;
+        building::ParcelBuildingSystem tower_system(1,config);
+        require(tower_system.restore_persistent_state(tower_state,&error),error);
+        tower_system.set_growable_asset_catalog(&catalog);
+        graphics::RoadRenderMesh source_full,source_base,source_detail;
+        graphics::AssetPreviewLimits source_compact,source_extra;
+        source_compact.compact_facade_panels=true; source_extra.facade_detail_only=true;
+        require(graphics::build_asset_preview_mesh(root,tenant_asset->document,source_full,&error),error);
+        require(graphics::build_asset_preview_mesh(root,tenant_asset->document,source_base,&error,source_compact),error);
+        require(graphics::build_asset_preview_mesh(root,tenant_asset->document,source_detail,&error,source_extra),error);
+        const auto* tower_parcel=tower_system.find(tower_system.buildings().front().parcel);
+        require(tower_parcel!=nullptr,"high-rise fixture lost parcel");
+        const float effective_scale=std::max(.05F,std::min(requested_asset_scale,
+            std::min(static_cast<float>(tower_parcel->footprint.width)/tenant_asset->document.growable.footprint_width,
+                static_cast<float>(tower_parcel->footprint.depth)/tenant_asset->document.growable.footprint_depth)));
+        const graphics::GrowableDetailFocus tower_focus{true,tower_parcel->footprint.center_x,
+            tower_parcel->footprint.center_z,1e9};
+        auto tower_build=[&](auto layer,auto& mesh) {
+            require(graphics::build_growable_building_mesh(tower_system,catalog,root,&terrain,720,
+                mesh,nullptr,&error,tower_focus,layer),error);
+        };
+        graphics::RoadRenderMesh tower_full,tower_base,tower_base_cached,tower_detail;
+        tower_build(graphics::GrowableMeshLayer::Combined,tower_full);
+        tower_build(graphics::GrowableMeshLayer::CompactBase,tower_base);
+        tower_build(graphics::GrowableMeshLayer::CompactBase,tower_base_cached);
+        tower_build(graphics::GrowableMeshLayer::NearDetails,tower_detail);
+        const auto chosen_tower=assets::resolve_asset_appearance(
+            tenant_asset->document,tower_building.variation_seed);
+        require(!chosen_tower.id.empty(),
+            "high-rise runtime fixture did not select an appearance");
+        graphics::RoadRenderMesh appearance_source;
+        require(graphics::build_asset_preview_mesh(root,chosen_tower.document,
+            appearance_source,&error),error);
+        require(appearance_source.vertices.size()==source_full.vertices.size(),
+            "appearance changed high-rise geometry topology");
+        bool appearance_visible=false;
+        for(std::size_t vertex=0U;vertex<appearance_source.vertices.size();++vertex) {
+            const auto& selected=appearance_source.vertices[vertex];
+            const auto& rendered=tower_full.vertices[vertex];
+            const auto& original=source_full.vertices[vertex];
+            for(unsigned channel=0U;channel<3U;++channel) {
+                require(selected.color[channel]==rendered.color[channel],
+                    "runtime palette overrode a selected appearance color");
+                appearance_visible|=selected.color[channel]!=original.color[channel];
+            }
+        }
+        require(appearance_visible,"selected appearance did not reach runtime mesh");
+        require(triangles(tower_base)==triangles(tower_base_cached),
+            "high-rise rigid sign changed through body cache");
+        combined_equal(tower_full,tower_base,tower_detail);
+        require(tower_full.vertices.size()>=source_full.vertices.size(),
+            "high-rise output omitted authored body");
+        bool integrated_horizontal=false,integrated_vertical=false,joined_housing=false;
+        const auto distance=[](const auto& a,const auto& b) {
+            const auto x=a.position[0]-b.position[0],y=a.position[1]-b.position[1],z=a.position[2]-b.position[2];
+            return std::sqrt(x*x+y*y+z*z);
+        };
+        for(const auto& group:source_full.rigid_height_groups) {
+            require(group.first_vertex+group.vertex_count<=source_full.vertices.size(),
+                "integration source has invalid rigid group");
+            for(std::size_t a=group.first_vertex;a<group.first_vertex+group.vertex_count;++a)
+                for(std::size_t b=a+1;b<group.first_vertex+group.vertex_count;++b) {
+                    if(distance(source_full.vertices[a],source_full.vertices[b])>1e-5F) continue;
+                    require(distance(tower_full.vertices[a],tower_full.vertices[b])<2e-4F,
+                        "high-rise transform split a sign housing corner");
+                    joined_housing=true;
+                }
+            for(std::size_t triangle=0;triangle+5<source_full.indices.size();triangle+=3) {
+                const std::array<std::uint32_t,4> quad{source_full.indices[triangle],
+                    source_full.indices[triangle+1],source_full.indices[triangle+2],
+                    source_full.indices[triangle+5]};
+                if(source_full.indices[triangle+3]!=quad[0] ||
+                    source_full.indices[triangle+4]!=quad[2] ||
+                    std::any_of(quad.begin(),quad.end(),[&](auto i) {
+                        return i<group.first_vertex||i>=group.first_vertex+group.vertex_count;
+                    })) continue;
+                const auto texture=(source_full.vertices[quad[0]].road_flags>>24U)&127U;
+                if(!graphics::is_japanese_sign_texture(texture)) continue;
+                const float source_width=distance(source_full.vertices[quad[0]],source_full.vertices[quad[1]]);
+                const float source_height=distance(source_full.vertices[quad[1]],source_full.vertices[quad[2]]);
+                const float final_width=distance(tower_full.vertices[quad[0]],tower_full.vertices[quad[1]]);
+                const float final_height=distance(tower_full.vertices[quad[1]],tower_full.vertices[quad[2]]);
+                require(source_width>.001F&&source_height>.001F&&final_height>.001F,
+                    "degenerate integrated sign face");
+                require(std::abs(final_width/final_height-source_width/source_height)<.01F,
+                    "actual growable high-rise stretched sign lettering");
+                require(std::abs(final_width-source_width*effective_scale)<2e-3F&&
+                    std::abs(final_height-source_height*effective_scale)<2e-3F,
+                    "actual growable sign housing ignored rigid asset scale");
+                integrated_horizontal|=source_width/source_height>3.5F;
+                integrated_vertical|=source_height/source_width>3.5F;
+            }
+        }
+        require(joined_housing&&integrated_horizontal&&integrated_vertical,
+            "actual growable route did not verify both joined sign housings");
+        // A non-sign vertical edge proves that the same final mesh still uses
+        // floor-count and per-building height variation for ordinary walls.
+        std::vector<bool> rigid_source(source_full.vertices.size(),false);
+        for(const auto& group:source_full.rigid_height_groups)
+            std::fill_n(rigid_source.begin()+group.first_vertex,group.vertex_count,true);
+        bool integrated_wall_growth=false;
+        for(std::size_t a=0;a<source_full.vertices.size()&&!integrated_wall_growth;++a)
+            for(std::size_t b=a+1;b<source_full.vertices.size();++b) {
+                if(rigid_source[a]||rigid_source[b]) continue;
+                const auto& x=source_full.vertices[a]; const auto& y=source_full.vertices[b];
+                if(std::abs(x.position[0]-y.position[0])>.0001F ||
+                    std::abs(x.position[2]-y.position[2])>.0001F ||
+                    std::abs(x.position[1]-y.position[1])<1.0F) continue;
+                const float ratio=std::abs(tower_full.vertices[a].position[1]-tower_full.vertices[b].position[1])/
+                    std::abs(x.position[1]-y.position[1]);
+                require(ratio>effective_scale*1.5F,
+                    "72-floor actual growable wall did not receive vertical scaling");
+                require(std::abs(ratio/(effective_scale*graphics::growable_skyline_vertical_scale(72U))-1.0F)>.01F,
+                    "fixture accidentally used unit building height variation");
+                integrated_wall_growth=true; break;
+            }
+        require(integrated_wall_growth,"integration fixture lacks an ordinary vertical wall edge");
+        const graphics::BuildingDetailTile tower_tile{
+            static_cast<std::int32_t>(std::floor(tower_parcel->footprint.center_x/128)),
+            static_cast<std::int32_t>(std::floor(tower_parcel->footprint.center_z/128))};
+        graphics::AsyncBuildingDetails tower_worker;
+        tower_worker.prepare(tower_system,catalog,root,terrain,720);
+        require(tower_worker.request(tower_tile),"high-rise detail request failed");
+        auto tower_ready=drain(tower_worker);
+        require(tower_ready&&tower_ready->error.empty()&&
+            triangles(tower_ready->mesh)==triangles(tower_detail),
+            "high-rise async detail changed rigid sign geometry");
+        tower_worker.prepare(tower_system,catalog,root,terrain,720);
+        require(tower_worker.request({},true),"high-rise compact request failed");
+        auto tower_compact_ready=drain(tower_worker);
+        require(tower_compact_ready&&tower_compact_ready->error.empty()&&
+            triangles(tower_compact_ready->mesh)==triangles(tower_base),
+            "high-rise async compact body changed rigid sign geometry");
         const auto* parcel=system.find(system.buildings().front().parcel);
         const graphics::BuildingDetailTile tile{static_cast<std::int32_t>(std::floor(parcel->footprint.center_x/128)),
             static_cast<std::int32_t>(std::floor(parcel->footprint.center_z/128))};
@@ -120,7 +595,7 @@ int main() {
         auto ready=drain(worker);
         require(ready && ready->error.empty(),"no ready tile");
         require(triangles(ready->mesh)==triangles(detail),"snapshot tile changed");
-        require(system.restore_persistent_state(state,&error),error.c_str());
+        require(system.restore_persistent_state(state,&error),error);
         worker.prepare(system,catalog,root,terrain,720);
         require(worker.request({},true),"compact base request failed");
         auto base_ready=drain(worker);

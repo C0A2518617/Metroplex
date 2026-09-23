@@ -155,8 +155,16 @@ private:
 // simulation and save formats remain unchanged while the UI gets continuous paint.
 class ZoningPlacementTool {
 public:
-    void set_mode(ZoningToolMode mode) noexcept { mode_ = mode; }
-    void set_alignment_mode(ZoningAlignmentMode mode) noexcept { alignment_mode_ = mode; }
+    void set_mode(ZoningToolMode mode) noexcept {
+        if (mode_ == mode) return;
+        cancel();
+        mode_ = mode;
+    }
+    void set_alignment_mode(ZoningAlignmentMode mode) noexcept {
+        if (alignment_mode_ == mode) return;
+        cancel();
+        alignment_mode_ = mode;
+    }
     void set_cell_size(double size) noexcept;
     void set_frontage_depth(double depth) noexcept;
     void set_road_frontage(bool enabled) noexcept { road_frontage_ = enabled; }
