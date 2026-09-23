@@ -1960,7 +1960,15 @@ window.enrichCityArticle = (source, locale) => {
     }
     for (const [key, entry] of problemButtons) if (!live.has(key)) {entry.button.remove();problemButtons.delete(key);}
     connectionHint.hidden = !state.cityActive || hudHidden;
-    connectionHint.textContent = state.externalConnected ? '外部接続あり · 移住には空き住宅が必要' : '外部接続なし · 交通網を確認';
+    const english = currentLocale() === 'en-US';
+    connectionHint.textContent = state.externalConnected ?
+      (english ? 'City connected · Vacant homes welcome new residents' : '外部接続あり · 移住には空き住宅が必要') :
+      (english ? 'No outside link · Build a road' : '外部接続待ち · まず道路を建設');
+    connectionHint.title = english ?
+      'The first active road enables the starter outside connection. Provide vacant homes, jobs and services for new residents. Click to inspect transport.' :
+      '最初の道路を建設すると初期の外部接続が有効になります。移住には空き住宅・雇用・サービスが必要です。クリックで交通網を確認します。';
+    connectionHint.setAttribute('aria-label', connectionHint.title);
+    connectionHint.classList.toggle('disconnected', !state.externalConnected);
     const output = document.getElementById('audioOutputStatus');
     if (output) output.textContent = state.audioReady ? '音声出力：準備完了（無音なら音量・出力先を確認）' : '音声出力を初期化できません';
   };

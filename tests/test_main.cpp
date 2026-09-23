@@ -2879,6 +2879,30 @@ void goods_flow_tests() {
     CHECK(recovered.total_unmet_demand < failed.total_unmet_demand);
     CHECK(recovery.validate_invariants());
 
+    transport::RoadNetworkSource empty_source;
+    auto empty_network = transport::RoadNetwork::compile(empty_source);
+    const auto empty_mapping = transport::map_chunks_to_network(world, empty_network, 16.0);
+    transport::AggregateGoodsFlow empty_goods(world.chunks().size());
+    CHECK(empty_goods.add_gateway({30U, 0U, 100'000.0, 100'000.0,
+        100'000.0, 100'000.0, 1.0, 1.0, true}));
+    CHECK(empty_goods.tick(0, world, economy, land_use_system, passenger_transport,
+        empty_network, empty_mapping).connected_gateways == 0U);
+
+    // A source node without a built road must not activate the starter
+    // external contract or admit migrants.
+    transport::RoadNetworkSource isolated_source;
+    CHECK(isolated_source.add_node({1U, {8.0, 8.0}}));
+    auto isolated_network = transport::RoadNetwork::compile(isolated_source);
+    transport::ChunkAccessMapping isolated_mapping;
+    isolated_mapping.access_nodes.assign(world.chunks().size(), 0U);
+    transport::AggregateGoodsFlow isolated_goods(world.chunks().size());
+    CHECK(isolated_goods.add_gateway({31U, 0U, 100'000.0, 100'000.0,
+        100'000.0, 100'000.0, 1.0, 1.0, true}));
+    const auto isolated_metrics = isolated_goods.tick(0, world, economy,
+        land_use_system, passenger_transport, isolated_network, isolated_mapping);
+    CHECK(isolated_metrics.updated);
+    CHECK(isolated_metrics.connected_gateways == 0U);
+
     auto disabled = goods.config();
     disabled.update_period = 2;
     transport::AggregateGoodsFlow cadence(world.chunks().size(), disabled);
@@ -3154,6 +3178,25 @@ void city_management_beta_scenario_tests() {
 void network_assignment_tests() {
     {
         using namespace metroplex::transport;
+        // New World roads are compiled from an irregular source, whose IDs
+        // reflect build order rather than geography. A distant road built
+        // first must not become the local access node for chunk zero.
+        metroplex::world::ChunkWorld new_world({0, 4, 0xA11CE});
+        RoadNetworkSource new_roads;
+        CHECK(new_roads.add_node({10U, {48.0, 8.0}}));
+        CHECK(new_roads.add_node({11U, {56.0, 8.0}}));
+        CHECK(new_roads.add_segment({10U, 10U, 11U}));
+        CHECK(new_roads.add_node({20U, {0.0, 8.0}}));
+        CHECK(new_roads.add_node({21U, {8.0, 8.0}}));
+        CHECK(new_roads.add_segment({20U, 20U, 21U}));
+        const auto new_network = RoadNetwork::compile(new_roads);
+        const auto geographic = map_chunks_to_network(new_world, new_network, 16.0);
+        const auto legacy = map_chunks_to_network(new_world, new_network);
+        CHECK(geographic.access_nodes.size() == 4U);
+        CHECK(new_network.nodes()[geographic.access_nodes[0]].x <= 8.0);
+        CHECK(new_network.nodes()[geographic.access_nodes[3]].x >= 48.0);
+        CHECK(geographic.access_nodes[0] != legacy.access_nodes[0]);
+
         metroplex::world::ChunkWorld districts({9000,9,123});
         metroplex::economy::AggregateEconomy district_economy(districts);
         district_economy.tick(0,metroplex::economy::EconomyMode::Lod);

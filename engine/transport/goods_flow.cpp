@@ -118,6 +118,15 @@ bool AggregateGoodsFlow::set_gateway_enabled(std::uint64_t id, bool enabled) noe
     return false;
 }
 
+bool AggregateGoodsFlow::set_gateway_chunk(std::uint64_t id, std::uint32_t chunk_index) noexcept {
+    if (chunk_index >= chunks_.size()) return false;
+    for (auto& gateway : gateways_) if (gateway.id == id) {
+        gateway.chunk_index = chunk_index;
+        return true;
+    }
+    return false;
+}
+
 bool AggregateGoodsFlow::set_gateway_capacity(std::uint64_t id, double import_capacity, double export_capacity) noexcept {
     if (!std::isfinite(import_capacity) || !std::isfinite(export_capacity) || import_capacity < 0.0 || export_capacity < 0.0) return false;
     for (auto& gateway : gateways_) {
@@ -286,9 +295,18 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
             metrics_.internal_freight += amount;
         }
     }
+    // The starter external contract becomes usable at the first active road.
+    // A lone routing node is not a road and cannot carry imports or migrants.
+    std::vector<bool> road_nodes(network.nodes().size(), false);
+    for (const auto& edge : network.edges()) if (edge.enabled &&
+        edge.from < road_nodes.size() && edge.to < road_nodes.size()) {
+        road_nodes[edge.from] = true;
+        road_nodes[edge.to] = true;
+    }
     const auto gateway_connected = [&](const GoodsGateway& gateway) {
         return gateway.enabled && gateway.chunk_index < chunks_.size() && gateway.chunk_index < mapping.access_nodes.size() &&
-            mapping.access_nodes[gateway.chunk_index] < network.nodes().size();
+            mapping.access_nodes[gateway.chunk_index] < road_nodes.size() &&
+            road_nodes[mapping.access_nodes[gateway.chunk_index]];
     };
     for (const auto& gateway : gateways_) {
         if (gateway_connected(gateway)) {

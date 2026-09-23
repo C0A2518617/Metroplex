@@ -6,16 +6,19 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../workplace/runtime.js'), 'utf8');
 const elements = [];
 function element() {
+  const classes = new Set();
   const e = {style:{}, attributes:{}, children:[], hidden:false,
+    classList:{toggle(name, enabled){if(enabled) classes.add(name);else classes.delete(name);},
+      contains(name){return classes.has(name);}},
     appendChild(child){this.children.push(child);},
     setAttribute(k,v){this.attributes[k]=v;},
     addEventListener(k,fn){this[k]=fn;}, remove(){this.removed=true;}};
   elements.push(e); return e;
 }
-let clock = 0, hudHidden = false;
+let clock = 0, hudHidden = false, locale = 'ja-JP';
 const messages = [];
 const status = element(), testButton = element();
-const context = vm.createContext({Map,Set,Number,performance:{now:()=>clock},
+const context = vm.createContext({Map,Set,Number,currentLocale:()=>locale,performance:{now:()=>clock},
   document:{body:element(), createElement:element, documentElement:{classList:{contains:()=>hudHidden}},
     getElementById:id=>id==='audioTestButton'?testButton:status},
   window:{chrome:{webview:{postMessage:m=>messages.push(m)}}}});
@@ -25,6 +28,16 @@ const update = state => {context.state=state;vm.runInContext('updateBuildingProb
 const marker = {id:1,generation:2,x:.5,y:.4,kind:2,count:1,text:'電力不足'};
 const state = {cityActive:true,externalConnected:false,audioReady:true,buildingProblems:[marker]};
 update(state);
+assert.equal(vm.runInContext('connectionHint.textContent',context),'外部接続待ち · まず道路を建設');
+assert.equal(vm.runInContext("connectionHint.classList.contains('disconnected')",context),true);
+update({...state,externalConnected:true});
+assert.equal(vm.runInContext('connectionHint.textContent',context),'外部接続あり · 移住には空き住宅が必要');
+assert.equal(vm.runInContext("connectionHint.classList.contains('disconnected')",context),false);
+locale='en-US'; update({...state,externalConnected:true});
+assert.equal(vm.runInContext('connectionHint.textContent',context),'City connected · Vacant homes welcome new residents');
+assert(vm.runInContext("connectionHint.attributes['aria-label']",context).includes('first active road'));
+assert(vm.runInContext("connectionHint.attributes['aria-label']",context).includes('Click to inspect transport'));
+locale='ja-JP'; update(state);
 const button = elements.find(e=>e.attributes['aria-label']==='電力不足');
 assert(button && button.hidden);
 clock=1100; update(state); assert.equal(button.hidden,false);
@@ -54,7 +67,6 @@ assert.equal(vm.runInContext('connectionHint.hidden',context),true);
 update({...state,cityActive:false}); assert.equal(vm.runInContext('problemButtons.size',context),0);
 testButton.click(); assert.equal(messages.at(-1).type,'audioTest');
 console.log('Stage 1 marker UI: reveal delay, click identity, removal, DOM limit, HUD hiding, audio test passed');
-context.currentLocale=()=> 'ja';
 const contractUpdateSource=source.slice(source.indexOf('    const utilityView ='),source.indexOf("    const legend = document.getElementById('infoViewLegend')"));
 const updateContract=state=> { context.state=state; vm.runInContext(`(()=>{${contractUpdateSource}})()`,context); };
 hudHidden=false;

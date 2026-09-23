@@ -168,6 +168,7 @@ public:
 
     bool add_gateway(GoodsGateway gateway);
     bool set_gateway_enabled(std::uint64_t id, bool enabled) noexcept;
+    bool set_gateway_chunk(std::uint64_t id, std::uint32_t chunk_index) noexcept;
     bool set_gateway_capacity(std::uint64_t id, double import_capacity, double export_capacity) noexcept;
 
     // Feeds bounded freight accessibility and logistics cost into the next economy tick.

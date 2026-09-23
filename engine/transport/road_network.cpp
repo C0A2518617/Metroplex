@@ -446,15 +446,45 @@ ChunkAccessMapping map_region_grid_to_network(std::uint32_t columns,std::uint32_
     return result;
 }
 
-ChunkAccessMapping map_chunks_to_network(const world::ChunkWorld& world, const RoadNetwork& network) {
+ChunkAccessMapping map_chunks_to_network(const world::ChunkWorld& world, const RoadNetwork& network,
+    double chunk_world_size) {
     ChunkAccessMapping mapping;
     if (network.nodes().empty()) return mapping;
     mapping.access_nodes.reserve(world.chunks().size());
+    const bool geographic = network.width() == 0U && network.height() == 0U &&
+        std::isfinite(chunk_world_size) && chunk_world_size > 0.0;
+    std::vector<bool> connected_nodes;
+    if (geographic) {
+        connected_nodes.assign(network.nodes().size(), false);
+        for (const auto& edge : network.edges()) if (edge.enabled &&
+            edge.from < connected_nodes.size() && edge.to < connected_nodes.size()) {
+            connected_nodes[edge.from] = true;
+            connected_nodes[edge.to] = true;
+        }
+    }
     for (std::size_t index = 0; index < world.chunks().size(); ++index) {
         if (network.width() > 0U && network.height() > 0U) {
             const auto x = static_cast<std::uint32_t>(index % network.width());
             const auto y = static_cast<std::uint32_t>((index / network.width()) % network.height());
             mapping.access_nodes.push_back(network.node_at(x, y));
+        } else if (geographic) {
+            const auto coord = world.chunks()[index].coord();
+            const double x = (static_cast<double>(coord.x) + 0.5) * chunk_world_size;
+            const double y = (static_cast<double>(coord.y) + 0.5) * chunk_world_size;
+            RoadNodeId best = 0U;
+            double best_distance = std::numeric_limits<double>::infinity();
+            for (std::size_t node_index = 0; node_index < network.nodes().size(); ++node_index) {
+                if (!connected_nodes[node_index]) continue;
+                const auto& node = network.nodes()[node_index];
+                const double dx = node.x - x;
+                const double dy = node.y - y;
+                const double distance = dx * dx + dy * dy;
+                if (distance < best_distance) {
+                    best_distance = distance;
+                    best = static_cast<RoadNodeId>(node_index);
+                }
+            }
+            mapping.access_nodes.push_back(best);
         } else {
             mapping.access_nodes.push_back(static_cast<RoadNodeId>(index % network.nodes().size()));
         }

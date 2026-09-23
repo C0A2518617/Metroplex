@@ -165,6 +165,7 @@ private:
 class ChunkWorld {
 public:
     explicit ChunkWorld(WorldConfig config);
+    ChunkWorld(WorldConfig config, std::span<const ChunkCoord> coordinates);
 
     // Read-only job input: exact coordinates/aggregates, with no population
     // detail materialization and no legacy save repair. Not an authority save.

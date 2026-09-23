@@ -179,7 +179,10 @@ struct ChunkAccessMapping {
     }
 };
 
-ChunkAccessMapping map_chunks_to_network(const world::ChunkWorld& world, const RoadNetwork& network);
+// Product worlds provide their chunk size so an irregular road graph is
+// attached by world position. Synthetic grid graphs retain index mapping.
+ChunkAccessMapping map_chunks_to_network(const world::ChunkWorld& world, const RoadNetwork& network,
+    double chunk_world_size = 0.0);
 // Four physical access points per aggregate region avoid forcing a whole
 // district's demand through one arbitrary intersection. OD totals are preserved.
 ChunkAccessMapping map_region_grid_to_network(std::uint32_t columns,std::uint32_t rows,

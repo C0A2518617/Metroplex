@@ -116,6 +116,14 @@ void CivicServiceSystem::set_road_network(const transport::RoadNetwork* network)
     ++accessibility_generation_;
 }
 
+void CivicServiceSystem::set_chunk_world_size(double size) noexcept {
+    if (!std::isfinite(size) || size < 0.0 || chunk_world_size_ == size) return;
+    chunk_world_size_ = size;
+    accessibility_cache_valid_ = false;
+    dirty_ = true;
+    ++accessibility_generation_;
+}
+
 void CivicServiceSystem::set_road_network_snapshot(const transport::RoadNetwork& network) {
     // Construct before releasing the old snapshot: network may refer to it.
     auto snapshot = std::make_shared<const transport::RoadNetwork>(network);
@@ -285,7 +293,7 @@ std::vector<std::vector<CivicServiceSystem::Reachability>> CivicServiceSystem::b
     std::vector<std::vector<Reachability>> result(chunks_.size());
     if (road_network_ == nullptr || road_network_->nodes().empty() || service_facilities.empty()) return result;
 
-    const auto mapping = transport::map_chunks_to_network(world_, *road_network_);
+    const auto mapping = transport::map_chunks_to_network(world_, *road_network_, chunk_world_size_);
     if (mapping.access_nodes.size() != world_.chunks().size()) return result;
 
     struct Label { std::size_t facility_index = 0; double cost = 0.0; };

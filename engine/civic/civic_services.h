@@ -178,6 +178,8 @@ public:
     [[nodiscard]] bool validate_invariants() const noexcept;
 
     void set_road_network(const transport::RoadNetwork* network) noexcept;
+    // Zero restores legacy index-based mapping for authored regional cities.
+    void set_chunk_world_size(double size) noexcept;
     // Copies reachability inputs into owned, immutable storage. Call again on
     // road/terrain edits. The borrowed API above still observes mutable edges.
     void set_road_network_snapshot(const transport::RoadNetwork& network);
@@ -233,6 +235,7 @@ private:
     const land_use::ResidentialHousingSystem& housing_;
     const land_use::GeneralizedLandUseSystem& land_use_;
     CivicServiceConfig config_{};
+    double chunk_world_size_ = 0.0;
     const transport::RoadNetwork* road_network_ = nullptr;
     std::shared_ptr<const transport::RoadNetwork> road_network_snapshot_;
     const transport::RoadNetwork* road_snapshot_source_ = nullptr;

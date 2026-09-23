@@ -319,24 +319,30 @@ void Chunk::update_approximate_aggregate(std::uint64_t tick, std::uint64_t seed,
     ++aggregate_update_count_;
 }
 
-ChunkWorld::ChunkWorld(WorldConfig config) : config_(config) {
+ChunkWorld::ChunkWorld(WorldConfig config) : ChunkWorld(config, {}) {}
+
+ChunkWorld::ChunkWorld(WorldConfig config, std::span<const ChunkCoord> coordinates) : config_(config) {
     if (config_.chunk_count == 0) throw std::invalid_argument("ChunkWorld requires at least one chunk");
     if (config_.chunk_count > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())) {
         throw std::invalid_argument("chunk count exceeds coordinate range");
     }
+    if (!coordinates.empty() && coordinates.size() != config_.chunk_count)
+        throw std::invalid_argument("ChunkWorld coordinate count mismatch");
 
     chunks_.reserve(config_.chunk_count);
     index_.reserve(config_.chunk_count);
     const auto base_population = config_.population / config_.chunk_count;
     const auto remainder = config_.population % config_.chunk_count;
     for (std::uint32_t index = 0; index < config_.chunk_count; ++index) {
-        const ChunkCoord coord{
+        const ChunkCoord default_coord{
             static_cast<std::int32_t>(index % 2048U),
             static_cast<std::int32_t>(index / 2048U),
         };
+        const auto coord = coordinates.empty() ? default_coord : coordinates[index];
         const auto population = base_population + (index < remainder ? 1ULL : 0ULL);
         chunks_.emplace_back(coord, ChunkState::Cold, true, make_aggregate(population));
-        index_.emplace(coord, static_cast<ChunkIndex>(index));
+        if (!index_.emplace(coord, static_cast<ChunkIndex>(index)).second)
+            throw std::invalid_argument("ChunkWorld duplicate coordinate");
     }
 }
 

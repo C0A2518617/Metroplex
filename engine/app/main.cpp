@@ -3410,9 +3410,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         water::WaterNetwork water_network;
         water::SewageNetwork sewage_network;
         power::PowerNetwork power_network;
-        world::ChunkWorld utility_world({benchmark_city_population > 0U ?
+        // The blank Standard world spans three 16,384 m terrain regions on
+        // each axis. Keep aggregate districts coarse enough for the city
+        // simulation, but cover the entire playable atlas instead of only a
+        // four-chunk strip beside the origin. Fixture/benchmark layouts stay
+        // on their authored coordinates.
+        constexpr std::uint32_t standard_district_side = 12U;
+        constexpr double standard_district_size = 4'096.0;
+        const bool geographic_standard_world = !playable_city_blueprint &&
+            benchmark_city_population == 0U && !render_benchmark && !smoke_test;
+        std::vector<world::ChunkCoord> standard_district_coords;
+        if (geographic_standard_world) {
+            standard_district_coords.reserve(standard_district_side * standard_district_side);
+            for (std::int32_t z = -6; z < 6; ++z)
+                for (std::int32_t x = -6; x < 6; ++x)
+                    standard_district_coords.push_back({x, z});
+        }
+        const auto make_utility_world = [&](world::WorldConfig config) {
+            return standard_district_coords.empty() ? world::ChunkWorld(config) :
+                world::ChunkWorld(config, standard_district_coords);
+        };
+        world::ChunkWorld utility_world = make_utility_world({benchmark_city_population > 0U ?
             benchmark_city_population : 1'000U,
-            playable_city_blueprint ? playable_city_blueprint->config.chunk_count : 4U,
+            playable_city_blueprint ? playable_city_blueprint->config.chunk_count :
+                geographic_standard_world ? standard_district_side * standard_district_side : 4U,
             0xC175EED});
         if(regional_city_fixture && playable_city_settlement) {
             std::vector<std::uint64_t> regional_residents(utility_world.chunks().size());
@@ -3430,11 +3451,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         visual_housing_config.update_period = 1;
         visual_housing_config.development_rate = 0.0;
         land_use::ResidentialHousingSystem visual_housing(utility_world, visual_housing_config);
-        land_use::ZoningSystem zoning(utility_world);
+        auto standard_zoning_config = land_use::ZoningSystem::Config{};
+        if (geographic_standard_world)
+            standard_zoning_config.chunk_world_size = standard_district_size;
+        land_use::ZoningSystem zoning(utility_world, standard_zoning_config);
         land_use::LandValueSystem visual_land_value(utility_world, visual_economy, visual_housing);
         std::vector<land_use::LandValueExternalInput> visual_land_value_inputs(utility_world.chunks().size());
         for (std::size_t i = 0; i < visual_land_value_inputs.size(); ++i) {
-            const auto x = static_cast<double>(utility_world.chunks()[i].coord().x);
+            const auto x = static_cast<double>(geographic_standard_world ?
+                std::max(0, utility_world.chunks()[i].coord().x) :
+                utility_world.chunks()[i].coord().x);
             visual_land_value_inputs[i].passenger_accessibility = 0.30 + 0.62 / (1.0 + x * 0.22);
             visual_land_value_inputs[i].customer_accessibility = 0.25 + 0.68 / (1.0 + x * 0.30);
             visual_land_value_inputs[i].freight_accessibility = 0.25 + 0.65 * std::min(1.0, x / 10.0);
@@ -3559,6 +3585,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         civic::CivicServiceConfig visual_civic_config{};
         visual_civic_config.update_period = 8;
         civic::CivicServiceSystem visual_civic(utility_world, visual_economy, visual_housing, visual_land_use, visual_civic_config);
+        if (!regional_city_fixture)
+            visual_civic.set_chunk_world_size(zoning.config().chunk_world_size);
         const double fixture_civic_capacity = playable_city_fixture ?
             std::max(100'000.0, static_cast<double>(benchmark_city_population) * 2.0) : 1'000.0;
         if (regional_city_fixture) {
@@ -7043,6 +7071,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         !sewage_network.add_treatment({ids[3], node, cap, cap, cap, true}))
                         throw std::runtime_error("external utility contract allocation failed");
                     const auto p = districts.front().anchor;
+                    if (geographic_standard_world && !visual_goods.gateways().empty()) {
+                        const auto* chunk = utility_world.find_nearest_world_chunk(
+                            p.x, p.y, zoning.config().chunk_world_size);
+                        if (chunk == nullptr || !visual_goods.set_gateway_chunk(1U,
+                                static_cast<std::uint32_t>(chunk - utility_world.chunks().data())))
+                            throw std::runtime_error("external goods contract district allocation failed");
+                    }
                     utility_placements.push_back({node, p.x, p.y});
                 }
                 if (road_distribution.import_node) {
@@ -7397,7 +7432,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool regional_city_access_enabled=regional_city_fixture;
         const auto city_transport_mapping = [&] {
             if (!regional_city_access_enabled || utility_world.chunks().size()!=regional_city_config.chunk_count)
-                return transport::map_chunks_to_network(utility_world,routing);
+                return transport::map_chunks_to_network(utility_world,routing,zoning.config().chunk_world_size);
             if(regional_access_revision==routing.revision()&&!regional_access_mapping.access_nodes.empty())
                 return regional_access_mapping;
             const double width=regional_city_config.blocks_x*regional_city_config.block_spacing;
@@ -7751,6 +7786,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !power_network.restore_persistent_state(loaded_power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
                 !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
                 !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
+            const auto restored_land_value_inputs = visual_land_value.external_inputs();
+            visual_land_value_inputs.assign(restored_land_value_inputs.begin(),
+                restored_land_value_inputs.end());
+            visual_housing_inputs.assign(utility_world.chunks().size(), {});
+            visual_utility_demand_inputs.assign(utility_world.chunks().size(), {});
+            visual_migration_inputs.assign(utility_world.chunks().size(), {});
+            parcel_development_inputs.assign(utility_world.chunks().size(), {});
             // Loaded cities retain all utility state, but use the current
             // one-simulated-second service cadence. The former 8-tick cadence
             // recalculated identical maps 2.5 times per simulated second.
@@ -7907,6 +7949,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 regional_city_access_enabled=matching>parcel_buildings.parcels().size()*.95;
             }
+            visual_civic.set_chunk_world_size(regional_city_access_enabled ?
+                0.0 : zoning.config().chunk_world_size);
             parcel_development_inputs.assign(utility_world.chunks().size(), {});
             // Current saves retain the last solved service state. Recompute only
             // when a legacy state is uninitialized or network/population
@@ -9792,7 +9836,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             auto world_config = utility_world.config();
             world_config.population = 0U;
             world_config.seed = terrain_config.seed;
-            utility_world = world::ChunkWorld(world_config);
+            if (geographic_standard_world)
+                world_config.chunk_count = standard_district_side * standard_district_side;
+            utility_world = make_utility_world(world_config);
 
             // Product New Game is blank. The fixed renderer benchmark keeps
             // its authored road fixture so CLOSE/BLOCK captures exercise the
@@ -9862,10 +9908,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             restore_empty(visual_economy, empty_economy);
             land_use::ResidentialHousingSystem empty_housing(utility_world, visual_housing.config());
             restore_empty(visual_housing, empty_housing);
-            land_use::ZoningSystem empty_zoning(utility_world, zoning.config());
+            land_use::ZoningSystem empty_zoning(utility_world,
+                geographic_standard_world ? standard_zoning_config : zoning.config());
             restore_empty(zoning, empty_zoning);
+            if (geographic_standard_world)
+                visual_civic.set_chunk_world_size(standard_zoning_config.chunk_world_size);
             land_use::LandValueSystem empty_land_value(utility_world, visual_economy, visual_housing, visual_land_value.config());
             restore_empty(visual_land_value, empty_land_value);
+            visual_land_value_inputs.assign(utility_world.chunks().size(), {});
+            visual_land_value.set_external_inputs(visual_land_value_inputs);
             land_use::GeneralizedLandUseSystem empty_land_use(utility_world, visual_housing, visual_economy, visual_land_use.config());
             empty_land_use.set_zoning_system(&zoning);
             empty_land_use.set_land_value_system(&visual_land_value);
@@ -10927,6 +10978,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto check = [](bool ok, const char* message) { if (!ok) throw std::runtime_error(message); };
             pending_rail_ready_start = false;
             start_new_game();
+            if (geographic_standard_world) {
+                check(utility_world.chunks().size() == standard_district_side * standard_district_side,
+                    "new game district grid missing");
+                check(utility_world.find({-6, -6}) != nullptr &&
+                    utility_world.find({5, 5}) != nullptr,
+                    "new game districts do not cover the map bounds");
+                const auto* western = utility_world.find_nearest_world_chunk(
+                    2'000.0, 0.0, zoning.config().chunk_world_size);
+                const auto* eastern = utility_world.find_nearest_world_chunk(
+                    20'000.0, 0.0, zoning.config().chunk_world_size);
+                check(western != nullptr && eastern != nullptr && western != eastern,
+                    "distant new game sites share an aggregate district");
+            }
             check(road_distribution.enabled && road_distribution.import_enabled, "new game external contract missing");
             const std::array<transport::RoadSourceNode,4> test_nodes{{
                 {101,{16,16}}, {102,{112,16}}, {103,{16,88}}, {104,{112,88}}}};
@@ -10939,6 +11003,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             refresh_zoned_parcels();
             check(!parcel_buildings.parcels().empty(), "roadside zone produced no parcels");
             (void)refresh_utility_coverage();
+            if (geographic_standard_world) {
+                const auto p = utility_node_position(road_distribution.import_node);
+                const auto* chunk = p ? utility_world.find_nearest_world_chunk(
+                    p->x, p->y, zoning.config().chunk_world_size) : nullptr;
+                check(chunk != nullptr && !visual_goods.gateways().empty() &&
+                    visual_goods.gateways().front().chunk_index ==
+                        static_cast<std::uint32_t>(chunk - utility_world.chunks().data()),
+                    "external goods contract did not follow the first road");
+            }
             check(parcel_buildings.road_utility_access(101)==7 && parcel_buildings.road_utility_access(102)==0, "separate districts leak supply");
             check(power_network.generators().size()==1 && water_network.sources().size()==1 && sewage_network.treatments().size()==1,
                 "starter contract must not require constructed plants");

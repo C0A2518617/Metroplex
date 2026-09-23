@@ -606,6 +606,51 @@ void parcel_building_foundation_tests() {
     CHECK(batched.validate_invariants());
 }
 
+void geographic_district_parcel_tests() {
+    using namespace metroplex;
+    const std::array<world::ChunkCoord, 3> districts{{{-5, -2}, {0, 0}, {4, 0}}};
+    world::ChunkWorld world({0U, 3U, 0xD157A1C7U}, districts);
+    land_use::ZoningSystem zoning(world, {.chunk_world_size = 4'096.0});
+    transport::RoadNetworkSource roads;
+    CHECK(roads.add_node({1U, {1'980.0, 20.0}, {}}));
+    CHECK(roads.add_node({2U, {2'020.0, 20.0}, {}}));
+    CHECK(roads.add_segment({1U, 1U, 2U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    CHECK(roads.add_node({3U, {19'980.0, 20.0}, {}}));
+    CHECK(roads.add_node({4U, {20'020.0, 20.0}, {}}));
+    CHECK(roads.add_segment({2U, 3U, 4U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    CHECK(roads.add_node({5U, {-20'020.0, -8'000.0}, {}}));
+    CHECK(roads.add_node({6U, {-19'980.0, -8'000.0}, {}}));
+    CHECK(roads.add_segment({3U, 5U, 6U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    for (const auto site : {std::pair{-20'000.0, -8'000.0},
+            std::pair{2'000.0, 20.0}, std::pair{20'000.0, 20.0}}) {
+        const auto cells = land_use::build_roadside_zoning_grid(roads, site.first, site.second,
+            {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 30.0,
+                .maximum_cells = 4'096U});
+        CHECK(!cells.empty());
+        CHECK(!zoning.paint_rectangles(cells,
+            land_use::ZoningDesignationType::Residential, 1).empty());
+    }
+    const auto formation = building::build_zoned_parcel_formation(world, zoning, roads,
+        {.chunk_world_size = 4'096.0});
+    CHECK(formation.size() == 3U);
+    CHECK(!formation[0].candidates.empty());
+    CHECK(!formation[1].candidates.empty());
+    CHECK(!formation[2].candidates.empty());
+    CHECK(world.find_nearest_world_chunk(2'000.0, 20.0, 4'096.0) !=
+        world.find_nearest_world_chunk(20'000.0, 20.0, 4'096.0));
+    CHECK(world.find_nearest_world_chunk(-20'000.0, -8'000.0, 4'096.0) ==
+        world.find(districts[0]));
+
+    world::ChunkWorld restored({0U, 3U, 0xD157A1C7U});
+    CHECK(restored.restore_persistent_state(world.capture_persistent_state()));
+    CHECK(restored.chunks()[0].coord() == districts[0]);
+    CHECK(restored.chunks()[1].coord() == districts[1]);
+    CHECK(restored.chunks()[2].coord() == districts[2]);
+}
+
 void player_growable_bridge_scenario_tests() {
     using namespace metroplex;
     world::ChunkWorld world({0U, 4U, 0xB81D63U});
@@ -1706,6 +1751,7 @@ void staggered_construction_permit_tests() {
 int main() {
     std::cout << "core: parcel foundation\n" << std::flush;
     parcel_building_foundation_tests();
+    geographic_district_parcel_tests();
     std::cout << "core: player growable bridge\n" << std::flush;
     player_growable_bridge_scenario_tests();
     std::cout << "core: starter utilities\n" << std::flush;
