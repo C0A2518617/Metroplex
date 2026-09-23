@@ -90,7 +90,7 @@ struct OverviewWaterRibbonPoint {
 
 std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t>& visual,
     std::span<const OverviewWaterRibbonPoint> points, const terrain::TerrainHeightfield& heightfield,
-    double overview_offset, std::uint32_t cross_sections = 16U) {
+    double overview_offset, std::uint32_t cross_sections = 16U, bool tributary = false) {
     if (points.size() < 2U) return 0U;
     for (std::size_t index = 0U; index < points.size(); ++index) {
         const auto& point = points[index];
@@ -117,14 +117,26 @@ std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t
         const double normal_x = -tangent_z / length;
         const double normal_z = tangent_x / length;
         const double half_width = point.width * 0.5;
-        const float y = static_cast<float>(point.y) + layer;
         for (std::uint32_t cross = 0U; cross <= cross_sections; ++cross) {
             // Cosine spacing gives shallow shelves more samples than the deep centre.
             const double lateral = std::cos(std::numbers::pi * cross / cross_sections);
             const double x = point.x + normal_x * half_width * lateral;
             const double z = point.z + normal_z * half_width * lateral;
+            // At a confluence, the tributary strip overlaps the main river.
+            // Its centreline elevation is correct at the mouth, but its side
+            // vertices can sit a metre above the main sheet. Use the same
+            // authored water owner as the ground at each overlap vertex.
+            const auto authored = heightfield.config().generator_version ==
+                terrain::terrain_generator_confluence_blueprint_version ?
+                heightfield.sample_authored_surface(x, z) :
+                terrain::TerrainAuthoredSurfaceSample{};
+            double surface = authored.available && authored.water &&
+                std::isfinite(authored.water_surface) ? authored.water_surface + 0.02 : point.y;
+            if (tributary && authored.water && authored.water_surface < point.y - 0.08)
+                surface -= 0.06;
+            const float y = static_cast<float>(surface) + layer;
             const auto depth = static_cast<float>(std::max(0.0,
-                point.y - heightfield.sample_render_height(x, z)));
+                surface - heightfield.sample_render_height(x, z)));
             mesh.vertices.push_back({{static_cast<float>(x), y, static_cast<float>(z)},
                 {0.0F, 1.0F, 0.0F}, depth});
             visual.push_back(water_visual);
@@ -987,7 +999,7 @@ MetroOverviewMesh build_metro_overview(
     // river patches below keeps neighboring cells watertight.
     std::vector<bool> mountain_cells(geographic_cells.size(), false);
     if (config.generator_version == terrain::terrain_generator_landform_blueprint_version ||
-        config.generator_version == terrain::terrain_generator_alpine_blueprint_version) {
+        terrain::terrain_generator_is_alpine_blueprint(config.generator_version)) {
         for (std::uint32_t iz=0;iz<cells;++iz) for (std::uint32_t ix=0;ix<cells;++ix) {
             const auto corner=[&](std::uint32_t x,std::uint32_t z) {
                 const auto& sample=authored_samples[static_cast<std::size_t>(z)*result.resolution+x];
@@ -1225,7 +1237,7 @@ MetroOverviewMesh build_metro_overview(
         const bool mountain_detail=mountain_cells[cell_index];
         const unsigned mountain_divisions=mountain_detail ?
             std::max(1U,static_cast<unsigned>(std::ceil(spacing/
-                (config.generator_version == terrain::terrain_generator_alpine_blueprint_version ?
+                (terrain::terrain_generator_is_alpine_blueprint(config.generator_version) ?
                     (focus_distance<=4096.0?32.0:64.0) : (coarse_only ? 128.0 : 64.0))))) : 1U;
         cell_divisions[cell_index]=coarse_only ?
             std::max(mountain_divisions,std::max(1U,static_cast<unsigned>(std::ceil(spacing/
@@ -1233,7 +1245,7 @@ MetroOverviewMesh build_metro_overview(
             std::max(mountain_divisions,std::max(geographic_floor,
                 focus_distance<=1536.0 ? 64U : 8U));
     }
-    const bool alpine_mesh=config.generator_version==terrain::terrain_generator_alpine_blueprint_version;
+    const bool alpine_mesh=terrain::terrain_generator_is_alpine_blueprint(config.generator_version);
     const std::size_t maximum_mid_refined_core_vertices=alpine_mesh?220'000U:60'000U;
     const std::size_t maximum_near_refined_core_vertices=alpine_mesh?320'000U:140'000U;
     for(unsigned cz=0;cz<cells;++cz) for(unsigned cx=0;cx<cells;++cx) {
@@ -1395,7 +1407,7 @@ MetroOverviewMesh build_metro_overview(
             std::vector<OverviewWaterRibbonPoint> strip;
             const auto flush_strip = [&] {
                 const auto segments = append_water_strip(result.terrain, result.terrain_visual,
-                    strip, heightfield, overview_water_offset);
+                    strip, heightfield, overview_water_offset, 16U, !waterway.main_channel);
                 result.authored_river_segments += segments;
                 if (!waterway.main_channel) result.authored_tributary_segments += segments;
                 strip.clear();
@@ -1795,7 +1807,8 @@ MetroOverviewMesh build_metro_resident_landscape(
     if (!metro_bounds_valid(requested_bounds) || !std::isfinite(focus.x) ||
         !std::isfinite(focus.y)) return result;
     constexpr double root_size=2048.0;
-    constexpr double minimum_size=4.0;
+    const double minimum_size=terrain::terrain_generator_is_alpine_blueprint(
+        heightfield.config().generator_version)?1.0:4.0;
     result.bounds={std::floor(requested_bounds.minimum_x/root_size)*root_size,
         std::floor(requested_bounds.minimum_y/root_size)*root_size,
         std::ceil(requested_bounds.maximum_x/root_size)*root_size,
@@ -1851,12 +1864,12 @@ MetroOverviewMesh build_metro_resident_landscape(
         return required;
     };
     struct Leaf { double x,z,size; };
-    const bool alpine_landscape=heightfield.config().generator_version==
-        terrain::terrain_generator_alpine_blueprint_version || heightfield.config().generator_version==
+    const bool alpine_landscape=terrain::terrain_generator_is_alpine_blueprint(
+        heightfield.config().generator_version) || heightfield.config().generator_version==
         terrain::terrain_generator_alpine_hachiyo_version;
     const bool landform_blueprint=heightfield.config().generator_version==
-        terrain::terrain_generator_landform_blueprint_version || heightfield.config().generator_version==
-        terrain::terrain_generator_alpine_blueprint_version;
+        terrain::terrain_generator_landform_blueprint_version ||
+        terrain::terrain_generator_is_alpine_blueprint(heightfield.config().generator_version);
     std::vector<Leaf> leaves;
     std::function<void(double,double,double)> subdivide;
     subdivide=[&](double x,double z,double size) {
@@ -1943,6 +1956,17 @@ MetroOverviewMesh build_metro_resident_landscape(
         // Waterways must survive even when the camera focus is elsewhere.
         // A 128 m triangle can entirely bridge over a narrow carved channel.
         target=std::min(target,water_step);
+        if(minimum_size==1.0 && focus_distance<=512.0 && size<=64.0 && size>1.0) {
+            // Resident pages meet this permanent surface at arbitrary 16 m
+            // page edges. Four-metre bank triangles can miss the continuous
+            // tributary apron by several metres between their vertices,
+            // exposing a rectangular cliff when a detailed page arrives.
+            const auto bank=heightfield.sample_authored_surface(x+size*.5,z+size*.5);
+            const double reach=size*.7071067811865476;
+            if(bank.available && bank.river_bank_distance>=-16.0-reach &&
+                bank.river_bank_distance<=56.0+reach)
+                target=std::min(target,1.0);
+        }
         if(size<=target||size<=minimum_size) {leaves.push_back({x,z,size});return;}
         const double half=size*.5;
         subdivide(x,z,half);subdivide(x+half,z,half);
@@ -1960,7 +1984,7 @@ MetroOverviewMesh build_metro_resident_landscape(
         h^=static_cast<std::uint64_t>(key.z)+0xC2B2AE3D27D4EB4FULL+(h<<6U)+(h>>2U);
         return static_cast<std::size_t>(h^key.level);
     }};
-    const auto level_of=[](double size) {return static_cast<std::uint16_t>(
+    const auto level_of=[minimum_size](double size) {return static_cast<std::uint16_t>(
         std::llround(std::log2(size/minimum_size)));};
     std::unordered_map<LeafKey,std::size_t,LeafKeyHash> leaf_map;
     if(!conforming_v7) {
@@ -2054,7 +2078,7 @@ MetroOverviewMesh build_metro_resident_landscape(
         using GridCoordinate=std::int64_t;
         std::unordered_map<GridCoordinate,std::vector<GridCoordinate>> rows,columns;
         rows.reserve(leaves.size());columns.reserve(leaves.size());
-        const auto grid=[](double coordinate) {
+        const auto grid=[minimum_size](double coordinate) {
             return static_cast<GridCoordinate>(std::llround(coordinate/minimum_size));
         };
         for(const auto& leaf:leaves) {
@@ -2197,7 +2221,7 @@ MetroOverviewMesh build_metro_resident_landscape(
             std::uint32_t strip_cross_sections=8U;
             const auto flush=[&] {
                 const auto count=append_water_strip(result.terrain,result.terrain_visual,
-                    strip,heightfield,water_offset,strip_cross_sections);
+                    strip,heightfield,water_offset,strip_cross_sections,!waterway.main_channel);
                 result.authored_river_segments+=count;
                 if(!waterway.main_channel) result.authored_tributary_segments+=count;
                 strip.clear();

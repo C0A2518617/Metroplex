@@ -3041,15 +3041,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
         else if (arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
-            terrain_config.generator_version = terrain::terrain_generator_alpine_blueprint_version;
+            terrain_config.generator_version = terrain::terrain_generator_confluence_blueprint_version;
             terrain_config.blueprint_preset = terrain::TerrainBlueprintPreset::LakesideBasin;
         } else if (arguments.find(L"--terrain=mountain-basin") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
-            terrain_config.generator_version = terrain::terrain_generator_alpine_blueprint_version;
+            terrain_config.generator_version = terrain::terrain_generator_confluence_blueprint_version;
             terrain_config.blueprint_preset = terrain::TerrainBlueprintPreset::MountainBasin;
         } else if (arguments.find(L"--terrain=river-terrace") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
-            terrain_config.generator_version = terrain::terrain_generator_alpine_blueprint_version;
+            terrain_config.generator_version = terrain::terrain_generator_confluence_blueprint_version;
         } else if (arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
         else if (arguments.find(L"--terrain=mountainous") != std::wstring::npos || arguments.find(L"--terrain=ridge") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Ridge;
         if (visual_scene == L"road-earthwork") {
@@ -3442,7 +3442,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             } else {
                 pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                 pending_terrain_config.generator_version =
-                    terrain::terrain_generator_alpine_blueprint_version;
+                    terrain::terrain_generator_confluence_blueprint_version;
                 pending_terrain_config.blueprint_preset = value == 6 ?
                     terrain::TerrainBlueprintPreset::LakesideBasin : value == 5 ?
                         terrain::TerrainBlueprintPreset::MountainBasin :
@@ -5259,7 +5259,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (ui_screenshot_view == L"new-world") {
             pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
             pending_terrain_config.generator_version =
-                terrain::terrain_generator_alpine_blueprint_version;
+                terrain::terrain_generator_confluence_blueprint_version;
             pending_terrain_config.blueprint_preset =
                 arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos ?
                     terrain::TerrainBlueprintPreset::LakesideBasin :
@@ -11866,7 +11866,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 pending_terrain_config = terrain_config;
                 pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                 pending_terrain_config.generator_version =
-                    terrain::terrain_generator_alpine_blueprint_version;
+                    terrain::terrain_generator_confluence_blueprint_version;
                 pending_terrain_config.blueprint_preset =
                     terrain::TerrainBlueprintPreset::RiverTerrace;
                 pending_terrain_config.water_level = 0.0;
@@ -13817,10 +13817,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             (void)camera_argument(L"--perf-camera-z=", camera.center_y);
             (void)camera_argument(L"--perf-camera-target-height=", camera.target_height);
             const bool perf_lake_center_camera = arguments.find(L"--perf-lake-center-camera") != std::wstring::npos;
-            if (arguments.find(L"--perf-shore-camera") != std::wstring::npos || perf_lake_center_camera) {
+            const bool perf_confluence_camera = arguments.find(L"--perf-confluence-camera") != std::wstring::npos;
+            if (arguments.find(L"--perf-shore-camera") != std::wstring::npos ||
+                perf_lake_center_camera || perf_confluence_camera) {
                 const auto lakes = terrain_heightfield.authored_lakes();
                 const auto rivers = terrain_heightfield.authored_river_centerline();
-                if (!lakes.empty()) {
+                const auto waterways = perf_confluence_camera ?
+                    terrain_heightfield.authored_waterways() :
+                    std::vector<terrain::TerrainAuthoredWaterway>{};
+                const auto confluence = std::min_element(waterways.begin(), waterways.end(),
+                    [](const auto& a, const auto& b) {
+                        const auto distance = [](const auto& waterway) {
+                            if (waterway.main_channel || waterway.centerline.empty())
+                                return std::numeric_limits<double>::infinity();
+                            const auto& end = waterway.centerline.back();
+                            return std::hypot(end.world_x, end.world_z);
+                        };
+                        return distance(a) < distance(b);
+                    });
+                if (perf_confluence_camera && confluence != waterways.end() &&
+                    !confluence->main_channel && !confluence->centerline.empty()) {
+                    const auto& end = confluence->centerline.back();
+                    camera.center_x = end.world_x;
+                    camera.center_y = end.world_z;
+                } else if (!lakes.empty()) {
                     const auto& lake = lakes.front();
                     camera.center_x = lake.world_x - std::sin(lake.rotation) * lake.minor_radius;
                     camera.center_y = lake.world_z + std::cos(lake.rotation) * lake.minor_radius;
@@ -15812,7 +15832,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     pending_terrain_config = terrain_config;
                     pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                     pending_terrain_config.generator_version =
-                        terrain::terrain_generator_alpine_blueprint_version;
+                        terrain::terrain_generator_confluence_blueprint_version;
                     pending_terrain_config.blueprint_preset =
                         terrain::TerrainBlueprintPreset::RiverTerrace;
                     pending_terrain_config.water_level = 0.0;

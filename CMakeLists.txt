@@ -524,6 +524,8 @@ target_link_libraries(metroplex_terrain_rocks_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_terrain_blueprint_tests tests/terrain_blueprint_tests.cpp)
 target_link_libraries(metroplex_terrain_blueprint_tests PRIVATE metroplex_engine)
+add_executable(metroplex_newworld_shoreline_tests tests/newworld_shoreline_tests.cpp)
+target_link_libraries(metroplex_newworld_shoreline_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_riparian_props_tests tests/riparian_props_tests.cpp)
 target_link_libraries(metroplex_riparian_props_tests PRIVATE metroplex_engine)
@@ -895,6 +897,9 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_terrain_blueprint_tests COMMAND metroplex_terrain_blueprint_tests)
     set_tests_properties(metroplex_terrain_blueprint_tests PROPERTIES
         LABELS "terrain;blueprint;determinism")
+    add_test(NAME metroplex_newworld_shoreline_tests COMMAND metroplex_newworld_shoreline_tests)
+    set_tests_properties(metroplex_newworld_shoreline_tests PROPERTIES
+        TIMEOUT 90 LABELS "terrain;graphics;shoreline")
     add_test(NAME metroplex_riparian_props_tests COMMAND metroplex_riparian_props_tests)
     set_tests_properties(metroplex_riparian_props_tests PROPERTIES
         LABELS "terrain;graphics;geometry;determinism")

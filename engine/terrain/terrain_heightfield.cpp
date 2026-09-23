@@ -124,7 +124,8 @@ std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& con
     TerrainBlueprintConfig blueprint_config{};
     blueprint_config.seed = config.seed;
     blueprint_config.preset = config.blueprint_preset;
-    blueprint_config.blueprint_version = config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
+    blueprint_config.blueprint_version = config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
+        config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
         config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
     return std::make_shared<const TerrainBlueprint>(TerrainBlueprint::generate(blueprint_config));
 }
@@ -187,7 +188,8 @@ const TerrainBlueprint* cached_blueprint(const TerrainConfig& config) noexcept {
             TerrainBlueprintConfig blueprint_config{};
             blueprint_config.seed = config.seed;
             blueprint_config.preset = config.blueprint_preset;
-            blueprint_config.blueprint_version = config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
+            blueprint_config.blueprint_version = config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
+                config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
                 config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
             cache.blueprint = TerrainBlueprint::generate(blueprint_config);
             cache.seed = config.seed;

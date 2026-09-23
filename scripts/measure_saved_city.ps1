@@ -3,6 +3,7 @@ param(
     [ValidateSet('river-terrace','lakeside-basin','coastal')][string]$FreshTerrain,
     [UInt64]$Seed=1000,
     [switch]$ShoreCamera,
+    [switch]$ConfluenceCamera,
     [ValidateSet('none','material','height','slope','normal','rock','shore','lod','noise','curvature','albedo','shadow','lighting','representation','depth','ao','stages','lamp-occlusion','surface-material','glazing-radiance','surface-components','overview-albedo')]
     [string]$TerrainDebug='none',
     [Parameter(Mandatory=$true)][string]$OutputRoot,
@@ -57,6 +58,7 @@ $arguments=@('--perf-ui-soak','--perf-fixed-ui',"--perf-fixed-speed=$Speed",
 if($source) { $arguments+=('--perf-city-source="'+$snapshot+'"') }
 else { $arguments+=@("--terrain=$FreshTerrain","--seed=$Seed") }
 if($ShoreCamera) { $arguments+='--perf-shore-camera' }
+if($ConfluenceCamera) { $arguments+='--perf-confluence-camera' }
 if($TerrainDebug -ne 'none') { $arguments+='--terrain-debug='+$TerrainDebug }
 foreach($entry in @(@('x',$CameraX),@('z',$CameraZ),@('height',$CameraHeight),@('pitch',$CameraPitch),@('yaw',$CameraYaw))) {
     $arguments+='--perf-camera-'+$entry[0]+'='+$entry[1].ToString([Globalization.CultureInfo]::InvariantCulture)

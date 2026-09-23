@@ -497,9 +497,10 @@ void compatibility_boundary_tests() {
     // New World explicitly selects V6 without mutating this compatibility
     // boundary.
     CHECK(terrain_generator_current_version == 3U);
-    CHECK(terrain_generator_max_supported_version == terrain_generator_alpine_hachiyo_version);
+    CHECK(terrain_generator_max_supported_version == terrain_generator_confluence_blueprint_version);
     CHECK(terrain_generator_alpine_blueprint_version == 9U);
     CHECK(terrain_generator_alpine_hachiyo_version == 10U);
+    CHECK(terrain_generator_confluence_blueprint_version == 11U);
     CHECK(terrain_generator_blueprint_version == 6U);
     TerrainConfig obsolete{};
     obsolete.generator_version = 4U;
@@ -1149,7 +1150,8 @@ void landform_version_tests() {
     }
     for (const auto version : {terrain_generator_blueprint_version,
              terrain_generator_landform_blueprint_version,
-             terrain_generator_alpine_blueprint_version}) {
+             terrain_generator_alpine_blueprint_version,
+             terrain_generator_confluence_blueprint_version}) {
         TerrainConfig blueprint_config{};
         blueprint_config.fixture = TerrainFixture::RiverValley;
         blueprint_config.seed = 1701U;

@@ -617,9 +617,13 @@ float3 waterScreenReflection(float2 uv,float3 p,float3 baseColor) {
             const float contactTolerance=max(2.0f,contactViewZ*.002f);
             const float contactConfidence=1.0f-smoothstep(
                 contactTolerance*.2f,contactTolerance,contactDelta);
-            const float receiverFade=1.0f-.45f*smoothstep(650.0f,1800.0f,p.z);
+            // Distant screen-space hits lack the off-screen shoreline and
+            // depth detail needed to hold a stable reflection. Fade to the
+            // material's sky/bed fallback before tree silhouettes become
+            // bright broken columns along a low-angle river bank.
+            const float receiverFade=1.0f-smoothstep(180.0f,420.0f,p.z);
             const float confidence=smoothstep(.002f,.07f,border)*
-                (1.0f-smoothstep(6800.0f,7900.0f,high))*
+                (1.0f-smoothstep(1200.0f,3000.0f,high))*
                 contactConfidence*receiverFade;
             // Reintroduce a small wave distortion only when sampling the
             // accepted radiance. Validate the shifted texel so it cannot jump

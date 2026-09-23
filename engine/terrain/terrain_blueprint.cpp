@@ -457,7 +457,7 @@ std::uint64_t terrain_macro_boundary_seed(std::uint64_t world_seed,
 }
 
 TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
-    if (config.blueprint_version < 1U || config.blueprint_version > 3U) throw std::invalid_argument("unsupported terrain blueprint version");
+    if (config.blueprint_version < 1U || config.blueprint_version > 4U) throw std::invalid_argument("unsupported terrain blueprint version");
     if (config.preset != TerrainBlueprintPreset::RiverTerrace &&
         config.preset != TerrainBlueprintPreset::MountainBasin &&
         config.preset != TerrainBlueprintPreset::LakesideBasin) {
@@ -701,28 +701,39 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
         tributary.incision_depth = 35.0 + unit(config.seed, 1'000U + ordinal) * 25.0;
         const double source_elevation = start_water - source_s * river_grade + 92.0;
         std::vector<TerrainSplinePoint> tributary_controls;
-        tributary_controls.reserve(7U);
+        const bool confluence_grade = config.blueprint_version >= 4U;
+        const std::size_t control_count = confluence_grade ? 12U : 6U;
+        tributary_controls.reserve(control_count + 1U);
         const TerrainPoint chord = subtract(mouth.position, source);
         const double chord_length = std::max(1.0, length(chord));
         const TerrainPoint chord_normal{-chord.z / chord_length, chord.x / chord_length};
         const double tributary_phase = unit(config.seed, 960U + ordinal) *
             2.0 * std::numbers::pi;
-        for (std::size_t control = 0U; control <= 6U; ++control) {
-            const double t = static_cast<double>(control) / 6.0;
+        const double tributary_bend_side = signed_unit(config.seed, 970U + ordinal) >= 0.0 ?
+            1.0 : -1.0;
+        for (std::size_t control = 0U; control <= control_count; ++control) {
+            const double t = static_cast<double>(control) / control_count;
             TerrainPoint position = add(source, multiply(chord, t));
-            if (control != 0U && control != 6U) {
+            if (control != 0U && control != control_count) {
                 // Two low-frequency lobes give the tributary continuous
                 // curvature.  The sin(pi*t) envelope fixes both source and
                 // confluence and suppresses a hook at the main channel.
-                const double bend = std::sin(std::numbers::pi * t) *
-                    (150.0 * std::sin(2.0 * std::numbers::pi * t + tributary_phase) +
-                     65.0 * std::sin(3.0 * std::numbers::pi * t - tributary_phase * 0.7));
+                const double bend = confluence_grade ?
+                    tributary_bend_side *
+                        (240.0 * std::sin(std::numbers::pi * t) +
+                         170.0 * std::sin(3.0 * std::numbers::pi * t)) +
+                    70.0 * std::sin(std::numbers::pi * t) *
+                        std::sin(4.0 * std::numbers::pi * t + tributary_phase) :
+                    std::sin(std::numbers::pi * t) *
+                        (150.0 * std::sin(2.0 * std::numbers::pi * t + tributary_phase) +
+                         65.0 * std::sin(3.0 * std::numbers::pi * t - tributary_phase * 0.7));
                 position = add(position, multiply(chord_normal, bend));
             }
             // Tributary water is elevation - 2.9 in sample_preview; this
             // makes its final surface exactly equal the main-river surface.
             const double outlet_elevation = mouth.elevation + 2.9;
-            const double elevation = std::lerp(source_elevation, outlet_elevation, t);
+            const double elevation = std::lerp(source_elevation, outlet_elevation,
+                confluence_grade ? smoothstep(0.0, 1.0, t) : t);
             const double width = std::lerp(42.0, 155.0, smoothstep(0.0, 1.0, t));
             tributary_controls.push_back({position, t, elevation, width});
         }
@@ -945,7 +956,7 @@ bool TerrainBlueprint::validate(std::string* error) const {
         if (error != nullptr) *error = message;
         return false;
     };
-    if (config_.blueprint_version < 1U || config_.blueprint_version > 3U) return fail("unsupported blueprint version");
+    if (config_.blueprint_version < 1U || config_.blueprint_version > 4U) return fail("unsupported blueprint version");
     if (config_.preset != TerrainBlueprintPreset::RiverTerrace &&
         config_.preset != TerrainBlueprintPreset::MountainBasin &&
         config_.preset != TerrainBlueprintPreset::LakesideBasin) {

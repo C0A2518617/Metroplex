@@ -11228,7 +11228,8 @@ void persistence_tests() {
              terrain::terrain_generator_landform_blueprint_version,
              terrain::terrain_generator_landform_hachiyo_version,
              terrain::terrain_generator_alpine_blueprint_version,
-             terrain::terrain_generator_alpine_hachiyo_version}) {
+             terrain::terrain_generator_alpine_hachiyo_version,
+             terrain::terrain_generator_confluence_blueprint_version}) {
         terrain::TerrainConfig versioned_config{};
         versioned_config.fixture = terrain::TerrainFixture::RiverValley;
         versioned_config.seed = 0x5445525241434534ULL;
@@ -13858,6 +13859,7 @@ void metro_view_tests() {
     for (const auto version : {terrain::terrain_generator_landform_blueprint_version,
              terrain::terrain_generator_landform_hachiyo_version,
              terrain::terrain_generator_alpine_blueprint_version,
+             terrain::terrain_generator_confluence_blueprint_version,
              terrain::terrain_generator_alpine_hachiyo_version}) {
         auto regional_config=blueprint_overview_config;
         regional_config.generator_version=version;
@@ -13868,7 +13870,7 @@ void metro_view_tests() {
         const auto regional_landscape=build_metro_resident_landscape(
             regional_field,{-8192.0,-8192.0,8192.0,8192.0},regional_focus,true);
         CHECK(regional_landscape.core_vertex_count>0U);
-        const auto vertex_budget=version==terrain::terrain_generator_alpine_blueprint_version ?
+        const auto vertex_budget=terrain::terrain_generator_is_alpine_blueprint(version) ?
             480000U : version==terrain::terrain_generator_alpine_hachiyo_version ?
             1200000U : 220000U;
         CHECK(regional_landscape.terrain.vertices.size()<vertex_budget);
@@ -13881,14 +13883,16 @@ void metro_view_tests() {
             // ground vertex at the same line: that would be a material/normal
             // T junction even if its height were interpolated correctly.
             std::unordered_map<std::int64_t,std::vector<std::int64_t>> rows,columns;
-            const auto coordinate=[](float world) {
-                return static_cast<std::int64_t>(std::llround(double(world)/4.0));
+            const double grid_spacing=terrain::terrain_generator_is_alpine_blueprint(version) ?
+                1.0 : 4.0;
+            const auto coordinate=[grid_spacing](float world) {
+                return static_cast<std::int64_t>(std::llround(double(world)/grid_spacing));
             };
             for(std::size_t i=0U;i<regional_landscape.core_vertex_count;++i) {
                 const auto& point=regional_landscape.terrain.vertices[i].position;
                 const auto x=coordinate(point[0]),z=coordinate(point[2]);
-                CHECK(std::abs(double(point[0])-x*4.0)<0.01);
-                CHECK(std::abs(double(point[2])-z*4.0)<0.01);
+                CHECK(std::abs(double(point[0])-x*grid_spacing)<0.01);
+                CHECK(std::abs(double(point[2])-z*grid_spacing)<0.01);
                 rows[z].push_back(x);columns[x].push_back(z);
             }
             const auto unique_knots=[](auto& lines) {

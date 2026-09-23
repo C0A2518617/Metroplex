@@ -249,7 +249,11 @@ std::uint32_t terrain_source_step(const terrain::TerrainPage& source, double ext
                 (source.coord.x + 0.5) * extent, (source.coord.z + 0.5) * extent);
         // Spend geometry at the water/ground intersection, not uniformly over
         // the world. Coarse triangles otherwise reintroduce a zigzag contour.
-        if (std::abs(bank.river_bank_distance) < extent * 0.75 + 8.0)
+        if (std::abs(bank.river_bank_distance) < extent * 0.75 + 8.0 ||
+            (terrain::terrain_generator_is_alpine_blueprint(
+                memo.heightfield.config().generator_version) && bank.available &&
+                bank.river_bank_distance >= -16.0 - extent * 0.707107 &&
+                bank.river_bank_distance <= 56.0 + extent * 0.707107))
             step = 1U;
     }
     return step;
