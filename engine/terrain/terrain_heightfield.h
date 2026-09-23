@@ -39,11 +39,13 @@ inline constexpr std::uint32_t terrain_generator_landform_hachiyo_version = 8U;
 inline constexpr std::uint32_t terrain_generator_alpine_blueprint_version = 9U;
 inline constexpr std::uint32_t terrain_generator_alpine_hachiyo_version = 10U;
 inline constexpr std::uint32_t terrain_generator_confluence_blueprint_version = 11U;
+inline constexpr std::uint32_t terrain_generator_erosion_blueprint_version = 12U;
 inline constexpr std::uint32_t terrain_generator_max_supported_version =
-    terrain_generator_confluence_blueprint_version;
+    terrain_generator_erosion_blueprint_version;
 [[nodiscard]] inline bool terrain_generator_is_alpine_blueprint(std::uint32_t version) noexcept {
     return version == terrain_generator_alpine_blueprint_version ||
-        version == terrain_generator_confluence_blueprint_version;
+        version == terrain_generator_confluence_blueprint_version ||
+        version == terrain_generator_erosion_blueprint_version;
 }
 [[nodiscard]] inline bool terrain_generator_is_blueprint(std::uint32_t version) noexcept {
     return version == terrain_generator_blueprint_version ||

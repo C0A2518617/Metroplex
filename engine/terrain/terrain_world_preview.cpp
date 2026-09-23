@@ -61,7 +61,8 @@ TerrainWorldPreview build_terrain_world_preview(const TerrainConfig& config,
         TerrainBlueprintConfig blueprint_config{};
         blueprint_config.seed = config.seed;
         blueprint_config.preset = config.blueprint_preset;
-        blueprint_config.blueprint_version = config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
+        blueprint_config.blueprint_version = config.generator_version == terrain_generator_erosion_blueprint_version ? 5U :
+            config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
             config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
             config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
         blueprint = TerrainBlueprint::generate(blueprint_config);

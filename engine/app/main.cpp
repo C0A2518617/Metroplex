@@ -3041,15 +3041,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
         else if (arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
-            terrain_config.generator_version = terrain::terrain_generator_confluence_blueprint_version;
+            terrain_config.generator_version = terrain::terrain_generator_erosion_blueprint_version;
             terrain_config.blueprint_preset = terrain::TerrainBlueprintPreset::LakesideBasin;
         } else if (arguments.find(L"--terrain=mountain-basin") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
-            terrain_config.generator_version = terrain::terrain_generator_confluence_blueprint_version;
+            terrain_config.generator_version = terrain::terrain_generator_erosion_blueprint_version;
             terrain_config.blueprint_preset = terrain::TerrainBlueprintPreset::MountainBasin;
         } else if (arguments.find(L"--terrain=river-terrace") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
-            terrain_config.generator_version = terrain::terrain_generator_confluence_blueprint_version;
+            terrain_config.generator_version = terrain::terrain_generator_erosion_blueprint_version;
         } else if (arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
         else if (arguments.find(L"--terrain=mountainous") != std::wstring::npos || arguments.find(L"--terrain=ridge") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Ridge;
         if (visual_scene == L"road-earthwork") {
@@ -3413,11 +3413,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     return "River Valley";
                 }
                 if (blueprint_preset == terrain::TerrainBlueprintPreset::LakesideBasin) {
-                    return "湖畔盆地（日本） / Lakeside Basin V4";
+                    return "湖畔盆地（日本） / Lakeside Basin";
                 }
                 return blueprint_preset == terrain::TerrainBlueprintPreset::MountainBasin ?
-                    "山間盆地（日本） / Mountain Basin V4" :
-                    "河岸段丘（日本） / River Terrace V4";
+                    "山間盆地（日本） / Mountain Basin" :
+                    "河岸段丘（日本） / River Terrace";
             }
             return "Rolling";
         };
@@ -3442,7 +3442,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             } else {
                 pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                 pending_terrain_config.generator_version =
-                    terrain::terrain_generator_confluence_blueprint_version;
+                    terrain::terrain_generator_erosion_blueprint_version;
                 pending_terrain_config.blueprint_preset = value == 6 ?
                     terrain::TerrainBlueprintPreset::LakesideBasin : value == 5 ?
                         terrain::TerrainBlueprintPreset::MountainBasin :
@@ -5259,7 +5259,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (ui_screenshot_view == L"new-world") {
             pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
             pending_terrain_config.generator_version =
-                terrain::terrain_generator_confluence_blueprint_version;
+                terrain::terrain_generator_erosion_blueprint_version;
             pending_terrain_config.blueprint_preset =
                 arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos ?
                     terrain::TerrainBlueprintPreset::LakesideBasin :
@@ -11866,7 +11866,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 pending_terrain_config = terrain_config;
                 pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                 pending_terrain_config.generator_version =
-                    terrain::terrain_generator_confluence_blueprint_version;
+                    terrain::terrain_generator_erosion_blueprint_version;
                 pending_terrain_config.blueprint_preset =
                     terrain::TerrainBlueprintPreset::RiverTerrace;
                 pending_terrain_config.water_level = 0.0;
@@ -15832,7 +15832,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     pending_terrain_config = terrain_config;
                     pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                     pending_terrain_config.generator_version =
-                        terrain::terrain_generator_confluence_blueprint_version;
+                        terrain::terrain_generator_erosion_blueprint_version;
                     pending_terrain_config.blueprint_preset =
                         terrain::TerrainBlueprintPreset::RiverTerrace;
                     pending_terrain_config.water_level = 0.0;

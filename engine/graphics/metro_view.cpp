@@ -12,6 +12,7 @@
 #include "engine/transport/road_corridor.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -90,7 +91,8 @@ struct OverviewWaterRibbonPoint {
 
 std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t>& visual,
     std::span<const OverviewWaterRibbonPoint> points, const terrain::TerrainHeightfield& heightfield,
-    double overview_offset, std::uint32_t cross_sections = 16U, bool tributary = false) {
+    double overview_offset, std::uint32_t cross_sections = 16U, bool tributary = false,
+    std::span<const terrain::TerrainAuthoredRiverPoint> main_channel = {}) {
     if (points.size() < 2U) return 0U;
     for (std::size_t index = 0U; index < points.size(); ++index) {
         const auto& point = points[index];
@@ -107,6 +109,44 @@ std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t
     const auto water_visual = terrain::pack_terrain_visual(
         true, terrain::WaterBodyType::River, 0.0F, 0.5F);
     cross_sections=std::clamp(cross_sections,2U,16U);
+    // Only the final few hundred metres of a tributary can overlap its main
+    // channel. Keep this list local to the mouth rather than searching the
+    // entire river for each water triangle.
+    std::vector<std::size_t> mouth_segments;
+    if (tributary && heightfield.config().generator_version >=
+            terrain::terrain_generator_confluence_blueprint_version &&
+        main_channel.size() >= 2U) {
+        const auto& mouth = points.back();
+        for (std::size_t i = 1U; i < main_channel.size(); ++i) {
+            const auto& a = main_channel[i - 1U];
+            const auto& b = main_channel[i];
+            const double dx = b.world_x - a.world_x;
+            const double dz = b.world_z - a.world_z;
+            const double length_squared = dx * dx + dz * dz;
+            if (length_squared <= 1.0e-12) continue;
+            const double t = std::clamp(((mouth.x - a.world_x) * dx +
+                (mouth.z - a.world_z) * dz) / length_squared, 0.0, 1.0);
+            if (std::hypot(mouth.x - std::lerp(a.world_x, b.world_x, t),
+                mouth.z - std::lerp(a.world_z, b.world_z, t)) < 320.0)
+                mouth_segments.push_back(i);
+        }
+    }
+    const auto main_bank_distance = [&](double x, double z) {
+        double closest = std::numeric_limits<double>::infinity();
+        for (const auto i : mouth_segments) {
+            const auto& a = main_channel[i - 1U];
+            const auto& b = main_channel[i];
+            const double dx = b.world_x - a.world_x;
+            const double dz = b.world_z - a.world_z;
+            const double t = std::clamp(((x - a.world_x) * dx + (z - a.world_z) * dz) /
+                (dx * dx + dz * dz), 0.0, 1.0);
+            const double radius = std::lerp(a.width, b.width, t) * 0.5;
+            closest = std::min(closest,
+                std::hypot(x - std::lerp(a.world_x, b.world_x, t),
+                    z - std::lerp(a.world_z, b.world_z, t)) - radius);
+        }
+        return closest;
+    };
     for (std::size_t index = 0U; index < points.size(); ++index) {
         const auto& point = points[index];
         const auto& previous = points[index == 0U ? index : index - 1U];
@@ -117,6 +157,9 @@ std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t
         const double normal_x = -tangent_z / length;
         const double normal_z = tangent_x / length;
         const double half_width = point.width * 0.5;
+        const bool near_main = !mouth_segments.empty() &&
+            std::hypot(point.x - points.back().x,
+                point.z - points.back().z) < 256.0;
         for (std::uint32_t cross = 0U; cross <= cross_sections; ++cross) {
             // Cosine spacing gives shallow shelves more samples than the deep centre.
             const double lateral = std::cos(std::numbers::pi * cross / cross_sections);
@@ -126,13 +169,15 @@ std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t
             // Its centreline elevation is correct at the mouth, but its side
             // vertices can sit a metre above the main sheet. Use the same
             // authored water owner as the ground at each overlap vertex.
-            const auto authored = heightfield.config().generator_version ==
+            const auto authored = heightfield.config().generator_version >=
                 terrain::terrain_generator_confluence_blueprint_version ?
                 heightfield.sample_authored_surface(x, z) :
                 terrain::TerrainAuthoredSurfaceSample{};
             double surface = authored.available && authored.water &&
                 std::isfinite(authored.water_surface) ? authored.water_surface + 0.02 : point.y;
-            if (tributary && authored.water && authored.water_surface < point.y - 0.08)
+            if (tributary && authored.water &&
+                (authored.water_surface < point.y - 0.08 ||
+                    (near_main && main_bank_distance(x, z) <= 0.5)))
                 surface -= 0.06;
             const float y = static_cast<float>(surface) + layer;
             const auto depth = static_cast<float>(std::max(0.0,
@@ -143,11 +188,70 @@ std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t
         }
     }
     for (std::uint32_t index = 0U; index + 1U < points.size(); ++index) {
+        const bool near_mouth = !mouth_segments.empty() &&
+            std::hypot(points[index].x - points.back().x,
+                points[index].z - points.back().z) < 256.0;
+        const auto append_triangle = [&](std::array<std::uint32_t, 3U> triangle) {
+            if (!near_mouth) {
+                mesh.indices.insert(mesh.indices.end(), triangle.begin(), triangle.end());
+                return;
+            }
+            // The main channel owns the union at the confluence. Trim the
+            // tributary where it enters the main water polygon, so two
+            // independently graded transparent sheets cannot draw there.
+            // The 0.5 m inset tolerates their different longitudinal lattices.
+            struct ClipVertex { std::uint32_t index; double distance; };
+            std::array<ClipVertex, 4U> input{};
+            for (std::size_t i = 0U; i < triangle.size(); ++i) {
+                const auto& p = mesh.vertices[triangle[i]].position;
+                input[i] = {triangle[i], main_bank_distance(p[0], p[2]) + 0.5};
+            }
+            std::array<ClipVertex, 4U> output{};
+            std::size_t count = 0U;
+            auto previous = input[2];
+            for (std::size_t i = 0U; i < triangle.size(); ++i) {
+                const auto current = input[i];
+                const bool previous_outside = previous.distance >= 0.0;
+                const bool current_outside = current.distance >= 0.0;
+                if (previous_outside != current_outside) {
+                    const auto& a = mesh.vertices[previous.index];
+                    const auto& b = mesh.vertices[current.index];
+                    double low = 0.0, high = 1.0;
+                    for (unsigned iteration = 0U; iteration < 7U; ++iteration) {
+                        const double mid = (low + high) * 0.5;
+                        const double x = std::lerp(a.position[0], b.position[0], mid);
+                        const double z = std::lerp(a.position[2], b.position[2], mid);
+                        const bool mid_outside = main_bank_distance(x, z) + 0.5 >= 0.0;
+                        if (mid_outside == previous_outside) low = mid;
+                        else high = mid;
+                    }
+                    const double t = (low + high) * 0.5;
+                    TerrainRenderVertex cut{};
+                    for (std::size_t axis = 0U; axis < 3U; ++axis)
+                        cut.position[axis] = static_cast<float>(
+                            std::lerp(static_cast<double>(a.position[axis]),
+                                static_cast<double>(b.position[axis]), t));
+                    cut.normal[1] = 1.0F;
+                    cut.water_depth = static_cast<float>(
+                        std::lerp(static_cast<double>(a.water_depth),
+                            static_cast<double>(b.water_depth), t));
+                    const auto cut_index = static_cast<std::uint32_t>(mesh.vertices.size());
+                    mesh.vertices.push_back(cut);
+                    visual.push_back(water_visual);
+                    output[count++] = {cut_index, 0.0};
+                }
+                if (current_outside) output[count++] = current;
+                previous = current;
+            }
+            for (std::size_t i = 2U; i < count; ++i)
+                mesh.indices.insert(mesh.indices.end(),
+                    {output[0].index, output[i - 1U].index, output[i].index});
+        };
         for (std::uint32_t cross = 0U; cross < cross_sections; ++cross) {
             const auto first = base + index * (cross_sections + 1U) + cross;
             const auto second = first + cross_sections + 1U;
-            mesh.indices.insert(mesh.indices.end(), {first, second, first + 1U,
-                first + 1U, second, second + 1U});
+            append_triangle({first, second, first + 1U});
+            append_triangle({first + 1U, second, second + 1U});
         }
     }
     return points.size() - 1U;
@@ -1396,6 +1500,9 @@ MetroOverviewMesh build_metro_overview(
     if (terrain::terrain_generator_is_blueprint(config.generator_version)) {
         const auto waterways = heightfield.authored_waterways();
         const auto lakes = heightfield.authored_lakes();
+        const std::span<const terrain::TerrainAuthoredRiverPoint> main_channel =
+            waterways.empty() ? std::span<const terrain::TerrainAuthoredRiverPoint>{} :
+                waterways.front().centerline;
         const double overview_water_offset=coarse_only?-0.06:
             metro_overview_water_surface_offset_m;
         const auto interpolate = [](double a, double b, double t) {
@@ -1407,7 +1514,8 @@ MetroOverviewMesh build_metro_overview(
             std::vector<OverviewWaterRibbonPoint> strip;
             const auto flush_strip = [&] {
                 const auto segments = append_water_strip(result.terrain, result.terrain_visual,
-                    strip, heightfield, overview_water_offset, 16U, !waterway.main_channel);
+                    strip, heightfield, overview_water_offset, 16U,
+                    !waterway.main_channel, main_channel);
                 result.authored_river_segments += segments;
                 if (!waterway.main_channel) result.authored_tributary_segments += segments;
                 strip.clear();
@@ -2109,25 +2217,35 @@ MetroOverviewMesh build_metro_resident_landscape(
                 return found->second;
             const double x=point.x*minimum_size,z=point.z*minimum_size;
             const auto sampled=sample_at(x,z);
-            const double sx=(sample_at(x+8.0,z).height-sample_at(x-8.0,z).height)/16.0;
-            const double sz=(sample_at(x,z+8.0).height-sample_at(x,z-8.0).height)/16.0;
+            const float east=sample_at(x+8.0,z).height;
+            const float west=sample_at(x-8.0,z).height;
+            const float south=sample_at(x,z+8.0).height;
+            const float north=sample_at(x,z-8.0).height;
+            const double sx=(east-west)/16.0;
+            const double sz=(south-north)/16.0;
             const double ny=1.0/std::sqrt(1.0+sx*sx+sz*sz);
             const auto index=static_cast<std::uint32_t>(result.terrain.vertices.size());
             result.terrain.vertices.push_back({{static_cast<float>(x),sampled.height,
                 static_cast<float>(z)},{static_cast<float>(-sx*ny),static_cast<float>(ny),
                 static_cast<float>(-sz*ny)},-2.0F});
             const auto& bank=sampled.authored;
+            const float curvature=heightfield.config().generator_version==
+                terrain::terrain_generator_erosion_blueprint_version && bank.available &&
+                (bank.landform==terrain::TerrainLandform::Mountain ||
+                 bank.landform==terrain::TerrainLandform::Ridge) ?
+                std::clamp((sampled.height-(north+south+west+east)*.25F)/1.5F+.5F,
+                    0.0F,1.0F) : .5F;
             if(bank.available) result.terrain.vertices.back().shore_distance=
                 static_cast<float>(std::max(0.0,bank.river_bank_distance));
             if(bank.available && bank.landform==terrain::TerrainLandform::Floodplain &&
                 bank.river_bank_distance<36.0) {
                 result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
                     terrain::WaterBodyType::River,
-                    static_cast<float>(std::clamp(.30+.70*bank.river_bank_distance/36.0,0.0,1.0)),.5F));
+                    static_cast<float>(std::clamp(.30+.70*bank.river_bank_distance/36.0,0.0,1.0)),curvature));
             } else {
                 const auto cover=bank.available&&!bank.water?bank.land_cover:
                     terrain::TerrainLandCover::OpenLand;
-                result.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(cover,.5F));
+                result.terrain_visual.push_back(terrain::pack_terrain_visual_land_cover(cover,curvature));
             }
             vertex_indices.emplace(point,index);
             return index;
@@ -2216,12 +2334,17 @@ MetroOverviewMesh build_metro_resident_landscape(
     if(include_water && terrain::terrain_generator_is_blueprint(heightfield.config().generator_version)) {
         result.continuous_water_surface=true;
         constexpr double water_offset=0.02;
-        for(const auto& waterway:heightfield.authored_waterways()) {
+        const auto waterways=heightfield.authored_waterways();
+        const std::span<const terrain::TerrainAuthoredRiverPoint> main_channel =
+            waterways.empty() ? std::span<const terrain::TerrainAuthoredRiverPoint>{} :
+                waterways.front().centerline;
+        for(const auto& waterway:waterways) {
             std::vector<OverviewWaterRibbonPoint> strip;
             std::uint32_t strip_cross_sections=8U;
             const auto flush=[&] {
                 const auto count=append_water_strip(result.terrain,result.terrain_visual,
-                    strip,heightfield,water_offset,strip_cross_sections,!waterway.main_channel);
+                    strip,heightfield,water_offset,strip_cross_sections,
+                    !waterway.main_channel,main_channel);
                 result.authored_river_segments+=count;
                 if(!waterway.main_channel) result.authored_tributary_segments+=count;
                 strip.clear();

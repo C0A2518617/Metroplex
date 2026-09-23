@@ -328,7 +328,7 @@ window.applySystemScreens = state => {
       '小さな道路、住宅ゾーン、電力・上水・下水と2か所の駅前候補を含みます。通常の資金・経済・解放条件で鉄道を目指します。',
       'Includes a small road, residential zoning, power, water, sewage, and two candidate station areas. Reach rail using normal money, economy, and unlock progression.')
     : uiString('空の土地からすべてを建設します。', 'Build everything from empty land.');
-  const authoredRiverTerrace = Number(newWorld.terrainGenerator || 0) === 4;
+  const automaticWaterProfile = newWorld.waterEnabled && !newWorld.waterAdjustable;
   const mountainBasin = newWorld.blueprintPreset === 'MountainBasin';
   const lakesideBasin = newWorld.blueprintPreset === 'LakesideBasin';
   document.getElementById('newWorldTerrainNote').textContent = lakesideBasin
@@ -339,7 +339,7 @@ window.applySystemScreens = state => {
         'Mountain Basin: Safe terrace land is limited and the rim is steep; choose flat sites and use long approaches for grades.')
       : uiString('河川段丘：川沿いの氾濫原、建設しやすい段丘、起伏ある丘陵が共存します。',
         'River Terrace: Floodplain beside the river, buildable terraces, and rolling hills coexist.');
-  document.getElementById('newWorldWater').textContent = authoredRiverTerrace
+  document.getElementById('newWorldWater').textContent = automaticWaterProfile
     ? uiString('自動（河川勾配）', 'Automatic river profile')
     : newWorld.waterEnabled ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : uiString('無効', 'Disabled');
   document.getElementById('newWorldWaterDown').disabled = !newWorld.waterAdjustable;
@@ -352,7 +352,7 @@ window.applySystemScreens = state => {
   document.getElementById('newWorldNote').textContent = newWorld.tutorialEnabled
     ? (english ? `Creates a new city for “${tutorialCourse}”. Progress is saved with the city.` :
       `「${tutorialCourse}」を開始する新しい都市です。進行状況は都市と一緒に保存されます。`)
-    : authoredRiverTerrace
+    : automaticWaterProfile
       ? lakesideBasin
         ? uiString('山地に囲まれた盆地を川が貫き、下流側に広い湖畔と湿地を持つ地形です。',
           'A mountain basin crossed by a river, with a broad downstream lake and wetlands.')

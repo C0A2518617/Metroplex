@@ -47,11 +47,13 @@ ATM_INLINE AtmosphereOpticalDepth atmosphere_optical_depth(float distanceMetres,
     const float wet = ATM_CLAMP(rain, 0.0f, 1.0f);
     // Molecular scattering remains aloft; low aerosols collect in valleys.
     // Rain increases the low layer without painting nearby roofs with fog.
+    // Keep remote ridgelines separated even on a clear day; most of the
+    // added air is molecular and therefore does not obscure nearby streets.
     result.molecular = atmosphere_height_optical_length(distanceMetres,
-        eyeHeight, surfaceHeight, 8000.0f) * (0.000008f + air * 0.000006f);
+        eyeHeight, surfaceHeight, 8000.0f) * (0.000010f + air * 0.000007f);
     result.aerosol = atmosphere_height_optical_length(distanceMetres,
         eyeHeight, surfaceHeight, 420.0f + wet * 380.0f) *
-        (0.000025f + air * 0.000025f + wet * 0.000190f);
+        (0.000029f + air * 0.000027f + wet * 0.000190f);
     return result;
 }
 

@@ -108,15 +108,20 @@ inline double alpine_valley_profile(double distance, double width) noexcept {
 
 // V9 alpine catchments. Eight unequal trunk valleys originate beneath a
 // fractured summit; paired tributaries and headwater gullies join each trunk
-// downstream. Width increases with accumulated drainage toward the mountain
-// toe. Distances are measured in metres so the same watershed survives every
-// terrain tile and mesh LOD.
+// downstream. The V12 hierarchy narrows and deepens branches and adds
+// downhill grooves that join their parent headwaters. Distances are measured
+// in metres so the same watershed survives every terrain tile and mesh LOD.
 inline TerrainDrainage alpine_radial_drainage(double q, double angle,
-    double phase, double physical_radius) noexcept {
+    double phase, double physical_radius, bool hierarchical = false) noexcept {
     TerrainDrainage result{};
     if (q < 0.035 || q > 1.27) return result;
     const double radius = std::max(80.0, q * physical_radius);
-    double trunk = 0.0, branch = 0.0, gully = 0.0;
+    // Headwaters can be sharp on the high mountain, but the mountain toe
+    // needs a broad receiving valley. Blend the V12 details back into the
+    // established V9/V11 cross-section before the alluvial apron and plains.
+    const double fine_weight = hierarchical ?
+        1.0 - drainage_ramp(0.60, 0.88, q) : 0.0;
+    double trunk = 0.0, branch = 0.0, gully = 0.0, groove = 0.0;
     constexpr int count = 8;
     for (int i = 0; i < count; ++i) {
         const double identity = static_cast<double>(i);
@@ -124,7 +129,8 @@ inline TerrainDrainage alpine_radial_drainage(double q, double angle,
             0.105 * std::sin(identity * 2.31 + phase) +
             0.085 * std::sin(q * (3.7 + 0.19 * identity) + identity * 1.73);
         const double relative = radius * drainage_angular_distance(angle, bearing);
-        const double trunk_width = 85.0 + 170.0 * q;
+        const double trunk_width = 85.0 + 170.0 * q -
+            fine_weight * (15.0 + 55.0 * q);
         trunk = std::max(trunk, alpine_valley_profile(relative, trunk_width));
         const double merge = 0.90 + 0.05 * std::sin(identity * 1.91 + phase);
         const double split = (0.24 + 0.045 * std::sin(identity * 2.43 + phase)) *
@@ -135,7 +141,8 @@ inline TerrainDrainage alpine_radial_drainage(double q, double angle,
             const double child = bearing + side * split +
                 split * 0.14 * std::sin(q * 8.0 + identity * 2.7 + side);
             const double child_distance = radius * drainage_angular_distance(angle, child);
-            const double branch_width = 45.0 + 125.0 * q;
+            const double branch_width = 45.0 + 125.0 * q -
+                fine_weight * (18.0 + 53.0 * q);
             branch = std::max(branch, alpine_valley_profile(child_distance, branch_width));
             // Two unequal headwaters per branch join at different downstream
             // positions. Their offset vanishes at the confluence, so the
@@ -157,15 +164,42 @@ inline TerrainDrainage alpine_radial_drainage(double q, double angle,
                     angle, child + headwater_split + headwater_curve);
                 const double leaf_life = drainage_ramp(0.16, 0.29, q) *
                     (1.0 - drainage_ramp(join - 0.07, join + 0.035, q));
+                const double gully_width = 28.0 + 74.0 * q -
+                    fine_weight * (12.0 + 32.0 * q);
                 gully = std::max(gully, leaf_life *
-                    alpine_valley_profile(leaf_distance, 28.0 + 74.0 * q));
+                    alpine_valley_profile(leaf_distance, gully_width));
+                if (fine_weight > 0.0) {
+                    // A narrow outside groove joins its headwater before the
+                    // headwater joins the branch. All offsets shrink toward
+                    // increasing q, the downhill direction on this mass.
+                    const double groove_join = join - 0.13;
+                    const double groove_span = 0.037 + 0.003 *
+                        ((i * 3 + (fork > 0 ? 1 : 0)) % 4);
+                    const double groove_split = side *
+                        groove_span *
+                        (1.0 - drainage_ramp(groove_join - 0.19,
+                            groove_join, q));
+                    const double groove_distance = radius *
+                        drainage_angular_distance(angle,
+                            child + headwater_split + headwater_curve + groove_split);
+                    const double groove_life = drainage_ramp(0.15, 0.26, q) *
+                        (1.0 - drainage_ramp(groove_join - 0.05,
+                            groove_join + 0.02, q));
+                    groove = std::max(groove, fine_weight * groove_life *
+                        alpine_valley_profile(groove_distance, 9.0 + 20.0 * q));
+                }
             }
         }
     }
     const double envelope = drainage_ramp(0.075, 0.23, q) *
         (1.0 - drainage_ramp(0.97, 1.23, q));
-    result.incision = envelope * std::max({trunk * (0.68 + 0.28 * q),
-        branch * (0.38 + 0.24 * q), gully * (0.23 + 0.11 * q)});
+    result.incision = hierarchical ?
+        envelope * std::max({trunk * (0.68 + 0.28 * q),
+            branch * (0.38 + 0.24 * q + fine_weight * (0.18 + 0.05 * q)),
+            gully * (0.23 + 0.11 * q + fine_weight * (0.16 + 0.06 * q)),
+            groove * (0.19 + 0.07 * q)}) :
+        envelope * std::max({trunk * (0.68 + 0.28 * q),
+            branch * (0.38 + 0.24 * q), gully * (0.23 + 0.11 * q)});
     result.deposition = drainage_ramp(0.80, 0.98, q) *
         (1.0 - drainage_ramp(1.11, 1.25, q)) *
         std::max(trunk, branch * 0.52);

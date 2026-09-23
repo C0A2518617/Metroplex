@@ -215,6 +215,22 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     float3 bed=float3(.18f,.155f,.105f)*(1+grain)*(.16f+day*.80f+night*.06f);
     float3 transmission=exp(-depth*float3(.90f,.39f,.24f));
     body=lerp(body,bed,transmission);
+    const float suspendedLight=(1.0f-exp(-depth*1.1f))*exp(-depth*.48f);
+    body+=float3(.004f,.035f,.028f)*suspendedLight*day;
+    // The bottom remains readable in the first few metres, then gives way
+    // continuously to the deeper green body. Small moving light filaments
+    // appear only over the shallow bed and fade before their footprint aliases
+    // at distant LODs; they do not change the physical shoreline geometry.
+    const float shoal=1.0f-smoothstep(.35f,3.2f,depth);
+    const float footprint=max(length(ddx(xz)),length(ddy(xz)));
+    [branch] if (shoal>0.0f && footprint<1.8f && day>.02f) {
+        const float2 causticUv=xz*.57f+float2(.017f,-.023f)*seconds;
+        const float warp=waterGradientNoise(causticUv*.37f+17.0f)*.22f;
+        const float filament=1.0f-smoothstep(.025f,.12f,
+            abs(waterGradientNoise(causticUv+warp)-.035f));
+        const float visibility=shoal*(1.0f-smoothstep(.40f,1.8f,footprint));
+        body+=float3(.010f,.027f,.018f)*filament*visibility*day;
+    }
     // GGX finite roughness and normal variance preserve the energy of waves
     // too small for a pixel, instead of turning them into bright round stamps.
     float variance=dot(ddx(n),ddx(n))+dot(ddy(n),ddy(n));

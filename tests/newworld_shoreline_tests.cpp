@@ -115,7 +115,86 @@ int main() {
         << rise_x << ',' << rise_z << " bank=" << rise_bank << '\n';
     std::cout << "mouth_bend_m=" << mouth_bend << " final_ten_segment_drop_m="
         << mouth_drop << '\n';
+    // The V12 water union is a separate geometry contract: tributary faces
+    // stop at the main channel, while the main sheet covers the junction.
+    // Check triangle centroids rather than unused clipped source vertices.
+    auto union_config = config;
+    union_config.generator_version = terrain::terrain_generator_erosion_blueprint_version;
+    terrain::TerrainHeightfield union_field(union_config);
+    const auto union_waterways = union_field.authored_waterways();
+    const auto mouth = std::find_if(union_waterways.begin(), union_waterways.end(),
+        [](const auto& waterway) { return !waterway.main_channel &&
+            !waterway.centerline.empty(); });
+    if (union_waterways.empty() || mouth == union_waterways.end()) return 3;
+    const auto mouth_position = mouth->centerline.back();
+    double shoulder_width = 0.0;
+    double fan_width = 0.0;
+    unsigned shoulder_samples = 0U, fan_samples = 0U;
+    for (const auto& p : mouth->centerline) {
+        const double distance = std::hypot(p.world_x - mouth_position.world_x,
+            p.world_z - mouth_position.world_z);
+        if (distance >= 300.0 && distance <= 450.0) {
+            shoulder_width = std::max(shoulder_width, p.width);
+            ++shoulder_samples;
+        }
+        if (distance >= 80.0 && distance <= 130.0) {
+            fan_width = std::max(fan_width, p.width);
+            ++fan_samples;
+        }
+    }
+    std::cout << "v12_mouth_width_m=" << mouth_position.width
+        << " fan_width_m=" << fan_width
+        << " upstream_width_m=" << shoulder_width << '\n';
+    const transport::RoadWorldPosition union_focus{
+        mouth_position.world_x, mouth_position.world_z};
+    const auto union_mesh = graphics::build_metro_resident_landscape(union_field,
+        {union_focus.x - 512.0, union_focus.y - 512.0,
+            union_focus.x + 512.0, union_focus.y + 512.0}, union_focus, true);
+    const auto main_segments = union_mesh.authored_river_segments -
+        union_mesh.authored_tributary_segments;
+    const std::size_t tributary_first_index = union_mesh.core_index_count +
+        union_mesh.horizon_skirt_index_count + main_segments * 8U * 6U;
+    if (union_mesh.authored_tributary_segments == 0U ||
+        tributary_first_index >= union_mesh.terrain.indices.size()) return 4;
+    const auto& main_channel = union_waterways.front().centerline;
+    const auto main_bank_distance = [&](double x, double z) {
+        double closest = std::numeric_limits<double>::infinity();
+        for (std::size_t i = 1U; i < main_channel.size(); ++i) {
+            const auto& a = main_channel[i - 1U];
+            const auto& b = main_channel[i];
+            const double dx = b.world_x - a.world_x;
+            const double dz = b.world_z - a.world_z;
+            const double length_squared = dx * dx + dz * dz;
+            if (length_squared <= 1.0e-12) continue;
+            const double t = std::clamp(((x - a.world_x) * dx +
+                (z - a.world_z) * dz) / length_squared, 0.0, 1.0);
+            closest = std::min(closest, std::hypot(
+                x - std::lerp(a.world_x, b.world_x, t),
+                z - std::lerp(a.world_z, b.world_z, t)) -
+                std::lerp(a.width, b.width, t) * 0.5);
+        }
+        return closest;
+    };
+    std::size_t checked_mouth_faces = 0U;
+    double deepest_overlap = 0.0;
+    for (std::size_t i = tributary_first_index;
+        i + 2U < union_mesh.terrain.indices.size(); i += 3U) {
+        double x = 0.0, z = 0.0;
+        for (std::size_t vertex = 0U; vertex < 3U; ++vertex) {
+            const auto& p = union_mesh.terrain.vertices[
+                union_mesh.terrain.indices[i + vertex]].position;
+            x += p[0] / 3.0; z += p[2] / 3.0;
+        }
+        if (std::hypot(x - union_focus.x, z - union_focus.y) > 150.0) continue;
+        deepest_overlap = std::min(deepest_overlap, main_bank_distance(x, z));
+        ++checked_mouth_faces;
+    }
+    std::cout << "v12_confluence_faces=" << checked_mouth_faces
+        << " deepest_main_overlap_m=" << deepest_overlap << '\n';
     return sampled > 0U && maximum_error < 0.1 && large_error == 0U &&
         largest_rise < 0.5 && mouth_bend > 100.0 &&
-        mouth_drop >= 0.0 && mouth_drop < 3.0 ? 0 : 2;
+        mouth_drop >= 0.0 && mouth_drop < 3.0 &&
+        checked_mouth_faces > 0U && deepest_overlap > -1.0 &&
+        mouth_position.width > 54.0 && fan_samples > 0U && fan_width > 30.0 &&
+        shoulder_samples > 0U && shoulder_width < 22.0 ? 0 : 2;
 }

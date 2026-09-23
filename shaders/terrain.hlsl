@@ -474,8 +474,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // The masks stay continuous across residency and quality changes.
     const float geologyPatch = terrainPatch36 * .45f +
         terrainPatch78 * .25f + terrainPatch12 * .30f;
-    const float shoulder = saturate((.53f - material_curvature) * 1.4f);
-    const float hollow = saturate((material_curvature - .45f) * 1.3f);
+    // The packed curvature is height minus the four-neighbour mean:
+    // values above 0.5 are convex shoulders, below 0.5 are drainage hollows.
+    // Keeping that sign consistent with the terrain builder makes exposed
+    // rock follow ridges while soil/scree collects in connected gullies.
+    const float shoulder = saturate((material_curvature - .47f) * 1.4f);
+    const float hollow = saturate((.55f - material_curvature) * 1.3f);
     const float rockExposure = (far_macro - .5f) * 5.0f -
         (geologyPatch - .5f) * 19.0f -
         (terrainPatch12 - .5f) * 8.0f - shoulder * 4.0f +
@@ -493,6 +497,18 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     rock_f = saturate(rock_f + highland * highland_rock *
         smoothstep(.42f, .77f, geologyPatch) *
         smoothstep(9.0f, 30.0f, slope_deg) * .62f);
+    // Shape-driven exposure belongs to upland slopes only. Convex spurs shed
+    // thin cover; concave, moderate slopes retain colluvium. The steepest
+    // faces remain rock regardless of curvature, and the buildable basin
+    // stays governed by its existing smooth terrain/material rules.
+    const float uplandFace = highland * smoothstep(12.0f, 32.0f, slope_deg);
+    const float ridgeExposure = uplandFace * shoulder;
+    const float drainageDeposit = uplandFace * hollow *
+        (1.0f - smoothstep(42.0f, 58.0f, slope_deg));
+    rock_f = saturate(rock_f + ridgeExposure * .22f * (1.0f - rock_f) -
+        drainageDeposit * .20f * rock_f);
+    soil_f = saturate(soil_f * (1.0f - ridgeExposure * .18f) +
+        drainageDeposit * .20f * (1.0f - rock_f));
     // Class interpolation differs between resident and kilometre-scale
     // meshes. Even the residual 8% rock weight outlines whole page islands.
     // Cinematic rock exposure follows physical slope, not that vertex code.
@@ -500,6 +516,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         smoothstep(5.30f, 6.0f, land_cover) *
         smoothstep(.48f, .78f, geologyPatch) *
         smoothstep(12.0f, 33.0f, slope_deg) * .48f);
+    soil_f = min(soil_f, 1.0f - rock_f);
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
     const bool height_shore_allowed = input.shoreDistance < 0 && (fixture == 3 || fixture == 4);
     const float height_shore = height_shore_allowed ?
@@ -834,28 +851,21 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         float2(23.0f, -31.0f), seed ^ 0x57544832U, 42.0f);
     const float weather7 = terrain_hash01(weatherDomain +
         float2(-17.0f, 11.0f), seed ^ 0x57544833U, 7.0f);
-    // The warped 7/18 m field produces interrupted drainage seams without
-    // parallel periodic lines. Suppress them before their width is subpixel.
-    const float erosionField = weather7 * .78f + weather18 * .22f;
-    const float erosionWidth = fwidth(erosionField);
-    const float erosionCut = (1.0f - smoothstep(.025f, .095f,
-        abs(erosionField - .48f))) *
-        (1.0f - smoothstep(.055f, .15f, erosionWidth)) *
-        smoothstep(12.0f, 38.0f, slope_deg);
+    // Broad weathering values retain mineral variation without tracing a
+    // constant-value line across exposed slopes. Such lines read as synthetic
+    // contour swirls once the 7 m field approaches screen resolution.
     const float rockValue = saturate(weather18 * .30f +
         weather42 * .24f + weather7 * .23f +
         geologyPatch * .23f);
     const float3 exposedRockColor = lerp(
         float3(.095f, .091f, .078f),
         lerp(float3(.208f, .202f, .181f),
-            float3(.294f, .267f, .216f), regionalDryness), rockValue) *
-        (1.0f - erosionCut * .32f);
+            float3(.294f, .267f, .216f), regionalDryness), rockValue);
     const float3 exposedSoilColor = lerp(
         float3(.113f, .088f, .060f),
         float3(.306f, .225f, .141f),
         saturate(weather18 * .27f + weather42 * .21f +
-            weather7 * .29f + hollow * .23f)) *
-        (1.0f - erosionCut * .16f);
+            weather7 * .29f + hollow * .23f));
     const float midFootprint = max(length(dpdx), length(dpdy));
     const float photoRetain = 1.0f - smoothstep(.30f, 2.0f,
         midFootprint);
@@ -905,7 +915,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         rock_f + soil_f * .55f + dryTurf * .25f);
     const float surfaceFootprint = max(length(ddx(input.worldPosition)),
         length(ddy(input.worldPosition)));
-    const float reliefFade = 1.0f - smoothstep(.70f, 8.0f,
+    // Fade the small-scale structural field before its level curves occupy
+    // only a few pixels. Larger rock/soil distribution and mesh normals stay.
+    const float reliefFade = 1.0f - smoothstep(.50f, 3.0f,
         surfaceFootprint);
     if (mineralSurfaceWeight > .001f && reliefFade > 0.0f) {
         const float reliefMetres = lerp(3.0f, 7.0f,
@@ -916,10 +928,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float3 tangentGradient = structure.xyz - normal *
             dot(structure.xyz, normal);
         normal = normalize(normal - tangentGradient *
-            (influence * .25f / max(1.0f, length(tangentGradient))));
-        color *= 1.0f + (structure.w - .72f) * influence * .16f;
+            (influence * .065f / max(1.0f, length(tangentGradient))));
+        color *= 1.0f + (structure.w - .72f) * influence * .035f;
         surface_roughness = saturate(surface_roughness +
-            (1.0f - structure.w) * influence * .035f);
+            (1.0f - structure.w) * influence * .012f);
     }
     const float3 sun = normalize(sunDirection);
     const float ndotl = saturate(dot(normal, sun));

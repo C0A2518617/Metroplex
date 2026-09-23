@@ -1,6 +1,6 @@
 param(
     [string]$Save,
-    [ValidateSet('river-terrace','lakeside-basin','coastal')][string]$FreshTerrain,
+    [ValidateSet('river-terrace','mountain-basin','lakeside-basin','coastal')][string]$FreshTerrain,
     [UInt64]$Seed=1000,
     [switch]$ShoreCamera,
     [switch]$ConfluenceCamera,

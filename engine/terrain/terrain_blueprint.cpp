@@ -457,7 +457,7 @@ std::uint64_t terrain_macro_boundary_seed(std::uint64_t world_seed,
 }
 
 TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
-    if (config.blueprint_version < 1U || config.blueprint_version > 4U) throw std::invalid_argument("unsupported terrain blueprint version");
+    if (config.blueprint_version < 1U || config.blueprint_version > 5U) throw std::invalid_argument("unsupported terrain blueprint version");
     if (config.preset != TerrainBlueprintPreset::RiverTerrace &&
         config.preset != TerrainBlueprintPreset::MountainBasin &&
         config.preset != TerrainBlueprintPreset::LakesideBasin) {
@@ -956,7 +956,7 @@ bool TerrainBlueprint::validate(std::string* error) const {
         if (error != nullptr) *error = message;
         return false;
     };
-    if (config_.blueprint_version < 1U || config_.blueprint_version > 4U) return fail("unsupported blueprint version");
+    if (config_.blueprint_version < 1U || config_.blueprint_version > 5U) return fail("unsupported blueprint version");
     if (config_.preset != TerrainBlueprintPreset::RiverTerrace &&
         config_.preset != TerrainBlueprintPreset::MountainBasin &&
         config_.preset != TerrainBlueprintPreset::LakesideBasin) {
@@ -1299,7 +1299,8 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         if (config_.blueprint_version >= 2U) {
             const auto flow = config_.blueprint_version >= 3U ?
                 alpine_radial_drainage(q, angle, phase,
-                    std::sqrt(mountain.major_radius * mountain.minor_radius)) :
+                    std::sqrt(mountain.major_radius * mountain.minor_radius),
+                    config_.blueprint_version >= 5U) :
                 radial_drainage(q, angle, phase,
                     std::sqrt(mountain.major_radius * mountain.minor_radius),
                     config_.preset == TerrainBlueprintPreset::MountainBasin);
@@ -1402,7 +1403,16 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         if (valley_weight > 0.42 && result.landform != TerrainLandform::River) {
             result.land_cover = TerrainLandCover::RiparianForest;
         }
-        const double stream_width = std::clamp(nearest.width * 0.10, 6.0, 18.0) *
+        // Flare only the physical mouth. A fraction of the full tributary
+        // length turned the last kilometre into a straight-sided sandy
+        // triangle. Distance from the projected centreline point keeps each
+        // cross-section coherent and makes the widening a short curved fan.
+        const double mouth_distance = length(subtract(nearest.position,
+            valleys_[index].centerline.back().position));
+        const double confluence_spread = config_.blueprint_version >= 5U ?
+            42.0 * (1.0 - smoothstep(40.0, 220.0, mouth_distance)) : 0.0;
+        const double stream_width =
+            (std::clamp(nearest.width * 0.10, 6.0, 18.0) + confluence_spread) *
             smoothstep(0.38, 0.56, nearest.longitudinal);
         if (stream_width > 0.05 && nearest.absolute_distance <= stream_width * 0.5) {
             const double normalized = nearest.absolute_distance / (stream_width * 0.5);

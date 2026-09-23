@@ -124,7 +124,8 @@ std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& con
     TerrainBlueprintConfig blueprint_config{};
     blueprint_config.seed = config.seed;
     blueprint_config.preset = config.blueprint_preset;
-    blueprint_config.blueprint_version = config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
+    blueprint_config.blueprint_version = config.generator_version == terrain_generator_erosion_blueprint_version ? 5U :
+        config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
         config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
         config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
     return std::make_shared<const TerrainBlueprint>(TerrainBlueprint::generate(blueprint_config));
@@ -188,7 +189,8 @@ const TerrainBlueprint* cached_blueprint(const TerrainConfig& config) noexcept {
             TerrainBlueprintConfig blueprint_config{};
             blueprint_config.seed = config.seed;
             blueprint_config.preset = config.blueprint_preset;
-            blueprint_config.blueprint_version = config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
+            blueprint_config.blueprint_version = config.generator_version == terrain_generator_erosion_blueprint_version ? 5U :
+                config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
                 config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
                 config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
             cache.blueprint = TerrainBlueprint::generate(blueprint_config);
@@ -765,7 +767,13 @@ std::vector<TerrainAuthoredWaterway> TerrainHeightfield::authored_waterways() co
                 !std::isfinite(point.elevation) || !std::isfinite(point.width)) continue;
             double width = point.width * width_scale;
             if (!main_channel) {
-                width = std::clamp(width, 6.0, 18.0) *
+                const auto& mouth = source.back().position;
+                const double mouth_distance = std::hypot(
+                    point.position.x - mouth.x, point.position.z - mouth.z);
+                const double spread = config_.generator_version >=
+                    terrain_generator_erosion_blueprint_version ?
+                    42.0 * (1.0 - smoothstep(40.0, 220.0, mouth_distance)) : 0.0;
+                width = (std::clamp(width, 6.0, 18.0) + spread) *
                     smoothstep(0.38, 0.56, point.longitudinal);
             }
             if (width <= 0.05) continue;

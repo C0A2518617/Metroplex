@@ -83,9 +83,15 @@ foreach ($view in $Views) {
                     -RedirectStandardError (Join-Path $folder 'stderr.log')
             } finally { $env:LOCALAPPDATA = $oldLocal }
             $null = $process.Handle
-            if (!$process.WaitForExit($TimeoutSeconds * 1000)) {
-                $process.Kill(); $process.WaitForExit()
-                throw "Capture timed out: $stem"
+            $peakWorkingSetBytes = [long]0
+            $captureTimer = [Diagnostics.Stopwatch]::StartNew()
+            while (!$process.WaitForExit(500)) {
+                $process.Refresh()
+                $peakWorkingSetBytes = [Math]::Max($peakWorkingSetBytes, $process.WorkingSet64)
+                if ($captureTimer.Elapsed.TotalSeconds -ge $TimeoutSeconds) {
+                    $process.Kill(); $process.WaitForExit()
+                    throw "Capture timed out: $stem"
+                }
             }
             if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $bmp -PathType Leaf)) {
                 throw "Capture failed: $stem (exit $($process.ExitCode)); see $folder/stderr.log"
@@ -115,6 +121,7 @@ foreach ($view in $Views) {
                 view=$view; mode=$mode; debug=$debug; terrain=$job.Terrain; play_city=$job.PlayCity
                 recommended_hour=$job.RecommendedHour
                 image=$bmp; sha256=(Get-FileHash -LiteralPath $bmp -Algorithm SHA256).Hash.ToLowerInvariant()
+                peak_working_set_bytes=$peakWorkingSetBytes
                 arguments=$args
             }
             $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $output 'capture-manifest.json') -Encoding utf8

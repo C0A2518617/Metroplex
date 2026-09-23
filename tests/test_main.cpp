@@ -11229,7 +11229,8 @@ void persistence_tests() {
              terrain::terrain_generator_landform_hachiyo_version,
              terrain::terrain_generator_alpine_blueprint_version,
              terrain::terrain_generator_alpine_hachiyo_version,
-             terrain::terrain_generator_confluence_blueprint_version}) {
+             terrain::terrain_generator_confluence_blueprint_version,
+             terrain::terrain_generator_erosion_blueprint_version}) {
         terrain::TerrainConfig versioned_config{};
         versioned_config.fixture = terrain::TerrainFixture::RiverValley;
         versioned_config.seed = 0x5445525241434534ULL;
@@ -13860,6 +13861,7 @@ void metro_view_tests() {
              terrain::terrain_generator_landform_hachiyo_version,
              terrain::terrain_generator_alpine_blueprint_version,
              terrain::terrain_generator_confluence_blueprint_version,
+             terrain::terrain_generator_erosion_blueprint_version,
              terrain::terrain_generator_alpine_hachiyo_version}) {
         auto regional_config=blueprint_overview_config;
         regional_config.generator_version=version;

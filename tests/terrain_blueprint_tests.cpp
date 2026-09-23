@@ -497,10 +497,11 @@ void compatibility_boundary_tests() {
     // New World explicitly selects V6 without mutating this compatibility
     // boundary.
     CHECK(terrain_generator_current_version == 3U);
-    CHECK(terrain_generator_max_supported_version == terrain_generator_confluence_blueprint_version);
+    CHECK(terrain_generator_max_supported_version == terrain_generator_erosion_blueprint_version);
     CHECK(terrain_generator_alpine_blueprint_version == 9U);
     CHECK(terrain_generator_alpine_hachiyo_version == 10U);
     CHECK(terrain_generator_confluence_blueprint_version == 11U);
+    CHECK(terrain_generator_erosion_blueprint_version == 12U);
     CHECK(terrain_generator_blueprint_version == 6U);
     TerrainConfig obsolete{};
     obsolete.generator_version = 4U;
@@ -873,6 +874,55 @@ void connected_drainage_tests() {
     CHECK(hachiyo_fan.deposition > 0.1);
 }
 
+void hierarchical_mountain_tests() {
+    using namespace metroplex::terrain;
+    constexpr double phase = 0.31;
+    constexpr double q = 0.55;
+    constexpr double radius = 3'200.0;
+    const double trunk = phase + 0.105 * std::sin(phase) +
+        0.085 * std::sin(q * 3.7);
+    const double split = (0.24 + 0.045 * std::sin(phase)) *
+        (1.0 - drainage_ramp(0.90 + 0.05 * std::sin(phase) - 0.32,
+            0.90 + 0.05 * std::sin(phase), q));
+    const double branch = trunk + split +
+        split * 0.14 * std::sin(q * 8.0 + 1.0);
+    const auto old_branch = alpine_radial_drainage(q, branch, phase, radius);
+    const auto new_branch = alpine_radial_drainage(q, branch, phase, radius, true);
+    CHECK(new_branch.incision > old_branch.incision + 0.10);
+    CHECK(new_branch.incision <= 1.0);
+    // Preserve the old V9/V11 analytic geometry exactly when hierarchy is off.
+    CHECK(old_branch.incision ==
+        alpine_radial_drainage(q, branch, phase, radius, false).incision);
+    CHECK(alpine_radial_drainage(1.30, branch, phase, radius, true).incision == 0.0);
+    // Sharp upper catchments must return to a broad receiving valley before
+    // reaching the buildable foothill and alluvial bank.
+    for (const double outlet_q : {0.90, 1.00}) {
+        for (int i = 0; i < 64; ++i) {
+            const double angle = 2.0 * std::numbers::pi * i / 64.0;
+            CHECK(alpine_radial_drainage(outlet_q, angle, phase, radius, true).incision ==
+                alpine_radial_drainage(outlet_q, angle, phase, radius).incision);
+        }
+    }
+
+    for (const auto preset : {TerrainBlueprintPreset::RiverTerrace,
+             TerrainBlueprintPreset::MountainBasin,
+             TerrainBlueprintPreset::LakesideBasin}) {
+        TerrainBlueprintConfig config{};
+        config.seed = 1'701U;
+        config.preset = preset;
+        config.blueprint_version = 4U;
+        const auto before = TerrainBlueprint::generate(config);
+        config.blueprint_version = 5U;
+        const auto after = TerrainBlueprint::generate(config);
+        CHECK(after.validate());
+        CHECK(before.start_site().center == after.start_site().center);
+        const auto start = before.start_site().center;
+        CHECK(std::abs(before.sample_preview(start.x, start.z).design_height -
+            after.sample_preview(start.x, start.z).design_height) < 1.0e-6);
+        CHECK(before.state_hash() != after.state_hash());
+    }
+}
+
 void landform_version_tests() {
     using namespace metroplex::terrain;
     TerrainBlueprintConfig legacy_config{};
@@ -1151,7 +1201,8 @@ void landform_version_tests() {
     for (const auto version : {terrain_generator_blueprint_version,
              terrain_generator_landform_blueprint_version,
              terrain_generator_alpine_blueprint_version,
-             terrain_generator_confluence_blueprint_version}) {
+             terrain_generator_confluence_blueprint_version,
+             terrain_generator_erosion_blueprint_version}) {
         TerrainConfig blueprint_config{};
         blueprint_config.fixture = TerrainFixture::RiverValley;
         blueprint_config.seed = 1701U;
@@ -1179,6 +1230,7 @@ int main() {
     world_preview_tests();
     heightfield_v6_tests();
     connected_drainage_tests();
+    hierarchical_mountain_tests();
     landform_version_tests();
     if (failures == 0) std::cout << "metroplex_terrain_blueprint_tests: all checks passed\n";
     else std::cout << "metroplex_terrain_blueprint_tests: " << failures << " failure(s)\n";
