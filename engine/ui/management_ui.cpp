@@ -78,7 +78,10 @@ std::vector<RailServiceModel> build_rail_service_models(const rail::RailNetwork&
     std::vector<RailServiceModel> result; result.reserve(network.services().size());
     for (const auto& service : network.services()) {
         RailServiceModel model{}; model.id = service.id; model.line_id = service.line_id;
-        model.name = service.name; model.type = service.type; model.state = service.state;
+        model.name = service.name; model.display_name = service.display_name;
+        model.type = service.type; model.state = service.state;
+        model.color_r = service.color_r; model.color_g = service.color_g;
+        model.color_b = service.color_b;
         model.depot = service.depot_id; model.trainsets = service.assigned_trainsets; model.stops = service.stops;
         model.stopping_pattern.reserve(service.stopping_pattern.size()); for (const auto stop : service.stopping_pattern) model.stopping_pattern.push_back(stop ? 1U : 0U);
         model.headway_minutes = service.headway_minutes; model.frequency_per_hour = service.frequency_per_hour;
@@ -113,6 +116,8 @@ ManagementResult apply_rail_service_edit(rail::RailNetwork& network, const RailS
         } else {
             if (payload.service == 0U || find_service(network, payload.service) == nullptr) { result.message = "Rail service no longer exists"; return; }
             if constexpr (std::is_same_v<T, SetRailNameEdit>) result.success = network.set_service_name(payload.service, payload.name);
+            else if constexpr (std::is_same_v<T, SetRailDisplayNameEdit>) result.success = network.set_service_display_name(payload.service, payload.name);
+            else if constexpr (std::is_same_v<T, SetRailColorEdit>) result.success = network.set_service_color(payload.service, payload.red, payload.green, payload.blue);
             else if constexpr (std::is_same_v<T, SetRailPatternEdit>) result.success = network.set_service_pattern(payload.service, payload.pattern);
             else if constexpr (std::is_same_v<T, SetRailFareEdit>) result.success = network.set_service_fare(payload.service, payload.fare);
             else if constexpr (std::is_same_v<T, SetRailDepotEdit>) result.success = network.assign_depot(payload.service, payload.depot);

@@ -183,6 +183,11 @@ UiFontSystem& UiFontSystem::instance() {
     return system;
 }
 
+UiFontSystem& UiFontSystem::thread_instance() {
+    thread_local UiFontSystem system;
+    return system;
+}
+
 UiFontSystem::UiFontSystem() : impl_(std::make_unique<Impl>()), atlas_(std::make_shared<UiFontAtlas>()) {
     atlas_->pixels.assign(static_cast<std::size_t>(atlas_->width) * atlas_->height, 0U);
 #if defined(_WIN32)

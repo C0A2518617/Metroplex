@@ -182,6 +182,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/audio/audio_runtime.cpp
     engine/audio/audio_system.cpp
     engine/audio/train_motor_audio.cpp
+    engine/audio/voicevox_synthesizer.cpp
     engine/shipping/runtime_paths.cpp
     engine/shipping/settings.cpp
     engine/shipping/save_manager.cpp
@@ -232,6 +233,9 @@ if(WIN32)
     add_executable(metroplex_audio_probe tools/audio_probe.cpp)
     target_link_libraries(metroplex_audio_probe PRIVATE metroplex_dx12)
     if(BUILD_TESTING)
+        add_executable(metroplex_voicevox_runtime_smoke
+            tests/voicevox_runtime_smoke.cpp)
+        target_link_libraries(metroplex_voicevox_runtime_smoke PRIVATE metroplex_engine)
         add_executable(metroplex_dx12_actor_instances_smoke
             tests/dx12_actor_instances_smoke.cpp)
         target_link_libraries(metroplex_dx12_actor_instances_smoke PRIVATE metroplex_dx12)
@@ -484,6 +488,9 @@ target_link_libraries(metroplex_rail_line_builder_tests PRIVATE metroplex_engine
 
 add_executable(metroplex_rail_vehicle_runtime_tests tests/rail_vehicle_runtime_tests.cpp)
 target_link_libraries(metroplex_rail_vehicle_runtime_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_train_announcements_tests tests/train_announcements_tests.cpp)
+target_link_libraries(metroplex_train_announcements_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_rail_upgrade_tests tests/rail_upgrade_tests.cpp)
 target_link_libraries(metroplex_rail_upgrade_tests PRIVATE metroplex_engine)
@@ -773,6 +780,9 @@ add_custom_target(metroplex_runtime_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets_source/audio"
         "${METROPLEX_STAGED_ASSET_ROOT}/audio"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets_source/voicevox"
+        "${METROPLEX_STAGED_ASSET_ROOT}/voicevox"
     DEPENDS "${METROPLEX_UI_ICON_STAGED_ASSET}"
     VERBATIM
 )
@@ -868,6 +878,7 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_asset_station_train_tests PROPERTIES LABELS "asset-builder;rail")
     add_test(NAME metroplex_rail_line_builder_tests COMMAND metroplex_rail_line_builder_tests)
     add_test(NAME metroplex_rail_vehicle_runtime_tests COMMAND metroplex_rail_vehicle_runtime_tests)
+    add_test(NAME metroplex_train_announcements_tests COMMAND metroplex_train_announcements_tests)
     add_test(NAME metroplex_rail_upgrade_tests COMMAND metroplex_rail_upgrade_tests)
     add_test(NAME metroplex_road_upgrade_tests COMMAND metroplex_road_upgrade_tests)
     add_test(NAME metroplex_render_benchmark_rail_fixture_tests
@@ -923,6 +934,14 @@ if(BUILD_TESTING)
             COMMAND $<TARGET_FILE:metroplex_audio_probe> --contracts-only)
         set_tests_properties(metroplex_audio_contracts PROPERTIES
             TIMEOUT 30 LABELS "audio;regression")
+    endif()
+    if(TARGET metroplex_voicevox_runtime_smoke)
+        add_dependencies(metroplex_voicevox_runtime_smoke metroplex_runtime_assets)
+        add_test(NAME metroplex_voicevox_runtime_smoke
+            COMMAND $<TARGET_FILE:metroplex_voicevox_runtime_smoke>
+                "${METROPLEX_STAGED_ASSET_ROOT}")
+        set_tests_properties(metroplex_voicevox_runtime_smoke PROPERTIES
+            TIMEOUT 120 LABELS "audio;voicevox;regression")
     endif()
     add_test(NAME metroplex_population_utility_cadence_tests COMMAND metroplex_population_utility_cadence_tests)
     add_test(NAME metroplex_road_distribution_tests COMMAND metroplex_road_distribution_tests)

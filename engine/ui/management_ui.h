@@ -55,7 +55,9 @@ struct RailServiceModel {
     rail::RailServiceId id = 0;
     std::uint64_t line_id = 0;
     std::string name;
+    std::string display_name;
     rail::RailServiceType type = rail::RailServiceType::Local;
+    double color_r = 0.25, color_g = 0.75, color_b = 1.0;
     rail::RailOperatingState state = rail::RailOperatingState::Suspended;
     rail::RailDepotId depot = 0;
     std::uint32_t trainsets = 0;
@@ -74,6 +76,8 @@ struct RailServiceModel {
 
 struct CreateRailServiceEdit { std::string name; rail::RailServiceType type = rail::RailServiceType::Local; std::vector<rail::RailStationId> stops; std::vector<rail::RailEdgeId> route; };
 struct SetRailNameEdit { rail::RailServiceId service = 0; std::string name; };
+struct SetRailDisplayNameEdit { rail::RailServiceId service = 0; std::string name; };
+struct SetRailColorEdit { rail::RailServiceId service = 0; double red = 0.0, green = 0.0, blue = 0.0; };
 struct SetRailLineNameEdit { std::uint64_t line = 0; std::string name; };
 struct SetRailPatternEdit { rail::RailServiceId service = 0; std::vector<std::uint8_t> pattern; };
 struct SetRailFareEdit { rail::RailServiceId service = 0; double fare = 2.5; };
@@ -84,6 +88,7 @@ struct AddRailServiceVariantEdit { rail::RailServiceId source = 0; rail::RailSer
 struct RemoveRailServiceEdit { rail::RailServiceId service = 0; };
 struct RemoveRailLineEdit { std::uint64_t line = 0; };
 using RailServiceEdit = std::variant<CreateRailServiceEdit, SetRailNameEdit,
+    SetRailDisplayNameEdit, SetRailColorEdit,
     SetRailLineNameEdit, SetRailPatternEdit, SetRailFareEdit, SetRailDepotEdit,
     SetRailTrainsetsEdit, SetRailStateEdit, AddRailServiceVariantEdit,
     RemoveRailServiceEdit, RemoveRailLineEdit>;

@@ -66,6 +66,10 @@ public:
     [[nodiscard]] bool train_loaded() const noexcept { return train_loaded_; }
     [[nodiscard]] bool train_operating() const noexcept { return train_visible_; }
     [[nodiscard]] std::span<const rail::RailVehiclePose> train_poses() const noexcept;
+    // Same vehicle ordering as train_poses(); no presentation copy or clock.
+    [[nodiscard]] std::span<const rail::RailVehicleState> train_states() const noexcept;
+    [[nodiscard]] double visual_dwell_seconds(const rail::RailNetwork&,
+        std::size_t vehicle_index) const noexcept;
     [[nodiscard]] std::optional<rail::RailVehicleRuntimePersistentState>
     capture_train_runtime_state() const;
     [[nodiscard]] bool restore_train_runtime_state(const rail::RailNetwork&,

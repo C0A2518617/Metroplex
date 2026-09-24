@@ -1,10 +1,11 @@
 # Metroplex audio provenance
 
-Last reviewed: 2026-09-06
+Last reviewed: 2026-09-24
 
 This file records the acquisition source and shipping status of audio retained
 under this directory. Runtime derivatives are produced by
-`scripts/prepare_audio_assets.ps1`; conversion, normalization, cutting, fading,
+`scripts/prepare_audio_assets.ps1` or `scripts/prepare_rail_audio_assets.py`;
+conversion, normalization, cutting, fading,
 or renaming does not change the source license.
 
 ## Sound Effect Lab ambient recordings
@@ -35,6 +36,28 @@ Effect Lab's environment page:
 - Status: source match is strong; retain the URLs and this record in every
   release. If the files were acquired from a mirror or a different licence,
   replace this entry with that acquisition record before release.
+
+## Railway recordings and melodies
+
+The project owner provided the originals in `作業場/sounds` on 2026-09-24 and
+identified their origin:
+
+| Source files | Credit and origin stated by the project owner |
+| --- | --- |
+| `01_*.wav` through `09_*.wav`, `approach_chime_3s.wav` | GPT-created melodies |
+| `door_lock.wav`, `door_moving.wav` | Household door recordings |
+| `clickety-clack01.wav` | Project owner's own train recording |
+| `notice_train.wav` | Sound Effect Lab (効果音ラボ) |
+
+`notice_train.wav` follows the Sound Effect Lab terms linked above. Its exact
+catalogue listing was not supplied, so the attribution to that site is the
+owner's statement. Runtime copies are converted to 48 kHz mono PCM16; input
+and output fingerprints are in `assets/audio/rail/prepared.manifest`.
+
+The generated announcement speech is credited **VOICEVOX:冥鳴ひまり**. Its
+runtime/model versions, terms and fingerprints are documented in
+`assets/voicevox/README.md`, and the corresponding licence files are bundled
+under `licenses/`.
 
 ## Excluded legacy effect sources
 

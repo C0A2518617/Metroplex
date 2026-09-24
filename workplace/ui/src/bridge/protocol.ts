@@ -31,6 +31,8 @@ export interface RailServiceState {
   id?: number;
   lineId?: number;
   name?: string;
+  displayName?: string;
+  color?: string;
   type?: "Local" | "Rapid" | "Express" | "Freight" | string;
   state?: "Active" | "Suspended" | "Disconnected" | "DepotUnavailable" | string;
   riders?: number;
@@ -204,6 +206,7 @@ export interface PlayerSnapshot {
   constructionCostMultiplier?: number;
   maintenanceCostMultiplier?: number;
   roadElevation?: number;
+  roadHeightMode?: "KeepEndpoints" | "FollowTerrain";
   terrain?: TerrainState;
   zoning?: ZoningState;
   development?: DevelopmentState;

@@ -48,7 +48,7 @@ inline constexpr double rail_track_construction_cost_per_metre(
 // `None` is the intentional compatibility spelling for pre-Asset-Builder
 // stations, which continue to use the generic rail-station presentation.
 enum class StationDocumentKind : std::uint8_t { None, SurfaceSidePlatform };
-enum class RailServiceType : std::uint8_t { Local, Rapid, Express, Freight };
+enum class RailServiceType : std::uint8_t { Local, Rapid, Express, Freight, Custom };
 enum class RailOperatingState : std::uint8_t { Suspended, Active, Disconnected, DepotUnavailable };
 // A player-facing preflight result for opening or reopening a service.  This
 // is deliberately separate from RailOperatingState: a disconnected service
@@ -431,6 +431,8 @@ struct RailService {
     RailServiceId id = 0;
     std::string name;
     RailServiceType type = RailServiceType::Local;
+    // Independent passenger-facing type label; empty means the legacy type label.
+    std::string display_name;
     RailOperatingState state = RailOperatingState::Suspended;
     RailDepotId depot_id = 0;
     std::vector<RailEdgeId> route_edges;
@@ -468,7 +470,7 @@ struct RailService {
     assets::AssetRevision vehicle_asset{};
     // A physical passenger line may expose several stopping patterns.  Each
     // pattern remains an independently operated service, while line_id lets
-    // the player UI manage Local/Rapid siblings in one authoritative sheet.
+    // the player UI manage several named types in one authoritative sheet.
     // Old saves migrate to line_id == id.
     std::uint64_t line_id = 0U;
     // Fare paid once for boarding this service.  It participates in both
@@ -644,6 +646,8 @@ public:
     bool set_service_pattern(RailServiceId id, std::span<const bool> stopping_pattern);
     bool set_service_pattern(RailServiceId id, std::span<const std::uint8_t> stopping_pattern);
     bool set_service_name(RailServiceId id, std::string name);
+    bool set_service_display_name(RailServiceId id, std::string name);
+    bool set_service_color(RailServiceId id, double red, double green, double blue);
     bool set_line_name(std::uint64_t line_id, std::string name);
     bool set_service_fare(RailServiceId id, double fare);
     bool assign_depot(RailServiceId id, RailDepotId depot);

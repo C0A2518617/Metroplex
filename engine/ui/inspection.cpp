@@ -329,7 +329,11 @@ InspectionModel inspect_depot(const rail::RailDepot& depot, std::span<const rail
 
 InspectionModel inspect_service(const rail::RailService& service) {
     InspectionModel result{{SelectionKind::Service, service.id, 0U}, service.name, "Rail service", {}, {}, true};
-    row(result, "Pattern", service.type == rail::RailServiceType::Rapid ? "Rapid" : service.type == rail::RailServiceType::Express ? "Express" : service.type == rail::RailServiceType::Freight ? "Freight" : "Local");
+    row(result, "Pattern", !service.display_name.empty() ? service.display_name :
+        service.type == rail::RailServiceType::Rapid ? "Rapid" :
+        service.type == rail::RailServiceType::Express ? "Express" :
+        service.type == rail::RailServiceType::Freight ? "Freight" :
+        service.type == rail::RailServiceType::Custom ? "Custom" : "Local");
     row(result, "Stops", std::to_string(service.stops.size())); row(result, "Trainsets", std::to_string(service.assigned_trainsets));
     row(result, "Headway", format_precise_number(service.headway_minutes, 1U) + " min"); row(result, "Frequency", format_precise_number(service.frequency_per_hour, 1U) + " / hr");
     row(result, "Capacity", format_compact_number(service.capacity_per_hour)); row(result, "Ridership", format_compact_number(service.ridership_per_hour));

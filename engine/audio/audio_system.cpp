@@ -139,6 +139,8 @@ void AudioSystem::set_settings(AudioSettings settings) noexcept {
     settings.music = clamp_volume(settings.music); settings_ = settings;
     diagnostics_.master_volume = settings_.master;
     backend_.set_settings(settings_);
+    backend_.set_music_gain(std::clamp(music_transition_gain_ *
+        settings_.master * settings_.music, 0.0F, 1.0F));
     // A director transition requested while muted records the desired state but
     // deliberately creates no voice.  Start that voice when audio is restored;
     // otherwise the director sees an unchanged state and never retries it.
@@ -217,6 +219,7 @@ void AudioSystem::update(std::uint64_t presentation_tick) {
 
 bool AudioSystem::transition_music(MusicState state, MusicTransition transition) {
     diagnostics_.music_state = state;
+    music_transition_gain_ = transition.gain;
     const auto requested_transition = transition;
     if (settings_.muted) {
         // Preserve the caller's pre-bus transition.  Master/music gain is
@@ -445,6 +448,38 @@ bool register_shipped_audio_assets(AudioRuntime& runtime,
         if (std::filesystem::is_regular_file(path)) {
             if (!runtime.register_clip({id, shipped.name, path, shipped.category, shipped.volume,
                     1.0F, shipped.loop, shipped.spatial, 96U}, error)) return false;
+        } else {
+            complete = false;
+            if (first_missing.empty()) first_missing = path.string();
+            if (!runtime.register_builtin_clip({id, shipped.name, {}, shipped.category,
+                    shipped.volume, 1.0F, shipped.loop, shipped.spatial, 96U}, error)) return false;
+        }
+    }
+    constexpr std::array rail_cues{
+        ShippedClip{AudioAssetId::RailNotice, "rail_notice", "rail/notice_train.wav", AudioCategory::Transport, 0.70F, false, true},
+        ShippedClip{AudioAssetId::RailApproachChime, "rail_approach_chime", "rail/approach_chime_3s.wav", AudioCategory::Transport, 0.55F, true, true},
+        ShippedClip{AudioAssetId::RailMelody01, "rail_melody_01", "rail/01_central_glide.wav", AudioCategory::Transport, 0.58F, false, true},
+        ShippedClip{AudioAssetId::RailMelody02, "rail_melody_02", "rail/02_yokohama_transfer.wav", AudioCategory::Transport, 0.58F, false, true},
+        ShippedClip{AudioAssetId::RailMelody03, "rail_melody_03", "rail/03_longline_evening.wav", AudioCategory::Transport, 0.58F, false, true},
+        ShippedClip{AudioAssetId::RailMelody04, "rail_melody_04", "rail/04_inner_bay.wav", AudioCategory::Transport, 0.58F, false, true},
+        ShippedClip{AudioAssetId::RailMelody05, "rail_melody_05", "rail/05_highland_shift.wav", AudioCategory::Transport, 0.58F, false, true},
+        ShippedClip{AudioAssetId::RailMelody06, "rail_melody_06", "rail/06_upper_valley.wav", AudioCategory::Transport, 0.58F, false, true},
+        ShippedClip{AudioAssetId::RailMelody07, "rail_melody_07", "rail/07_outer_bay_arpeggio.wav", AudioCategory::Transport, 0.58F, false, true},
+        ShippedClip{AudioAssetId::RailMelody08, "rail_melody_08", "rail/08_ryomo_bloom.wav", AudioCategory::Transport, 0.58F, false, true},
+        ShippedClip{AudioAssetId::RailMelody09, "rail_melody_09", "rail/09_narita_short.wav", AudioCategory::Transport, 0.58F, false, true},
+        ShippedClip{AudioAssetId::RailDoorMoving, "rail_door_moving", "rail/door_moving.wav", AudioCategory::Transport, 0.68F, false, true},
+        ShippedClip{AudioAssetId::RailDoorLock, "rail_door_lock", "rail/door_lock.wav", AudioCategory::Transport, 0.70F, false, true},
+        ShippedClip{AudioAssetId::TrainClickety, "train_clickety", "rail/clickety-clack01.wav", AudioCategory::Transport, 0.58F, false, true},
+        ShippedClip{AudioAssetId::RailVoiceApproach, "rail_voice_approach", "rail/voice_approach.wav", AudioCategory::Transport, 0.88F, false, true},
+        ShippedClip{AudioAssetId::RailVoiceBoarding, "rail_voice_boarding", "rail/voice_boarding.wav", AudioCategory::Transport, 0.88F, false, true},
+        ShippedClip{AudioAssetId::RailVoiceDoorClosing, "rail_voice_door_closing", "rail/voice_door_closing.wav", AudioCategory::Transport, 0.88F, false, true},
+    };
+    for (const auto& shipped : rail_cues) {
+        const auto path = asset_root / "audio" / shipped.relative_path;
+        const auto id = static_cast<AudioClipId>(shipped.id);
+        if (std::filesystem::is_regular_file(path)) {
+            if (!runtime.register_clip({id, shipped.name, path, shipped.category,
+                    shipped.volume, 1.0F, shipped.loop, shipped.spatial, 96U}, error)) return false;
         } else {
             complete = false;
             if (first_missing.empty()) first_missing = path.string();

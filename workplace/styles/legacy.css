@@ -2333,6 +2333,18 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .rte-table th:first-child, .rte-table td:first-child { text-align:left; color:var(--muted); }
 .rte-table th:not(:first-child), .rte-table td:not(:first-child) { font-variant-numeric:tabular-nums; }
 .rte-table th span { vertical-align:middle; }
+.rte-type-name {
+  color:inherit;
+  background:transparent;
+  border:0;
+  border-bottom:1px dashed currentColor;
+  cursor:text;
+  padding:2px 3px;
+  font:inherit;
+  font-weight:700;
+}
+.rte-table th input[type="text"] { width:100px; max-width:100%; font:inherit; }
+.rte-type-color { width:44px; height:28px; padding:2px; cursor:pointer; }
 .rte-table td small { display:block; margin-top:3px; color:var(--muted); font-size:9px; }
 .rte-stop {
   width:30px; height:22px;

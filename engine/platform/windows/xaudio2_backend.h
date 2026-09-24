@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/audio/audio_system.h"
+#include "engine/audio/train_announcements.h"
 
 #include <cstdint>
 #include <memory>
@@ -19,6 +20,7 @@ struct TrainMotorEmitter {
     bool dwelling = false;
     bool signal_held = false;
     bool on_bridge = false;
+    float train_length_metres = 60.0F;
 };
 
 struct LevelCrossingAudioEmitter {
@@ -40,14 +42,16 @@ public:
         std::string* error = nullptr) override;
     void set_ambient_mix(const AmbientMix& mix) noexcept override;
     void set_settings(const AudioSettings& settings) noexcept override;
+    void set_music_gain(float gain) noexcept override;
     [[nodiscard]] std::size_t active_voice_count() const noexcept override;
     [[nodiscard]] std::size_t active_voice_count(AudioAssetId asset) const noexcept override;
 
     void update_listener(float x, float y, float z, float yaw_radians,
-        float frame_delta_seconds) noexcept;
+        float frame_delta_seconds, bool physical_listener_motion = false) noexcept;
     void update_train_motors(std::span<const TrainMotorEmitter> emitters,
         float simulation_delta_seconds) noexcept;
     void update_level_crossings(std::span<const LevelCrossingAudioEmitter> emitters) noexcept;
+    void update_train_approach_chimes(std::span<const TrainApproachChime> chimes) noexcept;
 
     [[nodiscard]] bool ready() const noexcept;
     [[nodiscard]] const std::string& initialization_error() const noexcept;

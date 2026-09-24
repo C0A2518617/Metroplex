@@ -33,6 +33,7 @@ bool valid_service_type(RailServiceType type) noexcept {
     case RailServiceType::Rapid:
     case RailServiceType::Express:
     case RailServiceType::Freight:
+    case RailServiceType::Custom:
         return true;
     }
     return false;

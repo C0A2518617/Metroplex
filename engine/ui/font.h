@@ -80,6 +80,8 @@ struct UiFontDiagnostics {
 class UiFontSystem final {
 public:
     static UiFontSystem& instance();
+    // Independent atlas for worker-owned world lettering; never mutates the HUD atlas.
+    static UiFontSystem& thread_instance();
 
     UiFontSystem(const UiFontSystem&) = delete;
     UiFontSystem& operator=(const UiFontSystem&) = delete;

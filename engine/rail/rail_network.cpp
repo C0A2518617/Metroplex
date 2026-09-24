@@ -1447,18 +1447,25 @@ RailServiceId RailNetwork::create_service_variant(RailServiceId source_id,
     if (source == nullptr || source->type == RailServiceType::Freight ||
         type == RailServiceType::Freight) return 0U;
     const auto line_id = source->line_id == 0U ? source->id : source->line_id;
-    if (std::any_of(services_.begin(), services_.end(), [line_id, type](const RailService& service) {
+    if (type != RailServiceType::Custom &&
+        std::any_of(services_.begin(), services_.end(), [line_id, type](const RailService& service) {
             return service.line_id == line_id && service.type == type;
         })) return 0U;
     const auto name = source->name;
     const auto stops = source->stop_points;
     const auto route = source->route_edges;
     const auto fare = source->fare;
+    const auto source_color = std::array{source->color_r, source->color_g, source->color_b};
     const auto id = create_service(name, type, stops, route);
     auto* created = find_service(id);
     if (created == nullptr) return 0U;
     created->line_id = line_id;
     created->fare = fare;
+    if (type == RailServiceType::Custom) {
+        created->color_r = source_color[0];
+        created->color_g = source_color[1];
+        created->color_b = source_color[2];
+    }
     if (type == RailServiceType::Rapid || type == RailServiceType::Express) {
         std::fill(created->stopping_pattern.begin(), created->stopping_pattern.end(), false);
         created->stopping_pattern.front() = true;
@@ -1606,6 +1613,29 @@ bool RailNetwork::set_service_name(RailServiceId id, std::string name) {
     });
     if (service == nullptr || name.empty() || name.size() > 96U || invalid_character) return false;
     service->name = std::move(name);
+    recompute_hash();
+    return true;
+}
+
+bool RailNetwork::set_service_display_name(RailServiceId id, std::string name) {
+    auto* service = find_service(id);
+    const bool invalid_character = std::any_of(name.begin(), name.end(), [](unsigned char value) {
+        return value < 0x20U || value == 0x7FU;
+    });
+    if (service == nullptr || name.empty() || name.size() > 96U || invalid_character) return false;
+    service->display_name = std::move(name);
+    recompute_hash();
+    return true;
+}
+
+bool RailNetwork::set_service_color(RailServiceId id, double red, double green, double blue) {
+    auto* service = find_service(id);
+    if (service == nullptr || !std::isfinite(red) || !std::isfinite(green) ||
+        !std::isfinite(blue) || red < 0.0 || red > 1.0 || green < 0.0 ||
+        green > 1.0 || blue < 0.0 || blue > 1.0) return false;
+    service->color_r = red;
+    service->color_g = green;
+    service->color_b = blue;
     recompute_hash();
     return true;
 }
@@ -1974,7 +2004,11 @@ bool RailNetwork::validate_invariants() const noexcept {
         for (const auto stop : topology.stops) if (stop == 0U || find_node(stop) == nullptr) return false;
     }
     for (const auto& service : services_) {
-        if (service.id == 0 || service.line_id == 0U || !std::isfinite(service.fare) ||
+        if (service.id == 0 || service.line_id == 0U || service.display_name.size() > 96U ||
+            !std::isfinite(service.color_r) || !std::isfinite(service.color_g) ||
+            !std::isfinite(service.color_b) || service.color_r < 0.0 || service.color_r > 1.0 ||
+            service.color_g < 0.0 || service.color_g > 1.0 ||
+            service.color_b < 0.0 || service.color_b > 1.0 || !std::isfinite(service.fare) ||
             service.fare < 0.0 || service.fare > 50.0 ||
             service.stops.size() < 2U || service.stopping_pattern.size() != service.stops.size() ||
             service.stop_points.size() != service.stops.size() ||

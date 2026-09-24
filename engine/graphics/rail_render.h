@@ -61,6 +61,9 @@ inline constexpr std::uint32_t rail_station_seated_marker = 1U << 19U;
 inline constexpr std::uint32_t rail_station_exchange_marker = 1U << 18U;
 inline constexpr std::uint32_t rail_station_civic_detail_marker = 1U << 22U;
 inline constexpr std::uint32_t rail_station_display_surface = 8U;
+// Name lettering is independently measurable from station/car structure.
+// This presentation-only bit has no shader effect on rail semantic surfaces.
+inline constexpr std::uint32_t rail_name_text_marker = 1U << 16U;
 inline constexpr std::uint32_t rail_station_ticket_machine_marker = 1U << 24U;
 inline constexpr std::uint32_t rail_station_gate_detail_marker = 1U << 23U;
 inline constexpr std::uint32_t rail_station_glass_variation_mask = 0xffU << 8U;
@@ -166,6 +169,9 @@ struct RailPresetPlacement {
     double wheel_travel = 0.0;
     double door_open = 0.0;
     double door_side = 0.0;
+    std::string line_name;
+    std::string destination_name;
+    std::string station_name;
 };
 
 struct RailDoorVisual { double opening=0.0, side=0.0; };

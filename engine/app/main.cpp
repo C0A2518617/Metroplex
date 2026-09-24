@@ -123,6 +123,7 @@
 #include "engine/audio/audio_runtime.h"
 #include "engine/ui/building_problems.h"
 #include "engine/audio/audio_system.h"
+#include "engine/audio/train_announcements.h"
 #include "engine/platform/windows/xaudio2_backend.h"
 #include "engine/shipping/runtime_paths.h"
 #include "engine/shipping/settings.h"
@@ -5292,6 +5293,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         audio::AudioDirector audio_director(audio_system);
         std::vector<audio::TrainMotorEmitter> train_motor_emitters;
         train_motor_emitters.reserve(64U);
+        audio::TrainAnnouncementScheduler train_announcement_scheduler;
+        std::vector<audio::TrainAnnouncementObservation> train_announcement_observations;
+        train_announcement_observations.reserve(64U);
         std::vector<audio::LevelCrossingAudioEmitter> level_crossing_emitters;
         std::vector<app::PopulationCityLevelCrossingGateState> level_crossing_gates;
         std::vector<double> level_crossing_warning_seconds;
@@ -9243,6 +9247,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             recover_network_segments(power_network.lines(),
                 ui::UtilityNetworkKind::Power);
             generic_rail_vehicle_runtime.clear();
+            train_announcement_scheduler.clear();
             // Version 17 saves retain construction progress, building identity and the immutable
             // authored revision binding. Older saves still reconstruct from authoritative zoning.
             runtime_completed_capacity.reset();
@@ -11350,6 +11355,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             rail::RailNetwork empty_rail;
             restore_empty(rail_network, empty_rail);
             generic_rail_vehicle_runtime.clear();
+            train_announcement_scheduler.clear();
             // Parcel formation is rail-aware, so run it only after the prior
             // city's rail reservation has been cleared.
             refresh_zoned_parcels();
@@ -16489,6 +16495,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (action == "rename") {
                         edit = ui::apply_rail_service_edit(rail_network, ui::SetRailNameEdit{
                             service_id, web_json_string(message, "name").value_or("")});
+                    } else if (action == "renameType") {
+                        edit = ui::apply_rail_service_edit(rail_network, ui::SetRailDisplayNameEdit{
+                            service_id, web_json_string(message, "name").value_or("")});
+                    } else if (action == "setColor") {
+                        edit = ui::apply_rail_service_edit(rail_network, ui::SetRailColorEdit{
+                            service_id,
+                            web_json_number(message, "red").value_or(-1.0),
+                            web_json_number(message, "green").value_or(-1.0),
+                            web_json_number(message, "blue").value_or(-1.0)});
                     } else if (action == "renameLine") {
                         edit = ui::apply_rail_service_edit(rail_network, ui::SetRailLineNameEdit{
                             service->line_id, web_json_string(message, "name").value_or("")});
@@ -16516,10 +16531,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 edit.message = "At least two stations must remain stops";
                         }
                     } else if (action == "addType") {
-                        const auto requested = web_json_string(message, "serviceType").value_or("Rapid");
+                        const auto requested = web_json_string(message, "serviceType").value_or("Custom");
                         const auto requested_type = requested == "Local" ? rail::RailServiceType::Local :
                             requested == "Express" ? rail::RailServiceType::Express :
-                            rail::RailServiceType::Rapid;
+                            requested == "Rapid" ? rail::RailServiceType::Rapid :
+                            rail::RailServiceType::Custom;
                         edit = ui::apply_rail_service_edit(rail_network,
                             ui::AddRailServiceVariantEdit{service_id, requested_type});
                         if (edit.success) edit.message = "Rail service type added";
@@ -26266,7 +26282,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto rail_type_name = [](rail::RailServiceType type) {
                         return type == rail::RailServiceType::Rapid ? "Rapid" :
                             type == rail::RailServiceType::Express ? "Express" :
-                            type == rail::RailServiceType::Freight ? "Freight" : "Local";
+                            type == rail::RailServiceType::Freight ? "Freight" :
+                            type == rail::RailServiceType::Custom ? "Custom" : "Local";
                     };
                     const auto rail_state_name = [](rail::RailOperatingState state) {
                         return state == rail::RailOperatingState::Active ? "Active" :
@@ -26305,12 +26322,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 [edge_id](const auto& value) { return value.id == edge_id; });
                             if (edge != rail_network.edges().end()) length += edge->length;
                         }
-                        const char* color = service.type == rail::RailServiceType::Rapid ? "#ffb347" :
-                            service.type == rail::RailServiceType::Express ? "#c984ff" :
-                            service.type == rail::RailServiceType::Freight ? "#8fd4ff" : "#37c7ff";
+                        const auto color = std::format("#{:02x}{:02x}{:02x}",
+                            static_cast<int>(std::lround(std::clamp(service.color_r, 0.0, 1.0) * 255.0)),
+                            static_cast<int>(std::lround(std::clamp(service.color_g, 0.0, 1.0) * 255.0)),
+                            static_cast<int>(std::lround(std::clamp(service.color_b, 0.0, 1.0) * 255.0)));
                         snapshot << "{\"id\":" << service.id
                             << ",\"lineId\":" << service.line_id
                             << ",\"name\":\"" << json_escape(service.name) << "\""
+                            << ",\"displayName\":\"" << json_escape(service.display_name) << "\""
                             << ",\"type\":\"" << rail_type_name(service.type) << "\""
                             << ",\"state\":\"" << rail_state_name(service.state) << "\""
                             << ",\"color\":\"" << color << "\""
@@ -26492,7 +26511,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (!services.empty()) {
                         auto service = std::find_if(services.begin(), services.end(), [&](const auto& value) { return value.id == managed_rail_service; });
                         if (service == services.end()) { managed_rail_service = services.front().id; service = services.begin(); }
-                        management_row("Service", service->name); management_row("Pattern", service->type == rail::RailServiceType::Rapid ? "Rapid" : "Local");
+                        management_row("Service", service->name); management_row("Pattern",
+                            !service->display_name.empty() ? service->display_name :
+                            service->type == rail::RailServiceType::Rapid ? "Rapid" :
+                            service->type == rail::RailServiceType::Express ? "Express" :
+                            service->type == rail::RailServiceType::Freight ? "Freight" :
+                            service->type == rail::RailServiceType::Custom ? "Custom" : "Local");
                         management_row("Stops / trainsets", std::to_string(service->stops.size()) + " / " + std::to_string(service->trainsets));
                         management_row("Headway", ui::format_precise_number(service->headway_minutes, 1U) + " min");
                         management_row("Frequency", ui::format_precise_number(service->frequency_per_hour, 1U) + " / hr");
@@ -26516,6 +26540,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     management_row("UI icons", "Tabler Icons / MIT License");
                     management_row("Web interface", "Microsoft Edge WebView2 and React");
                     management_row("Audio", "Metroplex procedural SFX and credited source material");
+                    management_row("Rail melodies", "GPT-created / 01-09 and approach chime");
+                    management_row("Rail door sounds", "Household door recordings / user provided");
+                    management_row("Rail notice sound", "Sound Effect Lab / notice_train.wav");
+                    management_row("Rail joint sound", "User's own train recording / clickety-clack01.wav");
+                    management_row("Rail announcements", "VOICEVOX:冥鳴ひまり");
                     management_row("Licenses", "See THIRD_PARTY_NOTICES.txt and licenses/ in the release package");
                 } else if (player_ui.screen == ui::UiScreen::Settings) {
                     management_title = "SETTINGS / BUILD " +
@@ -27615,29 +27644,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto fiscal_stress = visual_finance.fiscal_stress_index();
                 (void)audio_director.update({!game_active || player_ui.screen == ui::UiScreen::MainMenu,
                     player_ui.speed == ui::SimulationSpeed::Paused, population, fiscal_stress,
-                    game_session.paused_for_critical() || fiscal_stress > 0.90}, utility_tick);
+                    game_session.paused_for_critical() || fiscal_stress > 0.90}, rendered_frames);
                 const auto audio_listener = camera.eye_position();
                 audio_backend.update_listener(static_cast<float>(audio_listener[0]),
                     static_cast<float>(audio_listener[1]), static_cast<float>(audio_listener[2]),
-                    static_cast<float>(camera.yaw), static_cast<float>(frame_delta));
+                    static_cast<float>(camera.yaw), static_cast<float>(frame_delta), train_cab_view);
                 train_motor_emitters.clear();
-                if (rail_vertical_slice.train_visible()) {
-                    const auto& train_document = rail_vertical_slice.train_document();
-                    const auto motor_cars = static_cast<std::uint32_t>(std::count_if(
-                        train_document.cars.begin(), train_document.cars.end(),
-                        [](const rail::TrainCar& car) { return car.motor; }));
-                    double train_maximum_speed_kmh = 0.0;
-                    for (const auto& car : train_document.cars) {
-                        if (car.max_speed_kmh > 0.0)
-                            train_maximum_speed_kmh = train_maximum_speed_kmh == 0.0 ?
-                                car.max_speed_kmh : std::min(train_maximum_speed_kmh,
-                                    car.max_speed_kmh);
-                    }
-                    for (const auto& pose : rail_vertical_slice.train_poses()) {
-                        if (!pose.valid) continue;
-                        const auto pose_edge = std::find_if(
-                            rail_network.edges().begin(), rail_network.edges().end(),
-                            [&pose](const rail::RailEdge& edge) {
+                train_announcement_observations.clear();
+                const auto append_train_audio = [&](std::span<const rail::RailVehiclePose> poses,
+                    std::span<const rail::RailVehicleState> states,
+                    std::uint32_t motor_cars) {
+                    for (std::size_t index = 0U; index < poses.size(); ++index) {
+                        const auto& pose = poses[index];
+                        if (!pose.valid || index >= states.size()) continue;
+                        const auto& state = states[index];
+                        if (state.status != rail::RailVehicleStatus::Running &&
+                            state.status != rail::RailVehicleStatus::Dwelling &&
+                            state.status != rail::RailVehicleStatus::SignalHeld) continue;
+                        const auto service = std::find_if(rail_network.services().begin(),
+                            rail_network.services().end(), [&pose](const auto& candidate) {
+                                return candidate.id == pose.service_id;
+                            });
+                        if (service == rail_network.services().end() ||
+                            service->state != rail::RailOperatingState::Active) continue;
+                        const auto pose_edge = std::find_if(rail_network.edges().begin(),
+                            rail_network.edges().end(), [&pose](const auto& edge) {
                                 return edge.id == pose.edge_id;
                             });
                         const bool on_bridge = pose_edge != rail_network.edges().end() &&
@@ -27647,19 +27678,73 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             ((static_cast<std::uint64_t>(pose.trainset_index) + 1U) *
                                 0x9E3779B97F4A7C15ULL);
                         if (key == 0U) key = 1U;
-                        train_motor_emitters.push_back({key,
-                            {static_cast<float>(pose.x), static_cast<float>(pose.elevation),
-                                static_cast<float>(pose.z)},
+                        const audio::AudioWorldPosition position{
+                            static_cast<float>(pose.x), static_cast<float>(pose.elevation),
+                            static_cast<float>(pose.z)};
+                        train_motor_emitters.push_back({key, position,
                             static_cast<float>(pose.heading_radians),
                             static_cast<float>(pose.speed_metres_per_second),
-                            static_cast<float>(std::max(train_maximum_speed_kmh / 3.6, 1.0)),
-                            std::max(motor_cars, 1U), pose.dwelling, pose.signal_held,
-                            on_bridge});
+                            static_cast<float>(std::max(service->motion.maximum_speed_kmh / 3.6, 1.0)),
+                            motor_cars, pose.dwelling, pose.signal_held, on_bridge,
+                            static_cast<float>(service->motion.train_length_metres)});
+                        // Platform announcements and the approach chime come
+                        // from station speakers, not the moving train body.
+                        auto announcement_position = position;
+                        const auto announcement_station_id = pose.dwelling ?
+                            pose.station_id : pose.next_station_id;
+                        const auto station = std::find_if(rail_network.stations().begin(),
+                            rail_network.stations().end(), [announcement_station_id](const auto& candidate) {
+                                return candidate.id == announcement_station_id;
+                            });
+                        if (station != rail_network.stations().end()) {
+                            double speaker_elevation = station->elevation;
+                            if (station->elevation_mode == rail::RailElevationMode::Surface)
+                                speaker_elevation = std::max(speaker_elevation,
+                                    static_cast<double>(terrain_heightfield.sample_render_height(
+                                        station->x, station->z)));
+                            announcement_position = {static_cast<float>(station->x),
+                                static_cast<float>(speaker_elevation + 2.5),
+                                static_cast<float>(station->z)};
+                        }
+                        train_announcement_observations.push_back({key, announcement_position,
+                            pose.next_station_id, pose.distance_to_next_station_metres,
+                            pose.station_id, state.dwell_remaining_seconds, pose.dwelling});
                     }
+                };
+                append_train_audio(generic_rail_vehicle_runtime.poses(),
+                    generic_rail_vehicle_runtime.states(), 1U);
+                if (rail_vertical_slice.train_visible()) {
+                    const auto motor_cars = static_cast<std::uint32_t>(std::count_if(
+                        rail_vertical_slice.train_document().cars.begin(),
+                        rail_vertical_slice.train_document().cars.end(),
+                        [](const rail::TrainCar& car) { return car.motor; }));
+                    append_train_audio(rail_vertical_slice.train_poses(),
+                        rail_vertical_slice.train_states(), std::max(motor_cars, 1U));
                 }
                 audio_backend.update_train_motors(train_motor_emitters,
                     static_cast<float>(frame_simulation_steps) *
                         static_cast<float>(fixed_simulation_tick_seconds));
+                train_announcement_scheduler.update(train_announcement_observations,
+                    static_cast<double>(frame_simulation_steps) * fixed_simulation_tick_seconds,
+                    player_ui.speed == ui::SimulationSpeed::One);
+                audio_backend.update_train_approach_chimes(
+                    train_announcement_scheduler.chimes());
+                std::size_t audible_announcements = 0U;
+                const auto& rail_audio_settings = audio_system.settings();
+                for (const auto& cue : train_announcement_scheduler.cues()) {
+                    if (rail_audio_settings.muted) break;
+                    const double dx = static_cast<double>(cue.position.x) - audio_listener[0];
+                    const double dy = static_cast<double>(cue.position.y) - audio_listener[1];
+                    const double dz = static_cast<double>(cue.position.z) - audio_listener[2];
+                    if (dx * dx + dy * dy + dz * dz > 320.0 * 320.0 ||
+                        audible_announcements >= 2U) continue;
+                    auto event = audio::make_audio_event(audio::AudioEventType::TrainPass,
+                        utility_tick);
+                    event.world_position = cue.position;
+                    (void)audio_backend.play({cue.asset, event,
+                        0.86F * rail_audio_settings.master * rail_audio_settings.effects});
+                    ++audible_announcements;
+                }
                 for (auto& crossing : level_crossing_emitters) {
                     crossing.active = false;
                     for (const auto& train : train_motor_emitters) {
@@ -27676,7 +27761,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         // without making every urban crossing ring at once.
                         // Keep the detector behind the train until the complete
                         // commuter formation has cleared.
-                        if (along >= -220.0F && along <= 240.0F && lateral <= 28.0F) {
+                        if (along >= -(train.train_length_metres + 20.0F) &&
+                            along <= 240.0F && lateral <= 28.0F) {
                             crossing.active = true;
                             break;
                         }

@@ -48,6 +48,17 @@ if ($steamEnabled) {
 foreach ($directory in @('shaders', 'assets')) {
     Copy-Item -LiteralPath (Join-Path $bin $directory) -Destination $packageRoot -Recurse
 }
+# Prompt sidecars are development inputs, not runtime assets. One retained
+# terrain provenance table also needs a portable source-root label.
+$packagedTextureRoot = Join-Path $packageRoot 'assets\textures'
+Get-ChildItem -LiteralPath $packagedTextureRoot -Recurse -File -Filter '*.prompt.txt' |
+    ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+$terrainProvenance = Join-Path $packagedTextureRoot 'roads\terrain_materials_20260922.provenance.txt'
+if (Test-Path -LiteralPath $terrainProvenance -PathType Leaf) {
+    $provenanceText = Get-Content -LiteralPath $terrainProvenance -Raw
+    $provenanceText = $provenanceText -replace 'Source artifact under `[^`]+`', 'Source artifact under `assets_source/textures/roads/`'
+    Set-Content -LiteralPath $terrainProvenance -Value $provenanceText -Encoding utf8 -NoNewline
+}
 $packagedWebUi = Join-Path $packageRoot 'web_ui'
 New-Item -ItemType Directory -Path $packagedWebUi | Out-Null
 foreach ($file in @('final.html', 'bg.jpg', 'runtime.js', 'localization.js',
@@ -62,6 +73,10 @@ Copy-Item -LiteralPath (Join-Path $repo 'third_party\tabler-icons\LICENSE') -Des
 Copy-Item -LiteralPath (Join-Path $bin 'WebView2-LICENSE.txt') -Destination (Join-Path $packageRoot 'licenses\WebView2-LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $bin 'WebView2-NOTICE.txt') -Destination (Join-Path $packageRoot 'licenses\WebView2-NOTICE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'assets_source\audio_sources\PROVENANCE.md') -Destination (Join-Path $packageRoot 'licenses\Audio-Provenance.txt') -Force
+Copy-Item -LiteralPath (Join-Path $repo 'third_party\voicevox\LICENSE') -Destination (Join-Path $packageRoot 'licenses\VOICEVOX-Core-LICENSE.txt') -Force
+Copy-Item -LiteralPath (Join-Path $repo 'assets_source\voicevox\models\TERMS.txt') -Destination (Join-Path $packageRoot 'licenses\VOICEVOX-Models-TERMS.txt') -Force
+Copy-Item -LiteralPath (Join-Path $repo 'assets_source\voicevox\onnxruntime\TERMS.txt') -Destination (Join-Path $packageRoot 'licenses\VOICEVOX-ONNX-TERMS.txt') -Force
+Copy-Item -LiteralPath (Join-Path $repo 'assets_source\voicevox\dict\open_jtalk_dic_utf_8-1.11\COPYING') -Destination (Join-Path $packageRoot 'licenses\Open-JTalk-Dictionary-COPYING.txt') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'docs\SUPPORT.md') -Destination (Join-Path $packageRoot 'SUPPORT.md') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'docs\KNOWN_ISSUES.md') -Destination (Join-Path $packageRoot 'KNOWN_ISSUES.md') -Force
 
@@ -74,7 +89,8 @@ if ($buildVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid root VERSION' }
     "Tabler Icons: UI glyph source artwork, MIT License; see licenses/Tabler-Icons-LICENSE.txt.",
     "Microsoft Edge WebView2: embedded UI host; see licenses/WebView2-LICENSE.txt and licenses/WebView2-NOTICE.txt.",
     "React: player UI runtime; see web_ui/REACT-LICENSE.txt.",
-    "Sound Effect Lab: identified ambient sources used under its commercial application terms; see licenses/Audio-Provenance.txt.",
+    "Sound Effect Lab: identified ambient and rail sounds used under its commercial application terms; see licenses/Audio-Provenance.txt.",
+    "Rail announcements: VOICEVOX:冥鳴ひまり (style 14). Core is MIT licensed; model, VOICEVOX ONNX Runtime and Open JTalk dictionary terms are in licenses/.",
     "Only the compiled Metroplex UI icon atlas is shipped; source SVG files are development inputs.",
     "Generated/project runtime texture provenance is recorded in assets/textures/buildings/textures.manifest.",
     "OpenAI-generated terrain material prompts and provenance: assets/textures/roads/terrain_materials_20260922.provenance.txt."

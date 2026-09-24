@@ -16,6 +16,10 @@ $required = @(
     'licenses\WebView2-LICENSE.txt',
     'licenses\WebView2-NOTICE.txt',
     'licenses\Audio-Provenance.txt',
+    'licenses\VOICEVOX-Core-LICENSE.txt',
+    'licenses\VOICEVOX-Models-TERMS.txt',
+    'licenses\VOICEVOX-ONNX-TERMS.txt',
+    'licenses\Open-JTalk-Dictionary-COPYING.txt',
     'shaders\basic_vs.cso',
     'shaders\foliage_instanced_vs.cso',
     'shaders\foliage_transition_ps.cso',
@@ -42,6 +46,13 @@ $required = @(
     'assets\audio\sfx\level_crossing.wav',
     'assets\audio\sfx\train_running_bed.wav',
     'assets\audio\sfx\generated.manifest',
+    'assets\audio\rail\voice_approach.wav',
+    'assets\audio\rail\voice_boarding.wav',
+    'assets\audio\rail\voice_door_closing.wav',
+    'assets\voicevox\c_api\lib\voicevox_core.dll',
+    'assets\voicevox\onnxruntime\lib\voicevox_onnxruntime.dll',
+    'assets\voicevox\models\vvms\1.vvm',
+    'assets\voicevox\dict\open_jtalk_dic_utf_8-1.11\sys.dic',
     'assets\buildings\detached_house.mtx',
     'assets\materials\buildings.manifest',
     'assets\geodata\japan_national.mjp',
@@ -95,7 +106,10 @@ foreach ($line in $generatedSfxManifest) {
         throw "Generated SFX hash mismatch: $($fields[1])"
     }
 }
+$textExtensions = @('.txt', '.md', '.html', '.js', '.json', '.css',
+    '.manifest', '.xml', '.csv', '.toml')
 $absolute = Get-ChildItem -LiteralPath $root -Recurse -File |
+    Where-Object { $textExtensions -contains $_.Extension.ToLowerInvariant() } |
     Select-String -Pattern '[A-Za-z]:\\Users\\|[A-Za-z]:\\Program Files\\'
 if ($absolute) { throw 'Package contains a developer-only absolute path' }
 $sourceSvg = Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.svg'

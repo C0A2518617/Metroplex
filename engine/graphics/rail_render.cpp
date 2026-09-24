@@ -1,6 +1,7 @@
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/product_geometry.h"
 #include "engine/transport/road_corridor.h"
+#include "engine/ui/font.h"
 
 #include <algorithm>
 #include <array>
@@ -238,35 +239,134 @@ void oriented_prism(RoadRenderMesh& mesh, double x, double z, double y, double h
     double length, double width, double height, const float color[4], std::uint8_t code,
     std::uint32_t road_flags = 0U);
 
-// Tiny, atlas-independent railway lettering. Merge horizontal pixels into
-// strokes so the landmark remains inexpensive and readable at street distance.
-void central_station_lettering(RoadRenderMesh& mesh, double x, double z,
-    double y, double heading, double pixel) {
-    constexpr std::array<std::array<unsigned, 7>, 7> letters{{
-        {{14,17,16,16,16,17,14}}, // C
-        {{31,16,16,30,16,16,31}}, // E
-        {{17,25,25,21,19,19,17}}, // N
-        {{31,4,4,4,4,4,4}},      // T
-        {{30,17,17,30,20,18,17}}, // R
-        {{14,17,17,31,17,17,17}}, // A
-        {{16,16,16,16,16,16,31}} // L
-    }};
-    const float ink[] = {0.91F, 0.95F, 0.92F, 1.0F};
-    for (std::size_t letter = 0; letter < letters.size(); ++letter) {
-        for (unsigned row = 0; row < 7; ++row) {
-            for (unsigned column = 0; column < 5;) {
-                if ((letters[letter][row] & (16U >> column)) == 0) { ++column; continue; }
-                const unsigned start = column++;
-                while (column < 5 && (letters[letter][row] & (16U >> column))) ++column;
-                const double along = (static_cast<double>(letter * 6 + start) +
-                    (column - start) * 0.5 - 20.5) * pixel;
-                oriented_prism(mesh, x + std::cos(heading) * along,
-                    z + std::sin(heading) * along, y + (6 - row) * pixel,
-                    heading, (column - start) * pixel, 0.035, pixel, ink,
-                    rail_station_visual_code,
-                    rail_station_warm_light_surface << road_render_surface_shift);
+// Cache font raster runs, not complete world meshes. Names are bounded to 32
+// Unicode scalars and the cache to 128 labels per worker. The font atlas belongs
+// to this worker, so background corridor building cannot race the HUD renderer.
+struct RailTextRun { double x, y, width, height; };
+struct RailTextShape { std::vector<RailTextRun> runs; double width = 0.0; };
+const RailTextShape& rail_text_shape(std::string_view text) {
+    thread_local std::unordered_map<std::string, RailTextShape> cache;
+    auto scalars = ui::utf8_to_codepoints(text);
+    if (scalars.size() > 32U) { scalars.resize(31U); scalars.push_back(0x2026U); }
+    const auto key = ui::codepoints_to_utf8(scalars);
+    if (auto found = cache.find(key); found != cache.end()) return found->second;
+    if (cache.size() >= 128U) cache.clear();
+    auto& font = ui::UiFontSystem::thread_instance();
+    font.ensure_text(key);
+    const auto atlas = font.atlas();
+    RailTextShape shape;
+    double cursor = 0.0;
+    // Two atlas pixels per mesh row keeps Japanese strokes readable while
+    // merging each horizontal run into a single double-sided quad.
+    for (auto scalar : scalars) {
+        const auto* glyph = font.find(scalar);
+        if (!glyph) continue;
+        const int width = static_cast<int>(glyph->width);
+        const int height = static_cast<int>(glyph->height);
+        const int origin_x = static_cast<int>(std::lround(glyph->u0 * atlas->width));
+        const int origin_y = static_cast<int>(std::lround(glyph->v0 * atlas->height));
+        const auto filled = [&](int x, int y) {
+            unsigned coverage = 0U;
+            for (int dy=0; dy<2 && y+dy<height; ++dy)
+                for (int dx=0; dx<2 && x+dx<width; ++dx) {
+                    const auto at = static_cast<std::size_t>(origin_y+y+dy)*atlas->width+origin_x+x+dx;
+                    if (at<atlas->pixels.size()) coverage += atlas->pixels[at];
+                }
+            return coverage >= 220U;
+        };
+        std::vector<std::size_t> previous_row;
+        if (glyph->drawable) for (int y=0; y<height; y+=2) {
+            std::vector<std::size_t> current_row;
+            for (int x=0; x<width;) {
+                if (!filled(x,y)) { x+=2; continue; }
+                const int begin=x;
+                do { x+=2; } while (x<width && filled(x,y));
+                const double left=cursor+glyph->bearing_x+begin;
+                const double run_width=static_cast<double>(x-begin);
+                const double bottom=-glyph->bearing_y-y-2.0;
+                // Consecutive rows of a vertical stem form one rectangle.
+                // This preserves every covered pixel while avoiding one quad
+                // per raster row on repeated destination and station signs.
+                auto joined=std::find_if(previous_row.begin(),previous_row.end(),
+                    [&](std::size_t index) {
+                        const auto& run=shape.runs[index];
+                        return run.x==left && run.width==run_width && run.y==bottom+2.0;
+                    });
+                if (joined!=previous_row.end()) {
+                    auto& run=shape.runs[*joined];
+                    run.y=bottom;
+                    run.height+=2.0;
+                    current_row.push_back(*joined);
+                } else {
+                    current_row.push_back(shape.runs.size());
+                    shape.runs.push_back({left,bottom,run_width,2.0});
+                }
             }
+            previous_row=std::move(current_row);
         }
+        cursor += glyph->advance;
+    }
+    shape.width=cursor;
+    return cache.emplace(key,std::move(shape)).first->second;
+}
+
+// Baseline-centred, outward-facing text in a vertical world plane.
+void rail_name_text(RoadRenderMesh& mesh, std::string_view text, double x, double z,
+    double y, double heading, double width, double height, const float* ink,
+    std::uint8_t code, std::uint32_t surface) {
+    if (text.empty()) return;
+    const auto& shape=rail_text_shape(text);
+    if (!(shape.width>0.0)) return;
+    const double scale=std::min(width/shape.width,height/64.0);
+    const double tx=std::cos(heading),tz=std::sin(heading);
+    for (const auto& run:shape.runs) {
+        const double left=(run.x-shape.width*.5)*scale;
+        const double right=left+run.width*scale;
+        const double bottom=y+run.y*scale;
+        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+        for (const auto& point:std::array<std::array<double,2>,4>{{
+                {left,bottom},{right,bottom},{right,bottom+run.height*scale},{left,bottom+run.height*scale}}}) {
+            mesh.vertices.push_back({{static_cast<float>(x+tx*point[0]),static_cast<float>(point[1]),
+                static_cast<float>(z+tz*point[0])},{ink[0],ink[1],ink[2],ink[3]}, {},0U,
+                surface<<road_render_surface_shift,rail_name_text_marker});
+            mesh.structural_values.push_back(code);
+        }
+        mesh.indices.insert(mesh.indices.end(),{base,base+1,base+2,base,base+2,base+3,
+            base+2,base+1,base,base+3,base+2,base});
+    }
+}
+
+std::string station_name_label(std::string_view name) {
+    std::string result(name);
+    if (!result.empty() && !result.ends_with("駅")) result += "駅";
+    return result;
+}
+
+void append_train_names(RoadRenderMesh& mesh, const RailPresetPlacement& p,
+    double length, bool positive_cab, bool negative_cab) {
+    if (p.line_name.empty() && p.destination_name.empty()) return;
+    const float ink[]{.92F,.96F,.88F,1.F}, backing[]{.018F,.035F,.041F,1.F};
+    const double tx=std::cos(p.heading_radians),tz=std::sin(p.heading_radians);
+    const double nx=-tz,nz=tx;
+    const std::string destination=p.destination_name.empty()?std::string{}:p.destination_name+"行き";
+    for (double side:{-1.,1.}) {
+        const double x=p.x+nx*side*1.465,z=p.z+nz*side*1.465;
+        oriented_prism(mesh,x,z,p.elevation+3.02,p.heading_radians,2.65,.025,.46,
+            backing,rail_train_visual_code);
+        const double facing=p.heading_radians+(side>0?std::numbers::pi:0.0);
+        rail_name_text(mesh,p.line_name,x+nx*side*.02,z+nz*side*.02,p.elevation+3.29,
+            facing,2.46,.19,ink,rail_train_visual_code,rail_train_window_light_surface);
+        rail_name_text(mesh,destination,x+nx*side*.02,z+nz*side*.02,p.elevation+3.06,
+            facing,2.46,.21,ink,rail_train_visual_code,rail_train_window_light_surface);
+    }
+    for (double end:{-1.,1.}) {
+        if ((end>0&&!positive_cab)||(end<0&&!negative_cab)) continue;
+        const double x=p.x+tx*end*(length*.5+.055),z=p.z+tz*end*(length*.5+.055);
+        const double facing=p.heading_radians+end*std::numbers::pi*.5;
+        rail_name_text(mesh,p.line_name,x,z,p.elevation+3.26,facing,1.90,.16,
+            ink,rail_train_visual_code,rail_train_window_light_surface);
+        rail_name_text(mesh,destination,x,z,p.elevation+3.04,facing,1.90,.20,
+            ink,rail_train_visual_code,rail_train_window_light_surface);
     }
 }
 
@@ -1809,10 +1909,16 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 oriented_prism(mesh, board_x, board_z, elevation + 0.12,
                     heading, 0.11, 0.11, 2.28, bench_steel,
                     rail_station_visual_code, 0U);
+                const float board_white[]{.93F,.95F,.91F,1.F}, board_ink[]{.025F,.055F,.065F,1.F};
                 oriented_prism(mesh, board_x, board_z, elevation + 1.65,
-                    heading, 0.56, 0.14, 0.74, stop_board,
-                    rail_station_visual_code,
-                    rail_station_sign_light_surface << road_render_surface_shift);
+                    heading, 3.2, 0.14, 0.74, board_white,rail_station_visual_code);
+                oriented_prism(mesh, board_x, board_z, elevation + 1.72,
+                    heading, 3.2, 0.16, 0.13, stop_board,rail_station_visual_code);
+                if (lod==CorridorRenderLod::Near) for (double face:{-1.,1.})
+                    rail_name_text(mesh,station_name_label(station.name),board_x+nx*face*.085,
+                        board_z+nz*face*.085,elevation+1.93,
+                        heading+(face>0?std::numbers::pi:0.0),2.95,.36,board_ink,
+                        rail_station_visual_code,0U);
             }
 
             const double hall_side = central_station || (station.id & 1U) != 0U ? 1.0 : -1.0;
@@ -2019,6 +2125,16 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 sign_color, rail_station_visual_code,
                 rail_station_sign_light_surface << road_render_surface_shift);
 
+            if (lod == CorridorRenderLod::Near) {
+                const float station_ink[]{.97F,.98F,.95F,1.F};
+                rail_name_text(mesh,station_name_label(station.name),
+                    sign_face_x+nx*hall_side*.14,sign_face_z+nz*hall_side*.14,
+                    elevation+hall_height*(central_station?.57:.62)+.18,
+                    heading+(hall_side>0?std::numbers::pi:0.0),
+                    central_station?7.8*station_civic_scale:2.9,.58,station_ink,
+                    rail_station_visual_code,rail_station_sign_light_surface);
+            }
+
             if (central_station) {
                 // Wrap the tall glazing around the end walls too: these are
                 // the most visible elevations from the railway/Steam camera.
@@ -2051,16 +2167,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         0.22, 0.22, hall_height * 0.47,
                         support_color, rail_station_visual_code, 0U);
                 }
-                if (lod == CorridorRenderLod::Near &&
-                    station.name.find("Central") != std::string::npos) {
-                    // Letter face follows the station rotation, not world Z.
-                    central_station_lettering(mesh,
-                        sign_face_x + nx * hall_side * 0.14,
-                        sign_face_z + nz * hall_side * 0.14,
-                        elevation + hall_height * 0.57 + 0.18,
-                        heading + (hall_side > 0.0 ? std::numbers::pi_v<double> : 0.0),
-                        0.10 * station_civic_scale);
-                }
+
 
                 // The street entrance stays open; no opaque "door glass"
                 // covers the sightline to the three ticket-gate lanes.
@@ -2634,6 +2741,16 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                 car_index == visual_car_count / 2U,
                 runtime.visual_route_metres(vehicle),
                 doors.opening,doors.side);
+            RailPresetPlacement display{car_pose->x,car_pose->z,car_pose->elevation,
+                car_pose->heading_radians};
+            display.line_name=service->name;
+            if (!service->stops.empty()) {
+                const auto terminal=states[vehicle].travelling_forward?service->stops.back():service->stops.front();
+                for (const auto& station:network.stations()) if (station.id==terminal) {
+                    display.destination_name=station.name; break;
+                }
+            }
+            append_train_names(mesh,display,car_length,last,first);
             if(car_index==visual_car_count/2)
                 append_rail_platform_exchange(mesh,network,states[vehicle],*car_pose,
                     car_length,visual_dwell_seconds);
@@ -3250,10 +3367,10 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
                 color,rail_train_visual_code,material|(light<<road_render_surface_shift));
         };
         // Flush framed cab face, split windscreen and destination display.
-        // Narrow corner pillars and the recessed central gangway retain the
-        // compact near-vertical front of modern suburban commuter stock.
-        face(0,1.73,2.48,1.54,bellows,vehicle_material_plastic);
-        face(0,2.97,1.37,.24,destination,vehicle_material_glass,.014);
+        // Broad dark mask, slim pillars and upper lamp bars give the stainless
+        // suburban body a modern cab without reproducing an operator logo.
+        face(0,1.72,2.56,1.72,bellows,vehicle_material_plastic);
+        face(0,2.99,2.04,.48,destination,vehicle_material_glass,.014);
         for(double side:{-1.,1.}) {
             face(side*.66,2.06,1.08,.82,glazing,vehicle_material_glass,.019,rail_train_window_light_surface);
             face(side*.66,2.00,.025,.54,equipment_light,vehicle_material_metal,.026);
@@ -3262,13 +3379,12 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
         }
         face(0,1.30,2.55,.28,accent,vehicle_material_paint,.019);
         face(0,.98,2.40,.10,body_highlight,vehicle_material_metal);
-        face(0,1.80,.047,1.12,body_highlight,vehicle_material_metal,.023);
-        // A bounded LED dot display reads as illuminated destination text at
-        // close range without copying a railway operator's branding.
-        for(unsigned cell=0;cell<7;++cell)for(unsigned row=0;row<5;++row)for(unsigned col=0;col<3;++col)
-            if(row==0 || row==4 || col==0 || ((cell+row)%3==0 && col==2))
-                face(-.54+cell*.16+col*.032,3.007+row*.031,.020,.020,headlight,
-                    vehicle_material_glass,.026,rail_train_window_light_surface);
+        face(0,1.80,.035,1.12,bellows,vehicle_material_plastic,.023);
+        for (double side:{-1.,1.}) {
+            face(side*1.24,2.12,.085,.96,body_highlight,vehicle_material_metal,.025);
+            face(side*.93,2.82,.43,.075,headlight,vehicle_material_glass,.028,
+                headlights?rail_train_head_light_surface:0U);
+        }
         prism_at(end_sign*(length*.5-.09),elevation+.68,.25,2.30,.24,lower_skirt);
         prism_at(end_sign*(length*.5+.19),elevation+.55,.58,.28,.20,equipment);
         prism_at(end_sign*(length*.5+.45),elevation+.51,.19,.44,.28,bogie);
@@ -3553,7 +3669,8 @@ RoadRenderMesh build_commuter_train_visual(const rail::TrainDocument& train,
             placement.x + std::cos(placement.heading_radians) * center,
             placement.z + std::sin(placement.heading_radians) * center,
             placement.elevation, placement.heading_radians,
-            placement.wheel_travel,placement.door_open,placement.door_side});
+            placement.wheel_travel,placement.door_open,placement.door_side,
+            placement.line_name,placement.destination_name,placement.station_name});
         cursor += car.length + 0.42;
         if (!std::isfinite(cursor)) return {};
     }
@@ -3604,6 +3721,7 @@ RoadRenderMesh build_commuter_train_visual(const rail::TrainDocument& train,
             placement.heading_radians, car.length, metropolitan_blue,
             last, first, last, first, car.motor, pantograph,
             placement.wheel_travel,std::clamp(placement.door_open,0.0,1.0),placement.door_side);
+        append_train_names(mesh,placement,car.length,last,first);
     }
     return mesh;
 }
@@ -3689,6 +3807,16 @@ RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor&
                 part(along,side+sign*.20,component.elevation+.80,1.65,.06,.35,steel);
                 part(along,side+sign*.52,component.elevation+2.61,1.65,.06,.37,white);
                 part(along,side+sign*.56,component.elevation+2.65,1.50,.025,.09,blue);
+                const float ink[]{.025F,.055F,.065F,1.F};
+                const double tx=std::cos(placement.heading_radians),tz=std::sin(placement.heading_radians);
+                for (double face:{-1.,1.}) {
+                    const double lateral=side+sign*.52+face*.035;
+                    rail_name_text(mesh,station_name_label(placement.station_name.empty()?station.name:placement.station_name),
+                        placement.x+tx*along-tz*lateral,placement.z+tz*along+tx*lateral,
+                        placement.elevation+component.elevation+2.76,
+                        placement.heading_radians+(face>0?std::numbers::pi:0.0),1.48,.18,
+                        ink,rail_station_visual_code,0U);
+                }
             }
             for(double along=-8.;along<9;along+=1.2)
                 part(along,side+sign*1.42,component.elevation+.35,.045,.045,1.05,steel);

@@ -35,6 +35,11 @@ enum class AudioAssetId : std::uint32_t {
     AmbientResidential, AmbientCityRoad, AmbientMetropolis, AmbientIndustrial,
     AmbientWaterfront, AmbientRailStation, LevelCrossing, TrainRailJoint,
     TrainRunningBed, TrainBridgeBed,
+    RailNotice, RailApproachChime,
+    RailMelody01, RailMelody02, RailMelody03, RailMelody04, RailMelody05,
+    RailMelody06, RailMelody07, RailMelody08, RailMelody09,
+    RailDoorMoving, RailDoorLock, TrainClickety,
+    RailVoiceApproach, RailVoiceBoarding, RailVoiceDoorClosing,
 };
 
 struct AudioWorldPosition { float x = 0.0F; float y = 0.0F; float z = 0.0F; };
@@ -84,6 +89,7 @@ public:
     virtual bool transition_music(AudioAssetId asset, const MusicTransition& transition, std::string* error = nullptr) = 0;
     virtual void set_ambient_mix(const AmbientMix& mix) noexcept = 0;
     virtual void set_settings(const AudioSettings&) noexcept {}
+    virtual void set_music_gain(float) noexcept {}
     [[nodiscard]] virtual std::size_t active_voice_count() const noexcept = 0;
     [[nodiscard]] virtual std::size_t active_voice_count(AudioAssetId asset) const noexcept = 0;
 };
@@ -170,6 +176,7 @@ private:
         MusicTransition transition{};
     };
     std::optional<PendingMusicTransition> pending_music_transition_;
+    float music_transition_gain_ = 1.0F;
 };
 
 enum class PlayerAudioAction : std::uint8_t { Road, Rail, Civic, Utility, Demolition, Other };

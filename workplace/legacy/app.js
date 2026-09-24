@@ -1023,7 +1023,8 @@ window.updateLiveRailRoutes = snapshot => {
     line.active = line.active || active;
     line.trainsets += Math.max(0, Number(service.trainsets) || 0);
     line.types.push({
-      rawId:serviceId, type:service.type || 'Local', name:typeName(service.type),
+      rawId:serviceId, type:service.type || 'Local', name:service.displayName ||
+        (service.type === 'Custom' ? '種別名未設定' : typeName(service.type)),
       color:service.color || '#37c7ff', state:stateName(service.state), active,
       trainsets:Math.max(0, Number(service.trainsets) || 0),
       runs:Number(service.frequency) || 0,
@@ -1042,8 +1043,7 @@ window.updateLiveRailRoutes = snapshot => {
     });
   });
   routeData.rail = Array.from(lines.values()).map(line => {
-    line.types.sort((a, b) => ['Local','Rapid','Express','Freight'].indexOf(a.type) -
-      ['Local','Rapid','Express','Freight'].indexOf(b.type));
+    line.types.sort((a, b) => a.rawId - b.rawId);
     const activeCount = line.types.filter(type => type.active).length;
     line.state = activeCount === line.types.length ? '全種別運行中' :
       activeCount > 0 ? `${activeCount}/${line.types.length}種別運行中` :
@@ -1065,7 +1065,8 @@ window.updateLiveRailRoutes = snapshot => {
     renderRouteWindow();
   // Refresh open details when authoritative values change, preserving control focus.
   const panel = document.getElementById('routePanel');
-  if (panel?.classList.contains('open') && !panel.querySelector('[contenteditable="true"]')) {
+  if (panel?.classList.contains('open') && !panel.querySelector(
+      '[contenteditable="true"], .rte-type-name-input:focus, .rte-type-color:focus')) {
     const signature = JSON.stringify(findLine(inspectId)?.line);
     if (panel.dataset.liveSignature !== signature) {
       const action = document.activeElement?.dataset.liveAct;
@@ -1389,21 +1390,16 @@ function renderTypeEditor() {
   const found = findLine(inspectId);
   if (!found) { closeRoutePanel(); return; }
   const { line } = found;
-  const typeCatalog = [
-    { type:'Local', label:'各駅停車' },
-    { type:'Rapid', label:'快速' },
-    { type:'Express', label:'急行' }
-  ];
-  const addButtons = typeCatalog.filter(candidate =>
-    !line.types.some(type => type.type === candidate.type)).map(candidate =>
-      `<button type="button" class="rte-add" data-add-type="${candidate.type}">＋ ${candidate.label}</button>`
-    ).join('');
+  const addButtons = '<button type="button" class="rte-add" data-add-type="Custom" aria-label="空の種別を追加">＋ 種別を追加</button>';
   const head = ['<th>項目</th>'].concat(line.types.map(t =>
-    `<th style="background:${t.color}44"><span>${escapeHtml(t.name)}</span>` +
+    `<th style="background:${t.color}44"><button type="button" class="rte-type-name" data-rename-type="${t.rawId}" title="種別名を変更">${escapeHtml(t.name)}</button>` +
       (line.types.length > 1 ? `<button type="button" class="rte-type-delete" data-delete-type="${t.rawId}" title="この種別だけ削除">×</button>` : '') +
       '</th>'
   )).join('');
   const metaCell = (t, inner) => `<td style="background:${t.color}28">${inner}</td>`;
+  const colorRow = ['<td>色</td>'].concat(line.types.map(t =>
+    metaCell(t, `<input type="color" class="rte-type-color" data-color-type="${t.rawId}" value="${/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#37c7ff'}" aria-label="${escapeHtml(t.name)}の色">`)
+  )).join('');
   const stateRow = ['<td>運行状態</td>'].concat(line.types.map(t =>
     metaCell(t, `<button type="button" class="service-toggle ${t.active ? 'suspend' : 'start'}" data-service-state="${t.rawId}" data-active="${t.active ? '1' : '0'}" data-live-act="state-${t.rawId}">${t.active ? '運行を休止' : '運行開始'}</button><small>${escapeHtml(t.state)}</small>`)
   )).join('');
@@ -1442,10 +1438,10 @@ function renderTypeEditor() {
     <div class="rte-body">
       <div class="rte-map" id="rteMap">${routeMapSvg(line, routeView)}</div>
       <div class="rte-table-wrap" tabindex="0" aria-label="${uiString('種別・運用・停車駅を編集', 'Edit service types, operation and stops')}">
-        <div class="rte-add-row">${addButtons || '<span>追加できる旅客種別はありません</span>'}</div>
+        <div class="rte-add-row">${addButtons}</div>
         <table class="rte-table">
           <thead><tr>${head}</tr></thead>
-          <tbody><tr>${stateRow}</tr><tr>${trainsets}</tr><tr>${runs}</tr><tr>${headways}</tr><tr>${fares}</tr><tr>${riders}</tr>${rows}</tbody>
+          <tbody><tr>${colorRow}</tr><tr>${stateRow}</tr><tr>${trainsets}</tr><tr>${runs}</tr><tr>${headways}</tr><tr>${fares}</tr><tr>${riders}</tr>${rows}</tbody>
         </table>
         <p class="route-meta">●は停車、｜は通過です。最低2駅は停車させてください。</p>
       </div>
@@ -1462,6 +1458,47 @@ function renderTypeEditor() {
   document.querySelectorAll('[data-add-type]').forEach(btn => {
     btn.onclick = () => window.sendRailService?.('addType', line.rawId,
       { serviceType:btn.dataset.addType });
+  });
+  document.querySelectorAll('[data-rename-type]').forEach(btn => {
+    btn.onclick = () => {
+      const type = line.types.find(candidate => candidate.rawId === Number(btn.dataset.renameType));
+      if (!type) return;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'rte-type-name-input';
+      input.maxLength = 96;
+      input.value = type.name === '種別名未設定' ? '' : type.name;
+      input.placeholder = '種別名';
+      input.setAttribute('aria-label', '種別名');
+      btn.replaceWith(input);
+      input.focus();
+      input.select();
+      let committed = false;
+      const commit = () => {
+        if (committed) return;
+        committed = true;
+        const name = input.value.trim();
+        if (name && name !== type.name) window.sendRailService?.('renameType', type.rawId, { name });
+        else renderTypeEditor();
+      };
+      input.onblur = commit;
+      input.onkeydown = event => {
+        if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
+        if (event.key === 'Escape') { committed = true; renderTypeEditor(); }
+      };
+    };
+  });
+  document.querySelectorAll('[data-color-type]').forEach(input => {
+    input.onchange = () => {
+      const hex = input.value;
+      const id = Number(input.dataset.colorType);
+      window.sendRailService?.('setColor', id, {
+        red:parseInt(hex.slice(1, 3), 16) / 255,
+        green:parseInt(hex.slice(3, 5), 16) / 255,
+        blue:parseInt(hex.slice(5, 7), 16) / 255
+      });
+      input.blur();
+    };
   });
   document.getElementById('rteDeleteLine').onclick = () => {
     if (!window.confirm(`「${line.name}」と全種別を削除しますか？\n駅と線路は残ります。`)) return;

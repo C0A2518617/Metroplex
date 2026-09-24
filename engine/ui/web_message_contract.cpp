@@ -244,7 +244,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
         "appearanceName appearanceWeight appearanceTexture appearanceReflectivity appearanceRoughness "
         "appearanceEmission appearanceTextureScale appearanceAlphaMode appearanceAlphaCutoff "
         "appearanceDoubleSided appearanceR appearanceG appearanceB";
-    if (type == "railService") return "type action serviceId name fare stopIndex serviceType";
+    if (type == "railService") return "type action serviceId name fare stopIndex serviceType red green blue";
     if (type == "loadSave" || type == "deleteSave") return "type id";
     if (type == "focusRoad") return "type segmentId";
     if (type == "control") return "type name";
@@ -443,12 +443,15 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});
     else if (type == "assetBuilder") valid = string_is("action", {"addAppearance", "addBox", "addCylinder", "addPlane", "clearStationPreset", "clearTrainPreset", "close", "deleteAppearance", "deleteObject", "duplicateAppearance", "duplicateObject", "generateStation", "generateTrain", "load", "loadProject", "loadStationPreset", "loadTrainPreset", "new", "open", "place", "preview", "publish", "save", "saveAs", "select", "selectAppearance", "selectAppearanceSlot", "selectObject", "setAppearance"});
     else if (type == "railService") {
-        valid = string_is("action", {"addType", "deleteLine", "deleteType", "rename", "renameLine", "select", "setFare", "start", "suspend", "toggle", "toggleStop", "trainsetsDown", "trainsetsUp"}) &&
+        valid = string_is("action", {"addType", "deleteLine", "deleteType", "rename", "renameLine", "renameType", "select", "setColor", "setFare", "start", "suspend", "toggle", "toggleStop", "trainsetsDown", "trainsetsUp"}) &&
             number_is("serviceId", 1.0, 4'294'967'295.0, true);
-        if (string_is("action", {"rename", "renameLine"})) valid = valid && string_field("name");
+        if (string_is("action", {"rename", "renameLine", "renameType"})) valid = valid && string_field("name");
+        else if (string_is("action", {"setColor"})) valid = valid &&
+            number_is("red", 0.0, 1.0) && number_is("green", 0.0, 1.0) &&
+            number_is("blue", 0.0, 1.0);
         else if (string_is("action", {"setFare"})) valid = valid && number_is("fare", 0.0, 1.0e6);
         else if (string_is("action", {"toggleStop"})) valid = valid && number_is("stopIndex", 0.0, 1.0e6, true);
-        else if (string_is("action", {"addType"})) valid = valid && string_is("serviceType", {"Local", "Rapid", "Express"});
+        else if (string_is("action", {"addType"})) valid = valid && string_is("serviceType", {"Local", "Rapid", "Express", "Custom"});
     }
     else if (type == "railLine") valid = string_is("action", {"back", "cancel", "finish"});
     else if (type == "networkUpgrade") valid = string_is("kind", {"Road", "Rail"}) && bool_is("enabled");

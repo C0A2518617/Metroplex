@@ -8459,17 +8459,37 @@ void management_ui_tests() {
     const auto rapid = apply_rail_service_edit(network,
         AddRailServiceVariantEdit{created.entity_id, rail::RailServiceType::Rapid});
     CHECK(rapid.success && rapid.entity_id != 0U);
+    const auto custom = apply_rail_service_edit(network,
+        AddRailServiceVariantEdit{created.entity_id, rail::RailServiceType::Custom});
+    const auto second_custom = apply_rail_service_edit(network,
+        AddRailServiceVariantEdit{created.entity_id, rail::RailServiceType::Custom});
+    CHECK(custom.success && second_custom.success &&
+        custom.entity_id != second_custom.entity_id);
+    CHECK(apply_rail_service_edit(network,
+        SetRailDisplayNameEdit{custom.entity_id, "通勤特快"}).success);
+    CHECK(apply_rail_service_edit(network,
+        SetRailColorEdit{custom.entity_id, 0.2, 0.4, 0.8}).success);
+    CHECK(!apply_rail_service_edit(network,
+        SetRailColorEdit{custom.entity_id, 1.1, 0.4, 0.8}).success);
+    CHECK(network.services()[2].display_name == "通勤特快" &&
+        network.services()[2].color_b == 0.8);
     const auto line_id = network.services().front().line_id;
     CHECK(apply_rail_service_edit(network,
         SetRailLineNameEdit{line_id, "Metro Line"}).success);
     const auto line_models = build_rail_service_models(network);
-    CHECK(line_models.size() == 2U);
+    CHECK(line_models.size() == 4U);
     CHECK(std::all_of(line_models.begin(), line_models.end(), [line_id](const auto& service) {
         return service.line_id == line_id && service.name == "Metro Line" &&
             service.fare == 3.75;
     }));
+    CHECK(line_models[2].display_name == "通勤特快" &&
+        line_models[2].color_r == 0.2);
     CHECK(apply_rail_service_edit(network,
         RemoveRailServiceEdit{rapid.entity_id}).success);
+    CHECK(apply_rail_service_edit(network,
+        RemoveRailServiceEdit{custom.entity_id}).success);
+    CHECK(apply_rail_service_edit(network,
+        RemoveRailServiceEdit{second_custom.entity_id}).success);
     CHECK(network.services().size() == 1U);
     CHECK(apply_rail_service_edit(network, RemoveRailLineEdit{line_id}).success);
     CHECK(network.services().empty());
@@ -11118,6 +11138,10 @@ void persistence_tests() {
     persistence::SaveReport save_report{};
     CHECK(!state.rail.services.empty());
     state.rail.services.front().vehicle_capacity = 777U;
+    state.rail.services.front().display_name = "通勤特快";
+    state.rail.services.front().color_r = 0.2;
+    state.rail.services.front().color_g = 0.4;
+    state.rail.services.front().color_b = 0.8;
     state.placed_props = {{1,world::PropKind::VendingMachine,10,20,.75},
         {2,world::PropKind::Tree,14,20,0}, {3,world::PropKind::Bench,18,20,-1.5},
         {4,world::PropKind::RecyclingBins,22,20,1.0}, {5,world::PropKind::FlowerBed,26,20,0}};
@@ -11139,7 +11163,7 @@ void persistence_tests() {
     const auto rail_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });
-    CHECK(rail_section != save_report.sections.end() && rail_section->version == 11U);
+    CHECK(rail_section != save_report.sections.end() && rail_section->version == 12U);
     const auto utility_facility_section = std::find_if(save_report.sections.begin(),
         save_report.sections.end(), [](const auto& section) {
             return section.id == persistence::SaveSectionId::UtilityFacilities;
@@ -11174,6 +11198,9 @@ void persistence_tests() {
     persistence::WorldSaveState loaded{};
     persistence::SaveReport load_report{};
     CHECK(persistence::load_world(path, loaded, &load_report, &error));
+    CHECK(!loaded.rail.services.empty() &&
+        loaded.rail.services.front().display_name == "通勤特快" &&
+        loaded.rail.services.front().color_b == 0.8);
     CHECK(load_report.format_version == persistence::SaveFormatVersion);
     CHECK(loaded.placed_props.size()==5 && world::valid_props(loaded.placed_props));
     CHECK(loaded.placed_assets.size() == 1U);
@@ -11466,7 +11493,7 @@ void persistence_tests() {
         for (std::size_t i = old_history_counts[version-1]; i < ui::HistoryMetricCount; ++i)
             CHECK(old_loaded.history.samples.front().values[i] == -1.0);
     }
-    // Exercise the real Rail v3 migration by reducing a current v11 payload
+    // Exercise the real Rail v3 migration by reducing a current v12 payload
     // to the exact v3 byte layout.  Rail is the final section, so all newer
     // trailing fields can be removed without relocating another section.
     auto rail_v3_bytes = bytes;
@@ -11518,7 +11545,7 @@ void persistence_tests() {
         v3_read_u64(v3_rail_directory_entry + 8U));
     const auto rail_v11_size = static_cast<std::size_t>(
         v3_read_u64(v3_rail_directory_entry + 16U));
-    CHECK(v3_read_u32(v3_rail_directory_entry + 4U) == 11U &&
+    CHECK(v3_read_u32(v3_rail_directory_entry + 4U) == 12U &&
         v3_rail_payload_offset + rail_v11_size == rail_v3_bytes.size());
     const std::size_t rail_v8_runtime_tail_size = 1U + 8U +
         state.rail_vehicles.bindings.size() * 44U + 8U +
@@ -11559,6 +11586,9 @@ void persistence_tests() {
         rail_cursor_v11 += 60U;
         v11_to_v3_removals.push_back({rail_cursor_v11, 16U});
         rail_cursor_v11 += 16U;
+        v11_to_v3_removals.push_back({rail_cursor_v11,
+            8U + service.display_name.size()});
+        rail_cursor_v11 += 8U + service.display_name.size();
     }
     constexpr std::size_t rail_metrics_and_next_ids_size = 176U;
     rail_cursor_v11 += rail_metrics_and_next_ids_size;
@@ -12107,7 +12137,9 @@ void rail_tests() {
     CHECK(train_surface_vertices[graphics::rail_train_window_light_surface] > 0U);
     CHECK(train_surface_vertices[graphics::rail_train_head_light_surface] > 0U);
     CHECK(train_surface_vertices[graphics::rail_train_head_light_surface] % 8U == 0U);
-    CHECK(train_surface_vertices[graphics::rail_train_tail_light_surface] ==
+    // Cab front has two lower lamps and two upper light bars; the trailing
+    // cab keeps its two red tail lamps. Every lamp still owns four vertices.
+    CHECK(train_surface_vertices[graphics::rail_train_tail_light_surface] * 2U ==
         train_surface_vertices[graphics::rail_train_head_light_surface]);
     headlight_x /= static_cast<double>(
         train_surface_vertices[graphics::rail_train_head_light_surface]);
@@ -12253,6 +12285,7 @@ void rail_tests() {
     float central_station_min_y = std::numeric_limits<float>::max();
     float central_station_max_y = std::numeric_limits<float>::lowest();
     std::size_t central_station_vertices = 0U;
+    std::size_t central_station_name_vertices = 0U;
     std::array<std::size_t, 9U> central_station_surface_vertices{};
     std::array<std::size_t, 3U> central_station_pool_surfaces{};
     for (std::size_t index = 0U; index < central_station_mesh.vertices.size(); ++index) {
@@ -12270,11 +12303,19 @@ void rail_tests() {
                 graphics::rail_station_light_pool_marker) != 0U &&
             surface < central_station_pool_surfaces.size())
             ++central_station_pool_surfaces[surface];
-        ++central_station_vertices;
+        if ((central_station_mesh.vertices[index].asset_material &
+                graphics::rail_name_text_marker) != 0U)
+            ++central_station_name_vertices;
+        else ++central_station_vertices;
     }
-    // Landmark glazing, lettering and stairs have an explicit per-station
-    // budget; distant meshes omit the tiny lettering and stair treads.
+    // Preserve the structural budget. Actual UTF-8 station names appear on
+    // the entrance and both faces of each platform sign; glyph complexity
+    // varies with the installed system font and has its own finite budget.
     CHECK(central_station_vertices > 1024U && central_station_vertices <= 6144U);
+    CHECK(central_station_name_vertices <= 12'000U);
+#if defined(_WIN32)
+    CHECK(central_station_name_vertices > 0U);
+#endif
     CHECK(central_station_max_y - central_station_min_y > 8.5F);
     CHECK(central_station_surface_vertices[graphics::rail_station_warm_light_surface] > 0U);
     CHECK(central_station_surface_vertices[graphics::rail_station_glazing_light_surface] > 0U);
@@ -12286,6 +12327,8 @@ void rail_tests() {
     const auto central_medium = graphics::build_rail_mesh(central_station_network,
         1.0, &terrain, nullptr, nullptr, graphics::CorridorRenderLod::Medium);
     CHECK(central_medium.vertices.size() + 400U < central_station_mesh.vertices.size());
+    CHECK(std::none_of(central_medium.vertices.begin(),central_medium.vertices.end(),
+        [](const auto& v) { return (v.asset_material & graphics::rail_name_text_marker)!=0U; }));
     // Civic furniture belongs to the station's plaza, not to the neighbouring
     // street or the entrance spine. Test the actual generated geometry.
     const auto civic_layout=graphics::central_station_spatial_layout(24.0,4.0,
@@ -12374,10 +12417,13 @@ void rail_tests() {
     const auto rotated_central_mesh = graphics::build_rail_mesh(rotated_central_network, 0.0, &terrain);
     std::array<unsigned, 2> island_lift_glass{};
     std::size_t long_station_vertices = 0;
+    std::size_t long_station_name_vertices = 0;
     for (std::size_t i = 0; i < rotated_central_mesh.vertices.size(); ++i) {
         if (rotated_central_mesh.structural_values[i] != graphics::rail_station_visual_code) continue;
-        ++long_station_vertices;
         const auto& v = rotated_central_mesh.vertices[i];
+        if ((v.asset_material & graphics::rail_name_text_marker)!=0U)
+            ++long_station_name_vertices;
+        else ++long_station_vertices;
         const auto surface = (v.road_flags >> graphics::road_render_surface_shift) & 0xffU;
         if (surface != graphics::rail_station_glazing_light_surface) continue;
         const double dx = v.position[0] - 24.0, dz = v.position[2] - 4.0;
@@ -12388,6 +12434,10 @@ void rail_tests() {
     }
     CHECK(island_lift_glass[0] == 8U && island_lift_glass[1] == 8U);
     CHECK(long_station_vertices < 8192U);
+    CHECK(long_station_name_vertices <= 12'000U);
+#if defined(_WIN32)
+    CHECK(long_station_name_vertices > 0U);
+#endif
     const auto marked_count=[](const auto& mesh,std::uint32_t marker) {
         return std::count_if(mesh.vertices.begin(),mesh.vertices.end(),[marker](const auto& v) {
             return (v.asset_material & marker) != 0;
@@ -14811,12 +14861,14 @@ public:
         music.push_back(asset); return true;
     }
     void set_ambient_mix(const metroplex::audio::AmbientMix& value) noexcept override { ambient = value; }
+    void set_music_gain(float gain) noexcept override { music_gains.push_back(gain); }
     [[nodiscard]] std::size_t active_voice_count() const noexcept override { return forced_active; }
     [[nodiscard]] std::size_t active_voice_count(metroplex::audio::AudioAssetId asset) const noexcept override {
         const auto found = forced_asset_active.find(asset); return found == forced_asset_active.end() ? 0U : found->second;
     }
     std::vector<metroplex::audio::AudioPlaybackRequest> requests;
     std::vector<metroplex::audio::AudioAssetId> music;
+    std::vector<float> music_gains;
     std::unordered_map<metroplex::audio::AudioAssetId, std::size_t> forced_asset_active;
     metroplex::audio::AmbientMix ambient{};
     std::size_t forced_active = 0;
@@ -14941,6 +14993,11 @@ void audio_event_foundation_tests() {
     CHECK(director.state() == MusicState::Stress && director_backend.music.size() == stress_transitions);
     CHECK(director.update({false, false, 100U, 0.59, false}, 16U));
     CHECK(director.state() == MusicState::CalmCity);
+    const auto music_transitions_before_slider = director_backend.music.size();
+    director_system.set_settings({0.8F, 1.0F, 1.0F, 1.0F, 0.5F, false});
+    CHECK(director_backend.music.size() == music_transitions_before_slider &&
+        !director_backend.music_gains.empty() &&
+        std::abs(director_backend.music_gains.back() - 0.4F) < 0.0001F);
 
     game::GameRules rules{}; rules.seed = 0xA0D10U;
     game::GameSession enabled_session(rules); game::GameSession disabled_session(rules);

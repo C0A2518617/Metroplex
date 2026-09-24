@@ -367,6 +367,7 @@ struct XAudio2Backend::Impl {
         std::array<IXAudio2SourceVoice*, train_acoustic_layer_count> sources{};
         float previous_speed = 0.0F;
         float acceleration = 0.0F;
+        float joint_distance_metres = 0.0F;
         std::array<float, train_acoustic_layer_count> gains{};
         std::array<float, train_acoustic_layer_count> ratios{{
             1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F}};
@@ -490,6 +491,15 @@ struct XAudio2Backend::Impl {
         X3DAUDIO_EMITTER emitter{};
         emitter.ChannelCount = 1U;
         emitter.CurveDistanceScaler = curve_distance;
+        // X3DAudio's default volume curve stays at full gain all the way to
+        // CurveDistanceScaler. Treat that distance as the audible range here:
+        // nearby sources remain clear and distant city sounds fall away.
+        std::array<X3DAUDIO_DISTANCE_CURVE_POINT, 5U> volume_points{{
+            {0.0F, 1.0F}, {0.03F, 1.0F}, {0.12F, 0.65F},
+            {0.35F, 0.25F}, {1.0F, 0.0F}}};
+        X3DAUDIO_DISTANCE_CURVE volume_curve{
+            volume_points.data(), static_cast<UINT32>(volume_points.size())};
+        emitter.pVolumeCurve = &volume_curve;
         emitter.DopplerScaler = use_doppler ? 1.0F : 0.0F;
         emitter.Position = {position.x, position.y, position.z};
         emitter.Velocity = {velocity.x, velocity.y, velocity.z};
@@ -619,6 +629,40 @@ struct XAudio2Backend::Impl {
         }
     }
 
+    void set_music_voice_gain(Voice* voice, float bus_gain) noexcept {
+        if (voice == nullptr || voice->source == nullptr) return;
+        const auto* clip = runtime.find(static_cast<AudioClipId>(voice->asset));
+        voice->gain = std::clamp(bus_gain *
+            (clip == nullptr ? 1.0F : clip->volume), 0.0F, 1.0F);
+        (void)voice->source->SetVolume(voice->gain);
+    }
+
+    void advance_music_fade(float delta_seconds) noexcept {
+        if (!music_fade.active) return;
+        if (std::isfinite(delta_seconds) && delta_seconds > 0.0F)
+            music_fade.elapsed += std::min(delta_seconds, 0.25F);
+        const float fade_out = music_fade.fade_out_seconds <= 0.0F ? 1.0F :
+            std::clamp(music_fade.elapsed / music_fade.fade_out_seconds, 0.0F, 1.0F);
+        const float fade_in_elapsed = music_fade.crossfade ? music_fade.elapsed :
+            std::max(0.0F, music_fade.elapsed - music_fade.fade_out_seconds);
+        const float fade_in = music_fade.fade_in_seconds <= 0.0F ?
+            (music_fade.crossfade ||
+                music_fade.elapsed >= music_fade.fade_out_seconds ? 1.0F : 0.0F) :
+            std::clamp(fade_in_elapsed / music_fade.fade_in_seconds, 0.0F, 1.0F);
+        if (music_fade.previous != nullptr) {
+            music_fade.previous->gain = std::clamp(
+                music_fade.previous_start_gain * (1.0F - fade_out), 0.0F, 1.0F);
+            (void)music_fade.previous->source->SetVolume(music_fade.previous->gain);
+        }
+        set_music_voice_gain(music_fade.current, music_target_gain * fade_in);
+        if (fade_out < 1.0F || fade_in < 1.0F) return;
+        auto* finished = music_fade.previous;
+        music_fade = {};
+        if (finished != nullptr)
+            voices.erase(std::remove_if(voices.begin(), voices.end(),
+                [finished](const auto& voice) { return voice.get() == finished; }), voices.end());
+    }
+
     MotorVoice* create_motor_voice(std::uint64_t key) noexcept {
         if (!ready()) return nullptr;
         auto motor = std::make_unique<MotorVoice>();
@@ -651,6 +695,7 @@ struct XAudio2Backend::Impl {
     X3DAUDIO_LISTENER listener{};
     AudioWorldPosition previous_listener_position{};
     bool listener_initialized = false;
+    bool previous_listener_motion_was_physical = false;
     AudioSettings settings{};
     AmbientMix ambient{};
     std::string error;
@@ -658,9 +703,22 @@ struct XAudio2Backend::Impl {
     std::vector<std::unique_ptr<Voice>> voices;
     std::unordered_map<std::uint64_t, std::unique_ptr<MotorVoice>> motors;
     std::unordered_map<std::uint64_t, Voice*> crossing_voices;
+    Voice* approach_chime_voice = nullptr;
+    std::uint64_t approach_chime_key = 0U;
     WAVEFORMATEX motor_format{};
     std::array<std::vector<std::int16_t>, train_acoustic_layer_count> motor_buffers;
     AudioAssetId current_music = AudioAssetId::None;
+    struct MusicFade {
+        Voice* previous = nullptr;
+        Voice* current = nullptr;
+        float previous_start_gain = 0.0F;
+        float elapsed = 0.0F;
+        float fade_out_seconds = 0.0F;
+        float fade_in_seconds = 0.0F;
+        bool crossfade = true;
+        bool active = false;
+    } music_fade{};
+    float music_target_gain = 1.0F;
 };
 
 XAudio2Backend::XAudio2Backend(AudioRuntime& runtime) noexcept {
@@ -691,14 +749,28 @@ bool XAudio2Backend::transition_music(AudioAssetId asset,
         set_error(error, "XAudio2 backend allocation failed");
         return false;
     }
-    impl_->voices.erase(std::remove_if(impl_->voices.begin(), impl_->voices.end(),
-        [this](const auto& voice) {
-            return voice->loop && voice->asset == impl_->current_music;
-        }), impl_->voices.end());
-    impl_->current_music = asset;
+    if (impl_->music_fade.active && impl_->music_fade.previous != nullptr) {
+        auto* superseded = impl_->music_fade.previous;
+        impl_->voices.erase(std::remove_if(impl_->voices.begin(), impl_->voices.end(),
+            [superseded](const auto& voice) { return voice.get() == superseded; }),
+            impl_->voices.end());
+    }
+    impl_->music_fade = {};
+    auto* previous = impl_->loop_voice(impl_->current_music);
     const auto* clip = impl_->runtime.find(static_cast<AudioClipId>(asset));
-    if (clip != nullptr && clip->source_path.empty()) return true;
-    return impl_->create_asset_voice(asset, transition.gain, true, nullptr, error) != nullptr;
+    const bool silent_asset = clip != nullptr && clip->source_path.empty();
+    auto* current = silent_asset ? nullptr :
+        impl_->create_asset_voice(asset, 0.0F, true, nullptr, error);
+    if (!silent_asset && current == nullptr) return false;
+    impl_->current_music = asset;
+    impl_->music_target_gain = std::clamp(transition.gain, 0.0F, 1.0F);
+    impl_->music_fade = {previous, current,
+        previous == nullptr ? 0.0F : previous->gain, 0.0F,
+        static_cast<float>(transition.fade_out_ms) / 1000.0F,
+        static_cast<float>(transition.fade_in_ms) / 1000.0F,
+        transition.crossfade, true};
+    impl_->advance_music_fade(0.0F);
+    return true;
 }
 
 void XAudio2Backend::set_ambient_mix(const AmbientMix& mix) noexcept {
@@ -729,6 +801,21 @@ void XAudio2Backend::set_settings(const AudioSettings& settings) noexcept {
     set_ambient_mix(impl_->ambient);
 }
 
+void XAudio2Backend::set_music_gain(float gain) noexcept {
+    if (!impl_) return;
+    const float previous_target = impl_->music_target_gain;
+    impl_->music_target_gain = std::isfinite(gain) ?
+        std::clamp(gain, 0.0F, 1.0F) : 0.0F;
+    if (impl_->music_fade.active) {
+        if (previous_target > 0.0001F)
+            impl_->music_fade.previous_start_gain *=
+                impl_->music_target_gain / previous_target;
+        impl_->advance_music_fade(0.0F);
+    }
+    else impl_->set_music_voice_gain(impl_->loop_voice(impl_->current_music),
+        impl_->music_target_gain);
+}
+
 std::size_t XAudio2Backend::active_voice_count() const noexcept {
     if (!impl_) return 0U;
     impl_->collect_finished();
@@ -743,25 +830,33 @@ std::size_t XAudio2Backend::active_voice_count(AudioAssetId asset) const noexcep
 }
 
 void XAudio2Backend::update_listener(float x, float y, float z, float yaw_radians,
-    float frame_delta_seconds) noexcept {
+    float frame_delta_seconds, bool physical_listener_motion) noexcept {
     if (!impl_ || !impl_->ready() || !std::isfinite(x) || !std::isfinite(y) ||
         !std::isfinite(z) || !std::isfinite(yaw_radians)) return;
     const AudioWorldPosition position{x, y, z};
     AudioWorldPosition velocity{};
-    if (impl_->listener_initialized && std::isfinite(frame_delta_seconds) &&
+    // In the city view a camera pan is a UI operation, not physical travel.
+    // Only the train cab contributes listener velocity to Doppler.
+    if (physical_listener_motion && impl_->previous_listener_motion_was_physical &&
+        impl_->listener_initialized && std::isfinite(frame_delta_seconds) &&
         frame_delta_seconds > 0.0001F) {
         const float inverse_delta = 1.0F / frame_delta_seconds;
         velocity = {(position.x - impl_->previous_listener_position.x) * inverse_delta,
             (position.y - impl_->previous_listener_position.y) * inverse_delta,
             (position.z - impl_->previous_listener_position.z) * inverse_delta};
+        const float speed_squared = velocity.x * velocity.x + velocity.y * velocity.y +
+            velocity.z * velocity.z;
+        if (speed_squared > 100.0F * 100.0F) velocity = {};
     }
     impl_->previous_listener_position = position;
     impl_->listener_initialized = true;
+    impl_->previous_listener_motion_was_physical = physical_listener_motion;
     impl_->listener.Position = {position.x, position.y, position.z};
     impl_->listener.Velocity = {velocity.x, velocity.y, velocity.z};
     impl_->listener.OrientFront = {std::sin(yaw_radians), 0.0F, std::cos(yaw_radians)};
     impl_->listener.OrientTop = {0.0F, 1.0F, 0.0F};
     impl_->collect_finished();
+    impl_->advance_music_fade(frame_delta_seconds);
     for (const auto& voice : impl_->voices) {
         if (voice->spatial)
             impl_->apply_spatial(voice->source, voice->position, voice->velocity,
@@ -817,10 +912,17 @@ void XAudio2Backend::update_train_motors(std::span<const TrainMotorEmitter> emit
                 emitter.maximum_speed_metres_per_second, 1.0F)});
         const float effects_bus = impl_->settings.muted ? 0.0F :
             impl_->settings.master * impl_->settings.effects;
-        const std::array target_gains{acoustic.traction_gain, acoustic.regenerative_gain,
-            acoustic.rolling_gain, acoustic.aerodynamic_gain,
-            acoustic.rail_joint_gain, acoustic.recorded_running_gain,
-            acoustic.recorded_bridge_gain};
+        // The railway bed is intentionally audible from the platform as well
+        // as the cab. The owner-recorded clickety cue supplies the discrete
+        // non-continuous-rail joint; retain only a little synthesized texture.
+        const std::array target_gains{
+            acoustic.traction_gain * 1.65F,
+            acoustic.regenerative_gain * 1.55F,
+            acoustic.rolling_gain * 1.35F,
+            acoustic.aerodynamic_gain * 1.20F,
+            acoustic.rail_joint_gain * 0.25F,
+            acoustic.recorded_running_gain * 1.30F,
+            acoustic.recorded_bridge_gain * 1.25F};
         const std::array target_ratios{acoustic.motor_frequency_ratio,
             acoustic.motor_frequency_ratio * 1.035F, acoustic.rolling_frequency_ratio,
             acoustic.aerodynamic_frequency_ratio,
@@ -830,6 +932,24 @@ void XAudio2Backend::update_train_motors(std::span<const TrainMotorEmitter> emit
         const AudioWorldPosition velocity{
             std::cos(emitter.heading_radians) * emitter.speed_metres_per_second, 0.0F,
             std::sin(emitter.heading_radians) * emitter.speed_metres_per_second};
+        // Traditional 25 m rail lengths produce a joint at roughly each
+        // section boundary. Integrate travelled distance instead of replaying
+        // the 340 ms recording as an unrealistic speed-pitched continuous bed.
+        if (!emitter.dwelling && !emitter.signal_held &&
+            emitter.speed_metres_per_second > 0.5F &&
+            std::isfinite(simulation_delta_seconds) &&
+            simulation_delta_seconds > 0.0F) {
+            motor->joint_distance_metres += emitter.speed_metres_per_second *
+                std::min(simulation_delta_seconds, 0.5F);
+            if (motor->joint_distance_metres >= 25.0F) {
+                motor->joint_distance_metres = std::fmod(motor->joint_distance_metres, 25.0F);
+                auto event = make_audio_event(AudioEventType::TrainPass);
+                event.world_position = emitter.position;
+                std::string ignored;
+                (void)impl_->create_asset_voice(AudioAssetId::TrainClickety,
+                    0.80F * effects_bus, false, &event, &ignored);
+            }
+        }
         for (std::size_t layer = 0U; layer < motor->sources.size(); ++layer) {
             // Pose data advances at 20 Hz while audio is presented every frame.
             // Slewing gain and pitch prevents a new simulation pose or nearest-
@@ -862,6 +982,61 @@ void XAudio2Backend::update_train_motors(std::span<const TrainMotorEmitter> emit
             iterator = impl_->motors.erase(iterator);
         else
             ++iterator;
+    }
+}
+
+void XAudio2Backend::update_train_approach_chimes(
+    std::span<const TrainApproachChime> chimes) noexcept {
+    if (!impl_ || !impl_->ready()) return;
+    const TrainApproachChime* closest = nullptr;
+    float closest_distance_squared = 320.0F * 320.0F;
+    for (const auto& chime : chimes) {
+        if (chime.key == 0U) continue;
+        const float dx = chime.position.x - impl_->listener.Position.x;
+        const float dy = chime.position.y - impl_->listener.Position.y;
+        const float dz = chime.position.z - impl_->listener.Position.z;
+        const float distance_squared = dx * dx + dy * dy + dz * dz;
+        if (distance_squared < closest_distance_squared) {
+            closest_distance_squared = distance_squared;
+            closest = &chime;
+        }
+    }
+    const auto next_key = closest == nullptr ? 0U : closest->key;
+    if (impl_->approach_chime_key != next_key) {
+        auto* old_voice = impl_->approach_chime_voice;
+        if (old_voice != nullptr) {
+            impl_->voices.erase(std::remove_if(impl_->voices.begin(), impl_->voices.end(),
+                [old_voice](const auto& voice) { return voice.get() == old_voice; }),
+                impl_->voices.end());
+        }
+        impl_->approach_chime_voice = nullptr;
+        impl_->approach_chime_key = next_key;
+        if (closest != nullptr) {
+            auto event = make_audio_event(AudioEventType::TrainPass);
+            event.world_position = closest->position;
+            std::string ignored;
+            const float effects_bus = impl_->settings.muted ? 0.0F :
+                impl_->settings.master * impl_->settings.effects;
+            impl_->approach_chime_voice = impl_->create_asset_voice(
+                AudioAssetId::RailApproachChime, 0.78F * effects_bus,
+                true, &event, &ignored);
+            if (impl_->approach_chime_voice != nullptr) {
+                impl_->approach_chime_voice->spatial_curve_distance = 270.0F;
+                impl_->approach_chime_voice->doppler = false;
+            }
+        }
+    }
+    if (closest != nullptr && impl_->approach_chime_voice != nullptr) {
+        auto* voice = impl_->approach_chime_voice;
+        voice->position = closest->position;
+        const float effects_bus = impl_->settings.muted ? 0.0F :
+            impl_->settings.master * impl_->settings.effects;
+        const auto* clip = impl_->runtime.find(static_cast<AudioClipId>(
+            AudioAssetId::RailApproachChime));
+        (void)voice->source->SetVolume(std::clamp(0.78F * effects_bus *
+            (clip == nullptr ? 1.0F : clip->volume), 0.0F, 1.0F));
+        impl_->apply_spatial(voice->source, voice->position, {},
+            voice->base_frequency_ratio, voice->spatial_curve_distance, false);
     }
 }
 

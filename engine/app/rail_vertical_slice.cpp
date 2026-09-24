@@ -698,6 +698,17 @@ std::span<const rail::RailVehiclePose> RailVerticalSliceRuntime::train_poses() c
         train_vehicle_runtime_->poses();
 }
 
+std::span<const rail::RailVehicleState> RailVerticalSliceRuntime::train_states() const noexcept {
+    return train_vehicle_runtime_ == nullptr ? std::span<const rail::RailVehicleState>{} :
+        train_vehicle_runtime_->states();
+}
+
+double RailVerticalSliceRuntime::visual_dwell_seconds(const rail::RailNetwork& network,
+    std::size_t vehicle_index) const noexcept {
+    return train_vehicle_runtime_ == nullptr ? 0.0 :
+        train_vehicle_runtime_->visual_dwell_seconds(network, vehicle_index);
+}
+
 std::optional<rail::RailVehicleRuntimePersistentState>
 RailVerticalSliceRuntime::capture_train_runtime_state() const {
     if (train_vehicle_runtime_ == nullptr) return std::nullopt;
@@ -734,8 +745,9 @@ bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& r
         if (!station_visual_intersects_bounds(station, render_bounds)) continue;
         const auto runtime = runtime_for_station_binding(station.document_revision);
         if (!runtime) continue;
-        const auto placement = station_placement(network, station, fallback_x, fallback_z,
+        auto placement = station_placement(network, station, fallback_x, fallback_z,
             fallback_elevation);
+        placement.station_name = station.name;
         const auto visual = graphics::build_station_preset_visual(*runtime,
             placement);
         if (visual.vertices.empty() || !append_mesh(station_mesh, visual)) return false;
@@ -827,6 +839,15 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                 car_placements.push_back({car_pose->x, car_pose->z,
                     car_pose->elevation, car_pose->heading_radians,
                     train_vehicle_runtime_->visual_route_metres(index),doors.opening,doors.side});
+                if (const auto* service=find_service(network,poses[index].service_id)) {
+                    car_placements.back().line_name=service->name;
+                    if (!service->stops.empty()) {
+                        const auto terminal=states[index].travelling_forward?service->stops.back():service->stops.front();
+                        for (const auto& station:network.stations()) if (station.id==terminal) {
+                            car_placements.back().destination_name=station.name; break;
+                        }
+                    }
+                }
                 formation_cursor += car.length + 0.42;
             }
             if (car_placements.size() != train_document_.cars.size()) return false;

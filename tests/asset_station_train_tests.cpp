@@ -319,7 +319,7 @@ int main() {
     }
     CHECK(silverVertices > 0 && blueVertices > 0 && bogieVertices > 0);
     CHECK(trainSurfaceVertices[graphics::rail_train_window_light_surface] > 0U);
-    CHECK(trainSurfaceVertices[graphics::rail_train_head_light_surface] == 8U);
+    CHECK(trainSurfaceVertices[graphics::rail_train_head_light_surface] == 16U);
     CHECK(trainSurfaceVertices[graphics::rail_train_tail_light_surface] == 8U);
     CHECK(trainMaximumY - trainMinimumY > 4.5F);
     const auto deterministicTrainVisual = graphics::build_commuter_train_visual(commuterPreset,
@@ -347,6 +347,27 @@ int main() {
         CHECK(std::memcmp(firstVisual.vertices.data(), repeatedVisual.vertices.data(),
             firstVisual.vertices.size() * sizeof(firstVisual.vertices.front())) == 0);
     }
+#if defined(_WIN32)
+    // Real Japanese destination glyphs must be carried through the single
+    // formation placement overload and update when the destination changes.
+    graphics::RailPresetPlacement namedPlacement{};
+    namedPlacement.line_name = "中央線";
+    namedPlacement.destination_name = "新宿";
+    const auto namedTrain = graphics::build_commuter_train_visual(commuterPreset,namedPlacement);
+    CHECK(namedTrain.vertices.size()>trainVisual.vertices.size());
+    const auto repeatedNamedTrain = graphics::build_commuter_train_visual(commuterPreset,namedPlacement);
+    CHECK(namedTrain.indices==repeatedNamedTrain.indices);
+    CHECK(namedTrain.vertices.size()==repeatedNamedTrain.vertices.size());
+    CHECK(std::memcmp(namedTrain.vertices.data(),repeatedNamedTrain.vertices.data(),
+        namedTrain.vertices.size()*sizeof(namedTrain.vertices.front()))==0);
+    namedPlacement.destination_name="東京";
+    const auto renamedTrain = graphics::build_commuter_train_visual(commuterPreset,namedPlacement);
+    CHECK(namedTrain.vertices.size()!=renamedTrain.vertices.size() ||
+        std::memcmp(namedTrain.vertices.data(),renamedTrain.vertices.data(),
+            namedTrain.vertices.size()*sizeof(namedTrain.vertices.front()))!=0);
+    CHECK(std::all_of(renamedTrain.indices.begin(),renamedTrain.indices.end(),
+        [&](auto i){return i<renamedTrain.vertices.size();}));
+#endif
     graphics::RailPresetPlacement invalidPlacement{};
     invalidPlacement.heading_radians = std::numeric_limits<double>::quiet_NaN();
     CHECK(graphics::build_commuter_train_visual(commuterPreset, invalidPlacement).vertices.empty());
@@ -375,6 +396,17 @@ int main() {
     CHECK(stationVisual.vertices.size() > 1000 && stationVisual.indices.size() > 3000);
     CHECK(std::all_of(stationVisual.indices.begin(),stationVisual.indices.end(),[&](auto index){return index<stationVisual.vertices.size();}));
     CHECK(stationVisual.structural_values.size() == stationVisual.vertices.size());
+#if defined(_WIN32)
+    graphics::RailPresetPlacement stationNamePlacement{};
+    stationNamePlacement.station_name="新宿";
+    const auto namedStation=graphics::build_station_preset_visual(stationPresetRuntime,stationNamePlacement);
+    stationNamePlacement.station_name="東京";
+    const auto renamedStationVisual=graphics::build_station_preset_visual(stationPresetRuntime,stationNamePlacement);
+    CHECK(namedStation.vertices.size()!=renamedStationVisual.vertices.size() ||
+        std::memcmp(namedStation.vertices.data(),renamedStationVisual.vertices.data(),
+            namedStation.vertices.size()*sizeof(namedStation.vertices.front()))!=0);
+#endif
+
     std::size_t concreteVertices = 0U;
     std::size_t tileVertices = 0U;
     std::size_t tactileDotVertices = 0U;
@@ -1531,8 +1563,18 @@ int main() {
     app::RailVerticalSliceMeshMetrics unprimedMetricsA;
     CHECK(decoratorSliceA.append_static_visuals(unprimedStationA, decoratorNetworkA,
         0.0, 0.0, 0.0, &unprimedMetricsA, nullptr, &restarted, publishRoot));
-    CHECK(unprimedMetricsA.vertices == stationVisual.vertices.size() &&
-        unprimedMetricsA.indices == stationVisual.indices.size());
+    // Placed station names now contribute real glyph geometry. Compare the
+    // structural fallback against the same name, not the editor preset label.
+    graphics::RailPresetPlacement decoratorNameA{};
+    decoratorNameA.station_name = "Decorator A";
+    const auto decoratorStructureA = graphics::build_station_preset_visual(
+        stationPresetRuntime, decoratorNameA);
+    graphics::RailPresetPlacement decoratorNameB{};
+    decoratorNameB.station_name = "Decorator B";
+    const auto decoratorStructureB = graphics::build_station_preset_visual(
+        stationPresetRuntime, decoratorNameB);
+    CHECK(unprimedMetricsA.vertices == decoratorStructureA.vertices.size() &&
+        unprimedMetricsA.indices == decoratorStructureA.indices.size());
     CHECK(decoratorSliceA.prime_station_asset_decorators(decoratorNetworkA,
         restarted, publishRoot, &error));
     CHECK(decoratorSliceB.prime_station_asset_decorators(decoratorNetworkB,
@@ -1541,8 +1583,10 @@ int main() {
         0.0, 0.0, 0.0, &decoratedMetricsA, nullptr, &restarted, publishRoot));
     CHECK(decoratorSliceB.append_static_visuals(decoratedStationB, decoratorNetworkB,
         0.0, 0.0, 0.0, &decoratedMetricsB, nullptr, &restarted, publishRoot));
-    CHECK(decoratedMetricsA.vertices + 3U == decoratedMetricsB.vertices &&
-        decoratedMetricsA.indices + 3U == decoratedMetricsB.indices);
+    CHECK(decoratedMetricsA.vertices == decoratorStructureA.vertices.size() + 3U &&
+        decoratedMetricsA.indices == decoratorStructureA.indices.size() + 3U);
+    CHECK(decoratedMetricsB.vertices == decoratorStructureB.vertices.size() + 6U &&
+        decoratedMetricsB.indices == decoratorStructureB.indices.size() + 6U);
     CHECK(decoratedStationA.structural_values.size() == decoratedStationA.vertices.size() &&
         decoratedStationB.structural_values.size() == decoratedStationB.vertices.size());
     const auto authoredDecoratorVerticesA = std::count_if(decoratedStationA.vertices.begin(),
@@ -1595,8 +1639,12 @@ int main() {
     CHECK(missingDecoratorSlice.append_static_visuals(missingDecoratorVisual,
         missingDecoratorNetwork, 0.0, 0.0, 0.0, &missingDecoratorMetrics, nullptr,
         &missingDecoratorCatalog, publishRoot));
-    CHECK(missingDecoratorMetrics.vertices == stationVisual.vertices.size() &&
-        missingDecoratorMetrics.indices == stationVisual.indices.size());
+    graphics::RailPresetPlacement missingDecoratorName{};
+    missingDecoratorName.station_name = "Missing decorator";
+    const auto missingDecoratorStructure = graphics::build_station_preset_visual(
+        stationPresetRuntime, missingDecoratorName);
+    CHECK(missingDecoratorMetrics.vertices == missingDecoratorStructure.vertices.size() &&
+        missingDecoratorMetrics.indices == missingDecoratorStructure.indices.size());
 
     // Keep the HLSL/mesh contract explicit: traffic=29 decorators must use
     // their packed Asset material branch and skip the generic rail material.
@@ -1678,12 +1726,16 @@ int main() {
     CHECK(verticalSlice.append_visuals(combinedRailMesh, network, 5.0,
         0.0, 0.0, 0.0, &verticalMetrics));
     CHECK(verticalSlice.revision() == revisionBeforeRailVisualAppend);
-    // Reference stock now carries rounded lofts, circular tyres and paired
-    // door leaves. Keep a finite formation budget instead of the old box cap.
+    // This 10-car reference now includes real line/destination lettering on
+    // both sides and both cabs, plus named station signs. Merged glyph rows
+    // measure 70,768 vertices / 216,744 indices on Windows (down from
+    // 90,376 / 275,568 before merging). Keep a bounded 80k / 240k budget with
+    // modest allowance for system-font glyph differences; the old 60k / 180k
+    // budget covered unlettered stock only.
     std::cout << "Reference formation: " << verticalMetrics.vertices << " vertices, "
         << verticalMetrics.indices << " indices\n";
-    CHECK(verticalMetrics.vertices > 2'000U && verticalMetrics.vertices < 60'000U);
-    CHECK(verticalMetrics.indices > 6'000U && verticalMetrics.indices < 180'000U);
+    CHECK(verticalMetrics.vertices > 2'000U && verticalMetrics.vertices < 80'000U);
+    CHECK(verticalMetrics.indices > 6'000U && verticalMetrics.indices < 240'000U);
     CHECK(verticalMetrics.additional_draws == 0U && verticalMetrics.additional_uploads == 0U);
     CHECK(combinedRailMesh.vertices.size() == baseRailVertices + verticalMetrics.vertices);
     CHECK(combinedRailMesh.structural_values.size() == combinedRailMesh.vertices.size());
