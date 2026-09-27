@@ -4,7 +4,7 @@ import { useExternalStore } from "../state/externalStore";
 import { useEnglishUi } from "../features/shared/useLocale";
 
 const reasonsJa: Record<string, string> = {
-  RoadTooShort:"道路幅に対して区間が短すぎます", RoadJunctionTooClose:"交差点・端点が近すぎます",
+  RoadTooShort:"道路幅に対して区間が短すぎます", RoadTooLong:"道路は1区間8 kmまでです", RoadJunctionTooClose:"交差点・端点が近すぎます",
   RoadConnectionTooSharp:"道路の接続角度が鋭すぎます（25°以上必要）",
   RoadCurveTooTight:"道路幅に対してカーブが急すぎます", RoadSelfIntersection:"道路が自己交差しています",
   RoadUnconnectedOverlap:"接続されない道路の重なりがあります",
@@ -57,7 +57,7 @@ const reasonsJa: Record<string, string> = {
   GridTooLarge:"道路グリッドが大きすぎます", InvalidGridGeometry:"道路グリッドの形状が無効です",
 };
 const reasonsEn: Record<string, string> = {
-  RoadTooShort:"Section is too short for this road width", RoadJunctionTooClose:"Junctions or endpoints are too close",
+  RoadTooShort:"Section is too short for this road width", RoadTooLong:"Road sections are limited to 8 km", RoadJunctionTooClose:"Junctions or endpoints are too close",
   RoadConnectionTooSharp:"Road approaches need at least 25 degrees of separation",
   RoadCurveTooTight:"Curve is too tight for this road width", RoadSelfIntersection:"Road intersects itself",
   RoadUnconnectedOverlap:"Roads overlap without a connection",
@@ -91,6 +91,7 @@ const reasonsEn: Record<string, string> = {
 
 const remedies: Record<string, [string, string]> = {
   RoadTooShort:["区間を長くするか、細い道路を選んでください。","Lengthen the section or choose a narrower road."],
+  RoadTooLong:["途中で区切って道路を建設してください。","Build the road in shorter sections."],
   RoadJunctionTooClose:["既存の端点につなぐか、交差する位置を離してください。","Join the existing endpoint or move the intersection farther away."],
   RoadConnectionTooSharp:["分岐の角度を広げてください。合流は十分な長さのカーブで接続してください。","Widen the branching angle and leave room for a curved approach."],
   RoadCurveTooTight:["通過点を外側に広げるか、細い道路を選んでください。","Move control points outward or choose a narrower road."],

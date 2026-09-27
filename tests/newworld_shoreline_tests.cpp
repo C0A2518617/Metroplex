@@ -1,4 +1,5 @@
 #include "engine/graphics/metro_view.h"
+#include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/terrain_heightfield.h"
 
 #include <algorithm>
@@ -191,10 +192,67 @@ int main() {
     }
     std::cout << "v12_confluence_faces=" << checked_mouth_faces
         << " deepest_main_overlap_m=" << deepest_overlap << '\n';
+    // Raising one bank must move the resident ribbon edge to the edited
+    // height/water intersection, or the detailed page will change river
+    // width when it replaces the fallback during a zoom transition.
+    std::size_t edit_index = 1U;
+    double edit_distance = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 1U; i + 1U < main_channel.size(); ++i) {
+        const double candidate = std::abs(std::hypot(
+            main_channel[i].world_x - union_focus.x,
+            main_channel[i].world_z - union_focus.y) - 180.0);
+        if (candidate < edit_distance) { edit_distance = candidate; edit_index = i; }
+    }
+    const auto& edit_point = main_channel[edit_index];
+    const auto& before = main_channel[edit_index - 1U];
+    const auto& after = main_channel[edit_index + 1U];
+    const double tangent_x = after.world_x - before.world_x;
+    const double tangent_z = after.world_z - before.world_z;
+    const double tangent_length = std::hypot(tangent_x, tangent_z);
+    const double edit_x = edit_point.world_x - tangent_z / tangent_length *
+        (edit_point.width * 0.5 - 2.0);
+    const double edit_z = edit_point.world_z + tangent_x / tangent_length *
+        (edit_point.width * 0.5 - 2.0);
+    union_field.update_residency(edit_x, edit_z, 2U);
+    const auto raised = terrain::apply_terrain_brush(union_field,
+        {terrain::TerrainEditOperation::Raise, edit_x, edit_z, 18.0,
+            8.0, 0.0, terrain::TerrainBrushFalloff::Smooth});
+    if (!raised.success) return 5;
+    const transport::RoadWorldPosition edit_focus{edit_point.world_x,
+        edit_point.world_z};
+    const auto edited_mesh = graphics::build_metro_resident_landscape(union_field,
+        {edit_focus.x - 256.0, edit_focus.y - 256.0,
+            edit_focus.x + 256.0, edit_focus.y + 256.0}, edit_focus, true);
+    const auto first_water_vertex = edited_mesh.core_vertex_count +
+        edited_mesh.horizon_skirt_vertex_count;
+    const auto edited_main_segments = edited_mesh.authored_river_segments -
+        edited_mesh.authored_tributary_segments;
+    std::size_t edited_bank_samples = 0U;
+    double edited_bank_error = 0.0;
+    double nearest_edited_bank = std::numeric_limits<double>::infinity();
+    for (std::size_t row = 0U; row <= edited_main_segments; ++row) {
+        for (std::size_t side : {0U, 8U}) {
+            const auto index = first_water_vertex + row * 9U + side;
+            if (index >= edited_mesh.terrain.vertices.size()) continue;
+            const auto& vertex = edited_mesh.terrain.vertices[index];
+            const double x = vertex.position[0], z = vertex.position[2];
+            const double distance = std::hypot(x - edit_x, z - edit_z);
+            nearest_edited_bank = std::min(nearest_edited_bank, distance);
+            if (distance > 32.0) continue;
+            edited_bank_error = std::max(edited_bank_error, std::abs(
+                static_cast<double>(vertex.position[1]) -
+                union_field.sample_render_height(x, z)));
+            ++edited_bank_samples;
+        }
+    }
+    std::cout << "edited_bank_samples=" << edited_bank_samples
+        << " nearest_edited_bank_m=" << nearest_edited_bank
+        << " edited_bank_intersection_error_m=" << edited_bank_error << '\n';
     return sampled > 0U && maximum_error < 0.1 && large_error == 0U &&
         largest_rise < 0.5 && mouth_bend > 100.0 &&
         mouth_drop >= 0.0 && mouth_drop < 3.0 &&
         checked_mouth_faces > 0U && deepest_overlap > -1.0 &&
+        edited_bank_samples > 0U && edited_bank_error < 0.35 &&
         mouth_position.width > 54.0 && fan_samples > 0U && fan_width > 30.0 &&
         shoulder_samples > 0U && shoulder_width < 22.0 ? 0 : 2;
 }

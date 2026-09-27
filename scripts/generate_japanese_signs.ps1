@@ -3,6 +3,8 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
 $destination=Join-Path (Split-Path $PSScriptRoot -Parent) 'assets_source/textures/buildings'
 $signs=@(
+ @{Name='sign_metroplex_tower';Text='メトロプレックスタワー';Sub='OFFICE / 総合受付';Font='Yu Gothic';Weight='Regular';Bg='#DDE4E3';Ink='#233D48';Accent='#637D80'},
+ @{Name='sign_civic_market';Text='シビック百貨';Sub='食品・暮らし・ファッション';Font='Yu Mincho';Weight='Bold';Bg='#EDE3D0';Ink='#45382C';Accent='#98713D'},
  @{Name='sign_shop';Text='さくら商店';Sub='暮らしの品と食品';Font='Yu Gothic';Weight='Bold';Bg='#E9E2CF';Ink='#24474A';Accent='#B24B35'},
  @{Name='sign_factory';Text='中央工業';Sub='金属加工・設備';Font='Yu Gothic';Weight='Bold';Bg='#D9DEE0';Ink='#26363D';Accent='#D18B2C'},
  @{Name='sign_office_design';Text='青葉設計';Sub='建築・デザイン';Font='Yu Gothic';Weight='Bold';Bg='#E6EADD';Ink='#244C44';Accent='#4B8B7A'},

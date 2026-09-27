@@ -53,13 +53,13 @@ double projected_lod_density(terrain::TerrainLandCover cover,
     double near_density = 0.0;
     switch (cover) {
     case terrain::TerrainLandCover::Water: return 0.0;
-    case terrain::TerrainLandCover::Wetland: near_density = 0.16 + moisture * 0.12; break;
-    case terrain::TerrainLandCover::OpenLand: near_density = 0.02 + moisture * 0.02; break;
-    case terrain::TerrainLandCover::Grassland: near_density = 0.025 + moisture * 0.025; break;
+    case terrain::TerrainLandCover::Wetland: near_density = 0.025 + moisture * 0.035; break;
+    case terrain::TerrainLandCover::OpenLand: near_density = 0.002; break;
+    case terrain::TerrainLandCover::Grassland: near_density = 0.008; break;
     case terrain::TerrainLandCover::RiparianForest: near_density = 0.78; break;
     case terrain::TerrainLandCover::Forest: near_density = 0.94; break;
     case terrain::TerrainLandCover::SparseForest: near_density = 0.42; break;
-    case terrain::TerrainLandCover::Rock: near_density = 0.008; break;
+    case terrain::TerrainLandCover::Rock: near_density = 0.001; break;
     }
     // The authored biome defines where woodland is possible. World-space
     // noise then gives it dense grove interiors, feathered edges and clearings;
@@ -75,8 +75,10 @@ double projected_lod_density(terrain::TerrainLandCover cover,
         const double landform_factor = landform == terrain::TerrainLandform::Ridge ? 0.70 :
             landform == terrain::TerrainLandform::Mountain ? 0.80 :
             landform == terrain::TerrainLandform::TerraceScarp ? 0.76 : 1.0;
-        const double grove = smooth_unit((patch + (wetness - 0.5) * 0.18 - 0.24) / 0.43);
-        near_density *= (0.07 + 0.93 * grove) * (0.72 + 0.28 * wetness) * landform_factor;
+        // Broad patches own the trees; the grassland between them is allowed
+        // to be genuinely open instead of a uniform peppering of silhouettes.
+        const double grove = smooth_unit((patch + (wetness - 0.5) * 0.12 - 0.35) / 0.23);
+        near_density *= grove * (0.72 + 0.28 * wetness) * landform_factor;
     } else {
         near_density *= 0.75 + patch * 0.50;
     }
@@ -161,7 +163,7 @@ RoadRenderMesh build_terrain_tree_prototype(unsigned variant) {
     RoadRenderMesh mesh;
     append_broadleaf_tree(mesh, 0.0, 0.0, 0.0, 10.5, 3.85,
         0x7A31D5E9ULL ^ variant, variant & 3U,
-        {0.075F, 0.245F, 0.075F, 1.0F}, {0.105F, 0.325F, 0.095F, 1.0F});
+        {0.090F, 0.285F, 0.085F, 1.0F}, {0.125F, 0.370F, 0.110F, 1.0F});
     return mesh;
 }
 

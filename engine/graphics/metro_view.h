@@ -16,11 +16,12 @@
 
 namespace metroplex::graphics {
 
-enum class MetroZoomBand : std::uint8_t { Close, Block, District, City, Metropolitan };
+enum class MetroZoomBand : std::uint8_t { Close, Block, District, City, Metropolitan, National };
 
 inline constexpr double metro_minimum_visible_width_m = 128000.0;
 inline constexpr double metro_design_aspect = 16.0 / 9.0;
 inline constexpr double metro_overview_extent_m = 262144.0;
+inline constexpr double metro_national_overview_extent_m = 6291456.0;
 // The overview carries kilometre-scale relief while roads, rails, stations,
 // and authored city structures use a separate overlay. 97^2 keeps a 2.7 km sample
 // at the 256 km band and reduces synchronous band-transition generation to a
@@ -96,6 +97,7 @@ struct MetroOverviewStructure {
 [[nodiscard]] double visible_world_width(double world_height, double aspect) noexcept;
 [[nodiscard]] double world_height_for_visible_width(double visible_width, double aspect) noexcept;
 [[nodiscard]] double metro_maximum_world_height(double aspect = metro_design_aspect) noexcept;
+[[nodiscard]] double metro_national_maximum_world_height(double aspect = metro_design_aspect) noexcept;
 [[nodiscard]] MetroZoomBand metro_zoom_band(double world_height, double aspect = metro_design_aspect) noexcept;
 [[nodiscard]] MetroZoomBand metro_zoom_band(
     double world_height,double aspect,MetroZoomBand previous) noexcept;
@@ -114,7 +116,8 @@ struct MetroOverviewStructure {
     const RoadCamera& camera, std::uint32_t viewport_width, std::uint32_t viewport_height,
     double target_plane_y, bool include_landscape_horizon = false) noexcept;
 [[nodiscard]] MetroOverviewCoverage metro_landscape_coverage(
-    const RoadCamera& camera, std::uint32_t viewport_width, std::uint32_t viewport_height) noexcept;
+    const RoadCamera& camera, std::uint32_t viewport_width, std::uint32_t viewport_height,
+    bool allow_national = false) noexcept;
 [[nodiscard]] transport::RoadWorldPosition metro_overview_center_for_footprint(
     const MetroGroundFootprint& footprint, MetroZoomBand band, double margin_m = 0.0) noexcept;
 [[nodiscard]] RoadRenderBounds metro_overview_bounds(
@@ -127,7 +130,7 @@ struct MetroOverviewStructure {
     double margin_m = 0.0) noexcept;
 [[nodiscard]] MetroOverviewCoverage metro_overview_coverage(
     MetroZoomBand minimum_band, const MetroGroundFootprint& footprint,
-    double camera_world_height) noexcept;
+    double camera_world_height, MetroZoomBand maximum_band = MetroZoomBand::Metropolitan) noexcept;
 [[nodiscard]] bool metro_surface_coverage_valid(const MetroSurfaceCoverageState& coverage) noexcept;
 [[nodiscard]] MetroGroundRepresentation metro_active_ground_representation(
     const MetroSurfaceCoverageState& coverage) noexcept;

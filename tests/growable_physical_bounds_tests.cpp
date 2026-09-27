@@ -163,15 +163,24 @@ int main() {
         // Real metre-authored tenant and crown families must retain their
         // storey proportions even when a saved landmark has 72 floors and a
         // stale oversized binding. Exercise all four render/bounds paths.
-        std::array<double,2> metropolitan_heights{};
-        for (std::size_t family=0;family<2;++family) {
-            auto metropolitan=assets::make_metropolitan_building(family==0?74U:78U);
+        std::array<double,4> metropolitan_heights{};
+        const auto builtin_facilities=assets::make_builtin_growable_buildings();
+        for (std::size_t family=0;family<4;++family) {
+            auto metropolitan=family<2 ? assets::make_metropolitan_building(family==0?74U:78U) :
+                builtin_facilities[family==2?28U:33U].document;
             for (auto& material:metropolitan.materials) material.texture.clear();
+            metropolitan.appearances.clear();
             assets::PublishedAssetCatalog metro_published;
             assets::AssetRevision metro_revision;
             require(metro_published.publish(metropolitan,root,metro_revision,&error),"publish metropolitan bounds fixture");
             assets::GrowableBuildingCatalog metro_catalog;metro_catalog.append(metro_published);
             auto metro_state=saved;
+            // Widened stable IDs loaded from an old 13.5x10 / 15x11 parcel
+            // must still fit while retaining metre-authored storey ratios.
+            if(family>=2) {
+                metro_state.parcels.front().footprint.width=family==2?13.5:15.0;
+                metro_state.parcels.front().footprint.depth=family==2?10.0:11.0;
+            }
             metro_state.parcels.front().footprint.rotation=.37;
             metro_state.buildings.front().floor_count=72U;
             metro_state.buildings.front().variation_seed=0x123456789abcdef0ULL;
@@ -184,8 +193,12 @@ int main() {
             require(graphics::capture_growable_building_physical_bounds(metro_system,metro_catalog,
                 root,nullptr,0U,bounds),"capture metropolitan physical bounds");
             metropolitan_heights[family]=bounds.front().height;
-            require(bounds.front().height<=(family==0?55.3:114.1),
+            constexpr std::array<double,4> height_limits{55.3,114.1,33.0,23.0};
+            require(bounds.front().height<=height_limits[family],
                 "metropolitan authored storeys stretched into legacy landmark height");
+            require(bounds.front().width<=metro_state.parcels.front().footprint.width+.01 &&
+                bounds.front().depth<=metro_state.parcels.front().footprint.depth+.01,
+                "widened saved facility extends beyond original parcel");
             graphics::RoadRenderMesh full,compact,detail;
             const auto build=[&](auto layer,auto& mesh) {
                 require(graphics::build_growable_building_mesh(metro_system,metro_catalog,root,

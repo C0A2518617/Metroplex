@@ -1,4 +1,5 @@
 #include "engine/graphics/growable_building_mesh.h"
+#include "engine/graphics/building_visual_event.h"
 #include "engine/graphics/building_material_palette.h"
 
 #include "engine/graphics/asset_preview.h"
@@ -220,6 +221,44 @@ constexpr std::uint32_t window_schedule_marker = 1U << 22U;
 constexpr std::uint32_t window_use_shift = 16U;
 constexpr std::uint32_t window_pattern_shift = 18U;
 constexpr std::uint32_t authored_material_marker = 0x80000000U;
+// Growable body materials use bits 16..26 for lighting/glazing. Bits 28..29
+// encode three active damage bands; 27..29 == 111 means a burned-out shell.
+// These bits have other meanings on ground/vegetation, so only body vertices
+// receive the marker.
+constexpr std::uint32_t fire_damage_shift = 28U;
+constexpr std::uint32_t burned_shell_marker = 7U << 27U;
+
+std::uint32_t fire_damage_band(const building::BuildingFireState* fire) noexcept {
+    if (fire == nullptr) return 0U;
+    if (fire->phase == building::BuildingFirePhase::Burned) return 7U;
+    if (fire->phase == building::BuildingFirePhase::FullyDeveloped ||
+        fire->phase == building::BuildingFirePhase::Dying || fire->intensity >= .75F) return 3U;
+    return fire->intensity >= .35F ? 2U : 1U;
+}
+
+void mark_fire_damage_on_body(RoadRenderMesh& mesh, std::size_t first_vertex,
+    std::size_t first_index, std::uint32_t damage_band, float ground) {
+    if (damage_band == 0U || first_vertex >= mesh.vertices.size()) return;
+    // Asset bodies can include a concrete lot pad and shallow foundation.
+    // Asset Preview emits face-local vertices, so eligibility can be decided
+    // per triangle without darkening those ground-contact faces. A vertical
+    // wall crossing the cutoff remains marked across its whole face.
+    std::vector<std::uint8_t> eligible(mesh.vertices.size()-first_vertex,0U);
+    constexpr float foundation_clearance = 1.0F;
+    for (auto i=first_index; i+2U<mesh.indices.size(); i+=3U) {
+        const auto a=mesh.indices[i], b=mesh.indices[i+1U], c=mesh.indices[i+2U];
+        if (a<first_vertex || b<first_vertex || c<first_vertex ||
+            a>=mesh.vertices.size() || b>=mesh.vertices.size() || c>=mesh.vertices.size()) continue;
+        const auto top=std::max({mesh.vertices[a].position[1],
+            mesh.vertices[b].position[1],mesh.vertices[c].position[1]});
+        if (top<=ground+foundation_clearance) continue;
+        eligible[a-first_vertex]=eligible[b-first_vertex]=eligible[c-first_vertex]=1U;
+    }
+    const auto marker=damage_band==7U ? burned_shell_marker :
+        damage_band<<fire_damage_shift;
+    for (auto i=first_vertex; i<mesh.vertices.size(); ++i)
+        if (eligible[i-first_vertex] != 0U) mesh.vertices[i].asset_material |= marker;
+}
 
 std::uint32_t window_use_code(assets::GrowableBuildingUse use) noexcept {
     switch (use) {
@@ -697,6 +736,17 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             0.16F, 0.65F, materials, authored_material_flags(0.10F, 0.70F));
         return;
     }
+
+    // Built-in 8 owns its entire open shopfront, shelter, display and service
+    // fittings. The generic commercial entrance would cover its clear aisle.
+    // Match both the published identity and this revision's provenance so a
+    // user asset or older saved revision keeps its normal lot dressing.
+    if (document.id == assets::make_test_asset_uuid(0x47524F5741424C45ULL + 8ULL) &&
+        document.provenance.starts_with("Metroplex Aoba greengrocer ")) return;
+    // Built-in 9 likewise contains its own recessed entry, window awning,
+    // menu and seating. A generic entrance slab would block that clear door.
+    if (document.id == assets::make_test_asset_uuid(0x47524F5741424C45ULL + 9ULL) &&
+        document.provenance.starts_with("Metroplex Komorebi retro kissaten ")) return;
 
     const auto variant = static_cast<std::uint32_t>((seed ^ (seed >> 32U)) & 3U);
     // These authored recesses own the complete entrance assembly. Their floor
@@ -1515,6 +1565,7 @@ static std::uint64_t building_mesh_revision(
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.center_z));
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.rotation));
         hash = mix_revision(hash, building.variation_seed);
+        hash = mix_revision(hash, fire_damage_band(system.fire_state({building.id, building.generation})));
         const auto grounding = cache != nullptr ? cache->sample(terrain, building.id, parcel->footprint) : sample_building_grounding(terrain,
             parcel->footprint.center_x, parcel->footprint.center_z,
             parcel->footprint.rotation, parcel->footprint.width,
@@ -1596,6 +1647,7 @@ bool capture_growable_building_physical_bounds(
         float min_y = std::numeric_limits<float>::infinity(), max_y = -min_y;
         float authored_height = 3.0F;
         std::vector<HeightRange> signs;
+        BuildingFireSurfaceSources fire_sources{};
         bool valid = false;
     };
     struct BoundsKey {
@@ -1683,6 +1735,7 @@ bool capture_growable_building_physical_bounds(
                 }
             }
             ++metrics.template_scans;
+            scratch.fire_sources = building_fire_surface_sources(*source);
             const auto centers = japanese_sign_face_centers(*source);
             std::unordered_map<std::uint32_t, HeightRange> signs;
             for (std::size_t i = 0; i < source->vertices.size(); ++i) {
@@ -1731,7 +1784,8 @@ bool capture_growable_building_physical_bounds(
         const auto variation = building_visual_variation(seed, document->growable.use);
         const auto vertical = growable_authored_vertical_scale(entity.floor_count,
             local->authored_height,scale,variation.height_factor,
-            document->provenance.starts_with("Metroplex metropolitan architecture "));
+            document->provenance.starts_with("Metroplex metropolitan architecture "),
+            document->provenance.ends_with("Japanese large facilities"));
         const auto ground = grounding.placement_height;
         float bottom = std::numeric_limits<float>::infinity(), top = -bottom;
         if (std::isfinite(local->min_y)) {
@@ -1750,11 +1804,22 @@ bool capture_growable_building_physical_bounds(
         const float cz = (local->min_z * scale + local->max_z * scale) * 0.5F;
         const auto sine = static_cast<float>(std::sin(footprint.rotation));
         const auto cosine = static_cast<float>(std::cos(footprint.rotation));
-        result.push_back({entity.id,
+        GrowableBuildingPhysicalBounds bounds{entity.id,
             static_cast<float>(footprint.center_x) + cx * cosine - cz * sine,
             static_cast<float>(footprint.center_z) + cx * sine + cz * cosine,
             (local->max_x - local->min_x) * scale, (local->max_z - local->min_z) * scale,
-            footprint.rotation, bottom, double(top) - bottom, seed, entity.land_use});
+            footprint.rotation, bottom, double(top) - bottom, seed, entity.land_use};
+        bounds.fire_surface_source_count = local->fire_sources.count;
+        for (std::uint8_t i=0; i<bounds.fire_surface_source_count; ++i) {
+            const auto& source = local->fire_sources.points[i];
+            const auto x = source[0] * scale, z = source[2] * scale;
+            bounds.fire_surface_sources[i] = {
+                static_cast<float>(footprint.center_x) + x * cosine - z * sine,
+                japanese_sign_world_height(source[1], std::numeric_limits<float>::quiet_NaN(),
+                    scale, variation.height_factor, vertical, ground),
+                static_cast<float>(footprint.center_z) + x * sine + z * cosine};
+        }
+        result.push_back(bounds);
     }
     output = std::move(result);
     if (output_metrics) *output_metrics = metrics;
@@ -1818,6 +1883,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         if (document == nullptr || parcel == nullptr) { ++metrics.missing_revisions; continue; }
         const auto visual_seed = building.variation_seed == 0U ?
             building.id : building.variation_seed;
+        const auto damage_band = fire_damage_band(system.fire_state({building.id, building.generation}));
         const auto* appearance=assets::select_asset_appearance(*document,visual_seed);
         const bool explicit_appearance=appearance!=nullptr &&
             building.lifecycle!=building::BuildingLifecycleState::UnderConstruction;
@@ -1900,18 +1966,26 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         const auto vertical_scale = growable_authored_vertical_scale(building.floor_count,
             authored_height,effective_scale,
             building_visual_variation(visual_seed,document->growable.use).height_factor,
-            document->provenance.starts_with("Metroplex metropolitan architecture "));
+            document->provenance.starts_with("Metroplex metropolitan architecture "),
+            document->provenance.ends_with("Japanese large facilities"));
         const auto vertex_budget = growable_combined_body_vertex_budget(
             building_count, detail_focus.enabled);
         const auto append_body=[&]() {
-            if(layer!=GrowableMeshLayer::CompactBase || system.buildings().size()>2048U)
-                return append_transformed(generated,mesh,*parcel,effective_scale,ground,
+            if(layer!=GrowableMeshLayer::CompactBase || system.buildings().size()>2048U) {
+                const auto first = generated.vertices.size();
+                const auto first_index = generated.indices.size();
+                const auto appended = append_transformed(generated,mesh,*parcel,effective_scale,ground,
                     visual_seed,document->growable.use,document->growable.density,
                     vertical_scale,nullptr,explicit_appearance);
+                if (appended)
+                    mark_fire_damage_on_body(generated,first,first_index,damage_band,ground);
+                return appended;
+            }
             auto revision=revision_offset;
             for(const auto word:binding->revision.id.words) revision=mix_revision(revision,word);
             revision=mix_revision(revision,binding->revision.revision);
             revision=mix_revision(revision,visual_seed);
+            revision=mix_revision(revision,damage_band);
             for (const auto character:appearance_key.id)
                 revision=mix_revision(revision,static_cast<unsigned char>(character));
             revision=mix_revision(revision,static_cast<unsigned>(document->growable.use));
@@ -1926,10 +2000,18 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 if(!append_transformed(transformed,mesh,*parcel,effective_scale,ground,
                     visual_seed,document->growable.use,document->growable.density,
                     vertical_scale,nullptr,explicit_appearance))return false;
+                mark_fire_damage_on_body(transformed,0U,0U,damage_band,ground);
                 const auto bytes=transformed.vertices.size()*sizeof(RoadRenderVertex)+transformed.indices.size()*sizeof(std::uint32_t);
-                if(bytes>cache_limit)return append_transformed(generated,mesh,*parcel,effective_scale,
-                    ground,visual_seed,document->growable.use,document->growable.density,
-                    vertical_scale,nullptr,explicit_appearance);
+                if(bytes>cache_limit) {
+                    const auto first = generated.vertices.size();
+                    const auto first_index = generated.indices.size();
+                    const auto appended = append_transformed(generated,mesh,*parcel,effective_scale,
+                        ground,visual_seed,document->growable.use,document->growable.density,
+                        vertical_scale,nullptr,explicit_appearance);
+                    if (appended)
+                        mark_fire_damage_on_body(generated,first,first_index,damage_band,ground);
+                    return appended;
+                }
                 if(found!=body_cache.entries.end()) body_cache.bytes-=found->second.mesh.vertices.size()*sizeof(RoadRenderVertex)+found->second.mesh.indices.size()*sizeof(std::uint32_t);
                 if(body_cache.bytes+bytes>cache_limit) {body_cache.entries.clear();body_cache.bytes=0;}
                 body_cache.entries[building.id]={revision,std::move(transformed)};
@@ -2067,7 +2149,8 @@ bool build_growable_building_data_overlay_mesh(
         const auto vertical_scale = growable_authored_vertical_scale(building.floor_count,
             authored_height,effective_scale,
             building_visual_variation(visual_seed,document->growable.use).height_factor,
-            document->provenance.starts_with("Metroplex metropolitan architecture "));
+            document->provenance.starts_with("Metroplex metropolitan architecture "),
+            document->provenance.ends_with("Japanese large facilities"));
         const auto use = use_override.value_or(parcel->land_use);
         const auto use_index = std::min<std::size_t>(
             static_cast<std::size_t>(use), building::BuildingUseCount - 1U);

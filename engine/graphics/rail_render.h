@@ -11,6 +11,8 @@
 #include <array>
 #include <span>
 #include <optional>
+#include <unordered_map>
+#include <vector>
 
 namespace metroplex::graphics {
 
@@ -62,7 +64,7 @@ inline constexpr std::uint32_t rail_station_exchange_marker = 1U << 18U;
 inline constexpr std::uint32_t rail_station_civic_detail_marker = 1U << 22U;
 inline constexpr std::uint32_t rail_station_display_surface = 8U;
 // Name lettering is independently measurable from station/car structure.
-// This presentation-only bit has no shader effect on rail semantic surfaces.
+// Train lettering also carries display surface 4 for daylight LED emission.
 inline constexpr std::uint32_t rail_name_text_marker = 1U << 16U;
 inline constexpr std::uint32_t rail_station_ticket_machine_marker = 1U << 24U;
 inline constexpr std::uint32_t rail_station_gate_detail_marker = 1U << 23U;
@@ -72,6 +74,30 @@ inline constexpr std::uint32_t rail_station_glass_variation_mask = 0xffU << 8U;
 inline constexpr std::uint32_t rail_train_window_light_surface = 1U;
 inline constexpr std::uint32_t rail_train_head_light_surface = 2U;
 inline constexpr std::uint32_t rail_train_tail_light_surface = 3U;
+inline constexpr std::uint32_t rail_train_display_surface = 4U;
+inline constexpr std::uint32_t rail_train_cab_glass_surface = 5U;
+inline constexpr std::uint32_t rail_train_front_glass_surface = 6U;
+// Vehicle poses use the track bed datum. Steel running surfaces sit above it.
+inline constexpr double rail_train_contact_height = .220;
+
+// Resolves the bed datum used by a rendered train to the same surface profile
+// as its visible track. One resolver per overlay build caches each used edge;
+// operating poses and saved network heights remain authoritative and unchanged.
+class RailTrainElevationResolver {
+public:
+    RailTrainElevationResolver(const rail::RailNetwork& network,
+        const terrain::TerrainHeightfield* terrain,
+        const RoadRenderBounds* render_bounds = nullptr) noexcept;
+    [[nodiscard]] double formation_elevation(const rail::RailVehiclePose& pose);
+
+private:
+    struct ProfileSample { double fraction = 0.0, elevation = 0.0; };
+    const rail::RailNetwork& network_;
+    const terrain::TerrainHeightfield* terrain_;
+    const RoadRenderBounds* render_bounds_;
+    std::unordered_map<rail::RailEdgeId, std::vector<ProfileSample>> edge_profiles_;
+    std::unordered_map<rail::RailStationId, double> station_elevations_;
+};
 inline constexpr std::size_t maximum_commuter_visual_cars = 1024U;
 inline constexpr std::size_t maximum_station_visual_components = 4096U;
 
@@ -172,6 +198,7 @@ struct RailPresetPlacement {
     std::string line_name;
     std::string destination_name;
     std::string station_name;
+    rail::RailServiceType service_type = rail::RailServiceType::Custom;
 };
 
 struct RailDoorVisual { double opening=0.0, side=0.0; };

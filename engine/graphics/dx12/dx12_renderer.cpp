@@ -559,7 +559,7 @@ void Dx12Renderer::create_post_process_resources() {
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &clear_value,
             IID_PPV_ARGS(&target)), operation);
     };
-    constexpr float scene_clear[]{0.035F, 0.055F, 0.10F, 1.0F};
+    constexpr float scene_clear[]{0.035F, 0.055F, 0.10F, 0.0F};
     constexpr float ao_clear[]{1.0F, 1.0F, 1.0F, 1.0F};
     create_target(scene_color_format, extent_.width, extent_.height, scene_clear,
         hdr_scene_target_, "CreateCommittedResource(HDR scene target)");
@@ -791,6 +791,8 @@ void Dx12Renderer::create_graphics_pipeline() {
     const auto foliage_transition_pixel_shader = read_binary_file(
         shader_directory / "foliage_transition_ps.cso");
     const auto pixel_shader = read_binary_file(shader_directory / "basic_ps.cso");
+    const auto authored_opaque_pixel_shader = read_binary_file(
+        shader_directory / "authored_opaque_ps.cso");
     const auto opaque_overlay_pixel_shader = read_binary_file(
         shader_directory / "opaque_overlay_ps.cso");
     const auto opaque_overlay_depth_shader = read_binary_file(
@@ -910,6 +912,12 @@ void Dx12Renderer::create_graphics_pipeline() {
         IID_PPV_ARGS(&opaque_overlay_shadow_pipeline_state_)),
         "CreateGraphicsPipelineState(opaque dynamic overlay shadow)");
     throw_if_failed(device_->CreateGraphicsPipelineState(&pipeline_description, IID_PPV_ARGS(&pipeline_state_)), "CreateGraphicsPipelineState");
+    auto authored_opaque_description=pipeline_description;
+    authored_opaque_description.PS={authored_opaque_pixel_shader.data(),
+        authored_opaque_pixel_shader.size()};
+    throw_if_failed(device_->CreateGraphicsPipelineState(&authored_opaque_description,
+        IID_PPV_ARGS(&authored_opaque_pipeline_state_)),
+        "CreateGraphicsPipelineState(authored opaque)");
     constexpr D3D12_INPUT_ELEMENT_DESC foliage_instance_elements[] = {
         {"POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,0,0,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
         {"COLOR",0,DXGI_FORMAT_R32G32B32A32_FLOAT,0,12,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
@@ -1051,6 +1059,11 @@ void Dx12Renderer::create_graphics_pipeline() {
     throw_if_failed(device_->CreateGraphicsPipelineState(
         &pipeline_description, IID_PPV_ARGS(&preview_pipeline_state_)),
         "CreateGraphicsPipelineState(alpha preview)");
+    auto authored_glass_description=pipeline_description;
+    authored_glass_description.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ZERO;
+    throw_if_failed(device_->CreateGraphicsPipelineState(&authored_glass_description,
+        IID_PPV_ARGS(&authored_glass_pipeline_state_)),
+        "CreateGraphicsPipelineState(authored clear glazing)");
     auto actor_transparent_description = pipeline_description;
     actor_transparent_description.InputLayout = actor_description.InputLayout;
     actor_transparent_description.VS = actor_description.VS;
@@ -1840,12 +1853,19 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
     active_road_lod_ = CorridorRenderLod::Near;
     terrain_pages_.clear();
     water_pages_.clear();
+    for (auto& buffer : fire_vertex_buffers_) retire_default_buffer(buffer);
+    for (auto& buffer : fire_index_buffers_) retire_default_buffer(buffer);
+    for (auto& buffer : fire_traffic_buffers_) retire_default_buffer(buffer);
+    for (auto& revision : fire_buffer_revisions_) revision = 0;
     for (auto& buffer : preview_vertex_buffers_) retire_default_buffer(buffer);
     for (auto& buffer : preview_index_buffers_) retire_default_buffer(buffer);
     for (auto& buffer : preview_traffic_buffers_) retire_default_buffer(buffer);
     for (auto& buffer : water_vertex_buffers_) buffer.reset();
     for (auto& buffer : water_index_buffers_) buffer.reset();
     for (auto& buffer : water_traffic_buffers_) buffer.reset();
+    pending_fire_ = {};
+    selected_fire_events_.clear();
+    ++fire_revision_;
     pending_preview_ = {};
     pending_water_ = {};
     index_count_ = 0;
@@ -2750,6 +2770,14 @@ void Dx12Renderer::update_building_pages(
     }
 }
 
+void Dx12Renderer::set_building_visual_events(std::span<const BuildingVisualEvent> events) {
+    auto selected = select_building_visual_events(events, camera_);
+    if (selected == selected_fire_events_) return;
+    selected_fire_events_ = std::move(selected);
+    pending_fire_ = build_building_visual_event_mesh(selected_fire_events_);
+    ++fire_revision_;
+}
+
 void Dx12Renderer::set_preview_mesh(const RoadRenderMesh& mesh) {
     if (!initialized_) return;
     pending_preview_ = mesh;
@@ -2833,6 +2861,7 @@ bool Dx12Renderer::stage_authored_building_tile(std::uint64_t key, std::uint64_t
         tile.next_bytes = 0;
         tile.progress = {};
         tile.next_smoke_ranges.clear();
+        tile.next_glass_ranges.clear();
         tile.staging = tile.ready = false;
         ++authored_tile_metrics_.cancelled;
     };
@@ -2854,6 +2883,17 @@ bool Dx12Renderer::stage_authored_building_tile(std::uint64_t key, std::uint64_t
         tile.next_bounds.first = 0;
         tile.next_bounds.count = tile.next_count;
         tile.next_smoke_ranges.assign(smoke_ranges.begin(), smoke_ranges.end());
+        tile.next_glass_ranges.clear();
+        for (std::size_t i = 0; i + 2U < mesh.indices.size(); i += 3U) {
+            const auto vertex = mesh.indices[i];
+            if (vertex >= mesh.vertices.size() ||
+                (mesh.vertices[vertex].asset_material & clear_glazing_material_marker) == 0U)
+                continue;
+            if (!tile.next_glass_ranges.empty() &&
+                tile.next_glass_ranges.back().first + tile.next_glass_ranges.back().second == i)
+                tile.next_glass_ranges.back().second += 3U;
+            else tile.next_glass_ranges.emplace_back(static_cast<std::uint32_t>(i), 3U);
+        }
         for (std::size_t i = 0; i < sources.size(); ++i) {
             tile.sizes[i] = sources[i].size();
             authored_tile_metrics_.requested += sources[i].size();
@@ -2940,6 +2980,7 @@ bool Dx12Renderer::commit_authored_building_tiles(
         if (tile.count) ++authored_tile_metrics_.resident_tiles;
         tile.bounds = tile.next_bounds;
         tile.smoke_ranges = std::move(tile.next_smoke_ranges);
+        tile.glass_ranges = std::move(tile.next_glass_ranges);
         tile.revision = revision;
         tile.published = true;
         tile.staging = tile.ready = false;
@@ -2965,6 +3006,7 @@ void Dx12Renderer::cancel_authored_building_tile_updates() {
         tile.next_bytes = 0;
         tile.progress = {};
         tile.next_smoke_ranges.clear();
+        tile.next_glass_ranges.clear();
         tile.staging = tile.ready = false;
         ++authored_tile_metrics_.cancelled;
     }
@@ -3192,8 +3234,10 @@ void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
     if (mesh.vertices.empty() || mesh.indices.empty()) {
         retire_default_buffer(authored_building_vertex_buffer_);
         retire_default_buffer(authored_building_index_buffer_);
+        retire_default_buffer(authored_glass_index_buffer_);
         retire_default_buffer(authored_building_traffic_buffer_);
         authored_building_index_count_ = 0U;
+        authored_glass_index_count_ = 0U;
         authored_visibility_ranges_.clear();
         authored_smoke_ranges_.clear();
         authored_spatial_cache_.clear();
@@ -3201,6 +3245,7 @@ void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
     authored_stable_indices_.clear();
         authored_building_used_bytes_ = 0U;
         authored_vertex_delta_.clear(); authored_index_delta_.clear(); authored_traffic_delta_.clear();
+        authored_glass_index_delta_.clear();
         return;
     }
 
@@ -3214,8 +3259,17 @@ void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
     const auto vertex_bytes = std::as_bytes(std::span<const RoadRenderVertex>(mesh.vertices));
     const auto ordered_indices=stable_authored_indices_ ? authored_stable_indices_.update(spatial) :
         std::span<const std::uint32_t>(spatial.indices);
+    std::vector<std::uint32_t> glass_indices;
+    for (std::size_t i=0U;i+2U<ordered_indices.size();i+=3U) {
+        const auto vertex=ordered_indices[i];
+        if (vertex<mesh.vertices.size() &&
+            (mesh.vertices[vertex].asset_material&clear_glazing_material_marker)!=0U)
+            glass_indices.insert(glass_indices.end(),
+                {ordered_indices[i],ordered_indices[i+1U],ordered_indices[i+2U]});
+    }
     const auto stable_finished = std::chrono::steady_clock::now();
     const auto index_bytes = std::as_bytes(ordered_indices);
+    const auto glass_index_bytes=std::as_bytes(std::span<const std::uint32_t>(glass_indices));
     // Most authored cities contain no smoke emitters. Fold detection into the
     // already-required surface-tag pass below, avoiding a full index scan in
     // that common case.
@@ -3270,11 +3324,16 @@ void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
     upload(authored_building_vertex_buffer_, authored_vertex_delta_, vertex_bytes);
     upload(authored_building_index_buffer_, authored_index_delta_, index_bytes);
     upload(authored_building_traffic_buffer_, authored_traffic_delta_, traffic_bytes);
+    if (glass_indices.empty()) {
+        retire_default_buffer(authored_glass_index_buffer_);
+        authored_glass_index_delta_.clear();
+    } else upload(authored_glass_index_buffer_,authored_glass_index_delta_,glass_index_bytes);
     authored_visibility_ranges_ = std::move(spatial.ranges);
     ++authored_upload_metrics_.updates;
     authored_building_index_count_ = static_cast<std::uint32_t>(mesh.indices.size());
+    authored_glass_index_count_=static_cast<std::uint32_t>(glass_indices.size());
     authored_building_used_bytes_ = vertex_bytes.size_bytes() + index_bytes.size_bytes() +
-        traffic_bytes.size_bytes();
+        traffic_bytes.size_bytes()+glass_index_bytes.size_bytes();
     ++frame_metrics_.rebuild_count;
     if (log_initial_timing) {
         const auto finished = std::chrono::steady_clock::now();
@@ -3296,10 +3355,12 @@ void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
 }
 
 bool Dx12Renderer::verify_authored_uploads() {
-    const std::array<Dx12Buffer*, 3> buffers{authored_building_vertex_buffer_.get(),
-        authored_building_index_buffer_.get(), authored_building_traffic_buffer_.get()};
-    const std::array<std::span<const std::byte>, 3> expected{authored_vertex_delta_.contents(),
-        authored_index_delta_.contents(), authored_traffic_delta_.contents()};
+    const std::array<Dx12Buffer*, 4> buffers{authored_building_vertex_buffer_.get(),
+        authored_building_index_buffer_.get(), authored_building_traffic_buffer_.get(),
+        authored_glass_index_buffer_.get()};
+    const std::array<std::span<const std::byte>, 4> expected{authored_vertex_delta_.contents(),
+        authored_index_delta_.contents(), authored_traffic_delta_.contents(),
+        authored_glass_index_delta_.contents()};
     return verify_buffer_uploads(buffers, expected);
 }
 
@@ -3403,6 +3464,10 @@ void Dx12Renderer::stage_resident_vegetation() {
         if (tile.uploaded_mask == 15U) {
             ++vegetation_visibility_metrics_.tile_uploads;
             ++vegetation_staging_cursor_;
+            // Publish the ready tile this frame; the remaining target tiles
+            // continue to upload within the ordinary per-frame budget.
+            ++vegetation_scene_revision_;
+            vegetation_visibility_dirty_ = vegetation_shadow_visibility_dirty_ = true;
         }
     }
     auto& metrics = vegetation_visibility_metrics_;
@@ -3448,7 +3513,7 @@ void Dx12Renderer::stage_resident_vegetation() {
 
 void Dx12Renderer::update_resident_vegetation_visibility() {
     stage_resident_vegetation();
-    if (!active_vegetation_scene_) return;
+    if (!active_vegetation_scene_ && !staging_vegetation_scene_) return;
     const double aspect = extent_.height ? static_cast<double>(extent_.width)/extent_.height : 1.0;
     const auto constants = camera_root_constants(camera_,aspect,false);
     const auto solar_hour = std::round(wrap_hour(time_of_day_hours_)*10.0)/10.0;
@@ -3487,9 +3552,37 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
         draws.push_back(VegetationDraw{&tile,variant,static_cast<std::uint32_t>(chunk.first),
             static_cast<std::uint32_t>(chunk.count),geometry_lod});
     };
-    for (const auto& prepared:active_vegetation_scene_->tiles) {
+    struct TileKey {
+        TerrainVegetationTileId id{};
+        std::uint32_t lod=0U;
+        bool operator==(const TileKey&) const = default;
+    };
+    struct TileKeyHash {
+        std::size_t operator()(const TileKey& key) const noexcept {
+            std::uint64_t hash=static_cast<std::uint32_t>(key.id.x);
+            hash=(hash*0x9E3779B185EBCA87ULL)^static_cast<std::uint32_t>(key.id.z);
+            return static_cast<std::size_t>((hash*0xC2B2AE3D27D4EB4FULL)^key.lod);
+        }
+    };
+    // Ready replacement tiles draw at once. Keep each old coordinate/LOD
+    // until its exact replacement is uploaded, avoiding both a blank grove
+    // and double-drawn trees during a multi-frame publication.
+    std::unordered_set<TileKey,TileKeyHash> ready_replacements;
+    if (staging_vegetation_scene_) {
+        ready_replacements.reserve(vegetation_staging_cursor_);
+        for (std::size_t index=0U;index<vegetation_staging_cursor_;++index) {
+            const auto& prepared=staging_vegetation_scene_->tiles[index];
+            const auto found=resident_vegetation_tiles_.find(prepared.get());
+            if (found!=resident_vegetation_tiles_.end() && found->second.uploaded_mask==15U)
+                ready_replacements.insert({prepared->id,prepared->lod});
+        }
+    }
+    std::size_t drawn_tiles=0U, drawn_instances=0U;
+    const auto visit=[&](const std::shared_ptr<const PreparedVegetationTile>& prepared) {
         const auto found=resident_vegetation_tiles_.find(prepared.get());
-        if(found==resident_vegetation_tiles_.end() || found->second.uploaded_mask!=15U) continue;
+        if(found==resident_vegetation_tiles_.end() || found->second.uploaded_mask!=15U) return;
+        ++drawn_tiles;
+        drawn_instances+=prepared->packed_instances.size();
         const auto& tile=found->second;
         for(std::uint32_t variant=0U;variant<4U;++variant) {
             for(const auto& chunk:prepared->chunks[variant]) {
@@ -3507,7 +3600,15 @@ void Dx12Renderer::update_resident_vegetation_visibility() {
                                     shadow_map_size_,chunk.maximum_scale));
             }
         }
-    }
+    };
+    if (active_vegetation_scene_)
+        for (const auto& prepared:active_vegetation_scene_->tiles)
+            if (!ready_replacements.contains({prepared->id,prepared->lod})) visit(prepared);
+    if (staging_vegetation_scene_)
+        for (std::size_t index=0U;index<vegetation_staging_cursor_;++index)
+            visit(staging_vegetation_scene_->tiles[index]);
+    metrics.resident_tiles=drawn_tiles;
+    metrics.resident_instances=drawn_instances;
     const auto elapsed=std::chrono::duration<double,std::milli>(
         std::chrono::steady_clock::now()-started).count();
     ++metrics.updates;
@@ -3520,6 +3621,7 @@ void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draw
     // b2 DWORD5 is otherwise padding in foliage draws. Explicit markers keep
     // authored vegetation and the compatibility path on their existing policy.
     command_list_->SetGraphicsRoot32BitConstant(3U,shadow?0x56454753U:0x56454743U,5U);
+    command_list_->SetGraphicsRoot32BitConstant(3U,0U,4U);
     for(const auto& draw:draws) {
         const auto lod=draw.geometry_lod;
         const auto variant=draw.variant;
@@ -3547,6 +3649,7 @@ void Dx12Renderer::draw_resident_vegetation(std::span<const VegetationDraw> draw
             frame_metrics_.triangles+=static_cast<std::size_t>(index_count)*draw.count/3U;
         }
     }
+    command_list_->SetGraphicsRoot32BitConstant(3U,0U,4U);
     command_list_->SetGraphicsRoot32BitConstant(3U,0U,5U);
 }
 
@@ -4958,6 +5061,36 @@ void Dx12Renderer::render_frame() {
         }
         preview_buffer_revisions_[frame_index_] = preview_revision_;
     }
+    if (fire_buffer_revisions_[frame_index_] != fire_revision_) {
+        auto& vertices = fire_vertex_buffers_[frame_index_];
+        auto& indices = fire_index_buffers_[frame_index_];
+        auto& traffic = fire_traffic_buffers_[frame_index_];
+        if (pending_fire_.vertices.empty() || pending_fire_.indices.empty()) {
+            retire_default_buffer(vertices);
+            retire_default_buffer(indices);
+            retire_default_buffer(traffic);
+        } else {
+            const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_fire_.vertices.data()),
+                pending_fire_.vertices.size() * sizeof(RoadRenderVertex));
+            const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_fire_.indices.data()),
+                pending_fire_.indices.size() * sizeof(std::uint32_t));
+            const std::vector<std::uint8_t> traffic_values(pending_fire_.vertices.size(), 254U);
+            const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(traffic_values));
+            if (!vertices || vertices->size_bytes() < vertex_bytes.size_bytes()) {
+                replace_default_buffer(vertices,align_up(std::max<std::size_t>(4096U,vertex_bytes.size_bytes()),4096U));
+            }
+            if (!indices || indices->size_bytes() < index_bytes.size_bytes()) {
+                replace_default_buffer(indices,align_up(std::max<std::size_t>(4096U,index_bytes.size_bytes()),4096U));
+            }
+            if (!traffic || traffic->size_bytes() < traffic_bytes.size_bytes()) {
+                replace_default_buffer(traffic,align_up(std::max<std::size_t>(4096U,traffic_bytes.size_bytes()),4096U));
+            }
+            queue_default_upload(*vertices,vertex_bytes);
+            queue_default_upload(*indices,index_bytes);
+            queue_default_upload(*traffic,traffic_bytes);
+        }
+        fire_buffer_revisions_[frame_index_] = fire_revision_;
+    }
     if (water_buffer_revisions_[frame_index_] != water_revision_) {
         auto& vertices = water_vertex_buffers_[frame_index_];
         auto& indices = water_index_buffers_[frame_index_];
@@ -5231,7 +5364,7 @@ void Dx12Renderer::render_frame() {
     backbuffer_rtv.ptr += static_cast<SIZE_T>(frame_index_) * rtv_descriptor_size_;
     const auto solar_lighting = evaluate_solar_lighting(time_of_day_hours_);
     const float clear_color[] = {solar_lighting.sky_color[0], solar_lighting.sky_color[1],
-        solar_lighting.sky_color[2], 1.0F};
+        solar_lighting.sky_color[2], 0.0F};
     const auto dsv = dsv_heap_->GetCPUDescriptorHandleForHeapStart();
     command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &dsv);
     command_list_->ClearRenderTargetView(scene_rtv, clear_color, 0U, nullptr);
@@ -5339,7 +5472,10 @@ void Dx12Renderer::render_frame() {
     const bool draw_overview = metro_draw_overview(zoom_band);
     const bool landscape_ready = metro_overview_.terrain_vertices &&
         metro_overview_covers_footprint(metro_overview_.bounds, ground_footprint);
-    const bool draw_detailed_terrain = metro_draw_detailed_terrain(zoom_band) || !landscape_ready;
+    const bool draw_detailed_terrain =
+        (metro_draw_detailed_terrain(zoom_band) || !landscape_ready) &&
+        (!terrain::terrain_fixture_is_japan(terrain_fixture_) ||
+            zoom_band == MetroZoomBand::Close || !landscape_ready);
     const bool draw_detailed_water = metro_draw_detailed_water(zoom_band) || !landscape_ready;
     const bool adaptive_ground_ready = metro_bounds_valid(metro_ground_fallback_.detail_ready_bounds) &&
         metro_ground_fallback_.terrain_vertices && metro_ground_fallback_.terrain_indices &&
@@ -5467,12 +5603,10 @@ void Dx12Renderer::render_frame() {
         light_constants[68U+i]=static_cast<float>(cascade_cameras[i].world_height);
     light_constants[71]=static_cast<float>(active_cascades);
     light_constants[18] = shadow_enabled ? 1.0F : 0.0F;
-    // Cinematic daylight uses the shadow map as the dominant direct-light
-    // visibility term. Let full sun approach opaque occlusion while retaining
-    // the established softer strength through night/twilight; PCF softness is
-    // controlled independently by the shader kernel.
-    light_constants[19] = visual_quality_ == 0U ? 0.60F : visual_quality_ == 2U ?
-        0.78F + (cinematic_ ? 0.18F * solar_lighting.daylight : 0.0F) : 0.70F;
+    // Keep blue-sky fill legible under trees and low-angle terrain occlusion.
+    // PCF softness remains independent of this direct-light strength.
+    light_constants[19] = visual_quality_ == 0U ? 0.56F : visual_quality_ == 2U ?
+        0.74F + (cinematic_ ? 0.08F * solar_lighting.daylight : 0.0F) : 0.62F;
     light_constants[20] = sun_x;
     light_constants[21] = sun_y;
     light_constants[22] = sun_z;
@@ -6280,7 +6414,9 @@ void Dx12Renderer::render_frame() {
     }
     // The adaptive landscape owns ground before the broad overview. Its local
     // refinement follows the camera, instead of exposing an old overview plane.
-    if (!underground_view_ && draw_overview && metro_ground_fallback_.terrain_vertices &&
+    if (!underground_view_ && draw_overview &&
+        (!terrain::terrain_fixture_is_japan(terrain_fixture_) || !landscape_ready) &&
+        metro_ground_fallback_.terrain_vertices &&
         metro_ground_fallback_.terrain_indices && metro_ground_fallback_.terrain_visual &&
         metro_ground_fallback_.terrain_index_count > 0U) {
         bind_terrain_constants(2U);
@@ -6362,8 +6498,9 @@ void Dx12Renderer::render_frame() {
             ++frame_metrics_.visible_pages;
             frame_metrics_.triangles += count / 3U;
         };
-        if (metro_draw_overview_overlay(zoom_band)) {
-            command_list_->SetPipelineState(overview_overlay_pipeline_state_.Get());
+        if (pv_overview_overlay_ || metro_draw_overview_overlay(zoom_band)) {
+            command_list_->SetPipelineState(pv_overview_overlay_ ?
+                opaque_overlay_pipeline_state_.Get() : overview_overlay_pipeline_state_.Get());
             if (rock_count == 0U) draw_range(0U, metro_overview_.overlay_index_count);
             else {
                 draw_range(0U, rock_first);
@@ -6568,7 +6705,7 @@ void Dx12Renderer::render_frame() {
     // Their HDR alpha above one stores the reflection guide, NOT opacity.
     // Alpha blending it subtracts the wall behind a pane (1 - alpha < 0)
     // and turns otherwise valid glazing radiance into black/blue holes.
-    command_list_->SetPipelineState(pipeline_state_.Get());
+    command_list_->SetPipelineState(authored_opaque_pipeline_state_.Get());
     bind_information(1U);
     if (draw_buildings && (authored_building_index_count_ > 0U || authored_building_tiles_visible_)) {
         if (building_texture_heap_) {
@@ -6650,6 +6787,50 @@ void Dx12Renderer::render_frame() {
         for (const auto& [key, batch] : instance_batches_) {
             (void)key;
             frame_metrics_.culled_buildings += batch.instance_count;
+        }
+    }
+    // Draw clear authored panes over the finished opaque scene. Their own
+    // compact index buffer avoids replaying the whole city in a blend pass.
+    if (draw_buildings && (authored_glass_index_count_ > 0U || authored_building_tiles_visible_)) {
+        command_list_->SetPipelineState(authored_glass_pipeline_state_.Get());
+        command_list_->SetGraphicsRoot32BitConstants(0U,20U,camera_constants.data(),0U);
+        bind_information(1U);
+        if (building_texture_heap_) {
+            ID3D12DescriptorHeap* heaps[]{building_texture_heap_.Get()};
+            command_list_->SetDescriptorHeaps(1U,heaps);
+            command_list_->SetGraphicsRootDescriptorTable(1U,
+                building_texture_heap_->GetGPUDescriptorHandleForHeapStart());
+            command_list_->SetGraphicsRoot32BitConstant(2U,building_texture_slices_,0U);
+        }
+        if (authored_glass_index_count_ > 0U && authored_building_vertex_buffer_ &&
+            authored_building_traffic_buffer_ && authored_glass_index_buffer_) {
+            const D3D12_VERTEX_BUFFER_VIEW views[]{
+                authored_building_vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)),
+                authored_building_traffic_buffer_->vertex_buffer_view(sizeof(std::uint8_t))};
+            const auto indices=authored_glass_index_buffer_->index_buffer_view();
+            command_list_->IASetVertexBuffers(0U,2U,views);
+            command_list_->IASetIndexBuffer(&indices);
+            command_list_->DrawIndexedInstanced(authored_glass_index_count_,1U,0U,0,0U);
+            ++frame_metrics_.draw_calls;
+            frame_metrics_.triangles+=authored_glass_index_count_/3U;
+        }
+        if (authored_building_tiles_visible_) {
+            const MeshVisibilityFrustum frustum(detail_camera_constants, true);
+            for (const auto& [key, tile] : authored_building_tiles_) {
+                if (!tile.published || !tile.count || tile.glass_ranges.empty() ||
+                    (authored_culling_ && !frustum.visible(tile.bounds))) continue;
+                const D3D12_VERTEX_BUFFER_VIEW views[]{
+                    tile.buffers[0]->vertex_buffer_view(sizeof(RoadRenderVertex)),
+                    tile.buffers[2]->vertex_buffer_view(sizeof(std::uint8_t))};
+                const auto indices = tile.buffers[1]->index_buffer_view();
+                command_list_->IASetVertexBuffers(0U, 2U, views);
+                command_list_->IASetIndexBuffer(&indices);
+                for (const auto& [first, count] : tile.glass_ranges) {
+                    command_list_->DrawIndexedInstanced(count, 1U, first, 0, 0U);
+                    ++frame_metrics_.draw_calls;
+                    frame_metrics_.triangles += count / 3U;
+                }
+            }
         }
     }
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 9U);
@@ -6776,6 +6957,24 @@ void Dx12Renderer::render_frame() {
         }
         bind_terrain_constants(0);
     }
+    // Fire emitters use the same HDR alpha/no-depth-write path as smoke.
+    // They have their own bounded geometry, independent of city rebuilds.
+    if (!underground_view_ && !pending_fire_.indices.empty() &&
+        fire_vertex_buffers_[frame_index_] && fire_index_buffers_[frame_index_] &&
+        fire_traffic_buffers_[frame_index_]) {
+        bind_terrain_constants(industrial_smoke_pass);
+        command_list_->SetPipelineState(overview_overlay_pipeline_state_.Get());
+        const D3D12_VERTEX_BUFFER_VIEW views[]{
+            fire_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
+            fire_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto indices = fire_index_buffers_[frame_index_]->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 2, views);
+        command_list_->IASetIndexBuffer(&indices);
+        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_fire_.indices.size()), 1, 0, 0, 0);
+        ++frame_metrics_.draw_calls;
+        frame_metrics_.triangles += pending_fire_.indices.size() / 3;
+        bind_terrain_constants(0);
+    }
     // Preview/data geometry is composited last. Exact building-data shells can
     // therefore tint authored facades without being hidden by a later fallback
     // instancing pass, while depth still protects unrelated foreground geometry.
@@ -6871,7 +7070,7 @@ void Dx12Renderer::render_frame() {
         camera_.projection == previous_temporal_camera_.projection;
     const bool use_temporal_history = visual_quality_ == 2U && inverse_valid &&
         temporal_history_valid_ && camera_history_compatible;
-    std::array<float, 340U> post_constants{};
+    std::array<float, 344U> post_constants{};
     post_constants[0] = 1.0F / static_cast<float>(extent_.width);
     post_constants[1] = 1.0F / static_cast<float>(extent_.height);
     post_constants[2] = 1.0F / static_cast<float>(ao_width);
@@ -6947,6 +7146,9 @@ void Dx12Renderer::render_frame() {
     post_constants[336] = static_cast<float>(atmosphere_eye[0]);
     post_constants[337] = static_cast<float>(atmosphere_eye[1]);
     post_constants[338] = static_cast<float>(atmosphere_eye[2]);
+    post_constants[340] = clear_color[0];
+    post_constants[341] = clear_color[1];
+    post_constants[342] = clear_color[2];
     // Real, persistent lamp positions survive the emitter leaving the screen.
     // Select only the near field; the post pass uses final opaque depth for
     // conservative screen-space contact occlusion on every visible material.
@@ -7337,6 +7539,7 @@ void Dx12Renderer::shutdown() noexcept {
     building_vertex_buffer_.reset();
     building_index_buffer_.reset();
     authored_vertex_delta_.clear(); authored_index_delta_.clear(); authored_traffic_delta_.clear();
+    authored_glass_index_delta_.clear();
     authored_upload_metrics_ = {};
     information_region_buffer_.reset();
     information_region_metrics_={};
@@ -7354,8 +7557,10 @@ void Dx12Renderer::shutdown() noexcept {
     building_details_.clear();
     selected_building_details_.clear();
     authored_building_index_buffer_.reset();
+    authored_glass_index_buffer_.reset();
     authored_building_traffic_buffer_.reset();
     authored_building_index_count_ = 0U;
+    authored_glass_index_count_ = 0U;
     initial_building_pages_timing_logged_ = false;
     initial_road_pages_timing_logged_ = false;
     initial_terrain_pages_timing_logged_ = false;
@@ -7396,6 +7601,10 @@ void Dx12Renderer::shutdown() noexcept {
     ui_icon_atlas_bytes_ = 0U;
     ui_icon_atlas_pages_ = 0U;
     ui_srv_descriptor_size_ = 0U;
+    for (auto& buffer : fire_vertex_buffers_) buffer.reset();
+    for (auto& buffer : fire_index_buffers_) buffer.reset();
+    for (auto& buffer : fire_traffic_buffers_) buffer.reset();
+    for (auto& revision : fire_buffer_revisions_) revision = 0;
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();
@@ -7413,6 +7622,9 @@ void Dx12Renderer::shutdown() noexcept {
     for (auto& buffer : rail_train_traffic_buffers_) buffer.reset();
     for (auto& buffer : ui_vertex_buffers_) buffer.reset();
     for (auto& buffer : ui_index_buffers_) buffer.reset();
+    pending_fire_ = {};
+    selected_fire_events_.clear();
+    ++fire_revision_;
     pending_preview_ = {};
     pending_water_ = {};
     pending_rail_ = {};
@@ -7466,6 +7678,8 @@ void Dx12Renderer::shutdown() noexcept {
     shadow_dsv_heap_.Reset();
     static_shadow_dsv_heap_.Reset();
     pipeline_state_.Reset();
+    authored_opaque_pipeline_state_.Reset();
+    authored_glass_pipeline_state_.Reset();
     road_pipeline_state_.Reset();
     road_shadow_pipeline_state_.Reset();
     opaque_overlay_pipeline_state_.Reset();

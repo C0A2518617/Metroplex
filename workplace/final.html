@@ -52,7 +52,11 @@
 
   <div class="corner-right">
     <div class="performance-hud" id="performanceHud" hidden role="status" aria-label="パフォーマンス">
-      <div class="performance-headline"><strong id="performanceFps">— FPS</strong><span id="performanceSimulationSpeed" aria-label="実効シミュレーション速度">x—(—%)</span></div><span id="performanceDetail">CPU — · GPU —</span>
+      <div class="performance-headline"><strong id="performanceFps">— FPS</strong><span id="performanceSimulationSpeed" aria-label="実効シミュレーション速度">x—(—%)</span></div>
+      <span id="performanceDetail">CPU — · GPU —</span>
+      <span id="performanceCameraPosition">X — · Y — · Z —</span>
+      <span id="performanceCameraRotation">Yaw — · Pitch —</span>
+      <span id="performanceTerrainState">LOD — · Terrain —</span>
     </div>
     <button class="icon-btn" id="saveBtn"><span class="icon" data-ui-icon="Save" data-ui-icon-size="21"></span><span class="tip">保存</span></button>
     <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
@@ -1061,7 +1065,7 @@
           <div class="new-world-controls">
             <div class="system-row"><span class="system-label">ゲームモード</span><div class="system-controls"><strong class="system-value" id="newWorldMode">Standard</strong></div></div>
             <div class="system-note" id="newWorldModeNote">Standardは資金・解禁・都市失敗があります。Sandboxは全解禁・失敗なしですが、この通常の新規開始では選択できません。</div>
-            <div class="system-row"><span class="system-label">地形プリセット</span><div class="system-controls"><button class="system-btn" data-system-control="NewGameTerrainPrev">◀</button><strong class="system-value" id="newWorldTerrain">—</strong><button class="system-btn" data-system-control="NewGameTerrainNext">▶</button></div></div>
+            <div class="system-row"><span class="system-label">マップ</span><div class="system-controls"><button class="system-btn" data-system-control="NewGameTerrainPrev">◀</button><strong class="system-value" id="newWorldTerrain">—</strong><button class="system-btn" data-system-control="NewGameTerrainNext">▶</button></div></div>
             <div class="system-note" id="newWorldTerrainNote">地形ごとに平地、水辺、急斜面の割合が変わり、建設しやすい場所が変わります。</div>
             <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
             <div class="system-row"><span class="system-label">難易度</span><div class="system-controls"><button class="system-btn" data-new-game-difficulty="Easy">Easy</button><button class="system-btn" data-new-game-difficulty="Normal">Normal</button><button class="system-btn" data-new-game-difficulty="Hard">Hard</button></div></div>
@@ -1138,6 +1142,7 @@
         <div class="system-row"><span class="system-label">ゲーム・エンジン</span><strong>Metroplex project contributors</strong></div>
         <div class="system-row"><span class="system-label">UIアイコン</span><strong>Tabler Icons — MIT License</strong></div>
         <div class="system-row"><span class="system-label">Web UI</span><strong>Microsoft Edge WebView2 / React</strong></div>
+        <div class="system-row"><span class="system-label">日本の標高</span><strong>地理院タイル（標高タイル）を加工して作成</strong></div>
         <div class="system-row"><span class="system-label">音響</span><strong>Metroplex procedural SFX / credited source material</strong></div>
         <div class="system-row"><span class="system-label">鉄道メロディ</span><strong>GPT制作（01～09、接近チャイム）</strong></div>
         <div class="system-row"><span class="system-label">ドア音</span><strong>提供された家庭のドア録音</strong></div>

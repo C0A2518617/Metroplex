@@ -15,7 +15,7 @@ Windows 11 / C++20 / DirectX 12 の都市建設シミュレーション。プレ
 | ランタイム資産の入力 | `assets_source/`。CMake が実行ファイル横の `assets/` へコピーする。`assets/` は生成物 |
 | ドキュメント | 本ファイルを含む `docs/00_PROJECT.md` … `docs/04_RELEASE.md`。サポート `docs/SUPPORT.md`。実績パック `docs/steam_achievements/`。連絡シート画像 `docs/model_catalog/images/` |
 
-文書の正本は本ファイルを含む 5 ファイル。プレイヤー向けは `docs/SUPPORT.md` / `docs/KNOWN_ISSUES.md`。依存は `THIRD_PARTY.md`。`docs/archives/` は吸収済みの旧設計メモ（ダンプは `archives`。Windows では `Archive` と同じ）。日付付き都市レポートは削除済み。コードと食い違う古いメモは捨てる。
+文書の正本は本ファイルを含む 5 ファイル。プレイヤー向けは `docs/SUPPORT.md` / `docs/KNOWN_ISSUES.md`。依存は `THIRD_PARTY.md`。コードと食い違う古いメモや作業報告は保管しない。
 
 ## リポジトリ（触る場所）
 

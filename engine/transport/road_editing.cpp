@@ -343,6 +343,12 @@ static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRe
         result.error = "invalid road placement request";
         return result;
     }
+    if (construction && (request.points.size() > 4096U ||
+        std::hypot(request.points.back().x - request.points.front().x,
+            request.points.back().y - request.points.front().y) > road_maximum_construction_length_m)) {
+        result.error = "RoadTooLong";
+        return result;
+    }
     std::vector<Point> path;
     path.reserve(request.points.size());
     for (const auto point : request.points) path.push_back({point.x, point.y});
@@ -356,7 +362,12 @@ static RoadEditResult edit_road(RoadNetworkSource& source, const RoadPlacementRe
             return result;
         }
     }
-    if (polyline_length(path) < config.minimum_segment_length) { result.error = construction ? "RoadTooShort" : "road is shorter than minimum length"; return result; }
+    const auto path_length = polyline_length(path);
+    if (construction && path_length > road_maximum_construction_length_m) {
+        result.error = "RoadTooLong";
+        return result;
+    }
+    if (path_length < config.minimum_segment_length) { result.error = construction ? "RoadTooShort" : "road is shorter than minimum length"; return result; }
     result.geometry_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - geometry_start).count();
 
     const auto transaction_start = std::chrono::steady_clock::now();

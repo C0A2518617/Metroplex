@@ -1,8 +1,10 @@
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_blueprint.h"
 #include "engine/terrain/hachiyo_region.h"
+#include "engine/terrain/japan_playable_dem.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -116,7 +118,11 @@ bool is_supported_terrain_config(const TerrainConfig& config) noexcept {
         (terrain_generator_is_blueprint(config.generator_version) ||
             config.blueprint_preset == TerrainBlueprintPreset::RiverTerrace) &&
         (!terrain_generator_is_blueprint(config.generator_version) ||
-            config.fixture == TerrainFixture::RiverValley);
+            config.fixture == TerrainFixture::RiverValley) &&
+        ((config.fixture == TerrainFixture::Japan) ==
+            (config.generator_version == terrain_generator_japan_dem_version)) &&
+        ((config.fixture == TerrainFixture::JapanFull) ==
+            (config.generator_version == terrain_generator_japan_full_version));
 }
 
 std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& config) {
@@ -124,7 +130,8 @@ std::shared_ptr<const TerrainBlueprint> build_blueprint(const TerrainConfig& con
     TerrainBlueprintConfig blueprint_config{};
     blueprint_config.seed = config.seed;
     blueprint_config.preset = config.blueprint_preset;
-    blueprint_config.blueprint_version = config.generator_version == terrain_generator_erosion_blueprint_version ? 5U :
+    blueprint_config.blueprint_version = config.generator_version >= terrain_generator_expansive_blueprint_version ? 6U :
+        config.generator_version >= terrain_generator_erosion_blueprint_version ? 5U :
         config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
         config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
         config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
@@ -142,8 +149,26 @@ bool blueprint_contains_authored_point(const TerrainBlueprint& blueprint,
     return std::abs(canonical_x) <= half && std::abs(canonical_z) <= half;
 }
 
+struct ExpansiveBiome {
+    double mountain = 0.0;
+    double moisture = 0.0;
+    double detail = 0.0;
+};
+
+ExpansiveBiome expansive_biome(double x, double z, std::uint64_t seed) noexcept {
+    // Continuous, world-addressed fields allow pages to be generated in any
+    // order without a mutable macro-tile registry or edge ownership state.
+    const double relief = fractal_noise(x, z, seed ^ 0x455850414E444D54ULL,
+        24'576.0, 4, 0.55);
+    const double wetness = fractal_noise(x, z, seed ^ 0x455850414E444657ULL,
+        12'288.0, 4, 0.55);
+    return {smoothstep(-0.20, 0.28, relief),
+        std::clamp(0.50 + wetness * 0.65, 0.0, 1.0),
+        fractal_noise(x, z, seed ^ 0x455850414E444454ULL, 2'048.0, 4, 0.50)};
+}
+
 float clamp_blueprint_height(const TerrainBlueprint& blueprint, double world_x,
-    double world_z) noexcept {
+    double world_z, bool expansive = false) noexcept {
     // Runtime worlds are anchored on the Blueprint's validated buildable
     // start site. The canonical Blueprint remains in macro-region coordinates,
     // while roads, zoning, utilities and save data retain Metroplex's existing
@@ -154,21 +179,39 @@ float clamp_blueprint_height(const TerrainBlueprint& blueprint, double world_x,
     const double half = blueprint_authored_half_extent(blueprint);
     const double authored_x = std::clamp(canonical_x, -half, half);
     const double authored_z = std::clamp(canonical_z, -half, half);
-    double value = blueprint.sample_preview(authored_x, authored_z).design_height;
-    if (!blueprint_contains_authored_point(blueprint, canonical_x, canonical_z)) {
+    const double dx = canonical_x - authored_x;
+    const double dz = canonical_z - authored_z;
+    const double outside_distance = std::hypot(dx, dz);
+    // The finite atlas matters at its boundary. Fade its edge height to a
+    // stable outer datum before sampling pages far away; a full river/terrace
+    // preview for every remote height sample makes streaming prohibitively slow.
+    constexpr double outer_datum = 32.0;
+    const double atlas_weight = expansive ?
+        1.0 - smoothstep(4'096.0, 8'192.0, outside_distance) : 1.0;
+    double value = atlas_weight > 0.0 ?
+        blueprint.sample_preview(authored_x, authored_z).design_height : outer_datum;
+    if (expansive && atlas_weight > 0.0 && atlas_weight < 1.0)
+        value = std::lerp(outer_datum, value, atlas_weight);
+    if (outside_distance > 0.0) {
         // The authored 3x3 atlas has an explicit semantic boundary. Continue
         // the physical surface outside it without extending its final river
         // portal or land-cover classification forever. The zero-width blend
         // at the atlas edge preserves exact height continuity for streaming.
-        const double dx = canonical_x - authored_x;
-        const double dz = canonical_z - authored_z;
-        const double outside_distance = std::hypot(dx, dz);
         const double blend = smoothstep(0.0,
             blueprint.config().macro_region_size * 0.25, outside_distance);
         const double rolling = fractal_noise(canonical_x, canonical_z,
             blueprint.config().seed ^ 0x4F555445525634ULL, 6'400.0, 4, 0.52);
         const double outward_relief = std::min(outside_distance * 0.003, 110.0);
         value += blend * (rolling * 42.0 + outward_relief);
+        if (expansive) {
+            const auto biome = expansive_biome(canonical_x, canonical_z,
+                blueprint.config().seed);
+            const double mountain = biome.mountain *
+                (290.0 + 170.0 * std::abs(biome.detail));
+            const double ridge = biome.mountain * biome.detail * 72.0;
+            value += smoothstep(0.0, 4'096.0, outside_distance) *
+                (mountain + ridge);
+        }
     }
     return std::isfinite(value) ? static_cast<float>(std::clamp(value, -5'000.0, 8'000.0)) : 0.0F;
 }
@@ -189,7 +232,8 @@ const TerrainBlueprint* cached_blueprint(const TerrainConfig& config) noexcept {
             TerrainBlueprintConfig blueprint_config{};
             blueprint_config.seed = config.seed;
             blueprint_config.preset = config.blueprint_preset;
-            blueprint_config.blueprint_version = config.generator_version == terrain_generator_erosion_blueprint_version ? 5U :
+            blueprint_config.blueprint_version = config.generator_version >= terrain_generator_expansive_blueprint_version ? 6U :
+                config.generator_version >= terrain_generator_erosion_blueprint_version ? 5U :
                 config.generator_version == terrain_generator_confluence_blueprint_version ? 4U :
                 config.generator_version == terrain_generator_alpine_blueprint_version ? 3U :
                 config.generator_version == terrain_generator_landform_blueprint_version ? 2U : 1U;
@@ -361,6 +405,10 @@ TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
         throw std::invalid_argument("invalid terrain heightfield configuration");
     page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
     if (!std::isfinite(page_extent_) || page_extent_ <= 0.0) throw std::invalid_argument("terrain page extent is not representable");
+    if (config_.fixture == TerrainFixture::Japan && !japan_playable_dem_ready())
+        throw std::runtime_error("Japan playable DEM was not installed");
+    if (config_.fixture == TerrainFixture::JapanFull && !japan_full_dem_ready())
+        throw std::runtime_error("full-scale Japan DEM was not installed");
     auto resources = shared_blueprint_resources(config_);
     blueprint_ = std::move(resources.blueprint);
     blueprint_height_cache_ = std::move(resources.height_cache);
@@ -422,6 +470,10 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
 
 float procedural_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
+    if (config.fixture == TerrainFixture::Japan)
+        return japan_playable_height(world_x, world_z);
+    if (config.fixture == TerrainFixture::JapanFull)
+        return japan_full_height(world_x, world_z);
     if (terrain_generator_is_hachiyo(config.generator_version))
         return static_cast<float>(config.generator_version == terrain_generator_alpine_hachiyo_version ?
             hachiyo_alpine_height(world_x, world_z) :
@@ -429,7 +481,9 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
             hachiyo_landform_height(world_x, world_z) : hachiyo_height(world_x, world_z));
     if (terrain_generator_is_blueprint(config.generator_version)) {
         const auto* blueprint = cached_blueprint(config);
-        return blueprint == nullptr ? 0.0F : clamp_blueprint_height(*blueprint, world_x, world_z);
+        return blueprint == nullptr ? 0.0F : clamp_blueprint_height(*blueprint,
+            world_x, world_z,
+            config.generator_version == terrain_generator_expansive_blueprint_version);
     }
     if (config.fixture == TerrainFixture::Flat) return 0.0f;
     const double p0 = seed_phase(config.seed, 0U);
@@ -646,13 +700,28 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
     if (blueprint_ != nullptr) {
         return clamp_blueprint_height(*blueprint_,
             static_cast<double>(sample_x) * config_.sample_spacing,
-            static_cast<double>(sample_z) * config_.sample_spacing);
+            static_cast<double>(sample_z) * config_.sample_spacing,
+            config_.generator_version == terrain_generator_expansive_blueprint_version);
     }
     return generated_height(sample_x, sample_z);
 }
 
 TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     double world_x, double world_z) const noexcept {
+    if (terrain_fixture_is_japan(config_.fixture)) {
+        const bool full = config_.fixture == TerrainFixture::JapanFull;
+        const double height = full ? japan_full_height(world_x, world_z) :
+            japan_playable_height(world_x, world_z);
+        const bool water = full ? japan_full_water(world_x, world_z) :
+            japan_playable_water(world_x, world_z);
+        const auto cover = water ? TerrainLandCover::Water :
+            height > (full ? 1'800.0 : 55.0) ? TerrainLandCover::Rock :
+            height > (full ? 650.0 : 22.0) ? TerrainLandCover::Forest :
+            height > (full ? 120.0 : 8.0) ? TerrainLandCover::Grassland : TerrainLandCover::OpenLand;
+        return {true, water, water ? TerrainWaterKind::Ocean : TerrainWaterKind::None,
+            height, 0.0, 0.55, height > (full ? 650.0 : 22.0) ? TerrainLandform::Mountain :
+                TerrainLandform::Terrace, cover, water ? -8.0 : 8.0};
+    }
     if (terrain_generator_is_hachiyo(config_.generator_version) &&
         std::isfinite(world_x) && std::isfinite(world_z)) {
         const double h = config_.generator_version == terrain_generator_alpine_hachiyo_version ?
@@ -684,7 +753,36 @@ TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     const auto& origin = blueprint_->start_site().center;
     const double canonical_x = world_x + origin.x;
     const double canonical_z = world_z + origin.z;
-    if (!blueprint_contains_authored_point(*blueprint_, canonical_x, canonical_z)) return {};
+    if (!blueprint_contains_authored_point(*blueprint_, canonical_x, canonical_z)) {
+        if (config_.generator_version != terrain_generator_expansive_blueprint_version)
+            return {};
+        const double half = blueprint_authored_half_extent(*blueprint_);
+        const double dx = canonical_x - std::clamp(canonical_x, -half, half);
+        const double dz = canonical_z - std::clamp(canonical_z, -half, half);
+        const double outside_distance = std::hypot(dx, dz);
+        const auto biome = expansive_biome(canonical_x, canonical_z, config_.seed);
+        TerrainLandform landform = biome.mountain > 0.65 ? TerrainLandform::Mountain :
+            biome.mountain > 0.35 ? TerrainLandform::Foothill : TerrainLandform::Terrace;
+        TerrainLandCover cover = biome.mountain > 0.80 && biome.moisture < 0.65 ?
+            TerrainLandCover::Rock : biome.moisture > 0.57 ?
+                TerrainLandCover::Forest : biome.moisture > 0.40 ?
+                    TerrainLandCover::SparseForest : TerrainLandCover::OpenLand;
+        if (outside_distance < 4'096.0) {
+            // Preserve the atlas edge's cover while the new physical relief
+            // gradually grows away from that exact shared boundary.
+            const auto nearest = blueprint_->sample_preview(
+                std::clamp(canonical_x, -half, half),
+                std::clamp(canonical_z, -half, half));
+            const double transition = smoothstep(1'024.0, 4'096.0,
+                outside_distance);
+            if (transition < 0.5) cover = nearest.water ?
+                TerrainLandCover::OpenLand : nearest.land_cover;
+        }
+        return {true, false, TerrainWaterKind::None,
+            clamp_blueprint_height(*blueprint_, world_x, world_z, true),
+            config_.water_level, biome.moisture, landform, cover,
+            outside_distance + 128.0};
+    }
     const auto sample = blueprint_->sample_preview(canonical_x, canonical_z);
     if (!std::isfinite(sample.design_height) || !std::isfinite(sample.water_surface)) return {};
     return {true, sample.water, sample.water_kind, sample.design_height, sample.water_surface,
@@ -725,7 +823,8 @@ TerrainOverviewSurfaceSample TerrainHeightfield::sample_overview_surface(
         return result;
     }
     if (blueprint_ != nullptr) {
-        result.height = clamp_blueprint_height(*blueprint_, world_x, world_z);
+        result.height = clamp_blueprint_height(*blueprint_, world_x, world_z,
+            config_.generator_version == terrain_generator_expansive_blueprint_version);
         return result;
     }
     result.height = sample_render_height(world_x, world_z);
@@ -733,6 +832,14 @@ TerrainOverviewSurfaceSample TerrainHeightfield::sample_overview_surface(
 }
 
 TerrainSuggestedStart TerrainHeightfield::suggested_start() const noexcept {
+    if (terrain_fixture_is_japan(config_.fixture)) {
+        const bool full = config_.fixture == TerrainFixture::JapanFull;
+        const double x = full ? japan_full_world_x(139.76) :
+            japan_playable_world_x(139.76);
+        const double z = full ? japan_full_world_z(35.68) :
+            japan_playable_world_z(35.68);
+        return {true, x, z, full ? japan_full_height(x, z) : japan_playable_height(x, z)};
+    }
     if (blueprint_ == nullptr) return {};
     const auto& start = blueprint_->start_site();
     if (!std::isfinite(start.center.x) || !std::isfinite(start.center.z) ||
@@ -817,7 +924,34 @@ float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t s
     if (blueprint_ != nullptr) {
         float cached = 0.0F;
         if (blueprint_height_cache_ != nullptr && blueprint_height_cache_->sample(x, z, cached)) return cached;
-        return clamp_blueprint_height(*blueprint_, x, z);
+        // The camera collision footprint queries the same lattice vertices
+        // every frame while looking across the V13 authored atlas. Its exact
+        // Blueprint fallback is expensive, especially along river banks where
+        // the coarse height cache deliberately declines interpolation. Keep a
+        // small per-thread cache of only immutable generated samples; resident
+        // and edited heights are still selected before this function.
+        if (config_.generator_version == terrain_generator_expansive_blueprint_version) {
+            struct Entry {
+                std::int64_t x = 0, z = 0;
+                std::uint64_t seed = 0, spacing = 0;
+                TerrainBlueprintPreset preset = TerrainBlueprintPreset::RiverTerrace;
+                float height = 0.0F;
+                bool valid = false;
+            };
+            thread_local std::array<Entry, 256U> entries{};
+            const auto spacing = std::bit_cast<std::uint64_t>(config_.sample_spacing);
+            const auto slot = hash_grid(sample_x, sample_z, config_.seed) & (entries.size() - 1U);
+            auto& entry = entries[slot];
+            if (entry.valid && entry.x == sample_x && entry.z == sample_z &&
+                entry.seed == config_.seed && entry.spacing == spacing &&
+                entry.preset == config_.blueprint_preset) return entry.height;
+            const auto height = clamp_blueprint_height(*blueprint_, x, z, true);
+            entry = {sample_x, sample_z, config_.seed, spacing,
+                config_.blueprint_preset, height, true};
+            return height;
+        }
+        return clamp_blueprint_height(*blueprint_, x, z,
+            config_.generator_version == terrain_generator_expansive_blueprint_version);
     }
     return procedural_height(config_, x, z);
 }
@@ -826,7 +960,7 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
     TerrainPage page{coord, config_.resolution, config_.sample_spacing};
     const auto count = static_cast<std::size_t>(config_.resolution) * config_.resolution;
     page.heights.resize(count);
-    if (blueprint_ != nullptr) {
+    if (blueprint_ != nullptr || terrain_fixture_is_japan(config_.fixture)) {
         page.authored_bank_distances.resize(count);
         page.authored_land_covers.resize(count);
         page.authored_flags.resize(count);

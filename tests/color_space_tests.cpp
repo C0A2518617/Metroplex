@@ -52,6 +52,10 @@ void atmospheric_columns() {
         "mountaintops have the same haze as valleys");
     require(rain.aerosol>far.aerosol&&rain.molecular==far.molecular,
         "rain does not affect the low aerosol layer independently");
+    const auto orbital=atmosphere_height_optical_length(1'000'000.0F,
+        1'000'000.0F,0.0F,8000.0F);
+    require(orbital>6000.0F&&orbital<6500.0F,
+        "national camera integrates empty space above the atmosphere as fog");
 }
 
 std::string read_workspace_file(const std::filesystem::path& relative) {

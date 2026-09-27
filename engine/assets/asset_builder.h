@@ -9,7 +9,7 @@ namespace metroplex::assets {
 struct AssetUuid { std::array<std::uint32_t,4> words{}; friend bool operator==(const AssetUuid&,const AssetUuid&)=default; };
 struct AssetRevision { AssetUuid id{}; std::uint64_t revision=0; friend bool operator==(const AssetRevision&,const AssetRevision&)=default; };
 enum class AssetBuilderType : std::uint8_t { Building, StationComponent, Prop, Vehicle, Infrastructure };
-enum class AssetObjectKind : std::uint8_t { Box, Plane, Cylinder, ImportedMesh };
+enum class AssetObjectKind : std::uint8_t { Box, Plane, Cylinder, ImportedMesh, Sphere };
 enum class AssetAlphaMode : std::uint8_t { Opaque, Mask };
 enum class GrowableBuildingUse : std::uint8_t {
     None = 0U,

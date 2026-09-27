@@ -235,6 +235,7 @@ void authoritative_channel_shape_tests() {
     for (const auto seed : seeds) {
         TerrainBlueprintConfig config{};
         config.seed = seed;
+        config.blueprint_version = 6U;
         const auto blueprint = TerrainBlueprint::generate(config);
         std::string error;
         CHECK(blueprint.validate(&error));
@@ -248,6 +249,7 @@ void authoritative_channel_shape_tests() {
         bool migration_changes_side = false;
         double previous_migration = 0.0;
         std::size_t asymmetric_sections = 0U;
+        std::size_t contrasting_banks = 0U;
         std::size_t continuous_shores = 0U;
         for (std::size_t index = 2U; index + 2U < river.centerline.size(); index += 7U) {
             const auto& point = river.centerline[index];
@@ -275,6 +277,13 @@ void authoritative_channel_shape_tests() {
                 std::abs(left.design_height - right.design_height) > 0.08) {
                 ++asymmetric_sections;
             }
+            const auto left_bank = sample_lateral(0.5 + 16.0 / point.width);
+            const auto right_bank = sample_lateral(-0.5 - 16.0 / point.width);
+            if (!left_bank.water && !right_bank.water &&
+                std::abs((left_bank.design_height - left_bank.water_surface) -
+                    (right_bank.design_height - right_bank.water_surface)) > 0.18) {
+                ++contrasting_banks;
+            }
             const auto left_edge_in = sample_lateral(0.4999);
             const auto left_edge_out = sample_lateral(0.5001);
             const auto right_edge_in = sample_lateral(-0.4999);
@@ -286,8 +295,10 @@ void authoritative_channel_shape_tests() {
         }
         CHECK(maximum_width - minimum_width > 24.0);
         CHECK(maximum_migration > 7.0);
+        CHECK(maximum_migration / maximum_width > 0.18);
         CHECK(migration_changes_side);
         CHECK(asymmetric_sections > 8U);
+        CHECK(contrasting_banks > 8U);
         CHECK(continuous_shores > 30U);
 
         // The final dry-bank pass must remain authoritative even where a
@@ -497,11 +508,14 @@ void compatibility_boundary_tests() {
     // New World explicitly selects V6 without mutating this compatibility
     // boundary.
     CHECK(terrain_generator_current_version == 3U);
-    CHECK(terrain_generator_max_supported_version == terrain_generator_erosion_blueprint_version);
+    CHECK(terrain_generator_max_supported_version == terrain_generator_japan_full_version);
     CHECK(terrain_generator_alpine_blueprint_version == 9U);
     CHECK(terrain_generator_alpine_hachiyo_version == 10U);
     CHECK(terrain_generator_confluence_blueprint_version == 11U);
     CHECK(terrain_generator_erosion_blueprint_version == 12U);
+    CHECK(terrain_generator_expansive_blueprint_version == 13U);
+    CHECK(terrain_generator_japan_dem_version == 14U);
+    CHECK(terrain_generator_japan_full_version == 15U);
     CHECK(terrain_generator_blueprint_version == 6U);
     TerrainConfig obsolete{};
     obsolete.generator_version = 4U;
@@ -874,6 +888,155 @@ void connected_drainage_tests() {
     CHECK(hachiyo_fan.deposition > 0.1);
 }
 
+void terrace_shadow_continuity_tests() {
+    using namespace metroplex::terrain;
+    const auto profile_at = [](const std::vector<TerrainProfilePoint>& profile,
+                                double longitudinal) {
+        if (longitudinal <= profile.front().distance) return profile.front().value;
+        for (std::size_t index = 1U; index < profile.size(); ++index) {
+            if (longitudinal > profile[index].distance) continue;
+            const auto& a = profile[index - 1U];
+            const auto& b = profile[index];
+            const double t = (longitudinal - a.distance) / (b.distance - a.distance);
+            return a.value + (b.value - a.value) * t;
+        }
+        return profile.back().value;
+    };
+    for (const auto seed : {1'000ULL, 2'731ULL, 9'001ULL,
+             5'933'006'331'412'893'383ULL}) {
+        TerrainBlueprintConfig config{};
+        config.seed = seed;
+        config.blueprint_version = 6U;
+        const auto blueprint = TerrainBlueprint::generate(config);
+        const auto& river = blueprint.rivers().front();
+        for (const auto numerator : {1U, 2U, 3U}) {
+            const auto index = river.centerline.size() * numerator / 4U;
+            const auto& point = river.centerline[index];
+            const auto& before = river.centerline[index - 1U].position;
+            const auto& after = river.centerline[index + 1U].position;
+            const double dx = after.x - before.x, dz = after.z - before.z;
+            const double tangent_length = std::hypot(dx, dz);
+            const double nx = -dz / tangent_length, nz = dx / tangent_length;
+            for (const auto side : {-1.0, 1.0}) {
+                const auto bank = side > 0.0 ? TerrainRiverBank::Left : TerrainRiverBank::Right;
+                const auto* first = static_cast<const TerrainTerrace*>(nullptr);
+                const auto* second = static_cast<const TerrainTerrace*>(nullptr);
+                for (const auto& terrace : blueprint.terraces()) {
+                    if (terrace.river_id != river.id || terrace.bank != bank) continue;
+                    if (terrace.level == 1U) first = &terrace;
+                    if (terrace.level == 2U) second = &terrace;
+                }
+                CHECK(first != nullptr && second != nullptr);
+                if (first == nullptr || second == nullptr) continue;
+                const double s = point.longitudinal;
+                const double first_inner = profile_at(first->inner_offset, s);
+                const double first_scarp_end = first_inner + profile_at(first->scarp_width, s);
+                const double second_inner = profile_at(second->inner_offset, s);
+                const double second_scarp_end = second_inner + profile_at(second->scarp_width, s);
+                const double second_outer = profile_at(second->outer_offset, s);
+                // Sweep across every terrace material boundary, including the
+                // floodplain seam that previously cast a long jagged shadow.
+                for (const double boundary : {first_inner, first_scarp_end,
+                         second_inner, second_scarp_end, second_outer}) {
+                    double previous_height = 0.0;
+                    for (int step = -25; step <= 25; ++step) {
+                        const double offset = boundary + static_cast<double>(step) * 0.2;
+                        const auto sample = blueprint.sample_preview(
+                            point.position.x + nx * side * offset,
+                            point.position.z + nz * side * offset);
+                        if (step > -25) {
+                            CHECK(std::abs(sample.design_height - previous_height) < 0.5);
+                        }
+                        previous_height = sample.design_height;
+                    }
+                }
+            }
+        }
+    }
+}
+
+void expansive_world_tests() {
+    using namespace metroplex::terrain;
+    TerrainConfig config{};
+    config.fixture = TerrainFixture::RiverValley;
+    config.seed = 1701U;
+    config.generator_version = terrain_generator_expansive_blueprint_version;
+    TerrainHeightfield expanded(config);
+    TerrainHeightfield same_seed(config);
+    config.generator_version = terrain_generator_erosion_blueprint_version;
+    TerrainHeightfield legacy(config);
+    CHECK(expanded.sample_generated_height(0.0, 0.0) ==
+        legacy.sample_generated_height(0.0, 0.0));
+    const auto blueprint = TerrainBlueprint::generate({6U, config.seed,
+        TerrainBlueprintPreset::RiverTerrace, 16'384.0});
+    const double edge = 24'576.0 - blueprint.start_site().center.x;
+    CHECK(legacy.sample_authored_surface(edge + 1.0, 0.0).available == false);
+    CHECK(expanded.sample_authored_surface(edge + 1.0, 0.0).available);
+    CHECK(std::abs(expanded.sample_generated_height(edge, 0.0) -
+        expanded.sample_generated_height(edge + 1.0, 0.0)) < 0.1F);
+    CHECK(std::abs(expanded.sample_generated_height(edge + 8'191.0, 0.0) -
+        expanded.sample_generated_height(edge + 8'193.0, 0.0)) < 1.0F);
+
+    bool mountain = false, forest = false, open = false;
+    bool seed_difference = false, legacy_difference = false;
+    config.generator_version = terrain_generator_expansive_blueprint_version;
+    config.seed = 1702U;
+    TerrainHeightfield other_seed(config);
+    for (int z = -6; z <= 6; ++z) for (int x = 0; x <= 12; ++x) {
+        const double wx = edge + 8'192.0 + x * 8'192.0;
+        const double wz = z * 8'192.0;
+        const auto a = expanded.sample_authored_surface(wx, wz);
+        const auto b = same_seed.sample_authored_surface(wx, wz);
+        CHECK(a.available && b.available);
+        CHECK(a.land_cover == b.land_cover && a.landform == b.landform);
+        CHECK(expanded.sample_generated_height(wx, wz) ==
+            same_seed.sample_generated_height(wx, wz));
+        mountain |= a.landform == TerrainLandform::Mountain;
+        forest |= a.land_cover == TerrainLandCover::Forest;
+        open |= a.land_cover == TerrainLandCover::OpenLand ||
+            a.land_cover == TerrainLandCover::Grassland;
+        seed_difference |= std::abs(expanded.sample_generated_height(wx, wz) -
+            other_seed.sample_generated_height(wx, wz)) > 1.0F;
+        legacy_difference |= std::abs(expanded.sample_generated_height(wx, wz) -
+            legacy.sample_generated_height(wx, wz)) > 50.0F;
+    }
+    CHECK(mountain && forest && open && seed_difference && legacy_difference);
+    // The fixed camera footprint repeatedly reads the same generated lattice
+    // vertices. Cached fallback samples must survive interleaved world seeds,
+    // and resident or edited page authority must still win over that cache.
+    constexpr double camera_x = 3312.3, camera_z = 1641.0;
+    const auto uncached_height = expanded.sample_render_height(camera_x, camera_z);
+    for (int repeat = 0; repeat < 4; ++repeat) {
+        (void)other_seed.sample_render_height(camera_x, camera_z);
+        CHECK(expanded.sample_render_height(camera_x, camera_z) == uncached_height);
+        CHECK(same_seed.sample_render_height(camera_x, camera_z) == uncached_height);
+    }
+    const auto camera_page = expanded.page_coord(camera_x, camera_z);
+    auto& authoritative_page = expanded.ensure_resident(camera_page);
+    CHECK(std::abs(expanded.sample_render_height(camera_x, camera_z) - uncached_height) < 1.0e-4F);
+    std::fill(authoritative_page.heights.begin(), authoritative_page.heights.end(),
+        uncached_height + 80.0F);
+    authoritative_page.edited = true;
+    CHECK(std::abs(expanded.sample_render_height(camera_x, camera_z) -
+        (uncached_height + 80.0F)) < 1.0e-4F);
+    CHECK(expanded.release(camera_page));
+    CHECK(std::abs(expanded.sample_render_height(camera_x, camera_z) -
+        (uncached_height + 80.0F)) < 1.0e-4F);
+    const auto left = expanded.generate_page_copy({2'000, -1'000});
+    const auto right = expanded.generate_page_copy({2'001, -1'000});
+    for (std::uint32_t row = 0U; row < config.resolution; ++row) {
+        CHECK(left.heights[static_cast<std::size_t>(row) * config.resolution +
+            config.resolution - 1U] ==
+            right.heights[static_cast<std::size_t>(row) * config.resolution]);
+    }
+    std::string error;
+    TerrainHeightfield loaded;
+    CHECK(loaded.restore_persistent_state(expanded.capture_persistent_state(), &error));
+    CHECK(loaded.config().generator_version == terrain_generator_expansive_blueprint_version);
+    CHECK(loaded.sample_generated_height(edge + 40'000.0, 0.0) ==
+        expanded.sample_generated_height(edge + 40'000.0, 0.0));
+}
+
 void hierarchical_mountain_tests() {
     using namespace metroplex::terrain;
     constexpr double phase = 0.31;
@@ -920,6 +1083,12 @@ void hierarchical_mountain_tests() {
         CHECK(std::abs(before.sample_preview(start.x, start.z).design_height -
             after.sample_preview(start.x, start.z).design_height) < 1.0e-6);
         CHECK(before.state_hash() != after.state_hash());
+        config.blueprint_version = 6U;
+        const auto new_world = TerrainBlueprint::generate(config);
+        CHECK(new_world.validate());
+        CHECK(after.start_site().center == new_world.start_site().center);
+        CHECK(after.start_site().elevation == new_world.start_site().elevation);
+        CHECK(after.state_hash() != new_world.state_hash());
     }
 }
 
@@ -1223,10 +1392,12 @@ void landform_version_tests() {
 int main() {
     deterministic_feature_tests();
     authoritative_channel_shape_tests();
+    terrace_shadow_continuity_tests();
     physical_relief_tests();
     diagnostic_tests();
     macro_addressing_tests();
     compatibility_boundary_tests();
+    expansive_world_tests();
     world_preview_tests();
     heightfield_v6_tests();
     connected_drainage_tests();

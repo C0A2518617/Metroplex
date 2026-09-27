@@ -12,6 +12,10 @@
 
 namespace metroplex::transport {
 
+// Player construction is intentionally split into bounded sections so preview
+// geometry and terrain alignment remain responsive on national-scale maps.
+inline constexpr double road_maximum_construction_length_m = 8192.0;
+
 enum class RoadEditFailure : std::uint8_t {
     None,
     InvalidGeometry,

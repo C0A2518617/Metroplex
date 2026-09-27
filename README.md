@@ -18,7 +18,7 @@ Windows 11 / C++20 / DirectX 12 の都市建設シミュレーション。プレ
 
 プレイヤー向け: [docs/SUPPORT.md](docs/SUPPORT.md)、[docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)。ライセンス: [THIRD_PARTY.md](THIRD_PARTY.md)。
 
-`docs/archives/` は吸収済みの旧設計メモ。日付付き都市レポート（Shinkyo / Hachiyo / Machi）は削除済み。フィクスチャ名の意味は `00_PROJECT.md`。
+フィクスチャ名の意味は `docs/00_PROJECT.md` を参照。
 
 ## 必須ビルド
 

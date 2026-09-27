@@ -261,8 +261,8 @@ int main() {
         selected->revision == repeated->revision && selected->scale == repeated->scale);
     CHECK(!growables.select(GrowableBuildingUse::Office,
         GrowableBuildingDensity::High, 3U, 3.0F, 3.0F, 42U).has_value());
-    // A 13 m central frontage must be able to use every high-density office
-    // and commercial family through the authored 0.75 minimum scale. The old
+    // A 13 m central frontage must be able to use every compact high-density
+    // office and commercial family through the authored 0.75 minimum scale. The old
     // unscaled frontage pre-filter left only one stepped asset per use and
     // produced the repeated station/CBD "comb" skyline.
     std::set<std::string> narrow_high_office_assets;
@@ -280,10 +280,14 @@ int main() {
         narrow_high_commercial_assets.insert(commercial_asset->name);
         CHECK(office->scale >= 0.75F && commercial->scale >= 0.75F);
     }
-    CHECK(narrow_high_office_assets.size() == 6U);
-    // The electronics anchor fits this frontage alongside the six existing
+    // The two large facilities moved to genuinely wider sites. Keep the
+    // remaining compact families available instead of squeezing them back in.
+    CHECK(narrow_high_office_assets.size() == 5U);
+    CHECK(narrow_high_office_assets.count("Metroplex Tower") == 0U);
+    // The electronics anchor fits this frontage alongside the five compact
     // high-density commercial families; it must participate in normal picks.
-    CHECK(narrow_high_commercial_assets.size() == 7U);
+    CHECK(narrow_high_commercial_assets.size() == 6U);
+    CHECK(narrow_high_commercial_assets.count("Civic Market Tower") == 0U);
     CHECK(narrow_high_commercial_assets.count("Hikari Camera & Electronics") == 1U);
     // Both existing and new street-wall assets must fit ordinary narrow lots.
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office}) {

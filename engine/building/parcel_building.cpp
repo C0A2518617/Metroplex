@@ -806,8 +806,76 @@ bool ParcelBuildingSystem::demolish(BuildingReference reference) {
     std::erase_if(asset_bindings_, [&](const BuildingAssetBinding& binding) {
         return binding.building_id == reference.id;
     });
+    std::erase_if(fires_, [&](const BuildingFireState& fire) {
+        return fire.building.id == reference.id;
+    });
     completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision();
     refresh_metrics(); return true;
+}
+
+const BuildingFireState* ParcelBuildingSystem::fire_state(BuildingReference reference) const noexcept {
+    const auto it = std::lower_bound(fires_.begin(), fires_.end(), reference.id,
+        [](const BuildingFireState& fire, BuildingId id) { return fire.building.id < id; });
+    return it != fires_.end() && it->building.id == reference.id &&
+        it->building.generation == reference.generation ? &*it : nullptr;
+}
+
+bool ParcelBuildingSystem::ignite(BuildingReference reference, std::uint64_t tick_value) {
+    const auto* building = std::as_const(*this).find(reference);
+    if (building == nullptr || building->lifecycle == BuildingLifecycleState::Demolished ||
+        building->lifecycle == BuildingLifecycleState::UnderConstruction ||
+        fire_state(reference) != nullptr) return false;
+    const auto it = std::lower_bound(fires_.begin(), fires_.end(), reference.id,
+        [](const BuildingFireState& fire, BuildingId id) { return fire.building.id < id; });
+    fires_.insert(it, BuildingFireState{reference, BuildingFirePhase::Ignition, 0.12F, 0U, tick_value});
+    recompute_hash();
+    return true;
+}
+
+bool ParcelBuildingSystem::extinguish(BuildingReference reference) {
+    const auto* current = fire_state(reference);
+    if (current == nullptr || current->phase == BuildingFirePhase::Dying ||
+        current->phase == BuildingFirePhase::Burned) return false;
+    auto& fire = fires_[static_cast<std::size_t>(current - fires_.data())];
+    fire.phase = BuildingFirePhase::Dying;
+    fire.phase_ticks = 0U;
+    recompute_hash();
+    return true;
+}
+
+void ParcelBuildingSystem::advance_fires(std::uint64_t tick_value) {
+    bool changed = false;
+    for (auto& fire : fires_) {
+        // Fire advances once per simulated second; hashing every city building
+        // for a visual-only change on all 20 simulation ticks is unnecessary.
+        if (tick_value <= fire.last_tick || tick_value - fire.last_tick < 20U ||
+            fire.phase == BuildingFirePhase::Burned) continue;
+        const auto delta = std::min<std::uint64_t>(tick_value - fire.last_tick, 100'000U);
+        fire.last_tick = tick_value;
+        fire.phase_ticks = static_cast<std::uint32_t>(std::min<std::uint64_t>(
+            static_cast<std::uint64_t>(fire.phase_ticks) + delta, 100'000U));
+        switch (fire.phase) {
+        case BuildingFirePhase::Ignition:
+            fire.intensity = 0.12F + 0.38F * std::min(1.0F, fire.phase_ticks / 100.0F);
+            if (fire.phase_ticks >= 100U) { fire.phase = BuildingFirePhase::Growing; fire.phase_ticks = 0U; }
+            break;
+        case BuildingFirePhase::Growing:
+            fire.intensity = 0.5F + 0.5F * std::min(1.0F, fire.phase_ticks / 1200.0F);
+            if (fire.phase_ticks >= 1200U) { fire.phase = BuildingFirePhase::FullyDeveloped; fire.phase_ticks = 0U; }
+            break;
+        case BuildingFirePhase::FullyDeveloped:
+            fire.intensity = 1.0F;
+            if (fire.phase_ticks >= 2400U) { fire.phase = BuildingFirePhase::Dying; fire.phase_ticks = 0U; }
+            break;
+        case BuildingFirePhase::Dying:
+            fire.intensity = std::max(0.0F, fire.intensity - static_cast<float>(delta) / 400.0F);
+            if (fire.intensity <= 0.0F) { fire.phase = BuildingFirePhase::Burned; fire.phase_ticks = 0U; }
+            break;
+        case BuildingFirePhase::Burned: break;
+        }
+        changed = true;
+    }
+    if (changed) recompute_hash();
 }
 
 ParcelFootprint fitted_building_occupancy_footprint(
@@ -1096,6 +1164,17 @@ bool ParcelBuildingSystem::validate_invariants_impl(bool records_checked) const 
         if (building.lifecycle != BuildingLifecycleState::Demolished) { const auto* parcel = find(building.parcel); if (parcel == nullptr || parcel->building.id != building.id || parcel->building.generation != building.generation || parcel->municipality != building.municipality) return false; }
     }
     for (const auto& parcel : parcels_) if (parcel.building.id != 0U && find(parcel.building) == nullptr) return false;
+    BuildingId previous_fire = 0U;
+    for (const auto& fire : fires_) {
+        const auto* building = find(fire.building);
+        if (fire.building.id <= previous_fire || building == nullptr ||
+            building->lifecycle == BuildingLifecycleState::Demolished ||
+            static_cast<std::uint8_t>(fire.phase) > static_cast<std::uint8_t>(BuildingFirePhase::Burned) ||
+            !std::isfinite(fire.intensity) || fire.intensity < 0.0F || fire.intensity > 1.0F ||
+            fire.phase_ticks > 100'000U ||
+            (fire.phase == BuildingFirePhase::Burned && fire.intensity != 0.0F)) return false;
+        previous_fire = fire.building.id;
+    }
     BuildingId previous_binding = 0U;
     auto binding_building = buildings_.begin();
     for (const auto& binding : asset_bindings_) {
@@ -1141,7 +1220,7 @@ ParcelBuildingPersistentState ParcelBuildingSystem::capture_persistent_state() c
     return {config_, parcels_, buildings_, dirty_chunks_, parcel_begin_by_chunk_,
         parcel_count_by_chunk_, metrics_, next_parcel_id_, next_building_id_,
         chunk_aggregates_, municipality_aggregates_, parcel_cursor_, building_cursor_,
-        last_update_tick_, has_update_tick_, asset_bindings_, names_};
+        last_update_tick_, has_update_tick_, asset_bindings_, names_, fires_};
 }
 bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error) {
     const auto fail = [&](const char* message) { if (error != nullptr) *error = message; return false; };
@@ -1169,7 +1248,7 @@ bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersiste
         restored_config.construction_duration_medium = config_.construction_duration_medium;
         restored_config.construction_duration_high = config_.construction_duration_high;
     }
-    ParcelBuildingSystem candidate(state.dirty_chunks.size(), restored_config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick; candidate.asset_bindings_ = state.asset_bindings; candidate.names_ = state.names;
+    ParcelBuildingSystem candidate(state.dirty_chunks.size(), restored_config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick; candidate.asset_bindings_ = state.asset_bindings; candidate.names_ = state.names; candidate.fires_ = state.fires;
     for (const auto& entry : candidate.names_) if (entry.text.back() != 0) return fail("invalid building name");
     for (auto& building : candidate.buildings_) {
         if (building.lifecycle != BuildingLifecycleState::UnderConstruction ||
@@ -1203,6 +1282,14 @@ void ParcelBuildingSystem::recompute_hash() noexcept {
         for (const auto word : binding.revision.id.words) hash = mix(hash, word);
         hash = mix(hash, binding.revision.revision);
         hash = mix(hash, std::bit_cast<std::uint32_t>(binding.scale));
+    }
+    for (const auto& fire : fires_) {
+        hash = mix(hash, fire.building.id);
+        hash = mix(hash, fire.building.generation);
+        hash = mix(hash, static_cast<std::uint8_t>(fire.phase));
+        hash = mix(hash, std::bit_cast<std::uint32_t>(fire.intensity));
+        hash = mix(hash, fire.phase_ticks);
+        hash = mix(hash, fire.last_tick);
     }
     metrics_.state_hash = hash;
 }

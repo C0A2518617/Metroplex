@@ -90,6 +90,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/terrain_render.cpp
     engine/graphics/metro_view.cpp
     engine/graphics/japan_night_showcase.cpp
+    engine/graphics/pv_city_map.cpp
+    engine/terrain/japan_playable_dem.cpp
     engine/terrain/terrain_heightfield.cpp
     engine/terrain/terrain_blueprint.cpp
     engine/terrain/terrain_blueprint_diagnostics.cpp
@@ -533,6 +535,12 @@ add_executable(metroplex_terrain_blueprint_tests tests/terrain_blueprint_tests.c
 target_link_libraries(metroplex_terrain_blueprint_tests PRIVATE metroplex_engine)
 add_executable(metroplex_newworld_shoreline_tests tests/newworld_shoreline_tests.cpp)
 target_link_libraries(metroplex_newworld_shoreline_tests PRIVATE metroplex_engine)
+add_executable(metroplex_japan_playable_dem_tests tests/japan_playable_dem_tests.cpp)
+target_link_libraries(metroplex_japan_playable_dem_tests PRIVATE metroplex_engine)
+target_compile_definitions(metroplex_japan_playable_dem_tests PRIVATE
+    METROPLEX_SOURCE_ROOT="${CMAKE_SOURCE_DIR}")
+add_executable(metroplex_pv_city_map_tests tests/pv_city_map_tests.cpp)
+target_link_libraries(metroplex_pv_city_map_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_riparian_props_tests tests/riparian_props_tests.cpp)
 target_link_libraries(metroplex_riparian_props_tests PRIVATE metroplex_engine)
@@ -911,6 +919,12 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_newworld_shoreline_tests COMMAND metroplex_newworld_shoreline_tests)
     set_tests_properties(metroplex_newworld_shoreline_tests PROPERTIES
         TIMEOUT 90 LABELS "terrain;graphics;shoreline")
+    add_test(NAME metroplex_japan_playable_dem_tests COMMAND metroplex_japan_playable_dem_tests)
+    set_tests_properties(metroplex_japan_playable_dem_tests PROPERTIES
+        LABELS "terrain;geodata;save")
+    add_test(NAME metroplex_pv_city_map_tests COMMAND metroplex_pv_city_map_tests)
+    set_tests_properties(metroplex_pv_city_map_tests PROPERTIES
+        LABELS "graphics;geodata;pv")
     add_test(NAME metroplex_riparian_props_tests COMMAND metroplex_riparian_props_tests)
     set_tests_properties(metroplex_riparian_props_tests PROPERTIES
         LABELS "terrain;graphics;geometry;determinism")

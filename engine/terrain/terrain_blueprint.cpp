@@ -457,7 +457,7 @@ std::uint64_t terrain_macro_boundary_seed(std::uint64_t world_seed,
 }
 
 TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
-    if (config.blueprint_version < 1U || config.blueprint_version > 5U) throw std::invalid_argument("unsupported terrain blueprint version");
+    if (config.blueprint_version < 1U || config.blueprint_version > 6U) throw std::invalid_argument("unsupported terrain blueprint version");
     if (config.preset != TerrainBlueprintPreset::RiverTerrace &&
         config.preset != TerrainBlueprintPreset::MountainBasin &&
         config.preset != TerrainBlueprintPreset::LakesideBasin) {
@@ -644,7 +644,14 @@ TerrainBlueprint TerrainBlueprint::generate(TerrainBlueprintConfig config) {
         // bounding curvature and preventing local self-crossings.
         const double migration = std::sin(s * 2.0 * std::numbers::pi / 790.0 + channel_phase_a) * 0.62 +
             std::sin(s * 2.0 * std::numbers::pi / 430.0 + channel_phase_b) * 0.38;
-        point.position = add(point.position, multiply(normal, point.width * 0.17 * migration));
+        // The previous 17% displacement was less than a shore pixel in a
+        // district-height view. Give the active channel a visible bend while
+        // leaving the broad valley guide and its drainage portals in place.
+        // Keep the surveyed start terrace and its nearby channel identical
+        // to V4; saved roads and the suggested start use that exact frame.
+        const double migration_fraction = config.blueprint_version >= 6U ?
+            0.17 + 0.15 * smoothstep(350.0, 1'200.0, std::abs(s)) : 0.17;
+        point.position = add(point.position, multiply(normal, point.width * migration_fraction * migration));
 
         // Expansions/narrows are evaluated by longitudinal distance rather
         // than world-space sampling, keeping the shoreline deterministic and
@@ -956,7 +963,7 @@ bool TerrainBlueprint::validate(std::string* error) const {
         if (error != nullptr) *error = message;
         return false;
     };
-    if (config_.blueprint_version < 1U || config_.blueprint_version > 5U) return fail("unsupported blueprint version");
+    if (config_.blueprint_version < 1U || config_.blueprint_version > 6U) return fail("unsupported blueprint version");
     if (config_.preset != TerrainBlueprintPreset::RiverTerrace &&
         config_.preset != TerrainBlueprintPreset::MountainBasin &&
         config_.preset != TerrainBlueprintPreset::LakesideBasin) {
@@ -1099,10 +1106,31 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
 
     const double bank_noise = value_noise(config_.seed ^ 0xC49E6A31ULL, world_x, world_z, 85.0);
     const double bank_detail = value_noise(config_.seed ^ 0xDA7713B5ULL, world_x, world_z, 23.0);
-    const double floodplain_height = 2.4 + macro_noise * 0.35 + bank_noise * 0.6;
-    // Wide, slowly varying alluvial shelves, not a fixed-height curb. Both
-    // sides meet the water level continuously; geometry is authoritative.
-    const double bank_width = 22.0 + 50.0 * (0.5 + 0.5 * bank_noise);
+    // Only the shoreline apron needs the bend signal. Ease it out beyond the
+    // widest apron so the inherited alluvial level has no cut-off inland.
+    double bend_signal = 0.0;
+    if (result.river_bank_distance < 256.0) {
+        const double bend_phase_a = unit(config_.seed, 0x43484131ULL) *
+            2.0 * std::numbers::pi;
+        const double bend_phase_b = unit(config_.seed, 0x43484132ULL) *
+            2.0 * std::numbers::pi;
+        bend_signal = std::sin(s * 2.0 * std::numbers::pi / 790.0 + bend_phase_a) * 0.62 +
+            std::sin(s * 2.0 * std::numbers::pi / 430.0 + bend_phase_b) * 0.38;
+        bend_signal *= 1.0 - smoothstep(181.0, 256.0,
+            result.river_bank_distance);
+    }
+    // The sign opposite to the channel migration is the inside of the bend.
+    // Accumulation widens its low shelf; the cut bank has a narrower, slightly
+    // higher shelf. A continuous signal avoids seams where the bend reverses.
+    const double deposition = config_.blueprint_version >= 6U ?
+        -std::copysign(1.0, signed_distance) * bend_signal : 0.0;
+    const double floodplain_height = (2.4 + macro_noise * 0.35 + bank_noise * 0.6) *
+        (1.0 - deposition * 0.14);
+    // Both bank profiles still meet the water surface exactly at the edge.
+    const double bank_width = config_.blueprint_version >= 6U ?
+        (34.0 + 33.0 * (0.5 + 0.5 * bank_noise)) *
+            (1.0 + deposition * 0.35) :
+        22.0 + 50.0 * (0.5 + 0.5 * bank_noise);
     double height = water + floodplain_height *
         smoothstep(0.0, bank_width, std::max(0.0, result.river_bank_distance));
     height += (bank_noise * 0.65 + bank_detail * 0.22) *
@@ -1131,20 +1159,14 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         const double normalized = channel_half <= 1.0e-9 ? 0.0 : absolute_distance / channel_half;
         const double thalweg = 1.0 + bank_noise * 0.23 * signed_distance /
             std::max(1.0, channel_half);
-        const double bar_phase_a = unit(config_.seed, 0x43484131ULL) *
-            2.0 * std::numbers::pi;
-        const double bar_phase_b = unit(config_.seed, 0x43484132ULL) *
-            2.0 * std::numbers::pi;
-        const double bar_signal = std::sin(s * 2.0 * std::numbers::pi / 790.0 + bar_phase_a) * 0.62 +
-            std::sin(s * 2.0 * std::numbers::pi / 430.0 + bar_phase_b) * 0.38;
-        const double bar_side = bar_signal >= 0.0 ? -1.0 : 1.0;
+        const double bar_side = bend_signal >= 0.0 ? -1.0 : 1.0;
         const double lateral = signed_distance / std::max(1.0, channel_half);
         // A point bar is a shallow, submerged shelf attached to the inner
         // bank.  It cannot create an isolated island: its envelope reaches
         // maximum only at the shoreline, where the common cross-section
         // already converges continuously to the water surface.
         const double attached_bar = smoothstep(0.08, 0.82, lateral * bar_side) *
-            std::clamp(std::abs(bar_signal), 0.0, 1.0) * 0.68;
+            std::clamp(std::abs(bend_signal), 0.0, 1.0) * 0.68;
         const double depth = bed_depth * thalweg * (1.0 - attached_bar) *
             smoothstep(0.0, 1.0, 1.0 - normalized);
         height = water - std::max(0.0, depth);
@@ -1162,7 +1184,10 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         result.landform = TerrainLandform::Floodplain;
         result.land_cover = result.moisture > 0.68 ? TerrainLandCover::Wetland : TerrainLandCover::OpenLand;
     } else if (absolute_distance < first_scarp_end) {
-        height += first_height * smoothstep(first_inner, first_scarp_end, absolute_distance);
+        const double transition = smoothstep(first_inner, first_scarp_end,
+            absolute_distance);
+        height += first_height * transition +
+            (config_.blueprint_version >= 6U ? macro_noise * 0.55 * transition : 0.0);
         result.landform = TerrainLandform::TerraceScarp;
         result.land_cover = TerrainLandCover::RiparianForest;
     } else if (absolute_distance <= first_outer) {
@@ -1171,7 +1196,9 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         result.land_cover = TerrainLandCover::Grassland;
     } else if (absolute_distance < second_scarp_end) {
         const double transition = smoothstep(second_inner, second_scarp_end, absolute_distance);
-        height += first_height + (second_height - first_height) * transition;
+        height += first_height + (second_height - first_height) * transition +
+            (config_.blueprint_version >= 6U ?
+                macro_noise * (0.55 + 0.35 * transition) : 0.0);
         result.landform = TerrainLandform::TerraceScarp;
         result.land_cover = TerrainLandCover::Forest;
     } else if (absolute_distance <= second_outer) {
@@ -1180,7 +1207,11 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
         result.land_cover = TerrainLandCover::Grassland;
     } else {
         const double foothill_distance = absolute_distance - second_outer;
-        height += second_height + foothill_distance * 0.021 + broad_noise * 3.0 + macro_noise * 1.4;
+        const double foothill_profile = second_height + foothill_distance * 0.021 +
+            broad_noise * 3.0 + macro_noise * 1.4;
+        height += config_.blueprint_version >= 6U ?
+            std::lerp(second_height + macro_noise * 0.9, foothill_profile,
+                smoothstep(0.0, 180.0, foothill_distance)) : foothill_profile;
         result.landform = TerrainLandform::Foothill;
         result.land_cover = TerrainLandCover::SparseForest;
     }
@@ -1193,7 +1224,9 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
     // tributary and lake grading below subsequently retain final authority.
     if (result.landform == TerrainLandform::Floodplain ||
         result.landform == TerrainLandform::Terrace ||
-        result.landform == TerrainLandform::Foothill) {
+        result.landform == TerrainLandform::Foothill ||
+        (config_.blueprint_version >= 6U &&
+            result.landform == TerrainLandform::TerraceScarp)) {
         const double warp_x = value_noise(config_.seed ^ 0x554E4458ULL,
             world_x, world_z, 1'180.0) * 210.0;
         const double warp_z = value_noise(config_.seed ^ 0x554E445AULL,
@@ -1204,7 +1237,15 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
             world_x - warp_z * 0.35, world_z + warp_x * 0.35, 610.0);
         const double shallow_swale = value_noise(config_.seed ^ 0x554E4433ULL,
             world_x + 47.0, world_z - 131.0, 285.0);
-        const double amplitude = result.landform == TerrainLandform::Floodplain ? 3.8 :
+        // Category-only switches used to drop relief to zero on each scarp,
+        // then restore a larger amplitude on its far edge. Those metre-scale
+        // discontinuities cast a long jagged shadow at low sun. Carry the
+        // physical undulation through both slopes and ease into foothills.
+        const double amplitude = config_.blueprint_version >= 6U ?
+            3.8 + 3.2 * smoothstep(first_inner, first_scarp_end,
+                absolute_distance) + 4.5 * smoothstep(second_outer,
+                second_outer + 180.0, absolute_distance) :
+            result.landform == TerrainLandform::Floodplain ? 3.8 :
             result.landform == TerrainLandform::Terrace ? 7.0 : 11.5;
         const double river_protection = smoothstep(150.0, 430.0,
             std::max(0.0, result.river_bank_distance));

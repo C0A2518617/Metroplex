@@ -4,6 +4,7 @@
 #include "engine/graphics/vegetation_render_data.h"
 #include <memory>
 #include <optional>
+#include <set>
 
 namespace metroplex::graphics {
 
@@ -46,7 +47,10 @@ void apply_terrain_vegetation_publication(
 class TerrainVegetationPublicationCache {
 public:
     void clear() noexcept;
-    void apply(TerrainVegetationResult&& publication);
+    void apply(TerrainVegetationResult&& publication, bool rebuild_now=true);
+    [[nodiscard]] std::vector<TerrainVegetationTile> tiles_for_ids(
+        const std::set<std::array<std::int32_t,2U>>& ids) const;
+    [[nodiscard]] std::set<std::array<std::int32_t,3U>> active_keys() const;
     [[nodiscard]] const std::vector<TerrainVegetationTile>& tiles() const noexcept {
         return flattened_;
     }

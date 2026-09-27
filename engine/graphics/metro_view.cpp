@@ -92,7 +92,8 @@ struct OverviewWaterRibbonPoint {
 std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t>& visual,
     std::span<const OverviewWaterRibbonPoint> points, const terrain::TerrainHeightfield& heightfield,
     double overview_offset, std::uint32_t cross_sections = 16U, bool tributary = false,
-    std::span<const terrain::TerrainAuthoredRiverPoint> main_channel = {}) {
+    std::span<const terrain::TerrainAuthoredRiverPoint> main_channel = {},
+    bool match_near_bank = false, double focus_x = 0.0, double focus_z = 0.0) {
     if (points.size() < 2U) return 0U;
     for (std::size_t index = 0U; index < points.size(); ++index) {
         const auto& point = points[index];
@@ -160,11 +161,44 @@ std::size_t append_water_strip(TerrainRenderMesh& mesh, std::vector<std::uint8_t
         const bool near_main = !mouth_segments.empty() &&
             std::hypot(point.x - points.back().x,
                 point.z - points.back().z) < 256.0;
+        // Resident water replaces the detailed one-metre shoreline at zoom
+        // transitions. Match its actual height/water intersection near the
+        // camera, including edited banks, instead of always ending at the
+        // authored centreline width. Fade to the cheap ribbon farther away.
+        double bank_extent[2]{half_width, half_width};
+        const double focus_distance = std::hypot(point.x - focus_x,
+            point.z - focus_z);
+        if (match_near_bank && !tributary && focus_distance < 1800.0) {
+            const double surface = point.y - 0.02;
+            const double search_limit = half_width * 1.5 + 8.0;
+            const auto bank_field = [&](double signed_lateral) {
+                return static_cast<double>(heightfield.sample_render_height(
+                    point.x + normal_x * signed_lateral,
+                    point.z + normal_z * signed_lateral)) - surface;
+            };
+            if (bank_field(0.0) < 0.0) {
+                const double blend = 1.0 - std::clamp(
+                    (focus_distance - 1200.0) / 600.0, 0.0, 1.0);
+                for (int side = 0; side < 2; ++side) {
+                    const double sign = side == 0 ? -1.0 : 1.0;
+                    if (bank_field(sign * search_limit) <= 0.0) continue;
+                    double low = 0.0, high = search_limit;
+                    for (int iteration = 0; iteration < 11; ++iteration) {
+                        const double middle = (low + high) * 0.5;
+                        if (bank_field(sign * middle) <= 0.0) low = middle;
+                        else high = middle;
+                    }
+                    bank_extent[side] = std::lerp(half_width,
+                        (low + high) * 0.5, blend);
+                }
+            }
+        }
         for (std::uint32_t cross = 0U; cross <= cross_sections; ++cross) {
             // Cosine spacing gives shallow shelves more samples than the deep centre.
-            const double lateral = std::cos(std::numbers::pi * cross / cross_sections);
-            const double x = point.x + normal_x * half_width * lateral;
-            const double z = point.z + normal_z * half_width * lateral;
+            const double fraction = std::cos(std::numbers::pi * cross / cross_sections);
+            const double lateral = fraction * bank_extent[fraction < 0.0 ? 0 : 1];
+            const double x = point.x + normal_x * lateral;
+            const double z = point.z + normal_z * lateral;
             // At a confluence, the tributary strip overlaps the main river.
             // Its centreline elevation is correct at the mouth, but its side
             // vertices can sit a metre above the main sheet. Use the same
@@ -453,9 +487,23 @@ double metro_maximum_world_height(double aspect) noexcept {
     return std::max(2.0, std::min(requested_height, coverage_height));
 }
 
+double metro_national_maximum_world_height(double aspect) noexcept {
+    const double requested_height = world_height_for_visible_width(3200000.0, aspect);
+    const double footprint_span = maximum_ground_footprint_span_per_world_height(aspect);
+    const double extent = metro_national_overview_extent_m;
+    const double fixed_margin = extent * metro_overview_extent_margin_ratio;
+    const double center_snap = extent * metro_overview_center_snap_ratio;
+    const double fixed_limit = (extent - fixed_margin * 2.0 - center_snap) / footprint_span;
+    const double camera_limit = (extent - center_snap) /
+        (footprint_span + metro_overview_camera_margin_ratio * 2.0);
+    return std::max(2.0, std::min(requested_height,
+        std::min(fixed_limit, camera_limit) * (1.0 - 1.0e-9)));
+}
+
 MetroZoomBand metro_zoom_band(double world_height, double aspect) noexcept {
     const auto width = visible_world_width(world_height, aspect);
     if (!(width > 0.0)) return MetroZoomBand::Close;
+    if (width >= 160000.0) return MetroZoomBand::National;
     if (width >= 50000.0) return MetroZoomBand::Metropolitan;
     if (width >= 15000.0) return MetroZoomBand::City;
     if (width >= 3000.0) return MetroZoomBand::District;
@@ -469,10 +517,10 @@ MetroZoomBand metro_zoom_band(
     const auto raw_value=static_cast<int>(raw);
     const auto previous_value=static_cast<int>(previous);
     if(previous_value<static_cast<int>(MetroZoomBand::Close)||
-        previous_value>static_cast<int>(MetroZoomBand::Metropolitan)||
+        previous_value>static_cast<int>(MetroZoomBand::National)||
         std::abs(raw_value-previous_value)>1) return raw;
     if(raw==previous) return previous;
-    constexpr std::array<double,4U> boundaries{500.0,3000.0,15000.0,50000.0};
+    constexpr std::array<double,5U> boundaries{500.0,3000.0,15000.0,50000.0,160000.0};
     constexpr double hysteresis=.08;
     const auto width=visible_world_width(world_height,aspect);
     if(raw_value>previous_value) {
@@ -564,6 +612,7 @@ const char* metro_zoom_band_name(MetroZoomBand band) noexcept {
     case MetroZoomBand::District: return "DISTRICT";
     case MetroZoomBand::City: return "CITY";
     case MetroZoomBand::Metropolitan: return "METRO";
+    case MetroZoomBand::National: return "NATIONAL";
     default: return "CLOSE";
     }
 }
@@ -613,6 +662,7 @@ double metro_overview_extent(MetroZoomBand band) noexcept {
     case MetroZoomBand::District: return 32768.0;
     case MetroZoomBand::City: return 131072.0;
     case MetroZoomBand::Metropolitan: return metro_overview_extent_m;
+    case MetroZoomBand::National: return metro_national_overview_extent_m;
     }
     return 8192.0;
 }
@@ -775,7 +825,8 @@ bool metro_overview_covers_footprint(const RoadRenderBounds& overview_bounds,
 }
 
 MetroOverviewCoverage metro_overview_coverage(MetroZoomBand minimum_band,
-    const MetroGroundFootprint& footprint, double camera_world_height) noexcept {
+    const MetroGroundFootprint& footprint, double camera_world_height,
+    MetroZoomBand maximum_band) noexcept {
     MetroOverviewCoverage result{};
     result.band = minimum_band;
     if (!footprint.valid || !metro_bounds_valid(footprint.bounds)) return result;
@@ -783,7 +834,7 @@ MetroOverviewCoverage metro_overview_coverage(MetroZoomBand minimum_band,
     const double safe_world_height = std::isfinite(camera_world_height) && camera_world_height > 0.0 ?
         camera_world_height : 0.0;
     const auto first_band = static_cast<unsigned>(minimum_band);
-    const auto last_band = static_cast<unsigned>(MetroZoomBand::Metropolitan);
+    const auto last_band = static_cast<unsigned>(std::max(minimum_band, maximum_band));
     for (auto candidate_index = first_band; candidate_index <= last_band; ++candidate_index) {
         const auto candidate = static_cast<MetroZoomBand>(candidate_index);
         const double margin = std::max(
@@ -798,7 +849,7 @@ MetroOverviewCoverage metro_overview_coverage(MetroZoomBand minimum_band,
 }
 
 MetroOverviewCoverage metro_landscape_coverage(const RoadCamera& camera,
-    std::uint32_t width, std::uint32_t height) noexcept {
+    std::uint32_t width, std::uint32_t height, bool allow_national) noexcept {
     const auto footprint = metro_camera_ground_footprint(camera, width, height, camera.target_height, true);
     const double aspect = height > 0U ? static_cast<double>(width) / height : metro_design_aspect;
     const auto visual_band = metro_zoom_band(camera.world_height, aspect);
@@ -806,7 +857,8 @@ MetroOverviewCoverage metro_landscape_coverage(const RoadCamera& camera,
     // zoom band. Detailed terrain still owns the nearby pixels via stencil.
     const auto minimum_band = camera.projection == CameraProjection::Perspective ?
         std::max(visual_band, MetroZoomBand::City) : visual_band;
-    auto coverage = metro_overview_coverage(minimum_band, footprint, camera.world_height);
+    auto coverage = metro_overview_coverage(minimum_band, footprint, camera.world_height,
+        allow_national ? MetroZoomBand::National : MetroZoomBand::Metropolitan);
     const auto anchored_center = camera.projection == CameraProjection::Perspective ?
         transport::RoadWorldPosition{std::round(camera.center_x / 1024.0) * 1024.0,
             std::round(camera.center_y / 1024.0) * 1024.0} :
@@ -852,6 +904,72 @@ double apply_adaptive_zoom(double world_height, double input, double zoom_multip
     return safe_height * std::exp(-input * 0.08 * multiplier * adaptive_zoom_input_scale(safe_height));
 }
 
+void replace_mini_japan_overview_ground(MetroOverviewMesh& result,
+    const terrain::TerrainHeightfield& heightfield, MetroZoomBand band) {
+    // The 48 km archipelago occupies only a small fraction of the City/Metro
+    // overview. A uniform 97x97 mesh makes its coastline one giant pixel and
+    // reveals the adaptive fallback as a rectangular island. Keep DEM-scale
+    // samples over Japan and span the remaining extent with flat ocean cells.
+    const double step = band <= MetroZoomBand::Close ? 32.0 :
+        band <= MetroZoomBand::District ? 64.0 : 128.0;
+    const auto axis = [step](double minimum, double maximum) {
+        std::vector<double> values{minimum};
+        const double inner_min = std::max(minimum, -32'000.0);
+        const double inner_max = std::min(maximum, 32'000.0);
+        if (inner_min > minimum + 0.001) values.push_back(inner_min);
+        if (inner_min < inner_max) {
+            for (double value = std::ceil(inner_min / step) * step;
+                 value < inner_max; value += step)
+                if (value > values.back() + 0.001) values.push_back(value);
+            if (inner_max > values.back() + 0.001) values.push_back(inner_max);
+        }
+        if (maximum > values.back() + 0.001) values.push_back(maximum);
+        return values;
+    };
+    const auto xs = axis(result.bounds.minimum_x, result.bounds.maximum_x);
+    const auto zs = axis(result.bounds.minimum_y, result.bounds.maximum_y);
+    result.terrain.vertices.clear();
+    result.terrain_visual.clear();
+    result.terrain.indices.clear();
+    result.terrain.vertices.reserve(xs.size() * zs.size());
+    result.terrain_visual.reserve(xs.size() * zs.size());
+    result.terrain.indices.reserve((xs.size() - 1U) * (zs.size() - 1U) * 6U);
+    result.water_cells = 0U;
+    for (const double z : zs) for (const double x : xs) {
+        const auto surface = heightfield.sample_landscape_surface(x, z);
+        const bool water = surface.authored.available && surface.authored.water;
+        const auto y = water ? static_cast<float>(surface.authored.water_surface) :
+            surface.height;
+        const float dx = (heightfield.sample_render_height(x + 16.0, z) -
+            heightfield.sample_render_height(x - 16.0, z)) / 32.0F;
+        const float dz = (heightfield.sample_render_height(x, z + 16.0) -
+            heightfield.sample_render_height(x, z - 16.0)) / 32.0F;
+        const float inverse = 1.0F / std::sqrt(1.0F + dx * dx + dz * dz);
+        result.terrain.vertices.push_back({
+            {static_cast<float>(x), y - result.depth_separation, static_cast<float>(z)},
+            {-dx * inverse, inverse, -dz * inverse}, -1.0F});
+        result.terrain_visual.push_back(water ? terrain::pack_terrain_visual(
+            true, terrain::WaterBodyType::Ocean, 0.0F, 0.5F) :
+            terrain::pack_terrain_visual_land_cover(surface.authored.land_cover, 0.5F));
+        if (water) ++result.water_cells;
+    }
+    const auto width = static_cast<std::uint32_t>(xs.size());
+    for (std::uint32_t z = 0U; z + 1U < zs.size(); ++z)
+        for (std::uint32_t x = 0U; x + 1U < width; ++x) {
+            const auto a = z * width + x;
+            const auto b = a + 1U;
+            const auto c = a + width;
+            const auto d = c + 1U;
+            result.terrain.indices.insert(result.terrain.indices.end(),
+                {a, c, b, b, c, d});
+        }
+    result.core_vertex_count = result.terrain.vertices.size();
+    result.core_index_count = result.terrain.indices.size();
+    result.resolution = 128U;
+    result.horizon_skirt_vertex_count = 0U;
+    result.horizon_skirt_index_count = 0U;
+}
+
 MetroOverviewMesh build_metro_overview(
     const terrain::TerrainHeightfield& heightfield,
     const transport::RoadNetworkSource* roads,
@@ -866,7 +984,9 @@ MetroOverviewMesh build_metro_overview(
     MetroOverviewMesh result;
     // Near-city backdrop needs enough samples to preserve physical river
     // banks. The former 85-170 m cells could miss an entire 60 m channel.
-    result.resolution = terrain::terrain_generator_is_blueprint(heightfield.config().generator_version) ?
+    result.resolution = heightfield.config().fixture == terrain::TerrainFixture::JapanFull ?
+        (band == MetroZoomBand::National ? 1281U : 257U) :
+        terrain::terrain_generator_is_blueprint(heightfield.config().generator_version) ?
         (coarse_only ? 65U : band <= MetroZoomBand::Block ? 257U : 129U) : metro_overview_resolution;
     result.extent = metro_overview_extent(band);
     const auto cells = result.resolution - 1U;
@@ -888,7 +1008,8 @@ MetroOverviewMesh build_metro_overview(
     // Stencil now owns the overlap; a lowered near backdrop creates an actual
     // ledge (and an AO line) at every detailed tile boundary.
     const float depth_separation = (terrain::terrain_generator_is_blueprint(config.generator_version) ||
-        terrain::terrain_generator_is_hachiyo(config.generator_version))
+        terrain::terrain_generator_is_hachiyo(config.generator_version) ||
+        terrain::terrain_fixture_is_japan(config.fixture))
         ? 0.0F : metro_overview_depth_separation_m;
     result.depth_separation = depth_separation;
     const double water_level = config.water_level;
@@ -969,6 +1090,8 @@ MetroOverviewMesh build_metro_overview(
             if (authored.available && authored.water &&
                 static_cast<double>(height) <= authored.water_surface + 0.25) {
                 classified = {true,
+                    authored.water_kind == terrain::TerrainWaterKind::Ocean ?
+                        terrain::WaterBodyType::Ocean :
                     authored.water_kind == terrain::TerrainWaterKind::Lake ?
                         terrain::WaterBodyType::Lake : terrain::WaterBodyType::River,
                     static_cast<float>(authored.water_surface + 0.02)};
@@ -1005,7 +1128,8 @@ MetroOverviewMesh build_metro_overview(
             // V5 uses one material-classified water surface in both coarse
             // and adaptive terrain; its sea must not fall back to the -18m
             // bed outside the city. V6 retains separate ground/water meshes.
-            const float draw_height = (terrain::terrain_generator_is_hachiyo(config.generator_version) &&
+            const float draw_height = ((terrain::terrain_generator_is_hachiyo(config.generator_version) ||
+                terrain::terrain_fixture_is_japan(config.fixture)) &&
                 authored.water && height<=authored.water_surface+.25 ?
                 static_cast<float>(authored.water_surface):height) - depth_separation;
             float nx = 0.0F;
@@ -1802,6 +1926,8 @@ MetroOverviewMesh build_metro_overview(
         }
     }
 
+    if (config.fixture == terrain::TerrainFixture::Japan)
+        replace_mini_japan_overview_ground(result, heightfield, band);
     result.content_hash = 0x4D4554524F564CULL;
     result.content_hash = mix_u64(result.content_hash, config.seed);
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(config.fixture));
@@ -1978,6 +2104,7 @@ MetroOverviewMesh build_metro_resident_landscape(
     const bool landform_blueprint=heightfield.config().generator_version==
         terrain::terrain_generator_landform_blueprint_version ||
         terrain::terrain_generator_is_alpine_blueprint(heightfield.config().generator_version);
+    const bool japan_surface=terrain::terrain_fixture_is_japan(heightfield.config().fixture);
     std::vector<Leaf> leaves;
     std::function<void(double,double,double)> subdivide;
     subdivide=[&](double x,double z,double size) {
@@ -1987,6 +2114,17 @@ MetroOverviewMesh build_metro_resident_landscape(
         double target=root_size;
         if(focus_distance<=512.0) target=water?4.0:16.0;
         else if(focus_distance<=2048.0) target=64.0;
+        if(japan_surface && size>64.0) {
+            const bool middle_water=heightfield.sample_authored_surface(
+                x+size*.5,z+size*.5).water;
+            bool coast=false;
+            for(const auto& point:std::array<std::array<double,2>,4>{{
+                    {{x,z}},{{x+size,z}},{{x,z+size}},{{x+size,z+size}}}}) {
+                if(heightfield.sample_authored_surface(point[0],point[1]).water!=
+                    middle_water) { coast=true; break; }
+            }
+            if(coast) target=std::min(target,64.0);
+        }
         if(landform_blueprint && focus_distance<=8192.0) {
             // The two authored terrace scarps are only 75-110 m wide. A 64 m
             // face can still turn their forest material into a visible stair.
@@ -2083,7 +2221,7 @@ MetroOverviewMesh build_metro_resident_landscape(
     for(double z=result.bounds.minimum_y;z<result.bounds.maximum_y;z+=root_size)
         for(double x=result.bounds.minimum_x;x<result.bounds.maximum_x;x+=root_size)
             subdivide(x,z,root_size);
-    const bool conforming_v7=landform_blueprint;
+    const bool conforming_v7=landform_blueprint || japan_surface;
 
     struct LeafKey { std::int64_t x,z;std::uint16_t level;
         bool operator==(const LeafKey&)const noexcept=default; };
@@ -2136,7 +2274,9 @@ MetroOverviewMesh build_metro_resident_landscape(
         if(const auto found=thread_sample_cache.samples.find(key);
             found!=thread_sample_cache.samples.end()) return found->second;
         const auto sampled=heightfield.sample_landscape_surface(x,z);
-        const CachedSample result{sampled.height,sampled.authored};
+        const CachedSample result{japan_surface && sampled.authored.water ?
+            static_cast<float>(sampled.authored.water_surface) : sampled.height,
+            sampled.authored};
         if(thread_sample_cache.samples.size()<maximum_cached_samples)
             thread_sample_cache.samples.emplace(key,result);
         return result;
@@ -2237,7 +2377,10 @@ MetroOverviewMesh build_metro_resident_landscape(
                     0.0F,1.0F) : .5F;
             if(bank.available) result.terrain.vertices.back().shore_distance=
                 static_cast<float>(std::max(0.0,bank.river_bank_distance));
-            if(bank.available && bank.landform==terrain::TerrainLandform::Floodplain &&
+            if(japan_surface && bank.water) {
+                result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
+                    terrain::WaterBodyType::Ocean,0.0F,curvature));
+            } else if(bank.available && bank.landform==terrain::TerrainLandform::Floodplain &&
                 bank.river_bank_distance<36.0) {
                 result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
                     terrain::WaterBodyType::River,
@@ -2319,7 +2462,10 @@ MetroOverviewMesh build_metro_resident_landscape(
             const auto& bank=sampled.authored;
             if(bank.available) result.terrain.vertices.back().shore_distance=
                 static_cast<float>(std::max(0.0,bank.river_bank_distance));
-            if(bank.available&&bank.landform==terrain::TerrainLandform::Floodplain&&
+            if(japan_surface && bank.water) {
+                result.terrain_visual.push_back(terrain::pack_terrain_visual(true,
+                    terrain::WaterBodyType::Ocean,0.0F,.5F));
+            } else if(bank.available&&bank.landform==terrain::TerrainLandform::Floodplain&&
                 bank.river_bank_distance<36.0) {
                 result.terrain_visual.push_back(terrain::pack_terrain_visual(true,terrain::WaterBodyType::River,
                     static_cast<float>(std::clamp(.30+.70*bank.river_bank_distance/36.0,0.0,1.0)),.5F));
@@ -2344,7 +2490,7 @@ MetroOverviewMesh build_metro_resident_landscape(
             const auto flush=[&] {
                 const auto count=append_water_strip(result.terrain,result.terrain_visual,
                     strip,heightfield,water_offset,strip_cross_sections,
-                    !waterway.main_channel,main_channel);
+                    !waterway.main_channel,main_channel,true,focus.x,focus.y);
                 result.authored_river_segments+=count;
                 if(!waterway.main_channel) result.authored_tributary_segments+=count;
                 strip.clear();

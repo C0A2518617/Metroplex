@@ -3,6 +3,7 @@
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/kansa_building_rebuild.h"
 #include "engine/assets/business_identity.h"
+#include "engine/assets/japan_large_facilities.h"
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/growable_building_mesh.h"
@@ -82,9 +83,41 @@ AssetDocument procedural_document(metroplex::assets::AssetObjectKind kind) {
 }
 
 int main() {
+    // Public glazing and fixtures must survive mesh compilation distinctly
+    // from randomly occupied rooms. A similarly configured ordinary pane or
+    // alpha-masked asset must not acquire the architectural lighting contract.
+    for (const std::string name : {"Metropolitan public glazing lobby 16",
+            "Metropolitan continuous emission soffit 18", "Ordinary glazing"}) {
+        for (bool masked : {false, true}) {
+            auto d = procedural_document(metroplex::assets::AssetObjectKind::Box);
+            d.materials.resize(1); d.materials[0].name = name;
+            d.materials[0].alpha_mode = masked ? metroplex::assets::AssetAlphaMode::Mask :
+                metroplex::assets::AssetAlphaMode::Opaque;
+            // Mask materials require an image; untextured masks are invalid
+            // documents before the renderer can evaluate their semantic name.
+            if (masked) d.materials[0].texture = "concrete001";
+            d.objects[0].face_materials.fill(0U);
+            RoadRenderMesh mesh; std::string error;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(
+                std::filesystem::current_path()/"bin/assets", d, mesh, &error));
+            CHECK(!mesh.vertices.empty());
+            for (const auto& v : mesh.vertices) {
+                const auto flags = v.asset_material;
+                CHECK(((flags & metroplex::graphics::architectural_lighting_material_marker) != 0U) ==
+                    (!masked && name.starts_with("Metropolitan")));
+                CHECK(((flags & metroplex::graphics::public_glazing_material_marker) != 0U) ==
+                    (!masked && name.starts_with("Metropolitan public")));
+                CHECK((flags & metroplex::graphics::storefront_glazing_material_marker) == 0U);
+                CHECK((flags & 1U) == (masked ? 1U : 0U));
+            }
+        }
+    }
     // Exact production height transform: an unrelated triangle prefix breaks
     // six-index alignment, and ordinary backing vertices must remain ordinary.
-    for(unsigned texture:{46U,47U,48U,49U,50U,51U,52U,53U,58U,59U,60U,61U,62U,63U,64U,65U,66U,67U,68U,69U,70U,71U,72U,73U}) {
+    CHECK(metroplex::graphics::is_japanese_sign_texture(110U));
+    CHECK(metroplex::graphics::is_japanese_sign_texture(115U));
+    CHECK(!metroplex::graphics::is_japanese_sign_texture(116U));
+    for(unsigned texture:{46U,47U,48U,49U,50U,51U,52U,53U,58U,59U,60U,61U,62U,63U,64U,65U,66U,67U,68U,69U,70U,71U,72U,73U,102U,103U}) {
         RoadRenderMesh source;
         source.vertices.resize(3);source.indices={0,1,2};source.structural_values.resize(3);
         const double aspect=texture>=70U?.25:4.;
@@ -258,6 +291,42 @@ int main() {
     auto cylinder=procedural_document(metroplex::assets::AssetObjectKind::Cylinder); cylinder.objects[0].segments=8U;
     CHECK(metroplex::graphics::build_asset_preview_mesh(root,cylinder,box_mesh,&error));
     CHECK(box_mesh.vertices.size()==80U && box_mesh.indices.size()==96U);
+    auto sphere=procedural_document(metroplex::assets::AssetObjectKind::Sphere);
+    sphere.objects[0].segments=8U;
+    RoadRenderMesh sphere_mesh{};
+    CHECK(metroplex::graphics::build_asset_preview_mesh(root,sphere,sphere_mesh,&error));
+    CHECK(sphere_mesh.vertices.size()==144U && sphere_mesh.indices.size()==144U);
+    std::array<float,3> sphere_minimum{100,100,100},sphere_maximum{-100,-100,-100};
+    for(const auto& vertex:sphere_mesh.vertices) for(unsigned axis=0;axis<3;++axis) {
+        sphere_minimum[axis]=std::min(sphere_minimum[axis],vertex.position[axis]);
+        sphere_maximum[axis]=std::max(sphere_maximum[axis],vertex.position[axis]);
+    }
+    for(unsigned axis=0;axis<3;++axis) {
+        const float center=axis==1?3.F:0.F;
+        const float radius=axis==0?2.F:axis==1?3.F:4.F;
+        CHECK(std::abs(sphere_minimum[axis]-(center-radius))<1.e-4F);
+        CHECK(std::abs(sphere_maximum[axis]-(center+radius))<1.e-4F);
+    }
+    for(std::size_t i=0;i<sphere_mesh.indices.size();i+=3) {
+        const auto& a=sphere_mesh.vertices[sphere_mesh.indices[i]].position;
+        const auto& b=sphere_mesh.vertices[sphere_mesh.indices[i+1]].position;
+        const auto& c=sphere_mesh.vertices[sphere_mesh.indices[i+2]].position;
+        const std::array<float,3> ab{b[0]-a[0],b[1]-a[1],b[2]-a[2]};
+        const std::array<float,3> ac{c[0]-a[0],c[1]-a[1],c[2]-a[2]};
+        const std::array<float,3> normal{ab[1]*ac[2]-ab[2]*ac[1],
+            ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]};
+        const std::array<float,3> outward{(a[0]+b[0]+c[0])/3.F,
+            (a[1]+b[1]+c[1])/3.F-3.F,(a[2]+b[2]+c[2])/3.F};
+        const float facing=normal[0]*outward[0]+normal[1]*outward[1]+normal[2]*outward[2];
+        CHECK(std::isfinite(facing) && facing>1.e-5F);
+    }
+    const auto sphere_path=root/"sphere.asset";
+    CHECK(metroplex::assets::save_document(sphere_path,sphere,&error));
+    AssetDocument restored_sphere{};
+    CHECK(metroplex::assets::load_document(sphere_path,restored_sphere,&error));
+    CHECK(restored_sphere.objects.size()==1U &&
+        restored_sphere.objects[0].kind==metroplex::assets::AssetObjectKind::Sphere &&
+        restored_sphere.objects[0].segments==8U);
     std::filesystem::create_directories(root/"textures/buildings");
     std::ofstream(root/"textures/buildings/wall.png") << "test";
     std::ofstream(root/"textures/buildings/roof.png") << "test";
@@ -560,28 +629,152 @@ int main() {
     for (const auto& builtin : builtins) {
         const auto catalog_index=static_cast<std::size_t>(&builtin-builtins.data());
         if(metroplex::assets::is_kansa_building(catalog_index)) {
-            // The audit explicitly replaced these architectures. Preserve every
-            // old assertion below for approved IDs; exercise new geometry here
-            // and the per-model structural/rotated-footprint contract in kansa tests.
+            // Built-ins 8 and 9 own their greengrocer and kissaten documents.
+            // Keep the old Kansa contract for every other counted member.
             ++rebuilt_buildings;
             const auto& doc=builtin.document;
             CHECK(metroplex::assets::validate(doc,&error));
-            CHECK(doc.provenance.starts_with("Metroplex kansa architecture rebuild "));
-            CHECK(doc.materials.size()>=16U && doc.materials.size()<=24U);
-            CHECK(doc.objects.size()<=256U);
+            CHECK(doc.materials.size()>=16U && doc.materials.size()<=(catalog_index==8U?29U:24U));
+            const bool greengrocer=catalog_index==8U;
+            const bool retro_cafe=catalog_index==9U;
+            if(greengrocer) {
+                CHECK(doc.name=="Corner Grocery" &&
+                    doc.id==metroplex::assets::make_test_asset_uuid(0x47524F5741424C45ULL+8ULL));
+                CHECK(doc.provenance.starts_with("Metroplex Aoba greengrocer v5;"));
+                CHECK(doc.growable.footprint_width==4.5F &&
+                    doc.growable.footprint_depth==6.0F);
+                CHECK(std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
+                    return o.kind==metroplex::assets::AssetObjectKind::Sphere;
+                })>=35);
+                CHECK(doc.materials.size()==29U);
+                if(doc.materials.size()>18U)
+                    CHECK(doc.materials[18].name.starts_with("Metropolitan continuous emission") &&
+                        doc.materials[18].emission>=.8F);
+                std::size_t low_crates=0U, middle_decks=0U, high_decks=0U, price_cards=0U;
+                std::size_t mikan=0U, potatoes=0U, ready_bags=0U, soft_hems=0U;
+                std::array<bool,6U> price_materials_seen{};
+                for(const auto& o:doc.objects) {
+                    if(o.name=="Street crate open base") ++low_crates;
+                    if(o.name=="Crate mound mikan" || o.name=="Crate upper mikan layer") ++mikan;
+                    if(o.name=="Crate mound potatoes" || o.name=="Crate upper potato layer") ++potatoes;
+                    if(o.name=="Filled produce bag paper sleeve") ++ready_bags;
+                    if(o.name=="Canvas valance soft scallop") soft_hems+=o.array_count[0];
+                    if(o.name=="Sloped canvas weather awning") CHECK(o.dimensions[2]<1.F);
+                    if(o.name=="Display timber deck") {
+                        if(o.position[2]>1.0F) ++middle_decks;
+                        else ++high_decks;
+                    }
+                    if(o.name=="Japanese produce price placard") {
+                        ++price_cards;
+                        const auto price_material=o.face_materials[0];
+                        if(price_material>=21U && price_material<=23U) price_materials_seen[price_material-21U]=true;
+                        if(price_material>=26U && price_material<=28U) price_materials_seen[price_material-23U]=true;
+                    }
+                    if(o.name=="Street crate open base" || o.name=="Display timber deck" ||
+                        o.name=="Street crate concealed packed base")
+                        CHECK(std::abs(o.position[0])-o.dimensions[0]*.5F>=.55F-1.e-4F);
+                }
+                CHECK(low_crates==2U && middle_decks==2U && high_decks==2U);
+                CHECK(mikan>=15U && potatoes>=15U && ready_bags==3U && soft_hems==10U);
+                CHECK(price_cards==6U && std::all_of(price_materials_seen.begin(),
+                    price_materials_seen.end(),[](bool seen){return seen;}));
+            } else if(retro_cafe) {
+                CHECK(doc.name=="Neighborhood Cafe" &&
+                    doc.id==metroplex::assets::make_test_asset_uuid(0x47524F5741424C45ULL+9ULL));
+                CHECK(doc.provenance.starts_with("Metroplex Komorebi retro kissaten v4;"));
+                CHECK(doc.growable.use==metroplex::assets::GrowableBuildingUse::Commercial &&
+                    doc.growable.density==metroplex::assets::GrowableBuildingDensity::Low &&
+                    doc.growable.footprint_width==5.0F && doc.growable.footprint_depth==6.5F);
+                CHECK(doc.materials.size()==21U &&
+                    doc.materials[0].texture=="wall_sprayed_plaster_smallshop_02" &&
+                    doc.materials[1].texture=="roof_metal_folded_smallshop_02" &&
+                    doc.materials[9].texture=="sign_cafe_komorebi" &&
+                    doc.materials[17].emission>=.99F && doc.materials[18].emission>=.15F &&
+                    doc.materials[19].name=="Architectural clear glazing" &&
+                    doc.materials[19].base_color[3]>=.08F &&
+                    doc.materials[19].base_color[3]<=.14F &&
+                    doc.materials[20].emission>=.20F);
+                std::size_t tables=0U,chairs=0U,front_stiles=0U,rear_doors=0U;
+                std::size_t roof_slopes=0U,sign_visors=0U,lit_niches=0U,front_bulbs=0U;
+                std::size_t front_panes=0U,side_panes=0U;
+                std::array<float,2U> entrance_jambs{};
+                std::size_t entrance_jamb_count=0U;
+                for(const auto& o:doc.objects) {
+                    if(o.name=="Cafe round walnut table top") ++tables;
+                    if(o.name=="Cafe chair cushioned seat") ++chairs;
+                    if(o.name=="Cafe storefront timber window stile") ++front_stiles;
+                    if(o.name=="Cafe rear service door") ++rear_doors;
+                    if(o.name=="Cafe front clear glazing") {
+                        ++front_panes;
+                        CHECK(o.face_materials[0]==19U && o.dimensions[0]>2.5F &&
+                            o.dimensions[1]>1.3F && o.dimensions[2]<.02F);
+                    }
+                    if(o.name=="Cafe side clear glazing") {
+                        ++side_panes;
+                        CHECK(o.face_materials[0]==19U && o.dimensions[2]>2.0F &&
+                            o.dimensions[1]>1.3F && o.dimensions[0]<.02F);
+                    }
+                    if(o.name=="Cafe painted metal roof slope") {
+                        ++roof_slopes;
+                        CHECK(o.dimensions[2]<=6.16F && o.position[1]<3.15F &&
+                            std::abs(o.position[2])<.01F);
+                    }
+                    if(o.name=="Cafe thin sign visor") {
+                        ++sign_visors;
+                        CHECK(o.dimensions[2]<=.16F && o.position[2]>3.10F);
+                    }
+                    if(o.name=="Cafe lit shelf niche") {
+                        ++lit_niches;
+                        CHECK(o.face_materials[0]==18U && o.position[2]<-2.80F);
+                    }
+                    if(o.name=="Cafe front pendant warm bulb") {
+                        ++front_bulbs;
+                        CHECK(o.face_materials[0]==17U && o.position[2]>2.40F &&
+                            o.position[1]>1.70F && o.position[1]<2.35F);
+                    }
+                    if(o.name=="Cafe entrance timber jamb" && entrance_jamb_count<2U)
+                        entrance_jambs[entrance_jamb_count++]=o.position[0];
+                    if(o.name=="Komorebi timber sign housing")
+                        CHECK(std::abs(o.dimensions[0]/o.dimensions[1]-4.F)<.001F &&
+                            o.face_materials[0]==9U);
+                    // The furniture and sample case stay left of the right
+                    // doorway's 1.085 m clear interior interval.
+                    if(o.name=="Cafe round walnut table top" ||
+                        o.name=="Cafe chair cushioned seat" ||
+                        o.name=="Cafe rear counter body" ||
+                        o.name=="Cafe sample case base")
+                        CHECK(o.position[0]+o.dimensions[0]*.5F<=.55F);
+                }
+                CHECK(tables==2U && chairs==4U && front_stiles==4U && rear_doors==1U &&
+                    roof_slopes==2U && sign_visors==1U && lit_niches==1U && front_bulbs==2U &&
+                    front_panes==1U && side_panes==2U);
+                CHECK(entrance_jamb_count==2U &&
+                    std::abs(entrance_jambs[1]-entrance_jambs[0])-.075F>=.85F);
+            } else {
+                CHECK(doc.provenance.starts_with("Metroplex kansa architecture rebuild "));
+            }
+            CHECK(doc.objects.size()<=(greengrocer?384U:256U));
             CHECK(doc.materials[0].emission==0 && doc.materials[5].emission==0);
             RoadRenderMesh rebuilt_mesh;
             CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,rebuilt_mesh,&error));
-            const std::size_t vertex_budget=catalog_index<=7U?26000U:
+            const std::size_t vertex_budget=greengrocer?18000U:retro_cafe?9000U:catalog_index<=7U?26000U:
                 doc.growable.use==metroplex::assets::GrowableBuildingUse::Industrial?9000U:
                 doc.growable.density==metroplex::assets::GrowableBuildingDensity::Low?5000U:9000U;
+            if(greengrocer) std::cout<<"Greengrocer mesh vertices="<<rebuilt_mesh.vertices.size()
+                <<" indices="<<rebuilt_mesh.indices.size()<<'\n';
             CHECK(!rebuilt_mesh.vertices.empty() && rebuilt_mesh.vertices.size()<=vertex_budget);
             CHECK(!rebuilt_mesh.indices.empty() && rebuilt_mesh.indices.size()<=vertex_budget*2U);
+            std::size_t clear_glazing_vertices=0U;
             for(const auto& v:rebuilt_mesh.vertices) {
                 CHECK(std::isfinite(v.position[0]) && std::isfinite(v.position[1]) && std::isfinite(v.position[2]));
                 CHECK(std::abs(v.position[0])<=doc.growable.footprint_width*.5F+.025F);
                 CHECK(std::abs(v.position[2])<=doc.growable.footprint_depth*.5F+.025F);
+                if(greengrocer) CHECK(v.position[1]>=-.025F && v.position[1]<=4.525F);
+                if(retro_cafe) CHECK(v.position[1]>=-.025F && v.position[1]<=3.55F);
+                if((v.asset_material&metroplex::graphics::clear_glazing_material_marker)!=0U)
+                    ++clear_glazing_vertices;
             }
+            if(retro_cafe) CHECK(clear_glazing_vertices>=24U);
             continue;
         }
         // The three retail anchors have their own architectural grammar, not
@@ -631,7 +824,8 @@ int main() {
             std::cout<<doc.name<<" full="<<full.vertices.size()<<" compact="<<compact.vertices.size()<<" detail="<<detail.vertices.size()<<'\n';
             continue;
         }
-        if(catalog_index>=73U && catalog_index<=80U) {
+        if((catalog_index>=73U && catalog_index<=80U) ||
+            metroplex::assets::is_japan_large_facility(catalog_index)) {
             // Metropolitan geometry and individual solid letter fixings have
             // their own structural suite. Exercise the integrated catalog and
             // staged compiler here without inheriting legacy slot counts.
@@ -1506,8 +1700,9 @@ int main() {
     }
     CHECK(emissive_window_facades==0U);
     CHECK(rebuilt_buildings==23U);
-    // Counts below describe the 38 approved, unreplaced catalogue entries.
-    CHECK(structured_window_bay_assets==29U);
+    // IDs 28/33 now use the dedicated large-facility contracts above and in
+    // metropolitan_building_tests, leaving 36 entries on the legacy grammar.
+    CHECK(structured_window_bay_assets==27U);
     CHECK(medium_residential_mass_variants==5U);
     CHECK(medium_residential_courtyard_assets==0U);
     CHECK(medium_commercial_mass_variants==5U);
@@ -1520,7 +1715,7 @@ int main() {
     // The replaced Station Mall has an atrium; retained approved models have no L block.
     CHECK(medium_l_shaped_assets==0U);
     CHECK(medium_stepped_assets==0U); // Ordinary office walls no longer form tiered towers.
-    CHECK(broad_high_density_assets==12U);
+    CHECK(broad_high_density_assets==10U);
     CHECK(pitched_low_residential==7U);
     CHECK(terrace_low_residential==1U && two_tone_low_residential==1U);
     CHECK(gable_low_residential==3U);
@@ -1541,13 +1736,13 @@ int main() {
     CHECK(industrial_wide_halls==0U);
     CHECK(industrial_low_medium_scale_contracts==0U);
     CHECK(!industrial_sawtooth && !industrial_long_span && !industrial_clerestory);
-    CHECK(setback_terraces>=2U);
-    CHECK(high_urban_light_walls==12U);
+    CHECK(setback_terraces>=1U); // Metroplex Tower now has its own terrace geometry suite.
+    CHECK(high_urban_light_walls==10U);
     CHECK(high_urban_dark_faces==0U); // No upper mass retains the legacy photo material slot.
-    CHECK(high_urban_warm_walls>=6U);
+    CHECK(high_urban_warm_walls>=5U);
     CHECK(high_urban_cool_walls>=4U);
     CHECK(high_stepped_mass_assets==2U);
-    CHECK(high_paired_mass_assets==2U);
+    CHECK(high_paired_mass_assets==1U);
     metroplex::assets::GrowableBuildingCatalog gallery_catalog;
     gallery_catalog.reset_to_builtins();
     constexpr std::array<std::string_view,4U> storefront_material_names{
@@ -1835,7 +2030,7 @@ int main() {
         growableMeshSource.find(
             "((vertex.road_flags>>24U)&0x7fU)==46U")!=std::string::npos);
     const auto shader=read_text(source_root/"shaders"/"basic.hlsl");
-    CHECK(shader.find("(encodedTexture >= 96U && encodedTexture <= 101U)") != std::string::npos);
+    CHECK(shader.find("(encodedTexture >= 96U && encodedTexture <= 115U)") != std::string::npos);
     const auto storefrontShaderBegin=shader.find("float4 storefrontInterior(");
     const auto storefrontShaderEnd=shader.find("bool vegetationTexturesAvailable",
         storefrontShaderBegin);
@@ -1931,22 +2126,36 @@ int main() {
         CHECK(std::abs(interpolated_woodland(4U,2U,t)-(1.0-t))<1.0e-12);
         CHECK(std::abs(interpolated_woodland(3U,5U,t)-1.0)<1.0e-12);
     }
-    // Routing contract: the non-cinematic path must apply the same ecological
-    // palette before lighting, with neither zoom nor detail fading its weight.
-    // Visual acceptance still requires the same forest at near/far cameras.
+    // Both quality paths preserve one-hot forest membership near the ground
+    // and soften the dark floor at district height. Keep this source contract
+    // scoped to each branch so a change in prose cannot invalidate it.
+    const auto cinematicWoodlandBegin=terrainShader.find("if (cinemaEnabled()) {");
     const auto normalWoodlandBegin=terrainShader.find(
-        "if (!cinemaEnabled()) {\n        // Normal quality also retains");
+        "if (!cinemaEnabled()) {",cinematicWoodlandBegin);
     const auto normalWoodlandEnd=terrainShader.find(
-        "const float3 sun = normalize(sunDirection);",normalWoodlandBegin);
-    CHECK(normalWoodlandBegin!=std::string::npos && normalWoodlandEnd!=std::string::npos);
-    const auto normalWoodland=terrainShader.substr(normalWoodlandBegin,
-        normalWoodlandEnd-normalWoodlandBegin);
+        "// Mid-distance mineral weathering",normalWoodlandBegin);
+    CHECK(cinematicWoodlandBegin!=std::string::npos &&
+        normalWoodlandBegin!=std::string::npos &&
+        normalWoodlandEnd!=std::string::npos);
+    const auto cinematicWoodland=cinematicWoodlandBegin!=std::string::npos &&
+        normalWoodlandBegin!=std::string::npos ?
+        terrainShader.substr(cinematicWoodlandBegin,
+            normalWoodlandBegin-cinematicWoodlandBegin) : std::string{};
+    const auto normalWoodland=normalWoodlandBegin!=std::string::npos &&
+        normalWoodlandEnd!=std::string::npos ?
+        terrainShader.substr(normalWoodlandBegin,
+            normalWoodlandEnd-normalWoodlandBegin) : std::string{};
+    CHECK(terrainShader.find("const float lod = material_lod(cameraWorldHeight);")!=
+            std::string::npos &&
+        cinematicWoodland.find("woodlandMembership * grass_f *\n            lerp(1.0f, .08f, lod)")!=
+            std::string::npos &&
+        cinematicWoodland.find("color = lerp(color, woodlandFloor, woodlandWeight * .90f);")!=
+            std::string::npos);
     CHECK(normalWoodland.find("woodlandFloorAlbedo(normalizedWoodland,")!=std::string::npos &&
-        normalWoodland.find("woodlandMembership * saturate(1.0f - rock_f - shore_f)")!=std::string::npos &&
+        normalWoodland.find("woodlandMembership *\n            saturate(1.0f - rock_f - shore_f) * lerp(1.0f, .08f, lod)")!=
+            std::string::npos &&
         normalWoodland.find("color = lerp(color, woodlandFloor, woodlandWeight);")!=std::string::npos &&
-        normalWoodland.find("cameraWorldHeight")==std::string::npos &&
-        normalWoodland.find("* lod")==std::string::npos &&
-        normalWoodland.find("* detail")==std::string::npos);
+        normalWoodland.find("roadTextureSliceCount >= 17U")!=std::string::npos);
     const auto temporalBegin=postShader.find(
         "float4 temporalResolvePS(FullscreenOutput input) : SV_TARGET");
     const auto temporalEnd=postShader.find(

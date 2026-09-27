@@ -2,10 +2,12 @@
 #include "engine/platform/windows/win32_window.h"
 
 #include <exception>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -138,7 +140,7 @@ int main() {
             "tile edit uploaded unrelated resident instances");
 
         auto expanded_source=fixture(24U);
-        expanded_source[0U].instances[0U].yaw+=.37F;
+        expanded_source[0U].instances[0U].yaw+=.74F;
         const auto expanded=prepare_vegetation_render_scene(expanded_source,changed);
         before=renderer.vegetation_visibility_metrics();
         const auto old_triangles=renderer.frame_metrics().scene_triangles;
@@ -146,26 +148,31 @@ int main() {
         frame(renderer);
         auto staging=renderer.vegetation_visibility_metrics();
         // 66 new tile buffers exceeds the 32-allocation per-frame budget.
-        // Neither a partially uploaded forest nor an empty one may replace
-        // the completed scene while those resources are becoming ready.
+        // Uploaded tiles become visible before the full target scene installs.
+        // The old tiles remain until their individual replacements are ready.
         require(staging.pending_tiles>0U&&staging.scene_installs==before.scene_installs,
             "large foliage publication bypassed bounded multi-frame staging");
-        require(staging.resident_instances==24U&&staging.resident_tiles==6U&&
-            renderer.frame_metrics().scene_triangles==old_triangles,
-            "staging replaced the complete old scene before the new scene was ready");
+        require(staging.resident_instances>24U&&staging.resident_instances<288U&&
+            staging.resident_tiles>6U&&staging.resident_tiles<72U&&
+            renderer.frame_metrics().scene_triangles>old_triangles,
+            "ready staging tiles were not drawn incrementally");
+        require(staging.resident_tiles==5U+staging.tile_uploads-before.tile_uploads,
+            "changed tile was double drawn beside its old GPU version");
         bool completed=false;
+        auto previous_instances=staging.resident_instances;
         for(unsigned attempt=0U;attempt<256U;++attempt) {
             frame(renderer);
             staging=renderer.vegetation_visibility_metrics();
             if(staging.scene_installs>before.scene_installs) { completed=true;break; }
-            require(staging.resident_instances==24U&&staging.resident_tiles==6U&&
-                renderer.frame_metrics().scene_triangles==old_triangles,
-                "old foliage changed during incremental staging");
+            require(staging.resident_instances>=previous_instances&&
+                staging.resident_instances<288U&&staging.pending_tiles>0U,
+                "incremental foliage staging lost ready or old tiles");
+            previous_instances=staging.resident_instances;
         }
         require(completed&&staging.resident_instances==288U&&staging.resident_tiles==72U&&
             staging.pending_tiles==0U,"expanded resident scene was not atomically installed");
-        require(staging.tile_reuses-before.tile_reuses==6U&&staging.tile_uploads-before.tile_uploads==66U,
-            "expanded scene rebuilt unchanged GPU resources");
+        require(staging.tile_reuses-before.tile_reuses==5U&&staging.tile_uploads-before.tile_uploads==67U,
+            "expanded scene rebuilt unchanged GPU resources or missed its changed tile");
         require(staging.staging_frames-before.staging_frames>=2U&&
             staging.staging_max_bytes<=8U*1024U*1024U,"foliage staging exceeded its upload budget");
 
@@ -233,7 +240,6 @@ int main() {
         for(unsigned attempt=0U;attempt<256U;++attempt) {
             frame(renderer);
             const auto& queued=renderer.vegetation_visibility_metrics();
-            require(queued.resident_instances!=336U,"superseded queued scene C was installed");
             if(queued.pending_tiles==0U) {
                 require(queued.resident_instances==384U&&queued.resident_tiles==96U&&
                     queued.scene_installs==before.scene_installs+2U,
@@ -261,7 +267,6 @@ int main() {
         for(unsigned attempt=0U;attempt<256U;++attempt) {
             frame(renderer);
             const auto& returned=renderer.vegetation_visibility_metrics();
-            require(returned.resident_instances!=336U,"returning to A failed to supersede queued C");
             if(returned.pending_tiles==0U) {
                 require(returned.resident_instances==24U&&returned.resident_tiles==6U&&
                     returned.scene_installs==before.scene_installs+2U,
@@ -335,6 +340,24 @@ int main() {
         install(renderer,before.scene_installs);
         require(capture(renderer,captures/"near_only_receiver.bmp")==resident_receiver_pixels,
             "overlapping ready LODs changed the actual GPU tree shadow footprint");
+        TerrainVegetationTile grove;
+        grove.id={0,0};
+        for(std::uint64_t index=0U;index<64U;++index) {
+            TerrainVegetationInstance tree{};
+            tree.position[0]=-18.0F+static_cast<float>(index%8U)*5.0F;
+            tree.position[2]=-18.0F+static_cast<float>(index/8U)*5.0F;
+            tree.scale=.7F;
+            tree.land_cover=5U;
+            tree.stable_id=9000U+index;
+            grove.instances.push_back(tree);
+        }
+        const std::vector<TerrainVegetationTile> groves{grove};
+        before=renderer.vegetation_visibility_metrics();
+        renderer.set_terrain_vegetation_scene(prepare_vegetation_render_scene(groves));
+        install(renderer,before.scene_installs);
+        const auto ready_grove=capture(renderer,captures/"grove_ready.bmp");
+        require(capture(renderer,captures/"grove_ready_repeat.bmp")==ready_grove,
+            "ready grove waited for a delayed coverage reveal");
         renderer.shutdown();
         window.destroy();
         std::cout<<"Resident vegetation GPU uploads, movement, staging, cancellation and pixels passed\n";

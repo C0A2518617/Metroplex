@@ -26,6 +26,7 @@ bool same_body_type(const WaterCell& left, const WaterCell& right) noexcept { re
 std::uint64_t water_accumulation_threshold(
     TerrainFixture fixture, const HydrologyConfig& config, bool overview) noexcept {
     if (fixture == TerrainFixture::Flat) return std::numeric_limits<std::uint64_t>::max();
+    if (terrain_fixture_is_japan(fixture)) return std::numeric_limits<std::uint64_t>::max();
     if (fixture == TerrainFixture::RiverValley) {
         return overview ? config.major_river_accumulation : config.river_accumulation;
     }
@@ -89,8 +90,8 @@ WaterClassification classify_water_sample(
     }
     if (!authored.water || !std::isfinite(height) ||
         static_cast<double>(height) > authored.water_surface + 0.25) return {};
-    return {true, authored.water_kind == TerrainWaterKind::Lake ?
-        WaterBodyType::Lake : WaterBodyType::River,
+    return {true, authored.water_kind == TerrainWaterKind::Ocean ? WaterBodyType::Ocean :
+        authored.water_kind == TerrainWaterKind::Lake ? WaterBodyType::Lake : WaterBodyType::River,
         static_cast<float>(authored.water_surface + 0.02)};
 }
 

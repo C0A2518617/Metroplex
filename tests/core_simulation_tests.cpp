@@ -1715,6 +1715,60 @@ void building_save_continuation_tests() {
     std::error_code fs_error; std::filesystem::remove(path, fs_error); std::filesystem::remove(bad_path, fs_error);
 }
 
+void building_fire_save_tests() {
+    using namespace metroplex;
+    building::ParcelBuildingSystem system(1U);
+    building::ParcelFormationInput formation{};
+    formation.road_access = 1.0;
+    formation.terrain_suitability = 1.0;
+    formation.usable_fraction = 1.0;
+    CHECK(system.rebuild_dirty(std::span<const building::ParcelFormationInput>(&formation, 1U)) == 1U);
+    CHECK(!system.parcels().empty());
+    building::BuildingEntity prototype{};
+    prototype.asset_id = 1U;
+    prototype.lifecycle = building::BuildingLifecycleState::Active;
+    prototype.floor_area = 100.0;
+    const auto parcel = system.parcels().front();
+    const auto reference = system.create_building({parcel.id, parcel.generation}, prototype);
+    CHECK(reference.id != 0U);
+    CHECK(system.ignite(reference, 100U));
+    CHECK(!system.ignite(reference, 100U));
+    system.advance_fires(200U);
+    system.advance_fires(500U);
+    const auto* original = system.fire_state(reference);
+    CHECK(original != nullptr);
+    CHECK(original->intensity > 0.5F);
+    std::vector<std::uint8_t> bytes;
+    persistence::BuildingSaveError error{};
+    CHECK(persistence::encode_building_state(system.capture_persistent_state(), bytes, &error));
+    building::ParcelBuildingPersistentState loaded{};
+    CHECK(persistence::decode_building_state(bytes, loaded, &error));
+    building::ParcelBuildingSystem restored(0U);
+    CHECK(restored.restore_persistent_state(loaded));
+    const auto* resumed = restored.fire_state(reference);
+    CHECK(resumed != nullptr);
+    CHECK(resumed->phase == original->phase);
+    CHECK(resumed->intensity == original->intensity);
+    CHECK(resumed->phase_ticks == original->phase_ticks);
+    CHECK(resumed->last_tick == original->last_tick);
+    CHECK(restored.metrics().state_hash == system.metrics().state_hash);
+    CHECK(restored.extinguish(reference));
+    restored.advance_fires(1000U);
+    CHECK(restored.fire_state(reference)->phase == building::BuildingFirePhase::Burned);
+    CHECK(restored.demolish(reference));
+    CHECK(restored.fires().empty());
+
+    // v4 payloads end before the new sparse fire vector.
+    building::ParcelBuildingSystem old_style(0U);
+    CHECK(old_style.restore_persistent_state(system.capture_persistent_state()));
+    CHECK(old_style.demolish(reference));
+    CHECK(persistence::encode_building_state(old_style.capture_persistent_state(), bytes, &error));
+    CHECK(bytes.size() >= sizeof(std::uint64_t));
+    bytes.resize(bytes.size() - sizeof(std::uint64_t));
+    CHECK(persistence::decode_building_state(bytes, loaded, &error, 4U));
+    CHECK(loaded.fires.empty());
+}
+
 void japan_commercial_growth_tests() {
     using namespace metroplex;
     assets::GrowableBuildingCatalog catalog;
@@ -2242,6 +2296,7 @@ int main() {
     statistical_development_scenario_tests();
     std::cout << "core: building save continuation\n" << std::flush;
     building_save_continuation_tests();
+    building_fire_save_tests();
     std::cout << "core: Japanese commercial growth\n" << std::flush;
     japan_commercial_growth_tests();
     std::cout << "core: authored growable redevelopment\n" << std::flush;

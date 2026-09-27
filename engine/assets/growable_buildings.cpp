@@ -15,6 +15,9 @@
 #include "engine/assets/urban_architectural_expression.h"
 #include "engine/assets/business_identity.h"
 #include "engine/assets/metropolitan_buildings.h"
+#include "engine/assets/japan_large_facilities.h"
+#include "engine/assets/greengrocer.h"
+#include "engine/assets/retro_cafe.h"
 
 namespace metroplex::assets {
 namespace {
@@ -65,7 +68,7 @@ constexpr std::array<SeedDefinition, 58> definitions{{
     {"Metro Business Center", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 6.0F, 8.0F, 16.0F, "window01_dark", "concrete001", {0.62F,0.70F,0.78F,1}, 1},
     {"Harbor Offices", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 6.5F, 8.5F, 19.0F, "window02_dark", "granite_brown", {0.66F,0.70F,0.72F,1}, 2},
     {"Crescent Tech", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 7.0F, 8.5F, 22.0F, "window04_dark", "concrete001", {0.58F,0.68F,0.76F,1}, 3},
-    {"Metroplex Tower", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 13.5F, 10.0F, 36.0F, "window02_dark", "marble-wonder", {0.54F,0.64F,0.74F,1}, 2},
+    {"Metroplex Tower", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 30.0F, 26.0F, 84.0F, "window02_dark", "marble-wonder", {0.54F,0.64F,0.74F,1}, 2},
     {"Aurora Corporate", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 15.5F, 10.0F, 44.0F, "window04_dark", "granite_brown", {0.50F,0.60F,0.70F,1}, 3},
 
     // High-density districts need more than two silhouettes per use. These
@@ -74,7 +77,7 @@ constexpr std::array<SeedDefinition, 58> definitions{{
     {"Terrace Residence", GrowableBuildingUse::Residential, GrowableBuildingDensity::High, 3, 13.0F, 11.0F, 27.0F, "window01_dark", "roof_waterproof_concrete_01", {0.72F,0.68F,0.62F,1}, 1},
     {"Twin Court", GrowableBuildingUse::Residential, GrowableBuildingDensity::High, 3, 15.0F, 11.0F, 35.0F, "window03_dark", "roof_waterproof_concrete_01", {0.68F,0.66F,0.62F,1}, 0},
     {"Railway Galleria", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 13.0F, 11.0F, 25.0F, "window02_dark", "roof_waterproof_concrete_01", {0.66F,0.62F,0.56F,1}, 1},
-    {"Civic Market Tower", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 15.0F, 11.0F, 32.0F, "window03_dark", "roof_waterproof_concrete_01", {0.60F,0.66F,0.62F,1}, 0},
+    {"Civic Market Tower", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 36.0F, 28.0F, 58.0F, "window03_dark", "roof_waterproof_concrete_01", {0.60F,0.66F,0.62F,1}, 0},
     {"Civic Step Offices", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 13.0F, 11.0F, 31.0F, "window01_dark", "roof_waterproof_concrete_01", {0.58F,0.66F,0.74F,1}, 1},
     {"Gateway Twin Offices", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 15.0F, 11.0F, 40.0F, "window03_dark", "roof_waterproof_concrete_01", {0.56F,0.64F,0.72F,1}, 0},
 
@@ -1219,6 +1222,10 @@ void apply_urban_surface_materials(AssetDocument& document) {
     if (document.growable.use==GrowableBuildingUse::Residential &&
         document.growable.density==GrowableBuildingDensity::Low) return;
     for (auto& material:document.materials) {
+        // The department store authors large limestone/ceramic panels at a
+        // measured scale. Do not replace them with the generic dark microtile.
+        if (material.name.starts_with("Department limestone") ||
+            material.name.starts_with("Department ivory ceramic")) continue;
         if (material.texture=="wall_mortar_light_01") {
             material.texture="wall_sprayed_mortar_japan_02";
             material.texture_scale_m=2.4F;
@@ -1372,6 +1379,22 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     result.reserve(definitions.size()+23U);
     for (std::size_t index = 0U; index < definitions.size(); ++index) {
         auto document = make_document(definitions[index], index);
+        if (index == 8U) {
+            rebuild_greengrocer(document);
+            result.push_back({{document.id, 1U}, std::move(document)});
+            continue;
+        }
+        if (index == 9U) {
+            rebuild_retro_cafe(document);
+            result.push_back({{document.id, 1U}, std::move(document)});
+            continue;
+        }
+        if (is_japan_large_facility(index)) {
+            rebuild_japan_large_facility(document, index);
+            apply_urban_surface_materials(document);
+            result.push_back({{document.id, 1U}, std::move(document)});
+            continue;
+        }
         rebuild_kansa_building(document, index);
         detail_urban_sidewalls(document,index);
         detail_urban_expression(document,index);
@@ -1401,7 +1424,8 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
         result.push_back({{document.id,1U},std::move(document)});
     }
     for (auto& asset:result)
-        apply_builtin_appearance_presets(asset.document);
+        if (asset.document.name != "Corner Grocery")
+            apply_builtin_appearance_presets(asset.document);
     return result;
 }
 

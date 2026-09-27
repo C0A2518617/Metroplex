@@ -1001,7 +1001,7 @@ window.enrichCityArticle = (source, locale) => {
     InfrastructureConflict:'既存インフラと競合しています',
     NotConnected:'道路またはネットワークへ接続されていません', CapacityConstraint:'処理能力の条件を満たしていません',
     InvalidGeometry:'形状が無効です', Protected:'保護対象のため変更できません', InvalidInput:'入力値が無効です',
-    RoadTooShort:'道路幅に対して区間が短すぎます', RoadJunctionTooClose:'交差点・端点が近すぎます',
+    RoadTooShort:'道路幅に対して区間が短すぎます', RoadTooLong:'道路は1区間8 km以下で建設してください', RoadJunctionTooClose:'交差点・端点が近すぎます',
     RoadConnectionTooSharp:'道路の接続角度を25度以上に広げてください', RoadCurveTooTight:'道路幅に対してカーブが急すぎます',
     RoadSelfIntersection:'道路が自己交差しています', RoadUnconnectedOverlap:'スナップを有効にして道路を接続してください',
     RoadCurveTooComplex:'道路を複数の短い区間に分けてください',
@@ -2181,6 +2181,9 @@ window.enrichCityArticle = (source, locale) => {
     const performanceFps = document.getElementById('performanceFps');
     const performanceDetail = document.getElementById('performanceDetail');
     const performanceSimulationSpeed = document.getElementById('performanceSimulationSpeed');
+    const performanceCameraPosition = document.getElementById('performanceCameraPosition');
+    const performanceCameraRotation = document.getElementById('performanceCameraRotation');
+    const performanceTerrainState = document.getElementById('performanceTerrainState');
     if (performanceHud) {
       performanceHud.hidden = !performance.visible;
       const fps = Math.max(0, Number(performance.fps) || 0);
@@ -2204,10 +2207,17 @@ window.enrichCityArticle = (source, locale) => {
       // END EFFECTIVE SIMULATION SPEED HUD
       if (performanceDetail) performanceDetail.textContent =
         `CPU ${cpu.toFixed(1)} · GPU ${gpu.toFixed(1)} · SIM ${simulation.toFixed(1)} ms`;
+      const coord = value => Number.isFinite(Number(value)) ? Math.round(Number(value)).toLocaleString() : '—';
+      if (performanceCameraPosition) performanceCameraPosition.textContent =
+        `XYZ ${coord(performance.cameraX)}, ${coord(performance.cameraY)}, ${coord(performance.cameraZ)} m`;
+      if (performanceCameraRotation) performanceCameraRotation.textContent =
+        `Rotate ${coord(performance.cameraYawDegrees)}° · Pitch ${coord(performance.cameraPitchDegrees)}°`;
+      if (performanceTerrainState) performanceTerrainState.textContent =
+        `${performance.zoomBand || '—'} · H ${coord(performance.worldHeight)} m · Terrain ${coord(performance.terrainPages)} pages · ${performance.overviewReady ? 'LOD ready' : 'LOD loading'}`;
       const camera = `CAM ${Math.round(Number(performance.cameraYawDegrees) || 0)}° / ${Math.round(Number(performance.cameraPitchDegrees) || 0)}°`;
       const placement = performance.placementActive ?
         ` · 配置 ${Math.round(Number(performance.placementDegrees) || 0)}°` : '';
-      performanceHud.title = `${camera}${placement} · ${Math.round(Number(performance.drawCalls) || 0)} draws`;
+      performanceHud.title = `${camera}${placement} · Target ${coord(performance.targetX)}, ${coord(performance.targetY)}, ${coord(performance.targetZ)} m · ${Math.round(Number(performance.drawCalls) || 0)} draws`;
       performanceHud.classList.toggle('slow', fps > 0 && fps < 45);
     }
     const heatmapPanel = document.getElementById('heatmapPanel');
@@ -2390,7 +2400,7 @@ window.enrichCityArticle = (source, locale) => {
       construction.title = !valid && (showingRail ? railBuild.reason : build.reason) === 'InsufficientFunds'
         ? 'クリックして財政を開く' : '';
       const reasons = {
-        RoadTooShort:'道路幅に対して区間が短すぎます', RoadJunctionTooClose:'交差点・端点が近すぎます',
+        RoadTooShort:'道路幅に対して区間が短すぎます', RoadTooLong:'道路は1区間8 km以下で建設してください', RoadJunctionTooClose:'交差点・端点が近すぎます',
         RoadConnectionTooSharp:'道路の接続角度を25度以上に広げてください', RoadCurveTooTight:'道路幅に対してカーブが急すぎます',
         RoadSelfIntersection:'道路が自己交差しています', RoadUnconnectedOverlap:'スナップを有効にして道路を接続してください',
         RoadCurveTooComplex:'道路を複数の短い区間に分けてください',

@@ -174,6 +174,9 @@ struct RailStationLayoutSpec {
 // placement obtains its dimensions from rail_station_layout_spec instead.
 inline constexpr std::uint32_t rail_standard_station_track_count = 2U;
 inline constexpr double rail_standard_station_track_offset = 1.55;
+// Centre of either running rail from one track's centreline. A 70 mm rail
+// head leaves 1.067 m between the inner faces.
+inline constexpr double rail_head_center_offset = 0.5685;
 inline constexpr double rail_standard_station_half_length = 10.5;
 inline constexpr std::uint32_t rail_surface_side_platform_recipe_revision = 1U;
 

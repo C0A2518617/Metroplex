@@ -368,6 +368,7 @@ bool parse_object_kind(std::string text, AssetObjectKind& output, std::string* e
     else if (text == "plane") output = AssetObjectKind::Plane;
     else if (text == "cylinder") output = AssetObjectKind::Cylinder;
     else if (text == "imported_mesh") output = AssetObjectKind::ImportedMesh;
+    else if (text == "sphere") output = AssetObjectKind::Sphere;
     else return fail(error, "unknown object kind: " + text);
     return true;
 }

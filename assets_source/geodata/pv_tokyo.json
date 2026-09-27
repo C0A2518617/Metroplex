@@ -1,0 +1,63 @@
+{
+  "name": "tokyo",
+  "source": "OpenStreetMap contributors",
+  "license": "ODbL 1.0",
+  "source_url": "https://www.openstreetmap.org/copyright",
+  "query_bbox_south_west_north_east": [
+    35.651,
+    139.667,
+    35.708,
+    139.74
+  ],
+  "osm_snapshot": "2026-09-25T11:02:13Z",
+  "source_sha256": "c90f32b14ba70a204f94170b5fee31d65b18661aea3cd70b6b32ad3475ebb3b9",
+  "asset_sha256": "1a2b471a5b6d899a74968226ce2d1821c6a81a8f66561e74e197bf64f88ab6e5",
+  "origin_lon_lat": [
+    139.7035,
+    35.68
+  ],
+  "centers_lon_lat": [
+    [
+      139.695,
+      35.693
+    ],
+    [
+      139.702,
+      35.658
+    ]
+  ],
+  "building_count": 182324,
+  "osm_building_count": 105245,
+  "synthetic_background_building_count": 77070,
+  "landmark_part_count": 9,
+  "building_model_codes": {
+    "R": [
+      60,
+      61,
+      62
+    ],
+    "C": [
+      63,
+      64,
+      65
+    ],
+    "O": [
+      66,
+      67,
+      68
+    ]
+  },
+  "building_model_tiers_m": {
+    "low_max": 18.0,
+    "mid_max": 55.0
+  },
+  "road_and_rail_segment_count": 47428,
+  "park_source_osm_id": 13272644,
+  "park_source_sha256": "51bd4c3dbb5e1ea3b4388349d2a3ae85dcab9afb5b4fe11b2dbb7c1d59f88db3",
+  "park_segment_count": 254,
+  "meiji_source_osm_id": 469908925,
+  "meiji_source_sha256": "51e062a3cd1fe6de30240a548ef365c25185bb1946952ad89dcd8d82e89a365d",
+  "measured_height_count": 24772,
+  "inferred_height_count": 80473,
+  "geometry": "OSM footprints approximated as minimum-area rectangles; road and surface rail centerlines as ribbons"
+}

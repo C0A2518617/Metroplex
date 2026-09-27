@@ -1,0 +1,61 @@
+{
+  "name": "new_york",
+  "source": "OpenStreetMap contributors",
+  "license": "ODbL 1.0",
+  "source_url": "https://www.openstreetmap.org/copyright",
+  "query_bbox_south_west_north_east": [
+    40.696,
+    -74.055,
+    40.773,
+    -73.97
+  ],
+  "osm_snapshot": "2026-07-15T15:22:01Z",
+  "source_sha256": "a6830bb65e4b7c509a3431b78ff469ffd9c015594fb61af1bce8ae3d9d83664e",
+  "asset_sha256": "6e9c7f2278cc4990a7b0a42aa779de93ec3043739b242aaea105a74a0c889c6d",
+  "origin_lon_lat": [
+    -74.012,
+    40.734
+  ],
+  "centers_lon_lat": [
+    [
+      -74.006,
+      40.713
+    ],
+    [
+      -73.985,
+      40.757
+    ]
+  ],
+  "building_count": 97307,
+  "osm_building_count": 43865,
+  "synthetic_background_building_count": 53442,
+  "landmark_part_count": 0,
+  "building_model_codes": {
+    "R": [
+      60,
+      61,
+      62
+    ],
+    "C": [
+      63,
+      64,
+      65
+    ],
+    "O": [
+      66,
+      67,
+      68
+    ]
+  },
+  "building_model_tiers_m": {
+    "low_max": 18.0,
+    "mid_max": 55.0
+  },
+  "road_and_rail_segment_count": 44924,
+  "park_source_osm_id": 427818536,
+  "park_source_sha256": "21d3dcdbdc5948a2d16cbdc227ca10d4e0c73cfee1544bbb486dafc728780e94",
+  "park_segment_count": 494,
+  "measured_height_count": 21608,
+  "inferred_height_count": 22257,
+  "geometry": "OSM footprints approximated as minimum-area rectangles; road and surface rail centerlines as ribbons"
+}

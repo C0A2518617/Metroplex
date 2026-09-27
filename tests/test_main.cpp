@@ -476,8 +476,8 @@ void asset_tests() {
     asset_root /= "assets_source";
     TextureRegistry textures; std::string message;
     CHECK(textures.load_manifest(asset_root / "textures/buildings/textures.manifest", &message));
-    // Manifest IDs 1..95 plus the registry fallback entry.
-    CHECK(textures.definitions().size() == 102U);
+    // Manifest IDs 1..117 plus the registry fallback entry.
+    CHECK(textures.definitions().size() == 118U);
     struct RequiredGeneratedTexture {
         TextureId id;
         std::string_view name;
@@ -548,6 +548,16 @@ void asset_tests() {
         RequiredGeneratedTexture{99U,"sign_industry_workshop","sign_industry_workshop.png"},
         RequiredGeneratedTexture{100U,"sign_industry_logistics","sign_industry_logistics.png"},
         RequiredGeneratedTexture{101U,"sign_industry_foundry","sign_industry_foundry.png"},
+        RequiredGeneratedTexture{102U,"sign_metroplex_tower","sign_metroplex_tower.png"},
+        RequiredGeneratedTexture{103U,"sign_civic_market","sign_civic_market.png"},
+        RequiredGeneratedTexture{110U,"sign_price_komatsuna","sign_price_komatsuna.png"},
+        RequiredGeneratedTexture{111U,"sign_price_ninjin","sign_price_ninjin.png"},
+        RequiredGeneratedTexture{112U,"sign_price_cabbage","sign_price_cabbage.png"},
+        RequiredGeneratedTexture{113U,"sign_price_tomato","sign_price_tomato.png"},
+        RequiredGeneratedTexture{114U,"sign_price_mikan","sign_price_mikan.png"},
+        RequiredGeneratedTexture{115U,"sign_price_potato","sign_price_potato.png"},
+        RequiredGeneratedTexture{116U,"roof_metal_folded_smallshop_02","roof_metal_folded_smallshop_02.png"},
+        RequiredGeneratedTexture{117U,"wall_sprayed_plaster_smallshop_02","wall_sprayed_plaster_smallshop_02.png"},
     };
     for (const auto& expected : required_urban_surface_textures) {
         const auto* texture=textures.find(expected.id);
@@ -568,8 +578,10 @@ void asset_tests() {
         const bool generated_window_light = texture.id == 16U || texture.id == 18U ||
             texture.id == 20U || texture.id == 22U;
         const bool vertical_sign=texture.name.starts_with("sign_vertical_");
+        const bool produce_price=texture.id>=110U&&texture.id<=115U;
         const bool storefront_interior=texture.id>=74U&&texture.id<=77U;
         const auto expected_width = storefront_interior ? 1536U : vertical_sign ? 256U :
+            produce_price ? 512U :
             sign || texture.name == "iron_fence" ? 1024U :
             (texture.name == "iron_plate" || texture.id >= 31U || generated_window_light) ?
                 1254U : 256U;
@@ -577,7 +589,7 @@ void asset_tests() {
             resident->height == (storefront_interior ? 1024U :
                 vertical_sign ? 1024U : sign ? 256U : expected_width));
     }
-    CHECK(textures.metrics().resident == 102U);
+    CHECK(textures.metrics().resident == 118U);
     CHECK(textures.resolve(123456U, true) == fallback_texture_id);
     CHECK(textures.resolve(123456U, false) == 0U);
     TextureDefinition duplicate{}; duplicate.id = 1U; duplicate.name = "duplicate"; duplicate.source_path = "duplicate.jpg";
@@ -1310,6 +1322,30 @@ void terrain_tests() {
     CHECK(footprint_constrained.footprint_samples == 10U);
     CHECK(footprint_camera.distance >= 32.0 - 1.0e-6);
     CHECK(flat.state_hash() == terrain_hash_before_camera_constraint);
+
+    // A clear, stationary camera should sample its eye and near-plane points
+    // once. A second final pass over the same Blueprint points wastes most of
+    // the camera constraint's frame time without changing collision safety.
+    graphics::RoadCamera clear_camera{};
+    clear_camera.projection = graphics::CameraProjection::Orthographic;
+    clear_camera.center_x = 0.0;
+    clear_camera.center_y = 0.0;
+    clear_camera.target_height = 100.0;
+    clear_camera.world_height = 20.0;
+    clear_camera.distance = 10.0;
+    struct DisplayedSampleCounter { mutable std::uint32_t calls = 0U; } displayed_samples;
+    const auto count_displayed = +[](const void* context, double, double) noexcept {
+        ++static_cast<const DisplayedSampleCounter*>(context)->calls;
+        return std::numeric_limits<double>::quiet_NaN();
+    };
+    const graphics::CameraTerrainConstraintOptions clear_options{
+        .aspect = 16.0 / 9.0,
+        .displayed_surface = count_displayed,
+        .displayed_surface_context = &displayed_samples};
+    const auto clear_constrained = graphics::constrain_camera_to_terrain(
+        clear_camera, flat, 0.0, 10.0, 2.0, 250000.0, &clear_options);
+    CHECK(clear_constrained.eye_sampled && !clear_constrained.distance_adjusted);
+    CHECK(clear_constrained.footprint_samples == 10U && displayed_samples.calls == 10U);
 
     graphics::RoadCamera smoothing_camera{};
     smoothing_camera.center_x = 1.5;
@@ -2117,6 +2153,43 @@ void infrastructure_alignment_tests() {
         hill_terrain, hill_roads, *hill_roads.find_segment(1U), hill_profile);
     CHECK(hill_alignment.tunnel_length > 0.0);
     CHECK(build_tunnel_portals(hill_alignment).size() == 2U);
+    // The two player height choices must produce different geometry across a
+    // low channel: an endpoint chord spans it, while terrain mode follows its
+    // bed. Both choices still meet the same bank elevations.
+    metroplex::terrain::TerrainHeightfield channel_terrain(flat_config);
+    channel_terrain.update_residency(12.0, 0.0, 3U);
+    for (std::size_t dab = 0U; dab < 4U; ++dab) {
+        CHECK(metroplex::terrain::apply_terrain_brush(channel_terrain,
+            {metroplex::terrain::TerrainEditOperation::Lower, 12.0, 0.0, 5.0,
+                2.0, 0.0, metroplex::terrain::TerrainBrushFalloff::Smooth}).success);
+    }
+    RoadNetworkSource channel_roads;
+    CHECK(channel_roads.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(channel_roads.add_node({2U, {24.0, 0.0}, {}}));
+    RoadSourceSegment channel_road{1U, 1U, 2U, RoadProfile::Local};
+    channel_road.elevation_mode = RoadElevationMode::Fixed;
+    channel_road.fixed_elevation = channel_terrain.sample_render_height(0.0, 0.0);
+    CHECK(channel_roads.add_segment(channel_road));
+    const auto chord = metroplex::terrain::build_road_elevation_profile(
+        channel_terrain, channel_roads, *channel_roads.find_segment(1U));
+    const auto bridge = metroplex::terrain::evaluate_road_construction(
+        channel_terrain, channel_roads, *channel_roads.find_segment(1U));
+    CHECK(bridge.classification == metroplex::terrain::RoadConstructionClass::BridgeCandidate);
+    CHECK(chord.samples.front().elevation == channel_road.fixed_elevation);
+    CHECK(chord.samples.back().elevation == channel_road.fixed_elevation);
+    CHECK(channel_roads.remove_segment(1U));
+    channel_road.elevation_mode = RoadElevationMode::FollowTerrain;
+    CHECK(channel_roads.add_segment(channel_road));
+    const auto hugging = metroplex::terrain::build_road_elevation_profile(
+        channel_terrain, channel_roads, *channel_roads.find_segment(1U));
+    const auto ground = metroplex::terrain::evaluate_road_construction(
+        channel_terrain, channel_roads, *channel_roads.find_segment(1U));
+    CHECK(ground.bridge_span == 0.0);
+    CHECK(hugging.samples.front().elevation == chord.samples.front().elevation);
+    CHECK(hugging.samples.back().elevation == chord.samples.back().elevation);
+    CHECK(std::min_element(hugging.samples.begin(), hugging.samples.end(),
+        [](const auto& a, const auto& b) { return a.elevation < b.elevation; })->elevation <
+        chord.samples.front().elevation - 2.0);
     // Tunnel classification is world state, not a camera-LOD artifact. Edited
     // terrain is retained in the stored-page cache after its render pages are
     // evicted, so zooming away and back must not remove portals.
@@ -6624,6 +6697,12 @@ void road_construction_quality_tests() {
     request.points={{0,0},{7,0}};request.construction_width=20;
     rejected_without_mutation(empty,request,"RoadTooShort");
     request.construction_width=10;
+    request.points={{0,0},{road_maximum_construction_length_m+1.0,0}};
+    rejected_without_mutation(empty,request,"RoadTooLong");
+    request.points={{0,0},{road_maximum_construction_length_m*0.5,0},
+        {road_maximum_construction_length_m*0.5,road_maximum_construction_length_m*0.75}};
+    rejected_without_mutation(empty,request,"RoadTooLong");
+    request.points={{0,0},{7,0}};
     CHECK(evaluate_road_preview(empty,request).valid);
 
     RoadNetworkSource road;
@@ -12117,9 +12196,11 @@ void rail_tests() {
     CHECK(interpolated_advance > 0.0 && interpolated_advance < 0.25);
     float train_min_y = std::numeric_limits<float>::max();
     float train_max_y = std::numeric_limits<float>::lowest();
-    std::array<std::size_t, 4U> train_surface_vertices{};
+    std::array<std::size_t, 5U> train_surface_vertices{};
     double headlight_x = 0.0;
     double tail_light_x = 0.0;
+    double headlight_y = 0.0;
+    double tail_light_y = 0.0;
     for (std::size_t index = 0U; index < service_train_mesh.vertices.size(); ++index) {
         if (service_train_mesh.structural_values[index] != graphics::rail_train_visual_code) continue;
         train_min_y = std::min(train_min_y, service_train_mesh.vertices[index].position[1]);
@@ -12127,20 +12208,28 @@ void rail_tests() {
         const auto surface = (service_train_mesh.vertices[index].road_flags >>
             graphics::road_render_surface_shift) & 0xffU;
         if (surface < train_surface_vertices.size()) ++train_surface_vertices[surface];
-        if (surface == graphics::rail_train_head_light_surface)
+        if (surface == graphics::rail_train_head_light_surface) {
             headlight_x += service_train_mesh.vertices[index].position[0];
-        if (surface == graphics::rail_train_tail_light_surface)
+            headlight_y += service_train_mesh.vertices[index].position[1];
+        }
+        if (surface == graphics::rail_train_tail_light_surface) {
             tail_light_x += service_train_mesh.vertices[index].position[0];
+            tail_light_y += service_train_mesh.vertices[index].position[1];
+        }
     }
     CHECK(train_max_y - train_min_y > 4.5F);
     CHECK(service_train_mesh.vertices.size() >= 250U);
     CHECK(train_surface_vertices[graphics::rail_train_window_light_surface] > 0U);
     CHECK(train_surface_vertices[graphics::rail_train_head_light_surface] > 0U);
-    CHECK(train_surface_vertices[graphics::rail_train_head_light_surface] % 8U == 0U);
-    // Cab front has two lower lamps and two upper light bars; the trailing
-    // cab keeps its two red tail lamps. Every lamp still owns four vertices.
-    CHECK(train_surface_vertices[graphics::rail_train_tail_light_surface] * 2U ==
+    // The leading cab has a high white pair; the trailing cab has a low red
+    // pair. Test their roles and positions without fixing panel tessellation.
+    CHECK(train_surface_vertices[graphics::rail_train_tail_light_surface] ==
         train_surface_vertices[graphics::rail_train_head_light_surface]);
+    headlight_y /= static_cast<double>(
+        train_surface_vertices[graphics::rail_train_head_light_surface]);
+    tail_light_y /= static_cast<double>(
+        train_surface_vertices[graphics::rail_train_tail_light_surface]);
+    CHECK(headlight_y > tail_light_y + 1.5);
     headlight_x /= static_cast<double>(
         train_surface_vertices[graphics::rail_train_head_light_surface]);
     tail_light_x /= static_cast<double>(
@@ -13240,6 +13329,8 @@ void metro_view_tests() {
     CHECK(metro_zoom_band(world_height_for_visible_width(8000.0, aspect), aspect) == MetroZoomBand::District);
     CHECK(metro_zoom_band(world_height_for_visible_width(30000.0, aspect), aspect) == MetroZoomBand::City);
     CHECK(metro_zoom_band(metro_maximum_world_height(aspect), aspect) == MetroZoomBand::Metropolitan);
+    CHECK(metro_zoom_band(metro_national_maximum_world_height(aspect), aspect) == MetroZoomBand::National);
+    CHECK(visible_world_width(metro_national_maximum_world_height(aspect), aspect) >= 2500000.0);
     const auto at_width=[&](double width) { return world_height_for_visible_width(width,aspect); };
     CHECK(metro_zoom_band(at_width(520.0),aspect,MetroZoomBand::Close)==MetroZoomBand::Close);
     CHECK(metro_zoom_band(at_width(540.0),aspect,MetroZoomBand::Close)==MetroZoomBand::Block);
@@ -13273,6 +13364,7 @@ void metro_view_tests() {
     CHECK(metro_overview_extent(MetroZoomBand::Close) == 8192.0);
     CHECK(metro_overview_extent(MetroZoomBand::Block) > metro_overview_extent(MetroZoomBand::Close));
     CHECK(metro_overview_extent(MetroZoomBand::Metropolitan) == metro_overview_extent_m);
+    CHECK(metro_overview_extent(MetroZoomBand::National) == metro_national_overview_extent_m);
     MetroOverviewMesh sampled_mesh{};
     sampled_mesh.bounds={0.0,0.0,1.0,1.0};sampled_mesh.resolution=17U;
     sampled_mesh.terrain.vertices={
@@ -14445,9 +14537,10 @@ void metro_view_tests() {
         far_cover_request);
     for (const auto& tile : far_cover_tiles) for (const auto& instance : tile.instances) {
         const auto cover = static_cast<terrain::TerrainLandCover>(instance.land_cover & 255U);
-        CHECK(cover == terrain::TerrainLandCover::Forest ||
-            cover == terrain::TerrainLandCover::RiparianForest ||
-            cover == terrain::TerrainLandCover::SparseForest);
+        // Sparse isolated trees are intentional on open land, grassland,
+        // wetland and rock. Geometry LOD must not invent trees on water.
+        CHECK(cover != terrain::TerrainLandCover::Water &&
+            cover <= terrain::TerrainLandCover::Rock);
         CHECK(((instance.land_cover >> 8U) & 3U) ==
             static_cast<std::uint32_t>(graphics::TerrainVegetationLod::FarCanopy));
     }

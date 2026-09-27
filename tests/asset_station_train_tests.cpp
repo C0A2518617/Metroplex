@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <numeric>
 #include <numbers>
@@ -289,11 +290,15 @@ int main() {
         graphics::RailPresetPlacement{});
     CHECK(trainVisual.vertices.size() > 2'000 && trainVisual.indices.size() > 6'000);
     CHECK(trainVisual.structural_values.size() == trainVisual.vertices.size());
+    CHECK(std::all_of(trainVisual.indices.begin(), trainVisual.indices.end(),
+        [&](auto index) { return index < trainVisual.vertices.size(); }));
     CHECK(std::all_of(trainVisual.vertices.begin(), trainVisual.vertices.end(),
         [&](const auto& vertex) {
             const auto surface = (vertex.road_flags >>
                 graphics::road_render_surface_shift) & 0xffU;
-            return surface <= graphics::rail_train_tail_light_surface;
+            return surface <= graphics::rail_train_front_glass_surface &&
+                std::all_of(std::begin(vertex.position), std::end(vertex.position),
+                    [](float value) { return std::isfinite(value); });
         }));
     CHECK(std::all_of(trainVisual.structural_values.begin(),
         trainVisual.structural_values.end(), [](const auto value) {
@@ -306,7 +311,7 @@ int main() {
         [](const auto& vertex) { return vertex.color[0] == 0.02F && vertex.color[1] == 0.46F; });
     const auto bogieVertices = std::count_if(trainVisual.vertices.begin(), trainVisual.vertices.end(),
         [](const auto& vertex) { return vertex.color[0] == 0.095F && vertex.color[1] == 0.105F; });
-    std::array<std::size_t, 4U> trainSurfaceVertices{};
+    std::array<std::size_t, 7U> trainSurfaceVertices{};
     float trainMinimumY = std::numeric_limits<float>::max();
     float trainMaximumY = std::numeric_limits<float>::lowest();
     for (const auto& vertex : trainVisual.vertices) {
@@ -319,8 +324,38 @@ int main() {
     }
     CHECK(silverVertices > 0 && blueVertices > 0 && bogieVertices > 0);
     CHECK(trainSurfaceVertices[graphics::rail_train_window_light_surface] > 0U);
-    CHECK(trainSurfaceVertices[graphics::rail_train_head_light_surface] == 16U);
-    CHECK(trainSurfaceVertices[graphics::rail_train_tail_light_surface] == 8U);
+    CHECK(trainSurfaceVertices[graphics::rail_train_head_light_surface] > 0U);
+    CHECK(trainSurfaceVertices[graphics::rail_train_tail_light_surface] > 0U);
+    CHECK(trainSurfaceVertices[graphics::rail_train_front_glass_surface] > 0U);
+    double wheelInner = std::numeric_limits<double>::max();
+    double wheelOuter = 0.0;
+    double wheelBottom = std::numeric_limits<double>::max();
+    std::size_t wheelTreadVertices = 0U;
+    for (const auto& vertex : trainVisual.vertices) {
+        if (vertex.color[0] != .57F || vertex.color[1] != .60F ||
+            vertex.color[2] != .62F) continue;
+        const double lateral = std::abs(static_cast<double>(vertex.position[2]));
+        wheelInner = std::min(wheelInner, lateral);
+        wheelOuter = std::max(wheelOuter, lateral);
+        wheelBottom = std::min(wheelBottom, static_cast<double>(vertex.position[1]));
+        ++wheelTreadVertices;
+    }
+    CHECK(wheelTreadVertices > 100U);
+    CHECK(std::abs(wheelBottom - .220) < .0001);
+    CHECK(wheelInner < rail::rail_head_center_offset &&
+        wheelOuter > rail::rail_head_center_offset);
+    CHECK(std::abs((wheelInner + wheelOuter) * .5 -
+        rail::rail_head_center_offset) < .002);
+    const double formationLength = std::accumulate(commuterPreset.cars.begin(),
+        commuterPreset.cars.end(), 0.0, [](double sum, const auto& car) {
+            return sum + car.length;
+        }) + .42 * (commuterPreset.cars.size() - 1U);
+    // Night-time passenger lighting must never illuminate the driving cabs.
+    for (const auto& vertex : trainVisual.vertices) {
+        const auto surface = (vertex.road_flags >> graphics::road_render_surface_shift) & 0xffU;
+        if (surface == graphics::rail_train_window_light_surface)
+            CHECK(vertex.position[0] > 2.5 && vertex.position[0] < formationLength - 2.5);
+    }
     CHECK(trainMaximumY - trainMinimumY > 4.5F);
     const auto deterministicTrainVisual = graphics::build_commuter_train_visual(commuterPreset,
         graphics::RailPresetPlacement{});
@@ -354,7 +389,19 @@ int main() {
     namedPlacement.line_name = "中央線";
     namedPlacement.destination_name = "新宿";
     const auto namedTrain = graphics::build_commuter_train_visual(commuterPreset,namedPlacement);
-    CHECK(namedTrain.vertices.size()>trainVisual.vertices.size());
+    std::size_t displayGlyphs = 0U;
+    bool varyingDisplayCoordinates = false;
+    for (const auto& vertex : namedTrain.vertices) {
+        if ((vertex.asset_material & graphics::rail_name_text_marker) == 0U) continue;
+        ++displayGlyphs;
+        const auto surface = (vertex.road_flags >> graphics::road_render_surface_shift) & 0xffU;
+        CHECK(surface == graphics::rail_train_display_surface);
+        CHECK(std::isfinite(vertex.road_coordinates[0]) &&
+            std::isfinite(vertex.road_coordinates[1]));
+        varyingDisplayCoordinates |= vertex.road_coordinates[0] != 0.0F ||
+            vertex.road_coordinates[1] != 0.0F;
+    }
+    CHECK(displayGlyphs > 0U && varyingDisplayCoordinates);
     const auto repeatedNamedTrain = graphics::build_commuter_train_visual(commuterPreset,namedPlacement);
     CHECK(namedTrain.indices==repeatedNamedTrain.indices);
     CHECK(namedTrain.vertices.size()==repeatedNamedTrain.vertices.size());
@@ -367,6 +414,29 @@ int main() {
             namedTrain.vertices.size()*sizeof(namedTrain.vertices.front()))!=0);
     CHECK(std::all_of(renamedTrain.indices.begin(),renamedTrain.indices.end(),
         [&](auto i){return i<renamedTrain.vertices.size();}));
+
+    // A car's stored display supplies an unnamed placement, while a live
+    // destination remains authoritative over changes to that stored value.
+    auto fallbackTrain = commuterPreset;
+    for (auto& car : fallbackTrain.cars) car.destination_display = "新宿";
+    const auto firstFallback = graphics::build_commuter_train_visual(fallbackTrain,
+        graphics::RailPresetPlacement{});
+    CHECK(std::any_of(firstFallback.vertices.begin(), firstFallback.vertices.end(),
+        [](const auto& vertex) {
+            return (vertex.asset_material & graphics::rail_name_text_marker) != 0U;
+        }));
+    const auto firstExplicit = graphics::build_commuter_train_visual(fallbackTrain,namedPlacement);
+    for (auto& car : fallbackTrain.cars) car.destination_display = "東京";
+    const auto secondFallback = graphics::build_commuter_train_visual(fallbackTrain,
+        graphics::RailPresetPlacement{});
+    CHECK(firstFallback.vertices.size() != secondFallback.vertices.size() ||
+        std::memcmp(firstFallback.vertices.data(),secondFallback.vertices.data(),
+            firstFallback.vertices.size()*sizeof(firstFallback.vertices.front())) != 0);
+    const auto secondExplicit = graphics::build_commuter_train_visual(fallbackTrain,namedPlacement);
+    CHECK(firstExplicit.indices == secondExplicit.indices);
+    CHECK(firstExplicit.vertices.size() == secondExplicit.vertices.size());
+    CHECK(std::memcmp(firstExplicit.vertices.data(),secondExplicit.vertices.data(),
+        firstExplicit.vertices.size()*sizeof(firstExplicit.vertices.front())) == 0);
 #endif
     graphics::RailPresetPlacement invalidPlacement{};
     invalidPlacement.heading_radians = std::numeric_limits<double>::quiet_NaN();
@@ -396,6 +466,30 @@ int main() {
     CHECK(stationVisual.vertices.size() > 1000 && stationVisual.indices.size() > 3000);
     CHECK(std::all_of(stationVisual.indices.begin(),stationVisual.indices.end(),[&](auto index){return index<stationVisual.vertices.size();}));
     CHECK(stationVisual.structural_values.size() == stationVisual.vertices.size());
+    std::array<double, 2U> railInner{{std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::max()}};
+    std::array<double, 2U> railOuter{};
+    std::array<std::size_t, 2U> railHeadVertices{};
+    for (std::size_t index = 0U; index < stationVisual.vertices.size(); ++index) {
+        const auto& vertex = stationVisual.vertices[index];
+        if (stationVisual.structural_values[index] != graphics::rail_track_visual_code ||
+            vertex.color[0] != .77F || vertex.color[1] != .79F ||
+            vertex.color[2] != .76F) continue;
+        const double trackCenter = vertex.position[2] < 0.0F ?
+            -rail::rail_standard_station_track_offset :
+            rail::rail_standard_station_track_offset;
+        const std::size_t trackIndex = trackCenter < 0.0 ? 0U : 1U;
+        const double lateral = std::abs(static_cast<double>(vertex.position[2]) - trackCenter);
+        railInner[trackIndex] = std::min(railInner[trackIndex], lateral);
+        railOuter[trackIndex] = std::max(railOuter[trackIndex], lateral);
+        ++railHeadVertices[trackIndex];
+    }
+    for (std::size_t trackIndex = 0U; trackIndex < railHeadVertices.size(); ++trackIndex) {
+        CHECK(railHeadVertices[trackIndex] >= 16U);
+        CHECK(std::abs((railInner[trackIndex] + railOuter[trackIndex]) * .5 -
+            rail::rail_head_center_offset) < .002);
+        CHECK(std::abs(railInner[trackIndex] * 2.0 - 1.067) < .002);
+    }
 #if defined(_WIN32)
     graphics::RailPresetPlacement stationNamePlacement{};
     stationNamePlacement.station_name="新宿";
@@ -603,6 +697,23 @@ int main() {
     topologyConfig.sample_spacing = 1.0;
     terrain::TerrainHeightfield topologyTerrain(topologyConfig);
     topologyTerrain.update_residency(32.0, 0.0, 2U);
+    // The saved graph may sit above the visible surface. Both a running car
+    // and a stopped car must use the rendered rail bed, without changing the
+    // operational pose or the preview path used when terrain is unavailable.
+    rail::RailVehiclePose heightPose{};
+    heightPose.valid = true;
+    heightPose.edge_id = 1U;
+    heightPose.x = 250.0;
+    heightPose.elevation = 1.0;
+    graphics::RailTrainElevationResolver heightResolver(network, &topologyTerrain);
+    CHECK(std::abs(heightResolver.formation_elevation(heightPose)) < 1.0e-6);
+    CHECK(heightPose.elevation == 1.0);
+    heightPose.dwelling = true;
+    heightPose.station_id = 1U;
+    heightPose.x = 0.0;
+    CHECK(std::abs(heightResolver.formation_elevation(heightPose)) < 1.0e-6);
+    graphics::RailTrainElevationResolver unalignedHeight(network, nullptr);
+    CHECK(unalignedHeight.formation_elevation(heightPose) == 1.0);
     rail::RailNetwork topologyNetwork;
     {
         rail::RailNetwork crossingRail;
@@ -978,6 +1089,16 @@ int main() {
         "Elevated pick", topologyTerrain, 2U, rail::RailElevationMode::Elevated, {},
         rail::RailStationLayout::LocalThreeCar, std::numbers::pi_v<double> * 0.5);
     CHECK(elevatedStation != 0U);
+    const auto elevatedInternal = std::find_if(elevatedPickNetwork.edges().begin(),
+        elevatedPickNetwork.edges().end(), [elevatedStation](const auto& edge) {
+            return edge.station_internal && edge.station_id == elevatedStation;
+        });
+    CHECK(elevatedInternal != elevatedPickNetwork.edges().end());
+    rail::RailVehiclePose elevatedHeightPose{};
+    elevatedHeightPose.edge_id = elevatedInternal->id;
+    elevatedHeightPose.elevation = 6.75;
+    graphics::RailTrainElevationResolver elevatedHeight(elevatedPickNetwork, &topologyTerrain);
+    CHECK(elevatedHeight.formation_elevation(elevatedHeightPose) == 6.75);
     const auto elevatedPort = elevatedPickNetwork.station_port(elevatedStation, 0U, 0U);
     CHECK(elevatedPort.has_value());
     if (elevatedPort) {
@@ -1014,6 +1135,16 @@ int main() {
         "Underground pick", topologyTerrain, 2U, rail::RailElevationMode::Underground, {},
         rail::RailStationLayout::LocalThreeCar);
     CHECK(undergroundStation != 0U);
+    const auto undergroundInternal = std::find_if(undergroundPickNetwork.edges().begin(),
+        undergroundPickNetwork.edges().end(), [undergroundStation](const auto& edge) {
+            return edge.station_internal && edge.station_id == undergroundStation;
+        });
+    CHECK(undergroundInternal != undergroundPickNetwork.edges().end());
+    rail::RailVehiclePose undergroundHeightPose{};
+    undergroundHeightPose.edge_id = undergroundInternal->id;
+    undergroundHeightPose.elevation = -5.5;
+    graphics::RailTrainElevationResolver undergroundHeight(undergroundPickNetwork, &topologyTerrain);
+    CHECK(undergroundHeight.formation_elevation(undergroundHeightPose) == -5.5);
     const auto undergroundPort = undergroundPickNetwork.station_port(undergroundStation, 0U, 0U);
     CHECK(undergroundPort.has_value());
     if (undergroundPort) {
@@ -1727,11 +1858,9 @@ int main() {
         0.0, 0.0, 0.0, &verticalMetrics));
     CHECK(verticalSlice.revision() == revisionBeforeRailVisualAppend);
     // This 10-car reference now includes real line/destination lettering on
-    // both sides and both cabs, plus named station signs. Merged glyph rows
-    // measure 70,768 vertices / 216,744 indices on Windows (down from
-    // 90,376 / 275,568 before merging). Keep a bounded 80k / 240k budget with
-    // modest allowance for system-font glyph differences; the old 60k / 180k
-    // budget covered unlettered stock only.
+    // both sides and both cabs, plus named station signs. Keep the existing
+    // 80k / 240k budget while adding cab/roof detail and LED text, with modest
+    // allowance for system-font glyph differences.
     std::cout << "Reference formation: " << verticalMetrics.vertices << " vertices, "
         << verticalMetrics.indices << " indices\n";
     CHECK(verticalMetrics.vertices > 2'000U && verticalMetrics.vertices < 80'000U);
@@ -1758,6 +1887,34 @@ int main() {
         dynamicTrainMetrics.additional_uploads == 1U);
     CHECK(dynamicTrainMesh.vertices.size() == dynamicTrainMetrics.vertices &&
         dynamicTrainMesh.indices.size() == dynamicTrainMetrics.indices);
+    // The placed stations above are authored at their saved elevation; use
+    // the same unbound graph to exercise surface-render alignment instead.
+    graphics::RoadRenderMesh unalignedSurfaceTrainMesh;
+    CHECK(verticalSlice.build_train_visuals(unalignedSurfaceTrainMesh, legacyStationReload));
+    graphics::RoadRenderMesh surfaceAlignedTrainMesh;
+    CHECK(verticalSlice.build_train_visuals(surfaceAlignedTrainMesh, legacyStationReload,
+        nullptr, 0U, ~0U, 1.0, &topologyTerrain));
+    CHECK(surfaceAlignedTrainMesh.vertices.size() == unalignedSurfaceTrainMesh.vertices.size());
+    CHECK(surfaceAlignedTrainMesh.structural_values.size() == surfaceAlignedTrainMesh.vertices.size());
+    std::size_t alignedDisplayVertices = 0U;
+    double alignedWheelBottom = std::numeric_limits<double>::infinity();
+    for (std::size_t index = 0U; index < surfaceAlignedTrainMesh.vertices.size(); ++index) {
+        const auto& aligned = surfaceAlignedTrainMesh.vertices[index];
+        const auto& unaligned = unalignedSurfaceTrainMesh.vertices[index];
+        const auto surface = (aligned.road_flags >> graphics::road_render_surface_shift) & 0xffU;
+        if (surface == graphics::rail_train_display_surface &&
+            surfaceAlignedTrainMesh.structural_values[index] == graphics::rail_train_visual_code) {
+            CHECK(std::abs((static_cast<double>(unaligned.position[1]) -
+                static_cast<double>(aligned.position[1])) - 1.0) < 1.0e-4);
+            ++alignedDisplayVertices;
+        }
+        if (aligned.color[0] == .57F && aligned.color[1] == .60F &&
+            aligned.color[2] == .62F)
+            alignedWheelBottom = std::min(alignedWheelBottom,
+                static_cast<double>(aligned.position[1]));
+    }
+    CHECK(alignedDisplayVertices > 0U);
+    CHECK(std::abs(alignedWheelBottom - graphics::rail_train_contact_height) < 0.004);
     graphics::RoadRenderMesh cabTrainMesh;
     app::RailVerticalSliceMeshMetrics cabTrainMetrics;
     const auto cabPose = verticalSlice.train_poses().front();

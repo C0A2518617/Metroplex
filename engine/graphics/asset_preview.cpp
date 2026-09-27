@@ -92,6 +92,15 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material) no
         flags|=storefront_glazing_material_marker|
             (*storefront<<storefront_glazing_family_shift);
     }
+    if (material->name=="Architectural clear glazing" && material->texture.empty() &&
+        material->alpha_mode==assets::AssetAlphaMode::Opaque)
+        flags|=clear_glazing_material_marker;
+    if (material->texture.empty() && material->alpha_mode==assets::AssetAlphaMode::Opaque) {
+        if (material->name.starts_with("Metropolitan public glazing"))
+            flags |= architectural_lighting_material_marker | public_glazing_material_marker;
+        else if (material->name.starts_with("Metropolitan continuous emission"))
+            flags |= architectural_lighting_material_marker;
+    }
     return flags;
 }
 
@@ -363,6 +372,45 @@ bool append_cylinder(RoadRenderMesh& mesh, const assets::AssetDocument& document
     return true;
 }
 
+bool append_sphere(RoadRenderMesh& mesh, const assets::AssetDocument& document,
+    const assets::AssetObject& object, Point offset,
+    const std::vector<std::uint32_t>& texture_slots,
+    AssetPreviewLimits limits, std::string* error) {
+    const float rx=object.dimensions[0]*.5F;
+    const float ry=object.dimensions[1]*.5F;
+    const float rz=object.dimensions[2]*.5F;
+    const auto stacks=std::max(4U,object.segments/2U);
+    constexpr float pi=3.14159265358979323846F;
+    const auto point=[&](float latitude,float longitude) {
+        const Point local{std::cos(latitude)*std::sin(longitude)*rx,
+            std::sin(latitude)*ry,
+            std::cos(latitude)*std::cos(longitude)*rz};
+        return object_point(local,object,offset);
+    };
+    const auto triangle=[&](std::array<Point,3> corners) {
+        return append_triangle(mesh,document,texture_slots,object.face_materials[0],
+            corners,{{{0,0},{1,0},{.5F,1}}},limits,error);
+    };
+    for(std::uint32_t stack=0;stack<stacks;++stack) {
+        const float lower=-pi*.5F+pi*static_cast<float>(stack)/stacks;
+        const float upper=-pi*.5F+pi*static_cast<float>(stack+1U)/stacks;
+        for(std::uint32_t segment=0;segment<object.segments;++segment) {
+            const float a0=2.F*pi*static_cast<float>(segment)/object.segments;
+            const float a1=2.F*pi*static_cast<float>(segment+1U)/object.segments;
+            if(stack==0U) {
+                if(!triangle({point(-pi*.5F,a0),point(upper,a1),point(upper,a0)})) return false;
+            } else if(stack+1U==stacks) {
+                if(!triangle({point(lower,a0),point(lower,a1),point(pi*.5F,a0)})) return false;
+            } else {
+                const auto p00=point(lower,a0),p01=point(lower,a1);
+                const auto p10=point(upper,a0),p11=point(upper,a1);
+                if(!triangle({p00,p01,p11}) || !triangle({p00,p11,p10})) return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const std::vector<std::uint32_t>& texture_slots, AssetPreviewLimits limits,
     std::string* error) {
@@ -383,6 +431,8 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                         success=append_plane(mesh,document,object,offset,texture_slots,limits,error);
                     else if (object.kind==assets::AssetObjectKind::Cylinder)
                         success=append_cylinder(mesh,document,object,offset,texture_slots,limits,error);
+                    else if (object.kind==assets::AssetObjectKind::Sphere)
+                        success=append_sphere(mesh,document,object,offset,texture_slots,limits,error);
                     if (!success) return false;
                 }
     }

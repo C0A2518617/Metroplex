@@ -2,6 +2,11 @@
 #include "engine/graphics/asset_preview.h"
 #include "engine/app/population_city_fixture.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/japan_large_facilities.h"
+#include "engine/assets/business_identity.h"
+#include "engine/building/zoned_parcel_bridge.h"
+#include "engine/land_use/zoning_placement.h"
+#include "engine/transport/road_corridor.h"
 #include "engine/ui/inspection.h"
 #include <iostream>
 #include <stdexcept>
@@ -95,6 +100,91 @@ int main() {
         }
         check(large_sites>0 && metropolitan_choices>0,"metropolitan assets reachable in real collision-checked city parcels");
         std::cout<<large_sites<<" large city sites, "<<metropolitan_choices<<" metropolitan selections\n";
+        for (const std::size_t index : {28U, 33U}) {
+            const auto& asset = catalog.assets()[index];
+            const auto& doc = asset.document;
+            const bool office = index == 28U;
+            check(doc.id == assets::make_test_asset_uuid(0x47524F5741424C45ULL + index) &&
+                asset.revision.revision == 1U, "large facility retains saved asset identity");
+            check(doc.name == (office ? "Metroplex Tower" : "Civic Market Tower"), "large facility name");
+            check(doc.growable.footprint_width == (office ? 30.F : 36.F) &&
+                doc.growable.footprint_depth == (office ? 26.F : 28.F), "large facility site contract");
+            std::string error;
+            check(assets::validate(doc, &error), doc.name + ": " + error);
+            check(doc.objects.size() < 450U, doc.name + ": object budget");
+            // Test actual cross-sections and traversable public space, not
+            // just presence of decorative objects with expected names.
+            const auto podium = skyline_section(doc, 8.F);
+            const auto upper = skyline_section(doc, office ? 73.F : 48.F);
+            check(podium[0] > upper[0] * 1.35F && podium[1] > upper[1] * 1.35F,
+                doc.name + ": real broad podium and occupied upper setback");
+            for (const auto& object : doc.objects) {
+                const std::array<float,3> approach{0.F, 1.8F, office ? 7.6F : 10.4F};
+                check(!contains(object, approach), doc.name + ": public entrance route blocked");
+                if (!office)
+                    check(!contains(object, {0.F, 1.8F, 6.7F}), "department store vestibule route blocked");
+            }
+            bool selected_on_large_site = false, selected_in_city = false;
+            for (std::uint64_t seed = 0; seed < 512; ++seed) {
+                const auto small = catalog.select(doc.growable.use, assets::GrowableBuildingDensity::High,
+                    3, 16.F, 11.F, seed);
+                check(!small || small->revision.id != doc.id, "large facility fits an undersized parcel");
+                const auto large = catalog.select(doc.growable.use, assets::GrowableBuildingDensity::High,
+                    3, 36.F, 28.F, seed);
+                selected_on_large_site |= large && large->revision.id == doc.id;
+            }
+            // Exercise the player's painted high-density frontage path. The
+            // fixed 200K map need not contain both uses at these site sizes.
+            world::ChunkWorld zoning_world({0U, 4U, 0xB81D63U});
+            transport::RoadNetworkSource roads;
+            check(roads.add_node({1U, {10.0, 20.0}, {}}), "facility road start");
+            check(roads.add_node({2U, {82.0, 20.0}, {}}), "facility road end");
+            check(roads.add_segment({1U, 1U, 2U, transport::RoadProfile::Local,
+                transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}), "facility road");
+            land_use::ZoningSystem zoning(zoning_world, {.chunk_world_size = 128.0});
+            const auto cells = land_use::build_roadside_zoning_grid(roads, 46.0, 20.0,
+                {.cell_size=1.0, .frontage_depth=4.0, .query_radius=45.0, .maximum_cells=4096U});
+            check(!zoning.create_rectangles(cells, office ? land_use::ZoningDesignationType::Office :
+                land_use::ZoningDesignationType::Commercial, 3).empty(), "facility frontage zoning cells");
+            const double street_edge = 20.0 + transport::road_corridor_type(transport::RoadProfile::Local).total_width * .5;
+            check(zoning.create_rectangle({10.0, street_edge, 82.0, street_edge + 30.0},
+                office ? land_use::ZoningDesignationType::Office : land_use::ZoningDesignationType::Commercial, 3) != 0U,
+                "facility high-density zoning paint");
+            const auto formation = building::build_zoned_parcel_formation(zoning_world, zoning, roads,
+                {.chunk_world_size=128.0, .frontage_cell_size=1.0, .minimum_frontage=4.0,
+                    .maximum_frontage=36.0, .low_density_maximum_frontage=10.0,
+                    .medium_density_maximum_frontage=12.0, .parcel_depth=11.0, .high_density_maximum_depth=28.0});
+            for (const auto& chunk : formation) for (const auto& parcel : chunk.candidates) {
+                const auto& f = parcel.footprint;
+                for (std::uint64_t seed = 0; seed < 512 && !selected_in_city; ++seed) {
+                    const auto selected = catalog.select(doc.growable.use, assets::GrowableBuildingDensity::High,
+                        3, static_cast<float>(f.width), static_cast<float>(f.depth), seed,
+                        static_cast<float>(f.center_x), static_cast<float>(f.center_z));
+                    selected_in_city = selected && selected->revision.id == doc.id;
+                }
+            }
+            check(selected_on_large_site && selected_in_city, doc.name + ": unreachable through player zoning");
+            graphics::RoadRenderMesh full, compact, detail;
+            check(graphics::build_asset_preview_mesh(asset_root, doc, full, &error), error);
+            graphics::AssetPreviewLimits limits; limits.compact_facade_panels = true;
+            check(graphics::build_asset_preview_mesh(asset_root, doc, compact, &error, limits), error);
+            limits.compact_facade_panels = false; limits.facade_detail_only = true;
+            check(graphics::build_asset_preview_mesh(asset_root, doc, detail, &error, limits), error);
+            check(!detail.vertices.empty() && full.vertices.size() < 36000U &&
+                full.indices.size() == compact.indices.size() + detail.indices.size(), doc.name + ": full/compact/detail contract");
+            float top = 0;
+            for (const auto& v : full.vertices) {
+                check(std::isfinite(v.position[0]) && std::isfinite(v.position[1]) && std::isfinite(v.position[2]), "finite facility vertices");
+                check(std::abs(v.position[0]) <= doc.growable.footprint_width * .5F + .025F &&
+                    std::abs(v.position[2]) <= doc.growable.footprint_depth * .5F + .025F && v.position[1] >= -.025F,
+                    doc.name + ": compiled mesh exceeds parcel");
+                top = std::max(top, v.position[1]);
+            }
+            check(top >= (office ? 83.F : 57.F) && top <= (office ? 84.1F : 58.1F), doc.name + ": authored height");
+            check(assets::signed_building_name(doc) == doc.name, "tenant sign cannot rename whole facility");
+            std::cout << index << ' ' << doc.name << ": " << doc.objects.size() << " objects, "
+                << full.vertices.size() << " vertices, height=" << top << '\n';
+        }
         for(std::size_t index=73;index<81;++index) {
             const auto doc=assets::make_metropolitan_building(index);
             const auto& spec=assets::metropolitan_buildings::definitions[index-73];

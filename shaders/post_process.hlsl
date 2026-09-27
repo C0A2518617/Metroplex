@@ -60,6 +60,7 @@ cbuffer PostProcessConstants : register(b0) {
     float4 localLamps[64]; // view-space emitter xyz, physical influence radius
     float4 localLampUpCutoff; // world-up in view space, selection fade distance
     float4 atmosphereEye; // absolute camera eye XYZ, independent of view span
+    float4 sceneClearColor; // background RGB before transparent scene overlays
 };
 
 bool cinemaEnabled() { return atmosphericWeatherPacked >= 4.0f; }
@@ -858,15 +859,22 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
     const float sceneDepthValue = sceneDepth.SampleLevel(linearClamp, input.uv, 0.0f);
     color=cinemaScreenLighting(input.uv,sceneDepthValue,color,localOcclusionEnabled);
     color=cinemaLens(input.uv,sceneDepthValue,color);
+    if (sceneDepthValue >= 0.999999f) {
+        const float4 scene = hdrScene.SampleLevel(linearClamp,input.uv,0);
+        const float coverage = saturate(scene.a);
+        const float3 sky = atmosphericSky(skyRay(input.uv));
+        // No-depth-write smoke/flames must survive sky replacement. The HDR
+        // alpha channel starts at zero and tracks source-over coverage here;
+        // opaque material alpha/reflection metadata is unchanged elsewhere.
+        color = coverage > .0001f ? max(0.0f,scene.rgb-sceneClearColor.rgb*(1-coverage)) +
+            sky*(1-coverage) : sky;
+    }
     if (nightFactor > 0.01f || cinemaEnabled()) {
         // Two reduced-resolution scales separate tight window halos from the
         // broader station/street-light falloff without blurring daytime edges.
         const float3 tightBloom = bloomHalf.SampleLevel(linearClamp, input.uv, 0.0f).rgb;
         const float3 broadBloom = bloomQuarter.SampleLevel(linearClamp, input.uv, 0.0f).rgb;
         color += (tightBloom * 0.034f + broadBloom * 0.064f) * (cinemaEnabled()?1.0f:nightFactor);
-    }
-    if (sceneDepthValue >= 0.999999f) {
-        color = atmosphericSky(skyRay(input.uv));
     }
     const float centerDepth = linearViewDepth(sceneDepthValue);
     const float atmosphericStrength = atmosphericStrengthValue();

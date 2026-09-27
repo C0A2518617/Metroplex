@@ -44,7 +44,7 @@ float hash_corner(int x, int z, std::uint32_t seed) noexcept {
 
 TerrainMaterialPreset terrain_material_preset(TerrainFixture fixture) noexcept {
     TerrainMaterialPreset preset{};
-    if (fixture == TerrainFixture::Coastal) {
+    if (fixture == TerrainFixture::Coastal || terrain_fixture_is_japan(fixture)) {
         preset.grass[0] = 0.32F; preset.grass[1] = 0.46F; preset.grass[2] = 0.22F;
         preset.ocean_shore_width = 22.0F;
         preset.lake_shore_width = 10.0F;
@@ -251,7 +251,8 @@ TerrainMaterialSample evaluate_terrain_material(const TerrainMaterialInput& inpu
     sample.rock = saturate(sample.rock + highland * preset.highland_rock * (0.75F + sample.lod * 0.35F));
     const float shore_width = input.water_type == WaterBodyType::Ocean ? preset.ocean_shore_width :
         input.water_type == WaterBodyType::River ? preset.river_shore_width : preset.lake_shore_width;
-    const bool height_shore_allowed = input.fixture == TerrainFixture::Coastal || input.fixture == TerrainFixture::RiverValley;
+    const bool height_shore_allowed = input.fixture == TerrainFixture::Coastal ||
+        input.fixture == TerrainFixture::RiverValley || terrain_fixture_is_japan(input.fixture);
     const float height_shore = height_shore_allowed ?
         (1.0F - smoothstep(0.05F, std::max(0.5F, shore_width), std::max(0.0F, sample.altitude))) : 0.0F;
     const float packed_shore = input.near_water ? (1.0F - sample.water_proximity) : 0.0F;

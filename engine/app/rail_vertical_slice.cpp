@@ -785,13 +785,15 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
     const rail::RailNetwork& network, RailVerticalSliceMeshMetrics* metrics,
     rail::RailServiceId hidden_service,
     std::uint32_t hidden_trainset,
-    double fixed_tick_interpolation) const {
+    double fixed_tick_interpolation, const terrain::TerrainHeightfield* terrain,
+    const graphics::RoadRenderBounds* render_bounds) const {
     if (metrics != nullptr) *metrics = {};
     train_mesh = {};
     if (train_visible_) {
         if (train_vehicle_runtime_ == nullptr) return false;
         const auto states = train_vehicle_runtime_->states();
         const auto poses = train_vehicle_runtime_->poses();
+        graphics::RailTrainElevationResolver train_elevations(network, terrain, render_bounds);
         const double interpolation = std::clamp(fixed_tick_interpolation, 0.0, 1.0);
         if (states.empty() || states.size() != poses.size()) return false;
         std::size_t visible_pose_count = 0U;
@@ -834,6 +836,7 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                     car_pose->x -= std::cos(car_pose->heading_radians) * rewind;
                     car_pose->z -= std::sin(car_pose->heading_radians) * rewind;
                 }
+                car_pose->elevation = train_elevations.formation_elevation(*car_pose);
                 const auto doors=graphics::rail_door_visual(network,states[index],poses[index],
                     train_vehicle_runtime_->visual_dwell_seconds(network,index));
                 car_placements.push_back({car_pose->x, car_pose->z,
@@ -841,6 +844,7 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                     train_vehicle_runtime_->visual_route_metres(index),doors.opening,doors.side});
                 if (const auto* service=find_service(network,poses[index].service_id)) {
                     car_placements.back().line_name=service->name;
+                    car_placements.back().service_type=service->type;
                     if (!service->stops.empty()) {
                         const auto terminal=states[index].travelling_forward?service->stops.back():service->stops.front();
                         for (const auto& station:network.stations()) if (station.id==terminal) {

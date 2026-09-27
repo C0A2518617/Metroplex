@@ -223,6 +223,7 @@
     '生活インフラ':'Utilities', '教育':'Education', '地区':'Districts', '撤去':'Demolish', '予算':'Budget',
     'クリックして情報ビューを表示':'Click to open the relevant info view',
     'グラフ':'Statistics', '路線図':'Routes', 'マップ':'Map', '建設':'Construction', '建設補助':'Construction Aids',
+    '日本の標高':'Japan elevation', '地理院タイル（標高タイル）を加工して作成':'Created by processing GSI elevation tiles',
     '難易度':'Difficulty', '集落マイルストーン達成後に利用できます':'Unlocks after the Settlement milestone',
     'アクティビティ':'Activities', 'ランドマーク':'Landmarks', '公共安全':'Public Safety', '特殊建設':'Special Buildings',
     '追加アセットまとめ':'Additional Assets', '鉄道':'Rail', 'バス':'Bus', '警察':'Police', '消防':'Fire',

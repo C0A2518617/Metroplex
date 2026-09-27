@@ -29,7 +29,12 @@ inline float growable_skyline_vertical_scale(std::uint16_t floors) noexcept {
 
 inline float growable_authored_vertical_scale(std::uint16_t floors,
     float authored_height,float fitted_scale,float height_variation,
-    bool metropolitan_authored) noexcept {
+    bool metropolitan_authored, bool fixed_storeys = false) noexcept {
+    // Large public facilities contain metre-authored entrances and storeys.
+    // Preserve their proportions even when an old save fits the new asset to
+    // a smaller parcel or carries an unrelated simulation floor count.
+    if (fixed_storeys && std::isfinite(height_variation) && height_variation > 0.F)
+        return 1.F / height_variation;
     const auto legacy=growable_skyline_vertical_scale(floors);
     // Metre-authored towers already contain their occupied storeys, doors and
     // crowns. A 72-floor simulation binding must not stretch a 46m tenant
@@ -186,6 +191,8 @@ struct GrowableBuildingPhysicalBounds {
     double base_elevation = 0, height = 0;
     std::uint64_t visual_seed = 0;
     building::BuildingUse use = building::BuildingUse::Residential;
+    std::array<std::array<float,3>,8> fire_surface_sources{};
+    std::uint8_t fire_surface_source_count = 0;
 };
 struct GrowablePhysicalBoundsMetrics {
     std::size_t template_builds = 0, template_scans = 0, cache_hits = 0;

@@ -284,6 +284,18 @@ struct BuildingName {
     std::uint32_t generation = 0;
     std::array<char, 192> text{};
 };
+enum class BuildingFirePhase : std::uint8_t {
+    Ignition, Growing, FullyDeveloped, Dying, Burned,
+};
+
+// Sparse, authoritative fire state. Visual effects are derived from this record.
+struct BuildingFireState {
+    BuildingReference building{};
+    BuildingFirePhase phase = BuildingFirePhase::Ignition;
+    float intensity = 0.0F;
+    std::uint32_t phase_ticks = 0;
+    std::uint64_t last_tick = 0;
+};
 struct ParcelBuildingPersistentState {
     ParcelBuildingConfig config{};
     std::vector<ParcelRecord> parcels;
@@ -302,6 +314,7 @@ struct ParcelBuildingPersistentState {
     bool has_update_tick = false;
     std::vector<BuildingAssetBinding> asset_bindings;
     std::vector<BuildingName> names;
+    std::vector<BuildingFireState> fires;
 };
 
 struct BuildingCreationRequest {
@@ -350,6 +363,11 @@ public:
     [[nodiscard]] std::vector<BuildingReference> create_buildings(
         std::span<const BuildingCreationRequest> requests);
     bool demolish(BuildingReference building);
+    bool ignite(BuildingReference building, std::uint64_t tick);
+    bool extinguish(BuildingReference building);
+    void advance_fires(std::uint64_t tick);
+    [[nodiscard]] const BuildingFireState* fire_state(BuildingReference building) const noexcept;
+    [[nodiscard]] std::span<const BuildingFireState> fires() const noexcept { return fires_; }
     ParcelBuildingMetrics tick(std::uint64_t tick, std::span<const ParcelDevelopmentInput> inputs,
         bool force = false);
     BuildingReference force_develop(ParcelReference parcel, const ParcelDevelopmentInput& input,
@@ -458,6 +476,7 @@ private:
     const assets::GrowableBuildingCatalog* growable_assets_ = nullptr;
     std::vector<BuildingAssetBinding> asset_bindings_;
     std::vector<BuildingName> names_;
+    std::vector<BuildingFireState> fires_;
 };
 
 } // namespace metroplex::building

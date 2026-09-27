@@ -15,6 +15,7 @@
 #include "engine/graphics/vegetation_visibility.h"
 #include "engine/graphics/vegetation_render_data.h"
 #include "engine/graphics/weather_visual.h"
+#include "engine/graphics/building_visual_event.h"
 #include "engine/terrain/terrain_material.h"
 #include "engine/ui/player_ui_render.h"
 
@@ -24,6 +25,7 @@
 #include <wrl/client.h>
 
 #include <cstdint>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <limits>
@@ -133,6 +135,7 @@ public:
     // of the cursor/overlay preview prevents a full-city CPU copy and upload
     // whenever the pointer moves.
     void set_authored_building_mesh(const RoadRenderMesh& mesh);
+    void set_pv_overview_overlay(bool enabled) noexcept { pv_overview_overlay_ = enabled; }
     // Base tiles are independent of optional selected facade details. Staging
     // never changes visible geometry; a complete batch commits atomically.
     bool stage_authored_building_tile(std::uint64_t key, std::uint64_t revision,
@@ -170,6 +173,7 @@ public:
     // have been queued. The renderer's normal fence retirement owns eviction.
     bool stage_building_detail(std::uint64_t key, const RoadRenderMesh& mesh,
         std::size_t budget = 2U * 1024U * 1024U);
+    void set_building_visual_events(std::span<const BuildingVisualEvent> events);
     void set_preview_mesh(const RoadRenderMesh& mesh);
     [[nodiscard]] std::uint64_t preview_revision() const noexcept { return preview_revision_; }
     void set_information_regions(std::span<const InformationColorRegion> regions, std::uint64_t revision);
@@ -201,7 +205,8 @@ public:
         terrain_seed_ = seed;
         terrain_water_level_ = water_level;
         terrain_debug_mode_ = debug;
-        terrain_owns_water_surface_ = terrain::terrain_generator_is_hachiyo(generator_version);
+        terrain_owns_water_surface_ = terrain::terrain_generator_is_hachiyo(generator_version) ||
+            terrain::terrain_fixture_is_japan(fixture);
     }
     void set_vsync(bool enabled) noexcept { vsync_ = enabled; }
     void set_shadow_cache(bool enabled) noexcept { shadow_cache_enabled_ = enabled; }
@@ -544,6 +549,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Fence> fence_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> authored_opaque_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> authored_glass_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_instance_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> foliage_instance_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;
@@ -729,8 +736,10 @@ private:
     std::size_t building_texture_bytes_ = 0;
     std::unique_ptr<Dx12Buffer> authored_building_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> authored_building_index_buffer_;
+    std::unique_ptr<Dx12Buffer> authored_glass_index_buffer_;
     std::unique_ptr<Dx12Buffer> authored_building_traffic_buffer_;
     std::uint32_t authored_building_index_count_ = 0U;
+    std::uint32_t authored_glass_index_count_ = 0U;
     std::size_t authored_building_used_bytes_ = 0U;
     std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_prototype_vertex_buffers_{};
     std::array<std::unique_ptr<Dx12Buffer>, 4U> foliage_prototype_index_buffers_{};
@@ -765,8 +774,8 @@ private:
     bool vegetation_visibility_dirty_ = true;
     bool vegetation_shadow_visibility_dirty_ = true;
     // Immutable worker-prepared tiles stay on the GPU across camera motion.
-    // A complete replacement is staged separately; no half-ready LOD scene is
-    // exposed, and superseding requests never starve an in-flight install.
+    // Replacement tiles are staged separately. Ready tiles can draw immediately
+    // while old matching tiles remain until their replacements are uploaded.
     struct ResidentVegetationTile {
         std::shared_ptr<const PreparedVegetationTile> data;
         std::unique_ptr<Dx12Buffer> buffer;
@@ -787,6 +796,7 @@ private:
     std::size_t vegetation_staging_cursor_ = 0U;
     std::uint64_t vegetation_scene_revision_ = 0U;
     bool resident_vegetation_mode_ = false;
+    bool pv_overview_overlay_ = false;
     std::vector<VegetationDraw> vegetation_color_draws_;
     std::array<std::vector<VegetationDraw>,3U> vegetation_shadow_draws_;
     void clear_resident_vegetation();
@@ -802,6 +812,7 @@ private:
         std::array<std::size_t, 3> progress{}, sizes{};
         MeshVisibilityRange bounds{}, next_bounds{};
         std::vector<MeshVisibilityRange> smoke_ranges, next_smoke_ranges;
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> glass_ranges, next_glass_ranges;
         std::uint64_t revision = 0, next_revision = 0;
         std::size_t bytes = 0, next_bytes = 0;
         std::uint32_t count = 0, next_count = 0;
@@ -831,7 +842,8 @@ private:
     std::vector<std::uint64_t> selected_building_details_;
     std::uint64_t building_detail_revision_ = 0, building_detail_clock_ = 0,
         building_detail_generation_ = 1;
-    UploadDeltaTracker authored_vertex_delta_, authored_index_delta_, authored_traffic_delta_;
+    UploadDeltaTracker authored_vertex_delta_, authored_index_delta_, authored_traffic_delta_,
+        authored_glass_index_delta_;
     AuthoredUploadMetrics authored_upload_metrics_;
     bool full_authored_uploads_ = false;
     bool authored_culling_ = true;
@@ -853,6 +865,13 @@ private:
     std::unique_ptr<Dx12Buffer> preview_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> preview_traffic_buffers_[frame_count];
     std::uint64_t preview_buffer_revisions_[frame_count]{};
+    std::unique_ptr<Dx12Buffer> fire_vertex_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> fire_index_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> fire_traffic_buffers_[frame_count];
+    std::uint64_t fire_buffer_revisions_[frame_count]{};
+    std::vector<SelectedBuildingVisualEvent> selected_fire_events_;
+    RoadRenderMesh pending_fire_;
+    std::uint64_t fire_revision_ = 1;
     RoadRenderMesh pending_preview_;
     std::uint64_t preview_revision_ = 1;
     float information_view_strength_ = 0.0F;

@@ -32,7 +32,14 @@ ATM_INLINE float atmosphere_height_optical_length(float distanceMetres,
     const float averageDensity = delta < 0.001f ?
         ATM_EXP(-(start + end) * 0.5f / scale) :
         ATM_EXP(-ATM_MIN(start, end) / scale) * (1.0f - ATM_EXP(-delta)) / delta;
-    return ATM_MAX(distanceMetres, 0.0f) * averageDensity;
+    // At map scale the eye can be hundreds of kilometres above the terrain.
+    // Only the segment inside the 12 km atmosphere contributes optical depth.
+    // Using the entire camera-to-ground ray after clamping its endpoints would
+    // make a national view opaque blue regardless of the actual terrain.
+    const float fullHeightSpan = ATM_ABS(surfaceHeight - eyeHeight);
+    const float airFraction = fullHeightSpan > 0.001f ?
+        ATM_CLAMP(ATM_ABS(end - start) / fullHeightSpan, 0.0f, 1.0f) : 1.0f;
+    return ATM_MAX(distanceMetres, 0.0f) * airFraction * averageDensity;
 }
 
 struct AtmosphereOpticalDepth {

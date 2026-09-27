@@ -24,6 +24,7 @@ $required = @(
     'shaders\foliage_instanced_vs.cso',
     'shaders\foliage_transition_ps.cso',
     'shaders\basic_ps.cso',
+    'shaders\authored_opaque_ps.cso',
     'shaders\terrain_shadow_ps.cso',
     'shaders\opaque_overlay_ps.cso',
     'shaders\opaque_overlay_depth_ps.cso',

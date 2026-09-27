@@ -418,6 +418,9 @@ button.status {
 #performanceSimulationSpeed.lagging { color:#ffbe55; }
 .performance-hud strong { color:#7de2ff; font-size:13px; }
 .performance-hud.slow strong { color:#ffbe55; }
+.performance-hud #performanceCameraPosition,
+.performance-hud #performanceCameraRotation,
+.performance-hud #performanceTerrainState { white-space:nowrap; color:#b9d1d9; }
 
 .side-panel {
   position:absolute;
@@ -2669,6 +2672,11 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   background:linear-gradient(145deg,#263b42,#15242a);
   border:1px solid #081216;
 }
+.terrain-seed-preview canvas.japan-map {
+  width:min(100%,320px);
+  aspect-ratio:1;
+  margin-inline:auto;
+}
 .terrain-seed-preview-caption {
   display:flex;
   justify-content:space-between;
@@ -2708,6 +2716,9 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 @media (max-width: 1450px) {
   .performance-hud { min-width:58px; align-items:center; }
   .performance-hud #performanceDetail { display:none; }
+  .performance-hud #performanceCameraPosition,
+  .performance-hud #performanceCameraRotation,
+  .performance-hud #performanceTerrainState { display:none; }
 }
 .system-btn {
   min-height:31px;

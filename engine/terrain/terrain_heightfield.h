@@ -25,7 +25,7 @@ struct TerrainPageCoordHash {
     [[nodiscard]] std::size_t operator()(TerrainPageCoord coord) const noexcept;
 };
 
-enum class TerrainFixture : std::uint8_t { Flat, Rolling, Ridge, Coastal, RiverValley };
+enum class TerrainFixture : std::uint8_t { Flat, Rolling, Ridge, Coastal, RiverValley, Japan, JapanFull };
 enum class TerrainSampleStatus : std::uint8_t { Resident, NotResident, InvalidCoordinate };
 
 inline constexpr std::uint32_t terrain_generator_legacy_version = 1U;
@@ -40,12 +40,19 @@ inline constexpr std::uint32_t terrain_generator_alpine_blueprint_version = 9U;
 inline constexpr std::uint32_t terrain_generator_alpine_hachiyo_version = 10U;
 inline constexpr std::uint32_t terrain_generator_confluence_blueprint_version = 11U;
 inline constexpr std::uint32_t terrain_generator_erosion_blueprint_version = 12U;
+inline constexpr std::uint32_t terrain_generator_expansive_blueprint_version = 13U;
+inline constexpr std::uint32_t terrain_generator_japan_dem_version = 14U;
+inline constexpr std::uint32_t terrain_generator_japan_full_version = 15U;
 inline constexpr std::uint32_t terrain_generator_max_supported_version =
-    terrain_generator_erosion_blueprint_version;
+    terrain_generator_japan_full_version;
+[[nodiscard]] inline bool terrain_fixture_is_japan(TerrainFixture fixture) noexcept {
+    return fixture == TerrainFixture::Japan || fixture == TerrainFixture::JapanFull;
+}
 [[nodiscard]] inline bool terrain_generator_is_alpine_blueprint(std::uint32_t version) noexcept {
     return version == terrain_generator_alpine_blueprint_version ||
         version == terrain_generator_confluence_blueprint_version ||
-        version == terrain_generator_erosion_blueprint_version;
+        version == terrain_generator_erosion_blueprint_version ||
+        version == terrain_generator_expansive_blueprint_version;
 }
 [[nodiscard]] inline bool terrain_generator_is_blueprint(std::uint32_t version) noexcept {
     return version == terrain_generator_blueprint_version ||
@@ -59,7 +66,8 @@ inline constexpr std::uint32_t terrain_generator_max_supported_version =
 }
 
 [[nodiscard]] inline bool terrain_has_standing_water(TerrainFixture fixture) noexcept {
-    return fixture == TerrainFixture::Coastal || fixture == TerrainFixture::RiverValley;
+    return fixture == TerrainFixture::Coastal || fixture == TerrainFixture::RiverValley ||
+        terrain_fixture_is_japan(fixture);
 }
 
 struct TerrainConfig {

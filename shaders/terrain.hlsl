@@ -281,9 +281,9 @@ float3 woodlandFloorAlbedo(float3 normalizedWoodland, float2 worldXZ) {
     // tree shadows, not a second baked green shadow in the terrain albedo.
     // Litter mixes with living undergrowth; a bare brown litter mean alone
     // made distant wooded hills read as exposed soil when crowns became small.
-    const float3 riparianFloor = float3(.095f, .135f, .065f);
-    const float3 denseForestFloor = float3(.120f, .140f, .075f);
-    const float3 sparseForestFloor = float3(.142f, .158f, .075f);
+    const float3 riparianFloor = float3(.175f, .245f, .115f);
+    const float3 denseForestFloor = float3(.190f, .255f, .115f);
+    const float3 sparseForestFloor = float3(.215f, .285f, .135f);
     float3 woodlandFloor = riparianFloor * normalizedWoodland.x +
         denseForestFloor * normalizedWoodland.y +
         sparseForestFloor * normalizedWoodland.z;
@@ -293,8 +293,8 @@ float3 woodlandFloorAlbedo(float3 normalizedWoodland, float2 worldXZ) {
         float2(-11.0f, 37.0f));
     const float woodlandGap = cinemaNoise(worldXZ / 24.0f +
         float2(13.0f, -29.0f));
-    woodlandFloor *= .70f + woodlandBroad * .16f +
-        woodlandRegion * .08f + woodlandGap * .34f;
+    woodlandFloor *= .88f + woodlandBroad * .10f +
+        woodlandRegion * .06f + woodlandGap * .08f;
     woodlandFloor*=lerp(float3(.86f,.97f,.94f),float3(1.20f,1.11f,.88f),
         smoothstep(.24f,.76f,woodlandRegion*.65f+woodlandBroad*.35f));
     return woodlandFloor;
@@ -409,7 +409,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float highland_rock = 0.18f;
     float macro_strength = 0.08f;
     float medium_strength = 0.05f;
-    if (fixture == 3) {
+    if (fixture == 3 || fixture == 5 || fixture == 6) {
         grass = float3(0.32f, 0.46f, 0.22f);
         ocean_width = 22.0f;
         lake_width = 10.0f;
@@ -460,10 +460,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             smoothstep(1.5f, 4.0f, land_cover) * cover_detail);
     }
 
-    // World-anchored moisture/exposure patches survive mip averaging. Their
-    // scale is ecological (160--320 m), not a screen-space noise overlay.
-    const float regionalDryness = smoothstep(.24f,.78f,
-        far_macro*.62f+macro_noise*.28f+saturate(normal.z*.5f+.5f)*.10f);
+    // Height, slope, drainage and the sampled bank own the broad grass hue.
+    // A small world-anchored residual avoids a uniform contour, without
+    // painting unrelated dark-green islands over flat ground.
+    const float bankMoisture = input.shoreDistance >= 0.0f ?
+        1.0f - smoothstep(4.0f, 90.0f, input.shoreDistance) : 0.0f;
+    const float regionalDryness = saturate(.28f +
+        smoothstep(20.0f, 440.0f, altitude) * .43f +
+        smoothstep(8.0f, 36.0f, slope_deg) * .16f +
+        (material_curvature - .5f) * .16f - bankMoisture * .24f +
+        (far_macro - .5f) * .13f);
     const float uplandMeadow = smoothstep(45.0f,460.0f,altitude) *
         (1.0f-smoothstep(30.0f,48.0f,slope_deg));
     grass *= lerp(float3(.83f,.98f,.92f),float3(1.16f,1.07f,.84f),regionalDryness);
@@ -518,7 +524,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         smoothstep(12.0f, 33.0f, slope_deg) * .48f);
     soil_f = min(soil_f, 1.0f - rock_f);
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
-    const bool height_shore_allowed = input.shoreDistance < 0 && (fixture == 3 || fixture == 4);
+    const bool height_shore_allowed = input.shoreDistance < 0 &&
+        (fixture == 3 || fixture == 4 || fixture == 5 || fixture == 6);
     const float height_shore = height_shore_allowed ?
         (1.0f - smoothstep(0.05f, max(0.5f, shore_width), max(0.0f, altitude))) : 0.0f;
     // Coarse overview vertices interpolate the packed 3-bit proximity over a
@@ -529,10 +536,18 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float shore_patch = cinemaNoise(input.worldPosition.xz / 27.0f + 31.0f);
     const float shore_grain = cinemaNoise(input.worldPosition.xz / 5.3f - 9.0f);
     const float material_shore = input.shoreDistance >= 0 ?
-        1.0f-smoothstep(2.0f, 9.0f+shore_patch*23.0f+shore_grain*3.0f,input.shoreDistance) :
+        1.0f-smoothstep(1.0f, 5.0f+shore_patch*12.0f+shore_grain*2.0f,input.shoreDistance) :
         smoothstep(0.10f + shore_patch * 0.22f,0.60f + shore_grain * 0.08f, shore_packed);
     const float material_height_shore = height_shore * (1.0f - lod);
     float shore_f = saturate(max(material_height_shore, material_shore) * (1.0f - rock_f * 0.65f));
+    // Steep outer bends and scarps expose soil/rock; low, concave banks can
+    // keep the deposited silt. The water edge stays damp in both cases.
+    if (water_type == 3U) {
+        const float deposit = (1.0f - smoothstep(7.0f, 28.0f, slope_deg)) *
+            (.68f + (0.5f - material_curvature) * .36f);
+        shore_f *= saturate(.38f + deposit * .62f);
+        shore_col = float3(.39f, .36f, .25f);
+    }
     soil_f *= (1.0f - shore_f);
     rock_f *= (1.0f - shore_f);
     const float grass_f = saturate(1.0f - soil_f - rock_f - shore_f);
@@ -547,8 +562,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     soil *= lerp(float3(.81f, .86f, .88f),
         float3(1.12f, 1.07f, .96f),
         saturate(terrainPatch36 * .68f + hollow * .32f));
-    grass *= 0.82f + terrainPatch78 * .22f +
-        terrainPatch12 * .10f;
+    grass *= 0.94f + terrainPatch78 * .07f +
+        terrainPatch12 * .03f;
     const float screeMidWeight = soil_f * slopeWeather *
         (0.32f + hollow * .38f + (1.0f - geologyPatch) * .24f);
 
@@ -626,7 +641,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             grass_f + soil_f + rock_f + shore_f);
         materialRelative = clamp(materialRelative / materialSum,
             .52f.xxx, 1.58f.xxx);
-        color *= lerp(1.0f.xxx, materialRelative, textureFade * .72f);
+        // Photos supply blade and grain detail nearby. From an aerial camera
+        // their larger soil flecks read as unrelated brown land-cover islands,
+        // so hand ownership back to the slope/moisture material as pixels grow.
+        const float aerialPhotoWeight = lerp(.72f, .18f,
+            max(smoothstep(.18f, .85f, metresPerPixel),
+                smoothstep(280.0f, 1000.0f, cameraWorldHeight)));
+        color *= lerp(1.0f.xxx, materialRelative,
+            textureFade * aerialPhotoWeight);
         const float classRoughness = (grass_f * .88f + soil_f * .83f +
             rock_f * .73f + shore_f * .65f) / materialSum;
         surface_roughness = lerp(surface_roughness, classRoughness,
@@ -663,7 +685,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             grass_f >= shore_f && grass_f > 0.05f;
         const bool sampleAlluviumPhoto = roadTextureSliceCount >= 13U && !dominantMineral &&
             shore_f > grass_f && shore_f > 0.05f;
-        const float3 macroMeadow=cinemaMeadow(input.worldPosition.xz);
+        const float3 macroMeadow=cinemaMeadow(input.worldPosition.xz,
+            regionalDryness);
         float3 meadow=macroMeadow;
         if (sampleMeadowPhoto) {
             // Preserve photographic blade/soil chroma around its measured
@@ -704,14 +727,17 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // Fully replace the grass component. Retaining 8% of the legacy
         // vertex land-cover palette exposed each residency rectangle.
         color=lerp(color,meadow,grass_f);
-        // The meadow replacement above must not erase authored woodland.
+        // Close woodland retains its forest floor. At map height, individual
+        // crowns and their shadows supply the forest mass; retaining a full
+        // binary floor colour exposed straight authored region boundaries.
         // Categories are ordinal only in storage. Interpolating their numeric
         // codes made grass-to-rock triangles pass through imaginary woodland.
         // The VS instead emits one-hot ecological membership: only a genuine
         // woodland endpoint can contribute woodland inside this triangle.
         const float woodlandMembership = saturate(input.woodlandWeights.x +
             input.woodlandWeights.y + input.woodlandWeights.z);
-        const float woodlandWeight = woodlandMembership * grass_f;
+        const float woodlandWeight = woodlandMembership * grass_f *
+            lerp(1.0f, .08f, lod);
         const float3 normalizedWoodland = input.woodlandWeights /
             max(woodlandMembership, 1.0e-5f);
         float3 woodlandFloor = woodlandFloorAlbedo(normalizedWoodland,
@@ -805,13 +831,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         normal=cinemaBump(normal,input.worldPosition,fine,.10f*fineFade);
     }
     if (!cinemaEnabled()) {
-        // Normal quality also retains the actual forest floor at every zoom.
-        // Its former cover_detail fade exposed bright generic grass beneath
-        // opaque crowns. Replace woodland grass/soil after detail modulation;
-        // exposed rock and shoreline deposits retain their material response.
+        // Normal quality retains forest litter up close. At district height
+        // the ground approaches meadow while crowns retain woodland identity,
+        // avoiding a dark land-cover stripe below sparse aerial foliage.
         const float woodlandMembership = saturate(input.woodlandWeights.x +
             input.woodlandWeights.y + input.woodlandWeights.z);
-        const float woodlandWeight = woodlandMembership * saturate(1.0f - rock_f - shore_f);
+        const float woodlandWeight = woodlandMembership *
+            saturate(1.0f - rock_f - shore_f) * lerp(1.0f, .08f, lod);
         [branch] if (woodlandWeight > 0.0f) {
             const float3 normalizedWoodland = input.woodlandWeights /
                 max(woodlandMembership, 1.0e-5f);
@@ -876,19 +902,17 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color = lerp(color, exposedSoilColor,
         soilReveal * (.75f + slopeWeather * .20f));
     color = lerp(color, exposedRockColor, rockReveal);
-    // Bare, dry earth appears in interrupted 12--36 m openings on slopes.
-    // Use the existing geographic geology scales rather than per-pixel noise;
-    // the openings remain distinct when photographic blades mip away.
+    // Bare earth belongs to dry slopes and shoulders. On level grassland the
+    // same noise mask read as disconnected brown stains in aerial views.
     const float woodlandSurface = saturate(dot(input.woodlandWeights,
         1.0f.xxx));
     const float sparseSoilField = terrainPatch12 * .55f +
         terrainPatch36 * .35f + terrainPatch78 * .10f;
     const float sparseSoilPatch = smoothstep(.49f, .63f,
         sparseSoilField);
-    const float drySlope = smoothstep(3.0f, 23.0f, slope_deg);
+    const float drySlope = smoothstep(7.0f, 27.0f, slope_deg);
     const float dryTurf = grass_f * (1.0f - woodlandSurface) *
-        sparseSoilPatch * (.25f + regionalDryness * .28f +
-        drySlope * .35f);
+        sparseSoilPatch * drySlope * (.10f + regionalDryness * .38f);
     const float3 drySoilColor = lerp(float3(.145f, .108f, .071f),
         float3(.310f, .232f, .147f),
         saturate(weather7 * .63f + terrainPatch12 * .37f));
@@ -995,7 +1019,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             coastalShelf * float3(0.004f, 0.014f, 0.016f) +
             coastalShelf * oceanVariation * float3(0.003f, 0.006f, 0.007f);
         lit = lerp(lit, orbitalOcean, national_lod);
-        if (national_lod < .001f) {
+        if (national_lod < .001f && fixture != 5U && fixture != 6U) {
             // Overview is normally orthographic and must retain a constant
             // view vector. Perspective uses the exact eye passed by the
             // renderer, in the same camera-relative coordinates as geometry.
@@ -1011,6 +1035,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             lit=cinemaWater(input.worldPosition.xz,overviewView,
                 sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth);
         }
+        if (national_lod < .001f && (fixture == 5U || fixture == 6U))
+            lit = max(lit, float3(0.035f, 0.085f, 0.155f));
     }
     const float national_land_lod = national_lod;
     if (!on_water && national_land_lod > 0.0f) {

@@ -47,9 +47,16 @@ inline constexpr std::uint32_t storefront_glazing_material_marker = 1U << 23U;
 inline constexpr std::uint32_t storefront_glazing_family_shift = 24U;
 inline constexpr std::uint32_t storefront_glazing_family_mask = 3U <<
     storefront_glazing_family_shift;
+// Opaque, untextured authored architectural lighting. Bit 31 gates bit 26:
+// public interiors use continuous illumination; luminaires bypass room schedules.
+inline constexpr std::uint32_t architectural_lighting_material_marker = 1U << 31U;
+inline constexpr std::uint32_t public_glazing_material_marker = 1U << 26U;
+// A clear authored pane is skipped in the opaque pass and blended after the
+// building and its actual interior have been drawn.
+inline constexpr std::uint32_t clear_glazing_material_marker = 1U << 30U;
 static_assert(((storefront_glazing_material_marker |
     storefront_glazing_family_mask) & (data_overlay_material_marker |
-    foliage_normal_material_marker)) == 0U);
+    foliage_normal_material_marker | clear_glazing_material_marker)) == 0U);
 
 enum RoadRenderFlags : std::uint32_t {
     RoadRenderJunction = 1U << 0U,

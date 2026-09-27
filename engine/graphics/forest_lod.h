@@ -75,7 +75,7 @@ inline RoadRenderMesh canonical_tree(unsigned variant) {
     variant&=3U;
     RoadRenderMesh source;
     append_broadleaf_tree(source,0,0,0,10.5,3.85,0x7A31D5E9ULL^variant,variant,
-        {.075F,.245F,.075F,1},{.105F,.325F,.095F,1});
+        {.090F,.285F,.085F,1},{.125F,.370F,.110F,1});
     return source;
 }
 inline RoadRenderMesh individual_tree(unsigned variant,bool distant) {

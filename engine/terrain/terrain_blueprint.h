@@ -73,6 +73,7 @@ enum class TerrainWaterKind : std::uint8_t {
     None,
     River,
     Lake,
+    Ocean,
 };
 
 enum class TerrainLandCover : std::uint8_t {

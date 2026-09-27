@@ -349,11 +349,10 @@ Hachiyoを扱える既存のmeasure_shinkyo.ps1を利用できる。
 - 地形更新件数0の移動試験では本当にページ境界を越えたか確認する。
 - 以前の実プレイと条件が違うなら、改善率を断定しない。
 - 生ログと実画像を残し、失敗した中間版も比較から隠さない。
-- 最新の80M測定例はRUNTIME_UX_20260920.mdを参照する。
-- 大量の遠景樹木を含む移動時の改善・追加計測は [MOVEMENT_PERFORMANCE_20260921.md](MOVEMENT_PERFORMANCE_20260921.md) を参照する。
-- 情報ビューのGPU常駐色、CPU集計・探索キャッシュ、道路構築workerの変更と80Mでの検証は [CITY_THROUGHPUT_20260921.md](CITY_THROUGHPUT_20260921.md) を参照する。情報ビュー測定は `scripts/measure_information_views.ps1` を使い、タイミングと画像を別実行にする。
-- 川岸がズームで変形する問題と道路・線路・建物の遠景形状修正は [LOD_SHAPE_CONTINUITY_20260921.md](LOD_SHAPE_CONTINUITY_20260921.md) を参照する。川の撮影・ズーム測定は `scripts/measure_river_lod.ps1` を使う。
-- 景観の霧・森林、線路の連続高さと切土、HUD、およびズーム時のactorバッファ作成停止の改善は [SCENERY_RAIL_UI_20260921.md](SCENERY_RAIL_UI_20260921.md) を参照する。地下入口の実地形確認は `scripts/capture_rail_grade.ps1` を使用し、地形のGPU反映完了後に撮影する。
+- 過去の測定報告とキャプチャは保管しない。性能・視覚比較を行うときは現行スクリプトで測り直し、出力を新しい `out/` ディレクトリへ保存する。
+- 情報ビュー測定は `scripts/measure_information_views.ps1` を使い、タイミングと画像を別実行にする。
+- 川の撮影・ズーム測定は `scripts/measure_river_lod.ps1` を使う。
+- 地下入口の実地形確認は `scripts/capture_rail_grade.ps1` を使用し、地形のGPU反映完了後に撮影する。
 
 ## 16. 街のスクリーンショット
 
@@ -575,7 +574,7 @@ python3 scripts/verify_web_ui.py --build-dir build/web-ui-release
 - 例外の終了コード、stderr、直前の段階をセットで残す。
 - バッファ上限で拒否された場合は必要量と現在のメモリ予算を確認する。
 - 上限撤去だけでOOMやドライバリセットを解決しようとしない。
-- 関連手順・記録はSTARTUP_UX_20260920.mdとRUNTIME_UX_20260920.md。
+- 起動と終了の回帰確認は現行CTestと `build.bat` の実行手順を使う。過去の実測記録は保管しない。
 - 実装変更後はHachiyo起動とstartup_cancelのCTestを再実行する。
 
 ## 27. セーブ・復旧・音・アイコン

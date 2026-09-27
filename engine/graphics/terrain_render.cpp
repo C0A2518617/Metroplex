@@ -293,7 +293,15 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             const auto sample_z = std::min(z * step, resolution - 1U);
             const auto gx = origin_x + static_cast<std::int64_t>(sample_x);
             const auto gz = origin_z + static_cast<std::int64_t>(sample_z);
-            const auto height = memo.height(gx, gz);
+            const auto sampled_height = memo.height(gx, gz);
+            const bool japan_surface = terrain::terrain_fixture_is_japan(memo.heightfield.config().fixture);
+            const auto authored = japan_surface ? authored_source_sample(source, sample_x, sample_z, memo) :
+                terrain::TerrainAuthoredSurfaceSample{};
+            // Japan's overview presents the sea at its authored surface. The
+            // resident page must occupy that same plane; otherwise its seabed
+            // takes the depth/stencil pixel and leaves a dark tile-shaped hole.
+            const auto height = authored.available && authored.water ?
+                static_cast<float>(memo.heightfield.config().water_level) : sampled_height;
             const float world_x = static_cast<float>(static_cast<double>(source.coord.x) * extent + sample_x * spacing);
             const float world_z = static_cast<float>(static_cast<double>(source.coord.z) * extent + sample_z * spacing);
             const float west = memo.height(gx - normal_step, gz);
@@ -304,6 +312,11 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             const float dz = (south - north) * inv_span;
             const float inv = 1.0F / std::max(1.0e-5F, std::sqrt(dx * dx + 1.0F + dz * dz));
             dest.mesh.vertices.push_back({{world_x, height, world_z}, {-dx * inv, inv, -dz * inv}});
+            if (authored.available && authored.water) {
+                dest.mesh.vertices.back().normal[0] = 0.0F;
+                dest.mesh.vertices.back().normal[1] = 1.0F;
+                dest.mesh.vertices.back().normal[2] = 0.0F;
+            }
             if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version)) {
                 // Riverbed is ground, even where its wet material uses the
                 // same packed class as water. Only the separate surface reflects.
@@ -485,7 +498,8 @@ std::uint8_t water_traffic_for_type(terrain::WaterBodyType type) noexcept {
 
 bool water_body_renderable(terrain::TerrainFixture fixture, terrain::WaterBodyType type) noexcept {
     if (type != terrain::WaterBodyType::River) return true;
-    return fixture == terrain::TerrainFixture::Coastal || fixture == terrain::TerrainFixture::RiverValley;
+    return fixture == terrain::TerrainFixture::Coastal || fixture == terrain::TerrainFixture::RiverValley ||
+        terrain::terrain_fixture_is_japan(fixture);
 }
 
 std::uint32_t terrain_zoom_visual_step(std::uint32_t quality_step, double world_height) noexcept {
@@ -1231,8 +1245,9 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
             if (result.wet) result.field = std::min(result.field, -0.001F);
             else result.field = std::max(result.field, 0.001F);
             result.y = static_cast<float>(authored.water_surface + 0.02);
-            result.traffic = authored.water_kind == terrain::TerrainWaterKind::Lake ?
-                water_traffic_lake : water_traffic_river;
+            result.traffic = authored.water_kind == terrain::TerrainWaterKind::Ocean ?
+                water_traffic_ocean : authored.water_kind == terrain::TerrainWaterKind::Lake ?
+                    water_traffic_lake : water_traffic_river;
         } else {
             result.field = result.wet ? -1.0F : 1.0F;
             if (!result.wet) result.y = static_cast<float>(config.water_level + 0.02);
@@ -1304,7 +1319,8 @@ const WaterRenderMetrics& WaterRenderPageCache::upsert_streamed(
     // classifier ignores accumulation, but still checks the current edited
     // height against the authored surface. Do not extend this shortcut to V4:
     // outside a blueprint's bounds it falls back to drainage classification.
-    if (terrain::terrain_generator_is_hachiyo(heightfield.config().generator_version))
+    if (terrain::terrain_generator_is_hachiyo(heightfield.config().generator_version) ||
+        terrain::terrain_fixture_is_japan(heightfield.config().fixture))
         return upsert(heightfield, coord, {});
     if (terrain::terrain_generator_is_blueprint(heightfield.config().generator_version) && !halo.empty()) {
         // Inside the rectangular authored envelope, classification uses only
@@ -1525,11 +1541,17 @@ CameraTerrainConstraintResult constrain_camera_to_terrain(
         return footprint;
     };
     constexpr std::uint32_t maximum_collision_iterations = 8U;
+    std::optional<FootprintClearance> settled_footprint;
     for (std::uint32_t iteration = 0U; iteration < maximum_collision_iterations; ++iteration) {
         const auto footprint = sample_footprint(camera);
         if (!footprint.sampled) break;
         const double deficit = footprint.deficit;
-        if (deficit <= 1.0e-6) break;
+        if (deficit <= 1.0e-6) {
+            // The final camera is unchanged. Reuse these ten collision samples
+            // instead of querying the Blueprint a second time below.
+            settled_footprint = footprint;
+            break;
+        }
 
         // At the horizon, increasing orbit distance cannot raise the eye.
         // Lift vertically instead of expanding the zoom every frame.
@@ -1565,7 +1587,7 @@ CameraTerrainConstraintResult constrain_camera_to_terrain(
     // higher ridge, a vertical target lift provides a deterministic final
     // clearance without changing the now-sampled XZ position.
     result.eye_sampled = false;
-    auto final_footprint = sample_footprint(camera);
+    auto final_footprint = settled_footprint ? *settled_footprint : sample_footprint(camera);
     if (final_footprint.sampled) {
         result.eye_sampled = true;
         result.eye_ground_height = final_footprint.eye_surface;

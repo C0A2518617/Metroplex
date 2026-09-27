@@ -244,9 +244,15 @@ int main() {
             require(cache.regions()==2U&&cache.tiles().size()==3U,
                 "return delta discarded retained far coverage");
             graphics::TerrainVegetationResult c;c.view.center={2048,0};
+            c.publication=graphics::TerrainVegetationResult::Publication::NearDelta;
             c.tiles.push_back(tile(3,2U,303U));cache.apply(std::move(c));
+            require(cache.regions()==3U&&cache.tiles().size()==4U,
+                "partial moving view evicted complete coverage");
+            graphics::TerrainVegetationResult complete;complete.view.center={2048,0};
+            complete.publication=graphics::TerrainVegetationResult::Publication::Replace;
+            complete.tiles.push_back(tile(3,2U,303U));cache.apply(std::move(complete));
             require(cache.regions()==2U&&cache.tiles().size()==3U,
-                "publication cache was not bounded to two regions");
+                "complete moving view did not prune old coverage");
             cache.clear();require(cache.regions()==0U&&cache.tiles().empty(),
                 "world epoch clear retained vegetation regions");
         }
@@ -254,13 +260,17 @@ int main() {
             graphics::AsyncTerrainVegetation progressive;
             require(progressive.request(terrain,roads,1,view),"progressive initial change");
             auto publications=drain_all(progressive);
-            require(publications.size()>=2U,"bootstrap was not published before full view");
+            require(publications.size()>=2U,"tile batches were not published before full view");
             require(publications.front().publication==
                 graphics::TerrainVegetationResult::Publication::NearDelta,
-                "first publication was not Near delta");
-            require(publications.front().render_scene->tiles.size()<=9U&&
+                "first publication was not a near-tile delta");
+            require(publications.front().render_scene->tiles.size()<=4U&&
                 publications.front().instances<publications.back().instances,
-                "bootstrap was not bounded below full population");
+                "first tile batch was not bounded below full population");
+            require(std::all_of(publications.front().render_scene->tiles.begin(),
+                publications.front().render_scene->tiles.end(),
+                [](const auto& tile){return tile->lod==0U;}),
+                "first tile batch contained distant LODs");
             require(publications.back().publication==
                 graphics::TerrainVegetationResult::Publication::Replace,
                 "progressive sequence did not finish with full replacement");
@@ -276,24 +286,22 @@ int main() {
                 "Near delta erased ready distant coverage");
         }
         {
-            // Two rapid bootstrap regions make a full refresh due. Changing
-            // world epoch while that full runs must not let stale fairness
-            // state overwrite the new world's bootstrap.
+            // A camera move supersedes any unfinished tile plan. Changing the
+            // world epoch while its first batch runs must not publish old trees.
             graphics::AsyncTerrainVegetation epoch_worker;
             auto second=view;second.center.x+=1024.0;
             require(epoch_worker.request(terrain,roads,20,view),"epoch setup world missing");
             require(!epoch_worker.request(terrain,roads,20,second),"camera move changed setup epoch");
-            require(next_publication(epoch_worker).publication==
-                graphics::TerrainVegetationResult::Publication::NearDelta,
-                "first epoch bootstrap missing");
-            require(next_publication(epoch_worker).publication==
-                graphics::TerrainVegetationResult::Publication::NearDelta,
-                "second epoch bootstrap missing");
+            const auto moved_batches=drain_all(epoch_worker);
+            require(!moved_batches.empty()&&
+                moved_batches.back().view.center.x==second.center.x&&
+                moved_batches.back().publication==graphics::TerrainVegetationResult::Publication::Replace,
+                "latest camera plan was not completed");
             require(epoch_worker.request(terrain,roads,21,view),"road epoch change missed");
             const auto after_change=drain_all(epoch_worker);
             require(!after_change.empty()&&after_change.front().publication==
                 graphics::TerrainVegetationResult::Publication::NearDelta,
-                "stale fairness state skipped new-world bootstrap");
+                "new-world near batch missing");
         }
         graphics::AsyncTerrainVegetation worker;
         require(worker.request(terrain, roads, 1, view), "initial content change");
@@ -341,6 +349,7 @@ int main() {
         auto rapid_a=view;rapid_a.center.x=-3000.0;
         auto rapid_b=view;rapid_b.center.x=3000.0;
         auto rapid_c=view;rapid_c.center.y=3000.0;
+        const auto discarded_before_move=worker.metrics().discarded;
         require(!worker.request(terrain,roads,1,rapid_a),"camera move invalidated world");
         require(!worker.request(terrain,roads,1,rapid_b),"rapid move invalidated world");
         require(!worker.request(terrain,roads,1,rapid_c),"latest move invalidated world");
@@ -348,6 +357,8 @@ int main() {
         require(rapid&&rapid->view.center.x==rapid_c.center.x&&
             rapid->view.center.y==rapid_c.center.y,"rapid move did not publish latest view");
         require(worker.metrics().coalesced>0,"rapid requests were not bounded/coalesced");
+        require(worker.metrics().discarded==discarded_before_move,
+            "completed same-world moving tiles were discarded");
 
         // Mutating live roads cannot change an already submitted snapshot.
         worker.request(terrain, roads, 1, view);

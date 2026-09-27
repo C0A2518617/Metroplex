@@ -11,6 +11,7 @@
 #include "engine/core/shared_snapshot.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/dx12/dx12_renderer.h"
+#include "engine/graphics/building_visual_event.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/utility_info_view.h"
 #include "engine/graphics/information_view.h"
@@ -50,6 +51,8 @@
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/terrain_material_field.h"
 #include "engine/graphics/japan_night_showcase.h"
+#include "engine/graphics/pv_city_map.h"
+#include "engine/terrain/japan_playable_dem.h"
 #include "engine/graphics/day_night.h"
 #include "engine/graphics/weather_visual.h"
 #include "engine/economy/aggregate_economy.h"
@@ -726,6 +729,7 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
     using namespace metroplex::transport;
     const auto& request = placement.request;
     if (request.points.size() < 2U) return {};
+    if (placement.edit.error == "RoadTooLong") return {};
     RoadNetworkSource preview;
     preview.add_node({1, request.points.front(), {}});
     preview.add_node({2, request.points.back(), {}});
@@ -858,8 +862,7 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
     // pixel. Elevated roads and highways do not provide ordinary frontage.
     const bool frontage_grid_visible = show_frontage_grid && terrain != nullptr &&
         request.profile != RoadProfile::HighCapacity &&
-        request.grade == RoadGrade::AtGrade &&
-        request.elevation_mode == RoadElevationMode::FollowTerrain && length > 1.0e-8;
+        request.grade == RoadGrade::AtGrade && length > 1.0e-8;
     if (frontage_grid_visible) {
         const auto centreline = segment_centerline(segment, start, endpoint);
         constexpr double frontage_depth = 10.0;
@@ -2318,6 +2321,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     core::initialize_logging(runtime_paths.log_root / "metroplex.log", logging_policy);
     bool report_fatal_to_user = command_line == nullptr || *command_line == L'\0';
     try {
+        std::string japan_dem_error;
+        if (!terrain::install_japan_playable_dem(
+                runtime_paths.asset_root / "geodata" / "japan_national.mjp", &japan_dem_error))
+            throw std::runtime_error("could not load playable Japan DEM: " + japan_dem_error);
+        if (!terrain::install_japan_full_dem(
+                runtime_paths.asset_root / "geodata" / "japan_full.mjp", &japan_dem_error))
+            throw std::runtime_error("could not load full-scale Japan DEM: " + japan_dem_error);
         shipping::SettingsState shipping_settings{};
         std::string support_action_status = "診断情報は自動送信されません。";
         std::string settings_error;
@@ -2503,6 +2513,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool japan_night_capture = !japan_night_capture_dir.empty();
         const bool japan_night_showcase = japan_night_capture ||
             arguments.find(L"--japan-night-showcase") != std::wstring::npos;
+        const auto pv_city_name = argument_value(L"--pv-map=");
+        const bool pv_city_showcase = pv_city_name == L"tokyo" ||
+            pv_city_name == L"new_york";
+        if (!pv_city_name.empty() && !pv_city_showcase)
+            throw std::runtime_error("pv-map must be tokyo or new_york");
+        if (pv_city_showcase && (playable_city_fixture ||
+                !benchmark_city_argument.empty() || japan_night_showcase ||
+                catalog_visual_capture))
+            throw std::runtime_error("pv-map cannot be combined with another city showcase");
+        const auto pv_city_view = argument_value(L"--pv-view=");
+        if (!pv_city_view.empty() && pv_city_view != L"street" && pv_city_view != L"hero" &&
+            pv_city_view != L"second" && pv_city_view != L"wide")
+            throw std::runtime_error("pv-view must be street, hero, second or wide");
+        if (!pv_city_view.empty() && !pv_city_showcase)
+            throw std::runtime_error("pv-view requires pv-map");
+        const bool pv_zoom = arguments.find(L"--pv-zoom") != std::wstring::npos;
+        if (pv_zoom && pv_city_name != L"tokyo")
+            throw std::runtime_error("pv-zoom requires the Tokyo PV map");
+        const auto pv_capture_value = argument_value(L"--pv-capture=");
+        const std::filesystem::path pv_capture_path = pv_capture_value;
+        if (!pv_capture_path.empty() && !pv_city_showcase)
+            throw std::runtime_error("pv-capture requires pv-map");
+        std::uint64_t pv_capture_frame = 12U;
+        if (const auto value = argument_value(L"--pv-capture-frame="); !value.empty())
+            pv_capture_frame = std::clamp<std::uint64_t>(
+                std::stoull(value), 12U, 600U);
         std::filesystem::path playable_city_capture_path;
         if (const auto value = argument_value(L"--play-city-capture="); !value.empty())
             playable_city_capture_path = value;
@@ -2519,7 +2555,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto ui_screenshot_source = argument_value(L"--ui-screenshot-source=");
         const bool borderless_fullscreen_requested =
             arguments.find(L"--borderless") != std::wstring::npos ||
-            !ui_screenshot_path.empty();
+            !ui_screenshot_path.empty() || !pv_capture_path.empty();
         const bool playable_city_cab_demo =
             arguments.find(L"--play-city-cab-demo") != std::wstring::npos;
         std::wstring playable_city_capture_view = L"overview";
@@ -2738,7 +2774,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool product_autosave_allowed = !playable_city_fixture &&
             benchmark_city_population == 0U && perf_capture_path.empty() &&
             ui_icon_capture_path.empty() && ui_screenshot_path.empty() &&
-            !catalog_visual_capture && !japan_night_showcase &&
+            !catalog_visual_capture && !japan_night_showcase && !pv_city_showcase &&
             !playable_city_capture && !smoke_test && !render_benchmark;
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         // The WebView is the product UI. Keep benchmark/smoke-test runs
@@ -2747,7 +2783,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool web_ui_requested = !render_benchmark && !smoke_test &&
             (benchmark_city_population == 0U || playable_city_fixture || perf_ui_soak) &&
             (perf_capture_path.empty() || playable_city_cab_demo || perf_ui_soak) &&
-            !catalog_visual_capture && !japan_night_showcase &&
+            !catalog_visual_capture && !japan_night_showcase && !pv_city_showcase &&
             !playable_city_capture;
 #endif
         if (building_visual_capture) {
@@ -2779,6 +2815,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             shipping_settings.edge_scroll = false;
             shipping_settings.graphics = shipping::GraphicsPreset::High;
             forced_time_of_day = 0.0F;
+        }
+        if (pv_city_showcase) {
+            shipping_settings.vsync = false;
+            shipping_settings.edge_scroll = false;
+            shipping_settings.graphics = shipping::GraphicsPreset::High;
+            if (!forced_time_of_day) forced_time_of_day = 14.0F;
+            if (!pv_capture_path.empty()) {
+                shipping_settings.width = 1920U;
+                shipping_settings.height = 1080U;
+            }
         }
         if (japan_night_capture) {
             shipping_settings.width = 1920U;
@@ -2814,7 +2860,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool startup_fullscreen = borderless_fullscreen_requested ||
             (interactive_window_mode && shipping_settings.fullscreen);
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
-        const bool flat_terrain = catalog_visual_capture || japan_night_showcase ||
+        const bool flat_terrain = catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
             (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
         auto terrain_debug_mode = terrain::TerrainMaterialDebugMode::None;
@@ -3008,7 +3054,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             make_render_fixture(road_benchmark_count, curve_benchmark) :
             playable_city_blueprint ? playable_city_blueprint->roads :
             benchmark_city_population > 0U ? make_population_benchmark_road_fixture() :
-            (catalog_visual_capture || japan_night_showcase) ? transport::RoadNetworkSource{} :
+            (catalog_visual_capture || japan_night_showcase || pv_city_showcase) ? transport::RoadNetworkSource{} :
             render_benchmark ? make_camera_world_surface_fixture(fixed_road_density) :
             transport::RoadNetworkSource::make_irregular_fixture();
         // Main-thread render consumers share the unchanged deterministic hash.
@@ -3039,7 +3085,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
         terrain_config.fixture = render_benchmark ? terrain::TerrainFixture::RiverValley :
             flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
-        if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
+        if (arguments.find(L"--terrain=japan-full") != std::wstring::npos) {
+            terrain_config.fixture = terrain::TerrainFixture::JapanFull;
+            terrain_config.generator_version = terrain::terrain_generator_japan_full_version;
+            terrain_config.water_level = 0.0;
+        }
+        else if (arguments.find(L"--terrain=japan") != std::wstring::npos) {
+            terrain_config.fixture = terrain::TerrainFixture::Japan;
+            terrain_config.generator_version = terrain::terrain_generator_japan_dem_version;
+            terrain_config.water_level = 0.0;
+        }
+        else if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
+        else if (arguments.find(L"--terrain=expansive-river-terrace") != std::wstring::npos) {
+            terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+            terrain_config.generator_version = terrain::terrain_generator_expansive_blueprint_version;
+            terrain_config.blueprint_preset = terrain::TerrainBlueprintPreset::RiverTerrace;
+        }
         else if (arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos) {
             terrain_config.fixture = terrain::TerrainFixture::RiverValley;
             terrain_config.generator_version = terrain::terrain_generator_erosion_blueprint_version;
@@ -3232,6 +3293,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         auto stable_metro_band = graphics::MetroZoomBand::Close;
         graphics::JapanTerrainDataset japan_terrain;
         graphics::JapanNightShowcaseMetrics japan_showcase_metrics{};
+        graphics::PvCityMap pv_city_map;
+        if (pv_city_showcase) {
+            std::string map_error;
+            const auto map_path = runtime_paths.asset_root / "geodata" /
+                (pv_city_name == L"tokyo" ? "pv_tokyo.mpvp" : "pv_new_york.mpvp");
+            if (!graphics::load_pv_city_map(map_path, pv_city_map, &map_error))
+                throw std::runtime_error("could not load PV city map: " + map_error);
+            metro_overview = std::move(pv_city_map.overview);
+            renderer.set_pv_overview_overlay(true);
+            renderer.update_metro_overview(metro_overview);
+            metro_overview_hash = metro_overview.content_hash;
+            core::log_format(core::LogLevel::Info,
+                "PV city map: {} buildings, {} road/rail segments",
+                pv_city_map.buildings, pv_city_map.transport_segments);
+        }
         if (japan_night_showcase) {
             std::string japan_error;
             const auto japan_path = runtime_paths.asset_root / "geodata" / "japan_national.mjp";
@@ -3315,9 +3391,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t road_lod_generation = 1U;
         std::uint64_t road_lod_signature = std::numeric_limits<std::uint64_t>::max();
         auto active_road_lod = graphics::CorridorRenderLod::Near;
-        std::array<std::unique_ptr<graphics::MetroOverviewMesh>, 5U> ready_metro_overviews{};
-        std::array<std::uint64_t, 5U> ready_metro_overview_hashes{};
-        std::array<bool, 5U> ready_metro_overview_gpu{};
+        std::array<std::unique_ptr<graphics::MetroOverviewMesh>, 6U> ready_metro_overviews{};
+        std::array<std::uint64_t, 6U> ready_metro_overview_hashes{};
+        std::array<bool, 6U> ready_metro_overview_gpu{};
         std::optional<MetroOverviewRequest> pending_metro_overview_request;
         bool metro_overview_worker_running = false;
         std::optional<std::uint64_t> metro_overview_active_request_hash;
@@ -3329,9 +3405,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t render_prewarm_deferred_total = 0U, render_prewarm_runs = 0U;
         std::uint64_t staged_metro_overview_request_hash = 0U;
         std::uint64_t staged_metro_overview_content_hash = 0U;
-        std::array<std::uint64_t, 5U> metro_overview_retry_after_frame{};
-        std::array<std::uint32_t, 5U> metro_overview_capacity_rejections{};
-        std::array<std::uint64_t, 5U> metro_overview_suppressed_hashes{};
+        std::array<std::uint64_t, 6U> metro_overview_retry_after_frame{};
+        std::array<std::uint32_t, 6U> metro_overview_capacity_rejections{};
+        std::array<std::uint64_t, 6U> metro_overview_suppressed_hashes{};
         // Destroy (and join) the worker before any state captured by its jobs.
         jobs::JobSystem road_lod_prewarm_jobs(1U);
         // Terrain readiness must not queue behind a city's road mesh rebuild.
@@ -3376,6 +3452,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t terrain_transition_probe_start_frame = 0U;
         std::size_t terrain_transition_capture_index = 0U;
         std::ofstream terrain_transition_csv;
+        std::optional<std::uint64_t> vegetation_stop_start_frame;
+        std::size_t vegetation_stop_capture_index = 0U;
+        std::ofstream vegetation_stop_csv;
         graphics::RoadActivityMetrics reported_road_activity;
         graphics::RoadRenderBounds cached_rail_render_bounds{1.0, 1.0, -1.0, -1.0};
         graphics::AsyncRailMesh rail_mesh_worker;
@@ -3409,6 +3488,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             case terrain::TerrainFixture::Rolling: return "Rolling";
             case terrain::TerrainFixture::Ridge: return "Ridge";
             case terrain::TerrainFixture::Coastal: return "Coastal";
+            case terrain::TerrainFixture::Japan: return "日本 / Japan (DEM)";
+            case terrain::TerrainFixture::JapanFull: return "日本 1:1 / Japan";
             case terrain::TerrainFixture::RiverValley:
                 if (!terrain::terrain_generator_is_blueprint(generator_version)) {
                     return "River Valley";
@@ -3423,19 +3504,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return "Rolling";
         };
         const auto cycle_pending_terrain_fixture = [&](int direction) {
-            constexpr int preset_count = 7;
-            int value = static_cast<int>(pending_terrain_config.fixture);
+            constexpr int preset_count = 9;
+            const bool leaving_japan = terrain::terrain_fixture_is_japan(
+                pending_terrain_config.fixture);
+            int value = pending_terrain_config.fixture == terrain::TerrainFixture::Japan ? 0 :
+                pending_terrain_config.fixture == terrain::TerrainFixture::JapanFull ? 1 :
+                static_cast<int>(pending_terrain_config.fixture) + 2;
             if (pending_terrain_config.fixture == terrain::TerrainFixture::RiverValley) {
                 if (terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version)) {
                     value = pending_terrain_config.blueprint_preset ==
-                            terrain::TerrainBlueprintPreset::LakesideBasin ? 6 :
+                            terrain::TerrainBlueprintPreset::LakesideBasin ? 8 :
                         pending_terrain_config.blueprint_preset ==
-                            terrain::TerrainBlueprintPreset::MountainBasin ? 5 : 4;
+                            terrain::TerrainBlueprintPreset::MountainBasin ? 7 : 6;
                 }
             }
             value = (value + direction + preset_count) % preset_count;
-            if (value <= static_cast<int>(terrain::TerrainFixture::Coastal)) {
-                pending_terrain_config.fixture = static_cast<terrain::TerrainFixture>(value);
+            if (value == 0) {
+                pending_terrain_config.fixture = terrain::TerrainFixture::Japan;
+                pending_terrain_config.generator_version =
+                    terrain::terrain_generator_japan_dem_version;
+                pending_terrain_config.blueprint_preset =
+                    terrain::TerrainBlueprintPreset::RiverTerrace;
+                pending_terrain_config.water_level = 0.0;
+                pending_terrain_config.seed = 0x4A4150414E44454DULL;
+            } else if (value == 1) {
+                pending_terrain_config.fixture = terrain::TerrainFixture::JapanFull;
+                pending_terrain_config.generator_version =
+                    terrain::terrain_generator_japan_full_version;
+                pending_terrain_config.blueprint_preset =
+                    terrain::TerrainBlueprintPreset::RiverTerrace;
+                pending_terrain_config.water_level = 0.0;
+                pending_terrain_config.seed = 0x4A4150414E46554CULL;
+            } else if (value <= static_cast<int>(terrain::TerrainFixture::Coastal) + 2) {
+                pending_terrain_config.fixture = static_cast<terrain::TerrainFixture>(value - 2);
                 pending_terrain_config.generator_version =
                     terrain::terrain_generator_current_version;
                 pending_terrain_config.blueprint_preset =
@@ -3443,9 +3544,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             } else {
                 pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                 pending_terrain_config.generator_version =
-                    terrain::terrain_generator_erosion_blueprint_version;
-                pending_terrain_config.blueprint_preset = value == 6 ?
-                    terrain::TerrainBlueprintPreset::LakesideBasin : value == 5 ?
+                    terrain::terrain_generator_expansive_blueprint_version;
+                pending_terrain_config.blueprint_preset = value == 8 ?
+                    terrain::TerrainBlueprintPreset::LakesideBasin : value == 7 ?
                         terrain::TerrainBlueprintPreset::MountainBasin :
                         terrain::TerrainBlueprintPreset::RiverTerrace;
             }
@@ -3454,6 +3555,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             } else if (pending_terrain_config.water_level <= -99.0) {
                 pending_terrain_config.water_level = 0.0;
             }
+            if (leaving_japan && !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture))
+                pending_terrain_config.seed = new_game_seed();
         };
         struct PendingTerrainPreviewCache {
             terrain::TerrainFixture fixture = terrain::TerrainFixture::Rolling;
@@ -3521,6 +3624,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // on their authored coordinates.
         constexpr std::uint32_t standard_district_side = 12U;
         constexpr double standard_district_size = 4'096.0;
+        constexpr double national_district_size = 262'144.0;
         const bool geographic_standard_world = !playable_city_blueprint &&
             benchmark_city_population == 0U && !render_benchmark && !smoke_test;
         std::vector<world::ChunkCoord> standard_district_coords;
@@ -3557,7 +3661,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         land_use::ResidentialHousingSystem visual_housing(utility_world, visual_housing_config);
         auto standard_zoning_config = land_use::ZoningSystem::Config{};
         if (geographic_standard_world)
-            standard_zoning_config.chunk_world_size = standard_district_size;
+            standard_zoning_config.chunk_world_size =
+                terrain_config.fixture == terrain::TerrainFixture::JapanFull ?
+                    national_district_size : standard_district_size;
         land_use::ZoningSystem zoning(utility_world, standard_zoning_config);
         land_use::LandValueSystem visual_land_value(utility_world, visual_economy, visual_housing);
         std::vector<land_use::LandValueExternalInput> visual_land_value_inputs(utility_world.chunks().size());
@@ -5255,12 +5361,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         auto tutorial_step_started_at = std::chrono::steady_clock::now();
         bool tutorial_completion_dismissed = false;
         bool game_active = benchmark_city_population > 0U || catalog_visual_capture ||
-            japan_night_showcase;
+            japan_night_showcase || pv_city_showcase;
         player_ui.screen = game_active ? ui::UiScreen::City : ui::UiScreen::MainMenu;
         if (ui_screenshot_view == L"new-world") {
-            pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+            pending_terrain_config.fixture =
+                arguments.find(L"--terrain=japan-full") != std::wstring::npos ?
+                    terrain::TerrainFixture::JapanFull :
+                arguments.find(L"--terrain=japan") != std::wstring::npos ?
+                    terrain::TerrainFixture::Japan : terrain::TerrainFixture::RiverValley;
             pending_terrain_config.generator_version =
-                terrain::terrain_generator_erosion_blueprint_version;
+                pending_terrain_config.fixture == terrain::TerrainFixture::Japan ?
+                    terrain::terrain_generator_japan_dem_version :
+                pending_terrain_config.fixture == terrain::TerrainFixture::JapanFull ?
+                    terrain::terrain_generator_japan_full_version :
+                    terrain::terrain_generator_expansive_blueprint_version;
             pending_terrain_config.blueprint_preset =
                 arguments.find(L"--terrain=lakeside-basin") != std::wstring::npos ?
                     terrain::TerrainBlueprintPreset::LakesideBasin :
@@ -5268,6 +5382,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     terrain::TerrainBlueprintPreset::MountainBasin :
                     terrain::TerrainBlueprintPreset::RiverTerrace;
             pending_terrain_config.water_level = 0.0;
+            if (terrain::terrain_fixture_is_japan(pending_terrain_config.fixture))
+                pending_terrain_config.seed = pending_terrain_config.fixture ==
+                    terrain::TerrainFixture::JapanFull ? 0x4A4150414E46554CULL :
+                    0x4A4150414E44454DULL;
             player_ui.screen = ui::UiScreen::NewGameSetup;
             player_ui.tool = ui::PlayerTool::Select;
             player_ui.speed = ui::SimulationSpeed::Paused;
@@ -5370,6 +5488,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         transport::RoadPlacementTool road_tool;
         transport::RoadSnapSolver road_snap_solver;
         double road_height_offset = 0.0;
+        // The player chooses whether a zero-height road keeps its two bank
+        // elevations (allowing a bridge) or hugs every terrain sample.
+        bool road_follow_terrain = false;
         std::optional<double> road_start_height_offset;
         std::optional<double> road_start_surface_elevation;
         bool road_start_on_elevated_surface = false;
@@ -5838,7 +5959,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             camera.target_height = overview ? 0.0 : 18.0;
             camera.allow_horizon = !overview;
         }
-        if (playable_city_capture || !ui_screenshot_path.empty()) {
+        if (pv_city_showcase) {
+            const bool tokyo = pv_city_name == L"tokyo";
+            const bool street = pv_city_view == L"street";
+            const bool wide = pv_city_view == L"wide";
+            const bool second = pv_city_view == L"second";
+            // Frame a district, including its complete skyline, rather than
+            // placing the eye inside a tower. Coordinates use the geodata
+            // origin: east is X, north is Y. Pitch is measured from vertical.
+            if (tokyo) {
+                // Southwest view of the west-Shinjuku tower cluster; Shibuya
+                // keeps the station corridor and surrounding terraces visible.
+                camera.center_x = street ? -435.0 : wide ? -550.0 : second ? -140.0 : -950.0;
+                camera.center_y = street ? 1512.0 : wide ? -550.0 : second ? -2430.0 : 1240.0;
+                camera.world_height = street ? 85.0 : wide ? 2300.0 : second ? 1000.0 : 850.0;
+                // The more westerly hero angle separates the north/south
+                // government towers instead of stacking their crowns.
+                camera.yaw = street ? 1.55 : wide ? .20 : second ? -.38 : 1.05;
+                camera.pitch = street ? 1.49 : wide ? 1.10 : second ? .94 : 1.24;
+                camera.target_height = street ? 3.0 : wide ? 75.0 : second ? 65.0 : 120.0;
+            } else {
+                // The harbor-side hero includes WTC and the Financial District.
+                // The second view looks across the Hudson toward Midtown;
+                // wide connects both skylines along the Manhattan shoreline.
+                camera.center_x = wide ? 700.0 : second ? 1550.0 : 230.0;
+                camera.center_y = wide ? 0.0 : second ? 1900.0 : -2750.0;
+                camera.world_height = wide ? 5100.0 : second ? 2900.0 : 1350.0;
+                camera.yaw = wide ? .62 : second ? 1.15 : 1.15;
+                camera.pitch = wide ? .90 : second ? 1.04 : 1.27;
+                camera.target_height = wide ? 130.0 : second ? 155.0 : 200.0;
+            }
+            camera.allow_horizon = true;
+        }
+        if (playable_city_capture || !ui_screenshot_path.empty() || pv_city_showcase) {
             // Reproducible photo composition without recompiling the game.
             const auto photo_value = [&](const wchar_t* key, double& value,
                                          double minimum, double maximum) {
@@ -5851,9 +6004,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             };
             photo_value(L"--capture-x=", camera.center_x, -100000.0, 100000.0);
             photo_value(L"--capture-z=", camera.center_y, -100000.0, 100000.0);
-            photo_value(L"--capture-height=", camera.world_height, 10.0, 10000.0);
+            photo_value(L"--capture-height=", camera.world_height, 10.0,
+                pv_city_showcase ? 30000.0 : 10000.0);
             photo_value(L"--capture-yaw=", camera.yaw, -6.3, 6.3);
             photo_value(L"--capture-pitch=", camera.pitch, 0.0, graphics::road_camera_horizon_maximum_pitch);
+            photo_value(L"--capture-target-height=", camera.target_height, -100.0, 1000.0);
         }
         const bool metropolitan_store_hero = playable_city_capture &&
             playable_city_blueprint &&
@@ -6015,7 +6170,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         camera.pitch = road_benchmark_count > 0U ? 0.45 :
             benchmark_city_population > 0U ?
                 (playable_city_capture || (!ui_screenshot_path.empty() && !argument_value(L"--capture-pitch=").empty()) ? camera.pitch : 0.64) :
-            (catalog_visual_capture || japan_night_showcase) ? camera.pitch :
+            (catalog_visual_capture || japan_night_showcase || pv_city_showcase) ? camera.pitch :
             visual_scene == L"terrain-showcase" ? 0.44 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
         if (!ui_screenshot_path.empty() && !argument_value(L"--capture-pitch=").empty())
@@ -6466,15 +6621,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             });
         };
         const auto camera_maximum_world_height = [&window, japan_night_showcase,
-            &japan_showcase_metrics] {
+            &japan_showcase_metrics, &terrain_config] {
             const double aspect = window.height() == 0U ? 1.0 :
                 static_cast<double>(window.width()) / static_cast<double>(window.height());
             if (japan_night_showcase) return std::max(2.0,
                 std::max(japan_showcase_metrics.world_depth_m,
                     japan_showcase_metrics.world_width_m / aspect) * 2.0);
+            if (terrain_config.fixture == terrain::TerrainFixture::JapanFull)
+                return graphics::metro_national_maximum_world_height(aspect);
             return graphics::metro_maximum_world_height(aspect);
         };
         double overview_return_world_height = camera.world_height;
+        double japan_overview_return_x = camera.center_x;
+        double japan_overview_return_z = camera.center_y;
+        double japan_overview_return_yaw = camera.yaw;
+        double japan_overview_return_pitch = camera.pitch;
         if (!perf_capture_path.empty()) {
             renderer.set_vsync(false);
             if (perf_scenario==L"shinkyo" && playable_city_blueprint) {
@@ -6845,7 +7006,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             rail_network.tick(utility_tick);
         }
-        if (!japan_night_showcase) {
+        if (!japan_night_showcase && !pv_city_showcase) {
             (void)graphics::constrain_camera_to_terrain(
                 camera, terrain_heightfield, 0.0, 10.0, 2.0, camera_maximum_world_height());
         }
@@ -7539,7 +7700,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             construction_recheck = true;
         };
         const auto rebuild_authored_buildings = [&] {
-            if (catalog_visual_capture || japan_night_showcase) return true;
+            if (catalog_visual_capture || japan_night_showcase || pv_city_showcase) return true;
             if (construction_update) return true;
             // Derive the profile from the loaded world too, not just its
             // launch preset. Loading a saved metropolis must not lose bodies.
@@ -8786,7 +8947,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             terrain_upload_required = true;
             preview_upload_required = true;
             if (refresh.routing_cost_updates != 0U) assignment_delay_frames = 1U;
-            if (!catalog_visual_capture && !japan_night_showcase) {
+            if (!catalog_visual_capture && !japan_night_showcase && !pv_city_showcase) {
                 // Buildings, placed facilities and parcel-life props all
                 // derive their Y coordinate from terrain.  Terrain edits must
                 // therefore invalidate both the instanced fallback pages and
@@ -9482,6 +9643,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::optional<std::uint64_t> building_pick_revision;
         std::uint64_t building_pick_terrain_revision=0;
         std::uint64_t building_pick_session_revision=0;
+        // Exact authored fire anchors are expensive to extract city-wide.
+        // Keep only burning buildings, refreshing on a new fire, geometry edit,
+        // terrain edit or loaded/new city session.
+        std::unordered_map<building::BuildingId,graphics::GrowableBuildingPhysicalBounds>
+            fire_visual_bounds;
+        std::vector<building::BuildingId> fire_visual_known_ids;
+        std::uint64_t fire_visual_spatial_revision=0;
+        std::uint64_t fire_visual_terrain_revision=0;
+        std::uint64_t fire_visual_session_revision=0;
         const auto pick_building_from_ray = [&](const double origin[3],
             const double direction[3]) -> const building::BuildingEntity* {
             const auto spatial_revision=parcel_buildings.spatial_revision();
@@ -9645,6 +9815,71 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::max(0.0, width * 0.5 - frontage_quantization_tolerance));
         };
         const auto configure_road_request = [&](transport::RoadPlacementRequest request) {
+            // A grid contains many independent roads. The drag's endpoint
+            // heights cannot be copied to every line in the grid.
+            if (road_tool.mode() == transport::RoadToolMode::Grid &&
+                request.points.size() >= 2U) {
+                const bool ground = road_follow_terrain &&
+                    std::abs(road_height_offset) <= 1.0e-9;
+                if (ground) {
+                    request.grade = transport::RoadGrade::AtGrade;
+                    request.connect_at_grade_intersections = true;
+                    request.elevation_mode = transport::RoadElevationMode::FollowTerrain;
+                } else {
+                    const auto& start = request.points.front();
+                    const auto& end = request.points.back();
+                    const bool raised = std::abs(road_height_offset) > 1.0e-9;
+                    request.grade = raised ? transport::RoadGrade::GradeSeparated :
+                        transport::RoadGrade::AtGrade;
+                    request.connect_at_grade_intersections = !raised;
+                    request.elevation_mode = transport::RoadElevationMode::Fixed;
+                    request.fixed_elevation = static_cast<double>(
+                        terrain_heightfield.sample_render_height(start.x, start.y)) +
+                        road_height_offset - (raised ? 0.18 : 0.0);
+                    request.fixed_elevation_end = static_cast<double>(
+                        terrain_heightfield.sample_render_height(end.x, end.y)) +
+                        road_height_offset - (raised ? 0.18 : 0.0);
+                    request.linear_vertical_profile = std::abs(
+                        request.fixed_elevation_end - request.fixed_elevation) > 1.0e-9;
+                }
+            }
+            const bool bounded_preflight = request.points.size() >= 2U &&
+                std::hypot(request.points.back().x - request.points.front().x,
+                    request.points.back().y - request.points.front().y) <=
+                    transport::road_maximum_construction_length_m &&
+                (!request.curve || (
+                    std::hypot(request.curve->p1.x - request.curve->p0.x,
+                        request.curve->p1.y - request.curve->p0.y) +
+                    std::hypot(request.curve->p2.x - request.curve->p1.x,
+                        request.curve->p2.y - request.curve->p1.y) +
+                    std::hypot(request.curve->p3.x - request.curve->p2.x,
+                        request.curve->p3.y - request.curve->p2.y) <=
+                    transport::road_maximum_construction_length_m));
+            if (request.elevation_mode == transport::RoadElevationMode::Fixed &&
+                request.grade == transport::RoadGrade::AtGrade && bounded_preflight) {
+                transport::RoadNetworkSource probe;
+                (void)probe.add_node({1U, request.points.front(), {}});
+                (void)probe.add_node({2U, request.points.back(), {}});
+                const transport::RoadSourceSegment segment{1U, 1U, 2U, request.profile,
+                    request.directionality, request.capacity, request.free_flow_cost, {},
+                    request.grade, request.curve, request.elevation_mode,
+                    request.fixed_elevation, request.linear_vertical_profile,
+                    request.fixed_elevation_end};
+                if (probe.add_segment(segment)) {
+                    const auto diagnostic = terrain::evaluate_road_construction(
+                        terrain_heightfield, probe, *probe.find_segment(1U));
+                    if (diagnostic.classification == terrain::RoadConstructionClass::BridgeCandidate ||
+                        diagnostic.classification == terrain::RoadConstructionClass::TunnelCandidate) {
+                        // A structural span has no level junction or ordinary
+                        // street frontage. Preserve the physical deck height
+                        // when adding the grade-separated rendering lift.
+                        request.grade = transport::RoadGrade::GradeSeparated;
+                        request.connect_at_grade_intersections = false;
+                        request.fixed_elevation -= 0.18;
+                        request.fixed_elevation_end -= 0.18;
+                    }
+                }
+            }
             const auto* runtime = selected_corridor_runtime();
             if (runtime != nullptr) {
                 request.construction_width = runtime->total_width;
@@ -9668,15 +9903,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     terrain::find_road_elevation_near(terrain_heightfield, road_source,
                         request.points.back(), geometry_config.segment_snap_tolerance)};
                 const bool joins_elevated = std::any_of(hits.begin(), hits.end(), [](const auto& hit) {
-                    return hit && (hit->grade == transport::RoadGrade::GradeSeparated ||
-                        hit->elevation_mode == transport::RoadElevationMode::Fixed);
+                    return hit && hit->grade == transport::RoadGrade::GradeSeparated;
                 });
-                if (request.elevation_mode == transport::RoadElevationMode::Fixed || joins_elevated) {
+                if (request.grade == transport::RoadGrade::GradeSeparated || joins_elevated) {
                     std::array<double, 2U> actual_elevations{};
                     if (request.elevation_mode == transport::RoadElevationMode::Fixed) {
-                        actual_elevations = {request.fixed_elevation + grade_separated_lift,
+                        const double lift = request.grade == transport::RoadGrade::GradeSeparated ?
+                            grade_separated_lift : 0.0;
+                        actual_elevations = {request.fixed_elevation + lift,
                             (request.linear_vertical_profile ? request.fixed_elevation_end : request.fixed_elevation) +
-                                grade_separated_lift};
+                                lift};
                     } else {
                         actual_elevations = {
                             static_cast<double>(terrain_heightfield.sample_render_height(
@@ -9716,43 +9952,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     terrain_heightfield.sample_render_height(endpoint.x, endpoint.y));
             const bool zero_offset = std::abs(start_offset) <= 1.0e-9 &&
                 std::abs(road_height_offset) <= 1.0e-9 && !joins_elevated_surface;
-            bool mountain_requires_tunnel = false;
-            if (zero_offset && road_tool.placing() &&
-                std::hypot(endpoint.x - start.x, endpoint.y - start.y) >= 2.0) {
-                // Height 0 normally follows terrain.  If the endpoint chord is
-                // covered deeply enough to form a real bore, preserve both 0 m
-                // endpoints and automatically switch only this placement to a
-                // fixed vertical profile.  This makes ground -> mountain ->
-                // ground work without the player introducing an artificial
-                // negative elevation merely to opt into tunnel detection.
-                transport::RoadNetworkSource probe;
-                (void)probe.add_node({1U, start, {}});
-                (void)probe.add_node({2U, endpoint, {}});
-                auto request = road_tool.preview_request();
-                transport::RoadSourceSegment segment{1U, 1U, 2U, request.profile,
-                    request.directionality, request.capacity, request.free_flow_cost, {},
-                    transport::RoadGrade::GradeSeparated, request.curve,
-                    transport::RoadElevationMode::Fixed,
-                    start_surface - grade_separated_lift,
-                    std::abs(end_surface - start_surface) > 1.0e-9,
-                    end_surface - grade_separated_lift};
-                if (probe.add_segment(segment)) {
-                    const auto diagnostic = terrain::evaluate_road_construction(
-                        terrain_heightfield, probe, *probe.find_segment(1U));
-                    mountain_requires_tunnel = diagnostic.tunnel_span >=
-                        terrain::RoadConstructionConfig{}.minimum_structure_span;
-                }
-            }
-            if (zero_offset && !mountain_requires_tunnel) {
+            if (road_follow_terrain && zero_offset) {
                 road_tool.set_grade(transport::RoadGrade::AtGrade);
                 road_tool.set_follow_terrain();
                 return;
             }
             const auto start_elevation = start_surface + start_offset;
             const auto end_elevation = end_surface + road_height_offset;
-            road_tool.set_grade(transport::RoadGrade::GradeSeparated);
-            road_tool.set_fixed_profile(start_elevation - grade_separated_lift,
-                end_elevation - grade_separated_lift);
+            const bool raised = !zero_offset;
+            road_tool.set_grade(raised ? transport::RoadGrade::GradeSeparated :
+                transport::RoadGrade::AtGrade);
+            road_tool.set_fixed_profile(start_elevation - (raised ? grade_separated_lift : 0.0),
+                end_elevation - (raised ? grade_separated_lift : 0.0));
         };
         const auto evaluate_build_road = [&](const transport::RoadPlacementRequest& request,
             transport::RoadNetworkSource* preview_source = nullptr) {
@@ -11205,6 +11416,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             player_ui.context_panel_open = false;
         };
         const auto reset_world_for_new_game = [&] {
+            if (geographic_standard_world)
+                standard_zoning_config.chunk_world_size =
+                    terrain_config.fixture == terrain::TerrainFixture::JapanFull ?
+                        national_district_size : standard_district_size;
             reset_construction_updates();
             routing_compiler.invalidate();
             ++routing_compile_generation;
@@ -11793,8 +12008,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     player_ui.context_panel_open = false;
                     overview_return_world_height = camera.world_height;
                     camera.world_height = camera_maximum_world_height();
+                    if (terrain_config.fixture == terrain::TerrainFixture::JapanFull) {
+                        japan_overview_return_x = camera.center_x;
+                        japan_overview_return_z = camera.center_y;
+                        japan_overview_return_yaw = camera.yaw;
+                        japan_overview_return_pitch = camera.pitch;
+                        camera.center_x = terrain::japan_full_world_x(138.5);
+                        camera.center_y = terrain::japan_full_world_z(38.2);
+                        camera.yaw = 0.0;
+                        camera.pitch = 0.0;
+                    }
                 } else {
                     camera.world_height = std::clamp(overview_return_world_height, 2.0, camera_maximum_world_height());
+                    if (terrain_config.fixture == terrain::TerrainFixture::JapanFull) {
+                        camera.center_x = japan_overview_return_x;
+                        camera.center_y = japan_overview_return_z;
+                        camera.yaw = japan_overview_return_yaw;
+                        camera.pitch = japan_overview_return_pitch;
+                    }
                 }
                 player_ui.overview_active = !player_ui.overview_active;
                 camera.distance = std::max(8.0, camera.world_height * 1.8);
@@ -11853,9 +12084,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (control == NewGameTerrainPrev) { cycle_pending_terrain_fixture(-1); return; }
             if (control == NewGameTerrainNext) { cycle_pending_terrain_fixture(1); return; }
-            if (control == NewGameSeedReroll) { pending_terrain_config.seed = new_game_seed(); return; }
+            if (control == NewGameSeedReroll) {
+                if (!terrain::terrain_fixture_is_japan(pending_terrain_config.fixture))
+                    pending_terrain_config.seed = new_game_seed();
+                return;
+            }
             if (control == NewGameWaterDown || control == NewGameWaterUp) {
                 if (pending_terrain_config.fixture != terrain::TerrainFixture::Flat &&
+                    !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture) &&
                     !terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version)) {
                     const double delta = control == NewGameWaterUp ? 1.0 : -1.0;
                     pending_terrain_config.water_level = std::clamp(pending_terrain_config.water_level + delta, -20.0, 20.0);
@@ -11870,13 +12106,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 pending_rail_ready_start = false;
                 pending_tutorial_course = game::TutorialCourse::FirstCity;
                 pending_terrain_config = terrain_config;
-                pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+                pending_terrain_config.fixture = terrain::TerrainFixture::Japan;
                 pending_terrain_config.generator_version =
-                    terrain::terrain_generator_erosion_blueprint_version;
+                    terrain::terrain_generator_japan_dem_version;
                 pending_terrain_config.blueprint_preset =
                     terrain::TerrainBlueprintPreset::RiverTerrace;
                 pending_terrain_config.water_level = 0.0;
-                pending_terrain_config.seed = new_game_seed();
+                pending_terrain_config.seed = 0x4A4150414E44454DULL;
                 player_ui.screen = ui::UiScreen::NewGameSetup;
                 player_ui.tool = ui::PlayerTool::Select;
                 player_ui.speed = ui::SimulationSpeed::Paused;
@@ -12991,6 +13227,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 double compact_actor_update_ms = 0.0;
                 double pump_ms = 0.0, pre_sim_ms = 0.0, post_sim_ms = 0.0, prepare_draw_ms = 0.0;
                 double camera_pitch = 0.0, camera_world_height = 0.0;
+                double camera_constraint_ms = 0.0;
                 double rail_build_ms = 0.0, rail_append_ms = 0.0, rail_set_ms = 0.0;
                 double rail_train_ms = 0.0, rail_bounds_width = 0.0, rail_bounds_depth = 0.0;
                 double rail_worker_ms = 0.0;
@@ -13872,9 +14109,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (camera_argument(L"--perf-camera-fov=", camera.vertical_fov)) camera.allow_horizon = true;
             if (const auto value = argument_value(L"--perf-camera-height="); !value.empty()) {
                 camera.world_height = std::stod(value);
-                if (!std::isfinite(camera.world_height) || camera.world_height < 2 || camera.world_height > 50000)
-                    throw std::runtime_error("perf-camera-height must be between 2 and 50000");
-                graphics::sanitize_camera(camera);
+                if (!std::isfinite(camera.world_height) || camera.world_height < 2 ||
+                    camera.world_height > camera_maximum_world_height())
+                    throw std::runtime_error("perf-camera-height is outside this map's zoom range");
+                graphics::sanitize_camera(camera, 2.0, camera_maximum_world_height());
             }
         }
         struct FrameTimer {
@@ -13892,9 +14130,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (!frame_timer.handle && perf_cap_60)
             throw std::runtime_error("high resolution frame timer unavailable");
         const bool perf_still_camera = perf_ui_soak && arguments.find(L"--perf-still-camera") != std::wstring::npos;
+        const bool vegetation_stop_probe = perf_ui_soak &&
+            arguments.find(L"--perf-vegetation-stop-probe") != std::wstring::npos;
+        const bool vegetation_stop_capture = vegetation_stop_probe &&
+            arguments.find(L"--perf-vegetation-stop-capture") != std::wstring::npos;
         const bool perf_require_ready_scene = perf_ui_soak &&
             (arguments.find(L"--perf-require-ready-scene") != std::wstring::npos ||
-                perf_building_lifecycle_test);
+                perf_building_lifecycle_test || vegetation_stop_probe);
         std::optional<std::uint64_t> perf_ready_scene_frame;
         struct BuildingLifecycleProbe {
             struct Site {
@@ -13954,6 +14196,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 terrain_transition_csv.open(perf_capture_path.string() + ".transition.csv");
                 terrain_transition_csv <<
                     "capture,probe_frame,rendered_frame,phase,x,z,height,overview_hash,resident_pages,pending_pages\n";
+            }
+            if (vegetation_stop_probe) {
+                vegetation_stop_csv.open(perf_capture_path.string() + ".vegetation-stop.csv");
+                vegetation_stop_csv <<
+                    "probe_frame,rendered_frame,phase,x,z,target_height,camera_constraint_ms,visible_instances,resident_instances,pending_tiles,scene_installs,worker_running,worker_queued,worker_completed\n";
             }
         }
         struct CabSoakDiagnostics {
@@ -15080,6 +15327,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             "asset_utilities_6_noon.bmp";
         bool japan_capture_requested = false;
         const auto japan_capture_path = japan_night_capture_dir / "japan_night_store.bmp";
+        bool pv_capture_requested = false;
         const auto prepare_building_capture_job = [&](const auto& job) {
             if (!job.detail_page || active_building_capture_page == job.first_asset) return;
             graphics::GrowableBuildingGalleryLayout page_layout{};
@@ -15753,6 +16001,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     preview_upload_required = true;
                     continue;
                 }
+                if (*type == "roadHeightMode") {
+                    const auto mode = web_json_string(message, "mode").value_or("");
+                    if (mode == "KeepEndpoints" || mode == "FollowTerrain") {
+                        road_follow_terrain = mode == "FollowTerrain";
+                        preview_upload_required = true;
+                    }
+                    continue;
+                }
                 if (*type == "roadGridSpacing") {
                     road_tool.set_grid_spacing(
                         web_json_number(message, "spacing").value_or(32.0));
@@ -15838,7 +16094,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     pending_terrain_config = terrain_config;
                     pending_terrain_config.fixture = terrain::TerrainFixture::RiverValley;
                     pending_terrain_config.generator_version =
-                        terrain::terrain_generator_erosion_blueprint_version;
+                        terrain::terrain_generator_expansive_blueprint_version;
                     pending_terrain_config.blueprint_preset =
                         terrain::TerrainBlueprintPreset::RiverTerrace;
                     pending_terrain_config.water_level = 0.0;
@@ -17160,6 +17416,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (arguments.find(L"--perf-zoom-sweep") != std::wstring::npos)
                         camera.world_height = soak_camera_origin.world_height *
                             (1.0 + 0.8 * std::sin(elapsed * 0.9));
+                }
+                // Reproduce a player crossing multiple vegetation tiles and
+                // then stopping. Begin only after the initial scene is ready;
+                // the visual capture and capture-free timing use the same path.
+                if (vegetation_stop_probe && perf_ready_scene_frame &&
+                    rendered_frames >= *perf_ready_scene_frame + 30U) {
+                    if (!vegetation_stop_start_frame)
+                        vegetation_stop_start_frame = rendered_frames;
+                    const auto probe_frame = rendered_frames - *vegetation_stop_start_frame;
+                    const double travel = std::clamp(static_cast<double>(probe_frame) / 180.0,
+                        0.0, 1.0);
+                    const double smooth = travel * travel * (3.0 - 2.0 * travel);
+                    camera = soak_camera_origin;
+                    camera.center_x += 2048.0 * smooth;
+                    camera.center_y += 512.0 * smooth;
+                    camera.target_height = terrain_heightfield.sample_render_height(
+                        camera.center_x, camera.center_y);
+                    camera_velocity_x = camera_velocity_z = camera_zoom_velocity = 0.0;
                 }
                 // This diagnostic intentionally starts on the first ordinary
                 // perf frame, before any overview/readiness warmup gate. Its
@@ -20202,11 +20476,36 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     utility_mode = UtilityMode::Water; log_utility_service();
                 }
                 if (window.consume_key('I')) {
-                    const auto node = utility_node_at(cursor.x, cursor.y);
-                    if (node != 0U)
-                        power_network.add_generator({next_utility_record_id++, node, power::PowerGeneratorType::Generic, 250.0, true});
-                    core::log_format(core::LogLevel::Info, "Placed debug power generator at utility node {}", node);
-                    utility_mode = UtilityMode::Power; log_utility_service();
+                    if (window.key_down(VK_SHIFT)) {
+                        const auto selection = world_selection.current();
+                        if (game_active && world_input_allowed && !control_down &&
+                            player_ui.screen == ui::UiScreen::City) {
+                            if (selection.kind == ui::SelectionKind::Building &&
+                                world_selection.validate(parcel_buildings, road_source,
+                                    rail_network)) {
+                                if (parcel_buildings.ignite({selection.id,
+                                        selection.generation}, utility_tick)) {
+                                    notification_feed.push("Selected building caught fire",
+                                        ui::NotificationSeverity::Warning, utility_tick);
+                                    core::log_format(core::LogLevel::Info,
+                                        "Ignited selected building {} at tick {}",
+                                        selection.id, utility_tick);
+                                } else {
+                                    notification_feed.push("Building is already burning or unavailable",
+                                        ui::NotificationSeverity::Info, utility_tick);
+                                }
+                            } else {
+                                notification_feed.push("Inspect a building before pressing Shift+I",
+                                    ui::NotificationSeverity::Info, utility_tick);
+                            }
+                        }
+                    } else {
+                        const auto node = utility_node_at(cursor.x, cursor.y);
+                        if (node != 0U)
+                            power_network.add_generator({next_utility_record_id++, node, power::PowerGeneratorType::Generic, 250.0, true});
+                        core::log_format(core::LogLevel::Info, "Placed debug power generator at utility node {}", node);
+                        utility_mode = UtilityMode::Power; log_utility_service();
+                    }
                 }
                 if (window.consume_key('P')) {
                     if (const auto* chunk = utility_chunk_at(cursor.x, cursor.y)) {
@@ -20558,6 +20857,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     camera.distance *= zoom_factor;
                     if (zoning_view) preview_upload_required = true;
                 }
+                if (pv_zoom) {
+                    const double phase = std::clamp(
+                        (static_cast<double>(rendered_frames) - 30.0) / 420.0, 0.0, 1.0);
+                    const double eased = phase * phase * (3.0 - 2.0 * phase);
+                    const auto blend = [eased](double near_value, double far_value) {
+                        return near_value + (far_value - near_value) * eased;
+                    };
+                    camera.center_x = blend(-435.0, -550.0);
+                    camera.center_y = blend(1512.0, -550.0);
+                    camera.world_height = std::exp(blend(std::log(85.0), std::log(2300.0)));
+                    camera.yaw = blend(1.55, .20);
+                    camera.pitch = blend(1.49, 1.10);
+                    camera.target_height = blend(3.0, 75.0);
+                }
                 if (!perf_capture_path.empty() && rendered_frames >= perf_warmup_frames &&
                     (perf_scenario == L"pan" || perf_scenario == L"dense" ||
                      perf_scenario == L"city50k" || perf_scenario == L"city50k-burst" || perf_scenario == L"shinkyo")) {
@@ -20637,7 +20950,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     static_cast<double>(window.width()) / static_cast<double>(window.height());
                 graphics::sanitize_camera(camera, 2.0,
                     camera_maximum_world_height());
-                if (!japan_night_showcase) {
+                if (!japan_night_showcase && !pv_city_showcase) {
                     if (metro_overview_hash == 0U) overview_ground_surface.clear();
                     if (metro_ground_fallback.terrain.vertices.empty())
                         coarse_ground_surface.clear();
@@ -20653,7 +20966,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     graphics::CameraTerrainConstraintOptions constraint_options{};
                     constraint_options.aspect = camera_aspect;
                     constraint_options.displayed_surface_context = &displayed_ground;
-                    constraint_options.displayed_surface = [](const void* context, double x, double z) noexcept {
+                    if (!terrain::terrain_fixture_is_japan(terrain_config.fixture))
+                        constraint_options.displayed_surface = [](const void* context, double x, double z) noexcept {
                         const auto& surfaces = *static_cast<const DisplayedGround*>(context);
                         // Published detail owns these pixels; the authoritative
                         // collision sampler already provides its physical height.
@@ -20669,9 +20983,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto height = surfaces.coarse->sample(x,z);
                         return std::isfinite(height) ? height : surfaces.overview->sample(x,z);
                     };
+                    const auto camera_constraint_started = std::chrono::steady_clock::now();
                     (void)graphics::constrain_camera_to_terrain(
                         camera, terrain_heightfield, frame_delta, 10.0, 2.0,
-                        graphics::metro_maximum_world_height(camera_aspect), &constraint_options);
+                        camera_maximum_world_height(), &constraint_options);
+                    frame_phases.camera_constraint_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - camera_constraint_started).count();
                 }
                 stable_metro_band = graphics::metro_zoom_band(camera.world_height, camera_aspect, stable_metro_band);
                 const auto zoom_band = stable_metro_band;
@@ -20852,7 +21169,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 frame_phases.terrain_stream_cpu_ms = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - terrain_stream_started).count();
                 desired_metro_stage_hash.reset();
-                if (graphics::metro_draw_overview(zoom_band) && !japan_night_showcase) {
+                if (graphics::metro_draw_overview(zoom_band) && !japan_night_showcase && !pv_city_showcase) {
                     const auto overview_prepare_started = std::chrono::steady_clock::now();
                     metro_snapshot_frame_ms=0.0;
                     drain_metro_overview_prewarm();
@@ -20898,7 +21215,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
-                                base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
+                                if (!terrain::terrain_fixture_is_japan(snapshot->config().fixture))
+                                    base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
                                 return base;
                             });
                         auto initial_ready = initial->get_future();
@@ -20922,7 +21240,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     graphics::build_metro_resident_landscape(*snapshot, landscape_bounds, focus, true) :
                                     graphics::build_metro_overview(*snapshot, nullptr, nullptr,
                                         graphics::MetroZoomBand::Metropolitan, nullptr, coarse_center, false, {}, true);
-                                base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
+                                if (!terrain::terrain_fixture_is_japan(snapshot->config().fixture))
+                                    base.material_field=graphics::build_terrain_material_field(*snapshot,focus.x,focus.y);
                                 graphics::MetroOverviewSurfaceSampler surface;
                                 surface.activate(base);
                                 return ResidentLandscapeResult{std::move(base), focus, epoch,
@@ -20932,7 +21251,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         resident_landscape_jobs.submit_named("resident landscape focus", [task] { (*task)(); });
                     }
                     const auto coverage = graphics::metro_landscape_coverage(
-                        camera, window.width(), window.height());
+                        camera, window.width(), window.height(),
+                        terrain_config.fixture == terrain::TerrainFixture::JapanFull);
                     const auto overview_band = coverage.band;
                     const auto overview_center = ground_footprint.valid ? coverage.center :
                         graphics::metro_overview_center(camera.center_x, camera.center_y, overview_band);
@@ -21040,7 +21360,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     // Visible work wins over speculation. Otherwise the next-band
                     // request replaces the pending current-band request every frame.
-                    if (zoom_band != graphics::MetroZoomBand::Metropolitan &&
+                    if (zoom_band != (terrain_config.fixture == terrain::TerrainFixture::JapanFull ?
+                            graphics::MetroZoomBand::National : graphics::MetroZoomBand::Metropolitan) &&
                         metro_overview_hash == next_hash) {
                         const auto anticipated_band = static_cast<graphics::MetroZoomBand>(
                             static_cast<unsigned>(zoom_band) + 1U);
@@ -21051,6 +21372,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             case graphics::MetroZoomBand::District: return 2000.0;
                             case graphics::MetroZoomBand::City: return 10000.0;
                             case graphics::MetroZoomBand::Metropolitan: return 30000.0;
+                            case graphics::MetroZoomBand::National: return 120000.0;
                             }
                             return camera.world_height;
                         }();
@@ -21061,7 +21383,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             anticipated_camera, window.width(), window.height(),
                             anticipated_camera.target_height, true);
                         const auto anticipated_coverage = graphics::metro_landscape_coverage(
-                            anticipated_camera, window.width(), window.height());
+                            anticipated_camera, window.width(), window.height(),
+                            terrain_config.fixture == terrain::TerrainFixture::JapanFull);
                         const auto anticipated_overview_band = anticipated_coverage.band;
                         const auto anticipated_center = anticipated_footprint.valid ?
                             anticipated_coverage.center : graphics::metro_overview_center(
@@ -22712,6 +23035,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto building_count_before =
                             parcel_buildings.metrics().building_count;
                         (void)parcel_buildings.tick(utility_tick + 8U, parcel_development_inputs);
+                        parcel_buildings.advance_fires(utility_tick);
                         if (measure_simulation) {
                             for (std::size_t i = 0; i < parcel_buildings.tick_profile_ms().size(); ++i)
                                 frame_simulation_diagnostics.inner_ms[8 + i] += parcel_buildings.tick_profile_ms()[i];
@@ -23695,7 +24019,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     graphics::RoadRenderMesh asset_train_mesh;
                     if (!rail_vertical_slice.build_train_visuals(asset_train_mesh, rail_network,
                             &train_metrics, hidden_service, hidden_trainset,
-                            rail_visual_interpolation)) {
+                            rail_visual_interpolation, &terrain_heightfield, &rail_render_bounds)) {
                         core::log(core::LogLevel::Warning,
                             "Dynamic rail train mesh rejected; clearing the train overlay");
                         asset_train_mesh = {};
@@ -25846,7 +26170,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 terrain::TerrainBlueprintPreset::MountainBasin ?
                                 "MountainBasin" : "RiverTerrace") << "\""
                         << ",\"seed\":" << pending_terrain_config.seed
-                        << ",\"seedText\":\"" << pending_terrain_config.seed << "\"";
+                        << ",\"seedText\":\"" <<
+                            (terrain::terrain_fixture_is_japan(pending_terrain_config.fixture) ?
+                                "固定 / Fixed" : std::to_string(pending_terrain_config.seed)) << "\"";
                     if (new_world_terrain_preview != nullptr) {
                         snapshot << ",\"preview\":{\"revision\":\""
                             << std::format("{:016x}", new_world_terrain_preview->state_hash) << "\""
@@ -25873,6 +26199,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << (pending_terrain_config.fixture == terrain::TerrainFixture::Flat ? "false" : "true")
                         << ",\"waterAdjustable\":"
                         << (pending_terrain_config.fixture != terrain::TerrainFixture::Flat &&
+                            !terrain::terrain_fixture_is_japan(pending_terrain_config.fixture) &&
                             !terrain::terrain_generator_is_blueprint(pending_terrain_config.generator_version) ? "true" : "false")
                         << ",\"tutorialEnabled\":" << (pending_tutorial_enabled ? "true" : "false")
                         << ",\"tutorialCourse\":\"" <<
@@ -25928,6 +26255,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"speedPercent\":" << simulation_speed_meter.percent()
                         << ",\"speedReady\":" << (simulation_speed_meter.ready() ? "true" : "false")
                         << ",\"drawCalls\":" << previous_render_metrics.scene_draw_calls
+                        << ",\"cameraX\":" << camera.eye_position()[0]
+                        << ",\"cameraY\":" << camera.eye_position()[1]
+                        << ",\"cameraZ\":" << camera.eye_position()[2]
+                        << ",\"targetX\":" << camera.center_x
+                        << ",\"targetY\":" << camera.target_height
+                        << ",\"targetZ\":" << camera.center_y
+                        << ",\"worldHeight\":" << camera.world_height
+                        << ",\"zoomBand\":\"" << graphics::metro_zoom_band_name(stable_metro_band) << "\""
+                        << ",\"terrainPages\":" << terrain_cache.pages().size()
+                        << ",\"overviewReady\":" << (metro_overview_hash != 0U &&
+                            graphics::metro_overview_covers_footprint(metro_overview.bounds,
+                                graphics::metro_camera_ground_footprint(camera, window.width(),
+                                    window.height(), camera.target_height)) ? "true" : "false")
                         << ",\"cameraYawDegrees\":" << normalized_degrees(camera.yaw)
                         << ",\"cameraPitchDegrees\":" << normalized_degrees(camera.pitch)
                         << ",\"placementActive\":" << (web_rotatable_placement ? "true" : "false")
@@ -26035,6 +26375,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     snapshot << "]}"
                         << ",\"roadElevation\":" << road_height_offset
+                        << ",\"roadHeightMode\":\"" <<
+                            (road_follow_terrain ? "FollowTerrain" : "KeepEndpoints") << "\""
                         << ",\"zoning\":{\"active\":" << (zoning_mode ? "true" : "false")
                         << ",\"category\":\"" << (zoning_type == land_use::ZoningDesignationType::Commercial ? "commercial" :
                             zoning_type == land_use::ZoningDesignationType::Industrial ? "industrial" :
@@ -26825,7 +27167,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::chrono::duration<double>(frame_time - last_ui_build_time).count() >= 1.0 / 20.0;
                 if (ui_refresh_due) {
                     const auto ui_build_started = std::chrono::steady_clock::now();
-                    if (catalog_visual_capture || japan_night_showcase || playable_city_capture) {
+                    if (catalog_visual_capture || japan_night_showcase || pv_city_showcase || playable_city_capture) {
                         renderer.set_player_ui_mesh({});
                     } else {
                         if (!native_player_ui_visible)
@@ -27771,7 +28113,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 audio_backend.update_level_crossings(level_crossing_emitters);
                 audio_system.set_ambient_mix({std::clamp(static_cast<float>(population) / 25'000.0F, 0.0F, 1.0F),
                     std::clamp(static_cast<float>(current_parcel_development_pressure()), 0.0F, 1.0F),
-                    terrain_config.fixture == terrain::TerrainFixture::Coastal ? 1.0F : 0.0F,
+                    terrain_config.fixture == terrain::TerrainFixture::Coastal ||
+                        terrain::terrain_fixture_is_japan(terrain_config.fixture) ? 1.0F : 0.0F,
                     std::clamp(static_cast<float>(rail_network.services().size()) / 8.0F, 0.0F, 1.0F)});
                 // Presentation cooldowns advance with real frames, independent
                 // of simulation pause and speed. Drain once per frame so an
@@ -27812,6 +28155,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             terrain_transition_csv.flush();
                             ++terrain_transition_capture_index;
                         }
+                    }
+                }
+                if (vegetation_stop_start_frame) {
+                    const auto probe_frame = rendered_frames - *vegetation_stop_start_frame;
+                    const auto& visible = renderer.vegetation_visibility_metrics();
+                    const auto& worker = terrain_vegetation_worker.metrics();
+                    vegetation_stop_csv << probe_frame << ',' << rendered_frames << ','
+                        << (probe_frame < 180U ? "travel" : "stopped") << ','
+                        << camera.center_x << ',' << camera.center_y << ','
+                        << camera.target_height << ',' << frame_phases.camera_constraint_ms << ','
+                        << visible.visible_instances << ',' << visible.resident_instances << ','
+                        << visible.pending_tiles << ',' << visible.scene_installs << ','
+                        << worker.running << ',' << worker.queued << ','
+                        << worker.completed << '\n';
+                    if (vegetation_stop_capture) {
+                        constexpr std::array<std::uint64_t,6U> capture_frames{
+                            180U, 181U, 190U, 210U, 240U, 300U};
+                        if (vegetation_stop_capture_index < capture_frames.size() &&
+                            probe_frame >= capture_frames[vegetation_stop_capture_index] &&
+                            renderer.request_frame_capture(perf_capture_path.string() +
+                                std::format(".vegetation-stop-{:03}.bmp",
+                                    vegetation_stop_capture_index)))
+                            ++vegetation_stop_capture_index;
                     }
                 }
                 // Diagnostic sequence only, never enabled by ordinary play.
@@ -27908,6 +28274,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     japan_capture_requested = true;
                 }
+                if (!pv_capture_path.empty() && rendered_frames >= pv_capture_frame &&
+                    !pv_capture_requested) {
+                    if (!renderer.request_frame_capture(pv_capture_path))
+                        throw std::runtime_error("could not request PV map capture");
+                    pv_capture_requested = true;
+                }
                 if (!ui_icon_capture_path.empty() && rendered_frames >= 8U &&
                     !ui_icon_capture_requested) {
                     if (!renderer.request_frame_capture(ui_icon_capture_path)) {
@@ -27969,7 +28341,80 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto render_call_started = std::chrono::steady_clock::now();
                 frame_phases.prepare_draw_ms = std::chrono::duration<double, std::milli>(
                     render_call_started - prepare_draw_started).count();
-                if(!simulation_priority_mode)renderer.render_frame();
+                if (!simulation_priority_mode) {
+                    std::vector<graphics::BuildingVisualEvent> fire_visual_events;
+                    fire_visual_events.reserve(parcel_buildings.fires().size());
+                    if (!parcel_buildings.fires().empty()) {
+                        const auto spatial_revision=parcel_buildings.spatial_revision();
+                        const auto terrain_revision=terrain_heightfield.render_revision();
+                        std::vector<building::BuildingId> active_fire_ids;
+                        for (const auto& fire:parcel_buildings.fires())
+                            if (fire.intensity>0.0F) active_fire_ids.push_back(fire.building.id);
+                        if (fire_visual_known_ids!=active_fire_ids || !spatial_revision ||
+                            fire_visual_spatial_revision!=*spatial_revision ||
+                            fire_visual_terrain_revision!=terrain_revision ||
+                            fire_visual_session_revision!=news_session_revision) {
+                            std::vector<graphics::GrowableBuildingPhysicalBounds> captured;
+                            std::string bounds_error;
+                            if (graphics::capture_growable_building_physical_bounds(parcel_buildings,
+                                    growable_building_catalog,runtime_paths.asset_root,
+                                    &terrain_heightfield,utility_tick,captured,nullptr,
+                                    &bounds_error)) {
+                                fire_visual_bounds.clear();
+                                for (auto& bound:captured) {
+                                    const auto fire=std::lower_bound(parcel_buildings.fires().begin(),
+                                        parcel_buildings.fires().end(),bound.building_id,
+                                        [](const auto& value,building::BuildingId id) {
+                                            return value.building.id<id;
+                                        });
+                                    if (fire!=parcel_buildings.fires().end() &&
+                                        fire->building.id==bound.building_id && fire->intensity>0.0F)
+                                        fire_visual_bounds.emplace(bound.building_id,std::move(bound));
+                                }
+                                fire_visual_spatial_revision=spatial_revision.value_or(0U);
+                                fire_visual_terrain_revision=terrain_revision;
+                                fire_visual_session_revision=news_session_revision;
+                                fire_visual_known_ids=std::move(active_fire_ids);
+                            } else {
+                                core::log_format(core::LogLevel::Warning,
+                                    "Fire surface bounds unavailable: {}",bounds_error);
+                            }
+                        }
+                    } else { fire_visual_bounds.clear(); fire_visual_known_ids.clear(); }
+                    for (const auto& fire : parcel_buildings.fires()) {
+                        if (fire.intensity <= 0.0F) continue;
+                        const auto* building = std::as_const(parcel_buildings).find(fire.building);
+                        if (building == nullptr) continue;
+                        const auto footprint = occupied_building_footprint(*building);
+                        if (footprint.width <= 0.0 || footprint.depth <= 0.0) continue;
+                        const auto height = std::max(2.8,
+                            static_cast<double>(std::max<std::uint16_t>(1U,
+                                building->floor_count)) * 3.2);
+                        graphics::BuildingVisualEvent event{building->id,
+                            static_cast<float>(footprint.center_x),
+                            static_cast<float>(terrain_heightfield.sample_render_height(
+                                footprint.center_x, footprint.center_z)),
+                            static_cast<float>(footprint.center_z),
+                            static_cast<float>(footprint.width),
+                            static_cast<float>(footprint.depth),
+                            static_cast<float>(height), fire.intensity, 0.0F};
+                        if (const auto found=fire_visual_bounds.find(building->id);
+                            found!=fire_visual_bounds.end()) {
+                            const auto& bounds=found->second;
+                            event.x=static_cast<float>(bounds.center_x);
+                            event.y=static_cast<float>(bounds.base_elevation);
+                            event.z=static_cast<float>(bounds.center_z);
+                            event.width=static_cast<float>(bounds.width);
+                            event.depth=static_cast<float>(bounds.depth);
+                            event.height=static_cast<float>(bounds.height);
+                            event.surface_sources=bounds.fire_surface_sources;
+                            event.surface_source_count=bounds.fire_surface_source_count;
+                        }
+                        fire_visual_events.push_back(event);
+                    }
+                    renderer.set_building_visual_events(fire_visual_events);
+                    renderer.render_frame();
+                }
                 else std::this_thread::sleep_for(std::chrono::milliseconds{1});
                 if (startup_loading_active) {
                     core::log_format(core::LogLevel::Info,
@@ -28226,6 +28671,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     core::log_format(core::LogLevel::Info,
                         "Japan night showcase captured {} ({}x{}, hash {:016x})",
                         japan_capture_path.string(), result->width, result->height,
+                        result->non_ui_pixel_hash);
+                    break;
+                }
+                if (pv_capture_requested) {
+                    const auto result = renderer.take_frame_capture_result();
+                    if (!result) throw std::runtime_error("PV map capture returned no result");
+                    if (!result->success) throw std::runtime_error(
+                        "PV map capture failed: " + result->error);
+                    if (result->non_ui_pixel_hash == 0U) throw std::runtime_error(
+                        "PV map capture produced an empty image");
+                    core::log_format(core::LogLevel::Info,
+                        "PV map captured {} ({}x{}, hash {:016x})",
+                        pv_capture_path.string(), result->width, result->height,
                         result->non_ui_pixel_hash);
                     break;
                 }
@@ -28785,7 +29243,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 terrain_vegetation_worker.metrics().queued == 0U &&
                 renderer.vegetation_visibility_metrics().pending_tiles == 0U &&
                 renderer.vegetation_visibility_metrics().scene_installs != 0U &&
-                road_activity_worker.metrics().actor_completed != 0U) {
+                (vegetation_stop_probe ||
+                    road_activity_worker.metrics().actor_completed != 0U)) {
                 perf_ready_scene_frame = rendered_frames;
             }
             if (perf_require_ready_scene && !perf_ready_scene_frame && rendered_frames % 600U == 0U) {
@@ -28912,7 +29371,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     perf_accumulator.wall_seconds >= perf_seconds;
                 const bool frame_count_complete = perf_seconds == 0.0 &&
                     perf_accumulator.samples >= perf_frames;
-                if (duration_complete || frame_count_complete) {
+                const bool vegetation_stop_complete = !vegetation_stop_probe ||
+                    (vegetation_stop_start_frame &&
+                        rendered_frames >= *vegetation_stop_start_frame + 360U &&
+                        (!vegetation_stop_capture || vegetation_stop_capture_index == 6U));
+                if ((duration_complete || frame_count_complete) && vegetation_stop_complete) {
                     if (perf_ui_soak && background_autosave.valid()) {
                         (void)poll_background_autosave(true);
                         soak_save_count = static_cast<unsigned>(background_autosave_successes);

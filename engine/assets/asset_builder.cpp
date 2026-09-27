@@ -157,7 +157,7 @@ bool parse_object(const std::string& line, AssetObject& object) {
         object.id = static_cast<std::uint32_t>(id);
         used = 0;
         const auto kind = std::stoull(kind_text, &used);
-        if (used != kind_text.size() || kind > static_cast<unsigned>(AssetObjectKind::ImportedMesh)) return false;
+        if (used != kind_text.size() || kind > static_cast<unsigned>(AssetObjectKind::Sphere)) return false;
         object.kind = static_cast<AssetObjectKind>(kind);
     } catch (...) { return false; }
     for (auto& value : object.position) if (!(stream >> value)) return false;
@@ -500,7 +500,7 @@ bool validate(const AssetDocument& document, std::string* error) {
     for (const auto& object : document.objects) {
         if (object.id == 0 || object.name.empty() || bad_text(object.name) ||
             std::find(object_ids.begin(), object_ids.end(), object.id) != object_ids.end() ||
-            static_cast<unsigned>(object.kind) > static_cast<unsigned>(AssetObjectKind::ImportedMesh))
+            static_cast<unsigned>(object.kind) > static_cast<unsigned>(AssetObjectKind::Sphere))
             return fail(error, "invalid object identity");
         object_ids.push_back(object.id);
         for (const auto value : object.position)
@@ -521,8 +521,12 @@ bool validate(const AssetDocument& document, std::string* error) {
         if (instance_count > maximum_instances) return fail(error, "asset instance limit exceeded");
         for (const auto spacing : object.array_spacing)
             if (!std::isfinite(spacing) || std::abs(spacing) > 10000) return fail(error, "invalid array spacing");
-        if (object.kind == AssetObjectKind::Cylinder && (object.segments < 3 || object.segments > 64))
+        if (object.kind == AssetObjectKind::Cylinder &&
+            (object.segments < 3 || object.segments > 64))
             return fail(error, "invalid cylinder segments");
+        if (object.kind == AssetObjectKind::Sphere &&
+            (object.segments < 6 || object.segments > 64))
+            return fail(error, "invalid sphere segments");
         if (object.kind == AssetObjectKind::ImportedMesh && document.mesh_path.empty())
             return fail(error, "imported mesh requires a mesh path");
     }

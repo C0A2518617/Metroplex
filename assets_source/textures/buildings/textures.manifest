@@ -100,3 +100,19 @@ texture|98|sign_office_business|sign_office_business.png|BaseColor|Metroplex|Typ
 texture|99|sign_industry_workshop|sign_industry_workshop.png|BaseColor|Metroplex|Typeset original fictional business identity; generate_japanese_signs.ps1|project-generated
 texture|100|sign_industry_logistics|sign_industry_logistics.png|BaseColor|Metroplex|Typeset original fictional business identity; generate_japanese_signs.ps1|project-generated
 texture|101|sign_industry_foundry|sign_industry_foundry.png|BaseColor|Metroplex|Typeset original fictional business identity; generate_japanese_signs.ps1|project-generated
+texture|102|sign_metroplex_tower|sign_metroplex_tower.png|BaseColor|Metroplex|Typeset original fictional facility identity; generate_japanese_signs.ps1 2026-09-26|project-generated
+texture|103|sign_civic_market|sign_civic_market.png|BaseColor|Metroplex|Typeset original fictional facility identity; generate_japanese_signs.ps1 2026-09-26|project-generated
+texture|104|sign_campaign_civic_sale|sign_campaign_civic_sale.png|BaseColor|Metroplex|Original typeset campaign; generate_facility_campaigns.ps1 2026-09-26|project-generated
+texture|105|sign_campaign_civic_food|sign_campaign_civic_food.png|BaseColor|Metroplex|Original typeset campaign; generate_facility_campaigns.ps1 2026-09-26|project-generated
+texture|106|sign_campaign_civic_living|sign_campaign_civic_living.png|BaseColor|Metroplex|Original typeset campaign; generate_facility_campaigns.ps1 2026-09-26|project-generated
+texture|107|sign_campaign_office_exhibition|sign_campaign_office_exhibition.png|BaseColor|Metroplex|Original typeset campaign; generate_facility_campaigns.ps1 2026-09-26|project-generated
+texture|108|sign_campaign_office_directory|sign_campaign_office_directory.png|BaseColor|Metroplex|Original typeset campaign; generate_facility_campaigns.ps1 2026-09-26|project-generated
+texture|109|sign_campaign_civic_program|sign_campaign_civic_program.png|BaseColor|Metroplex|Original typeset campaign; generate_facility_campaigns.ps1 2026-09-26|project-generated
+texture|110|sign_price_komatsuna|sign_price_komatsuna.png|BaseColor|Metroplex|Typeset Japanese greengrocer produce price; generate_greengrocer_prices.ps1|project-generated
+texture|111|sign_price_ninjin|sign_price_ninjin.png|BaseColor|Metroplex|Typeset Japanese greengrocer produce price; generate_greengrocer_prices.ps1|project-generated
+texture|112|sign_price_cabbage|sign_price_cabbage.png|BaseColor|Metroplex|Typeset Japanese greengrocer produce price; generate_greengrocer_prices.ps1|project-generated
+texture|113|sign_price_tomato|sign_price_tomato.png|BaseColor|Metroplex|Typeset Japanese greengrocer produce price; generate_greengrocer_prices.ps1|project-generated
+texture|114|sign_price_mikan|sign_price_mikan.png|BaseColor|Metroplex|Typeset Japanese greengrocer produce price; generate_greengrocer_prices.ps1|project-generated
+texture|115|sign_price_potato|sign_price_potato.png|BaseColor|Metroplex|Typeset Japanese greengrocer produce price; generate_greengrocer_prices.ps1|project-generated
+texture|116|roof_metal_folded_smallshop_02|roof_metal_folded_smallshop_02.png|BaseColor|Metroplex|Imagegen flat low-contrast reusable painted metal roof|project-generated
+texture|117|wall_sprayed_plaster_smallshop_02|wall_sprayed_plaster_smallshop_02.png|BaseColor|Metroplex|Imagegen flat fine warm-grey reusable sprayed plaster|project-generated

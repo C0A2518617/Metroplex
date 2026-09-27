@@ -223,6 +223,7 @@ function paintTerrainSeedPreview(preview) {
   const height = Number(preview?.height || 0);
   const cells = String(preview?.cells || '');
   const valid = width >= 1 && height >= 1 && cells.length === width * height;
+  canvas.classList.toggle('japan-map', width === height && valid);
   summary.textContent = valid
     ? uiString(
       `建設しやすい土地 ${Math.round(Number(preview.buildableFraction || 0) * 100)}% ・ 急傾斜 ${Math.round(Number(preview.steepFraction || 0) * 100)}% ・ 高低差 ${Math.round(Number(preview.relief || 0))} m`,
@@ -298,7 +299,10 @@ window.applySystemScreens = state => {
     }
   }
   document.getElementById('newWorldTerrain').textContent = newWorld.terrain || '—';
+  const japanFull = Number(newWorld.terrainGenerator) === 15;
+  const japanMap = Number(newWorld.terrainGenerator) === 14 || japanFull;
   document.getElementById('newWorldSeed').textContent = String(newWorld.seedText ?? newWorld.seed ?? '—');
+  document.querySelector('[data-system-control="NewGameSeedReroll"]').disabled = japanMap;
   paintTerrainSeedPreview(newWorld.preview);
   document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
     button.classList.toggle('selected', button.dataset.newGameDifficulty === (newWorld.difficulty || 'Normal')));
@@ -329,9 +333,20 @@ window.applySystemScreens = state => {
       'Includes a small road, residential zoning, power, water, sewage, and two candidate station areas. Reach rail using normal money, economy, and unlock progression.')
     : uiString('空の土地からすべてを建設します。', 'Build everything from empty land.');
   const automaticWaterProfile = newWorld.waterEnabled && !newWorld.waterAdjustable;
+  const randomBlueprint = Number(newWorld.terrainGenerator) >= 6 &&
+    Number(newWorld.terrainGenerator) <= 13;
   const mountainBasin = newWorld.blueprintPreset === 'MountainBasin';
   const lakesideBasin = newWorld.blueprintPreset === 'LakesideBasin';
-  document.getElementById('newWorldTerrainNote').textContent = lakesideBasin
+  document.getElementById('newWorldTerrainNote').textContent = japanFull
+    ? uiString('日本列島の標高を実距離の1:1で配置した地形です。本州・北海道・四国・九州を含みます。',
+      'Japan at 1:1 geographic scale, including Honshu, Hokkaido, Shikoku and Kyushu.')
+    : japanMap
+    ? uiString('日本列島の標高データを約48 km四方の遊べる縮尺に加工した地形です。本州・北海道・四国・九州を含みます。',
+      'GSI elevation data scaled into a playable 48 km square, including Honshu, Hokkaido, Shikoku and Kyushu.')
+    : !randomBlueprint
+      ? uiString('ランダム生成の地形です。再生成で地形を変えられます。',
+        'Random terrain. Use Reroll to generate another world.')
+    : lakesideBasin
     ? uiString('湖畔盆地：広い湖と湿地が建設地を分けます。平坦な下流側から道路と市街地を伸ばす地形です。',
       'Lakeside Basin: A broad lake and wetlands divide buildable land; expand roads and districts from the flatter downstream side.')
     : mountainBasin
@@ -339,7 +354,9 @@ window.applySystemScreens = state => {
         'Mountain Basin: Safe terrace land is limited and the rim is steep; choose flat sites and use long approaches for grades.')
       : uiString('河川段丘：川沿いの氾濫原、建設しやすい段丘、起伏ある丘陵が共存します。',
         'River Terrace: Floodplain beside the river, buildable terraces, and rolling hills coexist.');
-  document.getElementById('newWorldWater').textContent = automaticWaterProfile
+  document.getElementById('newWorldWater').textContent = japanMap
+    ? uiString('海面 0 m', 'Sea level 0 m')
+    : automaticWaterProfile
     ? uiString('自動（河川勾配）', 'Automatic river profile')
     : newWorld.waterEnabled ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : uiString('無効', 'Disabled');
   document.getElementById('newWorldWaterDown').disabled = !newWorld.waterAdjustable;
@@ -352,6 +369,9 @@ window.applySystemScreens = state => {
   document.getElementById('newWorldNote').textContent = newWorld.tutorialEnabled
     ? (english ? `Creates a new city for “${tutorialCourse}”. Progress is saved with the city.` :
       `「${tutorialCourse}」を開始する新しい都市です。進行状況は都市と一緒に保存されます。`)
+    : japanMap
+      ? uiString('地理院タイルの標高データを加工して作成。都市、道路、地形を自由に編集できます。国土地理院が制作したゲームマップではありません。',
+        'Made from processed GSI elevation tiles. You can edit the city, roads and terrain. GSI did not create this game map.')
     : automaticWaterProfile
       ? lakesideBasin
         ? uiString('山地に囲まれた盆地を川が貫き、下流側に広い湖畔と湿地を持つ地形です。',

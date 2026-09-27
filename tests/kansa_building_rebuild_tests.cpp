@@ -89,7 +89,10 @@ int main() {
             require(valid,d.name+": "+validation_error);
             require(catalog[i].revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+i),"stable asset ID");
             require(catalog[i].revision.revision==1,"stable published revision");
-            require(d.provenance.starts_with("Metroplex kansa architecture rebuild ")==assets::is_kansa_building(i),"only rejected entries rebuilt");
+            const bool dedicated_shop=i==8U || i==9U;
+            require(d.provenance.starts_with("Metroplex kansa architecture rebuild ")==
+                (assets::is_kansa_building(i) && !dedicated_shop),
+                "only non-dedicated rejected entries retain Kansa geometry");
             if(!assets::is_kansa_building(i)) {
                 auto original=d;assets::rebuild_kansa_building(original,i);
                 require(assets::deterministic_hash(original)==assets::deterministic_hash(d),"approved model is an exact no-op");
@@ -100,6 +103,18 @@ int main() {
             require(assets::validate(d,&error),d.name+": "+error);
             require(d.growable.footprint_width==footprints[t][0] && d.growable.footprint_depth==footprints[t][1],d.name+": selection footprint changed");
             footprint(d);
+            if(i==8U || i==9U) {
+                require(has(d,i==8U?"Street crate open base":"Cafe chair timber leg"),
+                    d.name+": dedicated small-shop trade furniture absent");
+                graphics::RoadRenderMesh shop_mesh;
+                require(graphics::build_asset_preview_mesh(std::filesystem::current_path()/"bin/assets",
+                    d,shop_mesh,&error),d.name+": "+error);
+                require(!shop_mesh.vertices.empty() && shop_mesh.vertices.size()<20000U,
+                    d.name+": dedicated small-shop geometry budget");
+                for(const auto& v:shop_mesh.vertices) for(float c:v.position)
+                    require(std::isfinite(c),d.name+": finite dedicated shop mesh");
+                continue;
+            }
             require(has(d,"Rainwater downpipe"),d.name+": missing rainwater handling");
             require(has(d,"Urban window glazing") || has(d,"Factory side wall base"),d.name+": missing actual facade construction");
             std::size_t instances=0;
@@ -178,9 +193,8 @@ int main() {
             require(std::abs(wing->position[1]-wing->dimensions[1]*.5F)<.001F,d.name+": service wing not grounded");
             require(wing->dimensions[2]<d.growable.footprint_depth*.75F,d.name+": service wing lost stepped plan");
         }
-        require(has(catalog[8].document,"Produce tray floor"),"grocery trading frontage");
-        require(has(catalog[9].document,"Cafe chair legs"),"cafe furniture supports");
-        sign_clear_of_rafters(catalog[9].document,"Cafe exposed eaves rafters");
+        require(has(catalog[8].document,"Street crate open base"),"grocery trading frontage");
+        require(has(catalog[9].document,"Cafe chair timber leg"),"cafe furniture supports");
         require(has(catalog[10].document,"Arcade paved passage"),"arcade through passage");
         require(has(catalog[11].document,"Emergency stair tread"),"tenant rear stair circulation");
         require(has(catalog[12].document,"Mall atrium glazed side"),"mall atrium elevation");

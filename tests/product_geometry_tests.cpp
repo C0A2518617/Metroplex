@@ -443,9 +443,29 @@ int main() {
             }
         }
         unsigned detailed_references=0,frontage_references=0,lobby_references=0,rebuilt_references=0;
+        unsigned dedicated_small_shops=0;
         for(const auto& asset:assets) {
             const auto& doc=asset.document;std::string error;
             require(assets::validate(doc,&error),error.c_str());
+            if(doc.provenance.starts_with("Metroplex Aoba greengrocer ") ||
+                doc.provenance.starts_with("Metroplex Komorebi retro kissaten ")) {
+                ++dedicated_small_shops;
+                require(doc.growable.density==assets::GrowableBuildingDensity::Low &&
+                    doc.growable.use==assets::GrowableBuildingUse::Commercial,
+                    "authored small shop retains commercial selection");
+                if(doc.name=="Neighborhood Cafe") {
+                    const auto count=[&](const char* name) {
+                        return std::count_if(doc.objects.begin(),doc.objects.end(),
+                            [&](const auto& o){return o.name==name;});
+                    };
+                    require(count("Cafe round walnut table top")==2 &&
+                        count("Cafe chair cushioned seat")==4 &&
+                        count("Cafe rear service door")==1 &&
+                        count("Komorebi timber sign housing")==1,
+                        "kissaten furniture, rear service and identity");
+                }
+                continue;
+            }
             if(doc.provenance.starts_with("Metroplex kansa architecture rebuild ")) {
                 // Per-model geometry, apertures, signs and footprint validation
                 // moved to the rebuild contract; approved reference assets below
@@ -667,8 +687,9 @@ int main() {
                 require(cafe_canopy->position[1]+cafe_canopy->dimensions[1]*.5F<cafe_sign->position[1]-cafe_sign->dimensions[1]*.5F,"cafe fascia clear of canopy");
             }
         }
-        require(rebuilt_references==23 && detailed_references==1 && frontage_references==1 && lobby_references==2,
-            "reference taxonomy: 23 rebuilt assets, retained roof terrace, tenant frontage and two supported lobbies");
+        require(rebuilt_references==21 && dedicated_small_shops==2 &&
+            detailed_references==1 && frontage_references==1 && lobby_references==2,
+            "reference taxonomy: 21 generic rebuilds, two dedicated small shops, retained roof terrace, tenant frontage and two supported lobbies");
         terrain::TerrainConfig config; config.fixture=terrain::TerrainFixture::Flat;
         config.water_level=-100;
         terrain::TerrainHeightfield ground(config);

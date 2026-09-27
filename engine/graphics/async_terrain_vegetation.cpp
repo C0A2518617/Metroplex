@@ -1,10 +1,12 @@
 #include "engine/graphics/async_terrain_vegetation.h"
 #include "engine/jobs/job_system.h"
 #include "engine/terrain/hachiyo_region.h"
+#include <atomic>
 #include <chrono>
 #include <future>
 #include <iterator>
 #include <set>
+#include <tuple>
 
 namespace metroplex::graphics {
 namespace {
@@ -42,6 +44,115 @@ bool same_exclusion(const TerrainVegetationView& a, const TerrainVegetationView&
         a.excluded_bounds->minimum_y == b.excluded_bounds->minimum_y &&
         a.excluded_bounds->maximum_x == b.excluded_bounds->maximum_x &&
         a.excluded_bounds->maximum_y == b.excluded_bounds->maximum_y;
+}
+
+struct VegetationWorkTile {
+    TerrainVegetationTileId id{};
+    TerrainVegetationLod lod=TerrainVegetationLod::Near;
+};
+
+std::vector<VegetationWorkTile> plan_vegetation_tiles(const TerrainVegetationView& view,
+    transport::RoadWorldPosition previous_center) {
+    std::vector<VegetationWorkTile> plan;
+    constexpr double tile_size=512.0;
+    if (!(view.bounds.minimum_x<view.bounds.maximum_x &&
+          view.bounds.minimum_y<view.bounds.maximum_y) ||
+        !std::isfinite(view.bounds.minimum_x) || !std::isfinite(view.bounds.maximum_x) ||
+        !std::isfinite(view.bounds.minimum_y) || !std::isfinite(view.bounds.maximum_y) ||
+        !std::isfinite(view.center.x) || !std::isfinite(view.center.y)) return plan;
+    const double first_x=std::floor(view.bounds.minimum_x/tile_size);
+    const double last_x=std::floor(std::nextafter(
+        view.bounds.maximum_x,view.bounds.minimum_x)/tile_size);
+    const double first_z=std::floor(view.bounds.minimum_y/tile_size);
+    const double last_z=std::floor(std::nextafter(
+        view.bounds.maximum_y,view.bounds.minimum_y)/tile_size);
+    constexpr double index_min=static_cast<double>(std::numeric_limits<std::int32_t>::min());
+    constexpr double index_max=static_cast<double>(std::numeric_limits<std::int32_t>::max());
+    if (first_x<index_min || last_x>index_max || first_z<index_min || last_z>index_max ||
+        last_x<first_x || last_z<first_z) return plan;
+    const auto x0=static_cast<std::int64_t>(first_x);
+    const auto x1=static_cast<std::int64_t>(last_x);
+    const auto z0=static_cast<std::int64_t>(first_z);
+    const auto z1=static_cast<std::int64_t>(last_z);
+    if (x1<x0 || z1<z0 ||
+        x1-x0>100'000 || z1-z0>100'000 ||
+        (x1-x0+1)*(z1-z0+1)>100'000) return plan;
+    const double predicted_x=view.center.x+std::clamp(view.center.x-previous_center.x,
+        -tile_size,tile_size);
+    const double predicted_z=view.center.y+std::clamp(view.center.y-previous_center.y,
+        -tile_size,tile_size);
+    for (std::size_t lod=0U;lod<terrain_vegetation_lod_rings.size();++lod) {
+        const auto& ring=terrain_vegetation_lod_rings[lod];
+        std::vector<TerrainVegetationTileId> selected;
+        for (auto z=z0;z<=z1;++z) for (auto x=x0;x<=x1;++x) {
+            const double min_x=x*tile_size,min_z=z*tile_size;
+            const double max_x=min_x+tile_size,max_z=min_z+tile_size;
+            const double nearest=std::hypot(std::clamp(view.center.x,min_x,max_x)-view.center.x,
+                std::clamp(view.center.y,min_z,max_z)-view.center.y);
+            const double farthest=std::max({std::hypot(min_x-view.center.x,min_z-view.center.y),
+                std::hypot(max_x-view.center.x,min_z-view.center.y),
+                std::hypot(min_x-view.center.x,max_z-view.center.y),
+                std::hypot(max_x-view.center.x,max_z-view.center.y)});
+            if (nearest<ring.resident_maximum && farthest>=ring.resident_minimum)
+                selected.push_back({static_cast<std::int32_t>(x),static_cast<std::int32_t>(z)});
+        }
+        const auto distance_squared=[&](const TerrainVegetationTileId& id,
+            double center_x,double center_z) {
+            const double dx=(id.x+.5)*tile_size-center_x;
+            const double dz=(id.z+.5)*tile_size-center_z;
+            return dx*dx+dz*dz;
+        };
+        std::stable_sort(selected.begin(),selected.end(),[&](const auto& a,const auto& b) {
+            const double da=distance_squared(a,view.center.x,view.center.y);
+            const double db=distance_squared(b,view.center.x,view.center.y);
+            return da!=db?da<db:(a.z!=b.z?a.z<b.z:a.x<b.x);
+        });
+        selected.resize(std::min(selected.size(),ring.maximum_tiles));
+        // Membership stays identical to the synchronous renderer; movement
+        // only changes which already selected tiles are populated first.
+        std::stable_sort(selected.begin(),selected.end(),[&](const auto& a,const auto& b) {
+            const double da=distance_squared(a,predicted_x,predicted_z);
+            const double db=distance_squared(b,predicted_x,predicted_z);
+            return da!=db?da<db:(a.z!=b.z?a.z<b.z:a.x<b.x);
+        });
+        for (const auto id:selected)
+            plan.push_back({id,static_cast<TerrainVegetationLod>(lod)});
+    }
+    return plan;
+}
+
+std::shared_ptr<const PreparedVegetationScene> prepare_vegetation_delta(
+    const TerrainVegetationPublicationCache& publications,
+    const std::shared_ptr<const PreparedVegetationScene>& previous,
+    const std::set<std::array<std::int32_t,2U>>& changed_ids) {
+    auto affected=changed_ids;
+    const auto active=publications.active_keys();
+    if(previous) for(const auto& tile:previous->tiles)
+        if(!active.contains({tile->id.x,tile->id.z,static_cast<std::int32_t>(tile->lod)}))
+            affected.insert({tile->id.x,tile->id.z});
+    if(affected.empty()) return previous?previous:
+        std::make_shared<PreparedVegetationScene>();
+    const auto changed=publications.tiles_for_ids(affected);
+    const auto fresh=prepare_vegetation_render_scene(changed,previous);
+    if(!previous) return fresh;
+    auto merged=std::make_shared<PreparedVegetationScene>();
+    merged->tiles.reserve(previous->tiles.size()+fresh->tiles.size());
+    for(const auto& tile:previous->tiles) {
+        if(affected.contains({tile->id.x,tile->id.z})) continue;
+        merged->tiles.push_back(tile);
+        merged->instance_count+=tile->packed_instances.size();
+    }
+    for(const auto& tile:fresh->tiles) {
+        merged->tiles.push_back(tile);
+        merged->instance_count+=tile->packed_instances.size();
+    }
+    std::sort(merged->tiles.begin(),merged->tiles.end(),[](const auto& a,const auto& b) {
+        return std::tuple{a->id.x,a->id.z,a->lod}<
+            std::tuple{b->id.x,b->id.z,b->lod};
+    });
+    if(previous&&previous->instance_count==merged->instance_count&&
+        previous->tiles==merged->tiles) return previous;
+    return merged;
 }
 }
 
@@ -101,6 +212,23 @@ TerrainVegetationResult build_terrain_vegetation_bootstrap(
     request.lod=TerrainVegetationLod::Near;request.minimum_distance=0.0;
     request.maximum_distance=900.0;
     result.tiles=cache.select_lod(terrain,roads,terrain.config().seed,request,&result.population);
+    // Publish the first mid-distance canopy with the close trees. A new
+    // world no longer waits for the full 12 km population before its visible
+    // district has any foliage beyond the 900 m bootstrap ring.
+    request.lod=TerrainVegetationLod::MidCluster;
+    request.minimum_distance=500.0;
+    request.maximum_distance=3200.0;
+    request.maximum_resident_tiles=25U;
+    TerrainVegetationMetrics mid_metrics{};
+    auto mid=cache.select_lod(terrain,roads,terrain.config().seed,request,&mid_metrics);
+    result.population.trees+=mid_metrics.trees;
+    result.population.biome_rejected+=mid_metrics.biome_rejected;
+    result.population.slope_rejected+=mid_metrics.slope_rejected;
+    result.population.road_rejected+=mid_metrics.road_rejected;
+    result.population.budget_rejected+=mid_metrics.budget_rejected;
+    result.population.resident_tiles_omitted+=mid_metrics.resident_tiles_omitted;
+    result.tiles.insert(result.tiles.end(),std::make_move_iterator(mid.begin()),
+        std::make_move_iterator(mid.end()));
     exclude_authored_landscape(result.tiles, terrain, view);
     for(const auto& tile:result.tiles) result.instances+=tile.instances.size();
     result.generated_tiles=cache.generated_tiles()-generated_before;
@@ -113,15 +241,15 @@ void apply_terrain_vegetation_publication(
         resident=std::move(publication.tiles);
         return;
     }
-    const auto same_near_tile=[](const TerrainVegetationTile& left,
+    const auto same_tile=[](const TerrainVegetationTile& left,
         const TerrainVegetationTile& right) {
         return left.id==right.id&&!left.instances.empty()&&!right.instances.empty()&&
-            ((left.instances.front().land_cover>>8U)&3U)==0U&&
-            ((right.instances.front().land_cover>>8U)&3U)==0U;
+            ((left.instances.front().land_cover>>8U)&3U)==
+            ((right.instances.front().land_cover>>8U)&3U);
     };
     for(auto& tile:publication.tiles) {
         const auto found=std::find_if(resident.begin(),resident.end(),
-            [&](const auto& current) { return same_near_tile(current,tile); });
+            [&](const auto& current) { return same_tile(current,tile); });
         if(found==resident.end()) resident.push_back(std::move(tile));
         else *found=std::move(tile);
     }
@@ -131,14 +259,19 @@ void TerrainVegetationPublicationCache::clear() noexcept {
     entries_.clear();flattened_.clear();
 }
 
-void TerrainVegetationPublicationCache::apply(TerrainVegetationResult&& publication) {
+void TerrainVegetationPublicationCache::apply(TerrainVegetationResult&& publication,
+    bool rebuild_now) {
+    const bool complete=publication.publication==TerrainVegetationResult::Publication::Replace;
     const std::array<std::int32_t,2U> region{
         static_cast<std::int32_t>(std::floor(publication.view.center.x/512.0)),
         static_cast<std::int32_t>(std::floor(publication.view.center.y/512.0))};
     auto found=std::find_if(entries_.begin(),entries_.end(),
         [&](const Entry& entry) { return entry.region==region; });
     if(found==entries_.end()) {
-        if(entries_.size()==2U) entries_.erase(entries_.begin());
+        // A partial moving-camera view must not evict the previous complete
+        // forest. It remains a world-stable fallback until a new full view is
+        // ready. Bound an unusually long uninterrupted traversal as well.
+        if(entries_.size()==8U) entries_.erase(entries_.begin());
         entries_.push_back(Entry{region,{}});
         found=std::prev(entries_.end());
     } else if(std::next(found)!=entries_.end()) {
@@ -147,7 +280,32 @@ void TerrainVegetationPublicationCache::apply(TerrainVegetationResult&& publicat
         found=std::prev(entries_.end());
     }
     apply_terrain_vegetation_publication(found->tiles,std::move(publication));
-    rebuild();
+    if(complete) while(entries_.size()>2U) entries_.erase(entries_.begin());
+    if(rebuild_now) rebuild();
+}
+
+std::vector<TerrainVegetationTile> TerrainVegetationPublicationCache::tiles_for_ids(
+    const std::set<std::array<std::int32_t,2U>>& ids) const {
+    std::vector<TerrainVegetationTile> result;
+    std::set<std::array<std::int32_t,3U>> seen;
+    for(auto entry=entries_.rbegin();entry!=entries_.rend();++entry)
+        for(const auto& tile:entry->tiles) {
+            if(tile.instances.empty() || !ids.contains({tile.id.x,tile.id.z})) continue;
+            const auto lod=(tile.instances.front().land_cover>>8U)&3U;
+            if(seen.insert({tile.id.x,tile.id.z,static_cast<std::int32_t>(lod)}).second)
+                result.push_back(tile);
+        }
+    return result;
+}
+
+std::set<std::array<std::int32_t,3U>> TerrainVegetationPublicationCache::active_keys() const {
+    std::set<std::array<std::int32_t,3U>> keys;
+    for(const auto& entry:entries_) for(const auto& tile:entry.tiles) {
+        if(tile.instances.empty()) continue;
+        const auto lod=(tile.instances.front().land_cover>>8U)&3U;
+        keys.insert({tile.id.x,tile.id.z,static_cast<std::int32_t>(lod)});
+    }
+    return keys;
 }
 
 void TerrainVegetationPublicationCache::rebuild() {
@@ -176,29 +334,32 @@ struct AsyncTerrainVegetation::State {
         std::shared_ptr<const transport::RoadNetworkSource> roads;
     };
     struct Input {
-        enum class Kind : std::uint8_t { Bootstrap, Full };
+        struct Session {
+            std::vector<VegetationWorkTile> plan;
+            std::vector<TerrainVegetationTile> accumulated;
+            std::size_t next=0U;
+            TerrainVegetationMetrics population{};
+        };
         std::shared_ptr<const Scene> scene;
         TerrainVegetationView view;
         std::uint64_t epoch;
         std::uint64_t serial;
-        Kind kind=Kind::Full;
+        std::shared_ptr<Session> session;
     };
     struct Output {
         TerrainVegetationResult result;
         std::uint64_t epoch;
         std::uint64_t serial;
-        Input::Kind kind;
+        bool done;
         double worker_ms;
     };
     std::uint64_t epoch = 0, terrain_revision = 0, road_revision = 0;
     std::uint64_t residency_revision = 0;
     std::uint64_t next_serial=1U;
+    std::atomic<std::uint64_t> latest_serial{0U};
     std::shared_ptr<const Scene> scene;
     std::unique_ptr<Input> queued;
     std::unique_ptr<Input> latest;
-    std::optional<std::array<std::int32_t,2U>> bootstrap_region;
-    unsigned bootstrap_streak=0U;
-    bool full_due=false;
     std::future<Output> running;
     TerrainVegetationCanonicalCache cache; // only the serial worker touches it
     TerrainVegetationPublicationCache publications; // also worker-only
@@ -219,11 +380,6 @@ bool AsyncTerrainVegetation::request(const terrain::TerrainHeightfield& terrain,
     const auto revision = terrain.render_content_hash();
     const bool changed = !state.scene || revision != state.terrain_revision || road_revision != state.road_revision ||
         (state.latest && !same_exclusion(state.latest->view, view));
-    if(changed) {
-        state.bootstrap_region.reset();
-        state.bootstrap_streak=0U;
-        state.full_due=false;
-    }
     if (changed || terrain.render_revision() != state.residency_revision) {
         const auto started = Clock::now();
         auto scene = std::make_shared<State::Scene>();
@@ -241,21 +397,15 @@ bool AsyncTerrainVegetation::request(const terrain::TerrainHeightfield& terrain,
         state.metrics.snapshot_ms += elapsed;
         state.metrics.maximum_snapshot_ms = std::max(state.metrics.maximum_snapshot_ms, elapsed);
     }
+    const auto previous_center=state.latest?state.latest->view.center:view.center;
+    auto session=std::make_shared<State::Input::Session>();
+    session->plan=plan_vegetation_tiles(view,previous_center);
     auto latest=std::make_unique<State::Input>(State::Input{state.scene,std::move(view),state.epoch,
-        state.next_serial++,State::Input::Kind::Full});
-    const std::array<std::int32_t,2U> region{
-        static_cast<std::int32_t>(std::floor(latest->view.center.x/512.0)),
-        static_cast<std::int32_t>(std::floor(latest->view.center.y/512.0))};
-    const bool needs_bootstrap=changed||!state.bootstrap_region||*state.bootstrap_region!=region;
+        state.next_serial++,std::move(session)});
     state.latest=std::make_unique<State::Input>(*latest);
-    if(needs_bootstrap) {
-        state.bootstrap_region=region;
-        latest->kind=State::Input::Kind::Bootstrap;
-        if(state.queued) ++state.metrics.coalesced;
-        state.queued=std::move(latest);
-    } else if(!state.running.valid()&&!state.queued) {
-        state.queued=std::move(latest);
-    }
+    state.latest_serial.store(state.latest->serial,std::memory_order_release);
+    if(state.queued) ++state.metrics.coalesced;
+    state.queued=std::move(latest);
     state.metrics.queued=state.queued?1U:0U;
     launch();
     return changed;
@@ -279,21 +429,80 @@ void AsyncTerrainVegetation::launch() {
                 state.prepared_scene.reset();
                 state.prepared_epoch=input->epoch;
             }
-            auto result=input->kind==State::Input::Kind::Bootstrap?
-                build_terrain_vegetation_bootstrap(state.cache,terrain,*input->scene->roads,input->view):
-                build_terrain_vegetation_view(state.cache,terrain,*input->scene->roads,input->view);
+            auto& session=*input->session;
+            TerrainVegetationResult result;
+            result.view=input->view;
+            const auto generated_before=state.cache.generated_tiles();
+            const auto initial_lod=session.next<session.plan.size()?
+                session.plan[session.next].lod:TerrainVegetationLod::Near;
+            const std::size_t batch_limit=initial_lod==TerrainVegetationLod::Near?4U:
+                initial_lod==TerrainVegetationLod::MidCluster?8U:16U;
+            std::size_t processed=0U;
+            while(session.next<session.plan.size() && processed<batch_limit &&
+                session.plan[session.next].lod==initial_lod) {
+                const auto work=session.plan[session.next++];
+                ++processed;
+                TerrainVegetationTileRequest request;
+                request.tile_size=512.0;
+                request.bounds={work.id.x*512.0,work.id.z*512.0,
+                    (work.id.x+1.0)*512.0-1.0,(work.id.z+1.0)*512.0-1.0};
+                // select_lod applies nextafter before dividing by tile size.
+                // At zero that can underflow to signed zero, making a nominal
+                // half-open single-tile bound include its positive neighbor.
+                // The inset affects selection only; canonical generation and
+                // returned instance positions still cover the complete tile.
+                request.priority_center=input->view.center;
+                request.has_priority_center=true;
+                request.maximum_resident_tiles=1U;
+                request.maximum_instances=std::numeric_limits<std::size_t>::max();
+                request.base_instances_per_tile=4096U;
+                request.lod=work.lod;
+                const auto& ring=terrain_vegetation_lod_rings[static_cast<std::size_t>(work.lod)];
+                request.minimum_distance=ring.resident_minimum;
+                request.maximum_distance=ring.resident_maximum;
+                TerrainVegetationMetrics metrics{};
+                auto tiles=state.cache.select_lod(terrain,*input->scene->roads,
+                    terrain.config().seed,request,&metrics);
+                session.population.trees+=metrics.trees;
+                session.population.biome_rejected+=metrics.biome_rejected;
+                session.population.slope_rejected+=metrics.slope_rejected;
+                session.population.road_rejected+=metrics.road_rejected;
+                session.population.budget_rejected+=metrics.budget_rejected;
+                exclude_authored_landscape(tiles,terrain,input->view);
+                for(auto& tile:tiles) {
+                    session.accumulated.push_back(tile);
+                    result.tiles.push_back(std::move(tile));
+                }
+            }
+            const bool done=session.next==session.plan.size();
+            result.generated_tiles=state.cache.generated_tiles()-generated_before;
+            if(done) {
+                const bool current_serial=input->serial==
+                    state.latest_serial.load(std::memory_order_acquire);
+                result.publication=current_serial?
+                    TerrainVegetationResult::Publication::Replace:
+                    TerrainVegetationResult::Publication::NearDelta;
+                result.tiles=std::move(session.accumulated);
+                result.population=session.population;
+            } else result.publication=TerrainVegetationResult::Publication::NearDelta;
             // Transfer only the small scene handle through the future. Raw
             // population merging, ready-ID lookup and chunk bounds all happen
             // on this serial worker, never on the frame's publication path.
+            std::set<std::array<std::int32_t,2U>> changed_ids;
+            if(result.publication!=TerrainVegetationResult::Publication::Replace)
+                for(const auto& tile:result.tiles)
+                changed_ids.insert({tile.id.x,tile.id.z});
             TerrainVegetationResult publication;
             publication.view=result.view;publication.publication=result.publication;
             publication.tiles=std::move(result.tiles);
-            state.publications.apply(std::move(publication));
-            state.prepared_scene=prepare_vegetation_render_scene(
-                state.publications.tiles(),state.prepared_scene);
+            const bool replace=result.publication==TerrainVegetationResult::Publication::Replace;
+            state.publications.apply(std::move(publication),replace);
+            state.prepared_scene=replace?
+                prepare_vegetation_render_scene(state.publications.tiles(),state.prepared_scene):
+                prepare_vegetation_delta(state.publications,state.prepared_scene,changed_ids);
             result.render_scene=state.prepared_scene;
             result.instances=state.prepared_scene->instance_count;
-            return State::Output{std::move(result),input->epoch,input->serial,input->kind,
+            return State::Output{std::move(result),input->epoch,input->serial,done,
                 milliseconds(Clock::now()-started)};
         });
     state.running = task->get_future();
@@ -312,33 +521,21 @@ std::optional<TerrainVegetationResult> AsyncTerrainVegetation::poll() {
     state.metrics.worker_ms += output.worker_ms;
     state.metrics.maximum_worker_ms = std::max(state.metrics.maximum_worker_ms, output.worker_ms);
     state.metrics.generated_tiles += output.result.generated_tiles;
-    const bool valid = state.scene && output.epoch == state.epoch;
-    if (valid) {
+    const bool same_world = state.scene && output.epoch == state.epoch;
+    const bool latest = same_world && state.latest && output.serial==state.latest->serial;
+    if (same_world) {
         ++state.metrics.completed;
         state.metrics.last_instances = output.result.instances;
     } else ++state.metrics.discarded;
-    if(valid&&output.kind==State::Input::Kind::Bootstrap) {
-        state.full_due=true;++state.bootstrap_streak;
-    } else if(valid) {
-        state.full_due=false;state.bootstrap_streak=0U;
-    }
-    if(state.full_due&&(!state.queued||state.bootstrap_streak>=2U)&&state.latest) {
-        if(state.queued&&state.queued->kind==State::Input::Kind::Bootstrap&&state.bootstrap_streak<2U) {
-            // Preserve the latest fast-move bootstrap before the full refresh.
-        } else {
-            if(state.queued&&state.queued->kind==State::Input::Kind::Bootstrap)
-                state.bootstrap_region.reset();
-            state.queued=std::make_unique<State::Input>(*state.latest);
-            state.queued->kind=State::Input::Kind::Full;
-            state.metrics.queued=1U;
-        }
-    } else if(!state.queued&&state.latest&&state.latest->serial>output.serial) {
+    if(latest&&!output.done&&!state.queued) {
         state.queued=std::make_unique<State::Input>(*state.latest);
-        state.queued->kind=State::Input::Kind::Full;
         state.metrics.queued=1U;
     }
     launch();
-    if (valid) return std::move(output.result);
+    // Camera movement only supersedes future tile priorities. Completed
+    // batches from the same world still add stable trees to the cumulative
+    // scene and should reach the renderer immediately.
+    if (same_world) return std::move(output.result);
     return {};
 }
 
@@ -348,8 +545,7 @@ void AsyncTerrainVegetation::invalidate() {
     state.scene.reset();
     state.queued.reset();
     state.latest.reset();
-    state.bootstrap_region.reset();
-    state.bootstrap_streak=0U;state.full_due=false;
+    state.latest_serial.store(0U,std::memory_order_release);
     state.metrics.queued = 0;
 }
 

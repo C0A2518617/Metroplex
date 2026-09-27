@@ -116,19 +116,19 @@ float3 cinemaArchitecturalGlazing(float3 reflected,float3 sun,float3 tint,
     return environment*response;
 }
 
-float3 cinemaMeadow(float2 worldXZ) {
+float3 cinemaMeadow(float2 worldXZ, float dryness) {
     float broad=cinemaNoise(worldXZ/95.0f);
     float medium=cinemaNoise(worldXZ/19.0f+17.0f);
-    float region=cinemaNoise(worldXZ/360.0f+float2(51,19));
-    float dry=smoothstep(.48f,.76f,region*.65f+broad*.35f);
-    float soil=smoothstep(.64f,.82f,medium*.60f+broad*.40f)*(1-dry*.35f);
-    float3 grass=lerp(float3(.098f,.137f,.055f),float3(.155f,.183f,.080f),broad);
-    grass=lerp(grass,float3(.218f,.202f,.118f),dry*.65f);
-    grass=lerp(grass,float3(.180f,.151f,.102f),soil*.65f);
-    // Fine mottling fades by pixel footprint; the large patches survive LOD.
+    // The caller derives dryness from landform and drainage. Broad noise is
+    // only a low-contrast residual, not a second unrelated biome map.
+    float3 grass=lerp(float3(.133f,.164f,.073f),
+        float3(.163f,.174f,.074f),saturate(dryness));
+    grass*=.94f+broad*.12f;
+    float soil=smoothstep(.65f,.82f,medium)*saturate(dryness)*.18f;
+    grass=lerp(grass,float3(.180f,.151f,.102f),soil);
     float footprint=max(length(ddx(worldXZ)),length(ddy(worldXZ)));
     float fine=cinemaNoise(worldXZ/.37f);
-    return grass*(.95f+medium*.10f)*(1+(fine-.5f)*.18f*(1-smoothstep(.18f,1.2f,footprint)));
+    return grass*(.97f+medium*.06f)*(1+(fine-.5f)*.12f*(1-smoothstep(.18f,1.2f,footprint)));
 }
 // Quintic gradient noise: unlike value-noise slopes, lattice corners do not
 // all turn into flat mirrors. Used for the nonperiodic capillary spectrum.
@@ -155,12 +155,12 @@ float3 cinemaWaterNormal(float2 xz,float seconds) {
         const float e=.04f;
         const float2 g=float2(waterGradientNoise(q+float2(e,0))-waterGradientNoise(q-float2(e,0)),
             waterGradientNoise(q+float2(0,e))-waterGradientNoise(q-float2(0,e)))/(2*e);
-        slope+=g*(band==0 ? .026f : .019f)*attenuation;
+        slope+=g*(band==0 ? .020f : .012f)*attenuation;
     }
     // Independently advected and rotated bands, spanning ripples to broad
     // wind waves. There is no pair of fixed crossing sine waves / repeat grid.
-    float2 q=xz*.27f+float2(.041f,-.067f)*seconds;
-    float amplitude=.066f;
+    float2 q=xz*.52f+float2(.041f,-.067f)*seconds;
+    float amplitude=.034f;
     [unroll] for(int octave=0;octave<4;++octave) {
         float footprint=max(length(ddx(q)),length(ddy(q)));
         float attenuation=1-smoothstep(.20f,.85f,footprint);
@@ -172,7 +172,7 @@ float3 cinemaWaterNormal(float2 xz,float seconds) {
         slope+=float2(c*g.x+s*g.y,-s*g.x+c*g.y)*amplitude*attenuation;
         q=float2(.751f*q.x-.660f*q.y,.660f*q.x+.751f*q.y)*2.137f+
             float2(19.17f,-7.83f)+float2(-.031f,.019f)*seconds;
-        amplitude*=.72f;
+        amplitude*=.66f;
     }
     return normalize(float3(-slope.x,1,-slope.y));
 }
@@ -211,8 +211,10 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     float3 reflectedDirection=reflect(-view,n);
     const float3 reflected=cinemaWaterSky(reflectedDirection,sun,day,night);
     float3 body=float3(.018f,.065f,.052f)*(.20f+day*.92f+night*.10f);
-    float grain=waterGradientNoise(xz*1.73f)*.10f+waterGradientNoise(xz*.17f)*.08f;
-    float3 bed=float3(.18f,.155f,.105f)*(1+grain)*(.16f+day*.80f+night*.06f);
+    float grain=waterGradientNoise(xz*1.73f)*.06f+waterGradientNoise(xz*.17f)*.04f;
+    // A submerged meadow/silt bed reads through the first metres of water.
+    // The previous uniform tan bed looked like an opaque brown overlay.
+    float3 bed=float3(.105f,.145f,.105f)*(1+grain)*(.16f+day*.80f+night*.06f);
     float3 transmission=exp(-depth*float3(.90f,.39f,.24f));
     body=lerp(body,bed,transmission);
     const float suspendedLight=(1.0f-exp(-depth*1.1f))*exp(-depth*.48f);
@@ -229,7 +231,7 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
         const float filament=1.0f-smoothstep(.025f,.12f,
             abs(waterGradientNoise(causticUv+warp)-.035f));
         const float visibility=shoal*(1.0f-smoothstep(.40f,1.8f,footprint));
-        body+=float3(.010f,.027f,.018f)*filament*visibility*day;
+        body+=float3(.003f,.008f,.005f)*filament*visibility*day;
     }
     // GGX finite roughness and normal variance preserve the energy of waves
     // too small for a pixel, instead of turning them into bright round stamps.

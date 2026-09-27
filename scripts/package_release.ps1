@@ -93,7 +93,9 @@ if ($buildVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid root VERSION' }
     "Rail announcements: VOICEVOX:冥鳴ひまり (style 14). Core is MIT licensed; model, VOICEVOX ONNX Runtime and Open JTalk dictionary terms are in licenses/.",
     "Only the compiled Metroplex UI icon atlas is shipped; source SVG files are development inputs.",
     "Generated/project runtime texture provenance is recorded in assets/textures/buildings/textures.manifest.",
-    "OpenAI-generated terrain material prompts and provenance: assets/textures/roads/terrain_materials_20260922.provenance.txt."
+    "OpenAI-generated terrain material prompts and provenance: assets/textures/roads/terrain_materials_20260922.provenance.txt.",
+    "Japan playable terrain (miniature and 1:1): Created by processing GSI Tiles (elevation tiles: DEM10B and Global Map DEM fallback), Geospatial Information Authority of Japan. Source: https://maps.gsi.go.jp/development/ichiran.html ; terms: https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html . The DEM was resampled and the miniature was geographically scaled for gameplay; the GSI did not create these game maps. See assets/geodata/README.md.",
+    "PV city scenery for Tokyo and New York: © OpenStreetMap contributors, ODbL 1.0. Source and license: https://www.openstreetmap.org/copyright . The building footprints and transport centerlines were simplified and combined with generated background scenery. See assets/geodata/pv_tokyo.json and assets/geodata/pv_new_york.json."
 ) | Set-Content -LiteralPath (Join-Path $packageRoot 'THIRD_PARTY_NOTICES.txt')
 
 $cmakeSource = Get-Content -LiteralPath (Join-Path $repo 'CMakeLists.txt') -Raw

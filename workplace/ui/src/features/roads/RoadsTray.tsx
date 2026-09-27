@@ -28,6 +28,7 @@ export function RoadsTray({ close }: FeatureProps) {
   const maintenanceMultiplier = Number(snapshot?.maintenanceCostMultiplier) || 1;
   const nativeCatalog = snapshot?.constructionCatalog?.items;
   const elevation = Math.round(Number(snapshot?.roadElevation) || 0);
+  const heightMode = snapshot?.roadHeightMode ?? "KeepEndpoints";
   const upgrading = Boolean(snapshot?.upgrade?.active && snapshot.upgrade.kind === "Road");
 
   const categoryAvailable = (id: typeof categoryIds[number]) => id === "local" || id === "custom" ||
@@ -126,6 +127,18 @@ export function RoadsTray({ close }: FeatureProps) {
       <button className={roadSnapEnabled ? "active" : ""} aria-pressed={roadSnapEnabled}
         onClick={() => sendCommand("assist", { name:"SnapMaster" })}>⌖ {english ? "Snap" : "スナップ"}</button>
       {!upgrading && <><span className="mp-assist-separator" />
+      <span>{english ? "Road profile" : "道路の縦断"}</span>
+      <button className={heightMode === "KeepEndpoints" ? "active" : ""}
+        aria-pressed={heightMode === "KeepEndpoints"}
+        title={english ? "Keep the start and end heights; bridge or tunnel through the terrain between them." : "始点と終点の高さを維持し、間を橋またはトンネルで通します。"}
+        onClick={() => sendCommand("roadHeightMode", { mode:"KeepEndpoints" })}>
+        {english ? "Keep endpoints" : "端点の高さを維持"}</button>
+      <button className={heightMode === "FollowTerrain" ? "active" : ""}
+        aria-pressed={heightMode === "FollowTerrain"}
+        title={english ? "Follow the ground at every point, including the riverbed." : "川底を含めて地面の高さに沿わせます。"}
+        onClick={() => sendCommand("roadHeightMode", { mode:"FollowTerrain" })}>
+        {english ? "Hug terrain" : "地形に密着"}</button>
+      <span className="mp-assist-separator" />
       <span>{english ? "Height" : "高さ"}</span><button onClick={() => setElevation(elevation - 1)}>−</button><strong>{elevation}m</strong><button onClick={() => setElevation(elevation + 1)}>＋</button>
       <button onClick={() => setElevation(0)}>{english ? "Ground" : "地表"}</button><button onClick={() => setElevation(6)}>{english ? "+6m" : "高架6m"}</button>
       <button onClick={() => setMoreAids(!moreAids)} aria-expanded={moreAids}>•••</button></>}

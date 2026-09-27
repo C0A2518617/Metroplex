@@ -128,7 +128,9 @@ public:
         RailVerticalSliceMeshMetrics* metrics = nullptr,
         rail::RailServiceId hidden_service = 0U,
         std::uint32_t hidden_trainset = ~0U,
-        double fixed_tick_interpolation = 1.0) const;
+        double fixed_tick_interpolation = 1.0,
+        const terrain::TerrainHeightfield* terrain = nullptr,
+        const graphics::RoadRenderBounds* render_bounds = nullptr) const;
 
     // Compatibility composition used by focused non-renderer tests.  Runtime
     // rendering should call the two methods above independently.

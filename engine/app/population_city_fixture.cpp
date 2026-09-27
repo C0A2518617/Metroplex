@@ -4439,7 +4439,8 @@ void append_population_city_periurban_band(
                         middle_z + normal_z * track_offset,
                         length, 1.70, angle, rural_ballast))
                     ++metrics->periurban_rail_bed_segments;
-                for (const double head_offset : {-0.36, 0.36}) {
+                for (const double head_offset : {-rail::rail_head_center_offset,
+                        rail::rail_head_center_offset}) {
                     const double lateral = track_offset + head_offset;
                     writer.quad_rotated(
                         middle + normal_x * lateral, y + 0.021,
@@ -6296,7 +6297,8 @@ void append_population_city_rail_corridor(
         for (const double track_offset : {
                  -rail::rail_standard_station_track_offset,
                  rail::rail_standard_station_track_offset}) {
-            for (const double head_offset : {-0.36, 0.36}) {
+            for (const double head_offset : {-rail::rail_head_center_offset,
+                    rail::rail_head_center_offset}) {
                 const double lateral = track_offset + head_offset;
                 if (writer.quad_rotated(x + normal_x * lateral, y + 0.035,
                         z + normal_z * lateral, crossing_rail_length,

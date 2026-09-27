@@ -1,11 +1,11 @@
 param(
     [string]$OutputRoot = 'out/terrain-quality',
     [UInt64]$Seed = 1000,
-    [ValidateSet('mountain-close','mountain-whole','mountain-composed','mountain-hero','city-view','forest-cliff','shore','hachiyo-hills',
+    [ValidateSet('mountain-close','mountain-whole','mountain-composed','mountain-hero','city-view','forest-cliff','shore','hachiyo-hills','outer-biome','new-world-start','new-world-user',
         'lake-day-reflection','lake-sunset','lake-moon','slope-soil-rock')]
     [string[]]$Views = @('mountain-close','mountain-whole','city-view','forest-cliff','shore'),
     [ValidateSet('normal','cinematic')][string[]]$Modes = @('normal','cinematic'),
-    [ValidateSet('none','albedo','normal','rock','representation','shadow','surface-components')]
+    [ValidateSet('none','albedo','material','normal','rock','representation','shadow','surface-components')]
     [string[]]$DebugPasses = @('none','albedo','normal','rock','representation','shadow'),
     [ValidateRange(0,24)][double]$Hour = 13.5,
     [ValidateRange(0.4,2.5)][double]$HeightScale = 1.0,
@@ -28,6 +28,10 @@ $jobs = @{
     'forest-cliff' = @{ Terrain='mountain-basin'; X=-3500; Z=5000; Target=300; Height=950; Pitch=1.00; Yaw=-0.75; Fov=0.733 }
     'shore' = @{ Terrain='lakeside-basin'; X=0; Z=0; Height=240; Pitch=1.23; Yaw=-0.80; Fov=0.733; Shore=$true }
     'hachiyo-hills' = @{ PlayCity='hachiyo'; X=0; Z=1500; Target=110; Height=950; Pitch=1.20; Yaw=-1.57; Fov=0.733 }
+    'outer-biome' = @{ Terrain='expansive-river-terrace'; X=50000; Z=20000; Target=300; Height=1200; Pitch=1.22; Yaw=-0.75; Fov=0.733 }
+    'new-world-start' = @{ Terrain='expansive-river-terrace'; X=0; Z=0; Target=3; Height=520; Pitch=0.72; Yaw=0; Fov=0.733 }
+    # Camera reconstructed from the New Game session's timestamped play log.
+    'new-world-user' = @{ Terrain='expansive-river-terrace'; X=1264.3; Z=1129.0; Target=3; Height=516.4; Pitch=0.935; Yaw=1.863; Fov=0.733 }
     # Perspective forward azimuth is yaw. At 13.5h the sun is at -2.054 rad,
     # at 17.5h -1.007 rad; the 22h moon is opposite the sun at -2.970 rad.
     # A high pitch is a low look angle (pi/2 is horizontal): sky and water
