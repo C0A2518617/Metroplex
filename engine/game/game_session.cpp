@@ -89,7 +89,7 @@ GameSession::GameSession(GameRules rules, StartConfiguration start)
 void GameSession::start_new_game() {
     achievements_eligible_=false; achievements_earned_=0;
     calendar_ = {0, rules_.start_year, 1}; last_tick_ = 0; event_sequence_ = 1; rng_state_ = rules_.seed;
-    active_events_.clear(); event_history_.clear(); unlocked_.clear(); failure_state_ = FailureState::Healthy; failure_cause_ = CrisisCause::None; failure_ticks_ = 0; peak_population_ = 0U; crisis_recovering_ = false; paused_for_critical_ = false; demo_state_ = rules_.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable; started_ = true;
+    active_events_.clear(); event_history_.clear(); unlocked_.clear(); failure_state_ = FailureState::Healthy; failure_cause_ = CrisisCause::None; failure_ticks_ = 0; peak_population_ = 0U; crisis_recovering_ = false; paused_for_critical_ = false; demo_state_ = rules_.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable; demo_play_microseconds_ = 0; started_ = true;
     milestones_.assign({{MilestoneId::Settlement}, {MilestoneId::Town}, {MilestoneId::City}, {MilestoneId::RegionalCenter}, {MilestoneId::Metropolis}});
     objectives_ = default_objectives(rules_.ticks_per_month);
     tutorial_ = {}; tutorial_.enabled = rules_.tutorial_enabled && (rules_.mode == GameMode::Standard || rules_.mode == GameMode::Demo); tutorial_.active = tutorial_.enabled; tutorial_.started_tick = 0;
@@ -445,11 +445,29 @@ void GameSession::tick(std::uint64_t simulation_tick, const ProgressMetrics& met
         }
     }
     if (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year) paused_for_critical_ = true;
-    if (rules_.mode == GameMode::Demo && ((rules_.maximum_elapsed_ticks != 0U && calendar_.elapsed_ticks >= rules_.maximum_elapsed_ticks) ||
-        (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year))) {
+    if (rules_.mode == GameMode::Demo && rules_.maximum_game_year != 0U &&
+        calendar_.year >= rules_.maximum_game_year) {
         demo_state_ = DemoState::Ending;
         paused_for_critical_ = true;
     }
+}
+
+void GameSession::advance_demo_play_time(std::chrono::microseconds elapsed) noexcept {
+    if (rules_.mode != GameMode::Demo || demo_state_ != DemoState::Active || !started_ ||
+        elapsed.count() <= 0) return;
+    const auto remaining = demo_play_limit_microseconds - demo_play_microseconds_;
+    demo_play_microseconds_ += (std::min)(remaining,
+        static_cast<std::uint64_t>(elapsed.count()));
+    if (demo_play_microseconds_ == demo_play_limit_microseconds) {
+        demo_state_ = DemoState::Ending;
+        paused_for_critical_ = true;
+    }
+}
+
+std::uint64_t GameSession::demo_remaining_seconds() const noexcept {
+    if (rules_.mode != GameMode::Demo) return 0;
+    return (demo_play_limit_microseconds - demo_play_microseconds_ + 999'999ULL) /
+        1'000'000ULL;
 }
 
 void GameSession::update_tutorial(std::uint64_t tick, const ProgressMetrics& metrics) {
@@ -706,7 +724,7 @@ EventModifier GameSession::effective_modifiers() const noexcept {
 std::uint64_t GameSession::state_hash() const noexcept {
     std::uint64_t hash = 0xC0DE6A9EULL;
     hash=mix(hash,achievements_eligible_); hash=mix(hash,achievements_earned_);
-    hash = mix(hash, static_cast<std::uint8_t>(rules_.mode)); hash = mix(hash, static_cast<std::uint8_t>(rules_.difficulty)); hash = mix(hash, calendar_.elapsed_ticks); hash = mix(hash, calendar_.year); hash = mix(hash, calendar_.month); hash = mix(hash, static_cast<std::uint8_t>(failure_state_)); hash = mix(hash, static_cast<std::uint8_t>(failure_cause_)); hash = mix(hash, failure_ticks_); hash = mix(hash, peak_population_); hash = mix(hash, crisis_recovering_); hash = mix(hash, event_sequence_); hash = mix(hash, static_cast<std::uint8_t>(demo_state_));
+    hash = mix(hash, static_cast<std::uint8_t>(rules_.mode)); hash = mix(hash, static_cast<std::uint8_t>(rules_.difficulty)); hash = mix(hash, calendar_.elapsed_ticks); hash = mix(hash, calendar_.year); hash = mix(hash, calendar_.month); hash = mix(hash, static_cast<std::uint8_t>(failure_state_)); hash = mix(hash, static_cast<std::uint8_t>(failure_cause_)); hash = mix(hash, failure_ticks_); hash = mix(hash, peak_population_); hash = mix(hash, crisis_recovering_); hash = mix(hash, event_sequence_); hash = mix(hash, static_cast<std::uint8_t>(demo_state_)); hash = mix(hash, demo_play_microseconds_);
     for (const auto& milestone : milestones_) { hash = mix(hash, static_cast<std::uint8_t>(milestone.id)); hash = mix(hash, milestone.completed); hash = mix(hash, milestone.completion_tick); }
     for (const auto unlock : unlocked_) hash = mix(hash, static_cast<std::uint8_t>(unlock));
     for (const auto& event : active_events_) { hash = mix(hash, event.id); hash = mix(hash, static_cast<std::uint8_t>(event.type)); hash = mix(hash, event.end_tick); hash = mix(hash, bits(event.modifier.demand)); hash = mix(hash, bits(event.trigger_value)); hash = mix(hash, bits(event.trigger_threshold)); hash = mix(hash, event.recovery_ticks); }
@@ -715,7 +733,7 @@ std::uint64_t GameSession::state_hash() const noexcept {
 }
 
 GameSessionPersistentState GameSession::capture_persistent_state() const {
-    return {rules_, start_, difficulty_config_, calendar_, last_tick_, event_sequence_, rng_state_, milestones_, unlocked_, active_events_, event_history_, objectives_, tutorial_, failure_state_, failure_ticks_, paused_for_critical_, demo_state_, started_, achievements_eligible_, achievements_earned_, failure_cause_, peak_population_, crisis_recovering_};
+    return {rules_, start_, difficulty_config_, calendar_, last_tick_, event_sequence_, rng_state_, milestones_, unlocked_, active_events_, event_history_, objectives_, tutorial_, failure_state_, failure_ticks_, paused_for_critical_, demo_state_, started_, achievements_eligible_, achievements_earned_, failure_cause_, peak_population_, crisis_recovering_, demo_play_microseconds_};
 }
 
 bool GameSession::valid_state(std::string* error) const {
@@ -738,6 +756,10 @@ bool GameSession::valid_state(std::string* error) const {
         })) return fail("unlock has no player-facing feature");
     if (!finite(difficulty_config_.starting_cash) || difficulty_config_.starting_cash < 0.0 || difficulty_config_.construction_cost_multiplier <= 0.0 || difficulty_config_.maintenance_cost_multiplier <= 0.0 || difficulty_config_.event_severity < 0.0 || difficulty_config_.recovery_assistance < 0.0) return fail("invalid difficulty configuration");
     if (static_cast<std::uint8_t>(failure_state_) > static_cast<std::uint8_t>(FailureState::Failed) || static_cast<std::uint8_t>(failure_cause_) > static_cast<std::uint8_t>(CrisisCause::PopulationLoss) || static_cast<std::uint8_t>(tutorial_.current) > static_cast<std::uint8_t>(TutorialStepId::Complete) || static_cast<std::uint8_t>(demo_state_) > static_cast<std::uint8_t>(DemoState::Ended)) return fail("invalid failure, tutorial, or demo state");
+    if (demo_play_microseconds_ > demo_play_limit_microseconds ||
+        (rules_.mode != GameMode::Demo && demo_play_microseconds_ != 0) ||
+        (rules_.mode == GameMode::Demo && demo_state_ == DemoState::Active &&
+            demo_play_microseconds_ == demo_play_limit_microseconds)) return fail("invalid demo play time");
     if (tutorial_.substep > 4U || tutorial_.rail_stations_built > 2U ||
         (tutorial_.completed && tutorial_.current != TutorialStepId::Complete) ||
         (tutorial_.active && (!tutorial_.enabled || tutorial_.completed || tutorial_.skipped))) return fail("invalid tutorial progress");
@@ -755,7 +777,7 @@ bool GameSession::valid_state(std::string* error) const {
 }
 
 bool GameSession::restore_persistent_state(const GameSessionPersistentState& state, std::string* error) {
-    auto restored = GameSession{state.rules, state.start}; restored.difficulty_config_ = state.difficulty_config; restored.calendar_ = state.calendar; restored.last_tick_ = state.last_tick; restored.event_sequence_ = state.event_sequence; restored.rng_state_ = state.rng_state; restored.milestones_ = state.milestones; restored.unlocked_ = state.unlocked; restored.unlocked_.erase(std::remove_if(restored.unlocked_.begin(), restored.unlocked_.end(), [](UnlockId id) { return !unlock_has_player_facing_feature(id); }), restored.unlocked_.end()); restored.active_events_ = state.active_events; restored.event_history_ = state.event_history; restored.objectives_ = state.objectives; restored.tutorial_ = state.tutorial; restored.failure_state_ = state.failure_state; restored.failure_cause_ = state.failure_cause; restored.failure_ticks_ = state.failure_ticks; restored.peak_population_ = state.peak_population; restored.crisis_recovering_ = state.crisis_recovering; restored.paused_for_critical_ = state.paused_for_critical; restored.demo_state_ = state.demo_state; restored.started_ = state.started;
+    auto restored = GameSession{state.rules, state.start}; restored.difficulty_config_ = state.difficulty_config; restored.calendar_ = state.calendar; restored.last_tick_ = state.last_tick; restored.event_sequence_ = state.event_sequence; restored.rng_state_ = state.rng_state; restored.milestones_ = state.milestones; restored.unlocked_ = state.unlocked; restored.unlocked_.erase(std::remove_if(restored.unlocked_.begin(), restored.unlocked_.end(), [](UnlockId id) { return !unlock_has_player_facing_feature(id); }), restored.unlocked_.end()); restored.active_events_ = state.active_events; restored.event_history_ = state.event_history; restored.objectives_ = state.objectives; restored.tutorial_ = state.tutorial; restored.failure_state_ = state.failure_state; restored.failure_cause_ = state.failure_cause; restored.failure_ticks_ = state.failure_ticks; restored.peak_population_ = state.peak_population; restored.crisis_recovering_ = state.crisis_recovering; restored.paused_for_critical_ = state.paused_for_critical; restored.demo_state_ = state.demo_state; restored.demo_play_microseconds_ = state.demo_play_microseconds; restored.started_ = state.started;
     bool kept_adverse = false;
     bool kept_opportunity = false;
     restored.active_events_.erase(std::remove_if(restored.active_events_.begin(),

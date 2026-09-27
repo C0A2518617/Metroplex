@@ -2165,6 +2165,19 @@ window.enrichCityArticle = (source, locale) => {
       clock.textContent = `${state.year || 1950}/${two(state.month || 1)} · ` +
         `${two(state.hour)}:${two(state.minute)} · ${window.MetroplexI18n?.text?.(state.dayPhase || '朝', currentLocale()) || state.dayPhase || '朝'}`;
     }
+    const demoCountdown = document.getElementById('demoCountdown');
+    if (demoCountdown) {
+      const active = !!state.demoClock?.active;
+      demoCountdown.hidden = !active;
+      if (active) {
+        const seconds = Math.max(0, Math.ceil(Number(state.demoClock.remainingSeconds) || 0));
+        const remaining = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+        demoCountdown.textContent = currentLocale().startsWith('en') ? `Demo left ${remaining}` : `Demo残り ${remaining}`;
+        demoCountdown.title = currentLocale().startsWith('en') ?
+          'Counts only while the simulation is running. Pauses, menus, and loading do not count.' :
+          'シミュレーション稼働中のみ減ります。停止・メニュー・読み込み中は減りません。';
+      }
+    }
     const speedMultiplier = Math.max(0, Math.round(Number(state.speed) || 0));
     window.updateMonthProgress(document.getElementById('monthProgress'), state.monthProgress, currentLocale());
     const speedReadout = document.getElementById('speedReadout');

@@ -11,7 +11,7 @@
 
 namespace metroplex::game {
 namespace {
-constexpr std::uint32_t kVersion = 9U;
+constexpr std::uint32_t kVersion = 10U;
 constexpr std::array<char, 8> kMagic{'M', 'P', 'G', 'A', 'M', 'E', 'S', '1'};
 
 template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
@@ -96,7 +96,7 @@ bool write_game_session(const std::filesystem::path& path, const GameSessionPers
     if (!write_enum(out, s.tutorial.current) || !write(out, s.tutorial.enabled) || !write(out, s.tutorial.skipped) || !write(out, s.tutorial.completed) || !write(out, s.tutorial.started_tick) || !write(out, s.tutorial.completed_tick)) return fail(error, "cannot write tutorial");
     for (const auto value : s.tutorial.completed_steps) if (!write(out, value)) return fail(error, "cannot write tutorial steps");
     if (!write(out, s.tutorial.substep) || !write(out, s.tutorial.active) || !write(out, s.tutorial.progress_flags) || !write(out, s.tutorial.rail_stations_built) || !write(out, s.tutorial.observed_actions)) return fail(error, "cannot write tutorial progress");
-    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started) && write(out,s.achievements_eligible) && write(out,s.achievements_earned) && write_enum(out, s.failure_cause) && write(out, s.peak_population) && write(out, s.crisis_recovering);
+    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started) && write(out,s.achievements_eligible) && write(out,s.achievements_earned) && write_enum(out, s.failure_cause) && write(out, s.peak_population) && write(out, s.crisis_recovering) && write(out, s.demo_play_microseconds);
 }
 
 bool save_game_session(const std::filesystem::path& path, const GameSessionPersistentState& state, std::string* error, const SaveMetadata& metadata) {
@@ -198,6 +198,24 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
     s.crisis_recovering = false;
     if (version >= 9U && (!read_enum(in, s.failure_cause) || !read(in, s.peak_population) ||
         !read(in, s.crisis_recovering))) return fail(error, "invalid crisis state");
+    if (version >= 10U) {
+        if (!read(in, s.demo_play_microseconds)) return fail(error, "invalid demo play time");
+    } else if (s.rules.mode == GameMode::Demo) {
+        // Earlier saves only recorded accelerated city ticks. Preserve their
+        // already-consumed fraction; the original wall-clock time is unknowable.
+        const auto old_limit = s.rules.maximum_elapsed_ticks != 0U ?
+            s.rules.maximum_elapsed_ticks :
+            static_cast<std::uint64_t>(realtime_simulation_ticks_per_second) * 60U * 60U;
+        const auto consumed = (std::min)(s.calendar.elapsed_ticks, old_limit);
+        s.demo_play_microseconds = s.demo_state == DemoState::Active ?
+            static_cast<std::uint64_t>(static_cast<long double>(consumed) /
+                static_cast<long double>(old_limit) * demo_play_limit_microseconds) :
+            demo_play_limit_microseconds;
+        if (s.demo_play_microseconds >= demo_play_limit_microseconds &&
+            s.demo_state == DemoState::Active) s.demo_state = DemoState::Ending;
+    } else {
+        s.demo_play_microseconds = 0U;
+    }
     if (metadata_out != nullptr) { metadata.game_mode = s.rules.mode; metadata.product_edition = s.rules.mode == GameMode::Demo ? ProductEdition::Demo : ProductEdition::Full; *metadata_out = metadata; }
     return true;
 }

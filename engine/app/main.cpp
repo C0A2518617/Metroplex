@@ -6,6 +6,7 @@
 #include "build_identity.h"
 #include "engine/game/simulation_clock.h"
 #include "engine/app/performance_statistics.h"
+#include "engine/app/diagnostic_city_input.h"
 #include "engine/core/log.h"
 #include "engine/core/profiling.h"
 #include "engine/core/shared_snapshot.h"
@@ -2341,12 +2342,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         platform::steam::Runtime steam_runtime;
         std::string observed_steam_status;
         bool steam_requested=false, steam_probe=false;
+        bool diagnostic_city_keys_requested=false;
         // Unknown/test/fixture switches fail closed, even when --steam is added.
         bool achievement_gameplay_launch=true;
         std::wistringstream steam_arguments(arguments);
         for(std::wstring token; steam_arguments>>token;) {
             steam_requested=steam_requested || token==L"--steam";
             steam_probe=steam_probe || token==L"--steam-probe";
+            diagnostic_city_keys_requested=diagnostic_city_keys_requested ||
+                token==L"--diagnostic-city-keys";
             if(token!=L"--steam" && token!=L"--borderless") achievement_gameplay_launch=false;
         }
         if(steam_requested || steam_probe) {
@@ -5312,6 +5316,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // separate from UiScreen so the native city renderer remains active;
         // UiScreen::PauseMenu is retained only as the WebView2 fallback.
         bool web_pause_menu_open = false;
+        bool demo_clock_was_running = false;
 #ifdef METROPLEX_WEB_UI_AVAILABLE
         bool web_modal_input_capture = false;
         bool web_text_input_capture = false;
@@ -5331,8 +5336,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // progression and Demo keeps its timed rules.
         game_rules.mode = (playable_city_fixture || perf_construction_cycle) ? game::GameMode::Sandbox :
             demo_build ? game::GameMode::Demo : game::GameMode::Standard;
-        game_rules.maximum_elapsed_ticks = demo_build ?
-            game::realtime_simulation_ticks_per_second * 60U * 60U : 0U;
+        game_rules.maximum_elapsed_ticks = 0U;
         // The demo must be playable through its timed ending even when the
         // intentionally minimal starter city enters fiscal distress. Keep
         // critical auto-pause for the full game, but let the demo timer win.
@@ -11140,17 +11144,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto success_message = std::visit([](const auto& payload) -> std::string_view {
                         using T = std::decay_t<decltype(payload)>;
                         if constexpr (std::is_same_v<T, ui::BuildRoadCommand>) return "道路を建設しました";
-                        if constexpr (std::is_same_v<T, ui::BuildRoadGridCommand>) return "道路グリッドを建設しました";
-                        if constexpr (std::is_same_v<T, ui::RemoveRoadCommand>) return "道路を撤去しました";
-                        if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) return "ゾーンを指定しました";
-                        if constexpr (std::is_same_v<T, ui::ClearZoneCommand>) return "ゾーンを解除しました";
-                        if constexpr (std::is_same_v<T, ui::PlaceCivicCommand>) return "公共施設を建設しました";
-                        if constexpr (std::is_same_v<T, ui::PlaceUtilityLineCommand>) return "インフラ管線を接続しました";
-                        if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand>) return "インフラ施設を建設しました";
-                        if constexpr (std::is_same_v<T, ui::IssueMunicipalBondCommand>) return "市債を発行しました";
-                        if constexpr (std::is_same_v<T, ui::RedeemMunicipalBondCommand>) return "市債を繰上償還しました";
-                        if constexpr (std::is_same_v<T, ui::RefinanceMunicipalBondCommand>) return "市債を借り換えました";
-                        return "都市設定を更新しました";
+                        else if constexpr (std::is_same_v<T, ui::BuildRoadGridCommand>) return "道路グリッドを建設しました";
+                        else if constexpr (std::is_same_v<T, ui::RemoveRoadCommand>) return "道路を撤去しました";
+                        else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) return "ゾーンを指定しました";
+                        else if constexpr (std::is_same_v<T, ui::ClearZoneCommand>) return "ゾーンを解除しました";
+                        else if constexpr (std::is_same_v<T, ui::PlaceCivicCommand>) return "公共施設を建設しました";
+                        else if constexpr (std::is_same_v<T, ui::PlaceUtilityLineCommand>) return "インフラ管線を接続しました";
+                        else if constexpr (std::is_same_v<T, ui::PlaceUtilityFacilityCommand>) return "インフラ施設を建設しました";
+                        else if constexpr (std::is_same_v<T, ui::IssueMunicipalBondCommand>) return "市債を発行しました";
+                        else if constexpr (std::is_same_v<T, ui::RedeemMunicipalBondCommand>) return "市債を繰上償還しました";
+                        else if constexpr (std::is_same_v<T, ui::RefinanceMunicipalBondCommand>) return "市債を借り換えました";
+                        else return "都市設定を更新しました";
                     }, command.payload);
                     notification_feed.push(success_message, ui::NotificationSeverity::Info, utility_tick);
                     if (const auto* speed = std::get_if<ui::SetSimulationSpeedCommand>(&command.payload)) {
@@ -11695,14 +11699,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             page_upload_required = true;
             building_upload_required = true;
             game_rules.mode = demo_build ? game::GameMode::Demo : game::GameMode::Standard;
-            game_rules.maximum_elapsed_ticks = demo_build ?
-                game::realtime_simulation_ticks_per_second * 60U * 60U : 0U;
+            game_rules.maximum_elapsed_ticks = 0U;
             game_rules.auto_pause_critical = !demo_build;
             game_rules.difficulty = pending_game_difficulty;
             game_rules.tutorial_enabled = demo_build || pending_tutorial_enabled;
             game_rules.tutorial_course = pending_tutorial_course;
             game_session = game::GameSession(game_rules, game_start);
             game_session.start_new_game();
+            demo_clock_was_running = false;
             if(achievement_gameplay_launch) game_session.enable_achievements_for_new_city();
             environment_tick=std::numeric_limits<std::uint64_t>::max();
             city_environment=environment::Runtime{};
@@ -11863,6 +11867,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // replacing it with the just-loaded slot on the next frame.
             save_manager.mark_autosave(std::chrono::steady_clock::now());
             game_active = true;
+            demo_clock_was_running = false;
             web_pause_menu_open = false;
             player_ui.saved_game_available = true;
             audio_bridge.reset_presentation_tracking();
@@ -12341,7 +12346,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 audio_system.emit(audio::make_audio_event(audio::AudioEventType::MenuEnter, utility_tick)); return;
             }
             if (control == DemoContinueToFull) {
-                auto state = capture_city_state(); state.session.rules.mode = game::GameMode::Standard; state.session.rules.maximum_elapsed_ticks = 0U; state.session.demo_state = game::DemoState::NotApplicable;
+                auto state = capture_city_state(); state.session.rules.mode = game::GameMode::Standard; state.session.rules.maximum_elapsed_ticks = 0U; state.session.demo_state = game::DemoState::NotApplicable; state.session.demo_play_microseconds = 0U;
                 std::string restore_error; if (restore_city_state(state, &restore_error)) {
                     game_rules = state.session.rules;
                     game_active = true; (void)poll_background_autosave(true);
@@ -12615,7 +12620,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         visual_civic.set_road_network_snapshot(routing);
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
-        core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; grid uses corner/width/depth clicks; O one-way; G grade; C cycles geometry; [ raises and ] lowers road elevation; B +6m overpass; T tunnel profile; N terrain profile; / select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Display: F11 toggles fullscreen. Mouse wheel zoom; hold WASD or middle-drag to smoothly pan; hold Q/E to rotate; hold R/F to change view angle; right-drag rotates an active building placement; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: Shift+F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: +/- raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
+        core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; grid uses corner/width/depth clicks; O one-way; G grade; C cycles geometry; [ raises and ] lowers road elevation; B +6m overpass; T tunnel profile; N terrain profile; / select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Display: F11 toggles fullscreen. Mouse wheel zoom; hold WASD or middle-drag to smoothly pan; hold Q/E to rotate; hold R/F to change view angle; right-drag rotates an active building placement; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: Shift+F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: +/- raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, P population, Esc road mode. Diagnostic --diagnostic-city-keys (achievements disabled): I power generator, Shift+I selected-building fire, K treatment.");
 
         if (arguments.find(L"--utility-distribution-self-test") != std::wstring::npos) {
             const auto check = [](bool ok, const char* message) { if (!ok) throw std::runtime_error(message); };
@@ -20476,37 +20481,41 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     core::log_format(core::LogLevel::Info, "Placed debug water source at utility node {}", node);
                     utility_mode = UtilityMode::Water; log_utility_service();
                 }
-                if (window.consume_key('I')) {
-                    if (window.key_down(VK_SHIFT)) {
-                        const auto selection = world_selection.current();
-                        if (game_active && world_input_allowed && !control_down &&
-                            player_ui.screen == ui::UiScreen::City) {
-                            if (selection.kind == ui::SelectionKind::Building &&
-                                world_selection.validate(parcel_buildings, road_source,
-                                    rail_network)) {
-                                if (parcel_buildings.ignite({selection.id,
-                                        selection.generation}, utility_tick)) {
-                                    notification_feed.push("Selected building caught fire",
-                                        ui::NotificationSeverity::Warning, utility_tick);
-                                    core::log_format(core::LogLevel::Info,
-                                        "Ignited selected building {} at tick {}",
-                                        selection.id, utility_tick);
-                                } else {
-                                    notification_feed.push("Building is already burning or unavailable",
-                                        ui::NotificationSeverity::Info, utility_tick);
-                                }
-                            } else {
-                                notification_feed.push("Inspect a building before pressing Shift+I",
-                                    ui::NotificationSeverity::Info, utility_tick);
-                            }
+                const auto diagnostic_city_action = app::consume_diagnostic_city_action(window, {
+                    diagnostic_city_keys_requested,
+                    game_session.achievements_eligible(),
+                    game_active,
+                    world_input_allowed,
+                    player_ui.screen == ui::UiScreen::City,
+                    player_ui.speed == ui::SimulationSpeed::Paused,
+                    control_down,
+                });
+                if (diagnostic_city_action == app::DiagnosticCityAction::IgniteSelectedBuilding) {
+                    const auto selection = world_selection.current();
+                    if (selection.kind == ui::SelectionKind::Building &&
+                        world_selection.validate(parcel_buildings, road_source,
+                            rail_network)) {
+                        if (parcel_buildings.ignite({selection.id,
+                                selection.generation}, utility_tick)) {
+                            notification_feed.push("Selected building caught fire",
+                                ui::NotificationSeverity::Warning, utility_tick);
+                            core::log_format(core::LogLevel::Info,
+                                "Ignited selected building {} at tick {}",
+                                selection.id, utility_tick);
+                        } else {
+                            notification_feed.push("Building is already burning or unavailable",
+                                ui::NotificationSeverity::Info, utility_tick);
                         }
                     } else {
-                        const auto node = utility_node_at(cursor.x, cursor.y);
-                        if (node != 0U)
-                            power_network.add_generator({next_utility_record_id++, node, power::PowerGeneratorType::Generic, 250.0, true});
-                        core::log_format(core::LogLevel::Info, "Placed debug power generator at utility node {}", node);
-                        utility_mode = UtilityMode::Power; log_utility_service();
+                        notification_feed.push("Inspect a building before pressing Shift+I",
+                            ui::NotificationSeverity::Info, utility_tick);
                     }
+                } else if (diagnostic_city_action == app::DiagnosticCityAction::PlacePowerGenerator) {
+                    const auto node = utility_node_at(cursor.x, cursor.y);
+                    if (node != 0U)
+                        power_network.add_generator({next_utility_record_id++, node, power::PowerGeneratorType::Generic, 250.0, true});
+                    core::log_format(core::LogLevel::Info, "Placed debug power generator at utility node {}", node);
+                    utility_mode = UtilityMode::Power; log_utility_service();
                 }
                 if (window.consume_key('P')) {
                     if (const auto* chunk = utility_chunk_at(cursor.x, cursor.y)) {
@@ -20518,7 +20527,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     utility_mode = UtilityMode::Water; log_utility_service();
                 }
-                if (window.consume_key('K')) {
+                if (diagnostic_city_action == app::DiagnosticCityAction::PlaceSewageTreatment) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
                     if (node != 0U && sewage_network.add_treatment({next_utility_record_id++, node, 250.0}))
                         (void)visual_finance.record_capital_expenditure(
@@ -22484,8 +22493,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // rendered frame.  Keep headroom for frame-time variation without
                 // allowing an unlimited catch-up spiral after a long stall.
                 constexpr std::uint8_t maximum_simulation_steps_per_frame = 64U;
-                const auto speed = (!startup_loading_active && game_active && ui::screen_allows_simulation(player_ui.screen))
+                auto speed = (!startup_loading_active && game_active && ui::screen_allows_simulation(player_ui.screen))
                     ? ui::simulation_speed_multiplier(player_ui.speed) : 0U;
+                // Count active play, not accelerated city ticks. Pauses,
+                // menus, loading, and ending screens leave the clock still.
+                const bool demo_clock_running = speed != 0U && !web_pause_menu_open &&
+                    game_session.rules().mode == game::GameMode::Demo;
+                if (demo_clock_running && demo_clock_was_running) {
+                    game_session.advance_demo_play_time(
+                        std::chrono::duration_cast<std::chrono::microseconds>(
+                            std::chrono::duration<double>(raw_frame_delta)));
+                }
+                demo_clock_was_running = demo_clock_running;
+                if (game_active && game_session.demo_limit_reached()) {
+                    player_ui.screen = ui::UiScreen::DemoEnding;
+                    player_ui.speed = ui::SimulationSpeed::Paused;
+                    demo_clock_was_running = false;
+                    speed = 0U;
+                }
                 perf_frame_requested_speed = speed;
                 if (speed == 0U) {
                     simulation_accumulator = 0.0;
@@ -26239,6 +26264,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"demoEnding\":{\"active\":"
                         << (player_ui.screen == ui::UiScreen::DemoEnding ? "true" : "false")
                         << "}"
+                        << ",\"demoClock\":{\"active\":"
+                        << (game_active && game_session.rules().mode == game::GameMode::Demo ? "true" : "false")
+                        << ",\"remainingSeconds\":" << game_session.demo_remaining_seconds()
+                        << "}"
                         << ",\"cityName\":\"" << json_escape(game_session.rules().city_name) << "\""
                         << ",\"cash\":" << visual_finance.available_construction_cash()
                         << ",\"revenue\":" << hud.revenue
@@ -28492,11 +28521,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (!preview_result->success)
                             throw std::runtime_error("UI screenshot preview failed: " +
                                 preview_result->error);
-                        if (ui_screenshot_view == L"new-world") {
-                            // Full-screen system layers intentionally own an
-                            // opaque background. Their WebView preview is the
-                            // final product image and must not be rejected by
-                            // the transparent city-HUD compositor.
+                        if (ui_screenshot_view == L"new-world" ||
+                            (ui_screenshot_view.empty() &&
+                                player_ui.screen == ui::UiScreen::MainMenu)) {
+                            // Full-screen system layers own an opaque background.
+                            // Use their preview directly instead of the city-HUD compositor.
                             std::error_code copy_error;
                             std::filesystem::copy_file(ui_screenshot_ui_preview,
                                 ui_screenshot_output,

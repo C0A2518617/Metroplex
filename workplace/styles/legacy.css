@@ -4331,6 +4331,14 @@ body[data-ui-density="accessible"] .bottom .tools .icon-btn {
   font-size:10px;
   text-align:center;
 }
+#demoCountdown:not([hidden]) {
+  display:block;
+  height:12px;
+  line-height:12px;
+  color:#f4c777;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
 .city-clock .month-progress {
   width:100%;
   height:3px;

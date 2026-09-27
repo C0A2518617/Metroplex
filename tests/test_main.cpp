@@ -13034,14 +13034,54 @@ void game_session_tests() {
 
     GameRules demo_hour_rules = rules;
     demo_hour_rules.mode = GameMode::Demo;
-    demo_hour_rules.maximum_elapsed_ticks =
-        static_cast<std::uint64_t>(realtime_simulation_ticks_per_second) * 60U * 60U;
     GameSession demo_hour{demo_hour_rules};
     demo_hour.start_new_game();
-    demo_hour.tick(demo_hour_rules.maximum_elapsed_ticks - 1U, healthy);
+    demo_hour.tick(1'000'000U, healthy);
     CHECK(demo_hour.demo_state() == DemoState::Active);
-    demo_hour.tick(demo_hour_rules.maximum_elapsed_ticks, healthy);
+    demo_hour.advance_demo_play_time(std::chrono::minutes(30));
+    CHECK(demo_hour.demo_remaining_seconds() == 30U * 60U);
+    demo_hour.tick(2'000'000U, healthy);
+    CHECK(demo_hour.demo_state() == DemoState::Active);
+    demo_hour.advance_demo_play_time(std::chrono::minutes(30) - std::chrono::microseconds(1));
+    CHECK(demo_hour.demo_remaining_seconds() == 1U);
+    demo_hour.advance_demo_play_time(std::chrono::microseconds(1));
     CHECK(demo_hour.demo_state() == DemoState::Ending && demo_hour.demo_limit_reached());
+    CHECK(demo_hour.demo_remaining_seconds() == 0U);
+
+    for (const std::uint64_t multiplier : {1ULL, 10ULL, 100ULL}) {
+        GameSession accelerated{demo_hour_rules};
+        accelerated.start_new_game();
+        accelerated.tick(6'000U * multiplier, healthy);
+        accelerated.advance_demo_play_time(std::chrono::minutes(5));
+        CHECK(accelerated.demo_state() == DemoState::Active);
+        CHECK(accelerated.demo_remaining_seconds() == 55U * 60U);
+        const auto paused_time = accelerated.demo_play_microseconds();
+        accelerated.tick(12'000U * multiplier, healthy);
+        CHECK(accelerated.demo_play_microseconds() == paused_time);
+        GameSession resumed{demo_hour_rules};
+        std::string resume_error;
+        CHECK(resumed.restore_persistent_state(accelerated.capture_persistent_state(), &resume_error));
+        CHECK(resumed.demo_remaining_seconds() == 55U * 60U);
+        resumed.advance_demo_play_time(std::chrono::minutes(5));
+        CHECK(resumed.demo_remaining_seconds() == 50U * 60U);
+    }
+    GameSession saved_demo{demo_hour_rules};
+    saved_demo.start_new_game();
+    saved_demo.advance_demo_play_time(std::chrono::minutes(5));
+    const auto demo_session_path = std::filesystem::temp_directory_path() /
+        "metroplex_demo_clock_session.bin";
+    std::string demo_save_error;
+    CHECK(save_game_session(demo_session_path, saved_demo.capture_persistent_state(),
+        &demo_save_error));
+    GameSessionPersistentState loaded_demo{};
+    CHECK(load_game_session(demo_session_path, loaded_demo, &demo_save_error));
+    GameSession resumed_demo{demo_hour_rules};
+    CHECK(resumed_demo.restore_persistent_state(loaded_demo, &demo_save_error));
+    CHECK(resumed_demo.demo_remaining_seconds() == 55U * 60U);
+    resumed_demo.advance_demo_play_time(std::chrono::minutes(1));
+    CHECK(resumed_demo.demo_remaining_seconds() == 54U * 60U);
+    std::error_code remove_demo_error;
+    std::filesystem::remove(demo_session_path, remove_demo_error);
 
     const auto saved = session.capture_persistent_state();
     GameSession restored{rules}; std::string error;
@@ -15170,9 +15210,10 @@ void audio_event_foundation_tests() {
 
 void shipping_demo_save_tests() {
     using namespace metroplex;
-    game::GameRules demo_rules{}; demo_rules.mode = game::GameMode::Demo; demo_rules.maximum_elapsed_ticks = 4U; demo_rules.city_name = "Demo City";
+    game::GameRules demo_rules{}; demo_rules.mode = game::GameMode::Demo; demo_rules.city_name = "Demo City";
     game::GameSession demo{demo_rules}; demo.start_new_game(); game::ProgressMetrics metrics{}; metrics.population = 100U; metrics.cash = 1000.0;
-    demo.tick(4U, metrics); CHECK(demo.demo_state() == game::DemoState::Ending); CHECK(demo.demo_limit_reached());
+    demo.tick(4U, metrics);
+    demo.advance_demo_play_time(std::chrono::hours(1)); CHECK(demo.demo_state() == game::DemoState::Ending); CHECK(demo.demo_limit_reached());
     const auto demo_state = demo.capture_persistent_state();
     demo.tick(5U, metrics); CHECK(demo.demo_state() == game::DemoState::Ended);
     const auto root = std::filesystem::temp_directory_path() / "metroplex_shipping_test";
@@ -15260,8 +15301,10 @@ void shipping_demo_save_tests() {
     CHECK(manager.continue_slot() == shipping::SaveSlot::QuickSave);
     CHECK(manager.save(shipping::SaveSlot::ManualSave, demo_state, {}, &error)); CHECK(manager.has_save(shipping::SaveSlot::ManualSave));
     game::GameSessionPersistentState loaded{}; shipping::SaveLoadReport report{}; CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report));
-    CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending); CHECK(report.metadata.save_version == 9U && report.metadata.product_edition == game::ProductEdition::Demo);
-    game::GameRules full_rules = loaded.rules; full_rules.mode = game::GameMode::Standard; game::GameSession full{full_rules}; loaded.rules.mode = game::GameMode::Standard; loaded.demo_state = game::DemoState::NotApplicable; CHECK(full.restore_persistent_state(loaded, &error));
+    CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending);
+    CHECK(loaded.demo_play_microseconds == game::demo_play_limit_microseconds);
+    CHECK(report.metadata.save_version == 10U && report.metadata.product_edition == game::ProductEdition::Demo);
+    game::GameRules full_rules = loaded.rules; full_rules.mode = game::GameMode::Standard; game::GameSession full{full_rules}; loaded.rules.mode = game::GameMode::Standard; loaded.demo_state = game::DemoState::NotApplicable; loaded.demo_play_microseconds = 0U; CHECK(full.restore_persistent_state(loaded, &error));
     std::ofstream corrupt(manager.slot_path(shipping::SaveSlot::ManualSave), std::ios::binary | std::ios::trunc); corrupt << "corrupt"; corrupt.close(); CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report)); CHECK(report.recovered_backup);
     std::filesystem::remove(manager.slot_path(shipping::SaveSlot::ManualSave), cleanup);
     CHECK(manager.has_save(shipping::SaveSlot::ManualSave));

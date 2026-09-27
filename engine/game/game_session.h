@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <chrono>
 
 namespace metroplex::game {
 
@@ -16,6 +17,7 @@ inline constexpr std::uint32_t realtime_simulation_ticks_per_second = 20U;
 inline constexpr std::uint32_t realtime_seconds_per_city_month = 120U;
 inline constexpr std::uint32_t realtime_ticks_per_city_month =
     realtime_simulation_ticks_per_second * realtime_seconds_per_city_month;
+inline constexpr std::uint64_t demo_play_limit_microseconds = 60ULL * 60ULL * 1'000'000ULL;
 
 enum class GameMode : std::uint8_t { Standard, Sandbox, Demo };
 enum class DemoState : std::uint8_t { NotApplicable, Active, Ending, Ended };
@@ -271,6 +273,7 @@ struct GameSessionPersistentState {
     CrisisCause failure_cause = CrisisCause::None;
     std::uint64_t peak_population = 0U;
     bool crisis_recovering = false;
+    std::uint64_t demo_play_microseconds = 0;
 };
 
 class GameSession {
@@ -282,6 +285,7 @@ public:
     [[nodiscard]] std::uint64_t achievements_earned() const noexcept { return achievements_eligible() ? achievements_earned_ : 0; }
     [[nodiscard]] bool achievements_eligible() const noexcept { return achievements_eligible_ && rules_.mode==GameMode::Standard; }
     void tick(std::uint64_t simulation_tick, const ProgressMetrics& metrics);
+    void advance_demo_play_time(std::chrono::microseconds elapsed) noexcept;
     bool record_action(TutorialAction action, std::uint64_t simulation_tick, bool successful = true);
     void skip_tutorial() noexcept;
     void acknowledge_critical_pause() noexcept { paused_for_critical_ = false; }
@@ -305,6 +309,8 @@ public:
     [[nodiscard]] bool paused_for_critical() const noexcept { return paused_for_critical_; }
     [[nodiscard]] DemoState demo_state() const noexcept { return demo_state_; }
     [[nodiscard]] bool demo_limit_reached() const noexcept { return demo_state_ == DemoState::Ending || demo_state_ == DemoState::Ended; }
+    [[nodiscard]] std::uint64_t demo_play_microseconds() const noexcept { return demo_play_microseconds_; }
+    [[nodiscard]] std::uint64_t demo_remaining_seconds() const noexcept;
     [[nodiscard]] bool started() const noexcept { return started_; }
     [[nodiscard]] EventModifier effective_modifiers() const noexcept;
     [[nodiscard]] double starting_cash() const noexcept {
@@ -363,6 +369,7 @@ private:
     bool started_ = false;
     bool achievements_eligible_ = false;
     std::uint64_t achievements_earned_ = 0;
+    std::uint64_t demo_play_microseconds_ = 0;
 };
 
 } // namespace metroplex::game

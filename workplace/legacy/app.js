@@ -319,8 +319,8 @@ window.applySystemScreens = state => {
   const gameMode = newWorld.mode || 'Standard';
   document.getElementById('newWorldMode').textContent = gameMode;
   document.getElementById('newWorldModeNote').textContent = gameMode === 'Demo'
-    ? uiString('DemoはStandardの資金・解禁を使い、実時間1時間で終了します。',
-      'Demo uses Standard money and unlock progression and ends after one real-time hour.')
+    ? uiString('DemoはStandardの資金・解禁を使い、プレイ実時間1時間で終了します。停止・メニュー・読み込み中は時間に含みません。',
+      'Demo uses Standard money and unlock progression and ends after one hour of active play. Pauses, menus, and loading do not count.')
     : uiString(
       'Standardは資金・解禁・都市失敗があります。Sandboxは全解禁・失敗なしですが、この通常の新規開始では選択できません。',
       'Standard uses money, unlocks, and city failure. Sandbox unlocks everything and disables failure, but is not selectable from this normal New Game flow.');

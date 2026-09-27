@@ -159,7 +159,7 @@ void session_tests(const std::filesystem::path& dir) {
     CHECK(saved.active_events.empty() && saved.event_history.empty());
     CHECK(save_game_session(path,saved,&error));
     GameSessionPersistentState loaded; SaveMetadata metadata;
-    CHECK(load_game_session(path,loaded,&error,&metadata) && metadata.save_version==9);
+    CHECK(load_game_session(path,loaded,&error,&metadata) && metadata.save_version==10);
     GameSession restored; CHECK(restored.restore_persistent_state(loaded,&error));
     CHECK(restored.achievements_eligible() && restored.achievements_earned()==programmes.achievements_earned());
     CHECK(loaded.tutorial.observed_actions==saved.tutorial.observed_actions);
@@ -174,8 +174,11 @@ void session_tests(const std::filesystem::path& dir) {
     // pre-tail payload is identical across v6-v9; rebuild each real tail
     // instead of pretending every schema change was a final append.
     std::ifstream in(path,std::ios::binary);
-    const std::string version_nine((std::istreambuf_iterator<char>(in)),{});
+    const std::string version_ten((std::istreambuf_iterator<char>(in)),{});
     in.close();
+    CHECK(version_ten.size() >= sizeof(std::uint64_t));
+    auto version_nine = version_ten.substr(0U, version_ten.size() - sizeof(std::uint64_t));
+    patch_save_version(version_nine, 9U);
     for (std::uint32_t version = 6U; version <= 9U; ++version) {
         const auto version_bytes = session_fixture_for_version(version_nine, version);
         const auto legacy = dir/("legacy-v"+std::to_string(version)+".session");
@@ -207,6 +210,32 @@ void session_tests(const std::filesystem::path& dir) {
         loaded = {};
         CHECK(!load_game_session(truncated,loaded,&error));
     }
+
+    auto demo_rules = rules;
+    demo_rules.mode = GameMode::Demo;
+    demo_rules.maximum_elapsed_ticks = 72'000U;
+    GameSession demo(demo_rules);
+    demo.start_new_game();
+    demo.tick(36'000U, metrics);
+    const auto demo_path = dir / "demo-v10.session";
+    CHECK(save_game_session(demo_path, demo.capture_persistent_state(), &error));
+    std::ifstream demo_stream(demo_path, std::ios::binary);
+    const std::string demo_v10((std::istreambuf_iterator<char>(demo_stream)), {});
+    CHECK(demo_v10.size() >= sizeof(std::uint64_t));
+    const auto truncated_demo_path = dir / "demo-v10-truncated.session";
+    write_bytes(truncated_demo_path, demo_v10.substr(0U, demo_v10.size() - 1U));
+    GameSessionPersistentState truncated_demo{};
+    CHECK(!load_game_session(truncated_demo_path, truncated_demo, &error));
+    auto demo_v9 = demo_v10.substr(0U, demo_v10.size() - sizeof(std::uint64_t));
+    patch_save_version(demo_v9, 9U);
+    const auto legacy_demo_path = dir / "demo-v9.session";
+    write_bytes(legacy_demo_path, demo_v9);
+    GameSessionPersistentState legacy_demo{};
+    CHECK(load_game_session(legacy_demo_path, legacy_demo, &error, &metadata));
+    CHECK(legacy_demo.demo_play_microseconds == demo_play_limit_microseconds / 2U);
+    GameSession resumed;
+    CHECK(resumed.restore_persistent_state(legacy_demo, &error));
+    CHECK(resumed.demo_remaining_seconds() == 30U * 60U);
 }
 
 int main() {

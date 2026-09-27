@@ -438,6 +438,9 @@ foreach(experience_suite progression rail session_recovery interaction input)
     add_executable(${experience_target} ${experience_source})
     target_link_libraries(${experience_target} PRIVATE metroplex_engine)
 endforeach()
+if(WIN32)
+    target_link_libraries(metroplex_input_experience_tests PRIVATE metroplex_dx12)
+endif()
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
 add_executable(metroplex_async_transport_tests tests/async_transport_tests.cpp)
@@ -1036,6 +1039,12 @@ if(BUILD_TESTING)
             COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --self-test)
         set_tests_properties(metroplex_web_ui_ready_handshake PROPERTIES
             TIMEOUT 30 LABELS "web-ui;startup;shipping")
+        add_test(NAME metroplex_title_ui_capture
+            COMMAND $<TARGET_FILE:metroplex>
+                --ui-screenshot=${CMAKE_CURRENT_BINARY_DIR}/title_ui_capture.png)
+        set_tests_properties(metroplex_title_ui_capture PROPERTIES
+            TIMEOUT 40 RUN_SERIAL TRUE LABELS "web-ui;startup;shipping;regression"
+            ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/title_ui_capture_profile")
         add_test(NAME metroplex_shinkyo_startup_regression
             COMMAND $<TARGET_FILE:metroplex> --play-city=shinkyo --flat-terrain
                 --shinkyo-startup-self-test

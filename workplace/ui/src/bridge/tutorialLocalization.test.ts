@@ -131,6 +131,7 @@ describe("Standard New Game tutorial localization contract", () => {
     expect(app).toContain("Sandbox unlocks everything and disables failure");
     expect(app).toContain("DemoはStandardの資金・解禁を使い");
     expect(app).toContain("Demo uses Standard money and unlock progression");
+    expect(app).toContain("停止・メニュー・読み込み中は時間に含みません");
     expect(app).toContain("開始資金 $650,000");
     expect(app).toContain("Easy: Start with $650,000");
     expect(app).toContain("開始資金 $500,000");
