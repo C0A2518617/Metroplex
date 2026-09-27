@@ -34,7 +34,7 @@ immutable source DEM. The distributed data is an edited derivative, not a
 GSI-authored game map. SHA-256 of the pinned asset:
 `62af7fa3f1d273d20e70e6a15e19ea26f7ece9691db2c0fcabcf40631d202f46`.
 
-`japan_full.mjp` is the optional 1:1 geographic-scale map, with Tokyo at the
+`japan_full.mjp` is the required 1:1 geographic-scale map, with Tokyo at the
 simulation origin. It covers 129.0°E–146.5°E and 30.0°N–45.7°N at 2049 x
 2049 samples from GSI DEM10B and the Global Map DEM fallback, zoom 8. It
 includes Honshu, Hokkaido, Shikoku and Kyushu. The source sample spacing is

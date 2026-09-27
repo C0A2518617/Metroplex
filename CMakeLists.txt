@@ -324,11 +324,22 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
 endif()
 
-add_custom_target(metroplex_build_identity
-    COMMAND "${CMAKE_COMMAND}" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/write_build_identity.cmake"
-    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h")
 add_executable(metroplex engine/app/main.cpp)
 include(cmake/MetroplexSteam.cmake)
+if(METROPLEX_DEMO_BUILD)
+    set(METROPLEX_BUILD_EDITION Demo)
+else()
+    set(METROPLEX_BUILD_EDITION Full)
+endif()
+add_custom_target(metroplex_build_identity
+    COMMAND "${CMAKE_COMMAND}" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}"
+        "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h"
+        "-DEDITION=${METROPLEX_BUILD_EDITION}"
+        "-DSTEAM=${METROPLEX_ENABLE_STEAM}"
+        "-DWEB_UI=${METROPLEX_ENABLE_WEB_UI}"
+        "-DCONFIGURATION=$<CONFIG>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/write_build_identity.cmake"
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h")
 target_link_libraries(metroplex PRIVATE metroplex_steam)
 target_link_libraries(metroplex PRIVATE metroplex_engine)
 if(WIN32)
@@ -782,9 +793,17 @@ add_custom_target(metroplex_runtime_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets_source/published"
         "${METROPLEX_STAGED_ASSET_ROOT}/published"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DGEODATA_ROOT=${CMAKE_SOURCE_DIR}/assets_source/geodata"
+        "-DMANIFEST=${CMAKE_SOURCE_DIR}/assets_source/geodata/required_runtime_files.txt"
+        -P "${CMAKE_SOURCE_DIR}/scripts/verify_required_geodata.cmake"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets_source/geodata"
         "${METROPLEX_STAGED_ASSET_ROOT}/geodata"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DGEODATA_ROOT=${METROPLEX_STAGED_ASSET_ROOT}/geodata"
+        "-DMANIFEST=${CMAKE_SOURCE_DIR}/assets_source/geodata/required_runtime_files.txt"
+        -P "${CMAKE_SOURCE_DIR}/scripts/verify_required_geodata.cmake"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets_source/audio"
         "${METROPLEX_STAGED_ASSET_ROOT}/audio"

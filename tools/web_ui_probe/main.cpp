@@ -75,6 +75,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int command) {
             invalid_profile.status() != platform::windows::WebView2Host::Status::Failed)
             return 3;
     }
+    if (hud_test) {
+        renderer.initialize(window.native_handle(), window.width(), window.height());
+        renderer.set_vsync(false);
+    }
     if (!web_ui.initialize(window.native_handle(), document, user_data, true,
         [&](std::string_view message) {
             core::log_format(core::LogLevel::Info, "Web UI message: {}", message);
@@ -91,10 +95,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int command) {
         return 1;
     }
 
-    if (hud_test) {
-        renderer.initialize(window.native_handle(), window.width(), window.height());
-        renderer.set_vsync(false);
-    }
     if (!self_test) window.show(command);
     ui::PlayerUiState player_ui;
     player_ui.screen = ui::UiScreen::City;

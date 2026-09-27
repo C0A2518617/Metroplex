@@ -12167,8 +12167,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (control == SupportCopySummary) {
                 const auto summary = std::format(
-                    "Metroplex diagnostic summary\r\nVersion: {}\r\nCommit: {}\r\nBuild dirty: {}\r\nPlatform: Windows 11 x64\r\nLogs: %LOCALAPPDATA%\\Metroplex\\logs\r\n",
-                    shipping::build_version, METROPLEX_BUILD_COMMIT, METROPLEX_BUILD_DIRTY);
+                    "Metroplex diagnostic summary\r\nVersion: {}\r\nCommit: {}\r\nBuild dirty: {}\r\nPackage identity: {}\r\nPlatform: Windows 11 x64\r\nLogs: %LOCALAPPDATA%\\Metroplex\\logs\r\n",
+                    shipping::build_version, METROPLEX_BUILD_COMMIT, METROPLEX_BUILD_DIRTY,
+                    METROPLEX_PACKAGE_IDENTITY);
                 const auto wide_size = MultiByteToWideChar(CP_UTF8, 0, summary.data(),
                     static_cast<int>(summary.size()), nullptr, 0);
                 bool copied = false;

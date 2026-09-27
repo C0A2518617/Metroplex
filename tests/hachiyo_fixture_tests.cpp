@@ -228,8 +228,9 @@ int main() {
     for (const auto c : {config,app::shinkyo_city_config(),app::PopulationCityConfig{}}) {
         const double w=c.blocks_x*c.block_spacing,d=c.blocks_z*c.block_spacing;
         const auto samples=std::max<std::size_t>(16,c.blocks_x*4);
-        const auto rail_z=[&](double x) { const double t=std::clamp(x/w,0.0,1.0);
-            return d*(.30+t*.40)+std::sin(t*3.14159265358979323846)*c.block_spacing*.42; };
+        const auto rail_z=[&](double) {
+            return d*.5+c.block_spacing*.375;
+        };
         for (unsigned i=0;i<4000;++i) {
             const double x=(static_cast<double>((i*7919U)%5000)/4000-.125)*w;
             building::ParcelFootprint f{x,rail_z(x)+static_cast<double>(int(i%97)-48),

@@ -580,14 +580,20 @@ void asset_tests() {
         const bool vertical_sign=texture.name.starts_with("sign_vertical_");
         const bool produce_price=texture.id>=110U&&texture.id<=115U;
         const bool storefront_interior=texture.id>=74U&&texture.id<=77U;
+        const bool campaign_landscape=texture.id==104U||texture.id==108U;
+        const bool campaign_portrait=texture.id>=105U&&texture.id<=107U;
+        const bool campaign_program=texture.id==109U;
         const auto expected_width = storefront_interior ? 1536U : vertical_sign ? 256U :
-            produce_price ? 512U :
+            campaign_landscape ? 2048U : campaign_portrait || produce_price ? 512U :
+            campaign_program ? 768U :
             sign || texture.name == "iron_fence" ? 1024U :
             (texture.name == "iron_plate" || texture.id >= 31U || generated_window_light) ?
                 1254U : 256U;
         CHECK(resident != nullptr && resident->width == expected_width &&
             resident->height == (storefront_interior ? 1024U :
-                vertical_sign ? 1024U : sign ? 256U : expected_width));
+                vertical_sign ? 1024U : campaign_portrait ? 2048U :
+                campaign_program ? 1024U : campaign_landscape ? 512U :
+                sign ? 256U : expected_width));
     }
     CHECK(textures.metrics().resident == 118U);
     CHECK(textures.resolve(123456U, true) == fallback_texture_id);
@@ -10917,14 +10923,50 @@ void building_development_tests() {
             CHECK(loaded.metrics().state_hash == zoned.metrics().state_hash);
             if (use == building::BuildingUse::Office &&
                 density == building::DevelopmentDensity::High) {
-                // Construct the old v3 POD payload by removing the new record tail.
-                const auto begin = sizeof(building::ParcelBuildingConfig) + sizeof(std::uint64_t);
-                const auto old_size = offsetof(building::ParcelRecord, maximum_density);
-                bytes.erase(bytes.begin() + begin + old_size,
-                    bytes.begin() + begin + sizeof(building::ParcelRecord));
-                CHECK(persistence::decode_building_state(bytes, decoded, nullptr, 3U));
+                const auto state = zoned.capture_persistent_state();
+                CHECK(state.fires.empty());
+                std::vector<std::uint8_t> v3_bytes;
+                const auto append_pod = [&v3_bytes](const auto& value) {
+                    const auto* data = reinterpret_cast<const std::uint8_t*>(&value);
+                    v3_bytes.insert(v3_bytes.end(), data, data + sizeof(value));
+                };
+                const auto append_vector = [&append_pod](const auto& values) {
+                    append_pod(static_cast<std::uint64_t>(values.size()));
+                    for (const auto& value : values) append_pod(value);
+                };
+                // The v3 parcel POD ends before maximum_density; v5's fires
+                // vector count must not appear at the end of this payload.
+                append_pod(state.config);
+                append_pod(static_cast<std::uint64_t>(state.parcels.size()));
+                for (const auto& parcel : state.parcels) {
+                    const auto* data = reinterpret_cast<const std::uint8_t*>(&parcel);
+                    v3_bytes.insert(v3_bytes.end(), data,
+                        data + offsetof(building::ParcelRecord, maximum_density));
+                }
+                append_vector(state.buildings);
+                append_vector(state.dirty_chunks);
+                append_vector(state.parcel_begin_by_chunk);
+                append_vector(state.parcel_count_by_chunk);
+                append_pod(state.metrics);
+                append_pod(state.next_parcel_id);
+                append_pod(state.next_building_id);
+                append_vector(state.chunk_aggregates);
+                append_vector(state.municipality_aggregates);
+                append_pod(state.parcel_cursor);
+                append_pod(state.building_cursor);
+                append_pod(state.last_update_tick);
+                append_pod(state.has_update_tick);
+                append_vector(state.asset_bindings);
+                append_vector(state.names);
+                CHECK(persistence::decode_building_state(v3_bytes, decoded, nullptr, 3U));
                 CHECK(decoded.parcels[0].maximum_density == building::DevelopmentDensity::High);
                 CHECK(loaded.restore_persistent_state(decoded));
+                auto malformed_v3 = v3_bytes;
+                malformed_v3.push_back(0U);
+                CHECK(!persistence::decode_building_state(malformed_v3, decoded, nullptr, 3U));
+                malformed_v3 = v3_bytes;
+                malformed_v3.pop_back();
+                CHECK(!persistence::decode_building_state(malformed_v3, decoded, nullptr, 3U));
             }
             const auto building_count = zoned.buildings().size();
             formation.candidates[0].maximum_density = building::DevelopmentDensity::Low;

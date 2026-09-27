@@ -2507,11 +2507,19 @@ int main() {
     const auto opaqueResidentDraw=rendererSource.find(
         "draw_authored_tiles(detail_camera_constants, false)",opaqueAuthoredDraw);
     const auto alphaDetails=rendererSource.find("// Detail/prop streams can mix",opaqueAuthoredDraw);
+    const auto opaqueDetailsPso=rendererSource.find(
+        "SetPipelineState(opaque_overlay_pipeline_state_.Get())",alphaDetails);
+    const auto transparentDetailsPso=rendererSource.find(
+        "SetPipelineState(preview_pipeline_state_.Get())",alphaDetails);
     CHECK(opaqueAuthoredStart!=std::string::npos && opaqueAuthoredDraw!=std::string::npos &&
         opaqueResidentDraw!=std::string::npos && alphaDetails!=std::string::npos &&
+        opaqueDetailsPso!=std::string::npos && transparentDetailsPso!=std::string::npos &&
         opaqueAuthoredDraw<opaqueResidentDraw && opaqueResidentDraw<alphaDetails &&
-        rendererSource.find("SetPipelineState(pipeline_state_.Get())",opaqueAuthoredStart)<opaqueAuthoredDraw &&
-        rendererSource.find("SetPipelineState(preview_pipeline_state_.Get())",opaqueAuthoredStart)>opaqueResidentDraw);
+        rendererSource.find("SetPipelineState(authored_opaque_pipeline_state_.Get())",
+            opaqueAuthoredStart)<opaqueAuthoredDraw &&
+        alphaDetails<opaqueDetailsPso && opaqueDetailsPso<transparentDetailsPso &&
+        rendererSource.find("CreateGraphicsPipelineState(authored opaque)")!=std::string::npos &&
+        rendererSource.find("authored_opaque_description.PS=")!=std::string::npos);
     // Mixed overlay buffers use mutually-exclusive shader clips: opaque
     // surfaces retain HDR alpha as SSR metadata under a non-blended PSO,
     // while true fades/smoke expose only saturated physical opacity.

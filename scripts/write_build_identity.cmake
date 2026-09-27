@@ -1,3 +1,9 @@
+if(NOT EDITION MATCHES "^(Full|Demo)$" OR
+   NOT STEAM MATCHES "^(ON|OFF)$" OR
+   NOT WEB_UI MATCHES "^(ON|OFF)$" OR
+   NOT CONFIGURATION MATCHES "^(Release|Debug|RelWithDebInfo|MinSizeRel)$")
+  message(FATAL_ERROR "Invalid build edition, Steam, Web UI or configuration identity")
+endif()
 execute_process(COMMAND git -C "${ROOT}" rev-parse HEAD OUTPUT_VARIABLE SHA OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE RESULT)
 if(NOT RESULT EQUAL 0)
   set(SHA "unknown")
@@ -12,7 +18,7 @@ else()
     set(DIRTY "true")
   endif()
 endif()
-set(CONTENT "#pragma once\n#define METROPLEX_BUILD_COMMIT \"${SHA}\"\n#define METROPLEX_BUILD_DIRTY \"${DIRTY}\"\n")
+set(CONTENT "#pragma once\n#define METROPLEX_BUILD_COMMIT \"${SHA}\"\n#define METROPLEX_BUILD_DIRTY \"${DIRTY}\"\n#define METROPLEX_BUILD_EDITION \"${EDITION}\"\n#define METROPLEX_BUILD_STEAM \"${STEAM}\"\n#define METROPLEX_BUILD_WEB_UI \"${WEB_UI}\"\n#define METROPLEX_BUILD_CONFIGURATION \"${CONFIGURATION}\"\n#define METROPLEX_PACKAGE_IDENTITY \"METROPLEX_PACKAGE_IDENTITY_V1|edition=${EDITION}|steam=${STEAM}|web_ui=${WEB_UI}|configuration=${CONFIGURATION}|END\"\n")
 file(WRITE "${OUTPUT}.tmp" "${CONTENT}")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${OUTPUT}.tmp" "${OUTPUT}")
 file(REMOVE "${OUTPUT}.tmp")

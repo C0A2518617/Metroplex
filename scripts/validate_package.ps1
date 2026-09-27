@@ -1,7 +1,46 @@
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$PackageDir)
+param(
+    [Parameter(Mandatory=$true)][string]$PackageDir,
+    [ValidateSet('Full', 'Demo')][string]$ExpectedEdition,
+    [switch]$SteamRequired
+)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path $PackageDir).Path
+. (Join-Path $PSScriptRoot 'build_identity.ps1')
+$binaryIdentity = Read-MetroplexBuildIdentity -Executable (Join-Path $root 'metroplex.exe')
+$releaseManifestPath = Join-Path $root 'RELEASE_MANIFEST.json'
+if (-not (Test-Path -LiteralPath $releaseManifestPath -PathType Leaf)) {
+    throw 'Missing release manifest'
+}
+$releaseManifest = Get-Content -LiteralPath $releaseManifestPath -Raw | ConvertFrom-Json
+if ($releaseManifest.schema -ne 2 -or -not $releaseManifest.buildIdentity) {
+    throw 'Release manifest is missing executable build identity'
+}
+foreach ($field in @('edition', 'steam', 'webUi', 'configuration')) {
+    if ($binaryIdentity.$field -cne $releaseManifest.buildIdentity.$field) {
+        throw "Release manifest and executable disagree on ${field}"
+    }
+}
+if ($binaryIdentity.configuration -ne 'Release' -or $binaryIdentity.webUi -ne 'ON') {
+    throw 'Package executable must be Release with Web UI enabled'
+}
+if ($ExpectedEdition -and $binaryIdentity.edition -ne $ExpectedEdition) {
+    throw "Expected $ExpectedEdition package contains a $($binaryIdentity.edition) executable"
+}
+if ($SteamRequired -and $binaryIdentity.steam -ne 'ON') {
+    throw 'Steam-required package contains an executable built without the Steamworks SDK'
+}
+$expectedConfiguration = if ($binaryIdentity.edition -eq 'Demo') { 'Demo Release' } else { 'Release' }
+if ($releaseManifest.configuration -ne $expectedConfiguration -or
+    $releaseManifest.dependencies.steamworks.enabled -ne ($binaryIdentity.steam -eq 'ON')) {
+    throw 'Release manifest labels disagree with executable build identity'
+}
+$versionText = Get-Content -LiteralPath (Join-Path $root 'VERSION.txt') -Raw
+if ($versionText -notmatch "(?m)^Configuration=$([regex]::Escape($expectedConfiguration))`r?$" -or
+    $versionText -notmatch "(?m)^Edition=$($binaryIdentity.edition)`r?$" -or
+    $versionText -notmatch "(?m)^Steam=$($binaryIdentity.steam)`r?$") {
+    throw 'VERSION.txt labels disagree with executable build identity'
+}
 if (Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'steam_appid.txt') {
     throw 'Development steam_appid.txt must not be shipped'
 }
@@ -57,6 +96,7 @@ $required = @(
     'assets\buildings\detached_house.mtx',
     'assets\materials\buildings.manifest',
     'assets\geodata\japan_national.mjp',
+    'assets\geodata\required_runtime_files.txt',
     'assets\textures\buildings\textures.manifest',
     'assets\textures\roads\terrain_meadow_lowland_03.png',
     'assets\textures\roads\terrain_shore_alluvium_02.png',
@@ -69,6 +109,14 @@ $required = @(
     'assets\ui\icons\metroplex_ui_icons.masset'
 )
 foreach ($file in $required) { if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing package file: $file" } }
+$requiredGeodata = @(Get-Content -LiteralPath (Join-Path $root 'assets\geodata\required_runtime_files.txt'))
+if ($requiredGeodata.Count -eq 0) { throw 'Required geodata manifest is empty' }
+foreach ($name in $requiredGeodata) {
+    if ($name -cnotmatch '^[A-Za-z0-9_]+\.mjp$' -or
+        -not (Test-Path -LiteralPath (Join-Path $root "assets\geodata\$name") -PathType Leaf)) {
+        throw "Missing or invalid required geodata: $name"
+    }
+}
 $manifest = Get-Content -LiteralPath (Join-Path $root 'assets\textures\buildings\textures.manifest')
 foreach ($line in $manifest) {
     if ($line -like 'texture|*') {
@@ -136,14 +184,15 @@ if ($payloadBytes -ne ($iconBytes.Length - 16) -or $payloadMagic -ne 0x4149554D 
 if ($audioProvenance -match 'BLOCKED FOR PUBLIC RELEASE') {
     throw 'Audio provenance still contains files blocked for public release'
 }
-$releaseManifest = Get-Content -LiteralPath (Join-Path $root 'RELEASE_MANIFEST.json') -Raw |
-    ConvertFrom-Json
-if ($releaseManifest.dependencies.steamworks.enabled -and
-    ($releaseManifest.dependencies.steamworks.appId -ne 5143900 -or
-     -not (Test-Path -LiteralPath (Join-Path $root 'steam_api64.dll') -PathType Leaf))) {
-    throw 'Steam-enabled package requires App ID 5143900 and steam_api64.dll'
+if ($binaryIdentity.steam -eq 'ON') {
+    if ($releaseManifest.dependencies.steamworks.appId -ne 5143900 -or
+        -not (Test-Path -LiteralPath (Join-Path $root 'steam_api64.dll') -PathType Leaf)) {
+        throw 'Steam-enabled package requires App ID 5143900 and steam_api64.dll'
+    }
+} elseif (Test-Path -LiteralPath (Join-Path $root 'steam_api64.dll') -PathType Leaf) {
+    throw 'Steam-disabled package contains steam_api64.dll'
 }
-if ($releaseManifest.schema -ne 1 -or -not $releaseManifest.version -or
+if (-not $releaseManifest.version -or
     $releaseManifest.dependencies.webView2.sha256 -notmatch '^[A-F0-9]{64}$') {
     throw 'Release manifest is missing versioned dependency identity'
 }

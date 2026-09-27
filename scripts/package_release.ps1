@@ -2,11 +2,13 @@
 param(
     [string]$BuildDir = (Join-Path $PSScriptRoot '..\build\web-ui-release'),
     [string]$OutputDir = (Join-Path $PSScriptRoot '..\out\Metroplex'),
-    [switch]$Demo
+    [switch]$Demo,
+    [switch]$SteamRequired
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+. (Join-Path $PSScriptRoot 'build_identity.ps1')
 $buildRoot = (Resolve-Path -LiteralPath $BuildDir).Path
 $packageRoot = [System.IO.Path]::GetFullPath($OutputDir)
 $allowedOutputRoot = [System.IO.Path]::GetFullPath((Join-Path $repo 'out'))
@@ -19,16 +21,29 @@ $cache = Join-Path $buildRoot 'CMakeCache.txt'
 if (-not (Test-Path -LiteralPath $cache -PathType Leaf)) {
     throw "Missing configured web-ui-release build: $cache"
 }
-$cacheText = Get-Content -LiteralPath $cache -Raw
-$steamEnabled = $cacheText -match '(?m)^METROPLEX_ENABLE_STEAM:BOOL=ON\r?$'
-if ($cacheText -notmatch '(?m)^METROPLEX_ENABLE_WEB_UI:BOOL=ON\r?$' -or
-    $cacheText -notmatch '(?m)^CMAKE_BUILD_TYPE:STRING=Release\r?$') {
+$cacheIdentity = Read-MetroplexCacheIdentity -Cache $cache
+if ($cacheIdentity.webUi -ne 'ON' -or $cacheIdentity.configuration -ne 'Release' -or
+    $cacheIdentity.sourceRoot -ne $repo) {
     throw 'Release packages require the configured web-ui-release preset'
 }
+$requestedEdition = if ($Demo) { 'Demo' } else { 'Full' }
 $buildConfig = if ($Demo) { 'Demo Release' } else { 'Release' }
 $bin = Join-Path $buildRoot 'bin'
 $exe = Join-Path $bin 'metroplex.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "Missing Release executable: $exe" }
+$binaryIdentity = Read-MetroplexBuildIdentity -Executable $exe
+foreach ($field in @('edition', 'steam', 'webUi', 'configuration')) {
+    if ($binaryIdentity.$field -cne $cacheIdentity.$field) {
+        throw "Build cache and executable disagree on ${field}: cache=$($cacheIdentity.$field), executable=$($binaryIdentity.$field)"
+    }
+}
+if ($binaryIdentity.edition -ne $requestedEdition) {
+    throw "Requested $requestedEdition package contains a $($binaryIdentity.edition) executable"
+}
+if ($SteamRequired -and $binaryIdentity.steam -ne 'ON') {
+    throw 'Steam-required package contains an executable built without the Steamworks SDK'
+}
+$steamEnabled = $binaryIdentity.steam -eq 'ON'
 
 foreach ($directory in @('shaders', 'assets', 'web_ui')) {
     if (-not (Test-Path -LiteralPath (Join-Path $bin $directory) -PathType Container)) {
@@ -82,7 +97,7 @@ Copy-Item -LiteralPath (Join-Path $repo 'docs\KNOWN_ISSUES.md') -Destination (Jo
 
 $buildVersion = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($buildVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid root VERSION' }
-@("Metroplex", "BuildVersion=$buildVersion", "Configuration=$buildConfig", "Platform=Windows 11 x64", "Assets=relative to executable") |
+@("Metroplex", "BuildVersion=$buildVersion", "Configuration=$buildConfig", "Edition=$requestedEdition", "Steam=$($binaryIdentity.steam)", "Platform=Windows 11 x64", "Assets=relative to executable") |
     Set-Content -LiteralPath (Join-Path $packageRoot 'VERSION.txt')
 @(
     "Metroplex third-party and asset provenance",
@@ -122,10 +137,16 @@ $artifactHashes = @(
         }
 )
 $releaseManifest = [ordered]@{
-    schema = 1
+    schema = 2
     product = 'Metroplex'
     version = $buildVersion
     configuration = $buildConfig
+    buildIdentity = [ordered]@{
+        edition = $binaryIdentity.edition
+        steam = $binaryIdentity.steam
+        webUi = $binaryIdentity.webUi
+        configuration = $binaryIdentity.configuration
+    }
     platform = 'Windows 11 x64'
     commit = $commit
     dirty = $dirty
@@ -138,5 +159,6 @@ $releaseManifest = [ordered]@{
 $releaseManifest | ConvertTo-Json -Depth 6 |
     Set-Content -LiteralPath (Join-Path $packageRoot 'RELEASE_MANIFEST.json') -Encoding utf8
 
-& (Join-Path $PSScriptRoot 'validate_package.ps1') -PackageDir $packageRoot
+& (Join-Path $PSScriptRoot 'validate_package.ps1') -PackageDir $packageRoot `
+    -ExpectedEdition $requestedEdition -SteamRequired:$SteamRequired
 Write-Output "Portable package ready: $packageRoot"
