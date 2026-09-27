@@ -517,10 +517,10 @@ std::array<double, BuildingUseCount> ParcelBuildingSystem::pressure_for(const Pa
                 std::clamp(input.committed_vacancy[use], 0.0, 1.0) : 0.0) * 0.30;
         const double space_penalty = std::clamp(input.available_floor_space[use] /
             std::max(1.0, parcel.area * 8.0), 0.0, 1.0) * 0.12;
-        const double tax_burden = use == static_cast<std::size_t>(BuildingUse::Office) ? input.office_tax_burden : input.tax_burden;
-        const double signal = input.demand[use] * 0.30 + input.land_value * 0.12 + access * 0.14 + parcel.road_access * 0.08 +
+        const auto building_use = static_cast<BuildingUse>(use);
+        const double signal = input.demand[use] * 0.30 + input.land_value_for(building_use) * 0.12 + access * 0.14 + parcel.road_access * 0.08 +
             utility * 0.12 + input.civic_quality * 0.05 + freight * 0.06 + input.municipality_condition * 0.05 +
-            input.construction_material_availability * 0.04 - tax_burden * 0.10 - vacancy_penalty - space_penalty;
+            input.construction_material_availability * 0.04 - input.tax_burden_for(building_use) * 0.10 - vacancy_penalty - space_penalty;
         result[use] = std::clamp(signal, 0.0, 1.0);
     }
     return result;
@@ -555,7 +555,7 @@ DevelopmentRejectionReason ParcelBuildingSystem::rejection_for(const ParcelRecor
     const auto utilities=road_utility_service(parcel.road_id,input.utility_service);
     const double utility_core = std::min({utilities[0],utilities[1],utilities[2],road_utility_access_enabled_ ? 1.0 : input.utility_capacity});
     if (utility_core < config_.minimum_utility_service) return DevelopmentRejectionReason::UtilityShortage;
-    if (!starter_home && input.land_value < config_.minimum_land_value)
+    if (!starter_home && input.land_value_for(use) < config_.minimum_land_value)
         return DevelopmentRejectionReason::LandValueTooLow;
     if ((use == BuildingUse::Industrial || use == BuildingUse::Commercial) && input.freight_accessibility < config_.minimum_freight_access) return DevelopmentRejectionReason::FreightConstraint;
     // A permit is a supply commitment. Do not issue another one while the
@@ -572,7 +572,7 @@ DevelopmentRejectionReason ParcelBuildingSystem::rejection_for(const ParcelRecor
 BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, BuildingUse use,
     const ParcelDevelopmentInput& input, std::uint64_t tick_value) {
     BuildingEntity building{}; building.asset_id = 1U + static_cast<std::uint64_t>(use) * 10U;
-    const double intensity = std::clamp(input.land_value * 0.40 + input.accessibility * 0.35 + input.rail_accessibility * 0.25, 0.0, 1.0);
+    const double intensity = std::clamp(input.land_value_for(use) * 0.40 + input.accessibility * 0.35 + input.rail_accessibility * 0.25, 0.0, 1.0);
     building.development_level = intensity >= 0.72 ? DevelopmentDensity::High : intensity >= 0.45 ? DevelopmentDensity::Medium : DevelopmentDensity::Low;
     building.development_level = std::min(building.development_level, parcel.maximum_density);
     // Resolve the actual fallback archetype before persistence. The same seed
@@ -584,7 +584,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     const std::uint16_t floors = floors_for(building.development_level);
     building.floor_count = floors; building.floor_area = parcel.area * 0.55 * static_cast<double>(floors); building.land_use = use;
     building.use_shares = {};
-    if (use == BuildingUse::Mixed) { building.use_shares[static_cast<std::size_t>(BuildingUse::Residential)] = 0.65; building.use_shares[static_cast<std::size_t>(BuildingUse::Commercial)] = 0.35; }
+    if (use == BuildingUse::Mixed) { building.use_shares[static_cast<std::size_t>(BuildingUse::Residential)] = MixedResidentialShare; building.use_shares[static_cast<std::size_t>(BuildingUse::Commercial)] = MixedCommercialShare; }
     else building.use_shares[static_cast<std::size_t>(use)] = 1.0;
     building.residential_capacity = building.floor_area * building.use_shares[0] / 45.0;
     building.commercial_capacity = building.floor_area * building.use_shares[1] / 32.0;
@@ -594,7 +594,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     building.lifecycle = BuildingLifecycleState::UnderConstruction; building.condition = 1.0; building.construction_started_tick = tick_value;
     building.construction_duration = building.development_level == DevelopmentDensity::High ? config_.construction_duration_high : building.development_level == DevelopmentDensity::Medium ? config_.construction_duration_medium : config_.construction_duration_low;
     building.construction_cost = building.floor_area * (1.0 + static_cast<double>(building.development_level) * 0.35) / std::max(0.25, input.construction_material_availability);
-    building.tax_base_contribution = building.floor_area * input.land_value; parcel.land_use = use;
+    building.tax_base_contribution = building.floor_area * input.land_value_for(use); parcel.land_use = use;
     const auto result = create_building({parcel.id, parcel.generation}, building);
     if (result.id != 0U) {
         ++metrics_.construction_starts;
@@ -644,7 +644,7 @@ bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
     building.construction_cost = building.floor_area *
         (1.0 + static_cast<double>(building.development_level) * 0.35) /
         std::max(0.25, input.construction_material_availability);
-    building.tax_base_contribution = building.floor_area * input.land_value;
+    building.tax_base_contribution = building.floor_area * input.land_value_for(building.land_use);
     parcel->development_state = ParcelDevelopmentState::UnderConstruction;
     bind_asset(building, *parcel);
     ++metrics_.redevelopment_count;
@@ -691,8 +691,7 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
     const auto* service_parcel = std::as_const(*this).find(building.parcel);
     const auto utilities = service_parcel ? road_utility_service(service_parcel->road_id,input.utility_service) : std::array<double,3>{};
     const double service = std::min({utilities[0],utilities[1],utilities[2]});
-    const double tax_burden = building.land_use == BuildingUse::Office ? input.office_tax_burden : input.tax_burden;
-    building.operating_viability = std::clamp(occupancy_ratio * 0.55 + service * 0.20 + input.accessibility * 0.15 + input.land_value * 0.10 - tax_burden * 0.10, 0.0, 1.0);
+    building.operating_viability = std::clamp(occupancy_ratio * 0.55 + service * 0.20 + input.accessibility * 0.15 + input.land_value_for(building.land_use) * 0.10 - input.tax_burden_for(building.land_use) * 0.10, 0.0, 1.0);
     if (occupancy_ratio < config_.decline_occupancy || building.operating_viability < 0.28) {
         building.condition = std::max(0.0, building.condition - config_.condition_decay);
         if (building.lifecycle == BuildingLifecycleState::Active) building.lifecycle = BuildingLifecycleState::Declining;
@@ -701,7 +700,7 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
         building.condition = std::min(1.0, building.condition + config_.condition_recovery);
         if ((building.lifecycle == BuildingLifecycleState::Declining || building.lifecycle == BuildingLifecycleState::Abandoned) && occupancy_ratio >= config_.recovery_occupancy) building.lifecycle = BuildingLifecycleState::Active;
     }
-    const double redevelopment = input.land_value * 0.40 + input.accessibility * 0.30 + input.rail_accessibility * 0.20 + (1.0 - building.condition) * 0.10;
+    const double redevelopment = input.land_value_for(building.land_use) * 0.40 + input.accessibility * 0.30 + input.rail_accessibility * 0.20 + (1.0 - building.condition) * 0.10;
     if (redevelopment >= config_.redevelopment_threshold && building.development_level != DevelopmentDensity::High && building.age_ticks > 256U) {
         building.lifecycle = BuildingLifecycleState::RedevelopmentCandidate;
         if (auto* parcel = find_mutable(building.parcel)) parcel->development_state = ParcelDevelopmentState::RedevelopmentCandidate;

@@ -578,6 +578,8 @@ add_executable(metroplex_population_utility_cadence_tests tests/population_utili
 target_link_libraries(metroplex_population_utility_cadence_tests PRIVATE metroplex_engine)
 add_executable(metroplex_road_distribution_tests tests/road_distribution_tests.cpp)
 target_link_libraries(metroplex_road_distribution_tests PRIVATE metroplex_engine)
+add_executable(metroplex_product_service_snapshot_tests tests/product_service_snapshot_tests.cpp)
+target_link_libraries(metroplex_product_service_snapshot_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_benchmark
     tools/benchmark/main.cpp
@@ -981,6 +983,7 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME metroplex_population_utility_cadence_tests COMMAND metroplex_population_utility_cadence_tests)
     add_test(NAME metroplex_road_distribution_tests COMMAND metroplex_road_distribution_tests)
+    add_test(NAME metroplex_product_service_snapshot_tests COMMAND metroplex_product_service_snapshot_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
     set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")
     add_test(NAME metroplex_lifecycle_smoke COMMAND $<TARGET_FILE:metroplex_benchmark> lifecycle 100000 --population 100000 --chunks 64 --ticks 64 --scenario all --json)
@@ -988,6 +991,46 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_fresh_process_save_create COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-demo "${CMAKE_CURRENT_BINARY_DIR}/shipping_probe_demo.mplxsave")
     add_test(NAME metroplex_fresh_process_save_load COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate "${CMAKE_CURRENT_BINARY_DIR}/shipping_probe_demo.mplxsave")
     set_tests_properties(metroplex_fresh_process_save_load PROPERTIES DEPENDS metroplex_fresh_process_save_create LABELS "save;fresh-process")
+    add_test(NAME metroplex_demo_transfer_create
+        COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-demo-transfer
+            "${CMAKE_CURRENT_BINARY_DIR}/demo_transfer_probe.mplxsave")
+    set_tests_properties(metroplex_demo_transfer_create PROPERTIES
+        FIXTURES_SETUP demo_transfer_save LABELS "demo;save;fresh-process")
+    add_test(NAME metroplex_demo_transfer_validate
+        COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate-demo-transfer
+            "${CMAKE_CURRENT_BINARY_DIR}/demo_transfer_probe.mplxsave")
+    set_tests_properties(metroplex_demo_transfer_validate PROPERTIES
+        FIXTURES_REQUIRED demo_transfer_save LABELS "demo;save;fresh-process")
+    add_test(NAME metroplex_demo_ending_create
+        COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-demo-transfer-ending
+            "${CMAKE_CURRENT_BINARY_DIR}/demo_ending_probe.mplxsave")
+    set_tests_properties(metroplex_demo_ending_create PROPERTIES
+        FIXTURES_SETUP demo_ending_save LABELS "demo;save;fresh-process")
+    if(TARGET metroplex)
+        add_test(NAME metroplex_demo_transfer_executable_validate
+            COMMAND $<TARGET_FILE:metroplex>
+                "--validate-save=${CMAKE_CURRENT_BINARY_DIR}/demo_transfer_probe.mplxsave")
+        set_tests_properties(metroplex_demo_transfer_executable_validate PROPERTIES
+            FIXTURES_REQUIRED demo_transfer_save LABELS "demo;save;fresh-process")
+        if(WIN32)
+            add_test(NAME metroplex_demo_countdown_ui_capture
+                COMMAND $<TARGET_FILE:metroplex> --demo
+                    "--ui-screenshot-source=${CMAKE_CURRENT_BINARY_DIR}/demo_transfer_probe.mplxsave"
+                    "--ui-screenshot=${CMAKE_CURRENT_BINARY_DIR}/demo_countdown_ui.png")
+            set_tests_properties(metroplex_demo_countdown_ui_capture PROPERTIES
+                FIXTURES_REQUIRED demo_transfer_save TIMEOUT 60 RUN_SERIAL TRUE
+                LABELS "demo;web-ui;save;regression"
+                ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/demo_countdown_ui_profile")
+            add_test(NAME metroplex_demo_ending_ui_capture
+                COMMAND $<TARGET_FILE:metroplex> --demo
+                    "--ui-screenshot-source=${CMAKE_CURRENT_BINARY_DIR}/demo_ending_probe.mplxsave"
+                    "--ui-screenshot=${CMAKE_CURRENT_BINARY_DIR}/demo_ending_ui.png")
+            set_tests_properties(metroplex_demo_ending_ui_capture PROPERTIES
+                FIXTURES_REQUIRED demo_ending_save TIMEOUT 60 RUN_SERIAL TRUE
+                LABELS "demo;web-ui;save;regression"
+                ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/demo_ending_ui_profile")
+        endif()
+    endif()
     add_test(NAME metroplex_utility_node_allocation_probe
         COMMAND $<TARGET_FILE:metroplex_shipping_probe>
             validate-utility-node-allocation "${CMAKE_CURRENT_BINARY_DIR}/utility_node_probe.tmp")

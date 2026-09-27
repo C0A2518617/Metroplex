@@ -25,6 +25,8 @@ using BuildingId = std::uint64_t;
 
 enum class BuildingUse : std::uint8_t { Residential, Commercial, Industrial, Mixed, Office };
 inline constexpr std::size_t BuildingUseCount = 5;
+inline constexpr double MixedResidentialShare = 0.65;
+inline constexpr double MixedCommercialShare = 0.35;
 
 enum class DevelopmentState : std::uint8_t {
     Vacant,

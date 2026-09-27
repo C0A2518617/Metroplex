@@ -79,6 +79,7 @@ struct AdvisorInputs {
     std::uint64_t population = 0;
     std::array<double, 5> utility_service{1.0, 1.0, 1.0, 1.0, 1.0};
     std::array<double, 5> utility_reliability{1.0, 1.0, 1.0, 1.0, 1.0};
+    std::array<bool, 5> utility_has_demand{true, true, true, true, true};
     // Per-kind connectivity keeps an isolated pipe from being described as a
     // city-wide capacity shortage (power, water, sewage, waste, telecom).
     std::array<std::size_t, 5> utility_disconnected_by_kind{};
@@ -129,6 +130,8 @@ struct AdvisorInputs {
     double industrial_freight_constraint = 0.0;
     std::array<double, 4> civic_coverage{1.0, 1.0, 1.0, 1.0};
     std::array<double, 4> civic_capacity{1.0, 1.0, 1.0, 1.0};
+    std::array<bool, 4> civic_has_demand{true, true, true, true};
+    bool civic_unlocked = true;
     // Delivered demand divided by currently accessible funded capacity.
     // This differs from civic_capacity, which is the resident service ratio.
     std::array<double, 4> civic_utilization{1.0, 1.0, 1.0, 1.0};

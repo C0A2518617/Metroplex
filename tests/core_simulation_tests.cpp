@@ -1692,6 +1692,66 @@ void statistical_development_scenario_tests() {
     CHECK(system.metrics().abandoned_buildings == 0U); CHECK(system.validate_invariants());
 }
 
+void use_specific_parcel_market_tests() {
+    using namespace metroplex;
+    building::ParcelBuildingConfig config{};
+    config.update_period = 1U;
+    config.pressure_smoothing = 1.0;
+    config.maximum_parcel_evaluations = 64U;
+    const std::array formation{building::ParcelFormationInput{
+        1U, 0.9, 1U, 0.9, 0.0, building::BuildingUse::Commercial, 0.30}};
+    building::ParcelDevelopmentInput market{};
+    market.demand.fill(0.5);
+    market.accessibility = 0.5;
+    market.freight_accessibility = 0.5;
+    market.land_value = 0.9;
+    market.land_values = std::array<double, building::BuildingUseCount>{0.5, 0.5, 0.5, 0.5, 0.5};
+    market.tax_burdens = std::array<double, building::BuildingUseCount>{0.2, 0.2, 0.2, 0.2, 0.2};
+    market.development_enabled = false;
+    const auto pressures = [&](const building::ParcelDevelopmentInput& input) {
+        building::ParcelBuildingSystem system(1U, config);
+        CHECK(system.rebuild_dirty(formation) == 1U);
+        const std::array inputs{input};
+        (void)system.tick(0U, inputs, true);
+        return system.parcels_for_chunk(0U)[0].development_pressure;
+    };
+    const auto baseline = pressures(market);
+    for (std::size_t use = 0U; use < building::BuildingUseCount; ++use) {
+        auto taxed = market;
+        (*taxed.tax_burdens)[use] += 0.3;
+        const auto result = pressures(taxed);
+        for (std::size_t other = 0U; other < building::BuildingUseCount; ++other)
+            CHECK(std::abs(result[other] - baseline[other] + (other == use ? 0.03 : 0.0)) < 1.0e-9);
+        auto repriced = market;
+        (*repriced.land_values)[use] += 0.3;
+        const auto land_result = pressures(repriced);
+        for (std::size_t other = 0U; other < building::BuildingUseCount; ++other)
+            CHECK(std::abs(land_result[other] - baseline[other] - (other == use ? 0.036 : 0.0)) < 1.0e-9);
+    }
+    CHECK(std::abs(market.tax_burden_for(building::BuildingUse::Commercial) - 0.2) < 1.0e-9);
+    market.development_enabled = true;
+    market.demand.fill(0.9);
+    (*market.land_values)[static_cast<std::size_t>(building::BuildingUse::Commercial)] = 0.01;
+    building::ParcelBuildingSystem rejected(1U, config);
+    CHECK(rejected.rebuild_dirty(formation) == 1U);
+    const std::array rejected_inputs{market};
+    (void)rejected.tick(0U, rejected_inputs, true);
+    const auto& parcel = rejected.parcels_for_chunk(0U)[0];
+    const auto evaluation = rejected.evaluate_development({parcel.id, parcel.generation}, market);
+    CHECK(evaluation.use == building::BuildingUse::Commercial);
+    CHECK(evaluation.rejection == building::DevelopmentRejectionReason::LandValueTooLow);
+    CHECK(rejected.metrics().building_count == 0U);
+    const auto saved = rejected.capture_persistent_state();
+    building::ParcelBuildingSystem loaded(1U, config);
+    std::string error;
+    CHECK(loaded.restore_persistent_state(saved, &error));
+    (*market.land_values)[static_cast<std::size_t>(building::BuildingUse::Commercial)] = 0.8;
+    const std::array restored_inputs{market};
+    (void)rejected.tick(1U, restored_inputs, true);
+    (void)loaded.tick(1U, restored_inputs, true);
+    CHECK(loaded.metrics().state_hash == rejected.metrics().state_hash);
+}
+
 void building_save_continuation_tests() {
     using namespace metroplex;
     constexpr std::size_t chunks = 16U; building::ParcelBuildingConfig config{}; config.update_period = 1U; config.maximum_parcel_evaluations = 64U; config.maximum_building_evaluations = 64U;
@@ -2294,6 +2354,7 @@ int main() {
     std::cout << "core: development scenarios\n" << std::flush;
     retained_economy_capacity_tests();
     statistical_development_scenario_tests();
+    use_specific_parcel_market_tests();
     std::cout << "core: building save continuation\n" << std::flush;
     building_save_continuation_tests();
     building_fire_save_tests();

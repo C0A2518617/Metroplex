@@ -207,6 +207,18 @@ struct ParcelDevelopmentInput {
     double construction_material_availability = 1.0;
     double tax_burden = 0.0;
     double office_tax_burden = 0.0;
+    // Optional use-specific inputs; legacy callers keep the scalar behavior.
+    // Mixed tax uses the same 65/35 residential/commercial floor shares as
+    // mixed buildings, while mixed land value comes from its own market.
+    std::optional<std::array<double, BuildingUseCount>> land_values;
+    std::optional<std::array<double, BuildingUseCount>> tax_burdens;
+    [[nodiscard]] double land_value_for(BuildingUse use) const noexcept {
+        return land_values ? (*land_values)[static_cast<std::size_t>(use)] : land_value;
+    }
+    [[nodiscard]] double tax_burden_for(BuildingUse use) const noexcept {
+        return tax_burdens ? (*tax_burdens)[static_cast<std::size_t>(use)] :
+            use == BuildingUse::Office ? office_tax_burden : tax_burden;
+    }
     double municipality_condition = 0.5;
     // Vacant space competes only with development of the same use. Keeping
     // this per-use prevents empty shops or factories from suppressing homes.

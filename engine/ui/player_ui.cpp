@@ -372,7 +372,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
             menu_button(UiControlId::ExitTitle, 44.0F, "T", "RETURN TO TITLE SCREEN");
             menu_button(UiControlId::ExitCancel, 88.0F, "C", "CANCEL");
         } else {
-            menu_button(UiControlId::DemoContinueToFull, 0.0F, "F", "CONTINUE IN FULL VERSION"); menu_button(UiControlId::DemoExit, 44.0F, "E", "EXIT DEMO");
+            menu_button(UiControlId::DemoContinueToFull, 0.0F, "F", "SAVE AND OPEN FULL VERSION"); menu_button(UiControlId::DemoExit, 44.0F, "E", "SAVE AND EXIT DEMO");
         }
     }
     for (auto& control : layout.controls) {

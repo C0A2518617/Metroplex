@@ -7,6 +7,7 @@
 #include "engine/game/simulation_clock.h"
 #include "engine/app/performance_statistics.h"
 #include "engine/app/diagnostic_city_input.h"
+#include "engine/app/service_snapshot.h"
 #include "engine/core/log.h"
 #include "engine/core/profiling.h"
 #include "engine/core/shared_snapshot.h"
@@ -133,6 +134,7 @@
 #include "engine/shipping/settings.h"
 #include "engine/shipping/leave_guard.h"
 #include "engine/shipping/save_manager.h"
+#include "engine/shipping/demo_migration.h"
 #include "engine/shipping/build_info.h"
 #include "engine/persistence/world_save.h"
 
@@ -2882,6 +2884,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 shipping::CitySaveState city{}; std::string city_error;
                 valid = shipping::load_city(save_path, city, &city_error, &metadata);
                 if (!valid) load_error += "; city: " + city_error;
+                else if (shipping::adapt_city_save_for_build(city, demo_build) ==
+                    shipping::DemoMigrationResult::RejectedEdition) {
+                    valid = false;
+                    load_error = "Demo cannot load a Full or Sandbox city";
+                }
             }
             core::log_format(valid ? core::LogLevel::Info : core::LogLevel::Error, "Save validation {}: {}", valid ? "passed" : "failed", valid ? metadata.build_version : load_error);
             core::shutdown_logging(); return valid ? 0 : 2;
@@ -11842,6 +11849,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     report.diagnostic);
                 return false;
             }
+            const auto demo_migration = shipping::adapt_city_save_for_build(loaded, demo_build);
+            if (demo_migration == shipping::DemoMigrationResult::RejectedEdition) {
+                ++load_status_revision;
+                load_status_state = "error";
+                load_status_message = "This city requires the Full version";
+                load_status_detail = "Demo cannot load a Full or Sandbox city";
+                notification_feed.push(load_status_message,
+                    ui::NotificationSeverity::Warning, utility_tick);
+                return false;
+            }
             std::string load_error;
             if (!restore_city_state(loaded, &load_error)) {
                 ++load_status_revision;
@@ -11872,6 +11889,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             player_ui.saved_game_available = true;
             audio_bridge.reset_presentation_tracking();
             return_to_city();
+            if (demo_migration == shipping::DemoMigrationResult::ConvertedDemo) {
+                std::string migration_save_error;
+                if (!save_manager.save_manual(capture_city_state(), {},
+                        &migration_save_error)) {
+                    core::log_format(core::LogLevel::Warning,
+                        "Demo city loaded in Full, but migration save failed: {}",
+                        migration_save_error);
+                    notification_feed.push("Demo city loaded; save it before leaving",
+                        ui::NotificationSeverity::Warning, utility_tick);
+                } else {
+                    core::log(core::LogLevel::Info,
+                        "Demo city migrated to Full and saved");
+                }
+            }
             notification_feed.push(report.recovered_backup ?
                 "Backup save recovered and loaded" : "City loaded",
                 report.recovered_backup ? ui::NotificationSeverity::Warning :
@@ -12346,15 +12377,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 audio_system.emit(audio::make_audio_event(audio::AudioEventType::MenuEnter, utility_tick)); return;
             }
             if (control == DemoContinueToFull) {
-                auto state = capture_city_state(); state.session.rules.mode = game::GameMode::Standard; state.session.rules.maximum_elapsed_ticks = 0U; state.session.demo_state = game::DemoState::NotApplicable; state.session.demo_play_microseconds = 0U;
-                std::string restore_error; if (restore_city_state(state, &restore_error)) {
-                    game_rules = state.session.rules;
-                    game_active = true; (void)poll_background_autosave(true);
-                    std::string save_error; (void)save_manager.save_manual(capture_city_state(), {}, &save_error); return_to_city();
+                if (!demo_build || !game_active ||
+                    game_session.rules().mode != game::GameMode::Demo ||
+                    !save_active_city()) return;
+                constexpr wchar_t steam_store_url[] = L"steam://store/5143900";
+                constexpr wchar_t web_store_url[] =
+                    L"https://store.steampowered.com/app/5143900/";
+                auto opened = reinterpret_cast<std::intptr_t>(ShellExecuteW(
+                    window.native_handle(), L"open", steam_store_url,
+                    nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+                if (!opened) opened = reinterpret_cast<std::intptr_t>(ShellExecuteW(
+                    window.native_handle(), L"open", web_store_url,
+                    nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+                if (!opened) {
+                    notification_feed.push("City saved; Steam could not be opened",
+                        ui::NotificationSeverity::Warning, utility_tick);
+                    core::log(core::LogLevel::Warning,
+                        "Demo city saved, but the Steam store could not be opened");
                 }
                 return;
             }
-            if (control == DemoExit) { player_ui.screen = ui::UiScreen::MainMenu; game_active = false; return; }
+            if (control == DemoExit) {
+                if (game_active && !save_active_city()) return;
+                player_ui.screen = ui::UiScreen::MainMenu;
+                game_active = false;
+                return;
+            }
             if (control == Pause) {
                 if (player_ui.screen == ui::UiScreen::City)
                     player_commands.enqueue(ui::SetSimulationSpeedCommand{ui::SimulationSpeed::Paused});
@@ -22506,6 +22554,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 demo_clock_was_running = demo_clock_running;
                 if (game_active && game_session.demo_limit_reached()) {
+                    if (product_autosave_allowed &&
+                        player_ui.screen != ui::UiScreen::DemoEnding)
+                        (void)save_active_city();
                     player_ui.screen = ui::UiScreen::DemoEnding;
                     player_ui.speed = ui::SimulationSpeed::Paused;
                     demo_clock_was_running = false;
@@ -23045,16 +23096,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     input.starter_bootstrap = true;
                                 }
                             }
-                            const auto residential_market_stress = visual_land_value.market_stress(
-                                i, land_use::LandValueUse::Residential);
-                            const auto residential_market_return = visual_land_value.chunks()[i]
-                                .price_return[static_cast<std::size_t>(land_use::LandValueUse::Residential)];
-                            input.land_value = std::clamp(
-                                visual_land_value.value(i, land_use::LandValueUse::Residential) +
-                                    0.25 * std::max(0.0, residential_market_return) -
-                                    0.70 * residential_market_stress,
-                                0.0, 1.0); input.rail_accessibility = i < rail_network.demand().chunk_share.size() ? rail_network.demand().chunk_share[i] : 0.0;
-                                input.accessibility = std::clamp(visual_land_value_inputs[i].passenger_accessibility + input.rail_accessibility * 0.25, 0.0, 1.0); input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = visual_outcomes.chunks()[i].health * 0.30 + visual_outcomes.chunks()[i].human_capital * 0.30 + visual_outcomes.chunks()[i].public_safety * 0.40; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0; input.office_tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].office_burden : 0.0;
+                            std::array<double, building::BuildingUseCount> use_land_values{};
+                            for (std::size_t use = 0; use < use_land_values.size(); ++use) {
+                                const auto use_kind = static_cast<land_use::LandValueUse>(use);
+                                const auto market_return = visual_land_value.chunks()[i].price_return[use];
+                                use_land_values[use] = std::clamp(
+                                    visual_land_value.value(i, use_kind) +
+                                        0.25 * std::max(0.0, market_return) -
+                                        0.70 * visual_land_value.market_stress(i, use_kind),
+                                    0.0, 1.0);
+                            }
+                            input.land_values = use_land_values;
+                            input.land_value = use_land_values[static_cast<std::size_t>(building::BuildingUse::Residential)];
+                            input.rail_accessibility = i < rail_network.demand().chunk_share.size() ? rail_network.demand().chunk_share[i] : 0.0;
+                            input.accessibility = std::clamp(visual_land_value_inputs[i].passenger_accessibility + input.rail_accessibility * 0.25, 0.0, 1.0); input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = visual_outcomes.chunks()[i].health * 0.30 + visual_outcomes.chunks()[i].human_capital * 0.30 + visual_outcomes.chunks()[i].public_safety * 0.40;
+                            const auto* tax_base = i < visual_finance.tax_bases().size() ? &visual_finance.tax_bases()[i] : nullptr;
+                            const double residential_tax = tax_base ? tax_base->residential_burden : 0.0;
+                            const double commercial_tax = tax_base ? tax_base->commercial_burden : 0.0;
+                            const double industrial_tax = tax_base ? tax_base->industrial_burden : 0.0;
+                            const double office_tax = tax_base ? tax_base->office_burden : 0.0;
+                            input.tax_burdens = std::array<double, building::BuildingUseCount>{
+                                residential_tax, commercial_tax, industrial_tax,
+                                residential_tax * building::MixedResidentialShare +
+                                    commercial_tax * building::MixedCommercialShare, office_tax};
+                            input.tax_burden = residential_tax;
+                            input.office_tax_burden = office_tax;
                         }
                         const auto parcel_hash_before = parcel_buildings.metrics().state_hash;
                         const auto capacity_revision_before = parcel_buildings.completed_capacity_revision();
@@ -23106,13 +23172,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.session_ms, [&] {
                         const auto economy_totals = visual_economy.totals();
-                        double utility_coverage = 1.0;
-                        if (!utility_loop.services().empty()) {
-                            utility_coverage = 0.0;
-                            for (const auto& service : utility_loop.services())
-                                utility_coverage += std::min(service.water_service_reliability, service.sewage_service_reliability);
-                            utility_coverage /= static_cast<double>(utility_loop.services().size());
-                        }
+                        const auto resident_services = app::product_service_snapshot(
+                            power_network.metrics(), water_network.metrics(), sewage_network.metrics(),
+                            visual_civic.services(), visual_civic.chunks(),
+                            game_session.is_unlocked(game::UnlockId::CivicServices));
                         game::ProgressMetrics session_metrics{};
                         session_metrics.population = utility_world.total_population();
                         session_metrics.road_segments = road_source.segments().size();
@@ -23143,14 +23206,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 static_cast<double>(housing.residential_capacity);
                         session_metrics.municipal_revenue = visual_finance.revenue().total;
                         session_metrics.employment = economy_totals.employed;
-                        double civic_coverage = 0.0;
-                        for (const auto& service : visual_civic.services())
-                            civic_coverage += service.mean_coverage_ratio;
-                        civic_coverage /= static_cast<double>(
-                            std::max<std::size_t>(1U, visual_civic.services().size()));
-                        session_metrics.service_coverage =
-                            std::min(utility_coverage, civic_coverage);
-                        session_metrics.utility_coverage = utility_coverage;
+                        session_metrics.service_coverage = resident_services.service_coverage();
+                        session_metrics.utility_coverage = resident_services.utility_coverage();
                         session_metrics.rail_ridership = static_cast<double>(rail_network.metrics().passenger_trips);
                         session_metrics.congestion = cached_max_road_vc;
                         session_metrics.cash = visual_finance.cash_balance();
@@ -24128,7 +24185,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const transport::RoadEdge* peak_road=nullptr;
                     for(const auto& edge:routing.edges())if(edge.capacity>0.0&&(!peak_road||
                         edge.road_equivalent_flow()/edge.capacity>peak_road->road_equivalent_flow()/peak_road->capacity))peak_road=&edge;
-                    const auto ratio = [](double supplied, double demand) { return demand <= 0.0 ? 1.0 : std::clamp(supplied / demand, 0.0, 1.0); };
+                    const auto resident_services = app::product_service_snapshot(
+                        power_network.metrics(), water_network.metrics(), sewage_network.metrics(),
+                        visual_civic.services(), visual_civic.chunks(),
+                        game_session.is_unlocked(game::UnlockId::CivicServices));
                     const auto economy_totals = visual_economy.totals();
                     double housing_capacity = 0.0;
                     double housing_occupancy = 0.0;
@@ -24161,12 +24221,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     advisor_inputs.blocked_in_migration = std::accumulate(visual_migration.last_destination_housing_blocked().begin(),
                         visual_migration.last_destination_housing_blocked().end(), 0.0);
                     advisor_inputs.utility_service = {
-                        ratio(power_network.metrics().delivered, power_network.metrics().total_demand),
-                        ratio(water_network.metrics().delivered, water_network.metrics().total_demand),
-                        ratio(sewage_network.metrics().treated, sewage_network.metrics().generated), 1.0, 1.0};
+                        resident_services.utilities[0].ratio(),
+                        resident_services.utilities[1].ratio(),
+                        resident_services.utilities[2].ratio(), 1.0, 1.0};
+                    for (std::size_t index = 0; index < resident_services.utilities.size(); ++index)
+                        advisor_inputs.utility_has_demand[index] =
+                            resident_services.utilities[index].availability == app::ServiceAvailability::Active;
                     advisor_inputs.utility_reliability = {
-                        advisor_inputs.utility_service[0], water_network.metrics().service_reliability,
-                        sewage_network.metrics().service_reliability, 1.0, 1.0};
+                        advisor_inputs.utility_service[0], advisor_inputs.utility_service[1],
+                        advisor_inputs.utility_service[2], 1.0, 1.0};
                     const auto power_disconnected_count = static_cast<std::size_t>(
                         std::count_if(power_network.metrics().demand_services.begin(), power_network.metrics().demand_services.end(),
                             [&](const auto& service) {
@@ -24264,13 +24327,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     advisor_inputs.debt_service_stress = visual_finance.metrics().debt_service_to_revenue_ratio;
                     advisor_inputs.fiscal_stress = visual_finance.fiscal_stress_index();
                     for (std::size_t index = 0U; index < advisor_inputs.civic_coverage.size(); ++index) {
-                        advisor_inputs.civic_coverage[index] = visual_civic.services()[index].mean_coverage_ratio;
-                        advisor_inputs.civic_capacity[index] = visual_civic.services()[index].mean_service_ratio;
+                        advisor_inputs.civic_coverage[index] = resident_services.civic[index].coverage_ratio();
+                        advisor_inputs.civic_capacity[index] = resident_services.civic[index].ratio();
+                        advisor_inputs.civic_has_demand[index] =
+                            resident_services.civic[index].availability == app::ServiceAvailability::Active;
                         const auto& civic_service_summary = visual_civic.services()[index];
                         advisor_inputs.civic_utilization[index] = civic_service_summary.total_accessible_capacity > 0.0 ?
                             std::clamp(civic_service_summary.total_delivered /
-                                civic_service_summary.total_accessible_capacity, 0.0, 1.0) : 1.0;
+                                civic_service_summary.total_accessible_capacity, 0.0, 1.0) : 0.0;
                     }
+                    advisor_inputs.civic_unlocked =
+                        game_session.is_unlocked(game::UnlockId::CivicServices);
                     advisor_inputs.facts = {
                         {"population",static_cast<double>(advisor_inputs.population)},
                         {"jobs",economy_totals.jobs_available}, {"labor",economy_totals.labor_force},
@@ -24351,7 +24418,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         milestone_mask |= std::uint64_t{1} << static_cast<std::uint8_t>(milestone.id);
                     audio_bridge.update_milestones(milestone_mask, utility_tick);
                     audio_bridge.update_rail_service_count(rail_network.services().size(), utility_tick);
-                    const double minimum_utility_service = *std::min_element(advisor_inputs.utility_service.begin(), advisor_inputs.utility_service.end());
+                    double minimum_utility_service = 1.0;
+                    for (std::size_t index = 0; index < resident_services.utilities.size(); ++index)
+                        if (advisor_inputs.utility_has_demand[index])
+                            minimum_utility_service = std::min(minimum_utility_service,
+                                resident_services.utilities[index].ratio());
                     ui::NewsInputs news_inputs{};
                     news_inputs.facts = advisor_inputs.facts;
                     news_inputs.population = utility_world.total_population();
@@ -24739,28 +24810,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const double web_freight_constraint = web_demand_total <= 0.0 ? 0.0 :
                     std::clamp(web_unmet_total / web_demand_total, 0.0, 1.0);
 #endif
-                const auto status_ratio = [](double supplied, double demand) {
-                    return demand <= 0.0 ? 1.0 : std::clamp(supplied / demand, 0.0, 1.0);
-                };
-                const auto& civic_status = visual_civic.services();
+                const auto resident_services = app::product_service_snapshot(
+                    power_network.metrics(), water_network.metrics(), sewage_network.metrics(),
+                    visual_civic.services(), visual_civic.chunks(),
+                    game_session.is_unlocked(game::UnlockId::CivicServices));
                 const double rail_quality = rail_network.services().empty() ? 1.0 : std::clamp(1.0 -
                     static_cast<double>(rail_network.metrics().overloaded_services) /
                     static_cast<double>(rail_network.services().size()), 0.0, 1.0);
                 const std::array<ui::HudStatus, 12> city_status{{
-                    {"PWR", "POWER", status_ratio(power_network.metrics().delivered,
-                        power_network.metrics().total_demand), ui::UiIcon::Electricity},
-                    {"WTR", "WATER", status_ratio(water_network.metrics().delivered,
-                        water_network.metrics().total_demand), ui::UiIcon::Water},
-                    {"SEW", "SEWAGE", status_ratio(sewage_network.metrics().treated,
-                        sewage_network.metrics().generated), ui::UiIcon::WaterSewage},
-                    {"FIR", "FIRE", civic_status[static_cast<std::size_t>(
-                        civic::CivicServiceType::Fire)].mean_service_ratio, ui::UiIcon::Fire},
-                    {"POL", "POLICE", civic_status[static_cast<std::size_t>(
-                        civic::CivicServiceType::Police)].mean_service_ratio, ui::UiIcon::Police},
-                    {"MED", "HEALTH", civic_status[static_cast<std::size_t>(
-                        civic::CivicServiceType::Healthcare)].mean_service_ratio, ui::UiIcon::Healthcare},
-                    {"EDU", "EDUCATION", civic_status[static_cast<std::size_t>(
-                        civic::CivicServiceType::Education)].mean_service_ratio, ui::UiIcon::Education},
+                    {"PWR", "POWER", resident_services.utilities[0].ratio(), ui::UiIcon::Electricity},
+                    {"WTR", "WATER", resident_services.utilities[1].ratio(), ui::UiIcon::Water},
+                    {"SEW", "SEWAGE", resident_services.utilities[2].ratio(), ui::UiIcon::WaterSewage},
+                    {"FIR", "FIRE", resident_services.civic[0].ratio(), ui::UiIcon::Fire},
+                    {"POL", "POLICE", resident_services.civic[1].ratio(), ui::UiIcon::Police},
+                    {"MED", "HEALTH", resident_services.civic[2].ratio(), ui::UiIcon::Healthcare},
+                    {"EDU", "EDUCATION", resident_services.civic[3].ratio(), ui::UiIcon::Education},
                     {"RD", "ROAD", std::clamp(1.5 - cached_max_road_vc, 0.0, 1.0), ui::UiIcon::Roads},
                     {"HSE", "HOUSING", std::clamp(1.0 - city_demand[0], 0.0, 1.0), ui::UiIcon::Buildings},
                     {"JOB", "EMPLOYMENT", std::clamp(1.0 - economy_status.unemployment_rate * 5.0,
@@ -26486,7 +26550,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     for (std::size_t status_index = 0U; status_index < city_status.size(); ++status_index) {
                         if (status_index != 0U) snapshot << ',';
                         const bool utility_status = status_index < utility_demand.size();
-                        const auto idle = (utility_status && utility_demand[status_index] <= 0.0) ||
+                        const bool civic_status = status_index >= 3U && status_index < 7U;
+                        const auto civic_availability = civic_status ?
+                            resident_services.civic[status_index - 3U].availability :
+                            app::ServiceAvailability::Active;
+                        const bool locked = civic_availability == app::ServiceAvailability::Locked;
+                        const auto idle = (utility_status &&
+                            resident_services.utilities[status_index].availability == app::ServiceAvailability::NoDemand) ||
+                            (civic_status && civic_availability == app::ServiceAvailability::NoDemand) || locked ||
                             (status_index == 11U && rail_network.services().empty());
                         snapshot << "{\"key\":\"" << status_keys[status_index]
                             << "\",\"label\":\"" << status_labels[status_index]
@@ -26511,7 +26582,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             else snapshot << std::max(0.0, ratio);
                         }
                         snapshot << ",\"icon\":\"" << ui::ui_icon_name(city_status[status_index].icon)
-                            << "\",\"idle\":" << (idle ? "true" : "false") << '}';
+                            << "\",\"idle\":" << (idle ? "true" : "false")
+                            << ",\"locked\":" << (locked ? "true" : "false") << '}';
                     }
                     snapshot << ']'
                         << ",\"history\":" << cached_web_history_json
@@ -28523,7 +28595,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 preview_result->error);
                         if (ui_screenshot_view == L"new-world" ||
                             (ui_screenshot_view.empty() &&
-                                player_ui.screen == ui::UiScreen::MainMenu)) {
+                                (player_ui.screen == ui::UiScreen::MainMenu ||
+                                    player_ui.screen == ui::UiScreen::DemoEnding))) {
                             // Full-screen system layers own an opaque background.
                             // Use their preview directly instead of the city-HUD compositor.
                             std::error_code copy_error;

@@ -240,7 +240,7 @@ InspectionModel inspect_building(const building::BuildingEntity& entity, const b
         const auto minimum_utility = *std::min_element(environment->utility_service.begin(), environment->utility_service.end());
         row(result, "Utility service", percent(minimum_utility));
         row(result, "Accessibility", percent(environment->accessibility));
-        row(result, "Land value", percent(environment->land_value));
+        row(result, "Land value", percent(environment->land_value_for(entity.land_use)));
         const auto use = std::min(static_cast<std::size_t>(entity.land_use),
             building::BuildingUseCount - 1U);
         advanced_row(result, "Demand", percent(environment->demand[use]));
@@ -257,8 +257,7 @@ InspectionModel inspect_building(const building::BuildingEntity& entity, const b
         advanced_row(result, "Sewage reliability", percent(environment->utility_service[2]));
         advanced_row(result, "Utility capacity", percent(environment->utility_capacity));
         advanced_row(result, "Civic quality", percent(environment->civic_quality));
-        advanced_row(result, "Tax burden", percent(entity.land_use == building::BuildingUse::Office ?
-            environment->office_tax_burden : environment->tax_burden));
+        advanced_row(result, "Tax burden", percent(environment->tax_burden_for(entity.land_use)));
         advanced_row(result, "Available floor space",
             format_compact_number(environment->available_floor_space[use]));
         if (minimum_utility < 0.35) result.reasons.push_back({"Development is constrained", "Utility service is below the development threshold", "Expand utility coverage or capacity", NotificationSeverity::Critical});

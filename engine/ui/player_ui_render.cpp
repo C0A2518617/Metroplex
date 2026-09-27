@@ -1479,7 +1479,7 @@ void draw_menu(Canvas& canvas,
         label(canvas,
             menu.x + 17.0F * scale,
             menu.y + menu.height - 19.0F * scale,
-            "YOUR CITY REMAINS AVAILABLE",
+            "LOAD THIS CITY IN THE FULL VERSION",
             0.76F * scale, ok);
     }
 }

@@ -520,8 +520,9 @@
     '通常保存、オートセーブ、バックアップを含む全都市が削除されます。':'Every city, including manual saves, autosaves, and backups, will be deleted.',
     '確認して次へ':'Confirm and Continue',
     'デモ終了':'Demo Complete', '都市運営デモはここまでです':'This concludes the city-management demo',
-    '現在の都市を製品版へ引き継ぐか、タイトル画面へ戻れます。':'Continue this city in the full version, or return to the title screen.',
+    '都市と達成状況を保存します。製品版を起動して「続きから」を選ぶと、この都市を引き継げます。ストアを開けなくても都市は残り、ここから再試行できます。':'Your city and progress will be saved. Open the full version and select Continue to carry this city over. If the store cannot open, your city remains saved and you can retry here.',
     'タイトルへ戻る':'Return to Title', '製品版で続ける':'Continue in Full Version',
+    '保存してタイトルへ':'Save and Return to Title', '保存して製品ページへ':'Save and Open Store Page',
 
     'アセット':'Assets', 'アセットビルダー · Phase 1':'Asset Builder · Phase 1',
     'アセットビルダーを閉じる':'Close Asset Builder',

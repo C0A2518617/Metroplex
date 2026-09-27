@@ -20,6 +20,7 @@
 #include "engine/shipping/runtime_paths.h"
 #include "engine/shipping/save_manager.h"
 #include "engine/shipping/city_save.h"
+#include "engine/shipping/demo_migration.h"
 #include "engine/shipping/settings.h"
 #include "engine/corridor/corridor_save.h"
 #include "engine/corridor/road_builder.h"
@@ -142,7 +143,8 @@ metroplex::finance::MunicipalFinanceConfig standard_acceptance_finance_config(
 }
 
 bool create_standard_acceptance_city(const std::filesystem::path& path,
-    metroplex::game::Difficulty difficulty, std::string& error) {
+    metroplex::game::Difficulty difficulty, std::string& error,
+    bool demo_transfer = false, bool demo_transfer_ending = false) {
     using namespace metroplex;
     game::GameRules rules{};
     rules.mode = game::GameMode::Standard;
@@ -665,8 +667,23 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
     city.world.utility_facilities.next_node_id = facility_cursor;
     city.world.utility_facilities.next_record_id = 4U;
     city.world.utility_facilities.next_connection_id = 2U;
+    if (demo_transfer) {
+        city.session.rules.mode = game::GameMode::Demo;
+        city.session.rules.city_id = "demo-transfer";
+        city.session.rules.city_name = "Demo Transfer";
+        city.session.rules.auto_pause_critical = false;
+        city.session.demo_state = demo_transfer_ending ?
+            game::DemoState::Ending : game::DemoState::Active;
+        city.session.demo_play_microseconds = demo_transfer_ending ?
+            game::demo_play_limit_microseconds :
+            game::demo_play_limit_microseconds - 2'000'000ULL;
+        city.session.paused_for_critical = demo_transfer_ending;
+        city.session.achievements_eligible = false;
+        city.session.achievements_earned = 0U;
+    }
     game::SaveMetadata metadata{};
-    metadata.build_version = "p1-03-standard-acceptance";
+    metadata.build_version = demo_transfer ?
+        "t05-demo-transfer-probe" : "p1-03-standard-acceptance";
     const auto preflight_path = std::filesystem::path(path.string() + ".preflight.world");
     persistence::SaveError preflight_error{};
     persistence::WorldSaveState preflight_loaded{};
@@ -680,7 +697,8 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
     std::filesystem::remove(preflight_path, ignored);
     if (!shipping::save_city(path, city, metadata, &error)) return false;
 
-    std::cout << "acceptance-created difficulty=" << difficulty_name(difficulty)
+    std::cout << (demo_transfer ? "demo-transfer-created difficulty=" :
+        "acceptance-created difficulty=") << difficulty_name(difficulty)
         << " population=" << world.total_population()
         << " revenue=" << finance.revenue().total
         << " buildings=" << buildings.metrics().building_count
@@ -786,8 +804,55 @@ bool validate_standard_acceptance_city(const std::filesystem::path& path,
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 3) { std::cerr << "usage: metroplex_shipping_probe create-demo|validate|inspect-city|create-corridor|validate-corridor|create-road-builder|validate-road-builder|validate-utility-node-allocation <path> OR create-standard-acceptance|validate-standard-acceptance <path> <easy|normal|hard>\n"; return 2; }
+    if (argc < 3) { std::cerr << "usage: metroplex_shipping_probe create-demo|validate|inspect-city|create-corridor|validate-corridor|create-road-builder|validate-road-builder|create-demo-transfer|create-demo-transfer-ending|validate-demo-transfer <path> OR create-standard-acceptance|validate-standard-acceptance <path> <easy|normal|hard>\n"; return 2; }
     const std::string command = argv[1]; const std::filesystem::path path = argv[2];
+    if (command == "create-demo-transfer" ||
+        command == "create-demo-transfer-ending") {
+        std::string error;
+        if (!create_standard_acceptance_city(path,
+                metroplex::game::Difficulty::Normal, error, true,
+                command == "create-demo-transfer-ending")) {
+            std::cerr << error << '\n';
+            return 1;
+        }
+        return 0;
+    }
+    if (command == "validate-demo-transfer") {
+        metroplex::shipping::CitySaveState city{};
+        metroplex::game::SaveMetadata metadata{};
+        std::string error;
+        if (!metroplex::shipping::load_city(path, city, &error, &metadata)) {
+            std::cerr << error << '\n';
+            return 1;
+        }
+        const auto world_hash = metroplex::persistence::authoritative_state_hash(city.world);
+        const auto original_population = std::accumulate(city.world.world.chunks.begin(),
+            city.world.world.chunks.end(), std::uint64_t{0},
+            [](std::uint64_t total, const auto& chunk) {
+                return total + chunk.aggregate.population;
+            });
+        if (metadata.product_edition != metroplex::game::ProductEdition::Demo ||
+            city.session.rules.mode != metroplex::game::GameMode::Demo ||
+            city.session.demo_state != metroplex::game::DemoState::Active ||
+            city.session.demo_play_microseconds !=
+                metroplex::game::demo_play_limit_microseconds - 2'000'000ULL ||
+            original_population == 0U || city.world.rail.services.empty() ||
+            city.world.utility_facilities.placements.size() != 3U ||
+            city.world.municipal_finance.revenue.total <= 0.0 ||
+            !city.session.tutorial.completed ||
+            metroplex::shipping::adapt_city_save_for_build(city, true) !=
+                metroplex::shipping::DemoMigrationResult::Unchanged ||
+            metroplex::shipping::adapt_city_save_for_build(city, false) !=
+                metroplex::shipping::DemoMigrationResult::ConvertedDemo ||
+            metroplex::persistence::authoritative_state_hash(city.world) != world_hash ||
+            city.session.rules.mode != metroplex::game::GameMode::Standard) {
+            std::cerr << "Demo transfer contract failed\n";
+            return 1;
+        }
+        std::cout << "demo-transfer-validated population=" << original_population
+            << " world_hash=" << world_hash << '\n';
+        return 0;
+    }
     if (command == "create-standard-acceptance" ||
         command == "validate-standard-acceptance") {
         if (argc != 4) {

@@ -70,6 +70,7 @@
 #include "engine/shipping/city_save.h"
 #include "engine/shipping/leave_guard.h"
 #include "engine/shipping/save_manager.h"
+#include "engine/shipping/demo_migration.h"
 #include "engine/ui/menu.h"
 
 #include <chrono>
@@ -8419,6 +8420,23 @@ void production_inspection_tests() {
     CHECK(std::any_of(building_model.advanced_rows.begin(), building_model.advanced_rows.end(),
         [](const auto& row) { return row.label == "Demand" && row.value == "74.0%"; }));
     CHECK(building_model.reasons.size() >= 3U);
+    environment.land_values = std::array<double, building::BuildingUseCount>{0.12, 0.23, 0.34, 0.45, 0.56};
+    environment.tax_burdens = std::array<double, building::BuildingUseCount>{0.11, 0.22, 0.33, 0.44, 0.55};
+    const std::array<std::string_view, building::BuildingUseCount> expected_land{
+        "12.0%", "23.0%", "34.0%", "45.0%", "56.0%"};
+    const std::array<std::string_view, building::BuildingUseCount> expected_tax{
+        "11.0%", "22.0%", "33.0%", "44.0%", "55.0%"};
+    for (std::size_t use = 0U; use < building::BuildingUseCount; ++use) {
+        auto use_building = building;
+        use_building.land_use = static_cast<building::BuildingUse>(use);
+        const auto model = inspect_building(use_building, &parcel, &environment);
+        CHECK(std::any_of(model.rows.begin(), model.rows.end(), [&](const auto& row) {
+            return row.label == "Land value" && row.value == expected_land[use];
+        }));
+        CHECK(std::any_of(model.advanced_rows.begin(), model.advanced_rows.end(), [&](const auto& row) {
+            return row.label == "Tax burden" && row.value == expected_tax[use];
+        }));
+    }
     const auto building_name = display_building_name(building, "大町");
     CHECK(building_name == display_building_name(building, "大町"));
     CHECK(building_name.find("大町") != std::string::npos);
@@ -15304,7 +15322,61 @@ void shipping_demo_save_tests() {
     CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending);
     CHECK(loaded.demo_play_microseconds == game::demo_play_limit_microseconds);
     CHECK(report.metadata.save_version == 10U && report.metadata.product_edition == game::ProductEdition::Demo);
-    game::GameRules full_rules = loaded.rules; full_rules.mode = game::GameMode::Standard; game::GameSession full{full_rules}; loaded.rules.mode = game::GameMode::Standard; loaded.demo_state = game::DemoState::NotApplicable; loaded.demo_play_microseconds = 0U; CHECK(full.restore_persistent_state(loaded, &error));
+    shipping::CitySaveState transfer{};
+    transfer.session = loaded;
+    transfer.world.simulation_tick = 4U;
+    transfer.session.rules.city_id = "demo-transfer";
+    transfer.session.rules.maximum_elapsed_ticks = 72'000U;
+    transfer.session.rules.auto_pause_critical = false;
+    CHECK(transfer.session.paused_for_critical);
+    auto active_critical_demo = transfer;
+    active_critical_demo.session.demo_state = game::DemoState::Active;
+    active_critical_demo.session.demo_play_microseconds =
+        game::demo_play_limit_microseconds - 1'000'000ULL;
+    CHECK(shipping::adapt_city_save_for_build(active_critical_demo, false) ==
+        shipping::DemoMigrationResult::ConvertedDemo);
+    CHECK(active_critical_demo.session.paused_for_critical);
+    const auto original_progress = transfer.session.objectives;
+    const auto original_milestones = transfer.session.milestones;
+    CHECK(manager.save_manual(transfer, {}, &error));
+    const auto transfer_id = std::string{"city:demo-transfer:manual:0"};
+    shipping::CitySaveState transfer_loaded{};
+    CHECK(manager.load_save(transfer_id, transfer_loaded, &report));
+    CHECK(transfer_loaded.session.rules.mode == game::GameMode::Demo);
+    CHECK(shipping::adapt_city_save_for_build(transfer_loaded, true) ==
+        shipping::DemoMigrationResult::Unchanged);
+    CHECK(shipping::adapt_city_save_for_build(transfer_loaded, false) ==
+        shipping::DemoMigrationResult::ConvertedDemo);
+    CHECK(transfer_loaded.session.rules.mode == game::GameMode::Standard);
+    CHECK(transfer_loaded.session.rules.maximum_elapsed_ticks == 0U);
+    CHECK(transfer_loaded.session.rules.auto_pause_critical);
+    CHECK(transfer_loaded.session.demo_state == game::DemoState::NotApplicable);
+    CHECK(transfer_loaded.session.demo_play_microseconds == 0U);
+    CHECK(!transfer_loaded.session.paused_for_critical);
+    CHECK(!transfer_loaded.session.achievements_eligible &&
+        transfer_loaded.session.achievements_earned == 0U);
+    CHECK(transfer_loaded.session.objectives.size() == original_progress.size());
+    CHECK(transfer_loaded.session.milestones.size() == original_milestones.size());
+    for (std::size_t i = 0; i < original_progress.size(); ++i) {
+        CHECK(transfer_loaded.session.objectives[i].progress == original_progress[i].progress);
+        CHECK(transfer_loaded.session.objectives[i].completed == original_progress[i].completed);
+    }
+    for (std::size_t i = 0; i < original_milestones.size(); ++i) {
+        CHECK(transfer_loaded.session.milestones[i].progress == original_milestones[i].progress);
+        CHECK(transfer_loaded.session.milestones[i].completed == original_milestones[i].completed);
+    }
+    CHECK(transfer_loaded.world.simulation_tick == transfer.world.simulation_tick);
+    game::GameSession full{transfer_loaded.session.rules};
+    CHECK(full.restore_persistent_state(transfer_loaded.session, &error));
+    CHECK(manager.save_manual(transfer_loaded, {}, &error));
+    shipping::CitySaveState transferred_again{};
+    CHECK(manager.load_save(transfer_id, transferred_again, &report));
+    CHECK(transferred_again.session.rules.mode == game::GameMode::Standard);
+    CHECK(shipping::adapt_city_save_for_build(transferred_again, true) ==
+        shipping::DemoMigrationResult::RejectedEdition);
+    CHECK(shipping::adapt_city_save_for_build(transferred_again, false) ==
+        shipping::DemoMigrationResult::Unchanged);
+    CHECK(transferred_again.world.simulation_tick == transfer.world.simulation_tick);
     std::ofstream corrupt(manager.slot_path(shipping::SaveSlot::ManualSave), std::ios::binary | std::ios::trunc); corrupt << "corrupt"; corrupt.close(); CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report)); CHECK(report.recovered_backup);
     std::filesystem::remove(manager.slot_path(shipping::SaveSlot::ManualSave), cleanup);
     CHECK(manager.has_save(shipping::SaveSlot::ManualSave));

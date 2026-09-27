@@ -1212,8 +1212,9 @@ window.enrichCityArticle = (source, locale) => {
         state = total === 0 ? 'idle' : active === total ? 'ok' : active > 0 ? 'warn' : 'danger';
       }
       const disconnected = hasCapacity && capacityRatio >= 1 && quality < 0.8;
-      const measurement = idle ? (status.key === 'rail' ?
-        (english ? 'No services' : '運行路線なし') : (english ? 'No demand' : '需要なし')) :
+      const measurement = idle ? (status.locked ?
+        (english ? 'Not unlocked' : '未解禁') : status.key === 'rail' ?
+          (english ? 'No services' : '運行路線なし') : (english ? 'No demand' : '需要なし')) :
         hasCapacity ? (status.key === 'sewage' ?
           (english ? `Actually treated ${servicePercent} · Treatment capacity / generation ${percent}${disconnected ? ' · Collection network disconnected' : ''}` :
             `実処理率 ${servicePercent} · 処理能力 / 発生量 ${percent}${disconnected ? ' · 下水網の接続不足' : ''}`) :

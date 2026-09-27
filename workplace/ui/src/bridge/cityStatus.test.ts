@@ -104,6 +104,15 @@ describe("native utility capacity HUD", () => {
     expect(idle.title).not.toContain("100%");
     expect(fire.children[1].textContent).toBe("100%");
   });
+  it("distinguishes locked civic services from services with no residents", () => {
+    const [locked, empty] = renderStatuses([
+      { key: "healthcare", quality: 0, idle: true, locked: true },
+      { key: "fire", quality: 0, idle: true, locked: false },
+    ]);
+    expect(locked.children[1].textContent).toBe("—");
+    expect(locked.title).toContain("未解禁");
+    expect(empty.title).toContain("需要なし");
+  });
   it("shows actual road saturation, unemployment and active service counts rather than scores", () => {
     const [road, jobs, rail, housing] = renderStatuses([
       {key:"road", quality:0.53, displayRatio:0.97},

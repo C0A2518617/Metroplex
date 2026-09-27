@@ -157,6 +157,7 @@ std::string percent(double value, int precision = 0) {
 std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
     std::vector<AdvisorIssue> out;
     for (std::size_t index = 0; index < in.utility_service.size(); ++index) {
+        if (!in.utility_has_demand[index]) continue;
         const bool disconnected = in.utility_disconnected_by_kind[index] > 0U;
         if (disconnected || in.utility_service[index] < 0.85) {
             add(out, utility_keys[index] + std::string{
@@ -365,7 +366,9 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
 
     // An empty city has no residents to cover. Reporting every civic service as
     // critical before the first home exists hides the actual growth blocker.
-    for (std::size_t index = 0; in.population > 0U && index < in.civic_coverage.size(); ++index) {
+    for (std::size_t index = 0; in.population > 0U && in.civic_unlocked &&
+        index < in.civic_coverage.size(); ++index) {
+        if (!in.civic_has_demand[index]) continue;
         if (in.civic_coverage[index] < 0.75) add(out, civic_keys[index] + std::string{".coverage"}, AdvisorCategory::CivicServices,
             ratio_severity(in.civic_coverage[index], 0.75, 0.45, true), std::string{civic_names[index]} + " coverage is insufficient",
             {"Some residents are outside effective service coverage"}, "Inspect coverage and place a reachable facility",
