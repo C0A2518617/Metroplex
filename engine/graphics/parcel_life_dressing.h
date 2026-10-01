@@ -80,6 +80,17 @@ enum class ParcelLifePropFamily : std::uint8_t {
 inline constexpr std::size_t ParcelLifePropFamilyCount =
     static_cast<std::size_t>(ParcelLifePropFamily::SideCycleCourt) + 1U;
 
+// Building age counts lifecycle updates, not calendar years. Match the
+// redevelopment maturity threshold and use coarse bands to avoid per-tick
+// geometry rebuilds; this is accumulated site use, not an invented build date.
+[[nodiscard]] inline std::uint8_t parcel_life_age_band(const building::BuildingEntity& building) noexcept {
+    if(building.lifecycle==building::BuildingLifecycleState::UnderConstruction ||
+       building.lifecycle==building::BuildingLifecycleState::Vacant ||
+       building.lifecycle==building::BuildingLifecycleState::Planned ||
+       building.lifecycle==building::BuildingLifecycleState::Demolished)return 0;
+    return building.age_ticks >= 1024U ? 2U : building.age_ticks >= 256U ? 1U : 0U;
+}
+
 // Explicit bounded-preview presets. Ordinary rendering is unlimited and uses
 // spatial residency; callers that need a specimen/test allocation ceiling can
 // opt into these values. Every addition still has atomic rollback.
@@ -129,10 +140,15 @@ struct ParcelLifeDressingMetrics {
 // dressing when the corresponding building mesh was rejected, and sample the
 // terrain beneath each logical prop without changing simulation state.
 struct ParcelLifeDressingContext {
+    building::ParcelSurfaceOverride surface_override = building::ParcelSurfaceOverride::Auto;
+    float detail_density = 1.F;
     bool building_mesh_present = true;
     // Retain the complete private-property surface outside the local-detail
     // residency radius without constructing small furniture there.
     bool surface_only = false;
+    // Terrace houses retain planted backland. Urban buildings keep paved
+    // forecourts and entrances within the bounded property instead.
+    bool landscaped_backland = false;
     std::optional<building::ParcelFootprint> building_occupancy{};
     float building_clearance = 0.25F;
     std::function<float(double world_x, double world_z)> sample_ground_height{};

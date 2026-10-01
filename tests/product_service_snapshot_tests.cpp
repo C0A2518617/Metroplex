@@ -111,6 +111,42 @@ int main() {
     check(near(before_civic_unlock.snapshot(false).service_coverage(), 1.0),
         "locked civic services must not block earlier utility progression");
 
+    ProductInputs resident_city;
+    std::vector<power::ChunkPowerService> power_chunks(3);
+    std::vector<water::ChunkUtilityService> water_chunks(3);
+    power_chunks[0].population = 80;
+    power_chunks[0].residential_demand = 80.0;
+    power_chunks[0].service_ratio = 1.0;
+    power_chunks[1].population = 20;
+    power_chunks[1].residential_demand = 20.0;
+    power_chunks[1].service_ratio = 0.0;
+    power_chunks[2].demand = 900.0;
+    power_chunks[2].service_ratio = 0.0;
+    water_chunks[0].population = 80;
+    water_chunks[0].water_demand_by_category[0] = 80.0;
+    water_chunks[0].water_delivered_by_category[0] = 80.0;
+    water_chunks[0].sewage_generated_by_category[0] = 64.0;
+    water_chunks[0].sewage_treated_by_category[0] = 64.0;
+    water_chunks[1].population = 20;
+    water_chunks[1].water_demand_by_category[0] = 20.0;
+    water_chunks[1].sewage_generated_by_category[0] = 16.0;
+    water_chunks[2].water_demand_by_category[1] = 900.0;
+    const auto residents = app::product_service_snapshot(resident_city.power,
+        resident_city.water, resident_city.sewage, resident_city.civic,
+        resident_city.chunks, true, power_chunks, water_chunks);
+    check(near(residents.utilities[0].ratio(), 0.8) &&
+        near(residents.utilities[1].ratio(), 0.8) &&
+        near(residents.utilities[2].ratio(), 0.8),
+        "resident service must count delivered residential demand, not empty or industrial chunks");
+    power_chunks[1].service_ratio = 1.0;
+    water_chunks[1].water_delivered_by_category[0] = 20.0;
+    water_chunks[1].sewage_treated_by_category[0] = 16.0;
+    const auto restored_residents = app::product_service_snapshot(resident_city.power,
+        resident_city.water, resident_city.sewage, resident_city.civic,
+        resident_city.chunks, true, power_chunks, water_chunks);
+    check(near(restored_residents.utility_coverage(), 1.0),
+        "restored residential deliveries must clear the common warning and progression value");
+
     ui::AdvisorInputs advisor{};
     advisor.population = 100;
     advisor.civic_coverage[healthcare] = 1.0;

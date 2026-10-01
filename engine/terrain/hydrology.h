@@ -91,6 +91,7 @@ public:
     [[nodiscard]] const HydrologyMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::int32_t width() const noexcept { return width_; }
     [[nodiscard]] std::int32_t height() const noexcept { return height_; }
+    [[nodiscard]] bool sparse() const noexcept { return sparse_; }
     [[nodiscard]] std::int64_t origin_x() const noexcept { return origin_x_; }
     [[nodiscard]] std::int64_t origin_z() const noexcept { return origin_z_; }
     [[nodiscard]] const HydrologyCell* find(std::int64_t global_x, std::int64_t global_z) const noexcept;
@@ -106,6 +107,7 @@ private:
     std::int64_t origin_z_ = 0;
     std::int32_t width_ = 0;
     std::int32_t height_ = 0;
+    bool sparse_ = false;
     std::vector<HydrologyCell> cells_;
     std::vector<RiverNode> river_nodes_;
     std::vector<RiverSegment> river_segments_;

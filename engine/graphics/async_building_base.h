@@ -34,7 +34,8 @@ public:
     ~AsyncBuildingBase();
     void request(const building::ParcelBuildingSystem&, const assets::GrowableBuildingCatalog&,
         const std::filesystem::path&, const terrain::TerrainHeightfield&,
-        std::uint64_t tick, std::uint64_t scene_epoch);
+        std::uint64_t tick, std::uint64_t scene_epoch,
+        GrowableMeshLayer layer = GrowableMeshLayer::CompactBase);
     void invalidate();
     [[nodiscard]] bool busy() const noexcept;
     [[nodiscard]] std::optional<BuildingBaseResult> poll();

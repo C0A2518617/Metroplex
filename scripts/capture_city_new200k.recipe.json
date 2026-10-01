@@ -1,0 +1,19 @@
+{
+  "recipe": "new200k-quality-v1",
+  "seed": 200000,
+  "prepare_frames": 120,
+  "width": 1920,
+  "height": 1080,
+  "context": "日本の密集市街地を目標にしたニュー200Kの固定撮影です。駅は標準サイズの三両対応65mホーム。建物の接触・浮き・めり込み、道路や線路の継ぎ目、密度と余白、建物や敷地の反復、材質、影、夕景と夜景の視認性を評価してください。画像だけでは分からない数値や内部状態を断定せず、目立つ指摘を画像名と位置を付けて記載してください。時間帯の違いは意図された撮影条件です。",
+  "shots": [
+    {"id":"01-overview-day", "view":"overview", "hour":13.5, "group":"city", "camera":{"x":640,"z":640,"height":900,"yaw":0,"pitch":0.08,"target-height":0}},
+    {"id":"02-city-day", "view":"hero", "hour":13.5, "group":"city", "camera":{"x":660,"z":655,"height":450,"yaw":0.2,"pitch":0.63,"target-height":6}},
+    {"id":"03-housing-east-day", "view":"rooftops", "hour":13.5, "group":"housing", "camera":{"x":900,"z":350,"height":140,"yaw":0.3,"pitch":1.1,"target-height":0.5}},
+    {"id":"04-housing-west-day", "view":"rooftops", "hour":13.5, "group":"housing", "camera":{"x":180,"z":390,"height":100,"yaw":-0.25,"pitch":1.1,"target-height":0.5}},
+    {"id":"05-station-day", "view":"station", "hour":13.5, "group":"rail", "camera":{"x":640,"z":652,"height":90,"yaw":0.3,"pitch":1.1,"target-height":0.5}},
+    {"id":"06-crossing-day", "view":"rail", "hour":13.5, "group":"rail", "camera":{"x":448,"z":652,"height":48,"yaw":0.3,"pitch":1.05,"target-height":0.5}},
+    {"id":"07-housing-detail-day", "view":"rooftops", "hour":13.5, "group":"housing", "camera":{"x":900,"z":350,"height":60,"yaw":0.3,"pitch":1.1,"target-height":0.5}},
+    {"id":"08-city-evening", "view":"hero", "hour":18.25, "group":"city", "camera":{"x":660,"z":655,"height":450,"yaw":0.2,"pitch":0.63,"target-height":6}},
+    {"id":"09-station-night", "view":"station", "hour":21, "group":"rail", "camera":{"x":640,"z":652,"height":90,"yaw":0.3,"pitch":1.1,"target-height":0.5}}
+  ]
+}

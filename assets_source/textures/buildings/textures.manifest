@@ -116,3 +116,7 @@ texture|114|sign_price_mikan|sign_price_mikan.png|BaseColor|Metroplex|Typeset Ja
 texture|115|sign_price_potato|sign_price_potato.png|BaseColor|Metroplex|Typeset Japanese greengrocer produce price; generate_greengrocer_prices.ps1|project-generated
 texture|116|roof_metal_folded_smallshop_02|roof_metal_folded_smallshop_02.png|BaseColor|Metroplex|Imagegen flat low-contrast reusable painted metal roof|project-generated
 texture|117|wall_sprayed_plaster_smallshop_02|wall_sprayed_plaster_smallshop_02.png|BaseColor|Metroplex|Imagegen flat fine warm-grey reusable sprayed plaster|project-generated
+texture|118|rooftop_equipment_atlas_01|rooftop_equipment_atlas_01.png|BaseColor|OpenAI|Sol ImageGen roof detail atlas; prompt sidecar 2026-09-28|project-generated
+texture|119|rooftop_equipment_projection_bake|rooftop_equipment_projection_bake.png|BaseColor|Metroplex|744-triangle equipment reference orthographic projection; scripts/bake_rooftop_equipment.py|project-generated
+texture|120|sign_tenant_education|sign_tenant_education.png|BaseColor|Metroplex|Typeset actual education tenant identity; generate_japanese_signs.ps1 -OnlyNames sign_tenant_education|project-generated
+texture|121|parcel_prop_impostors_01|parcel_prop_impostors_01.png|BaseColor|OpenAI|Sol ImageGen transparent Mid-distance prop atlas; prompt sidecar 2026-09-29|project-generated

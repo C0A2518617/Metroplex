@@ -1,12 +1,13 @@
 param(
     [string]$Executable = "$PSScriptRoot\..\build\web-ui-release\bin\metroplex_render_benchmark.exe",
-    [int]$Runs = 3
+    [int]$Runs = 3,
+    [string]$Output = "$PSScriptRoot\..\out"
 )
 
 $ErrorActionPreference = "Stop"
 $Runs = [Math]::Max(3, $Runs)
 $root = (Resolve-Path "$PSScriptRoot\..").Path
-$out = Join-Path $root "out"
+$out = [System.IO.Path]::GetFullPath($Output)
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $gitSha = (git -C $root rev-parse HEAD).Trim()
 $gitDirty = -not [string]::IsNullOrWhiteSpace((git -C $root status --porcelain))

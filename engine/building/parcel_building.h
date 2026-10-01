@@ -21,6 +21,11 @@ namespace metroplex::building {
 
 using ParcelId = std::uint64_t;
 using AssetId = std::uint64_t;
+// Derived from saved economic tenants after reconciliation/load. Presentation
+// metadata deliberately stays outside BuildingEntity and the save POD.
+enum class TenantAppearance : std::uint8_t {
+    Unspecified, Retail, Dining, Medical, Education, Office, Industrial, Logistics, Hospitality
+};
 
 enum class ParcelDevelopmentState : std::uint8_t {
     Vacant, Planned, UnderConstruction, Developed, RedevelopmentCandidate, Demolished,
@@ -62,14 +67,19 @@ struct ParcelFootprint {
 // the authored facade. Ground paving and the foundation plinth are not walls.
 [[nodiscard]] ParcelFootprint fitted_building_occupancy_footprint(
     const ParcelFootprint& parcel, double authored_width, double authored_depth,
-    double selected_scale) noexcept;
+    double selected_scale, double offset_x = 0.0, double offset_z = 0.0) noexcept;
 
 struct ParcelReference { ParcelId id = 0; std::uint32_t generation = 0; };
 struct BuildingReference { BuildingId id = 0; std::uint32_t generation = 0; };
+enum class ParcelSurfaceOverride : std::uint8_t { Auto, Concrete, Asphalt, Gravel, Grass };
 struct BuildingAssetBinding {
     BuildingId building_id = 0;
     assets::AssetRevision revision{};
     float scale = 1.0F;
+    // Authored local metres; +Z is the street-facing facade. Saved authority.
+    float offset_x = 0.0F;
+    float offset_z = 0.0F;
+    ParcelSurfaceOverride surface_override = ParcelSurfaceOverride::Auto;
 };
 
 struct ParcelRecord {
@@ -125,6 +135,21 @@ struct BuildingEntity {
     double construction_cost = 0.0;
     double operating_viability = 1.0;
     double tax_base_contribution = 0.0;
+    // Last market-driven tenant floor conversion, independent of rebuilding.
+    std::uint64_t last_tenant_conversion_tick = 0;
+    // Civil calendar year captured at construction or redevelopment start.
+    // Zero marks a building loaded from an older save without this datum.
+    std::uint16_t construction_year = 0;
+    // One-time first-home construction paid for with external private capital
+    // and imported contractor resources, not the local monthly permit pool.
+    bool external_bootstrap_financed = false;
+};
+
+struct MunicipalLandHolding {
+    ParcelId parcel_id = 0;
+    std::uint32_t parcel_generation = 0;
+    double acquisition_cost = 0.0;
+    std::uint64_t acquired_tick = 0;
 };
 
 struct ParcelFormationInput {
@@ -227,7 +252,12 @@ struct ParcelDevelopmentInput {
     // Allows one viable residential project to break an empty-city deadlock.
     // Road access and core utility service remain mandatory.
     bool starter_bootstrap = false;
+    double external_bootstrap_capital_index = 0.0;
+    double external_bootstrap_import_index = 0.0;
 };
+
+[[nodiscard]] std::array<double, BuildingUseCount> mixed_tenant_shares(
+    const ParcelDevelopmentInput& input) noexcept;
 
 struct ParcelDevelopmentEvaluation {
     BuildingUse use = BuildingUse::Residential;
@@ -327,6 +357,10 @@ struct ParcelBuildingPersistentState {
     std::vector<BuildingAssetBinding> asset_bindings;
     std::vector<BuildingName> names;
     std::vector<BuildingFireState> fires;
+    std::vector<MunicipalLandHolding> municipal_land_holdings;
+    bool private_construction_budget_enabled = false;
+    std::uint64_t private_construction_budget_epoch = 0;
+    double private_construction_budget_remaining = 0.0;
 };
 
 struct BuildingCreationRequest {
@@ -336,6 +370,9 @@ struct BuildingCreationRequest {
 
 class ParcelBuildingSystem {
 public:
+    void set_current_calendar_year(std::uint16_t year) noexcept {
+        current_calendar_year_ = year;
+    }
     void set_road_utility_access(std::unordered_map<std::uint64_t, std::uint8_t> access, bool enabled) {
         if (road_utility_access_enabled_ != enabled || road_utility_access_ != access)
             road_utility_revision_ = next_derived_revision();
@@ -375,6 +412,7 @@ public:
     [[nodiscard]] std::vector<BuildingReference> create_buildings(
         std::span<const BuildingCreationRequest> requests);
     bool demolish(BuildingReference building);
+    bool damage(BuildingReference building, double fraction);
     bool ignite(BuildingReference building, std::uint64_t tick);
     bool extinguish(BuildingReference building);
     void advance_fires(std::uint64_t tick);
@@ -385,7 +423,22 @@ public:
     BuildingReference force_develop(ParcelReference parcel, const ParcelDevelopmentInput& input,
         std::uint64_t tick);
     void set_growable_asset_catalog(const assets::GrowableBuildingCatalog* catalog) noexcept;
+    // Bounded prepaid contractor commitments, accrued from each month's new
+    // labor/material flow. Repeated calls for one epoch do not replenish them.
+    void set_private_construction_budget(std::uint64_t period_tick,
+        double cost_capacity) noexcept;
+    // Derived tenant-market signal, refreshed after monthly economy updates.
+    void set_building_market_viability(BuildingId id, double viability);
+    [[nodiscard]] double remaining_private_construction_budget() const noexcept {
+        return private_construction_budget_remaining_;
+    }
     [[nodiscard]] const BuildingAssetBinding* asset_binding(BuildingId building_id) const noexcept;
+    bool set_asset_placement(BuildingId building_id, float offset_x, float offset_z);
+    bool set_parcel_surface(BuildingId building_id, ParcelSurfaceOverride surface);
+    bool set_tenant_appearance(BuildingId building_id,TenantAppearance appearance);
+    [[nodiscard]] TenantAppearance tenant_appearance(BuildingId building_id) const noexcept;
+    [[nodiscard]] std::uint64_t tenant_appearance_revision() const noexcept {return tenant_appearance_revision_;}
+
     [[nodiscard]] std::span<const BuildingAssetBinding> asset_bindings() const noexcept { return asset_bindings_; }
     [[nodiscard]] bool authored_asset_available(BuildingId building_id) const noexcept;
 
@@ -396,6 +449,16 @@ public:
     [[nodiscard]] std::span<const ParcelRecord> parcels() const noexcept { return parcels_; }
     [[nodiscard]] const ParcelBuildingConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const BuildingEntity> buildings() const noexcept { return buildings_; }
+    [[nodiscard]] std::span<const MunicipalLandHolding> municipal_land_holdings() const noexcept {
+        return municipal_land_holdings_;
+    }
+    [[nodiscard]] bool can_purchase_municipal_land(ParcelReference parcel) const noexcept;
+    [[nodiscard]] bool can_sell_municipal_land(ParcelReference parcel) const noexcept;
+    [[nodiscard]] double municipal_land_value(ParcelReference parcel,
+        double price_per_square_metre) const noexcept;
+    bool purchase_municipal_land(ParcelReference parcel, double cost,
+        std::uint64_t tick);
+    bool sell_municipal_land(ParcelReference parcel) noexcept;
     // These queries consider only parcels which currently contain a real,
     // non-demolished BuildingEntity. They are the game-side occupancy gate
     // used by road, rail and station placement.
@@ -435,6 +498,12 @@ public:
     bool restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error = nullptr);
 
 private:
+    std::uint16_t current_calendar_year_ = 0;
+    bool private_construction_budget_enabled_ = false;
+    std::uint64_t private_construction_budget_epoch_ = 0;
+    double private_construction_budget_remaining_ = 0.0;
+    std::unordered_map<BuildingId, double> building_market_viability_;
+    std::vector<MunicipalLandHolding> municipal_land_holdings_;
     [[nodiscard]] static std::uint64_t next_derived_revision() noexcept;
     // Derived topology input, rebuilt from saved roads/networks after loading.
     std::unordered_map<std::uint64_t, std::uint8_t> road_utility_access_;
@@ -487,6 +556,8 @@ private:
     std::uint64_t road_utility_revision_ = next_derived_revision();
     const assets::GrowableBuildingCatalog* growable_assets_ = nullptr;
     std::vector<BuildingAssetBinding> asset_bindings_;
+    std::unordered_map<BuildingId,TenantAppearance> tenant_appearances_;
+    std::uint64_t tenant_appearance_revision_=0;
     std::vector<BuildingName> names_;
     std::vector<BuildingFireState> fires_;
 };

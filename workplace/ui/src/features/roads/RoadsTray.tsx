@@ -21,7 +21,7 @@ export function RoadsTray({ close }: FeatureProps) {
   const [category, setCategory] = useState(() => previewCategory(categoryIds, "local"));
   const [selectedId, setSelectedId] = useState("road.local");
   const [detailsExpanded, setDetailsExpanded] = useState(new URLSearchParams(location.search).get("details") === "1");
-  const [moreAids, setMoreAids] = useState(false);
+  const [moreAids, setMoreAids] = useState(new URLSearchParams(location.search).get("details") === "1");
   const construction = snapshot?.construction ?? {};
   const unlocks = snapshot?.unlocks ?? {};
   const constructionMultiplier = Number(snapshot?.constructionCostMultiplier) || 1;
@@ -121,12 +121,16 @@ export function RoadsTray({ close }: FeatureProps) {
         title={english ? "Select a road type, then click an existing road to replace it. Alignment and height are preserved." : "変更先を選び、既存道路をクリック。位置と高さは維持します。"}
         onClick={() => sendCommand("networkUpgrade", { kind:"Road", enabled:!upgrading })}>
         ⇄ {english ? "Upgrade" : "アップグレード"}</button>
-      <button className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })}>⚠ {english ? "Anarchy" : "制約無視"}</button>
       {!upgrading && [["Straight", "╱", english ? "Straight" : "直線"], ["Curve", "◠", english ? "Curve" : "カーブ"], ["Freeform", "✎", "Free"], ["Grid", "▦", english ? "Grid" : "グリッド"]].map(([name, icon, label]) =>
         <button key={name} className={mode === name ? "active" : ""} onClick={() => sendCommand("assist", { name:name === "Freeform" ? "FreeMode" : name === "Grid" ? "RoadGrid" : name })}>{icon} {label}</button>)}
       <button className={roadSnapEnabled ? "active" : ""} aria-pressed={roadSnapEnabled}
         onClick={() => sendCommand("assist", { name:"SnapMaster" })}>⌖ {english ? "Snap" : "スナップ"}</button>
-      {!upgrading && <><span className="mp-assist-separator" />
+      {!upgrading && <button onClick={() => setMoreAids(!moreAids)} aria-expanded={moreAids}>
+        {english ? "Advanced" : "詳細設定"} {moreAids ? "▴" : "▾"}</button>}
+    </div>
+    {!upgrading && moreAids && <div className="mp-assist-bar mp-assist-more">
+      <button className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })}>⚠ {english ? "Anarchy" : "制約無視"}</button>
+      <span className="mp-assist-separator" />
       <span>{english ? "Road profile" : "道路の縦断"}</span>
       <button className={heightMode === "KeepEndpoints" ? "active" : ""}
         aria-pressed={heightMode === "KeepEndpoints"}
@@ -141,8 +145,7 @@ export function RoadsTray({ close }: FeatureProps) {
       <span className="mp-assist-separator" />
       <span>{english ? "Height" : "高さ"}</span><button onClick={() => setElevation(elevation - 1)}>−</button><strong>{elevation}m</strong><button onClick={() => setElevation(elevation + 1)}>＋</button>
       <button onClick={() => setElevation(0)}>{english ? "Ground" : "地表"}</button><button onClick={() => setElevation(6)}>{english ? "+6m" : "高架6m"}</button>
-      <button onClick={() => setMoreAids(!moreAids)} aria-expanded={moreAids}>•••</button></>}
-    </div>
+    </div>}
     {!upgrading && moreAids && <div className="mp-assist-bar mp-assist-more">
       <span>{english ? "Snap to" : "吸着"}</span>
       {[["SnapNode", english ? "Nodes" : "ノード"], ["SnapSegment", english ? "Centerline" : "中心線"], ["SnapOrthogonal", english ? "90°" : "直角"], ["SnapGuideline", english ? "Guides" : "角度ガイド"], ["SnapLength", english ? "Length" : "長さ"], ["SnapGrid", english ? "Coordinates" : "座標"], ["Parallel", english ? "Parallel" : "並行"]].map(([name,label]) =>

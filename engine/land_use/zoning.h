@@ -21,6 +21,7 @@ enum class ZoningDesignationType : std::uint8_t {
     Civic,
     NoDevelopment,
     Office,
+    Auto,
 };
 
 struct ZoningRect {
@@ -45,6 +46,21 @@ struct ZoningDesignation {
     ZoningRect area{};
     ZoningDesignationType type = ZoningDesignationType::Unrestricted;
     std::int32_t priority = 0;
+    ZoningDesignationType resolved_type = ZoningDesignationType::Residential;
+    ZoningDesignationType auto_candidate = ZoningDesignationType::Residential;
+    std::uint64_t auto_candidate_since = 0;
+    std::uint64_t auto_next_review_tick = 0;
+    std::uint8_t auto_allowed_mask = 0x1fU;
+};
+
+struct AutoZoningInput {
+    std::uint64_t designation_id = 0;
+    // Projected profit per square metre for R/C/I/O/Mixed respectively.
+    std::array<double, 5> profit{};
+    double construction_cost = 0.0;
+    double utility_reliability = 1.0;
+    double accessibility = 1.0;
+    std::uint8_t allowed_mask = 0x1fU;
 };
 
 struct ZoningChunkPolicy {
@@ -108,6 +124,9 @@ public:
     bool remove_at_points(std::span<const ZoningPoint> points);
     void rebuild_all();
     void clear_dirty() noexcept;
+    std::uint64_t update_auto(std::uint64_t tick,
+        std::span<const AutoZoningInput> inputs);
+    bool set_auto_allowed_mask(std::uint64_t id, std::uint8_t allowed_mask);
 
 private:
     [[nodiscard]] std::vector<std::size_t> affected_chunks(const ZoningRect& area) const;

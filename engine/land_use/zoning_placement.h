@@ -56,6 +56,11 @@ struct RoadsideZoningGridConfig {
     const transport::RoadNetworkSource& roads,
     RoadsideZoningGridConfig config = {});
 
+// Physical surface corridors, including non-zoneable roads. Used to subtract
+// new roads from saved zoning display without discarding off-road designations.
+[[nodiscard]] std::vector<ZoningRect> build_zoning_road_exclusions(
+    const transport::RoadNetworkSource& roads);
+
 // Player zoning cells may not occupy land already reserved by civic,
 // utility or rail facilities. Both preview and authoritative command paths
 // use this exact oriented-rectangle test.

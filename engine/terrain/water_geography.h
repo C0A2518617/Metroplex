@@ -114,6 +114,9 @@ public:
 private:
     std::vector<WaterCell> cells_;
     std::vector<WaterBody> bodies_;
+    // Only populated for disconnected/sparse hydrology residency. Empty gaps
+    // in its bounding rectangle are unknown terrain, not known dry land.
+    std::vector<WaterCellKey> resident_cells_;
     std::unordered_map<WaterCellKey, std::size_t, WaterCellKeyHash> lookup_;
     WaterGeographyMetrics metrics_{};
     std::uint64_t state_hash_ = 0;

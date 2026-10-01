@@ -64,6 +64,9 @@ function(metroplex_add_shader_targets)
                 -Fo "${SHADER_OUTPUT_DIR}/road_actor_instanced_vs.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/parcel_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli"
             VERBATIM)
         add_custom_target(metroplex_actor_instance_shader ALL DEPENDS
             "${SHADER_OUTPUT_DIR}/road_actor_instanced_vs.cso")

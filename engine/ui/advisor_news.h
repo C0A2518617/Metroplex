@@ -141,6 +141,8 @@ struct AdvisorInputs {
     double debt_ratio = 0.0;
     double debt_service_stress = 0.0;
     double fiscal_stress = 0.0;
+    int business_cycle_phase = -1; // -1 for callers without authoritative observations.
+    double gross_product_growth = 0.0;
 };
 
 [[nodiscard]] std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& inputs);
@@ -206,6 +208,8 @@ struct NewsInputs {
     std::array<double,4> target_taxes{}, effective_taxes{}, target_funding{}, effective_funding{};
     std::array<double,3> target_fees{}, effective_fees{}, target_support{}, effective_support{};
     double fee_revenue = 0.0, support_expense = 0.0, avoided_visits = 0.0;
+    int business_cycle_phase = -1;
+    double gross_product_growth = 0.0;
 };
 
 struct NewsItem {

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <link rel="stylesheet" href="styles/legacy.css">
 <link rel="stylesheet" href="styles/asset-builder.css">
+<link rel="stylesheet" href="styles/visual-inspector.css">
 <link rel="stylesheet" href="app/metroplex-ui.css">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Metroplex</title>
@@ -51,6 +52,7 @@
   </div>
 
   <div class="corner-right">
+    <button type="button" class="visual-inspector-launch" id="visualInspectorBtn" aria-controls="inspectorPanel" aria-expanded="false">Inspector</button>
     <div class="performance-hud" id="performanceHud" hidden role="status" aria-label="パフォーマンス">
       <div class="performance-headline"><strong id="performanceFps">— FPS</strong><span id="performanceSimulationSpeed" aria-label="実効シミュレーション速度">x—(—%)</span></div>
       <span id="performanceDetail">CPU — · GPU —</span>
@@ -58,6 +60,7 @@
       <span id="performanceCameraRotation">Yaw — · Pitch —</span>
       <span id="performanceTerrainState">LOD — · Terrain —</span>
     </div>
+    <button class="icon-btn" id="cityGuideBtn" title="都市ガイドを表示" aria-label="都市ガイドを表示"><span class="icon" data-ui-icon="Advisor" data-ui-icon-size="21"></span><span class="tip">ガイド</span></button>
     <button class="icon-btn" id="saveBtn"><span class="icon" data-ui-icon="Save" data-ui-icon-size="21"></span><span class="tip">保存</span></button>
     <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
   </div>
@@ -112,11 +115,59 @@
     <div class="panel-head">
       <span>選択対象の詳細</span>
       <div class="inspection-panel-actions">
+        <button type="button" class="inspection-mode-toggle" id="inspectionVisualToggle">描画調整</button>
         <button type="button" class="inspection-mode-toggle" id="inspectionModeToggle"
           aria-pressed="false" aria-label="分析表示に切り替える">分析</button>
         <button class="close-x" id="inspectorClose" aria-label="詳細を閉じる">×</button>
       </div>
     </div>
+    <section id="visualInspectorBody" hidden>
+      <p>設定はその場で反映されます。保存すると次回起動時にも適用されます。都市のシミュレーションには影響しません。</p>
+      <div id="visualInspectorControls"></div>
+      <div class="visual-inspector-actions">
+        <button type="button" id="visualInspectorSave">設定を保存</button>
+        <button type="button" id="visualInspectorReset">すべて初期値へ</button>
+        <button type="button" data-system-control="SettingsPerformanceOverlay">FPS・XYZ・LOD情報を切り替え</button>
+      </div>
+      <output id="visualInspectorStatus" aria-live="polite"></output>
+      <output id="visualGpuBudgetStatus"></output>
+      <details id="buildingPlacementControls" hidden><summary>選択建物の敷地内配置</summary>
+        <p>建物を選択して位置を調整できます。道路側が前方です。敷地内に収まり、都市の保存に含まれます。</p>
+        <label>左右 m <input id="buildingPlacementX" type="number" min="-100" max="100" step=".1" value="0"></label>
+        <label>前後 m <input id="buildingPlacementZ" type="number" min="-100" max="100" step=".1" value="0"></label>
+        <button type="button" id="buildingPlacementApply">配置を反映</button>
+        <label>敷地の表面 <select id="buildingSurface"><option value="0">用途に合わせる</option><option value="1">コンクリート</option><option value="2">アスファルト</option><option value="3">砂利</option><option value="4">草地</option></select></label>
+      </details>
+      <details id="buildingTenantControls" hidden><summary>選択建物のテナント</summary><div id="buildingTenantList"></div></details>
+      <details id="municipalLandControls"><summary>市有地の取得・売却</summary>
+        <p>空地をクリックして選択すると時価で取得できます。市有地は自動開発を留保し、空地のまま売却して財源にできます。</p>
+        <div id="municipalLandSelected"></div><div id="municipalLandHoldings"></div>
+        <output id="municipalLandStatus" aria-live="polite"></output>
+      </details>
+      <details id="infrastructurePlanning"><summary>インフラ計画（地価・再開発期待）</summary>
+        <p>画面中央を予定地として公表します。道路・線路の完成で計画が実現し、中止すると期待が後退します。</p>
+        <label>種類 <select id="infrastructurePlanKind"><option value="0">道路</option><option value="1">鉄道</option></select></label>
+        <label>対象半径 m <input id="infrastructurePlanRadius" type="number" min="50" max="5000" value="500" step="50"></label>
+        <button type="button" id="infrastructurePlanAnnounce">画面中央の計画を発表</button>
+        <div id="infrastructurePlanList"></div>
+        <output id="infrastructurePlanStatus" aria-live="polite"></output>
+      </details>
+      <details id="disasterControls"><summary>災害・復旧（都市に被害を与えます）</summary>
+        <p>画面中央を発生地点にします。見た目の設定とは異なり、建物・交通・財政に影響します。</p>
+        <label>災害の種類 <select id="disasterKind"><option value="0">地震</option><option value="1">ミサイル</option><option value="2">放火</option><option value="3">感染症</option><option value="4">津波</option></select></label>
+        <label>半径 m <input id="disasterRadius" type="number" min="1" max="50000" step="25" value="250"></label>
+        <label>強さ <input id="disasterSeverity" type="number" min=".01" max="1" step=".05" value=".5"></label>
+        <button type="button" id="disasterTrigger">画面中央で災害を発生</button>
+        <p id="disasterCounts"></p>
+        <p id="generatorCondition"></p>
+        <p id="epidemicCondition"></p>
+        <button type="button" data-disaster-repair="repairRoads">道路を復旧</button>
+        <button type="button" data-disaster-repair="resumeRail">鉄道の運行を再開</button>
+        <button type="button" data-disaster-repair="repairPower">発電設備を修繕</button>
+        <button type="button" data-disaster-repair="clearRubble">瓦礫を撤去</button>
+        <output id="disasterStatus" aria-live="polite"></output>
+      </details>
+    </section>
     <div class="inspection-body">
       <div class="inspection-heading">
         <div class="inspection-identity">
@@ -220,6 +271,7 @@
         <button class="close-x" data-close-context onclick="closeContext()" aria-label="建設パネルを閉じて選択モードへ戻る">×</button>
       </div>
       <div class="context-grid" id="contextGrid"></div>
+      <label id="autoZoneRoadsLabel"><input type="checkbox" id="autoZoneRoads">新しい道路の沿道を選択中の Auto 用途で塗る</label>
       <div class="tool-details" id="toolDetails" hidden></div>
       <div class="zone-legend" id="zoneLegend" hidden></div>
       <div class="zone-development-status" id="zoneDevelopmentStatus" hidden>
@@ -512,6 +564,14 @@
               <div class="kpi"><div class="k">返済額</div><div class="v" id="debtPay">—</div><div class="d">利息 — / 元金 —</div></div>
             </div>
             <div class="note" id="debtActualNote">市債は固定利率です。発行額は現金へ入り、利払い・満期償還・繰上償還は実会計へ反映されます。</div>
+            <div class="note" id="municipalCreditStatus" role="status"></div>
+            <label><input type="checkbox" id="constructionFreeze">公共工事の新設を凍結する（災害復旧は継続）</label>
+            <fieldset id="municipalRestructuring" hidden><legend>債務再編 · 都市の運営を継続</legend>
+              <label>元本削減率 <input id="restructureHaircut" type="number" min="0" max="50" step="5" value="20">%</label>
+              <label>満期延長 <input id="restructureYears" type="number" min="1" max="30" step="1" value="5">年</label>
+              <p>再編債には信用悪化に応じた金利が適用されます。税率・料金・給付・公共サービス予算を調整して収支を回復させてください。</p>
+              <button id="restructureDebt" type="button">この条件で債務を再編する</button>
+            </fieldset>
             <div class="ceiling">
               <div class="ceiling-top"><span id="debtCeilingLabel">債務上限 —</span><span id="debtUsed">使用 —</span></div>
               <div class="ceiling-bar"><i id="debtUsedBar"></i></div>
@@ -818,6 +878,12 @@
         <div class="win-right">
           <div class="chart-stage">
             <section id="utilityManagementReport" class="utility-management-report" hidden></section>
+            <details id="industryReport"><summary>景気・産業依存度</summary>
+              <p id="industryCycle"></p>
+              <p id="gpuIndustryMarket"></p>
+              <p>当期の産業別GDP・雇用・事業税収・輸出と都市全体に占める比率を表示します。</p>
+              <table class="bond-table"><thead><tr><th>産業</th><th>GDP</th><th>雇用</th><th>事業税収</th><th>輸出</th></tr></thead><tbody id="industryRows"></tbody></table>
+            </details>
             <div class="chart-box" id="statsChart">
               <div class="chart-empty" id="chartEmpty" hidden>月が進むと履歴を表示します</div>
               <div class="chart-tip" id="chartTip"></div>
@@ -1048,7 +1114,7 @@
             <span>都市基盤、調査、情報ビュー、財政、公共サービス、鉄道開業まで</span>
           </button>
         </div>
-        <div class="system-note">選んだコース用の新しい都市を作成します。通常の「新しい都市」ではチュートリアルは始まりません。</div>
+        <div class="system-note">選んだコース用の新しい都市を作成します。現在の都市を学び直すときは右上のガイドを使えます。</div>
         <div class="system-actions"><button class="system-btn" data-tutorial-library-close>戻る</button></div>
       </div>
     </div>
@@ -1066,6 +1132,8 @@
           <div class="new-world-controls">
             <div class="system-row"><span class="system-label">ゲームモード</span><div class="system-controls"><strong class="system-value" id="newWorldMode">Standard</strong></div></div>
             <div class="system-note" id="newWorldModeNote">Standardは資金・解禁・都市失敗があります。Sandboxは全解禁・失敗なしですが、この通常の新規開始では選択できません。</div>
+            <div class="system-row" id="newWorldGuideRow"><span class="system-label">最初の都市ガイド</span><div class="system-controls" role="group" aria-label="最初の都市ガイド"><button class="system-btn" data-new-game-guide="true">あり</button><button class="system-btn" data-new-game-guide="false">なし</button></div></div>
+            <div class="system-note" id="newWorldGuideNote">道路、住宅、外部供給、着工、入居までこの都市で案内します。</div>
             <div class="system-row"><span class="system-label">マップ</span><div class="system-controls"><button class="system-btn" data-system-control="NewGameTerrainPrev">◀</button><strong class="system-value" id="newWorldTerrain">—</strong><button class="system-btn" data-system-control="NewGameTerrainNext">▶</button></div></div>
             <div class="system-note" id="newWorldTerrainNote">地形ごとに平地、水辺、急斜面の割合が変わり、建設しやすい場所が変わります。</div>
             <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
@@ -1099,6 +1167,12 @@
         <div class="system-row"><span class="system-label">Master</span><div class="system-controls"><input id="settingsMasterVolume" data-audio-channel="master" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="master">100%</strong></div></div>
         <div class="system-row"><button id="audioTestButton" type="button">効果音をテスト</button><span id="audioOutputStatus" role="status"></span></div>
         <div class="system-row"><span class="system-label">BGM</span><div class="system-controls"><input id="settingsMusicVolume" data-audio-channel="music" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="music">60%</strong></div></div>
+        <fieldset id="musicPlayerPanel"><legend>BGM Player · Field recordings</legend>
+          <label>アルバム <select id="musicAlbum"><option value="Nature">Nature</option><option value="City">City</option></select></label>
+          <label>トラック <select id="musicTrack"></select></label>
+          <button type="button" data-music-action="previous">前へ</button><button type="button" id="musicPause" data-music-action="pause">一時停止</button><button type="button" data-music-action="next">次へ</button>
+          <button type="button" data-music-action="automatic">都市の状況で自動選曲</button><output id="musicPlayerStatus" aria-live="polite"></output>
+        </fieldset>
         <div class="system-row"><span class="system-label">SE</span><div class="system-controls"><input id="settingsEffectsVolume" data-audio-channel="effects" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="effects">100%</strong></div></div>
         <div class="system-row"><span class="system-label">Environment</span><div class="system-controls"><input id="settingsAmbientVolume" data-audio-channel="ambient" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="ambient">80%</strong></div></div>
         <div class="system-row"><span class="system-label">オートセーブ間隔</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsAutosaveDown" aria-label="オートセーブ間隔を短くする">−</button><strong class="system-value" id="settingsAutosave">—</strong><button class="system-btn" data-system-control="SettingsAutosaveUp" aria-label="オートセーブ間隔を長くする">＋</button><span class="system-hint">無効／1／2／5／10／15／30／60分</span></div></div>
@@ -1221,6 +1295,12 @@
 <script src="icons/metroplex_ui_icons.js"></script>
 <script src="web_icons.js"></script>
 <script src="runtime.js"></script>
+<script src="legacy/visual-inspector.js"></script>
+<script src="legacy/music-player.js"></script>
+<script src="legacy/disasters.js"></script>
+<script src="legacy/infrastructure-plans.js"></script>
+<script src="legacy/municipal-land.js"></script>
+<script src="legacy/industry-report.js"></script>
 <script type="module" src="app/metroplex-ui.js"></script>
 </body>
 </html>

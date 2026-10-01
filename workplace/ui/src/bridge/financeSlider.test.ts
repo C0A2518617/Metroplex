@@ -22,3 +22,29 @@ it('keeps dragging and pending values until the native snapshot acknowledges the
   edits.set(input, { value: 2.4, until: 99 });
   expect(preserve(row, 1)).toBe(false);
 });
+
+it('renders only the newest authoritative citizen policy preview while sliders change', () => {
+  const source = readFileSync(resolve(import.meta.dirname, '../../../legacy/app.js'), 'utf8');
+  const start = source.indexOf('let citizenPreviewSequence =');
+  const end = source.indexOf('function renderVBar(', start);
+  const sent: Record<string, number>[] = [];
+  const nodes = new Map<string, { textContent: string; innerHTML: string; style: Record<string, string> }>();
+  const document = {getElementById: (id: string) => {
+    if (!nodes.has(id)) nodes.set(id, {textContent:'', innerHTML:'', style:{}});
+    return nodes.get(id);
+  }};
+  const window = {chrome:{webview:{postMessage:(value: Record<string, number>) => sent.push(value)}}} as any;
+  const render = runInNewContext(source.slice(start, end) + '\nrenderCitizenPolicy', {
+    window, document, uiString:(ja: string) => ja, money:(value: number) => `$${value}`,
+    citizenPolicyDraft:() => ({fees:[.5,1,1.5],support:[0,0,0]}),
+  });
+  render({}, {fees:[.5,1,1.5],support:[1,0,0]});
+  render({}, {fees:[.5,1,1.5],support:[2,0,0]});
+  expect(sent.map(value => value.support0)).toEqual([1,2]);
+  window.applyCitizenPolicyPreview({requestId:sent[0].requestId,supportExpense:100});
+  expect(nodes.size).toBe(0);
+  window.applyCitizenPolicyPreview({requestId:sent[1].requestId,supportExpense:200,
+    population:[100,0,0],healthcareAccess:[1,1,1],netRevenue:-200,targetBalance:-150});
+  expect(nodes.get('citizenSupportExpense')?.textContent).toBe('$200');
+  expect(nodes.get('citizenPolicyWarning')?.textContent).toContain('$-150');
+});

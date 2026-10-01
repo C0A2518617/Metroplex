@@ -631,7 +631,10 @@ inline void restaurant(Author& a) {
     a.sign(-.8F,2.9F,front+.23F,3.8F,"sign_family_hoshino");
     a.box("Restaurant parking apron",-2.05F,.035F,2.47F,6.2F,.07F,4.86F,15);
     a.box("Restaurant parking bay stripe",-4.91F,.078F,2.48F,.07F,.016F,4.6F,9);a.repeat(4,1,1,1.92F,0,0);
-    a.box("Restaurant parking wheel stop",-3.95F,.13F,.55F,1.3F,.11F,.16F,2);a.repeat(3,1,1,1.92F,0,0);
+    for(float wheel:{-.55F,.55F}) {
+        a.box("Restaurant parking wheel stop",-3.95F+wheel,.13F,.55F,.55F,.11F,.16F,2);
+        a.repeat(3,1,1,1.92F,0,0);
+    }
     a.box("Restaurant pedestrian approach",ex,.07F,2.83F,1.30F,.14F,4.10F,2);
     a.box("Restaurant menu display frame",ex-.69F,1.30F,.52F,.60F,.87F,.08F,8);
     a.box("Restaurant menu display board",ex-.69F,1.30F,.57F,.48F,.73F,.025F,9);

@@ -1,3 +1,4 @@
+#include "engine/graphics/city_detail_tuning.h"
 #include "engine/graphics/async_building_details.h"
 #include "engine/graphics/mesh_visibility.h"
 #include "engine/jobs/job_system.h"
@@ -30,7 +31,8 @@ std::vector<BuildingDetailTile> building_detail_tiles(double x, double z) {
     return result;
 }
 std::vector<BuildingDetailTile> building_detail_tiles(const RoadCamera& camera,
-    std::uint32_t viewport_width, std::uint32_t viewport_height) {
+    std::uint32_t viewport_width, std::uint32_t viewport_height,
+    const VisualTuningValues& tuning) {
     std::vector<BuildingDetailTile> result;
     if(viewport_width==0U || viewport_height==0U ||
         !std::isfinite(camera.center_x) || !std::isfinite(camera.center_y) ||
@@ -44,7 +46,8 @@ std::vector<BuildingDetailTile> building_detail_tiles(const RoadCamera& camera,
     const bool perspective=camera.projection==CameraProjection::Perspective;
     // Orthographic scale is uniform. Perspective scale varies across depth:
     // the distant focus can be subpixel while near-eye ground stays legible.
-    if(!perspective && feature_size*static_cast<double>(viewport_height)/camera.world_height<.25)
+    const double pixel_threshold = tuning.get(VisualTuningId::DetailPixelThreshold);
+    if(!perspective && feature_size*static_cast<double>(viewport_height)/camera.world_height<pixel_threshold)
         return result;
     const double x=perspective?eye[0]:camera.center_x;
     const double z=perspective?eye[2]:camera.center_y;
@@ -55,9 +58,10 @@ std::vector<BuildingDetailTile> building_detail_tiles(const RoadCamera& camera,
     const double focal_pixels=static_cast<double>(viewport_height)*.5*
         std::hypot(static_cast<double>(constants[4]),static_cast<double>(constants[5]),
             static_cast<double>(constants[6]));
-    const double projected_reach=perspective?feature_size*focal_pixels/.75:
+    const double projected_reach=perspective?feature_size*focal_pixels/(pixel_threshold*3.0):
         camera.world_height*.75;
-    const double radius=std::clamp(projected_reach,260.0,768.0)+128.0;
+    const double radius=std::clamp(projected_reach,260.0,768.0)*
+        tuning.get(VisualTuningId::DetailRadius)+128.0;
     const MeshVisibilityFrustum frustum(constants);
     struct Candidate { BuildingDetailTile tile; bool visible; double distance_squared; };
     std::vector<Candidate> candidates;
@@ -99,7 +103,7 @@ std::vector<BuildingDetailTile> building_detail_tiles(const RoadCamera& camera,
         }
     }
     if(perspective && nearest_candidate_depth>0.0 &&
-        feature_size*focal_pixels/nearest_candidate_depth<.25) return result;
+        feature_size*focal_pixels/nearest_candidate_depth<pixel_threshold) return result;
     std::sort(candidates.begin(),candidates.end(),[](const auto& a,const auto& b) {
         if(a.visible!=b.visible) return a.visible>b.visible;
         if(a.distance_squared!=b.distance_squared) return a.distance_squared<b.distance_squared;
@@ -150,18 +154,19 @@ void AsyncBuildingDetails::prepare(const building::ParcelBuildingSystem& b,
     ++state_->epoch;
     state_->scene = std::move(scene);
 }
-bool AsyncBuildingDetails::request(BuildingDetailTile tile, bool compact_base) {
+bool AsyncBuildingDetails::request(BuildingDetailTile tile, bool compact_base, float detail_density, GrowableMeshLayer layer) {
     auto& state = *state_;
     if (busy() || !state.scene) return false;
     auto task = std::make_shared<std::packaged_task<State::Output()>>(
-        [scene=state.scene, epoch=state.epoch, tile, compact_base] {
+        [scene=state.scene, epoch=state.epoch, tile, compact_base, detail_density, layer] {
+            const CityDetailTuningScope quality_scope(compact_base?1.F:detail_density);
             const auto start = std::chrono::steady_clock::now();
             BuildingDetailResult result;
             result.tile = tile;
             const auto bounds = tile.bounds();
             (void)build_growable_building_mesh(scene->buildings,scene->catalog,scene->root,
                 scene->terrain.get(),scene->tick,result.mesh,&result.metrics,&result.error,
-                {true,0,0,260},compact_base?GrowableMeshLayer::CompactBase:GrowableMeshLayer::NearDetails,
+                {true,0,0,260},compact_base?(layer==GrowableMeshLayer::FarBase?layer:GrowableMeshLayer::CompactBase):layer,
                 compact_base?nullptr:&bounds);
             result.build_ms = std::chrono::duration<double,std::milli>(
                 std::chrono::steady_clock::now()-start).count();

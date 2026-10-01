@@ -48,6 +48,7 @@ Triangles reference(const building::ParcelBuildingSystem& system,const assets::G
     for(const auto& entity:system.buildings()){
         const auto* parcel=system.find(entity.parcel);if(!parcel)continue;
         graphics::ParcelLifeDressingContext context;
+        context.detail_density=options.detail_density;
         context.ground_boundary=plan.property(*parcel,system.parcels());
         context.sample_ground_height=[&terrain](double x,double z){return static_cast<float>(terrain.sample_render_height(x,z));};
         context.surface_only=options.surface_only_far&&options.focus.enabled&&
@@ -57,12 +58,12 @@ Triangles reference(const building::ParcelBuildingSystem& system,const assets::G
         if(document){
             context.building_mesh_present=std::find(ids.begin(),ids.end(),entity.id)!=ids.end();
             context.building_occupancy=building::fitted_building_occupancy_footprint(parcel->footprint,
-                document->growable.footprint_width,document->growable.footprint_depth,binding->scale);
+                document->growable.footprint_width,document->growable.footprint_depth,binding->scale,binding->offset_x,binding->offset_z);
             for(const auto& object:document->objects){
                 if(object.name!="Street entrance threshold"&&object.name!="Reference lobby landing"&&object.name!="Reference shopfront floor")continue;
                 const auto outer=object.position[2]+object.dimensions[2]*.5F;
                 if(outer<document->growable.footprint_depth*.25F)continue;
-                context.entrance_local=std::array<float,2>{object.position[0]*binding->scale,outer*binding->scale};break;
+                context.entrance_local=std::array<float,2>{object.position[0]*binding->scale+binding->offset_x,outer*binding->scale+binding->offset_z};break;
             }
         }else{
             const auto found=std::find_if(fallback.begin(),fallback.end(),[&](const auto& item){return item.id==entity.id;});
@@ -118,6 +119,9 @@ int main(){
         graphics::AsyncParcelDressing worker;
         auto submit=[&](std::uint64_t epoch=1){worker.request(system,catalog,terrain,ids,{},support,options,epoch);};
         submit();auto first=drain(worker);require(first&&first->tiles.size()==3&&first->metrics.vertices>0,"no initial lots");
+        const auto ground_count=first->metrics.family_counts[static_cast<std::size_t>(graphics::ParcelLifePropFamily::ResidentialGravel)]+
+            first->metrics.family_counts[static_cast<std::size_t>(graphics::ParcelLifePropFamily::ResidentialDriveway)];
+        require(ground_count==3,"completed residential parcels lost durable ground surfaces");
         const auto expected=reference(system,catalog,terrain,plan,ids,{},options);
         require(geometry(*first)==expected,"worker differs from legacy parcel geometry/material/tag contract");
         Triangles synchronous;

@@ -143,7 +143,7 @@ int main() {
         expanded_source[0U].instances[0U].yaw+=.74F;
         const auto expanded=prepare_vegetation_render_scene(expanded_source,changed);
         before=renderer.vegetation_visibility_metrics();
-        const auto old_triangles=renderer.frame_metrics().scene_triangles;
+        const auto old_color_instances=renderer.frame_metrics().vegetation_color_instances;
         renderer.set_terrain_vegetation_scene(expanded);
         frame(renderer);
         auto staging=renderer.vegetation_visibility_metrics();
@@ -152,9 +152,17 @@ int main() {
         // The old tiles remain until their individual replacements are ready.
         require(staging.pending_tiles>0U&&staging.scene_installs==before.scene_installs,
             "large foliage publication bypassed bounded multi-frame staging");
+        // The production 2ms staging budget can spend its first frame replacing
+        // the changed old tile alone. Observe the first genuinely new tile,
+        // still before full publication, instead of assuming 32 allocations fit.
+        for(unsigned attempt=0U;attempt<8U&&staging.resident_instances<=24U;++attempt) {
+            frame(renderer);staging=renderer.vegetation_visibility_metrics();
+        }
+        require(staging.pending_tiles>0U&&staging.scene_installs==before.scene_installs,
+            "foliage skipped incremental visibility before complete publication");
         require(staging.resident_instances>24U&&staging.resident_instances<288U&&
             staging.resident_tiles>6U&&staging.resident_tiles<72U&&
-            renderer.frame_metrics().scene_triangles>old_triangles,
+            renderer.frame_metrics().vegetation_color_instances>old_color_instances,
             "ready staging tiles were not drawn incrementally");
         require(staging.resident_tiles==5U+staging.tile_uploads-before.tile_uploads,
             "changed tile was double drawn beside its old GPU version");

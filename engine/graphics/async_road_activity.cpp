@@ -29,6 +29,7 @@ bool same_actor_config(RoadActivityConfig a, RoadActivityConfig b) {
     // reference for the next job without invalidating a completed pose.
     a.camera_lod_x = b.camera_lod_x = 0;
     a.camera_lod_z = b.camera_lod_z = 0;
+    a.camera_lod_eye_height = b.camera_lod_eye_height = 0;
     return a == b;
 }
 bool overlaps(const RoadRenderBounds& a, const RoadRenderBounds& b) {

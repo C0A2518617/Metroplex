@@ -183,7 +183,7 @@ struct GrowableDetailFocus {
 // CompactBase owns complete bodies and permanent ground contact (foundations,
 // entrance slabs, loading docks). NearDetails only adds optional geometry;
 // removing a streamed detail tile never removes the building's ground support.
-enum class GrowableMeshLayer { Combined, CompactBase, NearDetails };
+enum class GrowableMeshLayer { Combined, CompactBase, NearDetails, MidDetails, FarBase };
 
 struct GrowableBuildingPhysicalBounds {
     building::BuildingId building_id = 0;
@@ -219,7 +219,18 @@ struct GrowablePhysicalBoundsMetrics {
     std::string* error = nullptr,
     GrowableDetailFocus detail_focus = {},
     GrowableMeshLayer layer = GrowableMeshLayer::Combined,
-    const RoadRenderBounds* region = nullptr);
+    const RoadRenderBounds* region = nullptr,
+    building::BuildingId only_building = 0,
+    bool include_destroyed_body = false);
+
+// Capture one actual transformed authored body, excluding yard/roof props.
+// Call before demolition removes its asset binding; intended for bounded
+// destruction fragments, not a second whole-city render pass.
+[[nodiscard]] bool capture_growable_building_body_mesh(
+    const building::ParcelBuildingSystem& system, const assets::GrowableBuildingCatalog& catalog,
+    const std::filesystem::path& asset_root, const terrain::TerrainHeightfield* terrain,
+    std::uint64_t tick, building::BuildingId building_id, RoadRenderMesh& output,
+    std::string* error = nullptr);
 
 // Builds only the authored building bodies, preserving their exact world
 // transforms while replacing material color with a simulation-data color.

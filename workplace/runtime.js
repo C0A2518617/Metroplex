@@ -609,6 +609,11 @@ window.enrichCityArticle = (source, locale) => {
     if (!panel) return;
     const visible = Boolean(inspection?.visible);
     latestInspection = inspection || null;
+    if (window.MetroplexVisualInspector?.isOpen()) {
+      panel.classList.add('open');
+      panel.setAttribute('aria-hidden', 'false');
+      return;
+    }
     // Native snapshots arrive at 10 Hz even while paused. Preserve existing
     // DOM/focus when selection diagnostics have not changed; locale/mode and
     // ending name editing deliberately invalidate this render identity.
@@ -720,8 +725,13 @@ window.enrichCityArticle = (source, locale) => {
     const infoView = document.getElementById('inspectionInfoView');
     if (infoView) infoView.hidden = !latestInspectionInfoView;
   };
-  document.getElementById('inspectorClose')?.addEventListener('click', () =>
-    send({ type:'clearSelection' }));
+  document.getElementById('inspectorClose')?.addEventListener('click', () => {
+    if (window.MetroplexVisualInspector?.isOpen()) {
+      window.MetroplexVisualInspector.close();
+      lastInspectionRenderKey = '';
+      updateInspection(latestInspection);
+    } else send({ type:'clearSelection' });
+  });
   const updateInspectionModeButton = () => {
     const button = document.getElementById('inspectionModeToggle');
     if (!button) return;
@@ -1677,6 +1687,8 @@ window.enrichCityArticle = (source, locale) => {
       if (document.querySelector('.tool.selected')?.dataset.tool === 'zones' &&
           !controls.includes('ZoneClear')) {
         send({ type: 'zoneStyle', density: Number(contextChip.dataset.zoneDensity || 2) });
+        if (contextChip.dataset.autoZone)
+          send({ type:'zoneAuto', preset:contextChip.dataset.autoZone, roadside:Boolean(document.getElementById('autoZoneRoads')?.checked) });
       }
       return;
     }
@@ -1718,6 +1730,10 @@ window.enrichCityArticle = (source, locale) => {
       }
     }
     else if (event.target.closest('#heatBtn')) send({ type: 'control', name: 'ToggleDataPanel' });
+    if (event.target.closest('#cityGuideBtn')) {
+      send({ type:'tutorialResume' });
+      return;
+    }
     if (event.target.closest('#tutorialSkip')) {
       send({ type: 'control', name: 'TutorialSkip' });
       return;
@@ -2108,6 +2124,10 @@ window.enrichCityArticle = (source, locale) => {
   };
   window.chrome.webview.addEventListener('message', event => {
     const state = event.data;
+    if (state?.type === 'citizenPolicyPreview') {
+      window.applyCitizenPolicyPreview?.(state);
+      return;
+    }
     if (state?.type === 'hudVisibility') {
       const hidden = state.hidden === true;
       if (hidden && document.activeElement instanceof HTMLElement)
@@ -2142,6 +2162,14 @@ window.enrichCityArticle = (source, locale) => {
     window.applyTitleScreen?.(state);
     window.applySystemScreens?.(state);
     window.applyUtilityManagement?.(state.utilityManagement);
+    window.MetroplexVisualInspector?.update(state.visualInspector, state.inspection, state.gpuBudget);
+    window.MetroplexMusicPlayer?.update(state.musicPlayer);
+    window.MetroplexDisasters?.update(state.disasters);
+    window.MetroplexInfrastructurePlans?.update(state.infrastructurePlans);
+    window.MetroplexMunicipalLand?.update(state.municipalLand);
+    window.MetroplexVisualInspector?.updateTenants(state.buildingTenants);
+    window.MetroplexVisualInspector?.updatePlacement(state.buildingPlacement, state.visualInspector?.requestId);
+    window.MetroplexIndustryReport?.update(state.industryEconomy);
     updateInspection(state.inspection);
     window.updateConstructionAvailability?.(state.unlocks);
     window.updateGameTuning?.(state);
@@ -2497,7 +2525,8 @@ window.enrichCityArticle = (source, locale) => {
           ` · 能力 ${Math.round(Number(build.capacity)).toLocaleString(currentLocale())}` : '';
         const rotation = build.rotationActive ?
           ` · 向き ${Math.round(Number(build.rotationDegrees) || 0)}° (R / 中ドラッグ)` : '';
-        construction.textContent = `${build.valid ? '建設可能' : '建設不可'}${anarchy} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide}${rotation}${footprint}${operating}${capacity} · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString(currentLocale())}`;
+        const waitingForEnd = build.reason === 'SelectEnd';
+        construction.textContent = `${waitingForEnd ? '終点を選択' : build.valid ? '建設可能' : '建設不可'}${anarchy} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide}${rotation}${footprint}${operating}${capacity}${waitingForEnd ? '' : ` · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString(currentLocale())}`}`;
       } else {
         construction.textContent = '';
       }

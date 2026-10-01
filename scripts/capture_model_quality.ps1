@@ -4,7 +4,9 @@ $repo = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $repo 'build/web-ui-release/bin/metroplex.exe'
 if (!(Test-Path -LiteralPath $exe)) { throw 'Build web-ui-release first.' }
 # road-vehicle: 0..2 motion samples; 3/4 are identical geometry with black/white paint.
+# vehicle-style: 0..6 includes the kei truck used by the production traffic.
 $counts = @{ tree=4; pedestrian=6; 'industrial-live'=2; 'road-vehicle'=5; 'train-car'=3; streetscape=3; growable=61; business=8; 'business-street'=8; 'commercial-anchor'=3; 'commercial-anchor-street'=3; house=8; 'house-street'=8; 'japan-baseline-street'=1; 'industrial-street'=7; 'apartment-street'=8; apartment=8; industrial=7; civic=4; utility=7; station=5; project=12; fallback=23 }
+$counts['vehicle-style'] = 7
 foreach ($kind in $Kinds) {
     if (!$counts.ContainsKey($kind)) { throw "Unknown kind: $kind" }
     for ($index=0; $index -lt $counts[$kind]; $index++) {

@@ -89,7 +89,12 @@ def analyze(root: Path, expected_speed: int = 1, allow_simulation_lag: bool = Fa
             assert math.isfinite(max_simulation_pause_ms) and max_simulation_pause_ms >= 0, "invalid simulation pause budget"
             assert max(pauses, default=0) <= max_simulation_pause_ms, "simulation motion pause exceeded budget"
         worst = max(frames, key=lambda row: row["frame_ms"])
-        if data.get("road_activity_async_enabled") == "1":
+        # Regional views intentionally omit local vehicle/pedestrian jobs.
+        # Older reports predate the explicit visibility field; >=15km height
+        # is unambiguously beyond their local-road range at every aspect ratio.
+        actors_required = data.get("local_road_layer_enabled",
+            "0" if float(data["camera_height"]) >= 15000 else "1") == "1"
+        if data.get("road_activity_async_enabled") == "1" and actors_required:
             assert int(data["road_activity_async_completed"]) > 0, "actor worker never published"
             assert int(data["road_activity_async_running"]) <= 1 and int(data["road_activity_async_queued"]) <= 1, "actor queue unbounded"
             if "road_activity_async_expired" in data:

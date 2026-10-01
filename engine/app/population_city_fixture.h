@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -63,8 +64,8 @@ struct PopulationCityConfig {
     double chunk_world_size = 16.0;
     double minimum_frontage = 4.0;
     double maximum_frontage = 18.0;
-    // Allows matched baseline/filled-block spatial tests. Only the 100K
-    // profile uses the bounded street-infill pass; other scales are unchanged.
+    // Allows matched baseline/filled-block spatial tests. Regional cities use
+    // the bounded street-infill pass; metropolitan scales remain unchanged.
     bool enable_street_infill = true;
     // Matched massing tests retain identical lots and transport topology.
     bool enable_neighbourhood_massing = true;
@@ -78,6 +79,8 @@ struct PopulationCityConfig {
     // Optional large, consolidated CBD sites for the metropolitan catalog.
     // Legacy reference cities retain their original lot layout by default.
     bool enable_metropolitan_redevelopment = false;
+    // Geography-led showcase, with its own road/parcel and landscape authoring.
+    bool enable_new200k = false;
 };
 
 // Selects a physical fixture scale for a requested simulation population.
@@ -107,6 +110,8 @@ struct CityParcelBlueprint {
     bool station_market = false;
     // Bounded rail-side public pockets, not buildable lots or rail reserve.
     bool station_edge_pocket = false;
+    // Fixture pedestrian route validated against roads, rail and existing lots.
+    std::optional<building::ParcelFootprint> pedestrian_access;
 };
 
 struct PopulationCityMetrics {
@@ -174,6 +179,7 @@ struct PopulationCityBlueprint {
 
 // A named playable region, separate from the exact-population benchmark fixtures.
 [[nodiscard]] PopulationCityConfig shinkyo_city_config();
+[[nodiscard]] PopulationCityConfig new200k_city_config();
 struct MegaregionCityCenter {
     const char* name;
     double x, z, radius_x, radius_z; // Fractions of the regional extent.
@@ -370,6 +376,10 @@ struct PopulationCityLandscapeMetrics {
     // terrain. Rail-touched inactive cells remain excluded.
     std::size_t outer_transition_cells = 0U;
     std::size_t outer_transition_ground_patches = 0U;
+    std::size_t central_managed_ground_cells = 0U;
+    std::size_t station_managed_ground_cells = 0U;
+    std::size_t public_managed_ground_cells = 0U;
+    std::size_t residual_managed_ground_cells = 0U;
     std::size_t outer_transition_trees = 0U;
     // A coarse ring of large agricultural/meadow parcels makes the city edge
     // read as a settlement boundary rather than the edge of a green test

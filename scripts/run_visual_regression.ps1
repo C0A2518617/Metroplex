@@ -1,5 +1,5 @@
 param(
-    [string]$Executable = "$PSScriptRoot\..\build\release\bin\metroplex_render_benchmark.exe",
+    [string]$Executable = "$PSScriptRoot\..\build\web-ui-release\bin\metroplex_render_benchmark.exe",
     [string]$Output = "$PSScriptRoot\..\out\visual_regression"
 )
 

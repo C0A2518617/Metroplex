@@ -288,6 +288,7 @@ public:
     void advance_demo_play_time(std::chrono::microseconds elapsed) noexcept;
     bool record_action(TutorialAction action, std::uint64_t simulation_tick, bool successful = true);
     void skip_tutorial() noexcept;
+    void restart_tutorial(TutorialCourse course) noexcept;
     void acknowledge_critical_pause() noexcept { paused_for_critical_ = false; }
     bool set_city_name(std::string name, std::string* error = nullptr);
 

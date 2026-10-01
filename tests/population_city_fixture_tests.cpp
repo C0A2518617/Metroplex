@@ -421,6 +421,14 @@ int main() {
         std::size_t belt_changes=0U, northern_shoulders=0U, retained_anchors=0U;
         for (std::size_t i = 0; i < city100.parcels.size(); ++i) {
             const auto& p = city100.parcels[i];
+            if(!p.buildable && (std::abs(p.renewal_priority-.08)<1e-8 ||
+                std::abs(p.renewal_priority-.09)<1e-8)) {
+                if(p.open_space==OpenSpaceType::ParkingLot)return 120;
+                if((p.open_space==OpenSpaceType::Park || p.open_space==OpenSpaceType::Greenway) &&
+                    (!p.pedestrian_access || p.formation.road_id==0))return 121;
+                if(p.pedestrian_access && (p.pedestrian_access->width!=1.8 ||
+                    p.pedestrian_access->depth<=0 || !city100.roads.find_segment(p.formation.road_id)))return 122;
+            }
             const auto& old = ungrouped.parcels[i];
             const auto& f = p.formation.footprint;
             const auto& o = old.formation.footprint;
@@ -915,6 +923,21 @@ int main() {
     {
         const auto regional = make_population_city_blueprint(regional_config);
         const auto regional_repeat = make_population_city_blueprint(regional_config);
+        const auto narrow_frontages=std::count_if(regional.parcels.begin(),regional.parcels.end(),[](const auto& p) {
+            return p.street_infill && p.formation.footprint.width<6.6 &&
+                p.formation.land_use==metroplex::building::BuildingUse::Commercial;
+        });
+        if(narrow_frontages==0 || narrow_frontages>80) {
+            std::cerr << "200K narrow station frontage missing or unbounded: " << narrow_frontages << '\n';
+            return 87;
+        }
+        if (regional.metrics.street_infill_parcels == 0U ||
+            regional.metrics.street_infill_parcels > 240U ||
+            regional.metrics.street_infill_parcels != regional_repeat.metrics.street_infill_parcels) {
+            std::cerr << "200K station streets lack bounded deterministic infill: "
+                << regional.metrics.street_infill_parcels << '\n';
+            return 86;
+        }
         std::string regional_error;
         if (check(validate_population_city_blueprint(
                 regional, &regional_error)) != 0) {
@@ -1108,6 +1131,7 @@ int main() {
             regional_config.target_population);
         const auto landscape=build_population_city_landscape_mesh(regional,nullptr,false,
             landscape_budget.vertices,landscape_budget.indices);
+        if(check(landscape.metrics.residual_managed_ground_cells>0U)!=0)return 121;
         const auto presentation_budget=population_city_authored_mesh_budget(
             regional_config.target_population,runtime.buildings().size());
         const auto parcel_vertex_reserve=std::min<std::size_t>(1'000'000U,
@@ -1960,9 +1984,33 @@ int main() {
     const auto landscape = standalone_landscape(first);
     const auto landscape_repeat = standalone_landscape(second);
     // A normal game also renders ParcelLifeDressing from actual ParcelRecords.
-    // Landscape must not add oversized/private or block-wide paint beneath it;
-    // only standalone landscape previews opt into illustrative ownership pads.
+    // Private pads remain parcel-owned. Developed central blocks additionally
+    // retain a low managed-ground underlay so leftover slivers cannot be grass.
     const auto runtime_landscape=build_population_city_landscape_mesh(first);
+    const auto managed_ground_vertices=std::count_if(runtime_landscape.mesh.vertices.begin(),
+        runtime_landscape.mesh.vertices.end(),[](const auto& vertex) {
+            return std::abs(vertex.position[1]-.005F)<.0001F &&
+                (vertex.asset_material&metroplex::graphics::parcel_life_ground_material_marker)==metroplex::graphics::parcel_life_ground_material_marker;
+        });
+    if(runtime_landscape.metrics.central_managed_ground_cells==0 || managed_ground_vertices<4) {
+        std::cerr<<"central managed ground underlay missing or above private surfaces\n";return 118;
+    }
+    if(runtime_landscape.metrics.station_managed_ground_cells==0 ||
+        runtime_landscape.metrics.public_managed_ground_cells==0 ||
+        runtime_landscape.metrics.station_managed_ground_cells>runtime_landscape.metrics.central_managed_ground_cells ||
+        runtime_landscape.metrics.public_managed_ground_cells>runtime_landscape.metrics.central_managed_ground_cells) {
+        std::cerr<<"station/public managed ground coverage missing\n";return 119;
+    }
+    for(const auto& vertex:runtime_landscape.mesh.vertices) {
+        if(std::abs(vertex.position[1]-.005F)>.0001F ||
+            (vertex.asset_material&metroplex::graphics::parcel_life_ground_material_marker)!=metroplex::graphics::parcel_life_ground_material_marker)continue;
+        const double reserve_z=test_rail_corridor_z_at(first.config,
+            first.config.blocks_x*first.config.block_spacing,
+            first.config.blocks_z*first.config.block_spacing,vertex.position[0]);
+        if(std::abs(vertex.position[2]-reserve_z)<4.29) {
+            std::cerr<<"managed ground intruded into physical railway reserve\n";return 120;
+        }
+    }
     const auto hedge_vertices=std::count_if(runtime_landscape.mesh.vertices.begin(),
         runtime_landscape.mesh.vertices.end(),[](const auto& vertex) {
             return (vertex.asset_material&0x2e000000U)==0x2a000000U;
@@ -2024,18 +2072,23 @@ int main() {
         << " vertices=" << landscape.mesh.vertices.size()
         << " indices=" << landscape.mesh.indices.size() << '\n';
     // Public-space detail must be real geometry, not anonymous flat patches.
-    std::size_t swing_vertices = 0U, car_glass_vertices = 0U, sand_vertices = 0U;
+    std::size_t swing_vertices = 0U, car_glass_vertices = 0U, play_ground_vertices = 0U;
     for (const auto& v : landscape.mesh.vertices) {
         if (v.color[0] == .23F && v.color[1] == .40F && v.color[2] == .43F) {
             ++swing_vertices;
             if (!std::isfinite(v.position[1]) || v.position[1] < .07F || v.position[1] > 2.50F) return 83;
         }
         if (v.color[0] == .13F && v.color[1] == .22F && v.color[2] == .27F) ++car_glass_vertices;
-        if (v.color[0] == .61F && v.color[1] == .51F && v.color[2] == .34F) ++sand_vertices;
+        // Play lots now use the requested fine grey gravel, not the old
+        // brown sand tint. Require both the ground material and grey palette.
+        if ((v.asset_material & metroplex::graphics::parcel_life_ground_material_marker)!=0 &&
+            (v.asset_material & 127U)==metroplex::graphics::parcel_life_ground_gravel_02_texture &&
+            v.color[0]>=.46F && v.color[0]<=.53F && v.color[1]>=.46F && v.color[1]<=.52F)
+            ++play_ground_vertices;
     }
-    if (swing_vertices < 24U || car_glass_vertices < 8U || sand_vertices < 4U) {
+    if (swing_vertices < 24U || car_glass_vertices < 8U || play_ground_vertices < 4U) {
         std::cerr << "public-space geometry missing: " << swing_vertices << ','
-            << car_glass_vertices << ',' << sand_vertices << '\n';
+            << car_glass_vertices << ',' << play_ground_vertices << '\n';
         return 84;
     }
     std::cerr << "[residential landscape metrics] courts=" <<

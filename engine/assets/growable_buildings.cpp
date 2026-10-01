@@ -1486,7 +1486,9 @@ std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
             (located && density == GrowableBuildingDensity::High) ||
             (density == GrowableBuildingDensity::Low &&
                 (use == GrowableBuildingUse::Commercial || use == GrowableBuildingUse::Office))) &&
-        site_width > site_depth * 1.10F) {
+        (site_width > site_depth * 1.10F ||
+            (located && (density == GrowableBuildingDensity::Medium ||
+                density == GrowableBuildingDensity::High)))) {
         const auto occupied_area = [](const Candidate& c) {
             const auto& g = c.asset->document.growable;
             return g.footprint_width * g.footprint_depth * c.scale * c.scale;
@@ -1495,10 +1497,18 @@ std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
         for (const auto& candidate : candidates)
             best_area = std::max(best_area, occupied_area(candidate));
         // Keep variation among similarly fitting assets, not a narrow plan
-        // leaving half a broad urban lot empty. Existing bindings stay saved.
+        // leaving half an urban lot empty. Square/deep station plots need the
+        // same fit comparison as broad plots: a slender plan can otherwise
+        // consume a whole authoritative lot while occupying only one axis.
+        // Existing bindings stay saved; authored maximum scales still apply.
         candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
             [&](const Candidate& c) {
-                return occupied_area(c) < best_area * (located ? .84F : .78F);
+                // Retain a bounded accent population of slender high-rise
+                // families. The other seven addresses prefer a full site;
+                // even an accent must occupy half the best compatible plan.
+                const bool slender_accent = located && density == GrowableBuildingDensity::High &&
+                    (mix64(variation_seed ^ 0x534C454E444552ULL) & 7U) == 0U;
+                return occupied_area(c) < best_area * (slender_accent ? .50F : located ? .84F : .78F);
             }),
             candidates.end());
     }

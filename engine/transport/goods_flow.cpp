@@ -521,7 +521,12 @@ void AggregateGoodsFlow::apply_economy_feedback(economy::AggregateEconomy& econo
         const auto access = std::clamp(0.55 * state.industrial_logistics_accessibility + 0.45 * state.commercial_goods_accessibility, 0.0, 1.0);
         inputs[index].accessibility = std::clamp(0.65 * inputs[index].accessibility + 0.35 * access, 0.0, 1.0);
         const auto logistics_multiplier = std::clamp(access / std::max(0.25, 1.0 + state.freight_transport_cost / 20.0), 0.0, 1.0);
-        for (const auto industry : {economy::FirmIndustry::Logistics, economy::FirmIndustry::ResourceExtraction, economy::FirmIndustry::HeavyIndustry}) {
+        for (const auto industry : {economy::FirmIndustry::Logistics,
+                economy::FirmIndustry::ResourceExtraction,
+                economy::FirmIndustry::HeavyIndustry,
+                economy::FirmIndustry::GpuComponents,
+                economy::FirmIndustry::GpuManufacturing,
+                economy::FirmIndustry::GpuRetail}) {
             const auto i = static_cast<std::size_t>(industry);
             inputs[index].capacity_multiplier[i] = std::clamp(0.70 * inputs[index].capacity_multiplier[i] + 0.30 * logistics_multiplier, 0.0, 4.0);
         }

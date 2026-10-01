@@ -55,7 +55,9 @@ struct ProductServiceSnapshot {
     const water::SewageMetrics& sewage,
     const std::array<civic::CivicServiceSummary, civic::CivicServiceTypeCount>& civic_summaries,
     std::span<const civic::CivicChunkServiceState> civic_chunks,
-    bool civic_unlocked) noexcept {
+    bool civic_unlocked,
+    std::span<const power::ChunkPowerService> resident_power = {},
+    std::span<const water::ChunkUtilityService> resident_water = {}) noexcept {
     ProductServiceSnapshot result{};
     const auto supplied = [](double demand, double delivered) {
         const auto valid_demand = std::max(0.0, demand);
@@ -65,6 +67,30 @@ struct ProductServiceSnapshot {
     result.utilities[0] = supplied(power.total_demand, power.delivered);
     result.utilities[1] = supplied(water.total_demand, water.delivered);
     result.utilities[2] = supplied(sewage.generated, sewage.treated);
+    if (!resident_power.empty()) {
+        double demand = 0.0;
+        double delivered = 0.0;
+        for (const auto& chunk : resident_power) {
+            const double residential = std::max(0.0, chunk.residential_demand);
+            demand += residential;
+            delivered += residential * std::clamp(chunk.service_ratio, 0.0, 1.0);
+        }
+        result.utilities[0] = supplied(demand, delivered);
+    }
+    if (!resident_water.empty()) {
+        double water_demand = 0.0;
+        double water_delivered = 0.0;
+        double sewage_demand = 0.0;
+        double sewage_treated = 0.0;
+        for (const auto& chunk : resident_water) {
+            water_demand += std::max(0.0, chunk.water_demand_by_category[0]);
+            water_delivered += std::max(0.0, chunk.water_delivered_by_category[0]);
+            sewage_demand += std::max(0.0, chunk.sewage_generated_by_category[0]);
+            sewage_treated += std::max(0.0, chunk.sewage_treated_by_category[0]);
+        }
+        result.utilities[1] = supplied(water_demand, water_delivered);
+        result.utilities[2] = supplied(sewage_demand, sewage_treated);
+    }
     for (std::size_t kind = 0; kind < result.civic.size(); ++kind) {
         auto& service = result.civic[kind];
         service = supplied(civic_summaries[kind].total_demand,

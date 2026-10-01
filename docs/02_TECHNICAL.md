@@ -31,7 +31,7 @@ Win32 は `engine/platform/windows`。音声バックエンドは XAudio2。ジ�
 
 ## 描画
 
-`Dx12Renderer`: DX12 のみ（FL 11_0）。**フォワード HDR**（`R16G16B16A16_FLOAT`）。フレームグラフも G-buffer もコンピュートパスも無い。2 フレーム。シャドウは 2048² 平行光 1 枚（カスケード無し）。ポスト: 半解像度 SSAO、quality 2 のみ TAA、ブルーム、トーンマップ、フォト DOF。`shaders/*.hlsl` → `bin/shaders/*.cso`。`scripts/compile_shaders.py` は basic だけなので CMake を正とする。
+`Dx12Renderer`: DX12 のみ（FL 11_0）。**フォワード HDR**（`R16G16B16A16_FLOAT`）。2 フレーム。平行光シャドウは3カスケードと境界ブレンド。ポスト: 半解像度 SSAO、TAA、ブルーム、トーンマップ、DOF。通常プレイの DOF・ブラー・色調は Inspector で調整でき、DOF は既定で無効。`shaders/*.hlsl` → `bin/shaders/*.cso`。`scripts/compile_shaders.py` は basic だけなので CMake を正とする。
 
 生成系（ランタイムメッシュ）: 地形 `terrain_render`、道路 `road_render` / `junction_render` / `corridor_render`、鉄道 `rail_render`、成長建物 `growable_building_mesh`、フォールバック `fallback_building_mesh`、公共/インフラ施設、`parcel_life_dressing`、植生 `terrain_vegetation`、静的インスタンス `static_instances`。アップロードはデルタ（`upload_delta.h`）。可視性 `mesh_visibility.h`。
 
@@ -44,7 +44,7 @@ WebView2 は子ウィンドウコントローラ（CompositionController では�
 コンテナ `MPLXCITY` version **1**（`engine/shipping/city_save.cpp`）。中身:
 
 - セッション: magic `MPGAMES1`、**v7**（実績資格ビット）。v1–6 は読み込み可、実績は ineligible
-- ワールド: magic `MPLXSAVE`、`SaveFormatVersion = 24`、互換下限 **14**（`engine/persistence/world_save.h`）
+- ワールド: magic `MPLXSAVE`、`SaveFormatVersion = 25`、互換下限 **14**（`engine/persistence/world_save.h`）
 
 都市ライブラリ: `saves/cities/<city-id>/city.mplxsave` + `autosave_0..2`。同一ディレクトリ temp → 検証 → 原子置換。失敗時は既存を残し `.bak` を試す。`.meta` はカタログ用キャッシュ。レガシー root の manual/quick/autosave は読み込み移行。
 
@@ -53,10 +53,14 @@ WebView2 は子ウィンドウコントローラ（CompositionController では�
 | Section | Ver |
 | --- | ---: |
 | 多くの基本（World, Roads, Migration, Sewage, TransportDemand, GoodsFlow, Corridors, PlacedProps, PlacedAssets, RoadDistribution） | 1 |
-| Water, Power, BuildingDevelopment, Zoning, Civic, HousingLandUse, Outcomes, UtilityFacilities | 2 |
-| Terrain | 3 |
-| Economy, LandValue, ParcelBuildings（`BuildingSaveVersion`） | 4 |
-| MunicipalFinance | 6 |
+| Water, BuildingDevelopment, Civic, HousingLandUse, Outcomes, UtilityFacilities | 2 |
+| Terrain, Power | 3 |
+| LandValue | 5 |
+| Zoning | 4 |
+| ParcelBuildings（`BuildingSaveVersion`） | 12 |
+| MunicipalFinance | 10 |
+| Economy | 19 |
+| Disasters | 3 |
 | Chronology | 7 |
 | Rail | 12 |
 

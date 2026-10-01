@@ -160,7 +160,7 @@ LandValueContribution LandValueSystem::contribution_for(
 
 void LandValueSystem::update_market(
     LandValueChunkState& state, LandValueUse use, double demand, double vacancy,
-    double income_signal, double rent_index) const noexcept {
+    double income_signal, double rent_index, double plan_expectation) const noexcept {
     const auto slot = static_cast<std::size_t>(use);
     demand = clamp01(demand, 0.5);
     vacancy = clamp01(vacancy);
@@ -235,7 +235,8 @@ void LandValueSystem::update_market(
         0.025 * (demand - 0.5) +
         config_.credit_price_sensitivity * (easy_credit - 0.25) +
         config_.momentum_retention * momentum +
-        config_.speculation_price_sensitivity * speculation -
+        config_.speculation_price_sensitivity * speculation +
+        0.020 * std::clamp(plan_expectation, -1.0, 1.0) -
         0.030 * vacancy - 0.080 * (1.0 - regional_condition) -
         0.060 * rate_shock;
     if (crash != 0U)
@@ -275,6 +276,90 @@ void LandValueSystem::refresh_diagnostics(LandValueChunkState& state) const noex
     }
     state.general_value = clamp01(state.general_value, 0.5);
     state.general_market_price_index /= static_cast<double>(LandValueUseCount);
+}
+
+void LandValueSystem::set_plan_chunk_world_size(double metres) noexcept {
+    if (std::isfinite(metres) && metres > 0.0)
+        plan_chunk_world_size_ = metres;
+}
+
+std::uint64_t LandValueSystem::announce_plan(InfrastructurePlanKind kind,
+    double x, double z, double radius, double impact, std::uint64_t tick) {
+    if ((kind != InfrastructurePlanKind::Road && kind != InfrastructurePlanKind::Rail) ||
+        !std::isfinite(x) || !std::isfinite(z) || !std::isfinite(radius) ||
+        !std::isfinite(impact) || radius <= 0.0 || radius > 20'000.0 ||
+        impact <= 0.0 || impact > 1.0 || next_plan_id_ == 0U ||
+        plans_.size() >= 10'000U)
+        return 0U;
+    for (const auto& plan : plans_) {
+        if (plan.kind == kind &&
+            plan.status == InfrastructurePlanStatus::Announced &&
+            std::hypot(plan.x - x, plan.z - z) <
+                std::min(plan.radius, radius) * 0.25 &&
+            std::abs(plan.radius - radius) <
+                std::max(plan.radius, radius) * 0.25)
+            return 0U;
+    }
+    const auto id = next_plan_id_++;
+    plans_.push_back({id, kind, InfrastructurePlanStatus::Announced,
+        x, z, radius, impact, tick, 0U});
+    return id;
+}
+
+bool LandValueSystem::cancel_plan(std::uint64_t id,
+    std::uint64_t tick) noexcept {
+    const auto found = std::find_if(plans_.begin(), plans_.end(),
+        [id](const InfrastructurePlan& plan) { return plan.id == id; });
+    if (found == plans_.end() ||
+        found->status != InfrastructurePlanStatus::Announced ||
+        tick < found->announced_tick) return false;
+    found->status = InfrastructurePlanStatus::Cancelled;
+    found->resolved_tick = tick;
+    return true;
+}
+
+std::size_t LandValueSystem::complete_near(InfrastructurePlanKind kind,
+    double x, double z, std::uint64_t tick) noexcept {
+    if (!std::isfinite(x) || !std::isfinite(z)) return 0U;
+    std::size_t completed = 0U;
+    for (auto& plan : plans_) {
+        if (plan.kind != kind ||
+            plan.status != InfrastructurePlanStatus::Announced ||
+            tick < plan.announced_tick ||
+            std::hypot(plan.x - x, plan.z - z) > plan.radius)
+            continue;
+        plan.status = InfrastructurePlanStatus::Completed;
+        plan.resolved_tick = tick;
+        ++completed;
+    }
+    return completed;
+}
+
+std::size_t LandValueSystem::complete_segment(InfrastructurePlanKind kind,
+    double x1, double z1, double x2, double z2,
+    std::uint64_t tick) noexcept {
+    if (!std::isfinite(x1) || !std::isfinite(z1) ||
+        !std::isfinite(x2) || !std::isfinite(z2)) return 0U;
+    const auto dx = x2 - x1;
+    const auto dz = z2 - z1;
+    const auto length_squared = dx * dx + dz * dz;
+    std::size_t completed = 0U;
+    for (auto& plan : plans_) {
+        if (plan.kind != kind ||
+            plan.status != InfrastructurePlanStatus::Announced ||
+            tick < plan.announced_tick) continue;
+        const auto along = length_squared > 0.0 ?
+            std::clamp(((plan.x - x1) * dx +
+                (plan.z - z1) * dz) / length_squared, 0.0, 1.0) : 0.0;
+        const auto closest_x = x1 + dx * along;
+        const auto closest_z = z1 + dz * along;
+        if (std::hypot(plan.x - closest_x,
+                plan.z - closest_z) > plan.radius) continue;
+        plan.status = InfrastructurePlanStatus::Completed;
+        plan.resolved_tick = tick;
+        ++completed;
+    }
+    return completed;
 }
 
 void LandValueSystem::set_external_inputs(std::span<const LandValueExternalInput> inputs) {
@@ -378,9 +463,36 @@ LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
             input.commercial_rent, input.industrial_rent,
             std::sqrt(std::max(0.0625, housing_state.rent_index * input.commercial_rent)),
             input.office_rent};
+        std::array<double, LandValueUseCount> plan_expectation{};
+        const auto coord = world_.chunks()[index].coord();
+        const auto chunk_x = (static_cast<double>(coord.x) + 0.5) *
+            plan_chunk_world_size_;
+        const auto chunk_z = (static_cast<double>(coord.y) + 0.5) *
+            plan_chunk_world_size_;
+        for (const auto& plan : plans_) {
+            const auto distance = std::hypot(chunk_x - plan.x, chunk_z - plan.z);
+            if (distance >= plan.radius) continue;
+            auto expectation = plan.impact * (1.0 - distance / plan.radius);
+            if (plan.status == InfrastructurePlanStatus::Completed) continue;
+            if (plan.status == InfrastructurePlanStatus::Cancelled) {
+                const auto elapsed = tick >= plan.resolved_tick ?
+                    tick - plan.resolved_tick : 0U;
+                expectation *= -std::exp(-static_cast<double>(elapsed) /
+                    28'800.0);
+            }
+            constexpr std::array<double, LandValueUseCount> road_weight{
+                1.0, 1.0, 1.1, 1.0, 0.8};
+            constexpr std::array<double, LandValueUseCount> rail_weight{
+                1.0, 1.2, 0.5, 1.1, 1.3};
+            const auto& weights = plan.kind == InfrastructurePlanKind::Rail ?
+                rail_weight : road_weight;
+            for (std::size_t use = 0; use < LandValueUseCount; ++use)
+                plan_expectation[use] += expectation * weights[use];
+        }
         for (std::size_t use = 0; use < LandValueUseCount; ++use)
             update_market(state, static_cast<LandValueUse>(use), market_demand[use],
-                market_vacancy[use], income_signal, market_rent[use]);
+                market_vacancy[use], income_signal, market_rent[use],
+                plan_expectation[use]);
         refresh_diagnostics(state);
         ++state.update_count;
         ++metrics.chunks_processed;
@@ -520,7 +632,8 @@ void LandValueSystem::apply_economy_feedback(
 }
 
 LandValuePersistentState LandValueSystem::capture_persistent_state() const {
-    return {config_, states_, external_inputs_, last_update_tick_};
+    return {config_, states_, external_inputs_, last_update_tick_, plans_,
+        next_plan_id_, plan_chunk_world_size_};
 }
 
 bool LandValueSystem::restore_persistent_state(const LandValuePersistentState& state, std::string* error) {
@@ -533,6 +646,9 @@ bool LandValueSystem::restore_persistent_state(const LandValuePersistentState& s
     states_ = state.states;
     external_inputs_ = state.external_inputs;
     last_update_tick_ = state.last_update_tick;
+    plans_ = state.plans;
+    next_plan_id_ = state.next_plan_id;
+    plan_chunk_world_size_ = state.plan_chunk_world_size;
     return validate_invariants() ? true : fail("restored land-value invariant failure");
 }
 
@@ -612,11 +728,39 @@ std::uint64_t LandValueSystem::state_hash() const noexcept {
         hash = mix(hash, bits(state.general_market_price_index));
         hash = mix(hash, bits(state.general_market_stress));
     }
+    if (!plans_.empty()) {
+        hash = mix(hash, next_plan_id_);
+        hash = mix(hash, bits(plan_chunk_world_size_));
+        for (const auto& plan : plans_) {
+            hash = mix(hash, plan.id);
+            hash = mix(hash, static_cast<std::uint8_t>(plan.kind));
+            hash = mix(hash, static_cast<std::uint8_t>(plan.status));
+            for (const auto value : {plan.x, plan.z, plan.radius, plan.impact})
+                hash = mix(hash, bits(value));
+            hash = mix(hash, plan.announced_tick);
+            hash = mix(hash, plan.resolved_tick);
+        }
+    }
     return hash;
 }
 
 bool LandValueSystem::validate_invariants() const noexcept {
     if (states_.size() != world_.chunks().size() || external_inputs_.size() != states_.size()) return false;
+    if (!std::isfinite(plan_chunk_world_size_) || plan_chunk_world_size_ <= 0.0 ||
+        next_plan_id_ == 0U) return false;
+    std::uint64_t last_plan_id = 0U;
+    for (const auto& plan : plans_) {
+        if (plan.id <= last_plan_id || plan.id >= next_plan_id_ ||
+            plan.kind > InfrastructurePlanKind::Rail ||
+            plan.status > InfrastructurePlanStatus::Cancelled ||
+            !std::isfinite(plan.x) || !std::isfinite(plan.z) ||
+            !std::isfinite(plan.radius) || plan.radius <= 0.0 ||
+            plan.radius > 20'000.0 || !std::isfinite(plan.impact) ||
+            plan.impact <= 0.0 || plan.impact > 1.0 ||
+            (plan.status != InfrastructurePlanStatus::Announced &&
+                plan.resolved_tick < plan.announced_tick)) return false;
+        last_plan_id = plan.id;
+    }
     if (config_.update_period == 0U ||
         !std::isfinite(config_.minimum_market_price_index) ||
         !std::isfinite(config_.maximum_market_price_index) ||

@@ -43,8 +43,9 @@ inline constexpr std::uint32_t terrain_generator_erosion_blueprint_version = 12U
 inline constexpr std::uint32_t terrain_generator_expansive_blueprint_version = 13U;
 inline constexpr std::uint32_t terrain_generator_japan_dem_version = 14U;
 inline constexpr std::uint32_t terrain_generator_japan_full_version = 15U;
+inline constexpr std::uint32_t terrain_generator_new200k_version = 16U;
 inline constexpr std::uint32_t terrain_generator_max_supported_version =
-    terrain_generator_japan_full_version;
+    terrain_generator_new200k_version;
 [[nodiscard]] inline bool terrain_fixture_is_japan(TerrainFixture fixture) noexcept {
     return fixture == TerrainFixture::Japan || fixture == TerrainFixture::JapanFull;
 }

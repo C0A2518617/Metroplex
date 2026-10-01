@@ -90,6 +90,7 @@ public:
     virtual void set_ambient_mix(const AmbientMix& mix) noexcept = 0;
     virtual void set_settings(const AudioSettings&) noexcept {}
     virtual void set_music_gain(float) noexcept {}
+    virtual void set_music_paused(bool) noexcept {}
     [[nodiscard]] virtual std::size_t active_voice_count() const noexcept = 0;
     [[nodiscard]] virtual std::size_t active_voice_count(AudioAssetId asset) const noexcept = 0;
 };
@@ -156,6 +157,8 @@ public:
     [[nodiscard]] const AudioSettings& settings() const noexcept { return settings_; }
     void set_suppression_policy(AudioEventType type, AudioSuppressionPolicy policy) noexcept;
     bool transition_music(MusicState state, MusicTransition transition = {});
+    void set_music_paused(bool paused) noexcept { music_paused_ = paused; backend_.set_music_paused(paused); }
+    [[nodiscard]] bool music_paused() const noexcept { return music_paused_; }
     void set_ambient_mix(AmbientMix mix) noexcept;
     [[nodiscard]] AudioEventQueue& queue() noexcept { return queue_; }
     [[nodiscard]] const AudioDiagnostics& diagnostics() const noexcept { return diagnostics_; }
@@ -177,6 +180,7 @@ private:
     };
     std::optional<PendingMusicTransition> pending_music_transition_;
     float music_transition_gain_ = 1.0F;
+    bool music_paused_ = false;
 };
 
 enum class PlayerAudioAction : std::uint8_t { Road, Rail, Civic, Utility, Demolition, Other };

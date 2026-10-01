@@ -475,12 +475,17 @@ void WebView2Host::close() noexcept {
 
 bool WebView2Host::exercise_test_control(std::uint32_t index) noexcept {
     if (!impl_->webview) return false;
+    if (index == 15U) {
+        constexpr auto script = LR"((()=>{const input=document.querySelector('.citizen-row.support[data-citizen-tier="0"] input');if(!input)return false;input.value='5';input.dispatchEvent(new Event('input',{bubbles:true}));return true;})())";
+        return SUCCEEDED(impl_->webview->ExecuteScript(script, nullptr));
+    }
     // Fixed product controls only; used by the isolated UI soak CLI.
     static const wchar_t* selectors[] = {L"[data-tool=select]", L"[data-tool=budget]", L"[data-tool=stats]",
         L"[data-tool=routes]", L"#feedBtn", L"[data-tool=roads]", L"[data-tool=zones]", L"[data-tool=select]",
         L"[data-nav=stats] [data-chart=power]", L"[data-nav=stats] [data-chart=waste]",
         L"[data-nav=stats] [data-chart=utilityReport]",
-        L"#feedList [data-feed-id=\"news-2\"]", L"#feedList [data-feed-id=\"news-3\"]"};
+        L"#feedList [data-feed-id=\"news-2\"]", L"#feedList [data-feed-id=\"news-3\"]", L"#visualInspectorBtn",
+        L"[data-pane=bud-citizen]"};
     if (index >= std::size(selectors)) return false;
     const std::wstring script = std::wstring(L"(()=>{const b=document.querySelector('") + selectors[index] +
         L"');if(!b||b.disabled)return false;b.click();return true;})()";
@@ -636,7 +641,11 @@ bool WebView2Host::check_news_feed_for_test(std::function<void(bool)> completed)
         document.querySelector('.feed-filter[data-tier="all"]').click();
         const archive=document.getElementById('feedArchiveToggle');
         if(archive.getAttribute('aria-pressed')!=='true')archive.click();
-        const article=document.querySelector('[data-feed-id="news-1"]');
+        // A business-cycle report may now precede the opening journal in the
+        // native publication sequence. Identify the story by its stable key.
+        const openingArticle=()=>[...document.querySelectorAll('#feedList [data-feed-id]')]
+            .find(card=>card.liveFeedItem?.sourceKey==='journal.welcome');
+        const article=openingArticle();
         if(!article)return 'opening article missing; '+JSON.stringify(window.__hudTestDiagnostics);
         if(!archive.getClientRects().length||!article.getClientRects().length)return 'archive hidden';
         article.click();
@@ -646,7 +655,7 @@ bool WebView2Host::check_news_feed_for_test(std::function<void(bool)> completed)
         for(const locale of ['en-US','ja-JP']) {
             document.getElementById('articleClose').click();
             window.MetroplexI18n.setLocale(locale);
-            document.querySelector('[data-feed-id="news-1"]').click();
+            openingArticle().click();
             const copy=document.getElementById('articleBody').textContent;
             if(!copy.includes(locale==='en-US'?'opening snapshot':'取材開始時点'))return 'article locale mismatch: '+locale;
         }
@@ -678,7 +687,7 @@ bool WebView2Host::check_news_feed_for_test(std::function<void(bool)> completed)
         if(!messages.some(m=>m.type==='control'&&m.name==='DataTransportation'))return 'diagnostic route did not reach bridge';
         if(document.getElementById('articleLayer').classList.contains('open')||panel.classList.contains('open'))return 'diagnostic route left modal blocking map';
         document.getElementById('feedBtn').click();
-        const target=document.querySelector('[data-feed-id="news-1"]');
+        const target=openingArticle();
         target.scrollIntoView({block:'center'});
         const r=target.getBoundingClientRect();
         const x=r.x+r.width/2,y=r.y+r.height/2;
@@ -726,7 +735,9 @@ bool WebView2Host::release_news_feed_for_test(std::function<void(bool)> complete
                 });
             const auto script=LR"((()=>{
                 const p=window.__feedPressTest;
-                if(!(p&&p.down&&p.clicked&&p.target.isConnected&&p.target===document.querySelector('[data-feed-id="news-1"]')&&window.__hudTestDiagnostics.snapshots-p.snapshots>=3&&document.getElementById('articleLayer').classList.contains('open')))return false;
+                const opening=[...document.querySelectorAll('#feedList [data-feed-id]')]
+                    .find(card=>card.liveFeedItem?.sourceKey==='journal.welcome');
+                if(!(p&&p.down&&p.clicked&&p.target.isConnected&&p.target===opening&&window.__hudTestDiagnostics.snapshots-p.snapshots>=3&&document.getElementById('articleLayer').classList.contains('open')))return false;
                 document.getElementById('articleClose').click();
                 const archive=document.getElementById('feedArchiveToggle');
                 if(archive.getAttribute('aria-pressed')==='true')archive.click();
@@ -888,6 +899,7 @@ bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexc
         L"document.querySelector('[data-tool=\"build\"][data-build-category=\"fire\"]')",  // 90 Fire
         L"document.querySelector('[data-tool=\"build\"][data-build-category=\"parks\"]')", // 91 Parks
         L"document.querySelector('[data-mp-category-id=\"other\"]')",       // 92 Other tab in Build tray
+        L"document.querySelector('.mp-construction-tray .mp-assist-bar button[aria-expanded=\"false\"]')", // 93 Road advanced settings
     };
     constexpr auto selector_count = std::size(selectors);
     constexpr auto numeric_count = std::size(numeric_control_expressions);

@@ -232,6 +232,7 @@ bool AudioSystem::transition_music(MusicState state, MusicTransition transition)
     transition.gain = std::clamp(transition.gain * settings_.master * settings_.music, 0.0F, 1.0F);
     std::string error;
     if (backend_.transition_music(asset, transition, &error)) {
+        backend_.set_music_paused(music_paused_);
         pending_music_transition_.reset();
         return true;
     }

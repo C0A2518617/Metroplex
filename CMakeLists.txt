@@ -107,6 +107,10 @@ set(METROPLEX_ENGINE_SOURCES
     engine/world/chunk_coords.cpp
     engine/world/chunk_world.cpp
     engine/economy/aggregate_economy.cpp
+    engine/economy/household_resilience.cpp
+    engine/economy/building_tenants.cpp
+    engine/economy/gpu_market.cpp
+    engine/economy/private_utility_assets.cpp
     engine/corridor/corridor_definition.cpp
     engine/corridor/corridor_registry.cpp
     engine/corridor/corridor_save.cpp
@@ -155,6 +159,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/generalized_buildings.cpp
     engine/graphics/parcel_buildings.cpp
     engine/graphics/parcel_life_dressing.cpp
+    engine/graphics/building_debris.cpp
+    engine/simulation/disasters.cpp
     engine/graphics/terrain_vegetation.cpp
     engine/graphics/riparian_dressing.cpp
     engine/power/power_utility.cpp
@@ -424,6 +430,66 @@ target_link_libraries(metroplex_upload_delta_tests PRIVATE metroplex_engine)
 add_executable(metroplex_web_message_contract_tests
     tests/web_message_contract_tests.cpp)
 target_link_libraries(metroplex_web_message_contract_tests PRIVATE metroplex_engine)
+add_executable(metroplex_visual_inspector_tests tests/visual_inspector_tests.cpp)
+add_executable(metroplex_new200k_city_tests tests/new200k_city_tests.cpp)
+target_link_libraries(metroplex_new200k_city_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_new200k_city_tests COMMAND metroplex_new200k_city_tests)
+target_link_libraries(metroplex_visual_inspector_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_visual_inspector_tests COMMAND metroplex_visual_inspector_tests)
+add_executable(metroplex_building_debris_tests tests/building_debris_tests.cpp)
+target_link_libraries(metroplex_building_debris_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_building_debris_tests COMMAND metroplex_building_debris_tests)
+add_executable(metroplex_music_player_tests tests/music_player_tests.cpp)
+target_link_libraries(metroplex_music_player_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_music_player_tests COMMAND metroplex_music_player_tests)
+add_executable(metroplex_disaster_tests tests/disaster_tests.cpp)
+target_link_libraries(metroplex_disaster_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_disaster_tests COMMAND metroplex_disaster_tests)
+add_executable(metroplex_economy_extensions_tests tests/economy_extensions_tests.cpp)
+target_link_libraries(metroplex_economy_extensions_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_economy_extensions_tests COMMAND metroplex_economy_extensions_tests)
+add_executable(metroplex_business_cycle_news_tests tests/business_cycle_news_tests.cpp)
+target_link_libraries(metroplex_business_cycle_news_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_business_cycle_news_tests COMMAND metroplex_business_cycle_news_tests)
+add_executable(metroplex_terrain_cutout_geometry_tests tests/terrain_cutout_geometry_tests.cpp)
+target_link_libraries(metroplex_terrain_cutout_geometry_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_terrain_cutout_geometry_tests COMMAND metroplex_terrain_cutout_geometry_tests)
+add_executable(metroplex_road_earthwork_transition_tests tests/road_earthwork_transition_tests.cpp)
+target_link_libraries(metroplex_road_earthwork_transition_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_road_earthwork_transition_tests COMMAND metroplex_road_earthwork_transition_tests)
+add_executable(metroplex_road_surface_offset_tests tests/road_surface_offset_tests.cpp)
+target_link_libraries(metroplex_road_surface_offset_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_road_surface_offset_tests COMMAND metroplex_road_surface_offset_tests)
+add_executable(metroplex_building_placement_tests tests/building_placement_tests.cpp)
+target_link_libraries(metroplex_building_placement_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_building_placement_tests COMMAND metroplex_building_placement_tests)
+add_executable(metroplex_parcel_material_classification_tests tests/parcel_material_classification_tests.cpp)
+target_link_libraries(metroplex_parcel_material_classification_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_parcel_material_classification_tests COMMAND metroplex_parcel_material_classification_tests)
+add_executable(metroplex_rooftop_equipment_tests tests/rooftop_equipment_tests.cpp)
+target_link_libraries(metroplex_rooftop_equipment_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_rooftop_equipment_tests COMMAND metroplex_rooftop_equipment_tests)
+add_executable(metroplex_disaster_water_mesh_tests tests/disaster_water_mesh_tests.cpp)
+target_link_libraries(metroplex_disaster_water_mesh_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_disaster_water_mesh_tests COMMAND metroplex_disaster_water_mesh_tests)
+add_executable(metroplex_tenant_appearance_tests tests/tenant_appearance_tests.cpp)
+target_link_libraries(metroplex_tenant_appearance_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_tenant_appearance_tests COMMAND metroplex_tenant_appearance_tests)
+add_executable(metroplex_chiba_road_fixture_tests tests/chiba_road_fixture_tests.cpp)
+target_link_libraries(metroplex_chiba_road_fixture_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_chiba_road_fixture_tests COMMAND metroplex_chiba_road_fixture_tests)
+add_executable(metroplex_water_source_accounting_tests tests/water_source_accounting_tests.cpp)
+target_link_libraries(metroplex_water_source_accounting_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_water_source_accounting_tests COMMAND metroplex_water_source_accounting_tests)
+add_executable(metroplex_interchange_access_tests tests/interchange_access_tests.cpp)
+target_link_libraries(metroplex_interchange_access_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_interchange_access_tests COMMAND metroplex_interchange_access_tests)
+add_executable(metroplex_staged_building_geometry_tests tests/staged_building_geometry_tests.cpp)
+target_link_libraries(metroplex_staged_building_geometry_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_staged_building_geometry_tests COMMAND metroplex_staged_building_geometry_tests)
+add_executable(metroplex_sparse_hydrology_tests tests/sparse_hydrology_tests.cpp)
+target_link_libraries(metroplex_sparse_hydrology_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_sparse_hydrology_tests COMMAND metroplex_sparse_hydrology_tests)
 add_executable(metroplex_growth_economy_tests tests/growth_economy_tests.cpp)
 target_link_libraries(metroplex_growth_economy_tests PRIVATE metroplex_engine)
 
@@ -654,6 +720,12 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     set(METROPLEX_WEB_UI_BUNDLE_DIR "${CMAKE_BINARY_DIR}/generated/web_ui/app")
     set(METROPLEX_WEB_UI_NPM_STAMP "${CMAKE_BINARY_DIR}/generated/web_ui/npm.stamp")
     set(METROPLEX_WEB_UI_CHECK_STAMP "${CMAKE_BINARY_DIR}/generated/web_ui/check.stamp")
+    option(METROPLEX_WEB_UI_RUN_TESTS "Run complete Vitest suite during UI builds" ON)
+    if(METROPLEX_WEB_UI_RUN_TESTS)
+        set(METROPLEX_WEB_UI_CHECK_COMMAND check)
+    else()
+        set(METROPLEX_WEB_UI_CHECK_COMMAND check:types)
+    endif()
     set(METROPLEX_WEB_UI_BUNDLE_JS "${METROPLEX_WEB_UI_BUNDLE_DIR}/metroplex-ui.js")
     set(METROPLEX_WEB_UI_BUNDLE_CSS "${METROPLEX_WEB_UI_BUNDLE_DIR}/metroplex-ui.css")
     file(GLOB_RECURSE METROPLEX_WEB_UI_SOURCES CONFIGURE_DEPENDS
@@ -673,7 +745,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
     add_custom_command(
         OUTPUT "${METROPLEX_WEB_UI_CHECK_STAMP}"
-        COMMAND "${METROPLEX_NPM_EXECUTABLE}" run check
+        COMMAND "${METROPLEX_NPM_EXECUTABLE}" run ${METROPLEX_WEB_UI_CHECK_COMMAND}
         COMMAND ${CMAKE_COMMAND} -E touch "${METROPLEX_WEB_UI_CHECK_STAMP}"
         WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
         DEPENDS "${METROPLEX_WEB_UI_NPM_STAMP}" ${METROPLEX_WEB_UI_SOURCES}

@@ -59,7 +59,10 @@ echo [Metroplex] web-ui-release build passed.
 exit /b 0
 
 :run_game
-if /i "%~2"=="50000" (
+if /i "%~2"=="new200k" (
+  echo [Metroplex] Starting New 200K / Kawase...
+  build\web-ui-release\bin\metroplex.exe --play-city=new200k
+) else if /i "%~2"=="50000" (
   echo [Metroplex] Starting the prebuilt 50,000-person visual and construction sandbox...
   echo [Metroplex] Run build.bat run without a population to test New Game progression.
   build\web-ui-release\bin\metroplex.exe --play-city=50000 --flat-terrain
@@ -103,10 +106,11 @@ call "!VSINSTALL!\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
 exit /b %errorlevel%
 
 :usage
-echo Usage: build.bat [build^|test^|run^|clean^|rebuild] [50000^|200000^|1000000^|10000000]
+echo Usage: build.bat [build^|test^|run^|clean^|rebuild] [new200k^|50000^|200000^|1000000^|10000000]
 echo   build          Configure, build every target, and verify Web UI ^(default^)
 echo   test           Build, verify Web UI, and run every CTest
 echo   run            Build and launch the normal game
+echo   run new200k    Build and launch the geography-led New 200K / Kawase
 echo   run 50000      Build and launch the prebuilt 50K visual/construction sandbox
 echo   run 200000     Build and launch the playable 200,000-person regional city
 echo   run 1000000    Build and launch the playable 1,000,000-person metropolis

@@ -6,6 +6,9 @@ CMakeUserPresets.json
 CMakeCache.txt
 cmake_install.cmake
 compile_commands.json
+# MSVC intermediates (.obj under assets_source are Wavefront source models)
+/*.obj
+/release_build_output.txt
 
 # Generated runtime assets and profiling output
 /assets/*.masset

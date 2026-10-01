@@ -28,6 +28,9 @@ Windows 11 / C++20 / DirectX 12 の都市建設シミュレーション。プレ
 | `shaders/` | HLSL。`cmake/MetroplexShaders.cmake` が DXC で `.cso` を出す |
 | `tests/` | C++ 回帰。CTest 名は実行ファイル名と一致するものが多い |
 | `tools/` | `asset_compiler`、`asset_cli`、`benchmark`、`shipping_probe`、`web_ui_probe` |
+| `tools/visual_review/` | Gemini画像レビューの独立クライアントとローカルpreset。advisory、CTest合否とは独立 |
+| `references/visual/` | 人間が選ぶ目標・参照画像（PNG/JPEG/WebP）。生成結果は置かない |
+| `out/visual_review/` | 撮影画像・レビュー結果。`out/` 全体がGit対象外 |
 | `workplace/` | WebView2 HUD。`final.html`、`runtime.js`、`ui/src` |
 | `assets_source/` | テクスチャ・音・growable プロジェクト・アイコン SVG |
 | `examples/asset_builder/` | Asset CLI のコマンドバッチ例 |
@@ -46,6 +49,7 @@ build.bat test
 build.bat run
 build.bat run 50000
 build.bat run 200000
+build.bat run new200k
 build.bat run 1000000
 build.bat run 10000000
 ```
@@ -60,6 +64,8 @@ build.bat run 10000000
 主要成果物: `metroplex.exe`、`metroplex_tests.exe`、`metroplex_asset_compiler.exe`、`metroplex_asset_cli.exe`、`metroplex_shipping_probe.exe`、`metroplex_web_ui_probe.exe`、`metroplex_render_benchmark.exe`、`metroplex_benchmark.exe`。
 
 検証: `verify_head.bat quick` = `build.bat test` + 50K 状態プローブ（`out/verification/latest`）。`ctest --test-dir build/web-ui-release -C Release --output-on-failure`。CTest 名は `CMakeLists.txt` の `add_test`（数十件。旧「22」は使わない）。
+
+日常の共通入口は `dev.bat`。build/test/verify/perf/capture/visualの委譲先・引数・保存先は `scripts/README.md`。C++回帰は `tests/`、Web UI回帰は `workplace/ui/src` の `*.test.ts(x)` に維持する。Visual ReviewのAPI呼び出しや主観判定は通常テスト・CTestに追加しない。
 
 実行時データはビルドツリー外: `%LOCALAPPDATA%\Metroplex\`（`logs`、`settings.ini`、`saves`、`assets/drafts`、`assets/published`）。
 
@@ -79,6 +85,7 @@ build.bat run 10000000
 | 名前 | コード上の実体 |
 | --- | --- |
 | 50K / 200K / 1M / 10M | `population_city_config_for_target`（`engine/app/population_city_fixture.cpp`）。`build.bat run <n>` |
+| ニュー200K / 川瀬 | `new200k_city_config` と専用の道路・敷地生成。`build.bat run new200k`。既存200Kとは別の都市 |
 | Tamagawa | 目標人口 ≥100000 の seed `0x54414D4147415741`。100K ショーケース |
 | Shinkyo | `shinkyo_city_config()`。約 1180 万、80×72 ブロック、`--play-city=shinkyo` |
 | Hachiyo | `hachiyo_city_config()`。8000 万メガリージョン。地形は `engine/terrain/hachiyo_region.h` |

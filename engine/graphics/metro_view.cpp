@@ -1,4 +1,5 @@
 #include "engine/graphics/metro_view.h"
+#include "engine/graphics/metro_structure_clusters.h"
 #include "engine/graphics/terrain_rocks.h"
 #include "engine/graphics/hachiyo_surface_mesh.h"
 #include "engine/terrain/hachiyo_region.h"
@@ -1854,10 +1855,31 @@ MetroOverviewMesh build_metro_overview(
     result.rock_index_count = static_cast<std::uint32_t>(
         result.overlay.indices.size() - result.rock_index_first);
     if (draw_structure_overlay) {
+        const auto clustered=band>=MetroZoomBand::City?cluster_metro_structures(structures,
+            [&](double x0,double z0,double x1,double z1) {
+                if(roads==nullptr)return false;
+                // Conservative carriageway clearance also protects sidewalks.
+                const RoadRenderBounds bounds{x0-8,z0-8,x1+8,z1+8};
+                for(const auto id:roads->segments_in_bounds({x0-16,z0-16},{x1+16,z1+16})) {
+                    const auto* road=roads->find_segment(id);if(!road)continue;
+                    const auto* from=roads->find_node(road->from_node);const auto* to=roads->find_node(road->to_node);
+                    if(!from||!to)continue;
+                    double px=from->position.x,pz=from->position.y;
+                    const auto crosses=[&](double x,double z) {
+                        double first=0,last=1;const bool hit=clip_segment_to_bounds(px,pz,x,z,bounds,first,last);
+                        px=x;pz=z;return hit;
+                    };
+                    for(const auto& point:road->geometry)if(crosses(point.x,point.y))return true;
+                    if(crosses(to->position.x,to->position.y))return true;
+                }
+                return false;
+            }):std::vector<MetroOverviewStructure>{};
+        const auto visible_structures=band>=MetroZoomBand::City?
+            std::span<const MetroOverviewStructure>{clustered}:structures;
         // Coverage/zoom must not widen a physical building into its streets.
         // These are world silhouettes, not minimum-pixel map symbols.
         constexpr double minimum_footprint = 0.0;
-        for (const auto& structure : structures) {
+        for (const auto& structure : visible_structures) {
             if (!point_in_bounds(structure.center_x, structure.center_z, result.bounds)) continue;
             const auto use = std::min<std::uint8_t>(structure.use, 4U);
             const auto visual = static_cast<std::uint8_t>(42U + use);
@@ -2101,7 +2123,7 @@ MetroOverviewMesh build_metro_resident_landscape(
     const bool alpine_landscape=terrain::terrain_generator_is_alpine_blueprint(
         heightfield.config().generator_version) || heightfield.config().generator_version==
         terrain::terrain_generator_alpine_hachiyo_version;
-    const bool landform_blueprint=heightfield.config().generator_version==
+    const bool landform_blueprint=heightfield.config().generator_version==terrain::terrain_generator_new200k_version || heightfield.config().generator_version==
         terrain::terrain_generator_landform_blueprint_version ||
         terrain::terrain_generator_is_alpine_blueprint(heightfield.config().generator_version);
     const bool japan_surface=terrain::terrain_fixture_is_japan(heightfield.config().fixture);
@@ -2477,7 +2499,8 @@ MetroOverviewMesh build_metro_resident_landscape(
     }
     result.core_vertex_count=result.terrain.vertices.size();
     result.core_index_count=result.terrain.indices.size();
-    if(include_water && terrain::terrain_generator_is_blueprint(heightfield.config().generator_version)) {
+    if(include_water && (terrain::terrain_generator_is_blueprint(heightfield.config().generator_version) ||
+        heightfield.config().generator_version==terrain::terrain_generator_new200k_version)) {
         result.continuous_water_surface=true;
         constexpr double water_offset=0.02;
         const auto waterways=heightfield.authored_waterways();
@@ -2503,6 +2526,10 @@ MetroOverviewMesh build_metro_resident_landscape(
                 const auto lerp=[](double x,double y,double t){return std::lerp(x,y,t);};
                 const double x0=lerp(a.world_x,b.world_x,t0),z0=lerp(a.world_z,b.world_z,t0);
                 const double x1=lerp(a.world_x,b.world_x,t1),z1=lerp(a.world_z,b.world_z,t1);
+                // A centreline endpoint exactly on the coverage boundary can
+                // clip to one point. It must not poison a continuous strip
+                // with duplicate initial vertices and a zero tangent.
+                if(std::hypot(x1-x0,z1-z0)<1.e-6)continue;
                 // Optical depth and bank intersections must be independent of
                 // camera focus. This sparse water-only mesh is cheap enough to
                 // keep a fixed longitudinal lattice across the whole river.

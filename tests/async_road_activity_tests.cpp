@@ -10,6 +10,7 @@
 #include <cmath>
 #include <map>
 #include <bit>
+#include <limits>
 
 using namespace metroplex;
 namespace {
@@ -77,6 +78,174 @@ void require_closed_actor(const graphics::RoadRenderMesh& mesh) {
     }
     for (const auto& [edge, count] : edges)
         require(count == 2U, "compact actor LOD has an open or nonmanifold edge");
+}
+void japanese_left_hand_vehicle_lanes() {
+    transport::RoadNetworkSource roads;
+    require(roads.add_node({1U, {0.0, 0.0}, {}}) &&
+        roads.add_node({2U, {120.0, 0.0}, {}}) &&
+        roads.add_node({3U, {120.0, 20.0}, {}}) &&
+        roads.add_node({4U, {0.0, 20.0}, {}}), "left-traffic nodes");
+    require(roads.add_segment({3U, 1U, 2U, transport::RoadProfile::Collector,
+        transport::RoadDirectionality::OneWay, 224.0, 1.0, {}}) &&
+        roads.add_segment({4U, 3U, 4U, transport::RoadProfile::Collector,
+            transport::RoadDirectionality::OneWay, 224.0, 1.0, {}}),
+        "opposing left-traffic roads");
+    // A two-way cul-de-sac's deterministic visual phases can sample only one
+    // leg at a given instant. Independent one-way straights guarantee that
+    // both travel headings are exercised without changing traffic rules.
+    const std::array statistics{
+        transport::RoadSegmentTrafficStats{3U, 1U, 120.0, 0.0, 120.0, 0.5, 0.0, 0.5},
+        transport::RoadSegmentTrafficStats{4U, 1U, 120.0, 0.0, 120.0, 0.5, 0.0, 0.5}};
+    const graphics::RoadRenderBounds bounds{-10.0, -20.0, 130.0, 40.0};
+    graphics::RoadActivityConfig config;
+    config.minimum_vehicles_per_origin = 6U;
+    config.maximum_vehicles = 64U;
+    config.maximum_route_legs = 2U;
+    config.minimum_pedestrians_per_origin = 0U;
+    config.flow_visibility = 0.0;
+    config.boundary_fade_distance = 0.0;
+    graphics::RoadActivityMetrics baked_metrics, instance_metrics;
+    const auto baked = graphics::build_representative_road_activity(
+        roads, statistics, 0.0, nullptr, &bounds, config, &baked_metrics);
+    config.compact_instances = true;
+    graphics::RoadActorInstanceScene scene;
+    static_cast<void>(graphics::build_representative_road_activity(
+        roads, statistics, 0.0, nullptr, &bounds, config,
+        &instance_metrics, nullptr, &scene));
+    require(baked_metrics.vehicle_count > 0U &&
+        baked_metrics.vehicle_count == instance_metrics.vehicle_count &&
+        baked_metrics.actor_identity_signature == instance_metrics.actor_identity_signature,
+        "baked and instanced left-traffic actors differ");
+    std::array<std::size_t, 2U> directions{};
+    for (const auto& group : scene.groups) {
+        if (!graphics::road_actor_instance_template_is_vehicle(group.template_key))
+            continue;
+        for (const auto& actor : group.instances) {
+            if (std::abs(std::sin(actor.yaw)) > 0.01) continue;
+            const auto forward = std::cos(actor.yaw) > 0.0;
+            ++directions[forward ? 0U : 1U];
+            const auto centerline_z = forward ? 0.0F : 20.0F;
+            require((actor.position[2] - centerline_z) *
+                std::cos(actor.yaw) > 0.5,
+                "vehicle is not left of its travel direction");
+            const auto matching_body = std::any_of(baked.vertices.begin(),
+                baked.vertices.end(), [&](const auto& vertex) {
+                    return (vertex.road_flags & (1U << 8U)) != 0U &&
+                        std::abs(vertex.position[0] - actor.position[0]) < 3.0F &&
+                        std::abs(vertex.position[2] - actor.position[2]) < 1.2F;
+                });
+            require(matching_body, "baked and instanced vehicle lanes disagree");
+        }
+    }
+    require(directions[0] > 0U && directions[1] > 0U,
+        "left-traffic fixture did not exercise both directions");
+    for (const auto& vertex : baked.vertices) {
+        if ((vertex.road_flags & (1U << 8U)) == 0U) continue;
+        const auto eastbound = vertex.position[2] < 10.0F;
+        const auto centerline_z = eastbound ? 0.0F : 20.0F;
+        require((vertex.position[2] - centerline_z) *
+                (eastbound ? 1.0F : -1.0F) > 0.0F &&
+            vertex.road_coordinates[0] > 0.0F,
+            "baked vehicle lane metadata disagrees with left-side placement");
+    }
+    transport::RoadNetworkSource two_way;
+    require(two_way.add_node({11U, {0.0, 0.0}, {}}) &&
+        two_way.add_node({12U, {120.0, 0.0}, {}}) &&
+        two_way.add_segment({13U, 11U, 12U, transport::RoadProfile::Collector,
+            transport::RoadDirectionality::TwoWay, 224.0, 1.0, {}}),
+        "two-way reverse-branch road");
+    const std::array two_way_stats{transport::RoadSegmentTrafficStats{
+        13U, 2U, 120.0, 120.0, 240.0, 0.5, 0.5, 0.5}};
+    const graphics::RoadRenderBounds two_way_bounds{-10.0, -20.0, 130.0, 20.0};
+    std::array<std::size_t, 2U> two_way_directions{};
+    for (const double time : {0.0, 7.0, 19.0, 37.0}) {
+        auto baked_config = config;
+        baked_config.compact_instances = false;
+        const auto two_way_mesh = graphics::build_representative_road_activity(
+            two_way, two_way_stats, time, nullptr, &two_way_bounds, baked_config);
+        graphics::RoadActorInstanceScene two_way_scene;
+        static_cast<void>(graphics::build_representative_road_activity(
+            two_way, two_way_stats, time, nullptr, &two_way_bounds,
+            config, nullptr, nullptr, &two_way_scene));
+        for (const auto& group : two_way_scene.groups) {
+            if (!graphics::road_actor_instance_template_is_vehicle(group.template_key))
+                continue;
+            for (const auto& actor : group.instances) {
+                if (actor.position[0] < 20.0F || actor.position[0] > 100.0F ||
+                    std::abs(std::sin(actor.yaw)) > 0.01) continue;
+                const auto heading = std::cos(actor.yaw);
+                ++two_way_directions[heading > 0.0 ? 0U : 1U];
+                require(actor.position[2] * heading > 0.5,
+                    "two-way reverse actor is not in its left lane");
+                const auto matching_body = std::any_of(two_way_mesh.vertices.begin(),
+                    two_way_mesh.vertices.end(), [&](const auto& vertex) {
+                        return (vertex.road_flags & (1U << 8U)) != 0U &&
+                            std::abs(vertex.position[0] - actor.position[0]) < 3.0F &&
+                            std::abs(vertex.position[2] - actor.position[2]) < 1.2F &&
+                            vertex.road_coordinates[0] * heading > 0.0F;
+                    });
+                require(matching_body,
+                    "two-way reverse mesh or source-side metadata disagrees");
+            }
+        }
+    }
+    require(two_way_directions[0] > 0U && two_way_directions[1] > 0U,
+        "two-way fixture did not exercise the reverse route branch");
+    const auto parked = graphics::build_parked_road_vehicle_visual(
+        0U, 200.0, 12.0, 0.0, 0.0, {1.0F, 0.0F, 0.0F, 1.0F});
+    require(!parked.vertices.empty(), "parked vehicle fixture is empty");
+    float min_z = std::numeric_limits<float>::max();
+    float max_z = std::numeric_limits<float>::lowest();
+    for (const auto& vertex : parked.vertices) {
+        min_z = std::min(min_z, vertex.position[2]);
+        max_z = std::max(max_z, vertex.position[2]);
+    }
+    require(std::abs((min_z + max_z) * 0.5F - 12.0F) < 0.20F,
+        "parked vehicle lost its requested world position");
+}
+void japanese_vehicle_silhouettes() {
+    const auto kei_truck = graphics::build_road_vehicle_style_specimen(6U);
+    const auto box_truck = graphics::build_road_vehicle_style_specimen(5U);
+    require(!kei_truck.vertices.empty() && !box_truck.vertices.empty(),
+        "commercial style specimen missing");
+    const auto measure = [](const graphics::RoadRenderMesh& mesh) {
+        std::array<float,6> bounds{
+            std::numeric_limits<float>::max(),std::numeric_limits<float>::lowest(),
+            std::numeric_limits<float>::max(),std::numeric_limits<float>::lowest(),
+            std::numeric_limits<float>::max(),std::numeric_limits<float>::lowest()};
+        for(const auto& vertex:mesh.vertices) {
+            bounds[0]=std::min(bounds[0],vertex.position[0]);
+            bounds[1]=std::max(bounds[1],vertex.position[0]);
+            bounds[2]=std::min(bounds[2],vertex.position[1]);
+            bounds[3]=std::max(bounds[3],vertex.position[1]);
+            bounds[4]=std::min(bounds[4],vertex.position[2]);
+            bounds[5]=std::max(bounds[5],vertex.position[2]);
+        }
+        return bounds;
+    };
+    const auto kei=measure(kei_truck), box=measure(box_truck);
+    require(kei[1]-kei[0] < box[1]-box[0]-.8F &&
+        kei[3]-kei[2] < box[3]-box[2]-.4F &&
+        kei[5]-kei[4] < box[5]-box[4]-.3F,
+        "kei truck must be visibly narrower, lower and shorter than box truck");
+    std::size_t rear_lamp_vertices=0U,front_lamp_vertices=0U;
+    for(std::size_t i=0;i<kei_truck.vertices.size();++i) {
+        if(kei_truck.structural_values[i]!=graphics::road_activity_lamp_visual_code) continue;
+        const auto& vertex=kei_truck.vertices[i];
+        if(vertex.position[0]<0.0F) {
+            ++rear_lamp_vertices;
+            require(vertex.position[1]>=.54F && vertex.position[1]<=.66F &&
+                vertex.position[0]<-1.69F,
+                "kei truck tail lamp floats above or inside its tailgate");
+        } else {
+            ++front_lamp_vertices;
+            require(vertex.position[1]>=.61F && vertex.position[1]<=.73F &&
+                vertex.position[0]>1.69F,
+                "kei truck headlamp is detached from cab face");
+        }
+    }
+    require(rear_lamp_vertices>0U && front_lamp_vertices>0U,
+        "kei truck front or rear lamps missing");
 }
 std::optional<graphics::RoadActivityResult> drain(graphics::AsyncRoadActivity& worker) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
@@ -318,6 +487,8 @@ void bounded_baked_camera_activity() {
 
 int main() {
     try {
+        japanese_left_hand_vehicle_lanes();
+        japanese_vehicle_silhouettes();
         bounded_baked_camera_activity();
         terrain_sampling_parity(terrain::terrain_generator_blueprint_version);
         terrain_sampling_parity(terrain::terrain_generator_hachiyo_version);
@@ -358,7 +529,7 @@ int main() {
                     &terrain, &lod_bounds, lod_config, nullptr, nullptr, &scene));
                 for (const auto& group : scene.groups) {
                     require(group.geometry != nullptr, "compact actor template missing geometry");
-                    const auto lod = group.template_key / 72U;
+                    const auto lod = group.template_key / graphics::road_actor_templates_per_lod;
                     if (lod == 0U) continue;
                     seen_lods[lod] = true;
                     require_closed_actor(*group.geometry);
@@ -377,7 +548,7 @@ int main() {
                 &terrain,&shallow_bounds,shallow_config,nullptr,nullptr,&near_camera));
             require(near_camera.actor_count>0U &&
                 std::all_of(near_camera.groups.begin(),near_camera.groups.end(),
-                    [](const auto& group){return group.template_key/72U==0U;}),
+                    [](const auto& group){return group.template_key/graphics::road_actor_templates_per_lod==0U;}),
                 "shallow perspective guard bounds demoted nearby actor templates");
         }
         graphics::AsyncRoadActivity worker;
@@ -427,6 +598,7 @@ int main() {
             moving_config.individual_visibility=1.0-tick*.001;
             moving_config.boundary_fade_distance=tick*.001;
             moving_config.origin_query_margin=tick*.01;
+            moving_config.camera_lod_eye_height=100.0+tick*.5;
             camera_worker.prepare(source,terrain,moving_bounds,moving_config);
             require(drain(camera_worker).has_value(), "camera motion starved publication");
         }
@@ -546,7 +718,7 @@ int main() {
         worker.request(statistics, 143);
         auto compact_first = drain(worker);
         require(compact_first && compact_first->instances.actor_count > 0U &&
-            compact_first->instances.groups.size() <= 216U,
+            compact_first->instances.groups.size() <= graphics::road_actor_template_count,
             "compact actor templates were not produced");
         require(compact_first->activity.instance_lod_counts[0] +
             compact_first->activity.instance_lod_counts[1] +
@@ -638,15 +810,23 @@ int main() {
             graphics::road_actor_instance_lod_near_camera(80.0, 320.0, false)==0U,
             "shallow camera demoted a nearby actor or steep camera lost detail");
         require(graphics::road_actor_instance_template_is_vehicle(0U) &&
-            graphics::road_actor_instance_template_is_vehicle(23U) &&
-            graphics::road_actor_instance_template_is_vehicle(72U) &&
-            graphics::road_actor_instance_template_is_vehicle(95U) &&
-            graphics::road_actor_instance_template_is_vehicle(144U) &&
-            graphics::road_actor_instance_template_is_vehicle(167U) &&
-            !graphics::road_actor_instance_template_is_vehicle(24U) &&
-            !graphics::road_actor_instance_template_is_vehicle(96U) &&
-            !graphics::road_actor_instance_template_is_vehicle(168U) &&
-            !graphics::road_actor_instance_template_is_vehicle(216U),
+            graphics::road_actor_instance_template_is_vehicle(
+                graphics::road_actor_vehicle_templates_per_lod-1U) &&
+            graphics::road_actor_instance_template_is_vehicle(
+                graphics::road_actor_templates_per_lod) &&
+            graphics::road_actor_instance_template_is_vehicle(
+                graphics::road_actor_templates_per_lod+graphics::road_actor_vehicle_templates_per_lod-1U) &&
+            graphics::road_actor_instance_template_is_vehicle(
+                2U*graphics::road_actor_templates_per_lod) &&
+            graphics::road_actor_instance_template_is_vehicle(
+                2U*graphics::road_actor_templates_per_lod+graphics::road_actor_vehicle_templates_per_lod-1U) &&
+            !graphics::road_actor_instance_template_is_vehicle(
+                graphics::road_actor_vehicle_templates_per_lod) &&
+            !graphics::road_actor_instance_template_is_vehicle(
+                graphics::road_actor_templates_per_lod+graphics::road_actor_vehicle_templates_per_lod) &&
+            !graphics::road_actor_instance_template_is_vehicle(
+                2U*graphics::road_actor_templates_per_lod+graphics::road_actor_vehicle_templates_per_lod) &&
+            !graphics::road_actor_instance_template_is_vehicle(graphics::road_actor_template_count),
             "vehicle template classification lost a distance LOD tier");
         pose_b.indices = pose_a.indices; pose_b.structural_values[0] = 51;
         require(!graphics::road_activity_meshes_interpolate(pose_a, pose_b),

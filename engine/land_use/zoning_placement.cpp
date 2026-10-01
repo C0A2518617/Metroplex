@@ -170,6 +170,31 @@ double positive_remainder(double value, double divisor) noexcept {
 
 } // namespace
 
+std::vector<ZoningRect> build_zoning_road_exclusions(const transport::RoadNetworkSource& roads) {
+    std::vector<ZoningRect> result;
+    for (const auto& segment : roads.segments()) {
+        if (segment.grade != transport::RoadGrade::AtGrade) continue;
+        const auto* from = roads.find_node(segment.from_node);
+        const auto* to = roads.find_node(segment.to_node);
+        if (!from || !to) continue;
+        const auto points = transport::segment_centerline(segment, from->position, to->position);
+        const auto radius = road_width(segment.profile) * .5;
+        for (std::size_t i = 1; i < points.size(); ++i) {
+            const auto dx = points[i].x - points[i-1].x;
+            const auto dz = points[i].y - points[i-1].y;
+            const auto length = std::hypot(dx, dz);
+            if (length < 1e-8) continue;
+            const auto x = (points[i].x + points[i-1].x) * .5;
+            const auto z = (points[i].y + points[i-1].y) * .5;
+            // Square end caps also cover the paved corners of a new T/cross
+            // junction and close gaps between sampled curved-road segments.
+            result.push_back({x-length*.5-radius,z-radius,x+length*.5+radius,z+radius,
+                std::atan2(dz,dx)});
+        }
+    }
+    return result;
+}
+
 std::vector<ZoningRect> build_roadside_zoning_grid_impl(
     const transport::RoadNetworkSource& roads, std::optional<ZoningPoint> query_center,
     RoadsideZoningGridConfig config) {

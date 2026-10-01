@@ -4,6 +4,7 @@
 #include "engine/transport/road_network_source.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -59,6 +60,13 @@ struct RoadActivityConfig {
     bool camera_lod_reference_valid = false;
     double camera_lod_x = 0.0;
     double camera_lod_z = 0.0;
+    // Optional projected-size LOD for perspective play. Leave viewport_height
+    // zero for deterministic legacy captures and callers without a camera.
+    double camera_lod_eye_height = 0.0;
+    double camera_lod_vertical_fov = 0.0;
+    unsigned camera_lod_viewport_height = 0U;
+    double detail_pixel_threshold = .25;
+    double detail_radius = 1.0;
     // Default play has no arbitrary object-count truncation after the spatial
     // visibility query. Tests and deterministic captures may still opt into a
     // finite count explicitly; GPU/index/memory limits remain authoritative.
@@ -150,9 +158,36 @@ struct RoadActorInstanceScene {
         std::min(bounds_center_distance,camera_ground_distance),pedestrian);
 }
 
+[[nodiscard]] inline std::uint32_t road_actor_projected_lod(
+    double ground_distance, bool pedestrian, const RoadActivityConfig& config) noexcept {
+    if (config.camera_lod_viewport_height == 0U ||
+        !std::isfinite(config.camera_lod_vertical_fov) ||
+        config.camera_lod_vertical_fov <= 0.0 ||
+        !std::isfinite(config.camera_lod_eye_height))
+        return road_actor_instance_lod(ground_distance, pedestrian);
+    const double slant_distance = std::hypot(ground_distance,
+        std::max(0.0, config.camera_lod_eye_height));
+    const double focal_pixels = static_cast<double>(config.camera_lod_viewport_height) /
+        (2.0 * std::tan(std::clamp(config.camera_lod_vertical_fov, .05, 3.0) * .5));
+    const double projected_pixels = (pedestrian ? 1.7 : 4.3) * focal_pixels /
+        std::max(1.0, slant_distance);
+    const double tuning_scale = std::clamp(config.detail_pixel_threshold / .25, .4, 8.0) /
+        std::clamp(config.detail_radius, .5, 2.0);
+    const double near_pixels = (pedestrian ? 34.0 : 48.0) * tuning_scale;
+    const double mid_pixels = (pedestrian ? 12.0 : 16.0) * tuning_scale;
+    return projected_pixels >= near_pixels ? 0U :
+        projected_pixels >= mid_pixels ? 1U : 2U;
+}
+
+inline constexpr std::uint32_t road_actor_vehicle_templates_per_lod = 7U * 4U;
+inline constexpr std::uint32_t road_actor_templates_per_lod =
+    road_actor_vehicle_templates_per_lod + 6U * 8U;
+inline constexpr std::uint32_t road_actor_template_count = 3U * road_actor_templates_per_lod;
+
 [[nodiscard]] inline constexpr bool road_actor_instance_template_is_vehicle(
     std::uint32_t template_key) noexcept {
-    return template_key < 216U && template_key % 72U < 24U;
+    return template_key < road_actor_template_count &&
+        template_key % road_actor_templates_per_lod < road_actor_vehicle_templates_per_lod;
 }
 
 class RoadActivityCache {

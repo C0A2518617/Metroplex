@@ -67,7 +67,8 @@ inline AssetDocument make_japan_commercial_anchor(std::size_t index) {
         sign(-.60F,3.07F,-.60F,3.2F);
         box("Restaurant parking apron",{-2.25F,.045F,2.47F},{5.6F,.05F,4.86F},11);
         for(float x:{-4.70F,-2.35F,0.F}) box("Restaurant parking bay stripe",{x,.078F,2.47F},{.075F,.012F,4.70F},12);
-        for(float x:{-3.52F,-1.17F}) box("Restaurant parking wheel stop",{x,.13F,.46F},{1.35F,.10F,.14F},2);
+        for(float x:{-3.52F,-1.17F}) for(float wheel:{-.55F,.55F})
+            box("Restaurant parking wheel stop",{x+wheel,.13F,.46F},{.55F,.10F,.16F},2);
         box("Restaurant pedestrian approach",{3.58F,.06F,2.55F},{1.45F,.12F,4.70F},2);
         box("Urban roof service plinth",{-4.55F,3.59F,-3.65F},{.85F,.12F,.70F},2);
     } else {

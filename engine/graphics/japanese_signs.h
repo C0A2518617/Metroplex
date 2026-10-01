@@ -11,7 +11,7 @@ namespace metroplex::graphics {
 
 [[nodiscard]] constexpr bool is_japanese_sign_texture(std::uint32_t texture) noexcept {
     return (texture>=46U && texture<=53U) ||
-        (texture>=58U && texture<=73U) ||
+        (texture>=58U && texture<=73U) || texture==120U ||
         (texture>=78U && texture<=87U) || (texture>=96U && texture<=115U);
 }
 

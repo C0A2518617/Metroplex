@@ -125,6 +125,7 @@ export interface PlacementHintSource {
   reason?: string;
   cost?: number;
   distance?: number;
+  phase?: string;
 }
 
 export interface PlacementHintPositionInput {
@@ -159,16 +160,21 @@ export function calculatePlacementHintPosition({
 export function formatPlacementHint(source: PlacementHintSource | null, english: boolean) {
   if (!source?.active) return null;
   const valid = source.valid !== false;
+  const waiting = source.reason === "SelectStart" || source.reason === "SelectEnd" ||
+    (source.kind === "UtilityLine" && source.phase === "Start") ||
+    (source.phase === "End" && !source.distance);
   const kind = source.kind === "Station" ? (english ? "Station" : "駅") :
     source.kind === "Depot" ? (english ? "Depot" : "車庫") :
     source.kind === "Track" ? (english ? "Track" : "線路") :
     source.kind === "Civic" ? (english ? "Civic facility" : "公共施設") :
     source.kind === "UtilityFacility" ? (english ? "Utility facility" : "インフラ施設") :
+    source.kind === "UtilityLine" ? (english ? "Utility line" : "送電線・管路") :
     (english ? "Road" : "道路");
   const reason = (english ? reasonsEn : reasonsJa)[source.reason ?? ""] ?? source.reason ??
     (valid ? (english ? "Ready" : "建設可能") : (english ? "Cannot place" : "配置不可"));
-  const remedy = !valid ? remedies[source.reason ?? ""]?.[english ? 1 : 0] : undefined;
-  return { valid, kind, reason, remedy, cost:Math.round(Number(source.cost) || 0), distance:Number(source.distance) || 0 };
+  const remedy = !valid && !waiting ? remedies[source.reason ?? ""]?.[english ? 1 : 0] : undefined;
+  return { valid:valid || waiting, waiting, kind, reason, remedy,
+    cost:waiting ? 0 : Math.round(Number(source.cost) || 0), distance:Number(source.distance) || 0 };
 }
 
 export function PlacementHint() {
@@ -212,10 +218,10 @@ export function PlacementHint() {
   const view = useMemo(() => formatPlacementHint(source, english), [source, english]);
 
   if (!view) return null;
-  return <div ref={ref} className={`mp-placement-hint${view.valid ? " valid" : " invalid"}`} role="status">
+  return <div ref={ref} className={`mp-placement-hint${view.waiting ? " waiting" : view.valid ? " valid" : " invalid"}`} role="status">
     <div className="mp-placement-verdict"><strong>{view.valid ?
-      (upgrading ? (english ? "UPGRADE" : "変更可能") : (english ? "PLACE" : "配置可能")) :
-      (english ? "BLOCKED" : "配置不可")}</strong><b>${view.cost.toLocaleString()}</b></div>
+      (view.waiting ? (english ? "NEXT POINT" : "次の地点") : upgrading ? (english ? "UPGRADE" : "変更可能") : (english ? "PLACE" : "配置可能")) :
+      (english ? "BLOCKED" : "配置不可")}</strong>{!view.waiting && <b>${view.cost.toLocaleString()}</b>}</div>
     {view.remedy && <div className="mp-placement-remedy">{view.remedy}</div>}
     <div className="mp-placement-detail"><span>{view.kind}</span><span>{view.reason}</span>{view.distance > 0 && <span>{view.distance.toFixed(1)}m</span>}</div>
   </div>;

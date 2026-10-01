@@ -1,0 +1,221 @@
+﻿text,phase,status
+建設するときに盛土/切土/擁壁などを自動で,PhaseB,Todo
+現実みたいなボコボコな地形に道路を引くと道路の周りが禿げたり綺麗じゃない(縮小日本の千葉県で発見),PhaseB,Todo
+工事現場をただ骨組みが伸びるだけじゃないようにしてみよう,PhaseB,Todo
+給付のスライダーを操作しても結果がUIで表示されず、時間を進めて月が変わるととんでもない赤字/借金/膨大な利息で税率20%でも払えずTHE END,PhaseB,Todo
+BGM PlayerをGUIとシステムで実装 Albumを選んで、曲も選べるみたいな?,PhaseC,Todo
+発電施設が劣化して出力が落ち、そして壊れたらSimCity4みたいでgood,PhaseC,Todo
+いくつかの建物で、火災で爆発して周囲を破壊したら面白い,PhaseC,Todo
+3~4ポリゴン毎で建物を分解できるようにして、破片や瓦礫などを表現する機能,PhaseD,Todo
+電車のモーター音が極端に小さい不具合,PhaseC,Todo
+被写界深度/ブラー/フィルターを撮影モードに関わらず常時使うようにし、みやすく美しく,PhaseB,Todo
+インフラの負荷に応じて生産力が落ちて税収が減ると良い,PhaseC,Todo
+火災状態/廃墟状態/瓦礫状態を見た目とシステムで完成させる,PhaseC,Todo
+既存の税率・公共サービス予算による反応を深化させ、企業・世帯・土地利用・需要・財政へ時間差を伴って波及するようにする,PhaseC,Todo
+昔作ったはずの敷地をコンクリートなどで塗る機能を復活させる,PhaseA,Todo
+建物をもっと道路側に寄せる,PhaseA,Todo
+200K都市を見直して空白地帯（Terrain剥き出し）を都心部から無くす。郊外・田舎でも道路脇は資材置き場など用途のある土地にする,PhaseA,Todo
+道路を追加して十字路やT字路にしてもゾーニンググリッドがそのまま残り道路を貫通する不具合を修正する,PhaseA,Todo
+ブランコだけ置かれた謎の敷地などを禁止し、公園として成立する外構へ置き換える,PhaseA,Todo
+公園の地面を日本の児童公園らしい灰色系の細かい砂利などにする,PhaseA,Todo
+都心から緑のTerrain剥き出しを無くし、特定・修正・確認ループで徹底的に潰す,PhaseA,Todo
+駐車場を空白地の万能な埋め草として濫造しない,PhaseA,Todo
+建物・外構・道路の接続性を確認し、玄関・駐車場・店舗入口・公園入口・資材置き場などが道路と自然につながるようにする,PhaseA,Todo
+敷地境界を塀・フェンス・生垣・舗装差・砂利・擁壁などで多様に表現する,PhaseA,Todo
+信号機を日本風かつ高精細な見た目に作り直す,PhaseB,Todo
+看板の偽物感を修正し、実際の店舗や建物に付いているような配置・サイズ・内容にする,PhaseB,Todo
+道路上の「止まれ」などの文字や速度表示などの路面標示をテクスチャとして作り直す,PhaseB,Todo
+「50」などの速度規制標識を含む日本風の交通標識を作り直す,PhaseB,Todo
+Terrainのテクスチャが遠距離でのっぺり見える問題を解消する,PhaseB,Todo
+夕日の紫系世界観は維持しつつ昼の色彩・ライティングを改善する,PhaseB,Todo
+夜の色彩・ライティングを改善し、住宅・店舗・駅・裏側などの明暗差を強化する,PhaseB,Todo
+雲が単にぼけた平面的な見た目になっている問題を改善し立体感を出す,PhaseB,Todo
+FPSインジケーターでXYZ座標・ズームなどを確認できるようにした機能を探して復活させる,PhaseB,Todo
+最新の八百屋やカフェなど屋内まで制作された建物についてMetroplexのコンセプトと描画負荷に照らして今後の方針を再確認する,PhaseB,Todo
+屋内表現は必要なNear LODで店舗の存在感を出す用途を中心とし、全建物の詳細な内装化を避ける,PhaseB,Todo
+YouTube動画で映える災害システムとして地震を実装する,PhaseD,Todo
+地震による建物の揺れ・火災・鉄道停止・道路寸断・復旧など視覚的かつゲームプレイ上の影響を実装する,PhaseD,Todo
+ミサイル災害を検討・実装する,PhaseD,Todo
+放火イベントを検討・実装する,PhaseD,Todo
+感染症イベントを検討・実装する,PhaseD,Todo
+津波災害を検討・実装する,PhaseD,Todo
+近景LOD専用の高品質描画帯を追加する,PhaseA,Todo
+建物LODの距離閾値をカメラ距離基準で再調整する,PhaseA,Todo
+建物LODを画面上ピクセルサイズ基準でも判定できるようにする,PhaseA,Todo
+LOD切替にヒステリシスを追加してポッピングを抑える,PhaseA,Todo
+カメラ高度に応じてLOD距離を補正する,PhaseA,Todo
+既存のMetroZoomBand・各描画系LOD・道路LODを整理し、UltraNear・Near・Mid・Far・Metroの共通LOD体系を定義・実装する,PhaseA,Todo
+共通LOD体系実装後、UltraNear帯で建物ディテール密度を大幅に増やす,PhaseA,Todo
+共通LOD体系実装後、Near帯で小物を簡略化しつつ建物シルエットを維持する,PhaseA,Todo
+共通LOD体系実装後、Mid帯で小物形状をテクスチャ・デカール表現へ置換する,PhaseA,Todo
+共通LOD体系実装後、Far帯で建物形状を単純化して都市シルエットを優先する,PhaseA,Todo
+共通LOD体系実装後、Metro帯で個別建物より都市の塊としての見栄えを優先する,PhaseA,Todo
+LOD切替が視認できない距離になるよう各帯のメートル値を調整する,PhaseA,Todo
+1080p・1440p・4KでLOD切替距離の見え方を検証する,PhaseA,Todo
+Cascade Shadow Mapsを実装する,PhaseA,Todo
+近景用シャドウカスケードの解像度配分を最適化する,PhaseA,Todo
+遠景用シャドウカスケードを低コスト化する,PhaseA,Todo
+建物接地部のContact Shadowを強化する,PhaseA,Todo
+道路・縁石・小物のContact Shadowを追加または強化する,PhaseA,Todo
+近景シャドウのバイアスとPeter Panningを調整する,PhaseA,Todo
+LOD切替時に影だけ先に消える問題が出ないよう統合する,PhaseA,Todo
+建物マテリアルにNormal Map対応を追加する,PhaseA,Todo
+建物マテリアルにRoughness表現を追加する,PhaseA,Todo
+建物ごとのRoughnessばらつきを追加する,PhaseA,Todo
+道路マテリアルにNormal Map対応を追加する,PhaseA,Todo
+道路面のRoughnessばらつきを追加する,PhaseA,Todo
+屋根材ごとの反射・粗さ差を追加する,PhaseA,Todo
+ガラス・金属・コンクリート・アスファルトの材質差を強化する,PhaseA,Todo
+近景のみ高品質マテリアルを使用するLODを追加する,PhaseA,Todo
+遠景ではNormal・Roughness処理を簡略化して負荷を削減する,PhaseA,Todo
+建物外壁の汚れデカールを追加する,PhaseA,Todo
+道路のひび割れ・補修跡デカールを追加する,PhaseA,Todo
+道路のタイヤ跡・汚れ表現を追加する,PhaseA,Todo
+路面標示のデカール品質を改善する,PhaseA,Todo
+交差点周辺の路面ディテールを増やす,PhaseA,Todo
+建物足元の汚れ・雨垂れ表現を追加する,PhaseA,Todo
+デカールをNear帯限定で高密度表示する,PhaseA,Todo
+デカールの距離フェードを実装する,PhaseA,Todo
+日本都市向け室外機プロップを追加する,PhaseA,Todo
+日本都市向け給湯器プロップを追加する,PhaseA,Todo
+日本都市向け雨樋プロップを追加する,PhaseA,Todo
+日本都市向け外壁配管プロップを追加する,PhaseA,Todo
+日本都市向け電気メータープロップを追加する,PhaseA,Todo
+日本都市向けベランダ設備プロップを追加する,PhaseA,Todo
+日本都市向け自転車プロップを追加する,PhaseA,Todo
+日本都市向けゴミ集積所プロップを追加する,PhaseA,Todo
+日本都市向け自販機プロップを追加する,PhaseA,Todo
+日本都市向け植木鉢・プランタープロップを追加する,PhaseA,Todo
+日本都市向け道路標識プロップを追加する,PhaseA,Todo
+日本都市向けガードレールプロップを追加する,PhaseA,Todo
+日本都市向けボラードプロップを追加する,PhaseA,Todo
+日本都市向け電柱プロップを追加する,PhaseA,Todo
+日本都市向け架空線・通信線プロップを追加する,PhaseA,Todo
+日本都市向け道路側溝・排水溝プロップを追加する,PhaseA,Todo
+parcel_life_dressingのNear帯密度を増やす,PhaseA,Todo
+parcel_life_dressingを建物用途別に差別化する,PhaseA,Todo
+parcel_life_dressingを年代・密度別に差別化する,PhaseA,Todo
+小物プロップを距離ごとに段階的に間引く,PhaseA,Todo
+小物プロップのフェードアウトを実装する,PhaseA,Todo
+建物屋上設備の種類を増やす,PhaseA,Todo
+建物屋上の室外機・機械室・アンテナ密度を増やす,PhaseA,Todo
+屋上ディテールをNear帯のみ高密度化する,PhaseA,Todo
+Mid帯では屋上設備を簡易形状へ置換する,PhaseA,Todo
+Far帯では屋上設備をシルエットへ焼き込む,PhaseA,Todo
+建物窓枠の近景立体表現を追加する,PhaseA,Todo
+ベランダ手すりの近景立体表現を追加する,PhaseA,Todo
+玄関庇・階段・外廊下の近景ディテールを増やす,PhaseA,Todo
+建物足元の基礎・段差・縁石表現を改善する,PhaseA,Todo
+Near帯のみ建物の小規模シルエット変化を追加する,PhaseA,Todo
+Mid以遠では建物ディテールをテクスチャへ統合する,PhaseA,Todo
+道路縁石の立体感を強化する,PhaseA,Todo
+歩道と車道の段差表現を改善する,PhaseA,Todo
+交差点角部の形状密度を増やす,PhaseA,Todo
+道路脇の側溝表現を追加する,PhaseA,Todo
+マンホール・排水口を路面に追加する,PhaseA,Todo
+道路設備を道路種別ごとに差別化する,PhaseA,Todo
+道路小物をNear帯のみ高密度生成する,PhaseA,Todo
+遠景道路では小物を完全に省略する,PhaseA,Todo
+夜間の建物窓発光をNear帯で高密度化する,PhaseA,Todo
+夜間の窓発光パターンを建物用途別に増やす,PhaseA,Todo
+看板・店舗・自販機の発光表現を追加する,PhaseA,Todo
+近景の発光面が周囲に馴染むようBloomを調整する,PhaseA,Todo
+夜間の遠景都市光をMetro帯向けに最適化する,PhaseA,Todo
+近景と遠景で夜間発光密度を別設定にする,PhaseA,Todo
+大気遠近表現を強化する,PhaseA,Todo
+遠景のコントラストを距離に応じて減衰させる,PhaseA,Todo
+遠景の彩度を距離に応じてわずかに減衰させる,PhaseA,Todo
+都市遠景に薄いヘイズ表現を追加する,PhaseA,Todo
+天候と大気遠近を連動させる,PhaseA,Todo
+MetroZoomBandごとに大気表現を調整する,PhaseA,Todo
+最大ズームアウト時の都市シルエット可読性を改善する,PhaseA,Todo
+水面の近景反射表現を改善する,PhaseA,Todo
+水面の近景Normal表現を強化する,PhaseA,Todo
+水面表現を距離LOD化する,PhaseA,Todo
+遠景水面の描画コストを削減する,PhaseA,Todo
+植生のNear帯モデル密度を増やす,PhaseA,Todo
+植生の種類と高さのばらつきを増やす,PhaseA,Todo
+植生LODの距離閾値を調整する,PhaseA,Todo
+Mid帯以遠の植生を簡略化する,PhaseA,Todo
+遠景植生を地形色・テクスチャへ統合する,PhaseA,Todo
+植生のLODポッピングを距離フェードで隠す,PhaseA,Todo
+車両モデルをNear帯のみ高品質表示する,PhaseA,Todo
+車両LODを画面上サイズ基準に変更する,PhaseA,Todo
+遠景車両を簡易モデルへ切り替える,PhaseA,Todo
+遠景車両の影を省略する,PhaseA,Todo
+歩行者モデルをNear帯のみ高品質表示する,PhaseA,Todo
+遠景歩行者を簡略化または非表示にする,PhaseA,Todo
+近景品質と広域表示性能を両立するGPU予算を定義する,PhaseA,Todo
+UltraNear帯の最大描画半径を性能計測から決定する,PhaseA,Todo
+Near帯の最大描画半径を性能計測から決定する,PhaseA,Todo
+小物プロップの最大表示数にGPU予算を設定する,PhaseA,Todo
+高品質マテリアル適用数にGPU予算を設定する,PhaseA,Todo
+近景シャドウ描画数にGPU予算を設定する,PhaseA,Todo
+4K Cinematic設定で近景品質の性能を計測する,PhaseA,Todo
+1080p High設定で近景品質の性能を計測する,PhaseA,Todo
+100K都市で近景描画性能を計測する,PhaseA,Todo
+1M都市で近景描画性能を計測する,PhaseA,Todo
+10M都市で近景描画性能を計測する,PhaseA,Todo
+80Mフィクスチャで最大ズームアウト性能を計測する,PhaseA,Todo
+地上カメラでCyberpunk的な情報密度を感じる基準シーンを作る,PhaseA,Todo
+中距離カメラでCities Skylines系の都市景観基準シーンを作る,PhaseA,Todo
+最大ズームアウトで巨大都市景観を確認する基準シーンを作る,PhaseA,Todo
+LOD境界がスクリーンショットで判別できないか検証する,PhaseA,Todo
+LOD境界がカメラ移動中に判別できないか検証する,PhaseA,Todo
+LOD切替時の影・小物・材質の不一致を検証する,PhaseA,Todo
+近景の模型感が残る箇所をスクリーンショット比較で洗い出す,PhaseA,Todo
+近景品質改善後にSteamストア用スクリーンショットを再撮影する,PhaseA,Todo
+景気循環を雇用・所得・消費・空室率・建設需要・企業利益などから自然発生させる,PhaseB,Todo
+景気指標に飽和・平均回帰・時間遅延を入れて値が無限発散しないようにする,PhaseB,Todo
+好況・過熱・後退・不況・回復を内部指標から判定してAdvisorやCity Feedへ表示する,PhaseB,Todo
+市の建設支出を民間経済へ流し公共事業による雇用・所得・消費・税収への波及を実装する,PhaseB,Todo
+公共工事の地元調達率と域外流出を実装して同じ建設額でも都市ごとに経済効果を変える,PhaseB,Todo
+公共工事の拡大と終了によって建設ブームや公共事業依存不況が発生するようにする,PhaseB,Todo
+建設能力・建設労働力・資材を有限化して好況時の建設費高騰や民間建設圧迫を発生させる,PhaseB,Todo
+土地の基礎価値と市場価格を分離して期待・投機・モメンタム・平均回帰を実装する,PhaseB,Todo
+鉄道や道路などの計画発表・完成・中止を周辺地価や再開発期待へ反映する,PhaseB,Todo
+住宅需要・家賃・地価・建設・供給・空室率の循環から土地バブルと崩壊を自然発生させる,PhaseB,Todo
+建設計画から完成まで時間差を設け需要減少後も着工済み供給が増えて景気循環が起こるようにする,PhaseB,Todo
+市債を残高だけでなく発行金利・満期・平均金利・平均残存期間・年間借換額まで管理する,PhaseB,Todo
+満期市債を新規市債で借換可能にして金利変化が時間差で利払い費へ反映されるようにする,PhaseB,Todo
+債務GDP比・債務歳入比・利払い歳入比・成長率・返済実績から市の信用状態と調達金利を決める,PhaseB,Todo
+高債務でも高成長なら維持可能で低成長なら債務比率が悪化する財政構造を実装する,PhaseB,Todo
+現行Standardの財政破綻Game Over条件を再設計し、借換不能や満期の壁からMunicipal Defaultへ移行できるようにする,PhaseB,Todo
+Municipal Defaultは即ゲームオーバーにせず、現行の財政失敗処理を置き換えて債務再編・元本削減・満期延長・高金利化へ移行する,PhaseB,Todo
+財政危機時に増税・公共料金値上げ・建設凍結・市有地売却・サービス削減などで再建可能にする,PhaseB,Todo
+Municipal Default後も都市を継続運営でき、再建・信用回復後に通常の市債市場へ復帰できるようにする,PhaseB,Todo
+C/I/O建物へ業種を割り当て、小売・飲食・医療・教育・金融・IT・製造・廃棄物処理などを区別する,PhaseB,Todo
+各業種に雇用・必要技能・サービス能力・電力・水・廃棄物などの特性を持たせる,PhaseB,Todo
+労働者を少数の技能カテゴリへ分け求人と技能のミスマッチによる構造的失業を発生可能にする,PhaseB,Todo
+業種・テナントモデル実装後、私立学校・私立医療などを利益が出る場合にC/I/OまたはMixedへ自動生成する,PhaseB,Todo
+私立サービスの利用可能性を所得階級で変えて公共不足の影響に格差を持たせる,PhaseB,Todo
+公共サービス不足を即ペナルティにせず民間供給・家庭自己解決・非公式行動を順番に試す市民バイパスシステムを実装する,PhaseB,Todo
+最終的に公共供給・民間供給・自己解決でも満たせなかった需要だけを未達需要として扱う,PhaseB,Todo
+電力不足や高電気料金に対して家庭や企業がソーラー・蓄電などを導入するようにする,PhaseB,Todo
+水道不足や水質悪化に対してミネラルウォーター・浄水器・井戸などの代替行動を発生させる,PhaseB,Todo
+ゴミ処理不足に対して民間廃棄物処理業・自家処理・不法投棄などの代替行動を発生させる,PhaseB,Todo
+下水不足に対して民間処理施設や家庭浄化槽などの代替処理を発生させる,PhaseB,Todo
+警察・消防不足に対して警備会社・防犯設備・スプリンクラーなどの民間対策を発生させる,PhaseB,Todo
+上水需要・上水生産量・実供給量・ミネラルウォーター量・最終不達量を分離して水の物量勘定を実装する,PhaseB,Todo
+飲用水とその他生活用水を分離してミネラルウォーターでは風呂・洗濯・工業用水などを代替できないようにする,PhaseB,Todo
+現在汚染度と累積汚染度を分離して急性被害と長期的健康影響を別々に扱う,PhaseB,Todo
+個別市民エージェントではなく人口コホート/地域単位の集約適応度を実装し、長期間の汚染に対する浄水器・購買行動・生活習慣などの社会的適応を表現する,PhaseB,Todo
+観光需要人口・新規転入人口を集約コホートとして扱い、既存住民より低い初期適応度によって異なる汚染影響を受けるようにする,PhaseB,Todo
+RCIO Autoゾーンを追加し、道路建設時の沿道自動塗り設定とRCIO Auto・RCO Auto・RC Autoなどのプリセットを用意する,PhaseB,Todo
+RCIO Auto区画は地価・収益・空室・アクセス・駅距離・道路条件・税率・サービス・建設費・既存土地利用・都市構造などからR/C/I/O/Mixedの最適用途を定期評価する,PhaseB,Todo
+RCIO Autoの再評価は1年から5年程度の間隔で分散実行して用途の一斉切替を防ぐ,PhaseB,Todo
+用途変更には十分な収益差と継続期間を要求してR C I Oが短期間で振動しないようにする,PhaseB,Todo
+RCIO Autoでは市場条件に応じて住宅から商業・オフィス・工業・Mixedなどへ再開発可能にする,PhaseB,Todo
+駅開業・高速道路IC・地価上昇・景気変動によってRCIO Autoの用途構成が自然変化するようにする,PhaseB,Todo
+Mixed建物は単一用途ではなく住宅・商業・オフィス・医療・教育など複数の床用途を持てるようにする,PhaseB,Todo
+Mixed建物内部の用途構成を景気や地域需要に応じて建替えなしでも徐々に変更可能にする,PhaseB,Todo
+私立医療・私立教育・小売・オフィスなどを専用建物だけでなくMixed建物内のテナントとして入居可能にする,PhaseB,Todo
+都市サービス不足や景気変化が建物のテナント構成や街並みに反映されるようにする,PhaseB,Todo
+GPUを高付加価値な戦略産業として追加する,PhaseB,Todo
+GPU産業に部品・製造・研究開発・販売・データセンターなどの関連業種を追加する,PhaseB,Todo
+GPU産業は高い電力・水・技能労働力・設備投資を要求する代わりに高い利益と税収を生むようにする,PhaseB,Todo
+GPU供給量と価格をデータセンターやAI系Officeの生産性と需要へ接続する,PhaseB,Todo
+GPU価格上昇によって工場・関連Office・データセンターが増える産業クラスターを形成可能にする,PhaseB,Todo
+GPUブームが地価・建設費・電力需要・高技能賃金を押し上げるようにする,PhaseB,Todo
+GPU産業への過度な依存によって価格暴落時に工場閉鎖・失業・税収減・地価下落が連鎖するようにする,PhaseB,Todo
+都市GDP・雇用・税収・輸出に占める各産業の比率を統計表示して産業依存度を確認できるようにする,PhaseB,Todo

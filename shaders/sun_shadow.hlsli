@@ -1,4 +1,4 @@
-// Shared ABI with Dx12Renderer's 72-float, per-frame light CBV. All opaque
+// Shared ABI with Dx12Renderer's 116-float, per-frame light CBV. All opaque
 // receivers (including fallback buildings) use the same bias/filter/blend.
 Texture2DArray<float> directionalShadow : register(t1);
 cbuffer SceneLightConstants : register(b3) {
@@ -10,7 +10,58 @@ cbuffer SceneLightConstants : register(b3) {
     float4 cascadeRows[8];
     float4 cascadeOrigins;
     float4 cascadeSpans; // xyz world widths in metres, w active cascade count
+    float4 materialTuning; // roughness scale, bump scale, shadow bias scale, detail band
+    float4 decalTuning; // decal distance/intensity, vegetation LOD scale, terrain macro colour
+    float4 disasterShake; // epicentre x/z, radius metres, event strength
+    float4 disasterTuning; // phase radians, building sway gain, terrain relief, night windows
+    float4 waterTuning; // wave normal detail, small roadside prop fade distance
+    float4 nightDensity0; // residential, commercial, industrial, office
+    float4 nightDensity1; // mixed use, near/far emission density, night ambient scale
+    float4 disasterWaveGeometry; // centre x/z, front radius, front width
+    float4 disasterWaveEffects; // strength, phase, explosion centre x/z
+    float4 disasterExplosion; // radius, strength, phase, reserved
+    float4 vegetationTuning; // per-tree colour variation, far terrain blend
 };
+
+float disasterWaveCrest(float2 worldXZ) {
+    if (disasterWaveEffects.x <= 0.0f || disasterWaveGeometry.z <= 0.0f)
+        return 0.0f;
+    const float radius = length(worldXZ - disasterWaveGeometry.xy);
+    const float halfWidth = max(0.1f, disasterWaveGeometry.w) * 0.5f;
+    const float across = abs(radius - disasterWaveGeometry.z) / halfWidth;
+    const float envelope = 1.0f - smoothstep(0.35f, 1.0f, across);
+    const float chop = 0.78f + 0.22f * sin(radius * 0.52f +
+        disasterWaveEffects.y * 5.0f + worldXZ.x * 0.13f);
+    return envelope * chop * disasterWaveEffects.x;
+}
+
+float disasterExplosionLight(float2 worldXZ, float height) {
+    if (disasterExplosion.y <= 0.0f) return 0.0f;
+    const float radius = max(0.1f, disasterExplosion.x);
+    const float3 delta = float3(worldXZ - disasterWaveEffects.zw,
+        height * 0.45f);
+    const float distance = length(delta);
+    const float falloff = 1.0f - smoothstep(radius * 0.12f, radius, distance);
+    const float pulse = 0.87f + 0.13f * sin(disasterExplosion.z * 17.0f);
+    return falloff * disasterExplosion.y * pulse;
+}
+
+float nightUseDensity(uint use) {
+    return use == 4U ? nightDensity1.x : nightDensity0[min(use, 3U)];
+}
+float nightNearDensity(uint use) {
+    return nightUseDensity(use) * nightDensity1.y;
+}
+
+float nightFarDensity(uint use) {
+    return nightUseDensity(use) * nightDensity1.z;
+}
+
+float nightAmbientScale() {
+    // Zero is the old reserved CBV slot; retain the intended default until
+    // the renderer populates it, then keep this independent of occupancy.
+    return nightDensity1.w > 0.01f ? nightDensity1.w : 0.65f;
+}
 
 float3 sunShadowClip(float3 position, uint cascade) {
     float2 origin = cascade == 0 ? lightOriginXZ :
@@ -28,7 +79,7 @@ float sampleSunCascade(float3 clip, uint cascade, float3 normal) {
     // Bias in metres avoids the former 0.0012 normalized bias moving contact
     // several metres away from tall buildings as the camera zoomed out.
     float texelWorld = span * shadowTexelSize;
-    float bias = (.012 + texelWorld * .65) *
+    float bias = (.012 + texelWorld * .65) * materialTuning.z *
         (1 + (1-saturate(dot(normal,sunDirection))) * .7) / (9.5 * span);
     float radius = .85;
     if (shadowQuality > 1.5) {

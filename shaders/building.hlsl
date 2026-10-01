@@ -19,6 +19,7 @@ struct PixelInput {
     nointerpolation uint visualFlags : INSTANCE_FLAGS;
     float3 worldPosition : TEXCOORD1;
     float3 cameraRelativePosition : TEXCOORD2;
+    float baseHeight : TEXCOORD3; // foundation height
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -33,6 +34,7 @@ cbuffer CameraConstants : register(b0) {
 
 cbuffer BuildingTextureConstants : register(b1) { uint textureSliceCount; };
 Texture2DArray buildingTextures : register(t0);
+Texture2D<float4> buildingNormalMap : register(t7);
 SamplerState buildingSampler : register(s0);
 SamplerComparisonState shadowSampler : register(s1);
 
@@ -69,7 +71,7 @@ bool cinemaEnabled() { return informationWeatherPacked >= 4.0f; }
 #include "cinematic.hlsli"
 
 float3 sceneAmbientColor() {
-    return lerp(float3(0.120f, 0.140f, 0.200f),
+    return lerp(float3(0.105f, 0.120f, 0.155f) * nightAmbientScale(),
         float3(0.38f, 0.42f, 0.48f), daylight);
 }
 
@@ -205,7 +207,7 @@ float buildingSurfaceRoughness(uint surface,uint slice,uint flags,float material
     const float condition=float((flags>>6U)&3U)/3.0f;
     if(surface!=SurfaceWindow&&surface!=SurfaceSolarPanel)
         roughness+=family*.12f+(materialLuma-.5f)*.08f+age*.035f+condition*.045f;
-    return clamp(roughness,.12f,.92f);
+    return clamp(roughness*materialTuning.x,.12f,.92f);
 }
 
 float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPosition,
@@ -237,12 +239,11 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
         float3 cameraRelativeWorld=worldPosition;
         cameraRelativeWorld.xz-=cameraOriginXZ;
         float3 n=geometricNormal, v=normalize(cameraEyeRelative-cameraRelativeWorld);
-        if(surface==SurfaceWall)
-            n=cinemaBump(n,worldPosition,materialLuma,.035f);
-        else if(surface==SurfaceTileRoof||surface==SurfaceMetalRoof)
-            n=cinemaBump(n,worldPosition,materialLuma,.018f);
+        if((surface==SurfaceTileRoof||surface==SurfaceMetalRoof) &&
+            materialTuning.w <= 1.0f && materialTuning.y > 0.0f)
+            n=cinemaBump(n,worldPosition,materialLuma,.018f*materialTuning.y);
         float sunShadow=shadowFactor(worldPosition,n);
-        float3 result=color*cinemaAmbient(n,daylight,nightFactor,wet)+
+        float3 result=color*cinemaAmbient(n,daylight, nightFactor * nightAmbientScale(),wet)+
             cinemaDirect(color,n,v,lightDirection,roughness,.04f)*sunColor*3.5f*
                 (1-wet*.68f)*daylight*sunShadow;
         if (surface==SurfaceWindow) {
@@ -275,6 +276,16 @@ PixelInput main(VertexInput input) {
     }
     const float3 rotated = float3(local.x * c - local.z * s, local.y, local.x * s + local.z * c);
     output.worldPosition = input.instancePosition + rotated;
+    output.baseHeight = input.instancePosition.y;
+    if (disasterShake.w > 0.0f && disasterShake.z > 0.0f) {
+        const float radial = 1.0f - smoothstep(disasterShake.z * .35f,
+            disasterShake.z, distance(input.instancePosition.xz, disasterShake.xy));
+        const float flex = saturate(local.y / 24.0f);
+        const float wave = sin(disasterTuning.x * 2.7f +
+            dot(input.instancePosition.xz, float2(.071f, .047f)));
+        output.worldPosition.xz += float2(1.0f, .43f) * wave * flex *
+            radial * disasterShake.w * disasterTuning.y * .09f;
+    }
     float3 relative = output.worldPosition;
     relative.xz -= cameraOriginXZ;
     output.cameraRelativePosition = relative;
@@ -309,29 +320,72 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         (input.surface == SurfaceWall ? lerp(0.44f, wallFloor, stabilization) : 1.0f);
     float4 color = float4(lerp(broadColor.rgb, detailedColor.rgb, wallDetail),
         detailedColor.a);
-    if (cinemaEnabled() && (input.surface == SurfaceWall || input.surface == SurfaceRoof ||
-            input.surface == SurfaceTileRoof || input.surface == SurfaceMetalRoof)) {
+    const float decalDistance = length(input.worldPosition.xz - cameraOriginXZ);
+    const float weatherFade = materialTuning.w <= 1.0f && cinemaEnabled() ?
+        (1.0f - smoothstep(75.0f * decalTuning.x,
+            260.0f * decalTuning.x, decalDistance)) * decalTuning.y : 0.0f;
+    if (weatherFade > .001f &&
+        (input.surface == SurfaceWall || input.surface == SurfaceRoof ||
+            input.surface == SurfaceTileRoof || input.surface == SurfaceMetalRoof ||
+            input.surface == SurfaceFoundation)) {
         const float weatherBroad=cinemaNoise(input.worldPosition.xz/27.0f+
             input.worldPosition.y*.031f);
         const float weatherMedium=cinemaNoise(input.worldPosition.xz/8.5f+
             input.worldPosition.y*.087f+19.0f);
-        color.rgb*=.955f+weatherBroad*.055f+(weatherMedium-.5f)*.035f;
+        color.rgb*=1.0f+(-.045f+weatherBroad*.055f+
+            (weatherMedium-.5f)*.035f)*weatherFade;
+        if (input.surface == SurfaceWall || input.surface == SurfaceFoundation) {
+            const float aboveGround = input.worldPosition.y - input.baseHeight;
+            const float footDirt = 1.0f - smoothstep(.15f, 2.5f, aboveGround);
+            const float runoffCell = cinemaNoise(input.worldPosition.xz * 2.7f + 17.0f);
+            const float drip = pow(saturate(runoffCell - .42f), 2.0f) *
+                (1.0f - smoothstep(1.0f, 8.0f, aboveGround));
+            const float grime = footDirt * (.11f + weatherMedium * .12f) +
+                drip * .27f;
+            color.rgb *= 1.0f - grime * weatherFade;
+        }
     }
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
     const float materialLuma=dot(color.rgb,float3(.2126f,.7152f,.0722f));
     const float roughness=buildingSurfaceRoughness(input.surface,slice,
         input.visualFlags,materialLuma);
-    if(cinemaEnabled()&&input.surface==SurfaceWindow) {
-        // Window photographs are variation sources, not miniature pictures
-        // pasted onto every pane.  Keep their broad value while giving glass
-        // a neutral transmissive base before reflections and occupancy light.
+    if(input.surface==SurfaceWindow) {
+        // Daylight glass has stable room-by-room value and a few closed,
+        // warm-neutral curtains. The original atlas alone repeated one flat
+        // blue-grey value across whole elevations, especially in High mode.
+        const int3 roomCell=int3(floor(input.worldPosition/3.1f));
+        uint paneHash=buildingHash(input.assetId*0x9e3779b9U ^
+            asuint(roomCell.x)*0xc2b2ae35U ^
+            asuint(roomCell.y)*0x27d4eb2fU ^
+            asuint(roomCell.z)*0x165667b1U);
+        const float shade=float(paneHash&255U)/255.0f;
+        const float curtain=smoothstep(.60f,.83f,shade);
         const float pane=clamp(materialLuma,.04f,.42f);
-        color.rgb=lerp(float3(.022f,.030f,.036f),float3(.075f,.088f,.096f),
-            smoothstep(.04f,.42f,pane));
+        const float3 neutralGlass=lerp(float3(.029f,.034f,.038f),
+            float3(.065f,.068f,.067f),smoothstep(.04f,.42f,pane));
+        const float3 curtainedGlass=lerp(neutralGlass,
+            float3(.065f,.055f,.044f),curtain*.70f);
+        color.rgb=lerp(color.rgb,curtainedGlass,cinemaEnabled() ? .85f : .42f);
     }
     float3 normal=cross(ddx(input.cameraRelativePosition),ddy(input.cameraRelativePosition));
     normal*=rsqrt(max(dot(normal,normal),1.e-20f));
     if(dot(normal,-cameraRow2.xyz)<0.0f) normal=-normal;
+    if (materialTuning.w <= 1.0f && materialTuning.y > 0.0f &&
+        (input.surface == SurfaceWall || input.surface == SurfaceFoundation)) {
+        const float2 ux = ddx(input.uv), uy = ddy(input.uv);
+        const float determinant = ux.x * uy.y - ux.y * uy.x;
+        if (abs(determinant) > 1.e-6f) {
+            const float3 px = ddx(input.cameraRelativePosition);
+            const float3 py = ddy(input.cameraRelativePosition);
+            const float3 tangent = normalize((px * uy.y - py * ux.y) / determinant);
+            const float3 bitangent = normalize((-px * uy.x + py * ux.x) / determinant);
+            float3 mapped = buildingNormalMap.SampleBias(buildingSampler,
+                input.uv, lodBias).xyz * 2.0f - 1.0f;
+            mapped.xy *= materialTuning.y;
+            normal = normalize(tangent * mapped.x + bitangent * mapped.y +
+                normal * max(.05f, mapped.z));
+        }
+    }
     color.rgb = applyCityLighting(color.rgb,input.surface,input.visualFlags,
         input.worldPosition,normal,roughness,materialLuma);
     // Opt-in branch routing diagnostic. The post pass exposes this scene-linear
@@ -384,11 +438,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             emissionTint = lerp(float3(0.80f, 0.90f, 1.00f),
                 float3(1.00f, 0.82f, 0.56f), roomVariation);
         }
+        occupancy = saturate(occupancy * nightNearDensity(use));
         if (roomRandom < occupancy) {
             // Keep energy above one in the HDR target so bloom receives only
             // actually occupied rooms instead of an entire luminous facade.
             color.rgb += emissionTint * lerp(0.78f, 1.24f, roomVariation) *
-                nightFactor;
+                nightFactor * disasterTuning.w;
         }
     }
     if (input.surface == SurfaceWall && nightFactor > 0.001f) {
@@ -406,12 +461,18 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             asuint(cellX) * 0xc2b2ae35U ^ asuint(cellY) * 0x27d4eb2fU ^
             asuint(cellZ) * 0x165667b1U);
         const float occupied = float(farHash & 0xffffU) / 65535.0f;
-        const float activeFloor = smoothstep(0.56f, 0.78f, occupied);
+        const float farDensity = nightFarDensity(input.assetId < 10U ? 0U :
+            input.assetId < 20U ? 1U : input.assetId < 30U ? 2U :
+            input.assetId < 40U ? 4U : 3U);
+        const float occupancyShift = (1.0f - farDensity) * 0.24f;
+        const float activeFloor = smoothstep(0.56f + occupancyShift,
+            0.78f + occupancyShift, occupied);
         const float warmth = float((farHash >> 16U) & 0xffU) / 255.0f;
         const float3 farTint = lerp(float3(1.00f, 0.66f, 0.38f),
             float3(1.00f, 0.88f, 0.67f), warmth);
         color.rgb += farTint * (0.028f + activeFloor * 0.22f) *
-            farWindowBlend * nightFactor;
+            farWindowBlend * nightFactor * disasterTuning.w *
+            saturate(farDensity);
     }
     // Shared post-process atmosphere owns distance extinction.
     const float informationViewStrength=informationViewStrengthValue();
@@ -422,6 +483,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     }
     if(informationRegionsEnabled!=0U && informationDrawMode==1U)
         color.rgb=applyInformationColor(color.rgb,input.worldPosition,normal,sunDirection,false,false);
+    if (debugMode == 0U) {
+        color.rgb += float3(1.0f, .63f, .28f) *
+            disasterExplosionLight(input.worldPosition.xz,
+                input.worldPosition.y) * 2.2f;
+    }
     if(cinemaEnabled() && input.surface==SurfaceWindow && color.a>=.999f) color.a=1.4f;
     return color;
 }

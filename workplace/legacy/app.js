@@ -95,6 +95,10 @@ document.querySelectorAll('[data-new-game-preset]').forEach(button =>
   button.addEventListener('click', () => window.chrome?.webview?.postMessage({
     type:'newGamePreset', value:button.dataset.newGamePreset
   })));
+document.querySelectorAll('[data-new-game-guide]').forEach(button =>
+  button.addEventListener('click', () => window.chrome?.webview?.postMessage({
+    type:'newGameGuide', enabled:button.dataset.newGameGuide === 'true'
+  })));
 document.querySelectorAll('[data-audio-channel]').forEach(input =>
   input.addEventListener('input', () => window.chrome?.webview?.postMessage({
     type:'audioSettings', channel:input.dataset.audioChannel, value:Number(input.value)
@@ -317,6 +321,10 @@ window.applySystemScreens = state => {
   };
   document.getElementById('newWorldDifficultyNote').textContent = difficultyNotes[difficulty] || difficultyNotes.Normal;
   const gameMode = newWorld.mode || 'Standard';
+  document.getElementById('newWorldGuideRow').hidden = gameMode === 'Demo';
+  document.getElementById('newWorldGuideNote').hidden = gameMode === 'Demo';
+  document.querySelectorAll('[data-new-game-guide]').forEach(button =>
+    button.classList.toggle('selected', button.dataset.newGameGuide === String(Boolean(newWorld.tutorialEnabled))));
   document.getElementById('newWorldMode').textContent = gameMode;
   document.getElementById('newWorldModeNote').textContent = gameMode === 'Demo'
     ? uiString('DemoはStandardの資金・解禁を使い、プレイ実時間1時間で終了します。停止・メニュー・読み込み中は時間に含みません。',
@@ -364,11 +372,11 @@ window.applySystemScreens = state => {
   const tutorialCourse = localized(newWorld.tutorialCourse || 'はじめての都市');
   const english = (window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('en');
   document.getElementById('newWorldKicker').textContent = newWorld.tutorialEnabled
-    ? `${english ? 'Tutorial' : 'チュートリアル'}「${tutorialCourse}」/ TUTORIAL WORLD`
+    ? uiString('都市生成設定 / ガイド付き', 'NEW CITY / GUIDED')
     : localized('都市生成設定 / WORLD GENERATION');
   document.getElementById('newWorldNote').textContent = newWorld.tutorialEnabled
-    ? (english ? `Creates a new city for “${tutorialCourse}”. Progress is saved with the city.` :
-      `「${tutorialCourse}」を開始する新しい都市です。進行状況は都市と一緒に保存されます。`)
+    ? (english ? `Creates a new Standard city with the “${tutorialCourse}” guide. Progress is saved with this city.` :
+      `新しいStandard都市を作成し、「${tutorialCourse}」で案内します。進行状況はこの都市と一緒に保存されます。`)
     : japanMap
       ? uiString('地理院タイルの標高データを加工して作成。都市、道路、地形を自由に編集できます。国土地理院が制作したゲームマップではありません。',
         'Made from processed GSI elevation tiles. You can edit the city, roads and terrain. GSI did not create this game map.')
@@ -611,7 +619,10 @@ const toolData = {
       { label:'低密度', controls:['ZoneResidential'], zoneDensity:1 },
       { label:'中密度', controls:['ZoneResidential'], zoneDensity:2 },
       { label:'高密度', controls:['ZoneResidential'], zoneDensity:3 },
-      { label:'低密度複合', controls:['ZoneMixed'], zoneDensity:1 }
+      { label:'低密度複合', controls:['ZoneMixed'], zoneDensity:1 },
+      { label:'RCIO Auto', controls:['ZoneResidential'], zoneDensity:2, autoZone:'RCIO' },
+      { label:'RCO Auto', controls:['ZoneResidential'], zoneDensity:2, autoZone:'RCO' },
+      { label:'RC Auto', controls:['ZoneResidential'], zoneDensity:2, autoZone:'RC' }
     ],
     商業: [
       { label:'自由', controls:['ZoneClear'], zoneDensity:0 },
@@ -1580,6 +1591,10 @@ function renderChips(el, items, onPick) {
 }
 let activeContextKey = 'roads';
 let activeContextGenre = 'Local';
+document.getElementById('autoZoneRoads')?.addEventListener('change', event => {
+  const preset = document.querySelector('#contextGrid .chip.active')?.dataset.autoZone || 'RCIO';
+  window.chrome?.webview?.postMessage({type:'zoneAuto', preset, roadside:event.target.checked, activate:false});
+});
 function renderToolDetails(item, meta) {
   const details = document.getElementById('toolDetails');
   if (!details || !item || !meta) { if (details) details.hidden = true; return; }
@@ -1658,6 +1673,7 @@ function fillItems(items) {
     c.className = 'chip';
     c.dataset.label = label;
     c.dataset.controls = (item.controls || []).join(',');
+    if (item.autoZone) c.dataset.autoZone = item.autoZone;
     if (item.terrainMode) c.dataset.terrainMode = item.terrainMode;
     if (item.utilityKind) c.dataset.utilityKind = item.utilityKind;
     const unlocked = constructionItemUnlocked(activeContextKey, activeContextGenre, label);
@@ -3335,22 +3351,26 @@ document.querySelectorAll('.citizen-row.support input').forEach(input => {
 function money(n) {
   return '$' + Math.round(n).toLocaleString('en-US');
 }
+let citizenPreviewSequence = 0;
+let citizenPreviewKey = '';
 function renderCitizenPolicy(finance, draft = null) {
   if (!finance) return;
-  const policy = finance.citizenPolicy || {};
+  const values = draft || citizenPolicyDraft();
+  const key = JSON.stringify([values, finance.citizenPolicy?.population, finance.citizenPolicy?.baselineVisits, finance.healthcareOperatingCost, finance.totalBalance]);
+  if (key === citizenPreviewKey) return;
+  citizenPreviewKey = key;
+  window.chrome?.webview?.postMessage({type:'financeCitizenPolicyPreview', requestId:++citizenPreviewSequence,
+    fee0:values.fees[0], fee1:values.fees[1], fee2:values.fees[2],
+    support0:values.support[0], support1:values.support[1], support2:values.support[2]});
+}
+window.applyCitizenPolicyPreview = policy => {
+  if (policy.requestId !== citizenPreviewSequence) return;
   const population = (policy.population || [0,0,0]).map(Number);
-  const fees = draft?.fees || (finance.effectiveHealthcareFees || [0.5,1,1.5]).map(Number);
-  const support = draft?.support || (finance.effectiveHouseholdSupport || [0,0,0]).map(Number);
-  const elasticity = (finance.healthcareFeeElasticity || [0.5,0.25,0.1]).map(Number);
-  const totalPopulation = population.reduce((sum, value) => sum + value, 0);
   const baseline = Number(policy.baselineVisits) || 0;
-  const unitCost = (Number(finance.healthcareOperatingCost) || 0) / Math.max(1, baseline);
-  const collection = Number(finance.collectionEfficiency) || 0;
-  const access = fees.map((fee, index) => Math.max(.15, Math.min(1, Math.exp(-elasticity[index] * fee))));
-  const visits = access.map((value, index) => baseline * (totalPopulation > 0 ? population[index] / totalPopulation : 0) * value);
-  const feeRevenue = visits.reduce((sum, value, index) => sum + value * unitCost * fees[index] * collection, 0);
-  const supportExpense = support.reduce((sum, value, index) => sum + value * population[index], 0);
-  const net = feeRevenue - supportExpense;
+  const access = (policy.healthcareAccess || [1,1,1]).map(Number);
+  const feeRevenue = Number(policy.feeRevenue) || 0;
+  const supportExpense = Number(policy.supportExpense) || 0;
+  const net = Number(policy.netRevenue) || 0;
   document.getElementById('citizenFeeRevenue').textContent = money(feeRevenue);
   document.getElementById('citizenSupportExpense').textContent = money(supportExpense);
   const netElement = document.getElementById('citizenPolicyNet');
@@ -3359,13 +3379,16 @@ function renderCitizenPolicy(finance, draft = null) {
   const labels = [uiString('低所得','Low'), uiString('中所得','Middle'), uiString('高所得','High')];
   document.getElementById('healthcareAccessRows').innerHTML = access.map((value, index) =>
     `<div class="access-row"><span>${labels[index]}</span><i><b style="width:${value * 100}%"></b></i><span>${(value * 100).toFixed(1)}% / ${Math.round(population[index]).toLocaleString('en-US')}人</span></div>`).join('');
-  const avoided = Math.max(0, baseline - visits.reduce((sum, value) => sum + value, 0));
-  document.getElementById('citizenPolicyWarning').textContent = baseline > 0 ?
+  const avoided = Number(policy.avoidedVisits) || 0;
+  const warning = baseline > 0 ?
     uiString(`予測受診控え ${avoided.toFixed(1)}件 / 会計期間。給付は市民の可処分所得を下支えします。`,
       `Projected deferred care: ${avoided.toFixed(1)} visits per period. Benefits support disposable income.`) :
     uiString('医療施設の利用実績ができると、収入と受診控えを予測できます。',
       'Revenue and deferred-care forecasts appear after healthcare activity is recorded.');
-}
+  document.getElementById('citizenPolicyWarning').textContent = warning + ' ' +
+    uiString('決定値がすべて反映された場合の月次収支: ', 'Monthly balance after targets fully take effect: ') +
+    money(Number(policy.targetBalance) || 0);
+};
 function renderVBar(track, parts, maxTotal) {
   track.innerHTML = '';
   parts.forEach(p => {
@@ -3479,6 +3502,9 @@ function updateBudgetLive() {
 window.applyFinanceSnapshot = finance => {
   if (!finance) return;
   window.latestFinanceSnapshot = finance;
+  const constructionFreeze = document.getElementById('constructionFreeze');
+  if (constructionFreeze && document.activeElement !== constructionFreeze)
+    constructionFreeze.checked = finance.constructionFrozen === true;
   const financeNote = document.getElementById('financeNote');
   if (financeNote) {
     let railNote = document.getElementById('financeRailEstimate');
@@ -3616,6 +3642,15 @@ budgetAside.addEventListener('mouseleave', () => budgetTip.classList.remove('sho
 let issueTerm = 10;
 let selectedBondId = null;
 let lastDebtStatusRevision = 0;
+document.getElementById('restructureDebt')?.addEventListener('click', () => {
+  const haircut = Number(document.getElementById('restructureHaircut').value) / 100;
+  const termYears = Number(document.getElementById('restructureYears').value);
+  if (!Number.isFinite(haircut) || haircut < 0 || haircut > .5 || !Number.isInteger(termYears) || termYears < 1 || termYears > 30) return;
+  window.chrome?.webview?.postMessage({type:'financeDebt',action:'restructure',haircut,termYears});
+});
+document.getElementById('constructionFreeze')?.addEventListener('change', event => {
+  window.chrome?.webview?.postMessage({type:'constructionFreeze',frozen:event.target.checked});
+});
 function debtCapacity(finance, term = issueTerm) {
   return Number(finance?.[`borrowingCapacity${term}`]) || 0;
 }
@@ -3624,22 +3659,30 @@ function offerRate(finance = window.latestFinanceSnapshot) {
 }
 function bondRemainingPeriods(bond, finance) {
   const perYear = Math.max(1, Number(finance.periodsPerYear) || 12);
-  return Math.max(0, Number(bond.issuedPeriod) + Number(bond.termYears) * perYear -
+  const maturity = Number(bond.maturityPeriod) || Number(bond.issuedPeriod) + Number(bond.termYears) * perYear;
+  return Math.max(0, maturity -
     (Number(finance.fiscalPeriod) || 0));
 }
 function debtStatusText(code) {
   const labels = {
+    restructured:uiString('債務を再編しました。信用回復に向けて都市の運営を続けられます。', 'Debt restructured. Continue operating the city to restore credit.'),
     issued:uiString('市債を発行し、発行額を手元資金へ反映しました。', 'Bond issued; proceeds were added to cash.'),
     redeemed:uiString('選択した市債を繰上償還しました。', 'The selected bond was redeemed early.'),
     refinanced:uiString('選択した市債を現在の提示条件で借り換えました。', 'The selected bond was refinanced at the current terms.'),
     limit:uiString('債務上限または債務返済比率を超えるため発行できません。', 'Issuance would exceed the debt or debt-service limit.'),
     funds:uiString('手元資金が不足しているため繰上償還できません。', 'Cash is insufficient for early redemption.'),
-    unchanged:uiString('同じ条件のため借換えは行われませんでした。', 'Refinancing was skipped because the terms are unchanged.'),
+    unchanged:uiString('現在の条件では債務の変更は行われませんでした。', 'Debt was unchanged under the current conditions.'),
     invalid:uiString('市債操作の入力が不正です。', 'The bond request is invalid.')
   };
   return labels[code] || uiString('銘柄を選択すると償還・借換えできます。', 'Select a bond to redeem or refinance it.');
 }
 function renderDebt(finance) {
+  const phase = Number(finance.creditPhase) || 0;
+  const phases = [uiString('通常','Normal'),uiString('信用注意','Watch'),uiString('債務不履行','Municipal Default'),uiString('債務再編','Restructuring'),uiString('信用回復中','Recovery')];
+  const creditStatus = document.getElementById('municipalCreditStatus');
+  if (creditStatus) creditStatus.textContent = `${phases[phase] || phases[0]} · ${uiString('信用','Credit')} ${Math.round(100 * (Number(finance.creditScore) || 0))}/100 · ${uiString('債務/GDP','Debt/GDP')} ${(100 * (Number(finance.debtToProduct) || 0)).toFixed(1)}% · ${uiString('今後1年の満期','Maturities in next year')} ${money(Number(finance.maturityDueNextYear) || 0)}`;
+  const restructuring = document.getElementById('municipalRestructuring');
+  if (restructuring) restructuring.hidden = phase !== 2 && phase !== 3;
   const bonds = Array.isArray(finance.bonds) ? [...finance.bonds] : [];
   bonds.sort((a, b) => bondRemainingPeriods(a, finance) - bondRemainingPeriods(b, finance));
   if (selectedBondId !== null && !bonds.some(bond => Number(bond.id) === selectedBondId)) selectedBondId = null;

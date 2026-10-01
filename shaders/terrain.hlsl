@@ -57,7 +57,7 @@ bool cinemaEnabled() { return informationWeatherPacked >= 4.0f; }
 #include "cinematic.hlsli"
 
 float3 sceneAmbientColor() {
-    return lerp(float3(0.120f, 0.135f, 0.170f),
+    return lerp(float3(0.120f, 0.135f, 0.170f) * nightAmbientScale(),
         float3(0.30f, 0.36f, 0.44f), daylight);
 }
 
@@ -978,14 +978,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         terrainSpec * (0.010f + (1.0f - surface_roughness) * 0.075f + highland * 0.012f) * sunColor * daylight +
         moonSpec * (0.012f + highland * 0.016f) * moonColor);
     if (cinemaEnabled()) {
-        lit=color*cinemaAmbient(normal,daylight,nightFactor,wetness)+
+        lit=color*cinemaAmbient(normal,daylight, nightFactor * nightAmbientScale(),wetness)+
             cinemaDirect(color,normal,-normalize(cameraRow2.xyz),sun,
                 lerp(surface_roughness,.76f,wetness),.035f)*sunColor*3.5f*(1-wetness*.68f)*shadow*daylight+
             color*moonColor*moonNdotl*.20f;
     }
     const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
+    const bool japan_ocean = (fixture == 5U || fixture == 6U) &&
+        altitude <= 0.05f;
     const bool on_water = input.waterDepth > -1.5f && water_type != 0 &&
-        (shore_packed >= 0.78f || national_lod > 0.0f);
+        (japan_ocean || shore_packed >= 0.78f || national_lod > 0.0f);
     if (!on_water && national_lod < 1.0f) {
         // Damp soil and rock respond most on upward faces. Keep the highlight
         // broad and bounded so wet terrain reads as wet rather than metallic.
@@ -997,6 +999,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (on_water) {
         float3 water_col = water_type == 1 ? float3(0.07f, 0.22f, 0.42f) :
             (water_type == 3 ? float3(0.08f, 0.20f, 0.28f) : float3(0.10f, 0.28f, 0.36f));
+        if (fixture == 5U || fixture == 6U)
+            water_col = float3(0.10f, 0.18f, 0.21f);
         // The national presentation is effectively an orbital exposure. Deep
         // ocean should merge into the night background instead of reading as
         // the edge of a bright blue rectangular terrain tile.
@@ -1033,7 +1037,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 terrainEyeRelative - terrainPositionRelative) :
                 -normalize(cameraRow2.xyz);
             lit=cinemaWater(input.worldPosition.xz,overviewView,
-                sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth);
+                sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth,
+                waterTuning.x);
         }
         if (national_lod < .001f && (fixture == 5U || fixture == 6U))
             lit = max(lit, float3(0.035f, 0.085f, 0.155f));
@@ -1076,6 +1081,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         aerialAlbedo = lerp(aerialAlbedo, exposedRock,
             mountain * (0.24f + nationalSlope * 0.58f));
         aerialAlbedo = lerp(aerialAlbedo, summit, alpine * 0.72f);
+        const float aerialLuma = dot(aerialAlbedo,
+            float3(.2126f, .7152f, .0722f));
+        aerialAlbedo = saturate(lerp(aerialLuma.xxx, aerialAlbedo,
+            decalTuning.w));
 
         // A camera-side moon key and a weak opposing fill preserve both sides
         // of mountain ranges. This is DEM hillshade, not texture-baked relief,
@@ -1084,13 +1093,32 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float3 aerialFill = normalize(float3(0.42f, 0.82f, 0.39f));
         const float keyLight = saturate(dot(normal, aerialKey));
         const float fillLight = saturate(dot(normal, aerialFill));
-        const float reliefShade = 0.43f + keyLight * 0.74f + fillLight * 0.16f;
+        const float reliefShade = lerp(1.0f,
+            0.43f + keyLight * 0.74f + fillLight * 0.16f,
+            disasterTuning.z);
         const float landVariation = 0.88f + regionalCover * 0.16f +
             (fieldCover - 0.5f) * 0.08f;
         const float3 aerialExposure = aerialAlbedo * reliefShade * landVariation;
         lit = lerp(lit, aerialExposure, national_land_lod);
     }
 
+    if (debugMode == 0U) {
+        const float waveCrest = disasterWaveCrest(input.worldPosition.xz);
+        if (on_water) {
+            const float foam = saturate(waveCrest * 0.82f);
+            lit = lerp(lit * (1.0f - waveCrest * 0.24f),
+                float3(.68f, .82f, .86f), foam);
+        } else if (input.worldPosition.y < waterLevel + 2.0f) {
+            const float spray = waveCrest * (1.0f - smoothstep(
+                waterLevel - 0.5f, waterLevel + 2.0f,
+                input.worldPosition.y));
+            lit = lerp(lit, float3(.32f, .45f, .48f),
+                saturate(spray * .48f));
+        }
+        lit += float3(1.0f, .63f, .28f) *
+            disasterExplosionLight(input.worldPosition.xz,
+                input.worldPosition.y) * 2.2f;
+    }
     float3 debug = lit;
     if (debugMode == 1) {
         debug = float3(soil_f * 0.55f + rock_f * 0.55f + shore_f * 0.85f,
@@ -1142,6 +1170,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     // behind it, so shores must not blend with the low safety plane anymore.
     if(informationRegionsEnabled!=0U && informationDrawMode==2U && input.waterDepth<=.01f && debugMode==0U)
         debug=applyInformationColor(debug,input.worldPosition,diagnostic_normal,sunDirection,true,false);
-    return float4(debug,debugMode==0U && on_water && national_lod<.001f ?
+    // Japan's terrain-owned ocean already has its own water lighting. The
+    // screen-space reflection pass turns this broad surface into solid blue.
+    return float4(debug,debugMode==0U && on_water && national_lod<.001f &&
+        fixture != 5U && fixture != 6U ?
         2.5f : 1.0f);
 }

@@ -1,0 +1,11 @@
+Use case: stylized-concept
+Asset type: 512x512 opaque game texture atlas for mid/far rooftop equipment
+Primary request: Four equal orthographic material panels in a 2x2 square atlas.
+Upper-left: gray metal HVAC side with horizontal louvers and dark recessed slits.
+Upper-right: HVAC top with a centered circular dark fan grille and concentric rings.
+Lower-left: stainless rooftop header water tank with seams and small bolts.
+Lower-right: gray electrical service cabinet door with hinges and latch.
+Composition: Each panel fills its quadrant. Four-pixel neutral gutter between panels; no outside margin.
+Lighting: Flat and even, with local recess occlusion only.
+Constraints: No perspective, cast shadow, text, logos, labels, scenery, sky, gradient, or blank space.
+Generation: OpenAI built-in imagegen, square RGB output resized from 1254x1254 to 512x512 with Lanczos filtering.

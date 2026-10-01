@@ -43,13 +43,14 @@ public:
     void set_ambient_mix(const AmbientMix& mix) noexcept override;
     void set_settings(const AudioSettings& settings) noexcept override;
     void set_music_gain(float gain) noexcept override;
+    void set_music_paused(bool paused) noexcept override;
     [[nodiscard]] std::size_t active_voice_count() const noexcept override;
     [[nodiscard]] std::size_t active_voice_count(AudioAssetId asset) const noexcept override;
 
     void update_listener(float x, float y, float z, float yaw_radians,
         float frame_delta_seconds, bool physical_listener_motion = false) noexcept;
     void update_train_motors(std::span<const TrainMotorEmitter> emitters,
-        float simulation_delta_seconds) noexcept;
+        float simulation_delta_seconds, float motor_gain = 1.0F) noexcept;
     void update_level_crossings(std::span<const LevelCrossingAudioEmitter> emitters) noexcept;
     void update_train_approach_chimes(std::span<const TrainApproachChime> chimes) noexcept;
 

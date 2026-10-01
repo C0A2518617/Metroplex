@@ -83,7 +83,7 @@ void capture_production_car_pair(const std::filesystem::path& directory) {
         static_cast<void>(graphics::build_representative_road_activity(source,statistics,
             0.0,nullptr,&bounds,config,nullptr,nullptr,&scene));
         if (scene.actor_count!=1U || scene.groups.empty() ||
-            scene.groups.front().template_key/72U!=0U ||
+            scene.groups.front().template_key/graphics::road_actor_templates_per_lod!=0U ||
             scene.groups.front().instances.front().stable_id!=
                 seed_scene.groups.front().instances.front().stable_id)
             throw std::runtime_error("camera-reference LOD changed or demoted the production car");
@@ -156,7 +156,7 @@ int main(int argc,char** argv) {
         }
         const auto publish=[&](std::uint32_t copies) {
             graphics::RoadActorInstanceScene next;
-            for(std::uint32_t key=0U;key<216U;++key) {
+            for(std::uint32_t key=0U;key<graphics::road_actor_template_count;++key) {
                 graphics::RoadActorInstanceGroup entry;
                 entry.template_key=key;entry.geometry=geometry;
                 for(std::uint32_t i=0U;i<copies;++i) {
@@ -167,14 +167,14 @@ int main(int argc,char** argv) {
                 entry.instances.push_back(hidden);
                 next.groups.push_back(std::move(entry));
             }
-            next.actor_count=216U*(copies+1U);
+            next.actor_count=graphics::road_actor_template_count*(copies+1U);
             renderer.set_road_actor_instances(std::move(next),.05);
         };
         const auto verify=[&](std::size_t expected_visible,std::size_t max_creations) {
             renderer.begin_resource_uploads();renderer.render_frame();
             const auto& frame=renderer.frame_metrics();
-            if(frame.compact_actor_visible!=expected_visible||frame.compact_actor_culled!=216U||
-                frame.compact_actor_draws!=432U||frame.resource_creations>max_creations||
+            if(frame.compact_actor_visible!=expected_visible||frame.compact_actor_culled!=graphics::road_actor_template_count||
+                frame.compact_actor_draws!=(2U*graphics::road_actor_template_count)||frame.resource_creations>max_creations||
                 frame.compact_actor_geometry_resources!=2U||frame.compact_actor_instance_resources!=2U) {
                 std::cerr<<"packed actor population/allocation regression: visible="<<frame.compact_actor_visible
                     <<" culled="<<frame.compact_actor_culled<<" draws="<<frame.compact_actor_draws
@@ -183,24 +183,24 @@ int main(int argc,char** argv) {
             // Two frame slots, at most four streams each, geometric growth <2x.
             const auto maximum_capacity=2U*2U*4U*expected_visible*64U;
             if(frame.compact_actor_instance_capacity_bytes>maximum_capacity||
-                frame.compact_actor_geometry_bytes>216U*(3U*sizeof(graphics::RoadRenderVertex)+18U)+512U) {
+                frame.compact_actor_geometry_bytes>graphics::road_actor_template_count*(3U*sizeof(graphics::RoadRenderVertex)+18U)+512U) {
                 std::cerr<<"packed actor memory accounting/capacity regression\n";return false;
             }
             return true;
         };
-        // All 215 new templates appear in the same frame. No staged presentation.
+        // All remaining templates appear in the same frame. No staged presentation.
         publish(1U);
-        if(!verify(216U,2U)||!verify(216U,1U)||!verify(216U,0U)) return 6;
+        if(!verify(graphics::road_actor_template_count,2U)||!verify(graphics::road_actor_template_count,1U)||!verify(graphics::road_actor_template_count,0U)) return 6;
         // Each slot grows once, even though every template and cascade grows.
         publish(8U);
-        if(!verify(1728U,1U)||!verify(1728U,1U)||!verify(1728U,0U)) return 7;
+        if(!verify((8U*graphics::road_actor_template_count),1U)||!verify((8U*graphics::road_actor_template_count),1U)||!verify((8U*graphics::road_actor_template_count),0U)) return 7;
         const auto resident_bytes=renderer.frame_metrics().compact_actor_instance_capacity_bytes;
         renderer.set_road_actor_instances({});
         renderer.begin_resource_uploads();renderer.render_frame();
         if(renderer.frame_metrics().compact_actor_visible!=0U||renderer.frame_metrics().compact_actor_draws!=0U||
             renderer.frame_metrics().resource_creations!=0U) return 8;
         publish(8U);
-        if(!verify(1728U,0U)||renderer.frame_metrics().compact_actor_instance_capacity_bytes!=resident_bytes) return 9;
+        if(!verify((8U*graphics::road_actor_template_count),0U)||renderer.frame_metrics().compact_actor_instance_capacity_bytes!=resident_bytes) return 9;
         renderer.shutdown();window.destroy();
         if(renderer.frame_metrics().compact_actor_geometry_resources!=0U||
             renderer.frame_metrics().compact_actor_instance_capacity_bytes!=0U) return 10;

@@ -148,7 +148,7 @@ void crisis_recovery_and_save_tests() {
     CHECK(GameSession::crisis_cause_name(CrisisCause::PopulationLoss).find(
         "reached 25 residents") != std::string_view::npos);
     CHECK(warning.distress_ticks == 21U);
-    CHECK(warning.ticks_until_failure == warning.grace_ticks - warning.distress_ticks);
+    CHECK(warning.ticks_until_failure == 0U); // Fiscal distress permits continued operation.
     CHECK(!warning.terminal);
 
     session.tick(23U, established);

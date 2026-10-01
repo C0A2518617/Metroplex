@@ -178,6 +178,8 @@ bool PowerNetwork::add_line(PowerLine line) {
 
 bool PowerNetwork::add_generator(PowerGenerator generator) {
     if (generator.id == 0 || generator.node == 0 || !finite_nonnegative(generator.capacity) ||
+        !std::isfinite(generator.condition) || generator.condition < 0.0 || generator.condition > 1.0 ||
+        !std::isfinite(generator.minimum_output_fraction) || generator.minimum_output_fraction < 0.0 || generator.minimum_output_fraction > 1.0 ||
         !node_ids_.contains(generator.node) || !generator_ids_.insert(generator.id).second) return false;
     generators_.push_back(generator); ++network_generation_; return true;
 }
@@ -244,6 +246,38 @@ bool PowerNetwork::set_generator_enabled(std::uint64_t generator_id, bool enable
     return false;
 }
 
+bool PowerNetwork::advance_generator_age(std::uint64_t elapsed_ticks, GeneratorAgeingConfig config) {
+    if (elapsed_ticks == 0 || config.service_life_ticks == 0 ||
+        !std::isfinite(config.minimum_output_fraction) || config.minimum_output_fraction < 0.0 ||
+        config.minimum_output_fraction > 1.0 || !std::isfinite(config.failure_condition) ||
+        config.failure_condition < 0.0 || config.failure_condition > 1.0) return false;
+    bool changed = false;
+    for (auto& generator : generators_) {
+        if (generator.failed) continue;
+        generator.age_ticks = elapsed_ticks > std::numeric_limits<std::uint64_t>::max() - generator.age_ticks ?
+            std::numeric_limits<std::uint64_t>::max() : generator.age_ticks + elapsed_ticks;
+        generator.condition = std::clamp(1.0 - static_cast<double>(generator.age_ticks) /
+            static_cast<double>(config.service_life_ticks), 0.0, 1.0);
+        generator.minimum_output_fraction = config.minimum_output_fraction;
+        if (generator.condition <= config.failure_condition) generator.failed = true;
+        changed = true;
+    }
+    if (changed) ++network_generation_;
+    return changed;
+}
+
+bool PowerNetwork::repair_generator(std::uint64_t generator_id) {
+    for (auto& generator : generators_) if (generator.id == generator_id) {
+        if (generator.condition >= 1.0 && !generator.failed && generator.age_ticks == 0) return false;
+        generator.age_ticks = 0;
+        generator.condition = 1.0;
+        generator.failed = false;
+        ++network_generation_;
+        return true;
+    }
+    return false;
+}
+
 bool PowerNetwork::set_line_enabled(std::uint64_t line_id, bool enabled) {
     for (auto& line : lines_) if (line.id == line_id) {
         if (line.enabled != enabled) { line.enabled = enabled; ++network_generation_; }
@@ -254,7 +288,10 @@ bool PowerNetwork::set_line_enabled(std::uint64_t line_id, bool enabled) {
 
 bool PowerNetwork::validate() const noexcept {
     for (const auto& line : lines_) if (!finite_nonnegative(line.capacity) || !node_ids_.contains(line.from) || !node_ids_.contains(line.to)) return false;
-    for (const auto& generator : generators_) if (!finite_nonnegative(generator.capacity) || !node_ids_.contains(generator.node)) return false;
+    for (const auto& generator : generators_) if (!finite_nonnegative(generator.capacity) ||
+        !std::isfinite(generator.condition) || generator.condition < 0.0 || generator.condition > 1.0 ||
+        !std::isfinite(generator.minimum_output_fraction) || generator.minimum_output_fraction < 0.0 || generator.minimum_output_fraction > 1.0 ||
+        !node_ids_.contains(generator.node)) return false;
     for (const auto& demand : demands_) if (!finite_nonnegative(demand.demand) || !node_ids_.contains(demand.node)) return false;
     return true;
 }
@@ -294,12 +331,14 @@ PowerServiceMetrics PowerNetwork::solve() {
     island_index.reserve(metrics_.islands.size());
     for (std::size_t index = 0; index < metrics_.islands.size(); ++index) island_index.emplace(metrics_.islands[index].id, index);
     std::vector<Amount> supplies; supplies.reserve(generators_.size());
-    for (const auto& generator : generators_) if (generator.enabled) {
-        metrics_.available_generation += generator.capacity;
-        supplies.push_back({generator.id, generator.node, generator.capacity});
-        metrics_.generator_dispatch.push_back({generator.id, generator.capacity, 0.0});
+    for (const auto& generator : generators_) if (generator.enabled && !generator.failed) {
+        const double effective_capacity = generator.capacity * (generator.minimum_output_fraction +
+            (1.0 - generator.minimum_output_fraction) * generator.condition);
+        metrics_.available_generation += effective_capacity;
+        supplies.push_back({generator.id, generator.node, effective_capacity});
+        metrics_.generator_dispatch.push_back({generator.id, effective_capacity, 0.0});
         const auto node = node_index.find(generator.node);
-        if (node != node_index.end()) metrics_.islands[island_index[island_for_node[node->second]]].available_generation += generator.capacity;
+        if (node != node_index.end()) metrics_.islands[island_index[island_for_node[node->second]]].available_generation += effective_capacity;
     }
     std::vector<Amount> sinks; sinks.reserve(demands_.size());
     for (const auto& demand : demands_) {

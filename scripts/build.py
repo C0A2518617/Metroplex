@@ -1,20 +1,24 @@
 from __future__ import annotations
 
 import argparse
+import os
+from pathlib import Path
 import subprocess
+import sys
 
 
-def run(*args: str) -> None:
-    print("$", " ".join(args))
-    subprocess.run(args, check=True)
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Compatibility helper for the canonical build.bat")
+    parser.add_argument("--config", choices=("web-ui-release", "dev", "release"), default="web-ui-release")
+    parser.add_argument("--clean", action="store_true")
+    args = parser.parse_args(argv)
+    if args.config != "web-ui-release":
+        print(f"[Metroplex] Legacy --config {args.config}: using mandatory web-ui-release via build.bat.", file=sys.stderr)
+    root = Path(__file__).resolve().parents[1]
+    action = "rebuild" if args.clean else "build"
+    return subprocess.run([os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", "build.bat", action],
+                          cwd=root, check=False).returncode
 
 
-parser = argparse.ArgumentParser(description="Thin Metroplex CMake helper")
-parser.add_argument("--config", choices=("dev", "release"), default="dev")
-parser.add_argument("--clean", action="store_true")
-args = parser.parse_args()
-
-if args.clean:
-    run("cmake", "--build", "--preset", args.config, "--target", "clean")
-run("cmake", "--preset", args.config)
-run("cmake", "--build", "--preset", args.config)
+if __name__ == "__main__":
+    raise SystemExit(main())

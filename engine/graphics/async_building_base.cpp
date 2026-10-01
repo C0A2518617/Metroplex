@@ -35,6 +35,7 @@ struct AsyncBuildingBase::State {
         std::filesystem::path root;
         std::shared_ptr<const terrain::TerrainHeightfield> terrain;
         std::uint64_t tick = 0, epoch = 0, sequence = 0, reset_generation = 0;
+        GrowableMeshLayer layer = GrowableMeshLayer::CompactBase;
     };
     struct Output { BuildingBaseResult result; std::uint64_t sequence = 0; };
     std::atomic<std::uint64_t> sequence{0};
@@ -78,7 +79,7 @@ struct AsyncBuildingBase::State {
                 // grounding can use the smaller fitted asset footprint. A
                 // terrain edit between those probes must still invalidate it.
                 const auto identity = combine(combine(input->epoch, input->reset_generation),
-                    input->terrain->render_content_hash());
+                    combine(input->terrain->render_content_hash(),static_cast<unsigned>(input->layer)));
                 scene->revision = combine(1469598103934665603ULL, identity);
                 scene->static_revision = combine(growable_building_body_revision(input->buildings,
                     input->terrain.get(), 0U, &grounding), identity);
@@ -98,7 +99,7 @@ struct AsyncBuildingBase::State {
                         const auto region = coordinate.bounds();
                         if (!build_growable_building_mesh(input->buildings, input->catalog, input->root,
                             input->terrain.get(), input->tick, replacement->mesh, &replacement->metrics,
-                            &output.result.error, {true,0,0,260}, GrowableMeshLayer::CompactBase, &region)) {
+                            &output.result.error, {true,0,0,260}, input->layer, &region)) {
                             if (output.result.error.empty()) output.result.error = "building base tile build failed";
                             return output;
                         }
@@ -143,7 +144,7 @@ void AsyncBuildingBase::invalidate() {
 }
 void AsyncBuildingBase::request(const building::ParcelBuildingSystem& buildings,
     const assets::GrowableBuildingCatalog& catalog, const std::filesystem::path& root,
-    const terrain::TerrainHeightfield& terrain, std::uint64_t tick, std::uint64_t scene_epoch) {
+    const terrain::TerrainHeightfield& terrain, std::uint64_t tick, std::uint64_t scene_epoch, GrowableMeshLayer layer) {
     auto& state = *state_;
     if (!state.terrain_snapshot || state.terrain_snapshot->render_content_hash()!=terrain.render_content_hash()) {
         state.terrain_snapshot = terrain.render_world_snapshot();
@@ -151,6 +152,7 @@ void AsyncBuildingBase::request(const building::ParcelBuildingSystem& buildings,
     auto snapshot = std::make_shared<State::Snapshot>();
     snapshot->buildings = buildings; snapshot->catalog = catalog; snapshot->root = root;
     snapshot->terrain = state.terrain_snapshot; snapshot->tick = tick; snapshot->epoch = scene_epoch;
+    snapshot->layer = layer==GrowableMeshLayer::FarBase?layer:GrowableMeshLayer::CompactBase;
     snapshot->reset_generation = state.reset_generation;
     snapshot->sequence = ++state.sequence;
     state.pending = std::move(snapshot);

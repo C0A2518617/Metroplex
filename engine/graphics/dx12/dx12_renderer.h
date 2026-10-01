@@ -3,6 +3,7 @@
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/upload_delta.h"
 #include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/visual_tuning.h"
 #include "engine/graphics/information_view.h"
 #include "engine/graphics/fallback_building_mesh.h"
 #include "engine/graphics/road_render.h"
@@ -121,6 +122,11 @@ public:
         std::span<const BuildingVisualPage> pages,
         const BuildingAssetCatalog& assets);
     void set_water_mesh(const RoadRenderMesh& mesh);
+    // Small event-owned crest geometry. It updates independently of terrain
+    // residency and can be cleared with an empty mesh when the wave ends.
+    void set_disaster_water_mesh(RoadRenderMesh mesh) {
+        pending_disaster_water_ = std::move(mesh); ++disaster_water_revision_;
+    }
     // Static rail topology/station geometry and moving train geometry have
     // separate revisions. Detailed moving actors use device-local buffers,
     // with fence-owned staging only when their visual revision changes.
@@ -130,6 +136,29 @@ public:
     void set_rail_train_mesh(RoadRenderMesh&& mesh);
     void set_placed_props_mesh(RoadRenderMesh mesh) {
         pending_props_ = std::move(mesh); ++props_revision_;
+    }
+    // Animated collapse fragments are an independent small batch; updating
+    // them never copies or reuploads the authored city or placed props.
+    void set_building_debris_mesh(RoadRenderMesh mesh) {
+        pending_debris_ = std::move(mesh); ++debris_revision_;
+    }
+    // Event strength is transient (zero outside an active quake); the two
+    // Inspector gains in VisualTuningValues remain persistent preferences.
+    void set_disaster_shake(float center_x, float center_z, float radius_m,
+        float strength, float phase_radians) noexcept {
+        disaster_shake_ = {center_x, center_z, radius_m, strength, phase_radians};
+    }
+    // The event system supplies its current radial front and transient strength.
+    // Zero strength removes the effect without changing persistent Inspector gains.
+    void set_disaster_wave(float center_x, float center_z, float front_radius_m,
+        float width_m, float strength, float phase_radians) noexcept {
+        disaster_wave_ = {center_x, center_z, front_radius_m, width_m,
+            strength, phase_radians};
+    }
+    void set_disaster_explosion(float center_x, float center_z, float radius_m,
+        float strength, float phase_radians) noexcept {
+        disaster_explosion_ = {center_x, center_z, radius_m,
+            strength, phase_radians};
     }
     // Authored growable buildings are static world geometry. Keeping them out
     // of the cursor/overlay preview prevents a full-city CPU copy and upload
@@ -237,6 +266,61 @@ public:
     void set_draw_distance_scale(double scale) noexcept {
         draw_distance_scale_ = scale < 0.5 ? 0.5 : (scale > 2.0 ? 2.0 : scale);
     }
+    void set_visual_tuning(const VisualTuningValues& tuning) noexcept {
+        if (visual_tuning_.get(VisualTuningId::GpuTimeBudgetMs) !=
+            tuning.get(VisualTuningId::GpuTimeBudgetMs)) {
+            gpu_budget_controller_.reset();
+            vegetation_visibility_dirty_ = true;
+        }
+        if (visual_tuning_.get(VisualTuningId::ShadowDistance) !=
+            tuning.get(VisualTuningId::ShadowDistance) ||
+            visual_tuning_.get(VisualTuningId::DetailPixelThreshold) !=
+                tuning.get(VisualTuningId::DetailPixelThreshold) ||
+            visual_tuning_.get(VisualTuningId::DetailRadius) !=
+                tuning.get(VisualTuningId::DetailRadius) ||
+            visual_tuning_.get(VisualTuningId::VegetationDetail) !=
+                tuning.get(VisualTuningId::VegetationDetail) ||
+            visual_tuning_.get(VisualTuningId::GpuNearRadiusLimit) !=
+                tuning.get(VisualTuningId::GpuNearRadiusLimit) ||
+            visual_tuning_.get(VisualTuningId::GpuShadowCascadeLimit) !=
+                tuning.get(VisualTuningId::GpuShadowCascadeLimit) ||
+            visual_tuning_.get(VisualTuningId::ShadowCascadeSpread) !=
+                tuning.get(VisualTuningId::ShadowCascadeSpread))
+            vegetation_visibility_dirty_ = true;
+        for (const auto& descriptor : visual_tuning_descriptors()) {
+            if (visual_tuning_.get(descriptor.id) != tuning.get(descriptor.id)) {
+                temporal_history_valid_ = false;
+                break;
+            }
+        }
+        visual_tuning_ = tuning;
+    }
+    [[nodiscard]] const VisualTuningValues& visual_tuning() const noexcept {
+        return visual_tuning_;
+    }
+    [[nodiscard]] VisualGpuBudgetStatus gpu_budget_status() const noexcept {
+        return gpu_budget_controller_.status(visual_tuning_);
+    }
+    // CPU road/actor/building LOD callers use the same effective limits as
+    // this renderer. Requested Inspector values remain separately persisted.
+    [[nodiscard]] VisualTuningValues effective_visual_tuning() const noexcept {
+        auto effective = visual_tuning_;
+        const auto budget = gpu_budget_status();
+        const float near_scale = std::max(.1F, budget.detail_scale);
+        (void)effective.set(VisualTuningId::DetailPixelThreshold,
+            visual_tuning_.get(VisualTuningId::DetailPixelThreshold) / near_scale);
+        (void)effective.set(VisualTuningId::DetailRadius,
+            visual_tuning_.get(VisualTuningId::DetailRadius) * near_scale);
+        (void)effective.set(VisualTuningId::MaterialBump,
+            budget.material_scale < .75F ? 0.0F :
+                visual_tuning_.get(VisualTuningId::MaterialBump) * budget.material_scale);
+        (void)effective.set(VisualTuningId::DecalStrength,
+            budget.material_scale < .5F ? 0.0F :
+                visual_tuning_.get(VisualTuningId::DecalStrength) * budget.material_scale);
+        (void)effective.set(VisualTuningId::DecalFadeDistance,
+            visual_tuning_.get(VisualTuningId::DecalFadeDistance) * budget.material_scale);
+        return effective;
+    }
     void set_visual_quality(std::uint32_t quality) noexcept {
         const auto clamped = quality > 2U ? 2U : quality;
         if (clamped != visual_quality_ || cinematic_ != (quality == 3U)) temporal_history_valid_ = false;
@@ -340,6 +424,7 @@ public:
         // geometry must not recursively change the number it is displaying.
         std::size_t scene_draw_calls = 0;
         std::size_t scene_triangles = 0;
+        std::size_t vegetation_color_instances = 0;
         std::size_t instances = 0;
         std::size_t rebuild_count = 0;
         std::size_t visible_pages = 0;
@@ -497,6 +582,7 @@ private:
     void create_building_mesh(const BuildingAssetCatalog& assets);
     void create_building_textures();
     void create_road_textures();
+    void create_material_normal_maps();
     void write_scene_sampling_descriptors();
     void create_depth_buffer();
     void create_shadow_resources();
@@ -661,6 +747,7 @@ private:
     std::array<bool, 3U> staged_road_lod_has_allocated_{};
     CorridorRenderLod active_road_lod_ = CorridorRenderLod::Near;
     struct GpuTerrainPage {
+        bool contains_edited_terrain = false;
         std::unique_ptr<Dx12Buffer> vertices;
         std::unique_ptr<Dx12Buffer> indices;
         std::unique_ptr<Dx12Buffer> visual_values;
@@ -731,6 +818,7 @@ private:
     std::vector<FallbackBuildingMeshPrototype> building_mesh_prototypes_;
     std::uint64_t building_mesh_catalog_hash_ = 0U;
     Microsoft::WRL::ComPtr<ID3D12Resource> building_texture_array_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> building_normal_map_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> building_texture_heap_;
     std::uint32_t building_texture_slices_ = 0;
     std::size_t building_texture_bytes_ = 0;
@@ -858,6 +946,7 @@ private:
     std::array<std::vector<std::uint64_t>, shadow_cascade_count_> shadow_key_scratch_;
     std::uint64_t authored_visibility_revision_ = 0;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_texture_array_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> road_normal_map_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> road_texture_heap_;
     std::uint32_t road_texture_slices_ = 0;
     std::size_t road_texture_bytes_ = 0;
@@ -889,6 +978,12 @@ private:
     std::uint64_t water_buffer_revisions_[frame_count]{};
     RoadRenderMesh pending_water_;
     std::uint64_t water_revision_ = 1;
+    std::unique_ptr<Dx12Buffer> disaster_water_vertex_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> disaster_water_index_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> disaster_water_traffic_buffers_[frame_count];
+    std::uint64_t disaster_water_buffer_revisions_[frame_count]{};
+    RoadRenderMesh pending_disaster_water_;
+    std::uint64_t disaster_water_revision_ = 1;
     std::unique_ptr<Dx12Buffer> rail_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> rail_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> rail_traffic_buffers_[frame_count];
@@ -942,8 +1037,8 @@ private:
         std::uint32_t index_count = 0U;
         float bounds_radius = 0.25F;
     };
-    // 72 semantic/animation templates at each of three geometry LOD tiers.
-    std::array<RoadActorInstanceTemplate,216U> road_actor_instance_templates_{};
+    // Keep GPU residency in step with the shared actor catalogue and LOD keys.
+    std::array<RoadActorInstanceTemplate,road_actor_template_count> road_actor_instance_templates_{};
     // Only the fence-complete slot is rewritten or grown. Power-of-two capacity
     // is bounded by twice its peak population; no per-template/pass allocations.
     std::unique_ptr<Dx12Buffer> road_actor_instance_arenas_[frame_count];
@@ -959,6 +1054,15 @@ private:
     std::unique_ptr<Dx12Buffer> props_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> props_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> props_traffic_buffers_[frame_count];
+    RoadRenderMesh pending_debris_;
+    std::array<float, 5> disaster_shake_{};
+    std::array<float, 6> disaster_wave_{};
+    std::array<float, 5> disaster_explosion_{};
+    std::uint64_t debris_revision_ = 1;
+    std::uint64_t debris_buffer_revisions_[frame_count]{};
+    std::unique_ptr<Dx12Buffer> debris_vertex_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> debris_index_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> debris_traffic_buffers_[frame_count];
     std::uint64_t rail_train_revision_ = 1;
     std::unique_ptr<Dx12Buffer> ui_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> ui_index_buffers_[frame_count];
@@ -991,6 +1095,8 @@ private:
     bool underground_view_ = false;
     bool tearing_supported_ = false;
     double draw_distance_scale_ = 1.0;
+    VisualTuningValues visual_tuning_{};
+    VisualGpuBudgetController gpu_budget_controller_{};
     std::uint32_t visual_quality_ = 1U;
     bool cinematic_ = false;
     bool cinematic_lens_ = false;
@@ -1009,6 +1115,7 @@ private:
     std::uint32_t index_count_ = 0;
     RoadCamera camera_{};
     MetroZoomBand stable_metro_band_ = MetroZoomBand::Close;
+    VisualDetailBand stable_visual_detail_band_ = VisualDetailBand::UltraNear;
     terrain::TerrainFixture terrain_fixture_ = terrain::TerrainFixture::Rolling;
     std::uint64_t terrain_seed_ = 0;
     float terrain_water_level_ = 0.0F;

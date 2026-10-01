@@ -106,6 +106,7 @@ WaterGeographySnapshot WaterGeographySnapshot::build(
     const auto& config = terrain.config();
     for (const auto& cell : hydrology.cells()) {
         if (!cell.valid) continue;
+        if(hydrology.sparse())result.resident_cells_.push_back({cell.global_x,cell.global_z});
         const auto classified = classify_water_sample(terrain,
             static_cast<double>(cell.global_x) * spacing,
             static_cast<double>(cell.global_z) * spacing,
@@ -191,6 +192,12 @@ WaterGeographySnapshot WaterGeographySnapshot::build(
 }
 
 bool WaterGeographySnapshot::covers(std::int64_t global_x, std::int64_t global_z) const noexcept {
+    if(!resident_cells_.empty()) {
+        const WaterCellKey key{global_x,global_z};
+        const auto found=std::lower_bound(resident_cells_.begin(),resident_cells_.end(),key,[](const auto& a,const auto& b){
+            return a.z!=b.z?a.z<b.z:a.x<b.x;});
+        return found!=resident_cells_.end()&&found->x==global_x&&found->z==global_z;
+    }
     return global_x >= minimum_x_ && global_x <= maximum_x_ &&
         global_z >= minimum_z_ && global_z <= maximum_z_;
 }
@@ -232,7 +239,7 @@ WaterSample WaterGeographySnapshot::sample(double world_x, double world_z, doubl
         return {WaterSampleStatus::InvalidCoordinate};
     const auto x = static_cast<std::int64_t>(std::floor(world_x / spacing));
     const auto z = static_cast<std::int64_t>(std::floor(world_z / spacing));
-    if (x < minimum_x_ || x > maximum_x_ || z < minimum_z_ || z > maximum_z_) return {WaterSampleStatus::NotResident};
+    if (!covers(x,z)) return {WaterSampleStatus::NotResident};
     const auto* cell = find(x, z);
     if (cell == nullptr) return {WaterSampleStatus::Dry};
     return {WaterSampleStatus::Water, cell->type, cell->body_id, cell->surface_level};

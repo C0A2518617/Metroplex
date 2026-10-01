@@ -205,6 +205,7 @@ struct ApplyZoneCommand {
     land_use::ZoningDesignationType type = land_use::ZoningDesignationType::Residential;
     std::int32_t density = 2;
     std::vector<land_use::ZoningRect> areas;
+    std::uint8_t auto_allowed_mask = 0x1fU;
 };
 struct ClearZoneCommand {
     double x = 0.0;

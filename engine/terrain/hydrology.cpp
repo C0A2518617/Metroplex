@@ -117,23 +117,49 @@ HydrologySnapshot HydrologySnapshot::build(const TerrainHeightfield& terrain,
     }
     result.width_ = static_cast<std::int32_t>(width);
     result.height_ = static_cast<std::int32_t>(height);
-    result.cells_.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    const auto envelope=static_cast<std::uint64_t>(width)*static_cast<std::uint64_t>(height);
+    const auto resident_samples=static_cast<std::uint64_t>(selected.size())*lookup.resolution*lookup.resolution;
+    result.sparse_=envelope>resident_samples*2U || envelope>static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max());
+    if(result.sparse_) {
+        if(resident_samples>static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()))
+            throw std::invalid_argument("hydrology resident samples exceed index capacity");
+        result.cells_.reserve(static_cast<std::size_t>(resident_samples));
+        for(const auto coord:selected)for(std::uint32_t z=0;z<lookup.resolution;++z)
+            for(std::uint32_t x=0;x<lookup.resolution;++x) {
+                HydrologyCell cell;
+                cell.global_x=static_cast<std::int64_t>(coord.x)*lookup.stride+x;
+                cell.global_z=static_cast<std::int64_t>(coord.z)*lookup.stride+z;
+                result.cells_.push_back(cell);
+            }
+        std::sort(result.cells_.begin(),result.cells_.end(),[](const auto& a,const auto& b){
+            return a.global_z!=b.global_z?a.global_z<b.global_z:a.global_x<b.global_x;});
+        result.cells_.erase(std::unique(result.cells_.begin(),result.cells_.end(),[](const auto& a,const auto& b){
+            return a.global_x==b.global_x&&a.global_z==b.global_z;}),result.cells_.end());
+    } else {
+        result.cells_.resize(static_cast<std::size_t>(envelope));
+        for(std::size_t index=0;index<result.cells_.size();++index) {
+            result.cells_[index].global_x=result.origin_x_+static_cast<std::int64_t>(index%static_cast<std::size_t>(width));
+            result.cells_[index].global_z=result.origin_z_+static_cast<std::int64_t>(index/static_cast<std::size_t>(width));
+        }
+    }
     const auto index_of = [&](std::int64_t x, std::int64_t z) -> std::int32_t {
         if (x < result.origin_x_ || z < result.origin_z_ || x >= max_global_x + 1 || z >= max_global_z + 1) return -1;
+        if(result.sparse_) {
+            const auto found=std::lower_bound(result.cells_.begin(),result.cells_.end(),std::pair{x,z},[](const auto& cell,const auto& key){
+                return cell.global_z!=key.second?cell.global_z<key.second:cell.global_x<key.first;});
+            return found!=result.cells_.end()&&found->global_x==x&&found->global_z==z?
+                static_cast<std::int32_t>(found-result.cells_.begin()):-1;
+        }
         return static_cast<std::int32_t>((z - result.origin_z_) * width + (x - result.origin_x_));
     };
-    for (std::int64_t z = result.origin_z_; z <= max_global_z; ++z) {
-        for (std::int64_t x = result.origin_x_; x <= max_global_x; ++x) {
-            const auto index = index_of(x, z);
-            auto& cell = result.cells_[static_cast<std::size_t>(index)];
-            cell.global_x = x; cell.global_z = z;
+    for (auto& cell:result.cells_) {
+            const auto x=cell.global_x,z=cell.global_z;
             std::uint32_t local_x = 0; std::uint32_t local_z = 0;
             const auto* page = find_page(lookup, x, z, local_x, local_z);
             if (page != nullptr && local_x < lookup.resolution && local_z < lookup.resolution) {
                 cell.height = page->heights[static_cast<std::size_t>(local_z) * lookup.resolution + local_x];
                 cell.valid = true;
             }
-        }
     }
 
     const auto direction_start = std::chrono::steady_clock::now();
@@ -151,8 +177,10 @@ HydrologySnapshot HydrologySnapshot::build(const TerrainHeightfield& terrain,
             const auto& candidate = result.cells_[static_cast<std::size_t>(candidate_index)];
             const double delta = static_cast<double>(cell.height) - candidate.height;
             const double distance = (neighbor_x[direction] != 0 && neighbor_z[direction] != 0) ? 1.4142135623730951 : 1.0;
-            const bool lower = delta > epsilon;
-            const bool equal_ranked = std::abs(delta) <= epsilon &&
+            // Every edge strictly decreases (height,z,x). Treating nearby
+            // heights as equal is non-transitive and admits three-cell cycles.
+            const bool lower = delta > 0.0;
+            const bool equal_ranked = delta == 0.0 &&
                 (candidate.global_z < cell.global_z || (candidate.global_z == cell.global_z && candidate.global_x < cell.global_x));
             if (!lower && !equal_ranked) continue;
             const double candidate_slope = lower ? delta / distance : 0.0;
@@ -164,7 +192,9 @@ HydrologySnapshot HydrologySnapshot::build(const TerrainHeightfield& terrain,
             }
         }
         if (!has_candidate) {
-            const bool boundary = cell.global_x == result.origin_x_ || cell.global_z == result.origin_z_ ||
+            const bool boundary = (result.sparse_ && (index_of(cell.global_x-1,cell.global_z)<0 ||
+                index_of(cell.global_x+1,cell.global_z)<0 || index_of(cell.global_x,cell.global_z-1)<0 ||
+                index_of(cell.global_x,cell.global_z+1)<0)) || cell.global_x == result.origin_x_ || cell.global_z == result.origin_z_ ||
                 cell.global_x == max_global_x || cell.global_z == max_global_z;
             cell.sink = boundary ? HydrologySinkKind::BoundaryOutlet : HydrologySinkKind::ClosedDepression;
             ++result.metrics_.sinks;
@@ -180,7 +210,8 @@ HydrologySnapshot HydrologySnapshot::build(const TerrainHeightfield& terrain,
     for (std::size_t index = 0; index < result.cells_.size(); ++index) if (result.cells_[index].valid) order.push_back(static_cast<std::int32_t>(index));
     std::sort(order.begin(), order.end(), [&result](auto left, auto right) {
         const auto& a = result.cells_[static_cast<std::size_t>(left)]; const auto& b = result.cells_[static_cast<std::size_t>(right)];
-        if (std::abs(a.height - b.height) > epsilon) return a.height > b.height;
+        // This must be a strict weak order, matching the flow-edge order.
+        if (a.height != b.height) return a.height > b.height;
         return a.global_z != b.global_z ? a.global_z > b.global_z : a.global_x > b.global_x;
     });
     for (const auto index : order) result.cells_[static_cast<std::size_t>(index)].accumulation = 1;
@@ -198,6 +229,8 @@ HydrologySnapshot HydrologySnapshot::build(const TerrainHeightfield& terrain,
         std::vector<std::int32_t> path;
         auto cursor = static_cast<std::int32_t>(index);
         while (cursor >= 0 && result.cells_[static_cast<std::size_t>(cursor)].watershed_id == 0) {
+            if(path.size()>=result.cells_.size())
+                throw std::logic_error("hydrology flow graph contains a cycle");
             path.push_back(cursor);
             const auto next = result.cells_[static_cast<std::size_t>(cursor)].downstream;
             if (next < 0) break;
@@ -248,6 +281,11 @@ HydrologySnapshot HydrologySnapshot::build(const TerrainHeightfield& terrain,
 
 const HydrologyCell* HydrologySnapshot::find(std::int64_t global_x, std::int64_t global_z) const noexcept {
     if (global_x < origin_x_ || global_z < origin_z_ || global_x >= origin_x_ + width_ || global_z >= origin_z_ + height_) return nullptr;
+    if(sparse_) {
+        const auto found=std::lower_bound(cells_.begin(),cells_.end(),std::pair{global_x,global_z},[](const auto& cell,const auto& key){
+            return cell.global_z!=key.second?cell.global_z<key.second:cell.global_x<key.first;});
+        return found!=cells_.end()&&found->global_x==global_x&&found->global_z==global_z&&found->valid?&*found:nullptr;
+    }
     const auto& cell = cells_[static_cast<std::size_t>(global_z - origin_z_) * static_cast<std::size_t>(width_) +
         static_cast<std::size_t>(global_x - origin_x_)];
     return cell.valid ? &cell : nullptr;
@@ -261,7 +299,7 @@ bool HydrologySnapshot::validate() const noexcept {
         if (!std::isfinite(cell.height) || !std::isfinite(cell.slope) || cell.slope < 0.0f || cell.accumulation == 0 || cell.watershed_id == 0) return false;
         if (cell.downstream >= 0) {
             if (static_cast<std::size_t>(cell.downstream) >= cells_.size() || !cells_[static_cast<std::size_t>(cell.downstream)].valid ||
-                cells_[static_cast<std::size_t>(cell.downstream)].height > cell.height + epsilon) return false;
+                cells_[static_cast<std::size_t>(cell.downstream)].height > cell.height) return false;
         }
         std::unordered_set<std::int32_t> seen;
         auto cursor = static_cast<std::int32_t>(index);

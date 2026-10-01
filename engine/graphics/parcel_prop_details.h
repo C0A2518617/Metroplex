@@ -248,6 +248,33 @@ void append_detailed_flower_planter(DetailPropBuilder& b,double width,double dep
     }
 }
 
+// Small domestic/storefront pots use a tapered vessel and exposed soil rather
+// than scaling down the civic concrete planter. Variant affects foliage only.
+void append_detailed_domestic_pot(DetailPropBuilder& b,unsigned variant) {
+    const Color clay=variant%2==0?Color{.59F,.32F,.20F,1}:Color{.76F,.71F,.59F,1};
+    constexpr unsigned sides=10;
+    for(unsigned side=0;side<sides;++side) {
+        const double a=2*pi*side/sides,c=2*pi*(side+1)/sides;
+        const auto point=[](double angle,double radius,double y) {
+            return DetailPropBuilder::P{std::cos(angle)*radius,y,std::sin(angle)*radius};
+        };
+        b.quad(point(a,.12,0),point(a,.18,.28),point(c,.18,.28),point(c,.12,0),clay);
+        b.quad(point(a,.18,.25),point(a,.19,.30),point(c,.19,.30),point(c,.18,.25),clay);
+        b.quad(point(a,.19,.30),point(a,.15,.30),point(c,.15,.30),point(c,.19,.30),clay);
+    }
+    b.rod({0,.25,0},{0,.26,0},.15,dirt,10);
+    const unsigned stems=variant%3==0?3U:5U;
+    for(unsigned stem=0;stem<stems;++stem) {
+        const double heading=stem*2.4+variant;
+        const double px=.065*std::cos(heading),pz=.065*std::sin(heading);
+        const double height=variant%3==0?.44:.23+.035*stem;
+        b.rod({px,.26,pz},{px,.26+height,pz},.007,foliage_deep,6);
+        for(unsigned leaf=0;leaf<4;++leaf)
+            b.leaf({px,.32+height*leaf/5,pz},variant%3==0?.12:.16,.04,
+                heading+leaf*2.1,leaf%2?foliage_deep:foliage_mid);
+    }
+}
+
 void append_detailed_ac(DetailPropBuilder& b) {
     for(double px:{-.24,.24})b.box(px,0,0,.12,.08,.43,rubber);
     b.box(0,.07,0,.70,.54,.43,white);

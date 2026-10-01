@@ -380,13 +380,17 @@ void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metr
     const bool no_population = metrics.population == 0U && peak_population_ >= 25U &&
         metrics.developed_floor_area > 0.0;
     if (rules_.mode == GameMode::Sandbox) { failure_state_ = FailureState::Healthy; failure_cause_ = CrisisCause::None; failure_ticks_ = 0; crisis_recovering_ = false; return; }
-    if (failure_state_ == FailureState::Failed) return;
+    // Financial default is managed by the municipal credit/restructuring model.
+    // Preserve terminal population loss, but allow older fiscal-failure saves
+    // to continue operating and work their way back into the bond market.
+    if (failure_state_ == FailureState::Failed &&
+        failure_cause_ == CrisisCause::PopulationLoss) return;
     if (insolvency || impossible_debt || no_population) {
         crisis_recovering_ = false;
         if (no_population) failure_cause_ = CrisisCause::PopulationLoss;
         else if (impossible_debt) failure_cause_ = CrisisCause::ExcessiveDebt;
         else failure_cause_ = CrisisCause::Insolvency;
-        ++failure_ticks_;
+        if (failure_ticks_ < std::numeric_limits<std::uint32_t>::max()) ++failure_ticks_;
     } else if (failure_ticks_ > 0U) {
         crisis_recovering_ = true;
         const auto recovery = std::max(0.10, difficulty_config_.recovery_assistance);
@@ -409,6 +413,9 @@ void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metr
     else if (failure_ticks_ < grace * 3U / 4U) failure_state_ = FailureState::Critical;
     else if (failure_ticks_ < grace) failure_state_ = FailureState::FailureCandidate;
     else failure_state_ = FailureState::Failed;
+    if (failure_cause_ != CrisisCause::PopulationLoss &&
+        (failure_state_ == FailureState::FailureCandidate || failure_state_ == FailureState::Failed))
+        failure_state_ = FailureState::FiscalDistress;
     if (rules_.auto_pause_critical && failure_state_ == FailureState::Critical &&
         previous_failure_state != FailureState::Critical) {
         paused_for_critical_ = true;
@@ -426,7 +433,8 @@ CrisisStatus GameSession::crisis_status() const noexcept {
         static_cast<double>(grace), 0.0, 1.0);
     result.recovering = crisis_recovering_ && failure_state_ != FailureState::Failed;
     result.terminal = failure_state_ == FailureState::Failed;
-    result.ticks_until_failure = failure_ticks_ >= grace ? 0U : grace - failure_ticks_;
+    result.ticks_until_failure = failure_cause_ != CrisisCause::PopulationLoss ||
+        failure_ticks_ >= grace ? 0U : grace - failure_ticks_;
     return result;
 }
 
@@ -707,6 +715,17 @@ void GameSession::skip_tutorial() noexcept {
     tutorial_.active = false;
     tutorial_.current = TutorialStepId::Complete;
     tutorial_.completed_tick = last_tick_;
+}
+
+void GameSession::restart_tutorial(TutorialCourse course) noexcept {
+    if (rules_.mode != GameMode::Standard && rules_.mode != GameMode::Demo) return;
+    if (tutorial_.active) return;
+    rules_.tutorial_enabled = true;
+    rules_.tutorial_course = course;
+    tutorial_ = {};
+    tutorial_.enabled = true;
+    tutorial_.active = true;
+    tutorial_.started_tick = last_tick_;
 }
 
 EventModifier GameSession::effective_modifiers() const noexcept {

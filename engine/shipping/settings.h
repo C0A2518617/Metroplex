@@ -36,6 +36,9 @@ struct SettingsState {
     float ambient_volume = 0.8F;
     float music_volume = 0.6F;
     bool muted = false;
+    bool music_automatic = true;
+    bool music_paused = false;
+    std::uint32_t music_track = 0;
     bool tutorial_hints = true;
     std::uint32_t autosave_interval_seconds = 120;
     // Persisted independently from the web UI so language survives a full

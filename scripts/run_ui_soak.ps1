@@ -19,7 +19,18 @@ param(
     [switch]$ExperienceCourse,
     [ValidateSet('Easy', 'Normal', 'Hard')][string]$ExperienceDifficulty = 'Normal',
     [ValidateSet(0, 1, 2, 10, 100)][int]$FixedSpeed = 0,
-    [int]$CameraHeight = 0
+    [int]$CameraHeight = 0,
+    [switch]$MaxZoom,
+    [double]$CameraPitch = -1,
+    [ValidateSet('Low','Medium','High','Cinematic')][string]$Graphics = 'Medium',
+    [ValidateRange(960,3840)][int]$Width = 1920,
+    [ValidateRange(540,2160)][int]$Height = 1080,
+    [switch]$SceneCapture,
+    [switch]$RequireReadyScene,
+    [switch]$ZoomSweep,
+    [switch]$LodSequence,
+    [hashtable]$VisualSettings = @{},
+    [ValidateRange(0,24)][double]$TimeOfDay = 16.25
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -29,14 +40,31 @@ if (Get-ChildItem -LiteralPath $destination -Force | Select-Object -First 1) {
     throw 'Use an empty output directory so earlier captures cannot count as a successful run'
 }
 $profile = Join-Path $destination 'profile'
+$profileData = Join-Path $profile 'Metroplex'
+New-Item -ItemType Directory -Force -Path $profileData | Out-Null
+$graphicsValue = @('Low','Medium','High','Cinematic').IndexOf($Graphics)
+@("version=2", "graphics=$graphicsValue", "width=$Width", "height=$Height", 'vsync=false') |
+    Set-Content -LiteralPath (Join-Path $profileData 'settings.ini') -Encoding ascii
+if ($VisualSettings.Count) {
+    $VisualSettings.GetEnumerator() | Sort-Object Name | ForEach-Object {
+        $_.Key + '=' + ([double]$_.Value).ToString([Globalization.CultureInfo]::InvariantCulture)
+    } | Set-Content -LiteralPath (Join-Path $profileData 'visual_inspector.ini') -Encoding ascii
+}
 $result = Join-Path $destination 'result.txt'
 $exe = Join-Path $repo 'build/web-ui-release/bin/metroplex.exe'
 $arguments = @('--perf-ui-soak', ('--perf-profile="' + $profile + '"'), ('--perf-capture="' + $result + '"'),
-    ('--perf-seconds=' + $Seconds), '--perf-warmup=120', '--perf-width=1920', '--perf-height=1080')
+    ('--perf-seconds=' + $Seconds), '--perf-warmup=120', "--perf-width=$Width", "--perf-height=$Height",
+    ('--time-of-day=' + $TimeOfDay.ToString([Globalization.CultureInfo]::InvariantCulture)))
+if ($SceneCapture) { $arguments += @('--perf-scene-capture','--perf-fixed-ui') }
+if ($RequireReadyScene) { $arguments += '--perf-require-ready-scene' }
+if ($ZoomSweep) { $arguments += '--perf-zoom-sweep' }
+if ($LodSequence) { $arguments += @('--perf-lod-sequence','--perf-require-ready-scene') }
 if ($Terrain -eq 'flat') { $arguments += '--flat-terrain' }
 elseif ($Terrain -ne 'default') { $arguments += ('--terrain=' + $Terrain) }
 $arguments += '--perf-verify-authored-uploads'
 if ($CameraHeight -gt 0) { $arguments += ('--perf-camera-height=' + $CameraHeight) }
+if ($MaxZoom) { $arguments += '--perf-camera-max-zoom' }
+if ($CameraPitch -ge 0) { $arguments += ('--perf-camera-pitch=' + $CameraPitch.ToString([Globalization.CultureInfo]::InvariantCulture)) }
 if ($StillCamera) { $arguments += '--perf-still-camera' }
 if ($StaticScene) { $arguments += '--perf-static-scene' }
 if ($NoShadowCache) { $arguments += '--perf-no-shadow-cache' }
@@ -74,6 +102,9 @@ $shaderHashes = @(Get-ChildItem (Join-Path (Split-Path $exe) 'shaders') -Filter 
     ForEach-Object { @{ Name=$_.Name; SHA256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } })
 $runMetadata = [ordered]@{
     Seconds=$Seconds; Population=$Population; Source=$SourceSave
+    Graphics=$Graphics; Width=$Width; Height=$Height; TimeOfDay=$TimeOfDay
+    VisualSettings=$VisualSettings; LodSequence=[bool]$LodSequence
+    SceneCapture=[bool]$SceneCapture; RequireReadyScene=[bool]$RequireReadyScene; ZoomSweep=[bool]$ZoomSweep
     Terrain=$(if ($SourceSave) { 'saved-city' } else { $Terrain })
     ConstructionCycle=[bool]$ConstructionCycle; FixedSpeed=$FixedSpeed; Cap60=[bool]$Cap60
     ExperienceAcceptance=[bool]$ExperienceAcceptance; ExperienceCourse=[bool]$ExperienceCourse

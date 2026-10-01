@@ -51,7 +51,8 @@ if not executable.is_file():
 command = [
     str(executable),
     "--play-city=50000",
-    "--perf-scenario=verify-head-city50k",
+    # Use the registered fixed-camera scenario; arbitrary labels are rejected.
+    "--perf-scenario=static",
     f"--perf-capture={capture}",
     "--perf-warmup=2",
     "--perf-frames=8",

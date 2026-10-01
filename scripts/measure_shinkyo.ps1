@@ -6,6 +6,7 @@ param(
     [string[]]$Cases=@('running-static','paused-static','running-pan','paused-pan'),
     [switch]$SynchronousTransport,
     [ValidateRange(20,10000)][double]$CameraHeight=1000,
+    [switch]$MaxZoom,
     [switch]$Cap60,
     [double]$CameraX=1234.9, [double]$CameraZ=868.4,
     [double]$CameraPitch=1.32, [double]$CameraYaw=0.36,
@@ -61,6 +62,7 @@ foreach ($case in $Cases) {
         $arguments+='--perf-camera-height='+$CameraHeight.ToString([Globalization.CultureInfo]::InvariantCulture)
     }
     if ($Cap60) { $arguments+='--perf-cap-60' }
+    if ($MaxZoom) { $arguments+='--perf-camera-max-zoom' }
     if ($WidePan) { $arguments+='--perf-wide-pan' }
     if ($CityLoop) { $arguments+='--perf-city-loop' }
     $arguments+='--perf-pan-speed='+$PanSpeed.ToString([Globalization.CultureInfo]::InvariantCulture)

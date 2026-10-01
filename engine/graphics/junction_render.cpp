@@ -1,4 +1,5 @@
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_art_contract.h"
 
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_corridor.h"
@@ -135,7 +136,7 @@ void append_unique(std::vector<transport::RoadGeometryPoint>& points,
 std::vector<transport::RoadGeometryPoint> rounded_boundary(
     transport::RoadGeometryPoint start, transport::RoadGeometryPoint end,
     transport::RoadGeometryPoint first_direction, transport::RoadGeometryPoint second_direction,
-    double limit, double radius) {
+    double limit, double radius, unsigned subdivisions) {
     transport::RoadGeometryPoint corner{};
     if (!bounded_line_intersection(start, first_direction, end, second_direction, limit, corner))
         return {start, end};
@@ -148,8 +149,9 @@ std::vector<transport::RoadGeometryPoint> rounded_boundary(
     const auto p = add_scaled(corner, subtract(start, corner), trim/a);
     const auto q = add_scaled(corner, subtract(end, corner), trim/b);
     std::vector<transport::RoadGeometryPoint> points{start};
-    for (unsigned step = 0; step <= 12; ++step) {
-        const double t = static_cast<double>(step)/12, s = 1-t;
+    subdivisions=std::clamp(subdivisions,4U,48U);
+    for (unsigned step = 0; step <= subdivisions; ++step) {
+        const double t = static_cast<double>(step)/subdivisions, s = 1-t;
         points.push_back({s*s*p.x+2*s*t*corner.x+t*t*q.x,
             s*s*p.y+2*s*t*corner.y+t*t*q.y});
     }
@@ -509,6 +511,36 @@ void append_marking_quad(RoadRenderMesh& mesh, std::array<transport::RoadGeometr
         base, base + 2U, base + 3U});
 }
 
+void append_stop_text_decal(RoadRenderMesh& mesh,
+    std::array<transport::RoadGeometryPoint, 4U> points,
+    const terrain::TerrainHeightfield* terrain, std::optional<double> deck_elevation,
+    std::uint32_t profile_code) {
+    if (!road_stop_word_art_assigned) return;
+    std::array<std::array<float, 2U>, 4U> uv{{{0.0F, 0.0F}, {0.0F, 1.0F},
+        {1.0F, 1.0F}, {1.0F, 0.0F}}};
+    if (polygon_area(points) < 0.0) {
+        std::swap(points[1], points[3]);
+        std::swap(uv[1], uv[3]);
+    }
+    const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const auto height = junction_surface_height(terrain, deck_elevation, points[i],
+            road_surface_render_offset + road_lane_marking_render_offset + 0.002);
+        RoadRenderVertex vertex{{static_cast<float>(points[i].x),
+            static_cast<float>(height), static_cast<float>(points[i].y)},
+            {0.84F, 0.85F, 0.82F, 1.0F}};
+        vertex.road_coordinates[0] = uv[i][0];
+        vertex.road_coordinates[1] = uv[i][1];
+        vertex.road_profile = profile_code;
+        vertex.road_flags = RoadRenderJunction | RoadRenderCorridorBand |
+            RoadRenderLaneMarking | (road_stop_word_element << road_render_element_shift);
+        mesh.vertices.push_back(vertex);
+        mesh.structural_values.push_back(0U);
+    }
+    mesh.indices.insert(mesh.indices.end(), {first, first + 1U, first + 2U,
+        first, first + 2U, first + 3U});
+}
+
 void append_crosswalk_quad(RoadRenderMesh& mesh,
     std::array<transport::RoadGeometryPoint, 4U> points,
     std::array<float, 4U> stripe_coordinates, float stripe_duty,
@@ -636,6 +668,45 @@ void append_junction_prop_box(RoadRenderMesh& mesh, double center_x, double base
     constexpr std::uint32_t faces[] = {0,1,2, 0,2,3, 4,6,5, 4,7,6, 0,4,5, 0,5,1,
         1,5,6, 1,6,2, 2,6,7, 2,7,3, 3,7,4, 3,4,0};
     for (const auto index : faces) mesh.indices.push_back(base + index);
+}
+
+void append_signal_lens(RoadRenderMesh& mesh, transport::RoadGeometryPoint center,
+    double height, transport::RoadGeometryPoint facing, double radius,
+    std::uint32_t profile, corridor::CorridorElementType aspect) {
+    constexpr unsigned sides=20;
+    constexpr double tau=6.283185307179586;
+    const transport::RoadGeometryPoint right{-facing.y,facing.x};
+    const auto vertex=[&](double x,double y,double z,corridor::CorridorElementType element) {
+        RoadRenderVertex v{{static_cast<float>(x),static_cast<float>(y),static_cast<float>(z)},
+            {.20F,.22F,.22F,1.F}};
+        v.road_profile=profile;
+        v.road_flags=RoadRenderJunction|RoadRenderCorridorBand|RoadRenderTrafficSignal|
+            (static_cast<std::uint32_t>(element)<<road_render_element_shift)|
+            (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete)<<road_render_surface_shift);
+        mesh.vertices.push_back(v);mesh.structural_values.push_back(0);
+    };
+    const auto start=static_cast<std::uint32_t>(mesh.vertices.size());
+    vertex(center.x,height,center.y,aspect);
+    for(unsigned i=0;i<sides;++i) {
+        const double angle=tau*i/sides;
+        vertex(center.x+right.x*std::cos(angle)*radius,height+std::sin(angle)*radius,
+            center.y+right.y*std::cos(angle)*radius,aspect);
+    }
+    for(unsigned i=0;i<sides;++i) {
+        mesh.indices.insert(mesh.indices.end(),{start,start+1+(i+1)%sides,start+1+i});
+        // A projecting upper half visor shields each circular LED aperture.
+        if(i>=sides/2)continue;
+        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+        for(const double projection:{0.,radius*.95})for(const unsigned edge:{i,i+1}) {
+            const double angle=tau*edge/sides;
+            vertex(center.x+right.x*std::cos(angle)*radius*1.16+facing.x*projection,
+                height+std::sin(angle)*radius*1.16,
+                center.y+right.y*std::cos(angle)*radius*1.16+facing.y*projection,
+                corridor::CorridorElementType::Separator);
+        }
+        mesh.indices.insert(mesh.indices.end(),{base,base+1,base+2,base+1,base+3,base+2,
+            base+2,base+1,base,base+2,base+3,base+1});
+    }
 }
 
 bool inbound_vehicle_band(const corridor::RuntimeCorridorBand& band, bool at_from_node) noexcept {
@@ -835,6 +906,7 @@ void assign_junction_control(std::vector<ApproachWork>& approaches, RoadJunction
 RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSource& source,
     const transport::RoadSourceNode& node, const terrain::TerrainHeightfield* terrain,
     const RoadCorridorRuntimeMap* corridor_bindings, CorridorRenderLod lod) {
+    const CityDetailTuningScope tuning_scope;
     RoadJunctionGeometry result{};
     result.node_id = node.id;
     std::vector<ApproachWork> approaches;
@@ -1046,7 +1118,10 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             const auto miter_limit = visual_miter_limit(first, second);
             const auto boundary = rounded_boundary(first.output.cutback.counter_clockwise_edge,
                 second.output.cutback.clockwise_edge, first.direction, second.direction,
-                miter_limit, widest_width*.5);
+                miter_limit, widest_width*.5,
+                lod==CorridorRenderLod::Near ? static_cast<unsigned>(std::clamp(
+                    24.F*city_detail_tuning().road_density,12.F,48.F)) :
+                    lod==CorridorRenderLod::Medium ? 8U : 4U);
             for (const auto point : boundary) append_unique(result.footprint, point);
         }
         if (result.footprint.size() > 1U && distance_squared(result.footprint.front(),
@@ -1249,7 +1324,10 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         const auto boundary = [&](transport::RoadGeometryPoint start,
                                   transport::RoadGeometryPoint end) {
             return rounded_boundary(start, end, first.direction, second.direction,
-                visual_miter_limit(first, second), widest_width*.5);
+                visual_miter_limit(first, second), widest_width*.5,
+                lod==CorridorRenderLod::Near ? static_cast<unsigned>(std::clamp(
+                    24.F*city_detail_tuning().road_density,12.F,48.F)) :
+                    lod==CorridorRenderLod::Medium ? 8U : 4U);
         };
         auto outer_boundary = boundary(first.output.cutback.counter_clockwise_edge,
             second.output.cutback.clockwise_edge);
@@ -1293,7 +1371,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         // The road-facing edge of a corner patch is a real curb, not a dark
         // line painted on a coplanar sidewalk.  The crossing ramps generated
         // below occupy the mouth edges and therefore remain open.
-        if (patch_sidewalk_height >= road_metre_sidewalk_render_offset - junction_epsilon) {
+        if (patch_sidewalk_height >= road_sidewalk_render_height(3.0) - junction_epsilon) {
             const auto curb_flags = static_cast<std::uint32_t>(RoadRenderJunction |
                 RoadRenderCorridorBand | RoadRenderCurbFace) |
                 (static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) <<
@@ -1361,6 +1439,26 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     add_scaled(add_scaled(center, approach.direction, -stop_depth * 0.5), approach.normal, inbound_maximum)},
                     terrain, junction_deck_elevation, profile_code, RoadRenderStopLine);
                 ++result.stop_lines;
+                if (lod == CorridorRenderLod::Near && road_stop_word_art_assigned) {
+                    const double scale = metre_scale ? 1.0 : 0.10;
+                    const double text_depth = scale * 2.2;
+                    const double text_width = std::min(inbound_maximum - inbound_minimum,
+                        scale * 1.8);
+                    const auto text_center = add_scaled(center, approach.direction,
+                        stop_depth * .5 + scale * .45 + text_depth * .5);
+                    const auto text_left = (inbound_minimum + inbound_maximum - text_width) * .5;
+                    const auto text_right = text_left + text_width;
+                    append_stop_text_decal(result.mesh, {
+                        add_scaled(add_scaled(text_center, approach.direction,
+                            -text_depth * .5), approach.normal, text_left),
+                        add_scaled(add_scaled(text_center, approach.direction,
+                            text_depth * .5), approach.normal, text_left),
+                        add_scaled(add_scaled(text_center, approach.direction,
+                            text_depth * .5), approach.normal, text_right),
+                        add_scaled(add_scaled(text_center, approach.direction,
+                            -text_depth * .5), approach.normal, text_right)},
+                        terrain, junction_deck_elevation, profile_code);
+                }
             }
 
             if (lod != CorridorRenderLod::Near || !approach.output.pedestrian_crossing ||
@@ -1540,10 +1638,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                         (-0.34 + static_cast<double>(lamp) * 0.34);
                     const auto face = add_scaled(add_scaled(head, approach.normal, lamp_offset),
                         approach.direction, -scale * 0.18);
-                    append_junction_prop_box(result.mesh, face.x,
-                        base_height + pole_height - scale * 0.41, face.y,
-                        approach.normal, scale * 0.085, scale * 0.075, scale * 0.16,
-                        profile_code, RoadRenderTrafficSignal, signal_elements[lamp]);
+                    append_signal_lens(result.mesh,face,base_height+pole_height-scale*.33,
+                        {-approach.direction.x,-approach.direction.y},scale*.095,
+                        profile_code,signal_elements[lamp]);
                 }
                 ++result.mesh.traffic_signal_count;
                 if (approach.output.pedestrian_crossing && layout.supports_crosswalk) {
@@ -1677,6 +1774,9 @@ void RoadNodeRenderCache::mark_all_dirty(const transport::RoadNetworkSource& sou
 }
 
 const RoadNodeRenderMetrics& RoadNodeRenderCache::rebuild(const transport::RoadNetworkSource& source) {
+    if(detail_tuning_revision_!=city_detail_tuning_revision()) {
+        detail_tuning_revision_=city_detail_tuning_revision(); mark_all_dirty(source);
+    }
     const auto start = std::chrono::steady_clock::now();
     updated_nodes_.clear();
     removed_nodes_.clear();

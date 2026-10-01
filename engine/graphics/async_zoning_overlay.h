@@ -12,11 +12,13 @@ namespace metroplex::graphics {
 RoadRenderMesh zoning_overlay_mesh(std::span<const land_use::ZoningDesignation> designations,
     std::span<const land_use::ZoningRect> available, std::span<const land_use::ZoningRect> preview,
     land_use::ZoningDesignationType type, std::int32_t density, bool boundaries,
-    const terrain::TerrainHeightfield* terrain, bool parallel = true);
+    const terrain::TerrainHeightfield* terrain, bool parallel = true,
+    std::span<const land_use::ZoningRect> road_exclusions = {});
 
 struct ZoningOverlayKey {
     std::uint64_t grid = 0, occupancy = 0, designation = 0, terrain = 0;
     bool boundaries = true;
+    std::uint64_t roads = 0;
     friend bool operator==(const ZoningOverlayKey&, const ZoningOverlayKey&) = default;
 };
 struct AsyncZoningOverlayMetrics {
@@ -34,7 +36,8 @@ public:
     AsyncZoningOverlay(const AsyncZoningOverlay&) = delete;
     AsyncZoningOverlay& operator=(const AsyncZoningOverlay&) = delete;
     bool request(ZoningOverlayKey key, std::span<const land_use::ZoningDesignation> designations,
-        std::span<const land_use::ZoningRect> available, const terrain::TerrainHeightfield& terrain);
+        std::span<const land_use::ZoningRect> available, const terrain::TerrainHeightfield& terrain,
+        std::span<const land_use::ZoningRect> road_exclusions = {});
     [[nodiscard]] bool ready() const;
     [[nodiscard]] std::optional<RoadRenderMesh> poll();
     void invalidate();

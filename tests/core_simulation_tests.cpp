@@ -1814,7 +1814,18 @@ void building_fire_save_tests() {
     CHECK(restored.metrics().state_hash == system.metrics().state_hash);
     CHECK(restored.extinguish(reference));
     restored.advance_fires(1000U);
-    CHECK(restored.fire_state(reference)->phase == building::BuildingFirePhase::Burned);
+    CHECK(restored.fire_state(reference) == nullptr);
+    CHECK(restored.find(reference) != nullptr);
+    CHECK(restored.find(reference)->condition > restored.config().abandonment_condition);
+    CHECK(restored.find(reference)->lifecycle != building::BuildingLifecycleState::Abandoned);
+    building::ParcelBuildingSystem burned(0U);
+    CHECK(burned.restore_persistent_state(loaded));
+    burned.advance_fires(5000U);
+    burned.advance_fires(7600U);
+    burned.advance_fires(8200U);
+    CHECK(burned.fire_state(reference) != nullptr);
+    CHECK(burned.fire_state(reference)->phase == building::BuildingFirePhase::Burned);
+    CHECK(burned.find(reference)->condition == 0.0);
     CHECK(restored.demolish(reference));
     CHECK(restored.fires().empty());
 
@@ -1822,9 +1833,50 @@ void building_fire_save_tests() {
     building::ParcelBuildingSystem old_style(0U);
     CHECK(old_style.restore_persistent_state(system.capture_persistent_state()));
     CHECK(old_style.demolish(reference));
-    CHECK(persistence::encode_building_state(old_style.capture_persistent_state(), bytes, &error));
-    CHECK(bytes.size() >= sizeof(std::uint64_t));
-    bytes.resize(bytes.size() - sizeof(std::uint64_t));
+    // Assemble the actual v4 POD strides. Truncating the current payload's
+    // fire count alone leaves newer building and asset-binding fields in the
+    // stream and cannot represent a v4 save.
+    const auto old_state = old_style.capture_persistent_state();
+    bytes.clear();
+    const auto append_pod = [&bytes](const auto& value) {
+        const auto* data = reinterpret_cast<const std::uint8_t*>(&value);
+        bytes.insert(bytes.end(), data, data + sizeof(value));
+    };
+    const auto append_vector = [&append_pod](const auto& values) {
+        append_pod(static_cast<std::uint64_t>(values.size()));
+        for (const auto& value : values) append_pod(value);
+    };
+    const auto append_legacy_vector = [&append_pod, &bytes](
+        const auto& values, std::size_t stride) {
+        append_pod(static_cast<std::uint64_t>(values.size()));
+        for (const auto& value : values) {
+            const auto* data = reinterpret_cast<const std::uint8_t*>(&value);
+            bytes.insert(bytes.end(), data, data + stride);
+        }
+    };
+    append_pod(old_state.config);
+    append_vector(old_state.parcels);
+    append_legacy_vector(old_state.buildings,
+        offsetof(building::BuildingEntity, last_tenant_conversion_tick));
+    append_vector(old_state.dirty_chunks);
+    append_vector(old_state.parcel_begin_by_chunk);
+    append_vector(old_state.parcel_count_by_chunk);
+    append_pod(old_state.metrics);
+    append_pod(old_state.next_parcel_id);
+    append_pod(old_state.next_building_id);
+    append_vector(old_state.chunk_aggregates);
+    append_vector(old_state.municipality_aggregates);
+    append_pod(old_state.parcel_cursor);
+    append_pod(old_state.building_cursor);
+    append_pod(old_state.last_update_tick);
+    append_pod(old_state.has_update_tick);
+    constexpr auto old_binding_size =
+        (offsetof(building::BuildingAssetBinding, offset_x) +
+            alignof(building::BuildingAssetBinding) - 1U) /
+        alignof(building::BuildingAssetBinding) *
+        alignof(building::BuildingAssetBinding);
+    append_legacy_vector(old_state.asset_bindings, old_binding_size);
+    append_vector(old_state.names);
     CHECK(persistence::decode_building_state(bytes, loaded, &error, 4U));
     CHECK(loaded.fires.empty());
 }

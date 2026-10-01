@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/civic/civic_services.h"
+#include "engine/building/parcel_building.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/land_use/generalized_land_use.h"
 #include "engine/land_use/residential_housing.h"
@@ -27,7 +28,9 @@ enum class CashTransactionKind : std::uint8_t {
     Construction = 0,
     Borrowing = 1,
     DebtRepayment = 2,
-    ReserveTransfer = 3
+    ReserveTransfer = 3,
+    AssetSale = 4,
+    AssetPurchase = 5
 };
 
 struct MunicipalFinanceConfig {
@@ -146,6 +149,27 @@ struct MunicipalBondState {
     double annual_interest_rate = 0.0;
     std::uint64_t issued_fiscal_period = 0;
     std::uint32_t term_years = 10;
+    // Exact contractual date. Zero in pre-v8 saves means issued + term.
+    std::uint64_t maturity_fiscal_period = 0;
+};
+using CitizenPolicyMetrics = CitizenPolicyState;
+
+enum class MunicipalCreditPhase : std::uint8_t {
+    Normal, Watch, Default, Restructuring, Recovery
+};
+
+struct MunicipalCreditState {
+    double gross_product = 0.0;
+    double growth = 0.0;
+    double score = 0.65;
+    double debt_to_product = 0.0;
+    double maturity_due_next_year = 0.0;
+    double annual_refinancing_need = 0.0;
+    double cumulative_haircut = 0.0;
+    double land_sale_proceeds = 0.0;
+    std::uint32_t on_time_periods = 0;
+    std::uint32_t recovery_periods = 0;
+    MunicipalCreditPhase phase = MunicipalCreditPhase::Normal;
 };
 
 struct CashTransactionState {
@@ -204,6 +228,8 @@ struct MunicipalFinancePersistentState {
     MonthlyCashFlowState current_cash_flow{};
     MonthlyCashFlowState previous_cash_flow{};
     std::uint64_t next_cash_transaction_id = 1;
+    MunicipalCreditState credit{};
+    bool construction_frozen = false;
 };
 
 class MunicipalFinanceSystem {
@@ -220,12 +246,22 @@ public:
         return pending_capital_expenditure_;
     }
     [[nodiscard]] double available_construction_cash() const noexcept {
-        return cash_balance_;
+        return construction_frozen_ ? 0.0 : cash_balance_;
     }
+    [[nodiscard]] bool construction_frozen() const noexcept {
+        return construction_frozen_;
+    }
+    void set_construction_frozen(bool frozen) noexcept;
     [[nodiscard]] double reserve_balance() const noexcept { return reserve_balance_; }
     [[nodiscard]] double outstanding_debt() const noexcept { return outstanding_debt_; }
     [[nodiscard]] double interest_rate() const noexcept { return interest_rate_; }
     [[nodiscard]] std::span<const MunicipalBondState> bonds() const noexcept { return bonds_; }
+    [[nodiscard]] const MunicipalCreditState& credit_state() const noexcept { return credit_; }
+    void set_macro_economy(double gross_product, double growth) noexcept;
+    bool begin_restructuring() noexcept;
+    // Proceeds must be zero; actual land sale cash enters via sell_parcel.
+    bool restructure_debt(double principal_haircut_fraction,
+        std::uint32_t extension_years, double land_sale_proceeds) noexcept;
     [[nodiscard]] double debt_ceiling() const noexcept;
     [[nodiscard]] double borrowing_capacity(std::uint32_t term_years = 10) const noexcept;
     [[nodiscard]] double offered_bond_rate(std::uint32_t term_years) const noexcept;
@@ -242,6 +278,14 @@ public:
     [[nodiscard]] std::array<double, IncomeTierCount> effective_healthcare_user_fee_rates() const noexcept { return effective_healthcare_user_fee_rates_; }
     [[nodiscard]] std::array<double, IncomeTierCount> effective_household_support_per_resident() const noexcept { return effective_household_support_per_resident_; }
     [[nodiscard]] const CitizenPolicyState& citizen_policy() const noexcept { return citizen_policy_; }
+    // Runtime baseline supplied from the current world/civic snapshots. This
+    // is a read-only preview input, not an adopted policy or save state.
+    void set_citizen_policy_preview_baseline(
+        std::array<std::uint64_t, IncomeTierCount> population,
+        double baseline_healthcare_visits, double healthcare_cost) noexcept;
+    [[nodiscard]] CitizenPolicyMetrics preview_citizen_policy(
+        std::array<double, IncomeTierCount> healthcare_fees,
+        std::array<double, IncomeTierCount> household_supports) const noexcept;
     [[nodiscard]] const MonthlyCashFlowState& current_cash_flow() const noexcept { return current_cash_flow_; }
     [[nodiscard]] const MonthlyCashFlowState& previous_cash_flow() const noexcept { return previous_cash_flow_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
@@ -256,7 +300,13 @@ public:
     bool issue_bond(double amount, std::uint32_t term_years) noexcept;
     bool redeem_bond(std::uint64_t bond_id, double amount) noexcept;
     bool refinance_bond(std::uint64_t bond_id, std::uint32_t term_years) noexcept;
-    bool record_capital_expenditure(double amount, std::string_view label = {}) noexcept;
+    bool record_capital_expenditure(double amount, std::string_view label = {},
+        bool restoration = false) noexcept;
+    bool purchase_parcel(building::ParcelBuildingSystem& parcels,
+        building::ParcelReference reference, double price_per_square_metre,
+        std::uint64_t tick);
+    bool sell_parcel(building::ParcelBuildingSystem& parcels,
+        building::ParcelReference reference, double price_per_square_metre) noexcept;
     void set_utility_operating_cost(double amount) noexcept;
     void set_rail_cash_flow(double fares, double costs) noexcept;
 
@@ -277,6 +327,7 @@ private:
     void record_cash_transaction(CashTransactionKind kind, std::string_view label,
         double amount) noexcept;
     void recompute_hash() noexcept;
+    void update_credit() noexcept;
     MunicipalFinanceConfig config_{};
     std::vector<FiscalTaxBaseState> tax_bases_;
     FiscalRevenueState revenue_{};
@@ -309,9 +360,15 @@ private:
     std::array<double, IncomeTierCount> effective_healthcare_user_fee_rates_{0.50, 1.00, 1.50};
     std::array<double, IncomeTierCount> effective_household_support_per_resident_{};
     CitizenPolicyState citizen_policy_{};
+    std::array<std::uint64_t, IncomeTierCount> preview_policy_population_{};
+    double preview_baseline_healthcare_visits_ = 0.0;
+    double preview_healthcare_cost_ = 0.0;
+    bool has_preview_policy_baseline_ = false;
     MonthlyCashFlowState current_cash_flow_{};
     MonthlyCashFlowState previous_cash_flow_{};
     std::uint64_t next_cash_transaction_id_ = 1;
+    MunicipalCreditState credit_{};
+    bool construction_frozen_ = false;
 };
 
 } // namespace metroplex::finance

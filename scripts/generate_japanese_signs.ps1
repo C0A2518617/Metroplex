@@ -28,6 +28,7 @@ $signs=@(
  @{Name='sign_realtor_machi';Text='まち不動産';Sub='賃貸・売買・管理';Font='Meiryo';Weight='Bold';Bg='#E4E9EC';Ink='#243F53';Accent='#3F78A0'},
  @{Name='sign_clinic_sakura';Text='さくらクリニック';Sub='内科・小児科';Font='Meiryo';Weight='Regular';Bg='#EDF0EC';Ink='#315064';Accent='#B05A67'},
  @{Name='sign_tenant_yamate';Text='山手ビル';Sub='OFFICE / TENANT';Font='Yu Gothic';Weight='Bold';Bg='#DDE2E4';Ink='#273740';Accent='#A67C3D'},
+ @{Name='sign_tenant_education';Text='学習教室';Sub='個別指導・学びの場';Font='Yu Gothic';Weight='Bold';Bg='#18304F';Ink='#F4F6FA';Accent='#86AACB'},
  @{Name='sign_izakaya_yoi';Text='居酒屋 宵';Sub='酒と季節料理';Font='Yu Mincho';Weight='Bold';Bg='#382D28';Ink='#F2E2C5';Accent='#B8513E'},
  @{Name='sign_ramen_hachiban';Text='中華そば 八番';Sub='自家製麺';Font='Yu Gothic';Weight='Bold';Bg='#E9D8BC';Ink='#4B2D23';Accent='#B33C2E'},
  @{Name='sign_laundry_sora';Text='コインランドリー 空';Sub='WASH & DRY';Font='Meiryo';Weight='Bold';Bg='#E4EBEE';Ink='#28506A';Accent='#4C91B6'},
@@ -65,7 +66,16 @@ foreach($sign in $signs) {
  $subfont=[System.Drawing.Font]::new('Yu Gothic',30,[System.Drawing.FontStyle]::Regular,[System.Drawing.GraphicsUnit]::Pixel)
  $format=[System.Drawing.StringFormat]::new([System.Drawing.StringFormat]::GenericTypographic);$format.Alignment=[System.Drawing.StringAlignment]::Center;$format.LineAlignment=[System.Drawing.StringAlignment]::Center
  $graphics.DrawString($sign.Text,$font,$ink,[System.Drawing.RectangleF]::new(62,22,900,145),$format);$graphics.FillRectangle($accent,315,176,394,3);$graphics.DrawString($sign.Sub,$subfont,$ink,[System.Drawing.RectangleF]::new(62,177,900,55),$format)
- $bitmap.Save((Join-Path $destination "$($sign.Name).png"),[System.Drawing.Imaging.ImageFormat]::Png)
+ if($sign.Name -eq 'sign_tenant_education') {
+  $small=[System.Drawing.Bitmap]::new(512,128)
+  $scaled=[System.Drawing.Graphics]::FromImage($small)
+  $scaled.InterpolationMode=[System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $scaled.DrawImage($bitmap,0,0,512,128)
+  $small.Save((Join-Path $destination "$($sign.Name).png"),[System.Drawing.Imaging.ImageFormat]::Png)
+  $scaled.Dispose();$small.Dispose()
+ } else {
+  $bitmap.Save((Join-Path $destination "$($sign.Name).png"),[System.Drawing.Imaging.ImageFormat]::Png)
+ }
  $format.Dispose();$subfont.Dispose();$font.Dispose();$border.Dispose();$ink.Dispose();$accent.Dispose();$graphics.Dispose();$bitmap.Dispose()
 }
 

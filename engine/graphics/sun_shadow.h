@@ -14,14 +14,15 @@ inline constexpr std::size_t sun_shadow_cascade_count = 3;
 // retain district silhouettes. No simulation/residency radius is changed.
 inline std::array<RoadCamera, sun_shadow_cascade_count> sun_shadow_cameras(
     const RoadCamera& view, const std::array<float, 3>& sun,
-    unsigned resolution = 2048) noexcept {
+    unsigned resolution = 2048, double spread = 3.0) noexcept {
     std::array<RoadCamera, sun_shadow_cascade_count> result{};
     const double height = std::isfinite(view.world_height) ?
         std::max(1.0, view.world_height) : 80.0;
     const double requested = std::clamp(height * .95, 96.0, 2048.0);
     const double span = 96.0 * std::pow(1.125,
         std::ceil(std::log(requested / 96.0) / std::log(1.125)));
-    const double factors[3]{1.0, 3.0, 9.0};
+    spread = std::clamp(spread, 2.0, 4.0);
+    const double factors[3]{1.0, spread, spread * spread};
     for (std::size_t index = 0; index < result.size(); ++index) {
         auto& camera = result[index];
         camera.center_x = std::isfinite(view.center_x) ? view.center_x : 0;

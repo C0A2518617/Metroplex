@@ -7,6 +7,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <unordered_map>
 
 namespace metroplex::land_use {
 namespace {
@@ -78,15 +79,23 @@ ZoningMapping mapping(ZoningDesignationType type) noexcept {
     case ZoningDesignationType::Industrial:
         return {industrial, {0.0, 0.0, 1.0, 0.0, 0.0}, true, false, false};
     case ZoningDesignationType::Mixed:
-        return {static_cast<std::uint8_t>(residential | commercial), {0.70, 0.30, 0.0, 0.0, 0.0}, true, false, false};
+        return {static_cast<std::uint8_t>(residential | commercial | industrial | office),
+            {0.55, 0.25, 0.08, 0.0, 0.12}, true, false, false};
     case ZoningDesignationType::Civic:
         return {civic, {0.0, 0.0, 0.0, 1.0, 0.0}, true, true, false};
     case ZoningDesignationType::NoDevelopment:
         return {0, {}, true, false, true};
     case ZoningDesignationType::Office:
         return {office, {0.0, 0.0, 0.0, 0.0, 1.0}, true, false, false};
+    case ZoningDesignationType::Auto:
+        return {residential, {1.0, 0.0, 0.0, 0.0, 0.0}, true, false, false};
     }
     return {};
+}
+
+ZoningDesignationType effective_type(const ZoningDesignation& designation) noexcept {
+    return designation.type == ZoningDesignationType::Auto ?
+        designation.resolved_type : designation.type;
 }
 
 void finalize_policy(ZoningChunkPolicy& policy, std::uint64_t seed) noexcept {
@@ -231,7 +240,7 @@ void ZoningSystem::refresh_chunk(std::size_t chunk_index) {
                 for (auto& value : policy.allowed_fraction) value += fraction;
                 continue;
             }
-            const auto selected = mapping(winner->type);
+            const auto selected = mapping(effective_type(*winner));
             if (selected.explicit_designation) policy.designated_fraction += fraction;
             if (selected.no_development) policy.no_development_fraction += fraction;
             if (selected.civic_reservation) policy.civic_reservation_fraction += fraction;
@@ -293,7 +302,7 @@ void ZoningSystem::refresh_chunk(std::size_t chunk_index) {
             if (width <= 0.0 || depth <= 0.0) continue;
             const auto* best = winners[z];
             const auto fraction = width * depth / chunk_area;
-            const auto selected = best == nullptr ? ZoningMapping{} : mapping(best->type);
+            const auto selected = best == nullptr ? ZoningMapping{} : mapping(effective_type(*best));
             if (best == nullptr) {
                 policy.unrestricted_fraction += fraction;
                 for (auto& value : policy.allowed_fraction) value += fraction;
@@ -411,6 +420,13 @@ std::vector<std::uint64_t> ZoningSystem::paint_rectangles(
         const auto id = existing.id;
         const bool changed = existing.type != type || existing.priority != priority;
         // Keep identical geometry stable (including tolerance-equal repeats).
+        if (existing.type != type) {
+            existing.resolved_type = ZoningDesignationType::Residential;
+            existing.auto_candidate = ZoningDesignationType::Residential;
+            existing.auto_candidate_since = 0;
+            existing.auto_next_review_tick = 0;
+            existing.auto_allowed_mask = 0x1fU;
+        }
         existing.type = type;
         existing.priority = priority;
         // Collapse exact legacy layers while this cell is being repainted.
@@ -440,6 +456,13 @@ bool ZoningSystem::modify_rectangle(std::uint64_t id, ZoningRect area, ZoningDes
     area = normalized_rect(area);
     if (area.minimum_x >= area.maximum_x || area.minimum_z >= area.maximum_z) return false;
     found->area = area;
+    if (found->type != type) {
+        found->resolved_type = ZoningDesignationType::Residential;
+        found->auto_candidate = ZoningDesignationType::Residential;
+        found->auto_candidate_since = 0;
+        found->auto_next_review_tick = 0;
+        found->auto_allowed_mask = 0x1fU;
+    }
     found->type = type;
     found->priority = priority;
     auto affected = old_affected;
@@ -449,6 +472,90 @@ bool ZoningSystem::modify_rectangle(std::uint64_t id, ZoningRect area, ZoningDes
     affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
     refresh_chunks(affected);
     return true;
+}
+
+bool ZoningSystem::set_auto_allowed_mask(std::uint64_t id,
+    std::uint8_t allowed_mask) {
+    if (allowed_mask == 0U || (allowed_mask & ~0x1fU) != 0U) return false;
+    const auto found = std::find_if(designations_.begin(), designations_.end(),
+        [id](const auto& designation) { return designation.id == id; });
+    if (found == designations_.end() ||
+        found->type != ZoningDesignationType::Auto) return false;
+    found->auto_allowed_mask = allowed_mask;
+    return true;
+}
+
+std::uint64_t ZoningSystem::update_auto(std::uint64_t tick,
+    std::span<const AutoZoningInput> inputs) {
+    constexpr std::uint64_t year_ticks = 28'800U;
+    constexpr std::array types{ZoningDesignationType::Residential,
+        ZoningDesignationType::Commercial, ZoningDesignationType::Industrial,
+        ZoningDesignationType::Office, ZoningDesignationType::Mixed};
+    std::unordered_map<std::uint64_t, const AutoZoningInput*> by_id;
+    by_id.reserve(inputs.size());
+    for (const auto& input : inputs)
+        if (input.designation_id != 0U) by_id[input.designation_id] = &input;
+    std::vector<std::size_t> affected;
+    std::uint64_t changed = 0;
+    for (auto& designation : designations_) {
+        if (designation.type != ZoningDesignationType::Auto) continue;
+        const auto found = by_id.find(designation.id);
+        if (found == by_id.end()) continue;
+        if (designation.auto_next_review_tick == 0U)
+            designation.auto_next_review_tick = tick +
+                1U + splitmix64(designation.id) % year_ticks;
+        if (tick < designation.auto_next_review_tick) continue;
+        const auto& input = *found->second;
+        const auto interval = year_ticks *
+            (1U + splitmix64(designation.id ^ config_.seed) % 5U);
+        designation.auto_next_review_tick = tick + interval;
+        const auto reliability = std::clamp(
+            std::isfinite(input.utility_reliability) ? input.utility_reliability : 0.0,
+            0.0, 1.0);
+        const auto accessibility = std::clamp(
+            std::isfinite(input.accessibility) ? input.accessibility : 0.0,
+            0.0, 1.0);
+        const auto cost = std::max(0.0, std::isfinite(input.construction_cost) ?
+            input.construction_cost : 0.0);
+        const auto score = [&](std::size_t index) {
+            if ((designation.auto_allowed_mask & input.allowed_mask &
+                    (1U << index)) == 0U) return -1.0e15;
+            const auto profit = input.profit[index];
+            if (!std::isfinite(profit)) return -1.0e15;
+            return profit * (0.60 + reliability * 0.25 + accessibility * 0.15) - cost;
+        };
+        std::size_t best = 0;
+        for (std::size_t index = 1; index < types.size(); ++index)
+            if (score(index) > score(best)) best = index;
+        if (score(best) <= -1.0e14) continue;
+        const auto current = std::find(types.begin(), types.end(),
+            designation.resolved_type);
+        const auto current_index = current == types.end() ? 0U :
+            static_cast<std::size_t>(current - types.begin());
+        const auto advantage = score(best) - score(current_index);
+        const auto threshold = std::max(0.08 * std::abs(score(current_index)),
+            cost * 0.05);
+        if (best == current_index || advantage <= threshold) {
+            designation.auto_candidate = designation.resolved_type;
+            designation.auto_candidate_since = tick;
+            continue;
+        }
+        if (designation.auto_candidate != types[best]) {
+            designation.auto_candidate = types[best];
+            designation.auto_candidate_since = tick;
+            continue;
+        }
+        if (tick - designation.auto_candidate_since < year_ticks) continue;
+        designation.resolved_type = types[best];
+        designation.auto_candidate_since = tick;
+        ++changed;
+        const auto chunks = affected_chunks(designation.area);
+        affected.insert(affected.end(), chunks.begin(), chunks.end());
+    }
+    std::sort(affected.begin(), affected.end());
+    affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
+    if (!affected.empty()) refresh_chunks(affected);
+    return changed;
 }
 
 bool ZoningSystem::remove(std::uint64_t id) {
@@ -546,6 +653,11 @@ std::uint64_t ZoningSystem::state_hash() const noexcept {
     for (const auto& designation : designations_) {
         hash = mix(hash, designation.id);
         hash = mix(hash, static_cast<std::uint8_t>(designation.type));
+        hash = mix(hash, static_cast<std::uint8_t>(designation.resolved_type));
+        hash = mix(hash, static_cast<std::uint8_t>(designation.auto_candidate));
+        hash = mix(hash, designation.auto_candidate_since);
+        hash = mix(hash, designation.auto_next_review_tick);
+        hash = mix(hash, designation.auto_allowed_mask);
         hash = mix(hash, static_cast<std::uint32_t>(designation.priority));
         hash = mix(hash, std::bit_cast<std::uint64_t>(designation.area.minimum_x));
         hash = mix(hash, std::bit_cast<std::uint64_t>(designation.area.minimum_z));
@@ -567,7 +679,12 @@ bool ZoningSystem::validate_invariants() const noexcept {
         for (const auto value : policy.preferred_shares) if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
     }
     for (const auto& designation : designations_) if (designation.id == 0 || designation.area.minimum_x >= designation.area.maximum_x ||
-        designation.area.minimum_z >= designation.area.maximum_z || !std::isfinite(designation.area.rotation)) return false;
+        designation.area.minimum_z >= designation.area.maximum_z || !std::isfinite(designation.area.rotation) ||
+        static_cast<std::uint8_t>(designation.type) > static_cast<std::uint8_t>(ZoningDesignationType::Auto) ||
+        static_cast<std::uint8_t>(designation.resolved_type) > static_cast<std::uint8_t>(ZoningDesignationType::Office) ||
+        static_cast<std::uint8_t>(designation.auto_candidate) > static_cast<std::uint8_t>(ZoningDesignationType::Office) ||
+        designation.auto_allowed_mask == 0U ||
+        (designation.auto_allowed_mask & ~0x1fU) != 0U) return false;
     return true;
 }
 

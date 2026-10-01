@@ -638,6 +638,7 @@ struct XAudio2Backend::Impl {
     }
 
     void advance_music_fade(float delta_seconds) noexcept {
+        if (music_paused) return;
         if (!music_fade.active) return;
         if (std::isfinite(delta_seconds) && delta_seconds > 0.0F)
             music_fade.elapsed += std::min(delta_seconds, 0.25F);
@@ -719,6 +720,7 @@ struct XAudio2Backend::Impl {
         bool active = false;
     } music_fade{};
     float music_target_gain = 1.0F;
+    bool music_paused = false;
 };
 
 XAudio2Backend::XAudio2Backend(AudioRuntime& runtime) noexcept {
@@ -801,6 +803,17 @@ void XAudio2Backend::set_settings(const AudioSettings& settings) noexcept {
     set_ambient_mix(impl_->ambient);
 }
 
+void XAudio2Backend::set_music_paused(bool paused) noexcept {
+    if (!impl_) return;
+    impl_->music_paused = paused;
+    for (const auto& voice : impl_->voices) {
+        const auto* clip = impl_->runtime.find(static_cast<AudioClipId>(voice->asset));
+        if (!clip || clip->category != AudioCategory::Music || !voice->source) continue;
+        if (paused) (void)voice->source->Stop();
+        else (void)voice->source->Start();
+    }
+}
+
 void XAudio2Backend::set_music_gain(float gain) noexcept {
     if (!impl_) return;
     const float previous_target = impl_->music_target_gain;
@@ -866,8 +879,9 @@ void XAudio2Backend::update_listener(float x, float y, float z, float yaw_radian
 }
 
 void XAudio2Backend::update_train_motors(std::span<const TrainMotorEmitter> emitters,
-    float simulation_delta_seconds) noexcept {
+    float simulation_delta_seconds, float motor_gain) noexcept {
     if (!impl_ || !impl_->ready()) return;
+    motor_gain = std::isfinite(motor_gain) ? std::clamp(motor_gain, 0.0F, 4.0F) : 1.0F;
     struct Candidate { const TrainMotorEmitter* emitter = nullptr; float distance_squared = 0.0F; };
     std::vector<Candidate> candidates;
     candidates.reserve(emitters.size());
@@ -916,8 +930,8 @@ void XAudio2Backend::update_train_motors(std::span<const TrainMotorEmitter> emit
         // as the cab. The owner-recorded clickety cue supplies the discrete
         // non-continuous-rail joint; retain only a little synthesized texture.
         const std::array target_gains{
-            acoustic.traction_gain * 1.65F,
-            acoustic.regenerative_gain * 1.55F,
+            acoustic.traction_gain * 1.65F * motor_gain,
+            acoustic.regenerative_gain * 1.55F * motor_gain,
             acoustic.rolling_gain * 1.35F,
             acoustic.aerodynamic_gain * 1.20F,
             acoustic.rail_joint_gain * 0.25F,

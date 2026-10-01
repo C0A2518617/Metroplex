@@ -314,7 +314,10 @@ WaterServiceMetrics WaterNetwork::solve() {
     }
     std::vector<double> pipe_flow(pipes_.size(), 0.0); std::vector<double> delivered(demands_.size(), 0.0);
     std::vector<double> quality_mass(demands_.size(),0.0);
+    metrics_.source_deliveries.reserve(sources.size());
+    for (const auto& source : sources) metrics_.source_deliveries.push_back({source.id, 0.0});
     const auto total = allocate(nodes_, pipes_, sources, demands, [&](std::size_t source, std::size_t sink, const auto& path, double flow) {
+        metrics_.source_deliveries[source].delivered += flow;
         quality_mass[sink]+=flow*source_quality[source];
         delivered[sink] += flow; for (const auto pipe : path) pipe_flow[pipe] += flow;
     });

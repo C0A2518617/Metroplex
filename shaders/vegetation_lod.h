@@ -49,7 +49,8 @@ VEGETATION_LOD_FUNCTION VegetationLodWord vegetation_ready_draw_mask_squared(
 }
 
 VEGETATION_LOD_FUNCTION bool vegetation_resident_instance_selected(
-    VegetationLodWord marker, float distanceSquared, VegetationLodWord landCover) {
+    VegetationLodWord marker, float distanceSquared, VegetationLodWord landCover,
+    float lodScale) {
     // Off-screen casters survive: shadow ownership depends only on immutable
     // readiness, not camera distance. Nonresident/authored policy is unchanged.
     if (marker == vegetation_resident_shadow_marker)
@@ -57,8 +58,15 @@ VEGETATION_LOD_FUNCTION bool vegetation_resident_instance_selected(
     if (marker != vegetation_resident_colour_marker) return true;
     const VegetationLodWord lod = (landCover >> 8U) & 3U;
     const VegetationLodWord readyMask = (landCover >> 16U) & 7U;
+    const float safeScale = lodScale > 0.0f ? lodScale : 1.0f;
     return distanceSquared <= vegetation_resident_maximum_distance_squared &&
-        (vegetation_ready_draw_mask_squared(distanceSquared, readyMask) & (1U << lod)) != 0U;
+        (vegetation_ready_draw_mask_squared(distanceSquared / (safeScale * safeScale),
+            readyMask) & (1U << lod)) != 0U;
+}
+
+VEGETATION_LOD_FUNCTION bool vegetation_resident_instance_selected(
+    VegetationLodWord marker, float distanceSquared, VegetationLodWord landCover) {
+    return vegetation_resident_instance_selected(marker,distanceSquared,landCover,1.0f);
 }
 
 VEGETATION_LOD_FUNCTION VegetationLodWord vegetation_lod_transition_data(

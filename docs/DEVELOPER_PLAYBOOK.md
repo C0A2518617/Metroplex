@@ -375,7 +375,7 @@ Hachiyoを扱える既存のmeasure_shinkyo.ps1を利用できる。
 - 画像を見ずに「見た目が改善した」と結論を出さない。
 - 地形・水・空を変更したときは31節の非平坦シーン撮影と実プレイ計測も行う。
 - 撮影専用のCinematicやDOFの調整を通常プレイへ無断で混ぜない。
-- run_visual_regression.ps1は既定exeが旧build/releaseを指すので、そのまま使わない。
+- run_visual_regression.ps1の既定exeは必須build/web-ui-releaseを使用する。
 - 実行時は `-Executable ./build/web-ui-release/bin/metroplex_render_benchmark.exe` を明示する。
 
 ## 17. 保存都市・地形の診断

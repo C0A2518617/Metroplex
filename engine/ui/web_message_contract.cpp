@@ -1,4 +1,5 @@
 #include "engine/ui/web_message_contract.h"
+#include "engine/graphics/visual_tuning.h"
 
 #include <algorithm>
 #include <charconv>
@@ -200,6 +201,16 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "renameBuilding") return "type id name";
     if (type == "newGameDifficulty" || type == "newGamePreset") return "type value";
     if (type == "audioSettings") return "type channel value";
+    if (type == "musicPlayer") return "type action track";
+    if (type == "zoneAuto") return "type preset roadside activate";
+    if (type == "constructionFreeze") return "type frozen";
+    if (type == "infrastructurePlan") return "type action kind radius id";
+    if (type == "municipalLand") return "type action id generation";
+    if (type == "disaster") return "type action kind radius severity";
+    if (type == "visualTuning") return "type key value";
+    if (type == "buildingPlacement") return "type id generation x z";
+    if (type == "buildingSurface") return "type id generation surface";
+    if (type == "visualTuningSave" || type == "visualTuningReset") return "type";
     if (type == "uiLocale") return "type language";
     if (type == "audioTest") return "type";
     if (type == "utilityImport") return "type enabled";
@@ -208,7 +219,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "focusBuilding") return "type id generation";
     if (type == "financeTax") return "type category rate";
     if (type == "financeFunding") return "type service funding";
-    if (type == "financeDebt") return "type action amount bondId termYears";
+    if (type == "financeDebt") return "type action amount bondId termYears haircut";
     if (type == "zoneStyle") return "type density";
     if (type == "utilityFacility") return "type kind";
     if (type == "propTool") return "type kind";
@@ -227,6 +238,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "undergroundView") return "type enabled";
     if (type == "tutorialShown") return "type step";
     if (type == "financeCitizenPolicy") return "type policy tier value";
+    if (type == "financeCitizenPolicyPreview") return "type fee0 fee1 fee2 support0 support1 support2";
     if (type == "tutorialSelect") return "type course";
     if (type == "tutorialFinance" || type == "railLine") return "type action";
     if (type == "cityName") return "type value";
@@ -318,6 +330,15 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "roadElevation") return "height";
         if (type == "roadGridSpacing") return "spacing";
         if (type == "audioSettings") return "channel value";
+        if (type == "musicPlayer") return "action";
+        if (type == "zoneAuto") return "preset roadside";
+        if (type == "constructionFreeze") return "frozen";
+        if (type == "infrastructurePlan") return "action";
+        if (type == "municipalLand") return "action id generation";
+        if (type == "disaster") return "action";
+        if (type == "visualTuning") return "key value";
+        if (type == "buildingPlacement") return "id generation x z";
+        if (type == "buildingSurface") return "id generation surface";
         if (type == "uiLocale") return "language";
         if (type == "focusBuilding") return "id generation";
         if (type == "financeTax") return "category rate";
@@ -343,6 +364,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "undergroundView") return "enabled";
         if (type == "tutorialShown") return "step";
         if (type == "financeCitizenPolicy") return "policy tier value";
+        if (type == "financeCitizenPolicyPreview") return "fee0 fee1 fee2 support0 support1 support2";
         if (type == "tutorialSelect") return "course";
         if (type == "cityName") return "value";
         if (type == "loadSave" || type == "deleteSave") return "id";
@@ -396,6 +418,15 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "newGameDifficulty") valid = string_is("value", {"Easy", "Normal", "Hard"});
     else if (type == "newGamePreset") valid = string_is("value", {"Empty", "RailReady"});
     else if (type == "audioSettings") valid = string_is("channel", {"master", "effects", "ambient", "music"}) && number_is("value", 0.0, 1.0);
+    else if (type == "musicPlayer") valid = string_is("action", {"select", "next", "previous", "pause", "resume", "automatic"}) &&
+        (find_field(fields, "action")->string_value != "select" || number_is("track", 0.0, 5.0, true));
+    else if (type == "visualTuning") valid = string_field("key") &&
+        graphics::find_visual_tuning(find_field(fields, "key")->string_value).has_value() &&
+        number_is("value", -1.0e6, 1.0e6);
+    else if (type == "buildingPlacement") valid = number_is("id", 1.0, 9007199254740991.0, true) &&
+        number_is("generation", 0.0, 4294967295.0, true) && number_is("x", -100.0, 100.0) && number_is("z", -100.0, 100.0);
+    else if (type == "buildingSurface") valid = number_is("id", 1.0, 9007199254740991.0, true) &&
+        number_is("generation", 0.0, 4294967295.0, true) && number_is("surface", 0.0, 4.0, true);
     else if (type == "financeTax") valid = number_is("category", 0.0, 3.0, true) && number_is("rate", 0.0, 0.20);
     else if (type == "financeFunding") valid = number_is("service", 0.0, 3.0, true) && number_is("funding", 0.0, 2.0);
     else if (type == "financeDebt") {
@@ -409,8 +440,20 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         const auto valid_amount = number_is("amount", std::numeric_limits<double>::min(), 1.0e15);
         valid = (issue && valid_amount && valid_term) ||
             (redeem && valid_bond && valid_amount) ||
-            (refinance && valid_bond && valid_term);
+            (refinance && valid_bond && valid_term) ||
+            (string_is("action", {"restructure"}) &&
+                number_is("haircut", 0.0, 0.5) && number_is("termYears", 1.0, 30.0, true));
     }
+    else if (type == "disaster") valid = string_is("action", {"repairRoads", "resumeRail", "repairPower", "clearRubble"}) ||
+        (string_is("action", {"trigger"}) && number_is("kind", 0, 4, true) && number_is("radius", 1, 50000) && number_is("severity", .01, 1));
+    else if (type == "zoneAuto") valid = string_is("preset", {"RCIO", "RCO", "RC"}) && bool_is("roadside") &&
+        (!find_field(fields, "activate") || bool_is("activate"));
+    else if (type == "constructionFreeze") valid = bool_is("frozen");
+    else if (type == "infrastructurePlan") valid =
+        (string_is("action", {"announce"}) && number_is("kind", 0, 1, true) && number_is("radius", 50, 5000)) ||
+        (string_is("action", {"cancel"}) && number_is("id", 1, 9007199254740991.0, true));
+    else if (type == "municipalLand") valid = string_is("action", {"purchase", "sell"}) &&
+        number_is("id", 1, 9007199254740991.0, true) && number_is("generation", 0, 4294967295.0, true);
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
     else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine"});
     else if (type == "propTool") valid = string_is("kind", {"VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Remove"});
@@ -438,6 +481,9 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "undergroundView") valid = bool_is("enabled");
     else if (type == "tutorialShown") valid = number_is("step", 0.0, 64.0, true);
     else if (type == "financeCitizenPolicy") valid = string_is("policy", {"healthcareFee", "householdSupport"}) && number_is("tier", 0.0, 2.0, true) && number_is("value", 0.0, 1000000.0);
+    else if (type == "financeCitizenPolicyPreview") valid =
+        number_is("fee0", 0.0, 2.0) && number_is("fee1", 0.0, 2.0) && number_is("fee2", 0.0, 2.0) &&
+        number_is("support0", 0.0, 500.0) && number_is("support1", 0.0, 500.0) && number_is("support2", 0.0, 500.0);
     else if (type == "tutorialSelect") valid = string_is("course", {"FirstSteps", "CityFoundation", "FirstCity"});
     else if (type == "tutorialFinance") valid = string_is("action", {"closed", "debt", "maintenance", "tax", "citizen"});
     else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});

@@ -85,6 +85,7 @@ std::size_t CivicServiceSystem::state_bytes() const noexcept {
         for (const auto& chunk : service) cache_bytes += chunk.capacity() * sizeof(Reachability);
     }
     return cache_bytes + chunks_.capacity() * sizeof(CivicChunkServiceState) +
+        epidemic_healthcare_pressure_.capacity() * sizeof(double) +
         facilities_.capacity() * sizeof(CivicFacility) +
         facility_diagnostics_.capacity() * sizeof(CivicFacilityDiagnostic);
 }
@@ -122,6 +123,18 @@ void CivicServiceSystem::set_chunk_world_size(double size) noexcept {
     accessibility_cache_valid_ = false;
     dirty_ = true;
     ++accessibility_generation_;
+}
+
+bool CivicServiceSystem::set_epidemic_healthcare_pressure(std::span<const double> pressure) {
+    if (pressure.size() != world_.chunks().size() ||
+        !std::all_of(pressure.begin(), pressure.end(), [](double value) {
+            return std::isfinite(value) && value >= 0.0 && value <= 1.0;
+        })) return false;
+    if (pressure.size() == epidemic_healthcare_pressure_.size() &&
+        std::equal(pressure.begin(), pressure.end(), epidemic_healthcare_pressure_.begin())) return true;
+    epidemic_healthcare_pressure_.assign(pressure.begin(), pressure.end());
+    dirty_ = true;
+    return true;
 }
 
 void CivicServiceSystem::set_road_network_snapshot(const transport::RoadNetwork& network) {
@@ -235,6 +248,8 @@ std::uint64_t CivicServiceSystem::demand_fingerprint() const noexcept {
         hash = mix(hash, aggregate.population);
         hash = mix(hash, aggregate.child_population);
         hash = mix(hash, aggregate.generation);
+        if (index < epidemic_healthcare_pressure_.size())
+            hash = mix(hash, double_bits(epidemic_healthcare_pressure_[index]));
         if (index < economy_.chunk_count()) {
             hash = mix(hash, double_bits(economy_.chunk_at(index).sectors[static_cast<std::size_t>(economy::Sector::Services)].employment));
         }
@@ -270,7 +285,9 @@ double CivicServiceSystem::demand_for(std::size_t index, CivicServiceType servic
         return std::max(0.0, d.police_population * population + d.police_commercial_activity * commercial_activity +
             d.police_developed_land * developed);
     case CivicServiceType::Healthcare:
-        return std::max(0.0, d.healthcare_population * population);
+        return std::max(0.0, d.healthcare_population * population *
+            (1.0 + 4.0 * (index < epidemic_healthcare_pressure_.size() ?
+                epidemic_healthcare_pressure_[index] : 0.0)));
     case CivicServiceType::Education: {
         const auto child_population = aggregate.child_population > 0U ?
             static_cast<double>(aggregate.child_population) : population * d.education_fallback_child_fraction;
@@ -753,6 +770,9 @@ std::uint64_t CivicServiceSystem::state_hash() const noexcept {
 
 bool CivicServiceSystem::validate_invariants() const noexcept {
     if (chunks_.size() != world_.chunks().size() || facility_diagnostics_.size() != facilities_.size()) return false;
+    if (!epidemic_healthcare_pressure_.empty() && epidemic_healthcare_pressure_.size() != chunks_.size()) return false;
+    for (const auto value : epidemic_healthcare_pressure_)
+        if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
     for (const auto funding : config_.funding_level) if (!std::isfinite(funding) || funding < 0.0 || funding > 2.0) return false;
     std::unordered_set<CivicFacilityId> ids;
     for (const auto& facility : facilities_) {

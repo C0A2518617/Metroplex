@@ -1,4 +1,5 @@
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_art_contract.h"
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
 #include "engine/transport/road_corridor.h"
@@ -566,9 +567,11 @@ void append_road_earthwork_surfaces(RoadRenderMesh& mesh,
         for (std::size_t index = 1U; index < sections.size(); ++index) {
             const auto& a = sections[index - 1U];
             const auto& b = sections[index];
+            // Keep the transition to daylight and across cut/fill changes.
+            // Discarding either endpoint used to leave full longitudinal gaps
+            // on rolling ground, especially after the Medium sampling limit.
             if (!a.surface || !b.surface ||
-                std::abs(a.delta) < visible_delta || std::abs(b.delta) < visible_delta ||
-                std::signbit(a.delta) != std::signbit(b.delta)) continue;
+                (std::abs(a.delta) < visible_delta && std::abs(b.delta) < visible_delta)) continue;
 
             const auto earth_base = static_cast<std::uint32_t>(mesh.vertices.size());
             append_earthwork_vertex(mesh, a.inner, a.formation_y + surface_separation,
@@ -584,10 +587,10 @@ void append_road_earthwork_surfaces(RoadRenderMesh& mesh,
                 earth_base + 1U, earth_base + 2U, earth_base + 3U,
                 earth_base, earth_base + 1U, earth_base + 2U,
                 earth_base + 1U, earth_base + 3U, earth_base + 2U});
-            if (a.delta < 0.0) ++mesh.cut_slope_sections;
-            else ++mesh.fill_slope_sections;
+            if (a.delta < 0.0 || b.delta < 0.0) ++mesh.cut_slope_sections;
+            if (a.delta >= 0.0 || b.delta >= 0.0) ++mesh.fill_slope_sections;
 
-            if (std::min(std::abs(a.delta), std::abs(b.delta)) >= retaining_delta &&
+            if (std::signbit(a.delta) == std::signbit(b.delta) && std::min(std::abs(a.delta), std::abs(b.delta)) >= retaining_delta &&
                 a.graded_shoulder && b.graded_shoulder) {
                 const auto wall_base = static_cast<std::uint32_t>(mesh.vertices.size());
                 const auto wall_bounds = [](const RoadEarthworkCrossSection& section) {
@@ -1009,6 +1012,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     const transport::RoadSourceSegment& segment, const transport::RoadSegmentTrafficStats* traffic,
     const terrain::TerrainHeightfield* terrain_heightfield, const corridor::RuntimeCorridorType* runtime_override,
     CorridorRenderLod lod, const RoadSegmentCutbacks* cutbacks) {
+    const CityDetailTuningScope tuning_scope;
+    const auto detail_tuning=city_detail_tuning();
     RoadRenderMesh mesh;
     const auto* from = source.find_node(segment.from_node);
     const auto* to = source.find_node(segment.to_node);
@@ -1299,7 +1304,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                         band_elevations[point_index], road_surface_render_offset + 0.004);
                     const auto upper = road_edge_height(terrain_heightfield, segment, x, z,
                         band_elevations[point_index], road_surface_render_offset +
-                            road_metre_sidewalk_render_offset);
+                            road_sidewalk_render_height(runtime.total_width));
                     for (const auto y : {lower, upper}) {
                         RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y),
                             static_cast<float>(z)}, {0.34F, 0.35F, 0.34F, 1.0F}};
@@ -1500,7 +1505,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     // render-only.  It therefore follows custom widths without becoming Save
     // state or affecting traffic.  Furniture is held back by the same
     // approach clearance as paint so crossings and junction mouths stay open.
-    if (lod != CorridorRenderLod::Far) {
+    if (lod != CorridorRenderLod::Far && detail_tuning.road_density > 0.F) {
         const bool metre_scale = runtime.total_width >= 3.0;
         const double scale = metre_scale ? 1.0 : 0.10;
         const double furniture_buffer = metre_scale ? 1.0 : 0.12;
@@ -1611,11 +1616,12 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         // Flush street maintenance: restrained, physical-scale details rather
         // than repeated lane paint. Each vertex follows the actual curved road
         // and cross-slope; junction clearances and bridges/tunnels stay clear.
-        if (lod == CorridorRenderLod::Near && metre_scale &&
+        if (lod == CorridorRenderLod::Near && metre_scale && city_detail_tuning().road_density > 0.F &&
             presentation.road_class <= RoadPresentationClass::Collector &&
             vehicle_maximum - vehicle_minimum >= 3.0) {
             const double phase = roadside_style_hash(segment.id ^ 0x4d414e484f4c45ULL);
-            const double spacing = std::max(32.0, (furniture_end - furniture_start) / 256.0);
+            const double spacing = std::max(32.0 / std::max(.05F, city_detail_tuning().road_density),
+                (furniture_end - furniture_start) / 256.0);
             for (double distance = furniture_start + 5.0 + phase * 9.0;
                  distance + 3.0 < furniture_end; distance += spacing) {
                 if (structural_profile.complete &&
@@ -1694,7 +1700,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         // Safety/wayfinding furniture reserves space before decorative lamps
         // and utilities. Local 40 km/h streets do not need a speed-limit sign
         // on every generated block; collectors and larger roads retain them.
-        const bool speed_signs_enabled = lod == CorridorRenderLod::Near &&
+        const bool speed_signs_enabled = road_speed_digit_art_assigned &&
+            lod == CorridorRenderLod::Near &&
             presentation.road_class >= RoadPresentationClass::Collector &&
             presentation.maximum_speed_kmh >= 40.0 &&
             furniture_end - furniture_start > scale * 18.0;
@@ -1816,7 +1823,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         if (lod != CorridorRenderLod::Far && local_lighting_enabled &&
             furniture_end - furniture_start > scale * 4.0) {
             const bool simplified_lights = lod == CorridorRenderLod::Medium;
-            const double spacing = scale *
+            const double spacing = scale / std::max(.25F,detail_tuning.road_density) *
                 (presentation.road_class == RoadPresentationClass::Expressway ? 38.0 :
                 (presentation.road_class == RoadPresentationClass::Arterial ? 28.0 :
                 (presentation.road_class == RoadPresentationClass::Collector ? 34.0 : 52.0)));
@@ -1948,7 +1955,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             (presentation.road_class == RoadPresentationClass::Local ||
                 presentation.road_class == RoadPresentationClass::Collector);
         if (utility_candidate) {
-            const auto nominal_spacing = scale *
+            const auto nominal_spacing = scale / std::max(.25F,detail_tuning.road_density) *
                 (presentation.road_class == RoadPresentationClass::Local ? 30.0 : 38.0);
             // Short urban blocks need two supported anchors too. Previously
             // a 32 m street received one pole and therefore no overhead wires.
@@ -2180,6 +2187,10 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         if (lod == CorridorRenderLod::Near &&
             furniture_end - furniture_start > scale * 18.0) {
             const auto append_speed_sign = [&](double distance, bool minimum_side) {
+                // The reserved art slot has no approved glyphs yet. Suppress
+                // the whole regulatory sign, including its blank circular
+                // face, while retaining this deterministic placement rule.
+                if (!road_speed_digit_art_assigned) return;
                 transport::RoadGeometryPoint point{}, tangent{};
                 double elevation = 0.0;
                 if (!sample_render_path(points, elevations, distances, distance,
@@ -2230,54 +2241,84 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     face_direction.x, face_direction.y, scale * 0.32, scale * 0.006,
                     profile_code, RoadRenderRoadsideProp,
                     corridor::CorridorElementType::ParkingLane);
-                constexpr std::array<std::uint8_t, 10U> digit_segments{
-                    0x3FU, 0x06U, 0x5BU, 0x4FU, 0x66U,
-                    0x6DU, 0x7DU, 0x07U, 0x7FU, 0x6FU};
                 const auto speed_value = std::clamp(static_cast<int>(
                     std::lround(presentation.maximum_speed_kmh / 10.0) * 10), 10, 120);
                 const auto speed_text = std::to_string(speed_value);
                 const auto digit_width = scale * 0.17;
                 const auto digit_height = scale * 0.34;
                 const auto digit_gap = scale * 0.045;
-                const auto bar = scale * 0.034;
                 const auto text_width = digit_width * static_cast<double>(speed_text.size()) +
                     digit_gap * static_cast<double>(speed_text.size() - 1U);
                 const auto digit_base_height = base_height + scale * 1.855;
                 const transport::RoadGeometryPoint face_center{
                     position.x + face_direction.x * scale * 0.058,
                     position.y + face_direction.y * scale * 0.058};
-                const auto append_digit_box = [&](double horizontal, double vertical,
-                    double half_length, double height) {
-                    const transport::RoadGeometryPoint digit_position{
-                        face_center.x + face_right.x * horizontal,
-                        face_center.y + face_right.y * horizontal};
-                    append_oriented_box(mesh, digit_position.x,
-                        digit_base_height + vertical, digit_position.y,
-                        face_right.x, face_right.y, half_length, scale * 0.004, height,
-                        profile_code, RoadRenderRoadsideProp,
-                        corridor::CorridorElementType::BikeLane);
-                };
                 for (std::size_t digit_index = 0U; digit_index < speed_text.size(); ++digit_index) {
-                    const auto digit = static_cast<std::size_t>(speed_text[digit_index] - '0');
-                    const auto mask = digit_segments[digit];
                     const auto center = -text_width * 0.5 + digit_width * 0.5 +
                         static_cast<double>(digit_index) * (digit_width + digit_gap);
-                    const auto half_horizontal = digit_width * 0.38;
-                    const auto half_vertical = digit_height * 0.5 - bar * 0.9;
-                    if ((mask & 0x01U) != 0U) append_digit_box(center,
-                        digit_height - bar, half_horizontal, bar);
-                    if ((mask & 0x02U) != 0U) append_digit_box(center + digit_width * 0.38,
-                        digit_height * 0.52, bar * 0.5, half_vertical);
-                    if ((mask & 0x04U) != 0U) append_digit_box(center + digit_width * 0.38,
-                        bar, bar * 0.5, half_vertical);
-                    if ((mask & 0x08U) != 0U) append_digit_box(center, 0.0,
-                        half_horizontal, bar);
-                    if ((mask & 0x10U) != 0U) append_digit_box(center - digit_width * 0.38,
-                        bar, bar * 0.5, half_vertical);
-                    if ((mask & 0x20U) != 0U) append_digit_box(center - digit_width * 0.38,
-                        digit_height * 0.52, bar * 0.5, half_vertical);
-                    if ((mask & 0x40U) != 0U) append_digit_box(center,
-                        digit_height * 0.50, half_horizontal, bar);
+                    const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+                    for (std::uint32_t corner = 0U; corner < 4U; ++corner) {
+                        const double horizontal = center +
+                            ((corner & 1U) ? 0.5 : -0.5) * digit_width;
+                        const double vertical = (corner & 2U) ? digit_height : 0.0;
+                        RoadRenderVertex vertex{{static_cast<float>(face_center.x +
+                            face_right.x * horizontal),
+                            static_cast<float>(digit_base_height + vertical),
+                            static_cast<float>(face_center.y + face_right.y * horizontal)},
+                            {0.02F, 0.02F, 0.02F, 1.0F}};
+                        vertex.road_coordinates[0] = (corner & 1U) ? 1.0F : 0.0F;
+                        vertex.road_coordinates[1] = (corner & 2U) ? 0.0F : 1.0F;
+                        vertex.road_profile = profile_code;
+                        vertex.road_flags = RoadRenderRoadsideProp |
+                            (road_speed_sign_digit_element << road_render_element_shift);
+                        vertex.asset_material = static_cast<std::uint32_t>(
+                            speed_text[digit_index] - '0');
+                        mesh.vertices.push_back(vertex);
+                        mesh.structural_values.push_back(0U);
+                    }
+                    mesh.indices.insert(mesh.indices.end(),
+                        {first, first + 1U, first + 2U,
+                            first + 1U, first + 3U, first + 2U});
+                }
+                // The same atlas also paints a true white speed reminder in
+                // the vehicle lane. Keep glyphs as separate small quads so
+                // the sign and road paint always show the identical limit.
+                const double paint_digit_width = scale * 0.46;
+                const double paint_digit_height = scale * 0.84;
+                const double paint_gap = scale * 0.10;
+                const double paint_width = paint_digit_width * speed_text.size() +
+                    paint_gap * (speed_text.size() - 1U);
+                for (std::size_t digit_index = 0U; digit_index < speed_text.size(); ++digit_index) {
+                    const double center = -paint_width * .5 + paint_digit_width * .5 +
+                        digit_index * (paint_digit_width + paint_gap);
+                    const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+                    for (std::uint32_t corner = 0U; corner < 4U; ++corner) {
+                        const double across = center +
+                            ((corner & 1U) ? .5 : -.5) * paint_digit_width;
+                        const double along = ((corner & 2U) ? -.5 : .5) *
+                            paint_digit_height;
+                        const double x = point.x + face_right.x * across +
+                            face_direction.x * along;
+                        const double z = point.y + face_right.y * across +
+                            face_direction.y * along;
+                        RoadRenderVertex vertex{{static_cast<float>(x),
+                            static_cast<float>(road_edge_height(terrain_heightfield,
+                                segment, x, z, elevation,
+                                road_surface_render_offset + road_lane_marking_render_offset)),
+                            static_cast<float>(z)}, {1.0F, 1.0F, 1.0F, 1.0F}};
+                        vertex.road_coordinates[0] = (corner & 1U) ? 1.0F : 0.0F;
+                        vertex.road_coordinates[1] = (corner & 2U) ? 0.0F : 1.0F;
+                        vertex.road_profile = profile_code;
+                        vertex.road_flags = RoadRenderLaneMarking |
+                            (road_speed_lane_digit_element << road_render_element_shift);
+                        vertex.asset_material = static_cast<std::uint32_t>(
+                            speed_text[digit_index] - '0');
+                        mesh.vertices.push_back(vertex);
+                        mesh.structural_values.push_back(0U);
+                    }
+                    mesh.indices.insert(mesh.indices.end(),
+                        {first, first + 1U, first + 2U,
+                            first + 1U, first + 3U, first + 2U});
                 }
                 ++mesh.speed_sign_count;
             };
@@ -2518,6 +2559,9 @@ bool RoadRenderCache::set_detail_level(CorridorRenderLod lod) noexcept {
 }
 
 const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSource& source, const transport::RoadNetwork* network) {
+    if(detail_tuning_revision_!=city_detail_tuning_revision()) {
+        detail_tuning_revision_=city_detail_tuning_revision(); mark_all_dirty(source);
+    }
     const auto start = std::chrono::steady_clock::now();
     metrics_.hierarchy_segments = {};
     metrics_.hierarchy_vertices = {};
@@ -2802,6 +2846,9 @@ void RoadRenderPageCache::publish_pages() {
 }
 
 const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transport::RoadNetworkSource& source) {
+    if(detail_tuning_revision_!=city_detail_tuning_revision()) {
+        detail_tuning_revision_=city_detail_tuning_revision(); mark_all_dirty(source);
+    }
     const auto total_start = std::chrono::steady_clock::now();
     metrics_ = {};
     const auto& node_metrics = node_cache_.rebuild(source);

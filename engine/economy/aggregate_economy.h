@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/world/chunk_world.h"
+#include "engine/economy/household_resilience.h"
 
 #include <array>
 #include <cstddef>
@@ -8,6 +9,7 @@
 #include <limits>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace metroplex::economy {
@@ -26,11 +28,104 @@ inline constexpr std::size_t HouseholdClassCount = 3;
 enum class EmploymentCategory : std::uint8_t { LowSkill = 0, MediumSkill = 1, HighSkill = 2 };
 inline constexpr std::size_t EmploymentCategoryCount = 3;
 
+struct SkillLaborMarketState {
+    std::array<double, EmploymentCategoryCount> supply{};
+    std::array<double, EmploymentCategoryCount> required{};
+    // Qualified capacity before market-demand and accessibility reductions.
+    std::array<double, EmploymentCategoryCount> filled{};
+    std::array<double, EmploymentCategoryCount> shortage{};
+};
+
+// Monthly physical GPU supply chain, in GPU-equivalent units. Investment is
+// paid from realized operating surplus and consumes manufacturing inventory.
+struct GpuMarketState {
+    double price = 1.0;
+    double component_inventory = 0.0;
+    double gpu_inventory = 0.0;
+    double installed_capacity = 0.0;
+    double pending_capacity = 0.0;
+    double component_output = 0.0;
+    double gpu_output = 0.0;
+    double demand = 0.0;
+    double sales = 0.0;
+    double investment_spending = 0.0;
+    double manufacturing_materials_used = 0.0;
+    double operating_surplus = 0.0;
+    double component_imports = 0.0;
+    double component_exports = 0.0;
+    bool initialized = false;
+};
+
+struct GpuMarketInput {
+    double component_jobs = 0.0;
+    double manufacturing_jobs = 0.0;
+    double research_jobs = 0.0;
+    double neighboring_research_jobs = 0.0;
+    double component_imports = 0.0;
+    double retail_jobs = 0.0;
+    double data_center_jobs = 0.0;
+    double office_jobs = 0.0;
+    double power_ratio = 1.0;
+    double water_ratio = 1.0;
+    double high_skill_ratio = 1.0;
+    double demand_index = 1.0;
+    double capital_availability = 1.0;
+    double interest_rate = 0.035;
+    double manufacturing_materials_available = 0.0;
+    double manufacturing_material_price = 1.0;
+    double manufacturing_base_revenue = 0.0;
+    double manufacturing_operating_cost = 0.0;
+};
+
+[[nodiscard]] GpuMarketState advance_gpu_market(const GpuMarketState& previous,
+    const GpuMarketInput& input) noexcept;
+
+enum class PrivateUtilityKind : std::uint8_t {
+    Water = 0, Sanitation = 1, BusinessSolarStorage = 2
+};
+struct PrivateUtilityAssetState {
+    std::uint64_t building_id = 0;
+    std::uint32_t chunk_index = 0;
+    PrivateUtilityKind kind = PrivateUtilityKind::Water;
+    double installed_capacity = 0.0;
+    double pending_capacity = 0.0;
+    std::uint64_t pending_ready_tick = 0;
+    double capital_debt = 0.0;
+    double last_operating_capacity = 0.0;
+    double last_capex = 0.0;
+    double last_maintenance = 0.0;
+    double last_materials_used = 0.0;
+    double last_construction_labor = 0.0;
+};
+struct PrivateUtilityAssetInput {
+    double floor_area = 0.0;
+    double staffed_jobs = 0.0;
+    double unmet_demand = 0.0;
+    double power_reliability = 1.0;
+    double firm_revenue = 0.0;
+    double firm_operating_cost = 0.0;
+    double external_capital_availability = 1.0;
+    double interest_rate = 0.035;
+    double manufacturing_inventory = 0.0;
+    double manufacturing_price = 1.0;
+    double unemployed_labor = 0.0;
+    std::uint64_t tick = 0;
+};
+[[nodiscard]] PrivateUtilityAssetState advance_private_utility_asset(
+    const PrivateUtilityAssetState& previous,
+    const PrivateUtilityAssetInput& input) noexcept;
+
 enum class FirmIndustry : std::uint8_t {
     Office = 0, Logistics = 1, Finance = 2, Technology = 3, Tourism = 4,
     ResourceExtraction = 5, HeavyIndustry = 6,
+    GpuComponents = 7, GpuManufacturing = 8, GpuResearch = 9,
+    GpuRetail = 10, DataCenter = 11, PrivateHealthcare = 12,
+    PrivateSecurity = 13, PrivateWaste = 14, Retail = 15,
+    FoodServices = 16, PrivateEducation = 17,
+    PrivateWater = 18, PrivateSanitation = 19,
 };
-inline constexpr std::size_t FirmIndustryCount = 7;
+inline constexpr std::size_t FirmIndustryCount = 20;
+[[nodiscard]] std::string_view firm_industry_name(FirmIndustry industry) noexcept;
 
 enum class FirmSector : std::uint8_t { Commercial = 0, Industrial = 1, Office = 2 };
 inline constexpr std::size_t FirmSectorCount = 3;
@@ -69,11 +164,27 @@ struct FirmAggregateState {
     double external_demand = 0.0;
     double exports = 0.0;
     double imports = 0.0;
+    double water_demand = 0.0;
+    double water_received = 0.0;
+    double solid_waste_generated = 0.0;
+    double solid_waste_handled = 0.0;
+};
+
+// Derived from this month's measured utility service; category order is
+// residential, commercial (including office), industrial.
+struct IndustryResourceInput {
+    std::array<double, 3> water_demand_by_category{};
+    std::array<double, 3> water_delivered_by_category{};
+    double solid_waste_handling_capacity = 0.0;
 };
 
 struct FirmInput {
     world::ChunkCoord chunk{};
-    std::array<double, FirmIndustryCount> capacity_multiplier{1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+    std::array<double, FirmIndustryCount> capacity_multiplier = [] {
+        std::array<double, FirmIndustryCount> values{};
+        values.fill(1.0);
+        return values;
+    }();
     double accessibility = 1.0;
     double land_value = 1.0;
     double rent_pressure = 0.0;
@@ -267,6 +378,44 @@ struct EconomyTickMetrics {
     bool stable = true;
 };
 
+// A balanced attribution of the existing city economy to active industries.
+// GDP and firm tax base are allocated by realized firm revenue; employment is
+// allocated by filled jobs. The arrays sum to the corresponding city totals.
+struct IndustryDependencyStatistics {
+    std::array<double, FirmIndustryCount> gross_product{};
+    std::array<double, FirmIndustryCount> employment{};
+    std::array<double, FirmIndustryCount> firm_tax_base{};
+    std::array<double, FirmIndustryCount> business_tax_revenue{};
+    std::array<double, FirmIndustryCount> exports{};
+    double city_gross_product = 0.0;
+    double city_employment = 0.0;
+    double city_firm_tax_base = 0.0;
+    double city_business_tax_revenue = 0.0;
+    double city_exports = 0.0;
+};
+
+struct BuildingTenantInput {
+    std::uint64_t building_id = 0U;
+    std::uint32_t chunk_index = 0U;
+    double floor_area = 0.0;
+    // Residential, commercial, industrial, mixed, office.
+    std::array<double, 5U> use_shares{};
+};
+
+struct BuildingTenantState {
+    std::uint64_t building_id = 0U;
+    std::uint32_t chunk_index = 0U;
+    double residential_floor_area = 0.0;
+    double vacant_business_floor_area = 0.0;
+    std::array<double, FirmIndustryCount> floor_area{};
+    std::array<double, FirmIndustryCount> employment{};
+    std::array<double, FirmIndustryCount> revenue{};
+};
+
+[[nodiscard]] std::vector<BuildingTenantState> allocate_building_tenants(
+    std::span<const BuildingTenantInput> buildings,
+    std::span<const EconomyChunkState> chunks);
+
 struct EconomyConfig {
     std::uint32_t warm_period = 4;
     std::uint32_t cold_period = 16;
@@ -353,6 +502,93 @@ struct EconomyShock {
     double export_capacity_multiplier = 1.0;
 };
 
+enum class BusinessCyclePhase : std::uint8_t {
+    Expansion, Peak, Contraction, Trough, Recovery
+};
+
+enum class EssentialService : std::uint8_t {
+    Power, PotableWater, Sanitation, Waste, Healthcare, Safety, Education
+};
+inline constexpr std::size_t EssentialServiceCount = 7;
+inline constexpr std::size_t PollutionCohortCount = 5; // three incomes, newcomers, visitors
+
+struct ResidualServiceInput {
+    std::array<double, EssentialServiceCount> demand{};
+    std::array<double, EssentialServiceCount> public_capacity{};
+    std::array<double, EssentialServiceCount> private_capacity{};
+    std::array<double, EssentialServiceCount> household_capacity{};
+    double private_price = 1.0;
+    double household_income = 1.0;
+    // Prior-period disposable income and residents by income class. The
+    // service market spends at most 15% of each class's own income.
+    std::array<double, HouseholdClassCount> income_by_class{};
+    std::array<double, HouseholdClassCount> population_by_class{};
+    double water_source = 0.0;
+    double treatment_capacity = 0.0;
+    double nonpotable_water_demand = 0.0;
+    double nonpotable_public_capacity = 0.0;
+    // Externally bottled drinking water is a separate physical source.
+    double bottled_water_available = 0.0;
+    // Untapped groundwater that can actually be extracted locally this month.
+    double groundwater_available = 0.0;
+    // Fire-specific gap; sprinklers cannot substitute for police.
+    double fire_shortage = 0.0;
+    double business_power_demand = 0.0;
+    double pollution_load = 0.0;
+};
+
+struct ResidualServiceState {
+    std::array<double, EssentialServiceCount> public_delivered{};
+    std::array<double, EssentialServiceCount> private_delivered{};
+    std::array<double, EssentialServiceCount> household_delivered{};
+    std::array<double, EssentialServiceCount> informal_delivered{};
+    std::array<double, EssentialServiceCount> unmet{};
+    double potable_water_produced = 0.0;
+    double potable_water_consumed = 0.0;
+    double private_water_consumed = 0.0;
+    double household_water_consumed = 0.0;
+    double untreated_water = 0.0;
+    double private_operating_cost = 0.0;
+    double nonpotable_water_delivered = 0.0;
+    double nonpotable_water_unmet = 0.0;
+    double bottled_water_consumed = 0.0;
+    double bottled_water_imports = 0.0;
+    double bottled_water_import_cost = 0.0;
+    double well_water_consumed = 0.0;
+    double sprinkler_fire_capacity = 0.0;
+    double business_power_self_supplied = 0.0;
+    double business_power_unmet = 0.0;
+    double household_filtered_water = 0.0;
+    std::array<double, HouseholdClassCount> private_spending_by_class{};
+    std::array<double, HouseholdClassCount> service_access_by_class{};
+    HouseholdResilienceState resilience{};
+    std::array<double, PollutionCohortCount> cumulative_exposure{};
+    std::array<double, PollutionCohortCount> adaptation{};
+};
+
+// All amounts are per accounting period. Inputs are proposals; realized
+// construction is bounded by both workers and materials.
+struct BusinessCycleState {
+    std::uint64_t last_period_tick = 0;
+    bool initialized = false;
+    double previous_output = 0.0;
+    double output = 0.0;
+    double growth = 0.0;
+    double demand_multiplier = 1.0;
+    double local_income_impulse = 0.0;
+    double public_investment = 0.0;
+    double local_procurement_share = 0.5;
+    double private_construction = 0.0;
+    double construction_labor_capacity = 0.0;
+    double construction_material_capacity = 0.0;
+    double realized_public_construction = 0.0;
+    double realized_private_construction = 0.0;
+    double imported_materials = 0.0;
+    double external_bootstrap_construction = 0.0;
+    double realized_external_bootstrap = 0.0;
+    BusinessCyclePhase phase = BusinessCyclePhase::Expansion;
+};
+
 struct AggregateEconomyPersistentState {
     EconomyConfig config{};
     std::vector<EconomyChunkState> states;
@@ -369,6 +605,11 @@ struct AggregateEconomyPersistentState {
     std::uint64_t outcome_input_generation = 0;
     std::uint64_t outcome_state_age = 0;
     bool stage_totals_valid = false;
+    BusinessCycleState cycle{};
+    std::vector<ResidualServiceState> residual_services;
+    std::vector<BuildingTenantState> building_tenants;
+    std::vector<GpuMarketState> gpu_markets;
+    std::vector<PrivateUtilityAssetState> private_utility_assets;
 };
 
 class AggregateEconomy {
@@ -377,13 +618,46 @@ public:
 
     [[nodiscard]] const EconomyConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const EconomyChunkState> chunks() const noexcept { return states_; }
+    [[nodiscard]] std::span<const BuildingTenantState> building_tenants() const noexcept {
+        return building_tenants_;
+    }
+    [[nodiscard]] const BuildingTenantState* find_building_tenants(
+        std::uint64_t building_id) const noexcept;
+    [[nodiscard]] std::span<const GpuMarketState> gpu_markets() const noexcept {
+        return gpu_markets_;
+    }
+    [[nodiscard]] std::span<const PrivateUtilityAssetState>
+        private_utility_assets() const noexcept { return private_utility_assets_; }
+    void reconcile_building_tenants(std::span<const BuildingTenantInput> buildings);
     [[nodiscard]] std::span<EconomyChunkState> chunks() noexcept { return states_; }
     [[nodiscard]] std::size_t chunk_count() const noexcept { return states_.size(); }
     [[nodiscard]] const EconomyChunkState& chunk_at(std::size_t index) const noexcept { return states_[index]; }
     [[nodiscard]] EconomyChunkState& chunk_at(std::size_t index) noexcept { return states_[index]; }
     [[nodiscard]] EconomyTotals totals() const noexcept;
+    // Revenue order: commercial property, industrial property, office property.
+    [[nodiscard]] IndustryDependencyStatistics industry_dependency_statistics(
+        std::array<double, 3> realized_business_tax_revenue = {}) const noexcept;
     [[nodiscard]] EconomyDiagnostics diagnostics() const noexcept;
     [[nodiscard]] ExternalEconomyState external_economy() const noexcept { return external_economy_; }
+    [[nodiscard]] const BusinessCycleState& cycle_state() const noexcept { return cycle_; }
+    // Lagged month signal for real public bids and private permit reservation.
+    [[nodiscard]] double construction_cost_multiplier() const noexcept;
+    [[nodiscard]] double private_construction_capacity() const noexcept;
+    [[nodiscard]] double gpu_land_value_pressure(std::size_t chunk_index) const noexcept;
+    [[nodiscard]] double building_gpu_market_viability(
+        std::uint64_t building_id) const noexcept;
+    [[nodiscard]] const SkillLaborMarketState& skill_labor_market() const noexcept {
+        return skill_labor_market_;
+    }
+    void set_public_investment(double spending, double local_procurement_share) noexcept;
+    void set_construction_market(double private_pipeline, double labor_capacity,
+        double material_capacity) noexcept;
+    void set_external_bootstrap_construction(double cost) noexcept;
+    void set_residual_service_inputs(std::span<const ResidualServiceInput> inputs);
+    void set_industry_resource_inputs(std::span<const IndustryResourceInput> inputs);
+    [[nodiscard]] std::span<const ResidualServiceState> residual_services() const noexcept {
+        return residual_services_;
+    }
     [[nodiscard]] const std::array<EconomyTotals, EconomyStageCount>& stage_totals() const noexcept { return stage_totals_; }
     [[nodiscard]] bool has_stage_totals() const noexcept { return stage_totals_valid_; }
     [[nodiscard]] const EconomyClampStats& clamp_stats() const noexcept { return clamp_stats_; }
@@ -456,8 +730,23 @@ private:
     std::uint64_t outcome_input_generation_ = 0;
     std::uint64_t outcome_state_age_ = 0;
     bool stage_totals_valid_ = false;
+    BusinessCycleState cycle_{};
+    std::vector<ResidualServiceInput> residual_service_inputs_;
+    std::vector<IndustryResourceInput> industry_resource_inputs_;
+    bool industry_resource_inputs_enabled_ = false;
+    std::vector<ResidualServiceState> residual_services_;
+    std::vector<BuildingTenantState> building_tenants_;
+    std::vector<GpuMarketState> gpu_markets_;
+    std::vector<PrivateUtilityAssetState> private_utility_assets_;
+    std::vector<std::array<double, 3U>> private_utility_maintenance_by_chunk_;
+    std::vector<double> business_solar_capacity_by_chunk_;
+    SkillLaborMarketState skill_labor_market_{};
 
     void update_household_and_firm_state(const EconomyShock& shock) noexcept;
+    void update_business_cycle(std::uint64_t tick) noexcept;
+    void update_gpu_markets() noexcept;
+    void update_private_utility_assets() noexcept;
+    void update_residual_services() noexcept;
 };
 
 } // namespace metroplex::economy

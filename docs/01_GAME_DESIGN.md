@@ -15,7 +15,7 @@
 - マイルストーン（順次）: Settlement → Town → City → RegionalCenter → Metropolis。人口・歳入・サービス・鉄道 ridership 等の組み合わせ
 - 初期アンロック: 生活道路、住居/商業、基本電気・上水・下水。Settlement で Collector/Arterial/工業/公共/鉄道。Town で Highway/RapidRail/`AdvancedUtilities`/`AdvancedCivic`/`RegionalTools`。**トレイに高度公共・地域協定の別カタログは無い。** Sandbox は全解放
 - 目標（City 到達後、一部は 3 ヶ月持続）: 人口 5000、雇用 2500、サービス被覆 0.80、鉄道 ridership 500、混雑 V/C≤0.70、健全財政
-- 失敗: 現金<0 または未払い支出かつ stress>0.80、過大債務かつ stress>0.90、開発後に人口 0。空の New Game は Healthy。Critical は一度自動一時停止。Sandbox は失敗しない
+- 危機: 現金<0 または未払い支出かつ stress>0.80、過大債務かつ stress>0.90 は財政危機へ進むが運営を終了しない。債券側の信用状態は Default → 再編 → Recovery を管理する。元本削減・満期延長と信用プレミアム付き金利により再建する。人口を持った都市が開発後に人口0になる終端条件は残る。空の New Game は Healthy。Critical は一度自動一時停止。Sandbox は失敗しない
 - チュートリアル: `TutorialCourse::FirstCity`（12 ステップ）。鉄道は各駅停車 1 系統まで
 - イベント（実際にスポーンする）: 高失業→Regional Recession、好況→Industrial Boom、被覆不足→Utility Incident、混雑→Major Road Disruption、鉄道 ridership 高＋低混雑→Trade Opportunity。列挙にあっても **Rail Disruption / Migration Surge 等はスポーンしない**。Sandbox ではオフ
 
@@ -40,6 +40,8 @@
 バス系統の建設・運行 UI は無い。
 
 ## 区画・建物
+
+住宅トレイの RCIO Auto / RCO Auto / RC Auto は許容用途を限定した自動用途指定。沿道自動塗装を有効にすると、新設道路の空いている沿道だけに指定する。既存指定と施設の占有を保持し、高速道路等の格子除外条件に従う。実際の地価・利益・空室・アクセス等から1〜5年に分散して再評価し、利益差と持続期間を確認して用途を切り替える。
 
 ゾーニング: トレイは住居/商業/工業/オフィス/混合/消去。密度 Low/Medium/High は成長の **天井**（`zoning_density` → `ParcelRecord::maximum_density`）。Inspect が上限を表示する。sim の `Civic` / `NoDevelopment` / `Unrestricted` はペイント項目ではない。矩形は回転可。ペイントはセル上書き。沿道格子のみ（`zoning_placement.h`、Brush / Marquee / Fill、既定 4 セル・1〜7）。公共・施設・鉄道フットプリントは除外。Highway / 立体交差は沿道格子を作らない。
 

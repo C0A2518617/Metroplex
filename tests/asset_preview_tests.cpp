@@ -40,7 +40,10 @@ bool loads(const std::filesystem::path& root, AssetDocument d, RoadRenderMesh& m
 }
 std::string read_text(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    std::string text{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    // Source contracts describe HLSL tokens, independent of checkout EOLs.
+    text.erase(std::remove(text.begin(),text.end(),'\r'),text.end());
+    return text;
 }
 struct TemporalHistoryBounds {
     float minimum;
@@ -1745,6 +1748,31 @@ int main() {
     CHECK(high_paired_mass_assets==1U);
     metroplex::assets::GrowableBuildingCatalog gallery_catalog;
     gallery_catalog.reset_to_builtins();
+    // Square and deep urban addresses must compare occupied plan area too;
+    // aspect-mismatched assets previously left half these parcels unused.
+    for(const auto site:std::array<std::array<float,2>,2>{{{18.F,18.F},{14.F,22.F}}}) {
+        float best_area=0;
+        for(const auto& asset:gallery_catalog.assets()) {
+            const auto& g=asset.document.growable;
+            if(!g.enabled || g.use!=metroplex::assets::GrowableBuildingUse::Office ||
+                g.density!=metroplex::assets::GrowableBuildingDensity::Medium || g.level!=2U ||
+                g.road_frontage*g.minimum_scale>site[0])continue;
+            const float fit=std::min(site[0]/g.footprint_width,site[1]/g.footprint_depth);
+            if(fit<g.minimum_scale)continue;
+            const float scale=std::min(fit,g.maximum_scale);
+            best_area=std::max(best_area,g.footprint_width*g.footprint_depth*scale*scale);
+        }
+        CHECK(best_area>0);
+        for(std::uint64_t seed=0;seed<32;++seed) {
+            const auto selected=gallery_catalog.select(metroplex::assets::GrowableBuildingUse::Office,
+                metroplex::assets::GrowableBuildingDensity::Medium,2U,site[0],site[1],seed,120.F,140.F);
+            CHECK(selected.has_value());
+            const auto* selected_doc=gallery_catalog.resolve(selected->revision);
+            CHECK(selected_doc!=nullptr);
+            const auto& g=selected_doc->growable;
+            CHECK(g.footprint_width*g.footprint_depth*selected->scale*selected->scale>=best_area*.84F-.001F);
+        }
+    }
     constexpr std::array<std::string_view,4U> storefront_material_names{
         "Storefront glazing: grocery","Storefront glazing: cafe",
         "Storefront glazing: laundry","Storefront glazing: retail"};
@@ -2186,7 +2214,7 @@ int main() {
     // difference is whether the production local-lamp depth-ray is applied.
     CHECK(postShader.find("float3 litScene(FullscreenOutput input,float localOcclusionEnabled)")!=
             std::string::npos &&
-        postShader.find("if(localOcclusionEnabled>.5f && weight>.001f)")!=
+        postShader.find("if(localOcclusionEnabled>.5f && weight>.001f && postTier<3U)")!=
             std::string::npos &&
         postShader.find("float localLampDepthSoftness(float receiverDistance)")!=
             std::string::npos &&
@@ -2206,9 +2234,13 @@ int main() {
         postShader.find("emitterBitangent=normalize(")!=std::string::npos &&
         postShader.find("float3(emitterPattern[emitterSample]*emitterRadius,0.0f)")==
             std::string::npos &&
-        postShader.find("emitterSample<5")!=std::string::npos &&
-        postShader.find("step<=8")!=std::string::npos &&
-        postShader.find("weight*=areaVisibility/5.0f")!=
+        postShader.find("emitterCount=postTier==0U?5U:postTier==1U?3U:1U")!=std::string::npos &&
+        postShader.find("rayStepCount=postTier==0U?8U:postTier==1U?6U:4U")!=std::string::npos &&
+        postShader.find("emitterSample<emitterCount")!=std::string::npos &&
+        postShader.find("step<=rayStepCount")!=std::string::npos &&
+        postShader.find("float(step)/float(rayStepCount+1U)")!=std::string::npos &&
+        postShader.find("if (postTier==1U) emitterOffset=reducedPattern[emitterSample]")!=std::string::npos &&
+        postShader.find("weight*=areaVisibility/float(emitterCount)")!=
             std::string::npos &&
         postShader.find("weight*=1-smoothstep(thickness,thickness+.65f,difference)")==
             std::string::npos &&
@@ -2319,7 +2351,7 @@ int main() {
     CHECK(roadLighting.find("input.roadProfile != 0U && input.traffic == 0U") !=
             std::string::npos &&
         roadLighting.find("roadFurnitureMask") != std::string::npos &&
-        roadLighting.find("cinemaAmbient(materialNormal, daylight, nightFactor, wetness)") !=
+        roadLighting.find("cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(), wetness)") !=
             std::string::npos &&
         roadLighting.find("cinemaDirect(roadAlbedo") != std::string::npos &&
         roadLighting.find("daylight * shadow") != std::string::npos &&
@@ -2425,6 +2457,14 @@ int main() {
         buildingShader.substr(attachmentBegin,attachmentEnd-attachmentBegin).find(
             "28U")==std::string::npos);
     const auto rendererSource = read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer.cpp");
+    // Every fixture must preserve resident earthwork ownership at Block.
+    // A Japan-only Close gate lets the uncut overview bury constructed roads.
+    const auto terrainGateBegin=rendererSource.find("const bool draw_detailed_terrain =");
+    const auto terrainGateEnd=rendererSource.find("const bool draw_detailed_water",terrainGateBegin);
+    CHECK(terrainGateBegin!=std::string::npos && terrainGateEnd!=std::string::npos);
+    const auto terrainGate=rendererSource.substr(terrainGateBegin,terrainGateEnd-terrainGateBegin);
+    CHECK(terrainGate.find("metro_draw_detailed_terrain(zoom_band) || !landscape_ready")!=std::string::npos);
+    CHECK(terrainGate.find("terrain_fixture_is_japan")==std::string::npos);
     const auto terrainVegetationSource = read_text(
         source_root/"engine"/"graphics"/"terrain_vegetation.cpp");
     const auto terrainVegetationHeader = read_text(
@@ -2463,7 +2503,7 @@ int main() {
         shader.find("vegetation_lod_transition_data(clipPad, instance.landCover)")!=
             std::string::npos &&
         rendererSource.find("forest_lod_instance_buffers_")!=std::string::npos &&
-        rendererSource.find("terrain_vegetation_ready_draw_mask(distance,found->second)")!=
+        rendererSource.find("terrain_vegetation_ready_draw_mask(\n                    distance / vegetation_lod_scale, found->second)")!=
             std::string::npos &&
         terrainVegetationHeader.find("terrain_vegetation_lod_rings")!=std::string::npos &&
         terrainVegetationHeader.find("terrain_vegetation_ready_lod")!=std::string::npos);
@@ -2624,7 +2664,7 @@ int main() {
         parcelGroundEnd!=std::string::npos ?
         shader.substr(parcelGroundBegin,parcelGroundEnd-parcelGroundBegin) :
         std::string{};
-    CHECK(rendererSource.find("std::array<std::filesystem::path, 17> paths")!=
+    CHECK(rendererSource.find("std::array<std::filesystem::path, 22> paths")!=
             std::string::npos &&
         rendererSource.find("texture_root / \"asphalt_fine_japan_02.png\"")!=
             std::string::npos &&
@@ -2671,7 +2711,7 @@ int main() {
         shader.find("const float3 interiorChroma")!=std::string::npos &&
         shader.find("windowCurtainTransmission(input.roadCoordinates, roomHash)")!=
             std::string::npos);
-    CHECK(rendererSource.find("std::array<std::filesystem::path, 17> paths")!=
+    CHECK(rendererSource.find("std::array<std::filesystem::path, 22> paths")!=
             std::string::npos &&
         rendererSource.find("texture_root / \"foliage_broadleaf_spray_02.png\", texture_root / \"bark_zelkova_01.png\"")!=
             std::string::npos &&

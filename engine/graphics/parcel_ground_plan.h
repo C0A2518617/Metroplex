@@ -14,6 +14,13 @@ namespace metroplex::graphics::parcel_ground {
 using Point = std::array<double, 2>;
 using Polygon = std::vector<Point>;
 
+inline double terrace_property_extension(const building::BuildingEntity& entity) noexcept {
+    // Small house gardens remain bounded; adjoining urban forecourts must
+    // reach their shared property bisectors instead of leaving narrow slivers.
+    if(entity.land_use==building::BuildingUse::Residential&&entity.floor_count<3U)return 3.0;
+    return entity.land_use==building::BuildingUse::Industrial ? 6.0 : 12.0;
+}
+
 inline double dot(Point a, Point b) { return a[0]*b[0]+a[1]*b[1]; }
 inline Polygon corners(const building::ParcelFootprint& f) {
     Polygon p;
@@ -136,7 +143,8 @@ struct Plan {
     }
 
     [[nodiscard]] Polygon property(const building::ParcelRecord& owner,
-        std::span<const building::ParcelRecord> neighbours) const {
+        std::span<const building::ParcelRecord> neighbours,
+        double maximum_extension = std::numeric_limits<double>::infinity()) const {
         const auto core=corners(owner.footprint);
         const Point centre{owner.footprint.center_x,owner.footprint.center_z};
         // The local search horizon is not painted: every accepted extension
@@ -173,18 +181,59 @@ struct Plan {
             const double radius=std::hypot(other.footprint.width,other.footprint.depth)*.5;
             if(std::abs(other.footprint.center_x-centre[0])>reach*2+radius ||
                 std::abs(other.footprint.center_z-centre[1])>reach*2+radius)continue;
-            separate(corners(other.footprint),true);
+            const auto other_core=corners(other.footprint);
+            const double dx=other.footprint.center_x-centre[0],dz=other.footprint.center_z-centre[1];
+            const double distance=std::hypot(dx,dz);
+            if(distance>1e-8) {
+                const Point normal{dx/distance,dz/distance};
+                const double midpoint=dot(centre,normal)+distance*.5;
+                const bool own_clear=std::all_of(core.begin(),core.end(),[&](Point p){return dot(p,normal)<=midpoint+1e-8;});
+                const bool other_clear=std::all_of(other_core.begin(),other_core.end(),[&](Point p){return dot(p,normal)>=midpoint-1e-8;});
+                if(own_clear && other_clear) {
+                    // Consistent centre bisectors close three-way corners.
+                    // Independent SAT normals left unowned triangular grass
+                    // wedges even when each pair shared exactly one edge.
+                    result=clip(std::move(result),normal,midpoint);
+                    continue;
+                }
+            }
+            // Preserve both foundations for unusually unequal/close lots.
+            separate(other_core,true);
         }
-        for(const auto index:roads_index.query(centre,reach*1.5)) {
+        const auto nearby_roads=roads_index.query(centre,reach*1.5);
+        // Apply actual side boundaries first. End caps are finite obstacles,
+        // not infinite diagonal boundaries extending through other streets.
+        for(unsigned endpoint_pass=0;endpoint_pass<2;++endpoint_pass)
+        for(const auto index:nearby_roads) {
             const auto& line=corridors[index];
             const double dx=line.to[0]-line.from[0],dz=line.to[1]-line.from[1];
             const double length2=dx*dx+dz*dz;
             if(length2<1e-8)continue;
-            const double t=std::clamp(((centre[0]-line.from[0])*dx+
-                (centre[1]-line.from[1])*dz)/length2,0.,1.);
+            const double raw_t=((centre[0]-line.from[0])*dx+
+                (centre[1]-line.from[1])*dz)/length2;
+            const bool endpoint=raw_t<0 || raw_t>1;
+            if(endpoint!=(endpoint_pass!=0))continue;
+            const double t=std::clamp(raw_t,0.,1.);
             const Point closest{line.from[0]+dx*t,line.from[1]+dz*t};
             const double distance=std::hypot(closest[0]-centre[0],closest[1]-centre[1]);
             if(distance<1e-5 || distance>reach*1.5+line.half_width)continue;
+            if(endpoint) {
+                if(result.empty())continue;
+                double distance_squared=contains(result,closest)?0.:1e30;
+                for(std::size_t edge=0;edge<result.size();++edge) {
+                    const auto a=result[edge],b=result[(edge+1)%result.size()];
+                    const double ex=b[0]-a[0],ez=b[1]-a[1];
+                    const double edge_length_squared=ex*ex+ez*ez;
+                    const double along=edge_length_squared>1e-12?
+                        std::clamp(((closest[0]-a[0])*ex+(closest[1]-a[1])*ez)/edge_length_squared,0.,1.):0.;
+                    const double gap_x=closest[0]-a[0]-along*ex;
+                    const double gap_z=closest[1]-a[1]-along*ez;
+                    distance_squared=std::min(distance_squared,gap_x*gap_x+gap_z*gap_z);
+                }
+                // Exact circle distance avoids polygon approximations making
+                // an artificial cap at a collinear chord split hit the lot.
+                if(distance_squared>=line.half_width*line.half_width-1e-8)continue;
+            }
             const Point n{(closest[0]-centre[0])/distance,(closest[1]-centre[1])/distance};
             result=clip(std::move(result),n,dot(closest,n)-line.half_width-.035);
         }
@@ -203,6 +252,15 @@ struct Plan {
             Point n{};n[axis]=sign;
             double edge=-1e30;for(auto p:core)edge=std::max(edge,dot(p,n));
             result=clip(std::move(result),n,edge);
+        }
+        // A road-side footprint does not imply ownership of an entire vacant
+        // field behind it. Optional bounded sites retain the legal subdivision
+        // while stopping hardscape close to their actual recorded foundations.
+        if(std::isfinite(maximum_extension)) {
+            auto extent=owner.footprint;
+            extent.width+=2.*std::max(0.,maximum_extension);
+            extent.depth+=2.*std::max(0.,maximum_extension);
+            result=intersect(std::move(result),corners(extent));
         }
         return result;
     }

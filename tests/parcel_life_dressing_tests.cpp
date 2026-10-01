@@ -32,6 +32,7 @@ using metroplex::graphics::ParcelLifePropFamily;
 using metroplex::graphics::ParcelLifePropFamilyCount;
 using metroplex::graphics::RoadRenderMesh;
 using metroplex::graphics::RoadRenderVertex;
+using metroplex::graphics::optional_city_prop_material_marker;
 
 constexpr std::uint32_t authored_material_marker = 0x80000000U;
 
@@ -206,7 +207,7 @@ bool validate_mesh(const RoadRenderMesh& mesh, const ParcelRecord& parcel,
             if (vertex.road_flags != 0U ||
                 std::abs(vertex.road_coordinates[0]) != 1.0F ||
                 std::abs(vertex.road_coordinates[1]) != 1.0F) return false;
-        } else if (vertex.asset_material != 0U ||
+        } else if ((vertex.asset_material != 0U && vertex.asset_material != optional_city_prop_material_marker) ||
             (vertex.road_flags & authored_material_marker) == 0U) {
             return false;
         }
@@ -554,6 +555,60 @@ int main(int argc, char** argv) {
     const auto parcel = parcel_for(building::BuildingUse::Residential);
     const auto building = building_for(building::BuildingUse::Residential);
     {
+        std::array<ParcelRecord,3> corner_sites{};
+        corner_sites[0].footprint={-8,-5,8.86,4.04,.306};
+        corner_sites[1].footprint={8,-5,8.19,6.04,-.345};
+        corner_sites[2].footprint={0,9,9.74,6.02,-.407};
+        for(std::size_t i=0;i<corner_sites.size();++i)corner_sites[i].id=i+1;
+        parcel_ground::Plan corner_plan;
+        corner_plan.corridors={{{-40,-22},{40,-22},2},{{-40,22},{40,22},2},
+            {{-22,-40},{-22,40},2},{{22,-40},{22,40},2}};
+        corner_plan.prepare(corner_sites);
+        std::array<parcel_ground::Polygon,3> properties;
+        double covered_area=0;
+        for(std::size_t i=0;i<corner_sites.size();++i) {
+            properties[i]=corner_plan.property(corner_sites[i],corner_sites);
+            covered_area+=parcel_ground::area(properties[i]);
+            for(const auto point:parcel_ground::corners(corner_sites[i].footprint))
+                if(!parcel_ground::contains(properties[i],point))return fail(85,"property bisector cuts a foundation");
+        }
+        if(std::abs(covered_area-39.93*39.93)>.01)return fail(86,"three-way property corner leaves terrain gap");
+        for(std::size_t i=0;i<properties.size();++i)for(std::size_t j=i+1;j<properties.size();++j)
+            if(parcel_ground::area(parcel_ground::intersect(properties[i],properties[j]))>.001)
+                return fail(87,"three-way property corner has overlapping ownership");
+    }
+    {
+        std::array<ParcelRecord,1> endpoint_sites{};
+        endpoint_sites[0].id=1;endpoint_sites[0].footprint={0,0,6,8,0};
+        parcel_ground::Plan endpoint_plan;
+        endpoint_plan.corridors={{{-30,10},{30,10},2},{{-30,-10},{30,-10},2},
+            {{-10,-30},{-10,30},2},{{10,-30},{10,30},2}};
+        endpoint_plan.prepare(endpoint_sites);
+        const auto unsplit=endpoint_plan.property(endpoint_sites[0],endpoint_sites);
+        endpoint_plan.corridors[0]={{-30,10},{2,10},2};
+        endpoint_plan.corridors.push_back({{2,10},{30,10},2});
+        endpoint_plan.prepare(endpoint_sites);
+        const auto split=endpoint_plan.property(endpoint_sites[0],endpoint_sites);
+        std::reverse(endpoint_plan.corridors.begin(),endpoint_plan.corridors.end());
+        endpoint_plan.prepare(endpoint_sites);
+        const auto reversed=endpoint_plan.property(endpoint_sites[0],endpoint_sites);
+        const double expected_area=15.93*15.93;
+        if(std::abs(parcel_ground::area(unsplit)-expected_area)>.001 ||
+            std::abs(parcel_ground::area(split)-expected_area)>.001 ||
+            std::abs(parcel_ground::area(reversed)-expected_area)>.001 ||
+            std::abs(parcel_ground::area(parcel_ground::intersect(unsplit,split))-expected_area)>.001)
+            return fail(88,"road chord subdivision carved a spurious property triangle");
+        endpoint_plan.corridors.push_back({{6,0},{14,0},2});
+        endpoint_plan.prepare(endpoint_sites);
+        const auto dead_end=endpoint_plan.property(endpoint_sites[0],endpoint_sites);
+        if(parcel_ground::area(dead_end)>=expected_area-1.)
+            return fail(89,"physical road end cap did not exclude private ground");
+        for(const auto point:dead_end)if(point[0]>3.966)
+            return fail(90,"private ground crossed physical road end cap");
+        for(const auto point:parcel_ground::corners(endpoint_sites[0].footprint))
+            if(!parcel_ground::contains(dead_end,point))return fail(91,"road endpoint clipping cut foundation");
+    }
+    {
         std::array<ParcelRecord,2> sites{};
         sites[0].id=1;sites[0].footprint={0,0,6,8,0};
         sites[1].id=2;sites[1].footprint={12,0,6,8,0};
@@ -567,6 +622,35 @@ int main(int argc, char** argv) {
             return fail(43,"street-bound property subdivision has a gap or shared ownership");
         for(auto p:first)if(p[0]>6.001 || p[0]<-5.966 || p[1]>7.966 || p[1]<-9.966)
             return fail(43,"property escaped actual road buffer or neighbour bisector");
+        const auto bounded=plan.property(sites[0],sites,3.0);
+        if(parcel_ground::area(bounded)>=parcel_ground::area(first)-1.)
+            return fail(94,"bounded hardscape still covers vacant backland");
+        for(auto p:bounded)if(p[0]<-6.001||p[0]>6.001||p[1]<-7.001||p[1]>7.001)
+            return fail(95,"bounded hardscape escaped its recorded lot margin");
+        for(auto p:parcel_ground::corners(sites[0].footprint))
+            if(!parcel_ground::contains(bounded,p))return fail(96,"bounded hardscape cut a foundation");
+        auto rotated_sites=sites;
+        for(auto& site:rotated_sites)site.footprint.rotation=.61;
+        parcel_ground::Plan rotated_plan;rotated_plan.prepare(rotated_sites);
+        const auto rotated=rotated_plan.property(rotated_sites[0],rotated_sites,3.0);
+        auto rotated_extent=rotated_sites[0].footprint;rotated_extent.width+=6;rotated_extent.depth+=6;
+        const auto rotated_boundary=parcel_ground::corners(rotated_extent);
+        for(auto p:rotated)if(!parcel_ground::contains(rotated_boundary,p))
+            return fail(97,"rotated hardscape cap uses world-axis bounds");
+        auto urban_sites=sites;urban_sites[1].footprint.center_x=18;
+        parcel_ground::Plan urban_plan;
+        urban_plan.corridors={{{-30,10},{40,10},2},{{-30,-12},{40,-12},2},
+            {{-8,-30},{-8,30},2},{{27,-30},{27,30},2}};
+        urban_plan.prepare(urban_sites);
+        auto urban_entity=building_for(BuildingUse::Office);urban_entity.floor_count=6;
+        const auto extension=parcel_ground::terrace_property_extension(urban_entity);
+        const auto urban_first=urban_plan.property(urban_sites[0],urban_sites,extension);
+        const auto urban_second=urban_plan.property(urban_sites[1],urban_sites,extension);
+        for(double z:{-3.,0.,3.})
+            if(!parcel_ground::contains(urban_first,{9,z})||!parcel_ground::contains(urban_second,{9,z}))
+                return fail(103,"adjoining urban forecourts leave an artificial grass sliver");
+        if(parcel_ground::area(parcel_ground::intersect(urban_first,urban_second))>.001)
+            return fail(104,"adjoining urban forecourts overlap");
         plan.reserve(parcel_ground::corners({-2,-7,4,4,0}));
         plan.corridors.push_back({{3,12},{24,-9},1});
         plan.prepare(sites);
@@ -599,6 +683,48 @@ int main(int argc, char** argv) {
         context.building_occupancy=narrow.footprint;
         context.building_occupancy->depth=8;
         context.ground_boundary=parcel_ground::corners({0,0,24,28,0});
+        // Adjacent authoritative properties meet exactly; no artificial grass ribbon.
+        access.family_filter=ParcelLifePropFamily::ResidentialDriveway;
+        context.sample_ground_height=[](double x,double z){return static_cast<float>(.08*x+.03*z);};
+        bool boundary_checked=false;
+        for(std::uint64_t ground_seed=1;ground_seed<64&&!boundary_checked;++ground_seed) {
+            RoadRenderMesh property_mesh;
+            const auto property_metric=append_parcel_life_dressing(property_mesh,narrow,entity,
+                ground_seed,access,0,context);
+            if(!property_metric.props)continue;
+            float property_min_x=1e9F,property_max_z=-1e9F;
+            for(const auto& vertex:property_mesh.vertices) {
+                property_min_x=std::min(property_min_x,vertex.position[0]);
+                property_max_z=std::max(property_max_z,vertex.position[2]);
+                if(vertex.position[1]<context.sample_ground_height(vertex.position[0],vertex.position[2])+.017F)
+                    return fail(43,"sloped durable ground surface buried below terrain");
+            }
+            if(std::abs(property_min_x+12.F)>.002F || std::abs(property_max_z-14.F)>.002F)
+                return fail(43,"property surface leaves an artificial boundary gap");
+            boundary_checked=true;
+        }
+        if(!boundary_checked)return fail(43,"no property boundary regression sample");
+        context.sample_ground_height={};
+        context.surface_override=metroplex::building::ParcelSurfaceOverride::Asphalt;
+        bool override_checked=false;
+        for(std::uint64_t paint_seed=1;paint_seed<64&&!override_checked;++paint_seed) {
+            RoadRenderMesh painted;
+            const auto painted_metric=append_parcel_life_dressing(painted,narrow,entity,
+                paint_seed,access,0,context);
+            if(!painted_metric.props)continue;
+            std::size_t painted_vertices=0;
+            for(const auto& vertex:painted.vertices)if(vertex.asset_material&parcel_life_ground_material_marker) {
+                ++painted_vertices;
+                if((vertex.asset_material&parcel_life_ground_texture_mask)!=parcel_life_ground_asphalt_texture)
+                    return fail(43,"saved surface override failed to recolor permanent ground");
+                if((vertex.asset_material&0x80000000U)!=0U)
+                    return fail(43,"permanent painted ground acquired optional-prop fade");
+            }
+            if(painted_vertices<4)return fail(43,"surface override erased durable ground");
+            override_checked=true;
+        }
+        if(!override_checked)return fail(43,"no painted property regression sample");
+        context.surface_override=metroplex::building::ParcelSurfaceOverride::Auto;
         for(auto family:{ParcelLifePropFamily::ParkedKei,ParcelLifePropFamily::ParkedSedan,
             ParcelLifePropFamily::ParkedVan,ParcelLifePropFamily::ParkedTruck}) {
             access.family_filter=family;
@@ -1148,6 +1274,31 @@ int main(int argc, char** argv) {
     }
     if (!car_found) return fail(18, "normal lot could not place a legal side-driveway car");
 
+    // Large private parking courts should have a canopy that actually covers
+    // a kei car, while the ordinary infill specimen remains a compact bay.
+    auto parking_parcel=parcel;
+    parking_parcel.footprint.width=24.0;
+    parking_parcel.footprint.depth=28.0;
+    parking_parcel.area=672.0;
+    ParcelLifeDressingContext parking_context{};
+    parking_context.building_occupancy=parking_parcel.footprint;
+    parking_context.building_occupancy->width=10.0;
+    parking_context.building_occupancy->depth=11.0;
+    ParcelLifeDressingBudget carport_budget{};
+    carport_budget.family_filter=ParcelLifePropFamily::Carport;
+    bool full_carport_found=false;
+    for(std::uint64_t seed=1U;seed<=512U && !full_carport_found;++seed) {
+        RoadRenderMesh canopy_mesh{};
+        const auto canopy_metrics=append_parcel_life_dressing(canopy_mesh,
+            parking_parcel,building,seed,carport_budget,0.F,parking_context);
+        if(canopy_metrics.family_count(ParcelLifePropFamily::Carport)==0U)continue;
+        const auto canopy_bounds=local_bounds(canopy_mesh,parking_parcel);
+        if(canopy_bounds.maximum_z-canopy_bounds.minimum_z<3.95)
+            return fail(18,"large parking court retained a short carport roof");
+        full_carport_found=true;
+    }
+    if(!full_carport_found)return fail(18,"large parking court could not place a carport");
+
     auto narrow_parcel = parcel;
     narrow_parcel.area = 40.0;
     narrow_parcel.footprint.width = 4.0;
@@ -1396,6 +1547,175 @@ int main(int argc, char** argv) {
     if (place_prop_batch(batch,conflict) || batch.size()!=4 || batch.front().x!=0)
         return fail(67,"failed row left partial objects");
     if (place_prop_batch(full,row)) return fail(68,"row exceeded total limit");
+
+    // Inspector density changes invalidate geometry without removing durable
+    // yard/entrance paving. Restoring defaults must restore deterministic props.
+    {
+        const auto tuning_parcel=parcel_for(BuildingUse::Residential);
+        const auto tuning_building=building_for(BuildingUse::Residential);
+        metroplex::graphics::ParcelLifeDressingCache tuning_cache;
+        tuning_cache.begin_update();
+        const auto baseline=tuning_cache.get(tuning_parcel,tuning_building,91,{},0,{},0).mesh;
+        tuning_cache.end_update();
+        const auto default_revision=metroplex::graphics::city_detail_tuning_revision();
+        auto older=tuning_building;
+        older.age_ticks=255;
+        if(metroplex::graphics::parcel_life_dressing_revision(tuning_parcel,older)!=
+            metroplex::graphics::parcel_life_dressing_revision(tuning_parcel,tuning_building))
+            return fail(73,"age within one maturity band invalidated geometry");
+        older.age_ticks=256;
+        if(metroplex::graphics::parcel_life_dressing_revision(tuning_parcel,older)==
+            metroplex::graphics::parcel_life_dressing_revision(tuning_parcel,tuning_building))
+            return fail(74,"age maturity transition retained stale geometry");
+        metroplex::graphics::set_city_detail_tuning({0,1,1,.14F});
+        tuning_cache.begin_update();
+        const auto& sparse=tuning_cache.get(tuning_parcel,tuning_building,91,{},0,{},0);
+        if(tuning_cache.rebuilt()!=1) return fail(69,"Inspector density retained stale tuning_parcel cache");
+        for(std::size_t family=0;family<ParcelLifePropFamilyCount;++family) {
+            const auto f=static_cast<ParcelLifePropFamily>(family);
+            const bool surface=f==ParcelLifePropFamily::ResidentialGravel || f==ParcelLifePropFamily::ResidentialDriveway ||
+                f==ParcelLifePropFamily::PavedForecourt || f==ParcelLifePropFamily::IndustrialYard;
+            if(!surface && sparse.metrics.family_counts[family]!=0)return fail(70,"zero density retains small props");
+        }
+        if(sparse.mesh.vertices.empty())return fail(71,"zero density removed permanent yard paving");
+        tuning_cache.end_update();
+        metroplex::graphics::set_city_detail_tuning({});
+        tuning_cache.begin_update();
+        const auto& restored=tuning_cache.get(tuning_parcel,tuning_building,91,{},0,{},0).mesh;
+        if(restored.indices!=baseline.indices || restored.vertices.size()!=baseline.vertices.size() ||
+            metroplex::graphics::city_detail_tuning_revision()!=default_revision)
+            return fail(72,"restoring Inspector density changed deterministic geometry");
+        tuning_cache.end_update();
+    }
+
+    // Distance-band density changes only optional objects. It must invalidate
+    // cached lots while keeping permanent ground coverage/material identical.
+    {
+        const auto density_parcel=parcel_for(BuildingUse::Residential);
+        const auto density_building=building_for(BuildingUse::Residential);
+        metroplex::graphics::ParcelLifeDressingCache density_cache;
+        metroplex::graphics::ParcelLifeDressingContext density_context{};
+        density_context.detail_density=0.F;
+        density_cache.begin_update();
+        const auto ground_only=density_cache.get(density_parcel,density_building,91,{},0,density_context,0);
+        density_cache.end_update();
+        density_context.detail_density=2.F;
+        density_cache.begin_update();
+        const auto dense=density_cache.get(density_parcel,density_building,91,{},0,density_context,0);
+        if(density_cache.rebuilt()!=1)return fail(75,"distance-band density did not invalidate lot cache");
+        const auto ground_vertices=[](const RoadRenderMesh& mesh) {
+            std::vector<RoadRenderVertex> result;
+            for(const auto& vertex:mesh.vertices)
+                if(metroplex::graphics::is_parcel_ground_surface(254,vertex.road_profile,vertex.asset_material))result.push_back(vertex);
+            return result;
+        };
+        // Optional cycle courts carry their own paving, so comparing every
+        // ground-tagged vertex would conflate an optional object with the
+        // property's durable base. Isolate the four permanent surface families.
+        RoadRenderMesh sparse_surfaces,dense_surfaces;
+        for(const auto family:{ParcelLifePropFamily::ResidentialGravel,ParcelLifePropFamily::ResidentialDriveway,
+            ParcelLifePropFamily::PavedForecourt,ParcelLifePropFamily::IndustrialYard}) {
+            ParcelLifeDressingBudget surface_budget{};surface_budget.family_filter=family;
+            density_context.detail_density=0;
+            const auto sparse_surface_metrics=append_parcel_life_dressing(sparse_surfaces,density_parcel,density_building,91,surface_budget,0,density_context);
+            density_context.detail_density=2;
+            const auto dense_surface_metrics=append_parcel_life_dressing(dense_surfaces,density_parcel,density_building,91,surface_budget,0,density_context);
+            if(sparse_surface_metrics.props!=dense_surface_metrics.props || sparse_surface_metrics.budget_rejected!=0 || dense_surface_metrics.budget_rejected!=0)
+                return fail(76,"distance density changed permanent surface count/budget");
+        }
+        const auto sparse_ground=ground_vertices(sparse_surfaces),dense_ground=ground_vertices(dense_surfaces);
+        if(sparse_ground.empty()||sparse_ground.size()!=dense_ground.size())return fail(76,"distance density changed ground coverage");
+        for(std::size_t i=0;i<sparse_ground.size();++i)
+            if(!std::equal(std::begin(sparse_ground[i].position),std::end(sparse_ground[i].position),std::begin(dense_ground[i].position)) || sparse_ground[i].asset_material!=dense_ground[i].asset_material)
+                return fail(77,"distance density changed ground geometry or material");
+        if(dense.mesh.vertices.size()<=ground_only.mesh.vertices.size())return fail(78,"distance density did not add optional props");
+        density_cache.end_update();
+    }
+
+    {
+        auto historical=building_for(BuildingUse::Residential);
+        auto recent=historical;
+        historical.construction_year=1950;recent.construction_year=2000;
+        const auto era_parcel=parcel_for(BuildingUse::Residential);
+        if(metroplex::graphics::parcel_life_dressing_revision(era_parcel,historical)==
+           metroplex::graphics::parcel_life_dressing_revision(era_parcel,recent))
+            return fail(82,"saved construction year did not invalidate dressing");
+        ParcelLifeDressingBudget era_budget{};era_budget.family_filter=ParcelLifePropFamily::BlockWall;
+        bool compared=false;
+        for(std::uint64_t seed=1;seed<=128&&!compared;++seed) {
+            RoadRenderMesh old_mesh,new_mesh;
+            const auto old_metrics=append_parcel_life_dressing(old_mesh,era_parcel,historical,seed,era_budget);
+            const auto new_metrics=append_parcel_life_dressing(new_mesh,era_parcel,recent,seed,era_budget);
+            if(old_metrics.props==0||new_metrics.props==0)continue;
+            compared=true;
+            if(old_mesh.vertices.size()==new_mesh.vertices.size())return fail(83,"construction era kept identical boundary geometry");
+        }
+        if(!compared)return fail(84,"construction era fixture did not emit boundaries");
+    }
+
+    // Compact terrace backland must still retain a durable street entrance,
+    // follow ground height and invalidate already cached hardscape geometry.
+    for(const auto use:{BuildingUse::Residential,BuildingUse::Office}) {
+        auto site=parcel_for(use);site.footprint={0,0,16,18,.37};
+        auto entity=building_for(use);entity.floor_count=use==BuildingUse::Residential?2:5;
+        ParcelLifeDressingContext context;
+        context.building_occupancy=site.footprint;
+        context.building_occupancy->width=8;context.building_occupancy->depth=8;
+        context.ground_boundary=parcel_ground::corners(site.footprint);
+        context.sample_ground_height=[](double,double){return 0.F;};
+        ParcelLifeDressingBudget budget;budget.family_filter=use==BuildingUse::Residential ?
+            ParcelLifePropFamily::ResidentialDriveway:ParcelLifePropFamily::PavedForecourt;
+        bool checked=false;
+        for(std::uint64_t seed=1;seed<32&&!checked;++seed) {
+            ParcelLifeDressingCache backland_cache;backland_cache.begin_update();
+            (void)backland_cache.get(site,entity,seed,budget,0,context,1);
+            context.landscaped_backland=true;
+            const auto planted=backland_cache.get(site,entity,seed,budget,0,context,1);
+            if(backland_cache.rebuilt()!=2)return fail(98,"planted backland reused a hardscape cache entry");
+            context.landscaped_backland=false;
+            if(planted.metrics.props==0)continue;
+            bool service_strip=false,entrance=false;
+            for(const auto& vertex:planted.mesh.vertices) {
+                if(!metroplex::graphics::is_parcel_ground_surface(254,vertex.road_profile,vertex.asset_material))continue;
+                const auto material=vertex.asset_material&0x7fU;
+                service_strip|=material==parcel_life_ground_gravel_02_texture ||
+                    material==parcel_life_ground_compacted_earth_texture;
+                if(use==BuildingUse::Residential&&material==parcel_life_ground_weedy_soil_texture)
+                    return fail(103,"compact housing regained a uniform lawn backland");
+                entrance|=(vertex.asset_material&0x7fU)==parcel_life_ground_concrete_texture;
+                if(vertex.position[1]<0 || vertex.position[1]>.10F)
+                    return fail(99,"planted ground became a raised platform");
+                if(!parcel_ground::contains(context.ground_boundary,{vertex.position[0],vertex.position[2]}))
+                    return fail(100,"planted surface escaped its rotated property");
+            }
+            if(!entrance || (use==BuildingUse::Residential&&!service_strip) ||
+                (use==BuildingUse::Office&&(planted.mesh.vertices.front().asset_material&0x7fU)!=
+                    parcel_life_ground_concrete_texture))
+                return fail(101,"terrace site lost its rear service strip or urban paved forecourt");
+            checked=true;
+        }
+        if(!checked)return fail(102,"planted terrace surface did not generate");
+    }
+
+    // Domestic/storefront pots are available beyond office planters and remain
+    // a small bounded prop under the production family/entrance checks.
+    for(const auto use:{BuildingUse::Residential,BuildingUse::Commercial}) {
+        bool found_pot=false;
+        ParcelLifeDressingBudget pot_budget{};
+        pot_budget.family_filter=ParcelLifePropFamily::Planter;
+        for(std::uint64_t seed=1;seed<=128 && !found_pot;++seed) {
+            RoadRenderMesh pot_mesh;
+            const auto pot_metrics=append_parcel_life_dressing(pot_mesh,parcel_for(use),building_for(use),seed,pot_budget);
+            if(pot_metrics.props==0)continue;
+            found_pot=true;
+            if(pot_mesh.vertices.empty()||pot_mesh.vertices.size()>400||pot_mesh.indices.size()>1600)
+                return fail(79,"domestic pot exceeds bounded geometry");
+            for(const auto& vertex:pot_mesh.vertices)
+                if(!metroplex::graphics::is_optional_city_prop(254,vertex.road_profile,vertex.asset_material))
+                    return fail(80,"domestic pot lacks optional prop fade");
+        }
+        if(!found_pot)return fail(81,"domestic/storefront pot family unavailable");
+    }
 
     if (gallery_path.has_value() && !write_gallery(*gallery_path, family_samples))
         return fail(25, "could not write deterministic SVG gallery");

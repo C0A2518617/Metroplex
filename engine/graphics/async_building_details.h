@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/graphics/growable_building_mesh.h"
+#include "engine/graphics/visual_tuning.h"
 #include <memory>
 #include <optional>
 
@@ -22,7 +23,8 @@ inline constexpr std::size_t building_detail_maximum_requested_tiles = 96U;
 // guard and screen-prioritized bounded working set. Permanent ground surfaces
 // belong to CompactBase and never depend on this request list.
 [[nodiscard]] std::vector<BuildingDetailTile> building_detail_tiles(
-    const RoadCamera& camera, std::uint32_t viewport_width, std::uint32_t viewport_height);
+    const RoadCamera& camera, std::uint32_t viewport_width, std::uint32_t viewport_height,
+    const VisualTuningValues& tuning = {});
 struct BuildingDetailResult {
     BuildingDetailTile tile;
     RoadRenderMesh mesh;
@@ -37,7 +39,8 @@ public:
     void prepare(const building::ParcelBuildingSystem&, const assets::GrowableBuildingCatalog&,
         const std::filesystem::path&, const terrain::TerrainHeightfield&, std::uint64_t tick);
     void invalidate();
-    bool request(BuildingDetailTile, bool compact_base = false);
+    bool request(BuildingDetailTile, bool compact_base = false, float detail_density = 1.F,
+        GrowableMeshLayer layer = GrowableMeshLayer::NearDetails);
     [[nodiscard]] bool busy() const noexcept;
     [[nodiscard]] std::optional<BuildingDetailResult> poll();
 private:

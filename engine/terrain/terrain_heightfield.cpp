@@ -1,4 +1,5 @@
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/new200k_region.h"
 #include "engine/terrain/terrain_blueprint.h"
 #include "engine/terrain/hachiyo_region.h"
 #include "engine/terrain/japan_playable_dem.h"
@@ -470,6 +471,8 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
 
 float procedural_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
+    if (config.generator_version == terrain_generator_new200k_version)
+        return static_cast<float>(new200k_height(world_x, world_z));
     if (config.fixture == TerrainFixture::Japan)
         return japan_playable_height(world_x, world_z);
     if (config.fixture == TerrainFixture::JapanFull)
@@ -708,6 +711,17 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
 
 TerrainAuthoredSurfaceSample TerrainHeightfield::sample_authored_surface(
     double world_x, double world_z) const noexcept {
+    if (config_.generator_version == terrain_generator_new200k_version &&
+        std::isfinite(world_x) && std::isfinite(world_z)) {
+        const double height = new200k_height(world_x, world_z);
+        const bool water = height < new200k_water_level;
+        const double distance = std::abs(world_x - new200k_river_x(world_z));
+        return {true, water, water ? TerrainWaterKind::River : TerrainWaterKind::None,
+            height, new200k_water_level, .65, TerrainLandform::Terrace,
+            water ? TerrainLandCover::Water : world_z > 1240 ? TerrainLandCover::Forest :
+                distance < 48 ? TerrainLandCover::RiparianForest : TerrainLandCover::OpenLand,
+            distance - 29.0};
+    }
     if (terrain_fixture_is_japan(config_.fixture)) {
         const bool full = config_.fixture == TerrainFixture::JapanFull;
         const double height = full ? japan_full_height(world_x, world_z) :
@@ -854,6 +868,13 @@ std::vector<TerrainAuthoredRiverPoint> TerrainHeightfield::authored_river_center
 
 std::vector<TerrainAuthoredWaterway> TerrainHeightfield::authored_waterways() const {
     std::vector<TerrainAuthoredWaterway> result;
+    if (config_.generator_version == terrain_generator_new200k_version) {
+        TerrainAuthoredWaterway river;river.main_channel=true;
+        for(double z=-1024;z<=3072;z+=16)
+            river.centerline.push_back({new200k_river_x(z),z,new200k_water_level,58.0});
+        result.push_back(std::move(river));
+        return result;
+    }
     if (terrain_generator_is_hachiyo(config_.generator_version)) {
         TerrainAuthoredWaterway river{};
         river.main_channel=true;
@@ -960,7 +981,8 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
     TerrainPage page{coord, config_.resolution, config_.sample_spacing};
     const auto count = static_cast<std::size_t>(config_.resolution) * config_.resolution;
     page.heights.resize(count);
-    if (blueprint_ != nullptr || terrain_fixture_is_japan(config_.fixture)) {
+    if (blueprint_ != nullptr || terrain_fixture_is_japan(config_.fixture) ||
+        config_.generator_version == terrain_generator_new200k_version) {
         page.authored_bank_distances.resize(count);
         page.authored_land_covers.resize(count);
         page.authored_flags.resize(count);

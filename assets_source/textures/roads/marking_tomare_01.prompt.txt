@@ -1,0 +1,3 @@
+Generated with built-in OpenAI ImageGen on 2026-09-28.
+Use case: stylized-concept.
+Prompt: Top-down Japanese road-marking decal reading exactly 止まれ, three white pavement-paint characters arranged vertically with restrained wear, transparent background, no road surface, no extra marks, no perspective.

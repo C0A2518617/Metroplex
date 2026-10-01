@@ -38,10 +38,10 @@ describe("road height profile controls", () => {
     postMessage.mockReset();
     vi.stubGlobal("window", {
       MetroplexI18n: { locale:"en-US" },
-      location: { search:"" },
+      location: { search:"?details=1" },
       chrome: { webview: { postMessage } },
     });
-    vi.stubGlobal("location", { search:"" });
+    vi.stubGlobal("location", { search:"?details=1" });
   });
 
   afterEach(() => {

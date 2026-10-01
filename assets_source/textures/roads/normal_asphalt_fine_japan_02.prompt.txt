@@ -1,0 +1,3 @@
+Generated with built-in OpenAI ImageGen on 2026-09-28.
+Use case: stylized-concept.
+Prompt: Seamless tangent-space normal map for a real-time city game asphalt road material. Square, tileable, mostly neutral periwinkle RGB approximately (128,128,255), fine-grained Japanese asphalt aggregate microrelief and sparse subtle hairline wear. No albedo color, lighting, shadows, text, objects, perspective, border or seams.

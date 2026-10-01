@@ -1,4 +1,5 @@
 #include "engine/graphics/async_parcel_dressing.h"
+#include "engine/graphics/staged_building_geometry.h"
 #include "engine/graphics/authored_surface_tags.h"
 #include "engine/graphics/industrial_smoke.h"
 #include "engine/jobs/job_system.h"
@@ -47,7 +48,11 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     float ground_y) {
     ParcelLifeDressingContext context;
     context.surface_only=surface_only(parcel,options);
-    context.ground_boundary=plan.property(parcel,system.parcels());
+    context.detail_density=options.detail_density;
+    context.landscaped_backland=terrain.config().generator_version==terrain::terrain_generator_new200k_version;
+    context.ground_boundary=plan.property(parcel,system.parcels(),
+        terrain.config().generator_version==terrain::terrain_generator_new200k_version ?
+            parcel_ground::terrace_property_extension(building) : std::numeric_limits<double>::infinity());
     bool supported=context.ground_boundary.size()>=3;
     for (std::size_t i=0;i<context.ground_boundary.size()&&supported;++i) {
         const auto a=context.ground_boundary[i],b=context.ground_boundary[(i+1)%context.ground_boundary.size()];
@@ -64,16 +69,18 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     };
     const auto* binding=system.asset_binding(building.id);
     const auto* document=binding ? catalog.resolve(binding->revision) : nullptr;
+    if (binding)context.surface_override=binding->surface_override;
     if (document) {
         context.building_mesh_present=membership.authored.contains(building.id);
         context.building_occupancy=building::fitted_building_occupancy_footprint(parcel.footprint,
-            document->growable.footprint_width,document->growable.footprint_depth,binding->scale);
+            document->growable.footprint_width,document->growable.footprint_depth,binding->scale,
+            binding->offset_x,binding->offset_z);
         for (const auto& object:document->objects) {
             if (object.name!="Street entrance threshold" && object.name!="Reference lobby landing" &&
                 object.name!="Reference shopfront floor") continue;
             const float outer_z=object.position[2]+object.dimensions[2]*.5F;
             if (outer_z<document->growable.footprint_depth*.25F) continue;
-            context.entrance_local=std::array<float,2>{object.position[0]*binding->scale,outer_z*binding->scale};
+            context.entrance_local=std::array<float,2>{object.position[0]*binding->scale+binding->offset_x,outer_z*binding->scale+binding->offset_z};
             break;
         }
     } else {
@@ -101,6 +108,11 @@ ParcelDressingTileResult build_tile(const building::ParcelBuildingSystem& system
         const auto added=append_parcel_life_dressing(result.mesh,*parcel,building,
             building.variation_seed,budget,ground_y,context);
         accumulate(result.metrics,added);
+    }
+    if(options.mid_cards) {
+        flatten_optional_props(result.mesh);
+        result.metrics.vertices=result.mesh.vertices.size();
+        result.metrics.indices=result.mesh.indices.size();
     }
     return result;
 }
@@ -182,9 +194,14 @@ struct AsyncParcelDressing::State {
                     hash=mix(hash,parcel_life_dressing_revision(*parcel,building));
                     hash=mix(hash,membership.authored.contains(building.id));
                     hash=mix(hash,surface_only(*parcel,input->options));
+                    hash=mix(hash,std::bit_cast<std::uint32_t>(input->options.detail_density));
+                    hash=mix(hash,input->options.mid_cards?1U:0U);
                     if (const auto* binding=input->buildings.asset_binding(building.id)) {
                         for (auto word:binding->revision.id.words) hash=mix(hash,word);
                         hash=mix(hash,binding->revision.revision);hash=mix(hash,std::bit_cast<std::uint32_t>(binding->scale));
+                        hash=mix(hash,std::bit_cast<std::uint32_t>(binding->offset_x));
+                        hash=mix(hash,std::bit_cast<std::uint32_t>(binding->offset_z));
+                        hash=mix(hash,static_cast<std::uint8_t>(binding->surface_override));
                     }
                     const auto fallback=membership.fallback.find(building.id);
                     hash=mix(hash,fallback!=membership.fallback.end());

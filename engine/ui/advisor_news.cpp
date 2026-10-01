@@ -299,6 +299,20 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
         "Rail assets are disconnected", {std::to_string(in.disconnected_rail_assets) + " station, depot, or service connection(s) are incomplete"},
         "Open Rail Services and connect the affected assets", screen_target(NavigationTargetKind::OpenRail, UiScreen::RailServices), 0.6);
 
+    if (in.business_cycle_phase >= 0 && in.business_cycle_phase < 5) {
+        constexpr std::array names{"Economic expansion", "Economic peak", "Economic contraction", "Economic trough", "Economic recovery"};
+        constexpr std::array advice{
+            "Match construction to occupied demand and retain a fiscal reserve",
+            "Check vacancies and borrowing exposure before expanding capacity",
+            "Review household income, employment and essential service access",
+            "Prioritize maintenance and affordable services while demand stabilizes",
+            "Restore investment gradually as employment and occupancy recover"};
+        const auto phase = static_cast<std::size_t>(in.business_cycle_phase);
+        add(out, "economy.cycle." + std::to_string(phase), AdvisorCategory::Economy,
+            NotificationSeverity::Info, names[phase],
+            {"Based on measured production growth, demand and delayed investment"},
+            advice[phase], {NavigationTargetKind::OpenStatistics, {}}, 0.1);
+    }
     if (in.unemployment > 0.12) {
         std::vector<std::string> causes{"Job growth is below the available workforce"};
         if (*std::max_element(in.tax_burden.begin(), in.tax_burden.end()) > 0.35)
@@ -583,6 +597,22 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
     fact("utilityService",inputs.minimum_utility_service); fact("fiscalStress",inputs.fiscal_stress);
     fact("development",inputs.development_activity); fact("vacancy",inputs.vacancy);
     fact("commute",inputs.commuting_burden); fact("healthcare",inputs.healthcare_capacity); fact("education",inputs.education_capacity);
+    if (inputs.business_cycle_phase >= 0 && inputs.business_cycle_phase < 5) {
+        fact("businessCyclePhase", static_cast<double>(inputs.business_cycle_phase));
+        fact("grossProductGrowth", inputs.gross_product_growth);
+        if (!initialized_ || inputs.business_cycle_phase != previous_.business_cycle_phase) {
+            constexpr std::array names{"Expansion", "Peak", "Contraction", "Trough", "Recovery"};
+            constexpr std::array names_ja{"拡大", "過熱", "後退", "底入れ", "回復"};
+            const auto phase = static_cast<std::size_t>(inputs.business_cycle_phase);
+            std::ostringstream growth;
+            growth << std::fixed << std::setprecision(1) << inputs.gross_product_growth * 100.0;
+            publish_report(tick, "economy.cycle", NewsCategory::Economy,
+                std::string{"Business cycle: "} + names[phase],
+                "Measured production growth is " + growth.str() + "%. Review industry employment, vacancies and construction before changing policy.",
+                std::string{"都市の景況: "} + names_ja[phase],
+                "生産の成長率は " + growth.str() + "% です。業種別雇用・空室・建設需要を確認して政策を判断してください。");
+        }
+    }
     if(inputs.journal_enabled) {
         fact("cash",inputs.cash); fact("debt",inputs.debt); fact("monthlyBalance",inputs.last_month_balance);
         fact("fiscalPeriod",static_cast<double>(inputs.fiscal_period)); fact("feeRevenue",inputs.fee_revenue);

@@ -262,6 +262,7 @@ std::uint32_t terrain_source_step(const terrain::TerrainPage& source, double ext
 void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainPage& source,
     double extent, double spacing, std::uint32_t render_step,
     std::span<const TerrainRenderCutout> cutouts, TerrainRenderSampleMemo& memo) {
+    dest.contains_edited_terrain = dest.contains_edited_terrain || source.edited;
     const auto resolution = source.resolution;
     const auto step = terrain_source_step(source, extent, render_step, memo);
     const std::uint32_t render_resolution = (resolution - 1U) / step + 1U;
@@ -376,33 +377,81 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
         if (!duplicate)
             local_cutouts.push_back(&cutout);
     }
+    // Canonical ordering makes overlapping portal unions independent of caller order.
+    std::sort(local_cutouts.begin(), local_cutouts.end(), [](const auto* a, const auto* b) {
+        return std::array{a->center_x,a->center_z,a->tangent_x,a->tangent_z,
+            a->half_length,a->half_width,a->maximum_height} <
+            std::array{b->center_x,b->center_z,b->tangent_x,b->tangent_z,
+            b->half_length,b->half_width,b->maximum_height};
+    });
     const auto append_clipped_triangle = [&](std::array<std::uint32_t, 3U> triangle) {
-        // Terrain portals are backed by an opaque shell.  Cull whole grid
-        // triangles using their centroid instead of recursively clipping and
-        // re-triangulating them for every cutout.  This keeps geometry bounded
-        // (never above the uncut index count), while the 1m grid resolution
-        // limits the visible approximation at the shell edge.
-        const auto& va = dest.mesh.vertices[triangle[0]].position;
-        const auto& vb = dest.mesh.vertices[triangle[1]].position;
-        const auto& vc = dest.mesh.vertices[triangle[2]].position;
-        const double center_x = (static_cast<double>(va[0]) + vb[0] + vc[0]) / 3.0;
-        const double center_z = (static_cast<double>(va[2]) + vb[2] + vc[2]) / 3.0;
-        const double mean_height = (static_cast<double>(va[1]) + vb[1] + vc[1]) / 3.0;
+        using Polygon = std::vector<std::uint32_t>;
+        std::vector<Polygon> pieces{Polygon(triangle.begin(),triangle.end())};
         for (const auto* cutout : local_cutouts) {
-            const auto tangent_length = std::hypot(cutout->tangent_x, cutout->tangent_z);
-            if (tangent_length <= 1.0e-9 || cutout->half_length <= 0.0 || cutout->half_width <= 0.0 ||
-                mean_height > cutout->maximum_height) continue;
-            const auto tx = cutout->tangent_x / tangent_length;
-            const auto tz = cutout->tangent_z / tangent_length;
-            const auto dx = center_x - cutout->center_x;
-            const auto dz = center_z - cutout->center_z;
-            const auto along = dx * tx + dz * tz;
-            const auto lateral = -dx * tz + dz * tx;
-            if (std::abs(along) <= cutout->half_length && std::abs(lateral) <= cutout->half_width)
-                return;
+            const auto length = std::hypot(cutout->tangent_x,cutout->tangent_z);
+            if (length <= 1.0e-9 || cutout->half_length <= 0 || cutout->half_width <= 0) continue;
+            const auto tx=cutout->tangent_x/length, tz=cutout->tangent_z/length;
+            // Inside every plane is the removable, height-limited portal prism.
+            const std::array<std::array<double,4>,5> planes{{
+                {tx,0,tz,-tx*cutout->center_x-tz*cutout->center_z-cutout->half_length},
+                {-tx,0,-tz,tx*cutout->center_x+tz*cutout->center_z-cutout->half_length},
+                {-tz,0,tx,tz*cutout->center_x-tx*cutout->center_z-cutout->half_width},
+                {tz,0,-tx,-tz*cutout->center_x+tx*cutout->center_z-cutout->half_width},
+                {0,1,0,-cutout->maximum_height}}};
+            std::vector<Polygon> survivors;
+            for (const auto& piece : pieces) {
+                const bool separated=std::any_of(planes.begin(),planes.end(),[&](const auto& plane) {
+                    return std::all_of(piece.begin(),piece.end(),[&](auto index) {
+                        const auto& v=dest.mesh.vertices[index];
+                        return plane[0]*v.position[0]+plane[1]*v.position[1]+plane[2]*v.position[2]+plane[3]>=0;
+                    });
+                });
+                if(separated) { survivors.push_back(piece);continue; }
+                auto remainder=piece;
+                for (const auto& plane : planes) {
+                    if(remainder.size()<3)break;
+                    Polygon inside,outside;
+                    const auto distance=[&](std::uint32_t index) {
+                        const auto& v=dest.mesh.vertices[index];
+                        return plane[0]*v.position[0]+plane[1]*v.position[1]+plane[2]*v.position[2]+plane[3];
+                    };
+                    for(std::size_t edge=0;edge<remainder.size();++edge) {
+                        const auto from=remainder[edge],to=remainder[(edge+1)%remainder.size()];
+                        const double da=distance(from),db=distance(to);
+                        (da<=0 ? inside : outside).push_back(from);
+                        if((da<0 && db>0)||(da>0 && db<0)) {
+                            const auto t=static_cast<float>(da/(da-db));
+                            const auto va=dest.mesh.vertices[from],vb=dest.mesh.vertices[to];
+                            TerrainRenderVertex v;
+                            for(std::size_t axis=0;axis<3;++axis) {
+                                v.position[axis]=va.position[axis]+t*(vb.position[axis]-va.position[axis]);
+                                v.normal[axis]=va.normal[axis]+t*(vb.normal[axis]-va.normal[axis]);
+                            }
+                            v.water_depth=va.water_depth+t*(vb.water_depth-va.water_depth);
+                            v.shore_distance=va.shore_distance+t*(vb.shore_distance-va.shore_distance);
+                            const auto index=static_cast<std::uint32_t>(dest.mesh.vertices.size());
+                            dest.mesh.vertices.push_back(v);
+                            dest.visual_values.push_back(dest.visual_values[t<.5F?from:to]);
+                            if(hachiyo)shoreline.set_height(index,v.position[1]);
+                            inside.push_back(index);outside.push_back(index);
+                        } else if(da==0) {
+                            outside.push_back(from);
+                        }
+                    }
+                    if(outside.size()>=3)survivors.push_back(std::move(outside));
+                    remainder=std::move(inside);
+                }
+            }
+            pieces=std::move(survivors);
+            if(pieces.empty())break;
         }
-        emit_triangle(triangle);
-        return;
+        for(const auto& piece:pieces)for(std::size_t i=1;i+1<piece.size();++i) {
+            const auto& a=dest.mesh.vertices[piece[0]].position;
+            const auto& b=dest.mesh.vertices[piece[i]].position;
+            const auto& c=dest.mesh.vertices[piece[i+1]].position;
+            if(std::abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))>1.0e-8F)
+                emit_triangle({piece[0],piece[i],piece[i+1]});
+        }
     };
     for (std::uint32_t z = 0; z + 1U < render_resolution; ++z) {
         for (std::uint32_t x = 0; x + 1U < render_resolution; ++x) {

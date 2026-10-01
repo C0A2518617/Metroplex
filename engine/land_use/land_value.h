@@ -155,11 +155,30 @@ struct LandValueTickMetrics {
     double maximum_market_stress = 0.0;
 };
 
+enum class InfrastructurePlanKind : std::uint8_t { Road = 0, Rail = 1 };
+enum class InfrastructurePlanStatus : std::uint8_t {
+    Announced = 0, Completed = 1, Cancelled = 2
+};
+struct InfrastructurePlan {
+    std::uint64_t id = 0;
+    InfrastructurePlanKind kind = InfrastructurePlanKind::Road;
+    InfrastructurePlanStatus status = InfrastructurePlanStatus::Announced;
+    double x = 0.0;
+    double z = 0.0;
+    double radius = 0.0;
+    double impact = 0.0;
+    std::uint64_t announced_tick = 0;
+    std::uint64_t resolved_tick = 0;
+};
+
 struct LandValuePersistentState {
     LandValueConfig config{};
     std::vector<LandValueChunkState> states;
     std::vector<LandValueExternalInput> external_inputs;
     std::uint64_t last_update_tick = std::numeric_limits<std::uint64_t>::max();
+    std::vector<InfrastructurePlan> plans;
+    std::uint64_t next_plan_id = 1;
+    double plan_chunk_world_size = 16.0;
 };
 
 class LandValueSystem {
@@ -187,6 +206,19 @@ public:
     [[nodiscard]] LandMarketPhase market_phase(std::size_t chunk_index, LandValueUse use) const noexcept;
     [[nodiscard]] double development_modifier(std::size_t chunk_index, LandValueUse use) const noexcept;
     [[nodiscard]] double density_preference(std::size_t chunk_index, LandValueUse use) const noexcept;
+    void set_plan_chunk_world_size(double metres) noexcept;
+    [[nodiscard]] std::uint64_t announce_plan(InfrastructurePlanKind kind,
+        double x, double z, double radius, double impact,
+        std::uint64_t tick);
+    [[nodiscard]] bool cancel_plan(std::uint64_t id, std::uint64_t tick) noexcept;
+    [[nodiscard]] std::size_t complete_near(InfrastructurePlanKind kind,
+        double x, double z, std::uint64_t tick) noexcept;
+    [[nodiscard]] std::size_t complete_segment(InfrastructurePlanKind kind,
+        double x1, double z1, double x2, double z2,
+        std::uint64_t tick) noexcept;
+    [[nodiscard]] std::span<const InfrastructurePlan> plans() const noexcept {
+        return plans_;
+    }
 
     void set_external_inputs(std::span<const LandValueExternalInput> inputs);
     LandValueTickMetrics update(std::uint64_t tick);
@@ -204,7 +236,7 @@ private:
         double industrial_pressure, double office_pressure) const noexcept;
     void update_market(
         LandValueChunkState& state, LandValueUse use, double demand, double vacancy,
-        double income_signal, double rent_index) const noexcept;
+        double income_signal, double rent_index, double plan_expectation) const noexcept;
     void refresh_diagnostics(LandValueChunkState& state) const noexcept;
 
     const world::ChunkWorld& world_;
@@ -213,6 +245,9 @@ private:
     LandValueConfig config_{};
     std::vector<LandValueChunkState> states_;
     std::vector<LandValueExternalInput> external_inputs_;
+    std::vector<InfrastructurePlan> plans_;
+    std::uint64_t next_plan_id_ = 1;
+    double plan_chunk_world_size_ = 16.0;
     std::uint64_t last_update_tick_ = std::numeric_limits<std::uint64_t>::max();
 };
 

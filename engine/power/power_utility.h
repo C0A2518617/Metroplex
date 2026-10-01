@@ -2,6 +2,7 @@
 #include "engine/utilities/demand_distribution.h"
 
 #include "engine/economy/aggregate_economy.h"
+#include "engine/game/game_session.h"
 #include "engine/world/chunk_world.h"
 
 #include <cstddef>
@@ -38,6 +39,16 @@ struct PowerGenerator {
     PowerGeneratorType type = PowerGeneratorType::Generic;
     double capacity = 0.0;
     bool enabled = true;
+    std::uint64_t age_ticks = 0;
+    double condition = 1.0;
+    bool failed = false;
+    double minimum_output_fraction = 0.35;
+};
+
+struct GeneratorAgeingConfig {
+    std::uint64_t service_life_ticks = static_cast<std::uint64_t>(game::realtime_ticks_per_city_month) * 12ULL * 30ULL;
+    double minimum_output_fraction = 0.35;
+    double failure_condition = 0.15;
 };
 
 struct PowerDemand {
@@ -129,6 +140,8 @@ public:
 
     bool set_generator_capacity(std::uint64_t generator_id, double capacity);
     bool set_generator_enabled(std::uint64_t generator_id, bool enabled);
+    bool advance_generator_age(std::uint64_t elapsed_ticks, GeneratorAgeingConfig config = {});
+    bool repair_generator(std::uint64_t generator_id);
     bool set_line_enabled(std::uint64_t line_id, bool enabled);
 
 private:

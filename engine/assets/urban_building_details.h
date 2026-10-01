@@ -289,9 +289,13 @@ inline void detail_urban_building(AssetDocument& doc, std::size_t variant) {
                 std::array<std::uint32_t,3>{1,rows,cols} : std::array<std::uint32_t,3>{cols,rows,1};
             std::array<float,3> step=side ? std::array<float,3>{0,pitch,spacing} :
                 std::array<float,3>{spacing,pitch,0};
+            // A 7 cm border repeated around every opening reads as a bright
+            // ladder from the city camera. Keep ordinary aluminium sashes at
+            // 3--4 cm; use actual wall piers for the broad facade rhythm.
+            const float frame_border = ribbon ? .06F : .08F;
             box("Urban window frames "+mass.name,p,
-                side ? std::array<float,3>{.10F,opening_height+.14F,ww+.14F} :
-                    std::array<float,3>{ww+.14F,opening_height+.14F,.10F},7,count,step);
+                side ? std::array<float,3>{.10F,opening_height+frame_border,ww+frame_border} :
+                    std::array<float,3>{ww+frame_border,opening_height+frame_border,.10F},7,count,step);
             p[side ? 0 : 2]+=sign*.066F;
             box("Urban window glazing "+mass.name,p,
                 side ? std::array<float,3>{.025F,opening_height,ww} :

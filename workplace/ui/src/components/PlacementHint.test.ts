@@ -17,7 +17,7 @@ describe("placement hint", () => {
       active:true, valid:false, kind:"Civic", reason:"InsufficientFunds",
       cost:1234.6, distance:18.25,
     }, false)).toEqual({
-      valid:false, kind:"公共施設", reason:"資金が不足しています",
+      valid:false, waiting:false, kind:"公共施設", reason:"資金が不足しています",
       remedy:"建設規模を小さくするか、予算パネルで資金を確保してください。",
       cost:1235, distance:18.25,
     });
@@ -48,6 +48,13 @@ describe("placement hint", () => {
 
   it("stays hidden outside an active placement operation", () => {
     expect(formatPlacementHint({ active:false }, true)).toBeNull();
+  });
+
+  it("treats a pending endpoint as a step, not a construction failure", () => {
+    expect(formatPlacementHint({ active:true, valid:false, kind:"Road",
+      phase:"End", reason:"SelectEnd", cost:0 }, false)).toMatchObject({
+      valid:true, waiting:true, reason:"終点を選択", cost:0,
+    });
   });
 
   it("follows above and to the right of the pointer when space allows", () => {

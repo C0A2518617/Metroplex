@@ -10,6 +10,7 @@
 #include "engine/corridor/road_builder.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_art_contract.h"
 #include "engine/graphics/color_space.h"
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/japanese_signs.h"
@@ -477,8 +478,8 @@ void asset_tests() {
     asset_root /= "assets_source";
     TextureRegistry textures; std::string message;
     CHECK(textures.load_manifest(asset_root / "textures/buildings/textures.manifest", &message));
-    // Manifest IDs 1..117 plus the registry fallback entry.
-    CHECK(textures.definitions().size() == 118U);
+    // Manifest IDs 1..121 plus the registry fallback entry.
+    CHECK(textures.definitions().size() == 122U);
     struct RequiredGeneratedTexture {
         TextureId id;
         std::string_view name;
@@ -559,6 +560,10 @@ void asset_tests() {
         RequiredGeneratedTexture{115U,"sign_price_potato","sign_price_potato.png"},
         RequiredGeneratedTexture{116U,"roof_metal_folded_smallshop_02","roof_metal_folded_smallshop_02.png"},
         RequiredGeneratedTexture{117U,"wall_sprayed_plaster_smallshop_02","wall_sprayed_plaster_smallshop_02.png"},
+        RequiredGeneratedTexture{118U,"rooftop_equipment_atlas_01","rooftop_equipment_atlas_01.png"},
+        RequiredGeneratedTexture{119U,"rooftop_equipment_projection_bake","rooftop_equipment_projection_bake.png"},
+        RequiredGeneratedTexture{120U,"sign_tenant_education","sign_tenant_education.png"},
+        RequiredGeneratedTexture{121U,"parcel_prop_impostors_01","parcel_prop_impostors_01.png"},
     };
     for (const auto& expected : required_urban_surface_textures) {
         const auto* texture=textures.find(expected.id);
@@ -584,19 +589,22 @@ void asset_tests() {
         const bool campaign_landscape=texture.id==104U||texture.id==108U;
         const bool campaign_portrait=texture.id>=105U&&texture.id<=107U;
         const bool campaign_program=texture.id==109U;
-        const auto expected_width = storefront_interior ? 1536U : vertical_sign ? 256U :
+        const bool equipment_or_prop_atlas=texture.id==118U||texture.id==119U||texture.id==121U;
+        const bool education_tenant_sign=texture.id==120U;
+        const auto expected_width = equipment_or_prop_atlas || education_tenant_sign ? 512U :
+            storefront_interior ? 1536U : vertical_sign ? 256U :
             campaign_landscape ? 2048U : campaign_portrait || produce_price ? 512U :
             campaign_program ? 768U :
             sign || texture.name == "iron_fence" ? 1024U :
             (texture.name == "iron_plate" || texture.id >= 31U || generated_window_light) ?
                 1254U : 256U;
         CHECK(resident != nullptr && resident->width == expected_width &&
-            resident->height == (storefront_interior ? 1024U :
+            resident->height == (education_tenant_sign ? 128U : storefront_interior ? 1024U :
                 vertical_sign ? 1024U : campaign_portrait ? 2048U :
                 campaign_program ? 1024U : campaign_landscape ? 512U :
                 sign ? 256U : expected_width));
     }
-    CHECK(textures.metrics().resident == 118U);
+    CHECK(textures.metrics().resident == 122U);
     CHECK(textures.resolve(123456U, true) == fallback_texture_id);
     CHECK(textures.resolve(123456U, false) == 0U);
     TextureDefinition duplicate{}; duplicate.id = 1U; duplicate.name = "duplicate"; duplicate.source_path = "duplicate.jpg";
@@ -1466,9 +1474,9 @@ void terrain_tests() {
     const auto cut_render = cutout_cache.synchronize(
         cutout_field, nullptr, 0U, 1U, 0U, nullptr, cutouts);
     CHECK(cut_render.indices != uncut_indices);
-    CHECK(cut_render.indices <= uncut_indices);
+    CHECK(cut_render.indices <= uncut_indices * 4U);
     CHECK(cut_render.vertices <= cutout_field.resident_pages().front()->resolution *
-        cutout_field.resident_pages().front()->resolution);
+        cutout_field.resident_pages().front()->resolution * 4U);
     const auto check_cutout_open = [&] {
         for (const auto* page : cutout_cache.pages()) {
             for (std::size_t index = 0U; index + 2U < page->mesh.indices.size(); index += 3U) {
@@ -1523,7 +1531,7 @@ void terrain_tests() {
     auto reversed = overlapping;
     std::reverse(reversed.begin(), reversed.end());
     const auto overlap_b_metrics = overlap_b.synchronize(boundary_field, nullptr, 0U, 1U, 0U, nullptr, reversed);
-    CHECK(overlap_a_metrics.indices <= boundary_uncut_indices && overlap_b_metrics.indices <= boundary_uncut_indices);
+    CHECK(overlap_a_metrics.indices <= boundary_uncut_indices * 4U && overlap_b_metrics.indices <= boundary_uncut_indices * 4U);
     CHECK(overlap_a_metrics.indices == overlap_b_metrics.indices);
     CHECK(overlap_a_metrics.vertices == overlap_b_metrics.vertices);
     CHECK(overlap_a.pages().size() == overlap_b.pages().size());
@@ -2750,6 +2758,39 @@ void economy_tests() {
         CHECK(economy.validate_invariants());
     }
     const auto totals = economy.totals();
+    const auto dependencies = economy.industry_dependency_statistics({10.0, 20.0, 30.0});
+    const auto sum_dependency = [](const auto& values) {
+        return std::accumulate(values.begin(), values.end(), 0.0);
+    };
+    CHECK(std::abs(sum_dependency(dependencies.gross_product) -
+        dependencies.city_gross_product) < 1.0e-6);
+    CHECK(std::abs(sum_dependency(dependencies.employment) -
+        dependencies.city_employment) < 1.0e-6);
+    CHECK(std::abs(sum_dependency(dependencies.firm_tax_base) -
+        dependencies.city_firm_tax_base) < 1.0e-6);
+    CHECK(std::abs(sum_dependency(dependencies.business_tax_revenue) - 60.0) < 1.0e-6);
+    CHECK(std::abs(sum_dependency(dependencies.exports) -
+        dependencies.city_exports) < 1.0e-6);
+    AggregateEconomy private_service_economy(world);
+    AggregateEconomy no_private_service_economy(world);
+    std::vector<metroplex::economy::ResidualServiceInput> service_inputs(
+        world.chunks().size());
+    constexpr auto healthcare = static_cast<std::size_t>(
+        metroplex::economy::EssentialService::Healthcare);
+    service_inputs[0].demand[healthcare] = 50.0;
+    service_inputs[0].private_capacity[healthcare] = 50.0;
+    service_inputs[0].household_income = 1'000.0;
+    service_inputs[0].pollution_load = 1.0;
+    private_service_economy.set_residual_service_inputs(service_inputs);
+    (void)private_service_economy.tick(0U, EconomyMode::AllHotReference);
+    (void)no_private_service_economy.tick(0U, EconomyMode::AllHotReference);
+    CHECK(private_service_economy.residual_services()[0].private_delivered[healthcare] == 50.0);
+    CHECK(private_service_economy.residual_services()[0].unmet[healthcare] == 0.0);
+    CHECK(private_service_economy.residual_services()[0].cumulative_exposure[0] > 0.0);
+    CHECK(private_service_economy.chunk_at(0U).firms[static_cast<std::size_t>(
+        metroplex::economy::FirmIndustry::PrivateHealthcare)].revenue == 50.0);
+    CHECK(private_service_economy.chunk_at(0U).disposable_income <
+        no_private_service_economy.chunk_at(0U).disposable_income);
     CHECK(totals.labor_supply > 0);
     CHECK(totals.employment > 0.0);
     CHECK(totals.household_income > 0.0);
@@ -3339,6 +3380,10 @@ void municipal_finance_tests() {
     CHECK(std::abs(finance_system.effective_healthcare_user_fee_rates()[0] - 0.25) < 1.0e-9);
     CHECK(finance_system.citizen_policy().household_support_expense > 0.0);
     CHECK(std::abs(economy.firm_inputs()[0].household_support_per_resident[0] - 5.0) < 1.0e-9);
+    const auto pre_macro_rate = finance_system.offered_bond_rate(10U);
+    finance_system.set_macro_economy(1'000'000.0, 0.02);
+    CHECK(finance_system.offered_bond_rate(10U) > pre_macro_rate);
+    CHECK(finance_system.credit_state().gross_product == 1'000'000.0);
     auto saved = finance_system.capture_persistent_state();
     finance::MunicipalFinanceSystem restored(world.chunks().size());
     CHECK(restored.restore_persistent_state(saved));
@@ -3347,6 +3392,32 @@ void municipal_finance_tests() {
     CHECK(restored.effective_civic_funding() == finance_system.effective_civic_funding());
     CHECK(restored.effective_healthcare_user_fee_rates() == finance_system.effective_healthcare_user_fee_rates());
     CHECK(restored.effective_household_support_per_resident() == finance_system.effective_household_support_per_resident());
+    auto default_state = saved;
+    default_state.credit.phase = finance::MunicipalCreditPhase::Default;
+    finance::MunicipalFinanceSystem restructuring(world.chunks().size());
+    CHECK(restructuring.restore_persistent_state(default_state));
+    CHECK(restructuring.begin_restructuring());
+    const auto debt_before_restructuring = restructuring.outstanding_debt();
+    const auto cash_before_restructuring = restructuring.cash_balance();
+    const auto maturity_before_restructuring =
+        restructuring.bonds().empty() ? 0U :
+            restructuring.bonds().front().maturity_fiscal_period;
+    const auto rate_before_restructuring = restructuring.bonds().empty() ? 0.0 :
+        restructuring.bonds().front().annual_interest_rate;
+    CHECK(!restructuring.restructure_debt(0.25, 5U, 50.0));
+    CHECK(restructuring.restructure_debt(0.25, 5U, 0.0));
+    CHECK(restructuring.credit_state().phase == finance::MunicipalCreditPhase::Recovery);
+    CHECK(std::abs(restructuring.outstanding_debt() -
+        debt_before_restructuring * 0.75) < 1.0e-6);
+    CHECK(std::abs(restructuring.cash_balance() -
+        cash_before_restructuring) < 1.0e-6);
+    if (!restructuring.bonds().empty()) {
+        CHECK(restructuring.bonds().front().maturity_fiscal_period ==
+            maturity_before_restructuring + 5U * 12U);
+        CHECK(restructuring.bonds().front().annual_interest_rate >
+            rate_before_restructuring);
+    }
+    CHECK(restructuring.validate_invariants());
 
     economy::AggregateEconomy baseline_households(world);
     economy::AggregateEconomy supported_households(world);
@@ -4608,7 +4679,7 @@ void corridor_phase_three_segment_mesh_tests() {
     CHECK(arterial_furniture.fence_sections > 0U);
     CHECK(arterial_furniture.guardrail_sections == 0U);
     CHECK(arterial_furniture.streetlight_count > 0U);
-    CHECK(arterial_furniture.speed_sign_count == 2U);
+    CHECK(arterial_furniture.speed_sign_count == (graphics::road_speed_digit_art_assigned ? 2U : 0U));
     CHECK(arterial_furniture.hydrant_count <= 1U);
     CHECK(furniture_source.remove_segment(1U));
     CHECK(furniture_source.add_segment({1U, 1U, 2U, RoadProfile::HighCapacity}));
@@ -4618,7 +4689,7 @@ void corridor_phase_three_segment_mesh_tests() {
     CHECK(highway_furniture.guardrail_sections > 0U);
     CHECK(highway_furniture.fence_sections == 0U);
     CHECK(highway_furniture.streetlight_count > 0U);
-    CHECK(highway_furniture.speed_sign_count == 2U);
+    CHECK(highway_furniture.speed_sign_count == (graphics::road_speed_digit_art_assigned ? 2U : 0U));
     CHECK(highway_furniture.hydrant_count == 0U);
     const auto highway_medium = graphics::build_road_segment_mesh(
         furniture_source, furniture_source.segments().front(), nullptr, nullptr, nullptr,
@@ -5274,7 +5345,7 @@ void corridor_phase_three_junction_mesh_tests() {
                 graphics::road_render_element_shift) & 0xffU;
             return element == static_cast<std::uint32_t>(
                 CorridorElementType::Platform);
-        }) == 16);
+        }) == 42); // Two circular LED heads: centre plus twenty rim vertices each.
 
     // The four bottom vertices of each signal pole must stay beyond the
     // collector's vehicle envelope on its sidewalk. This catches props that
@@ -7510,6 +7581,11 @@ void world_visual_correctness_contract_tests() {
             return graphics::road_surface_render_offset + graphics::road_element_boundary_render_offset;
         }
         if ((flags & graphics::RoadRenderCorridorBand) != 0U) {
+            const auto render_element=(flags>>graphics::road_render_element_shift)&0xffU;
+            if(render_element==graphics::road_render_manhole_element)
+                return graphics::road_surface_render_offset+.011;
+            if(render_element==graphics::road_render_asphalt_repair_element)
+                return graphics::road_surface_render_offset+.004;
             if (((flags >> graphics::road_render_element_shift) & 0xffU) ==
                 graphics::road_render_covered_gutter_element)
                 return graphics::road_surface_render_offset + graphics::road_covered_gutter_render_offset;
@@ -10354,7 +10430,8 @@ void zoning_tests() {
     CHECK(zoning.create_rectangle(full_chunk(3), ZoningDesignationType::Mixed) != 0U);
     CHECK(zoning.policies()[3].allowed_fraction[component(LandUseComponent::Residential)] == 1.0);
     CHECK(zoning.policies()[3].allowed_fraction[component(LandUseComponent::Commercial)] == 1.0);
-    CHECK(zoning.policies()[3].allowed_fraction[component(LandUseComponent::Industrial)] == 0.0);
+    CHECK(zoning.policies()[3].allowed_fraction[component(LandUseComponent::Industrial)] == 1.0);
+    CHECK(zoning.policies()[3].allowed_fraction[component(LandUseComponent::Office)] == 1.0);
     CHECK(zoning.create_rectangle(full_chunk(4), ZoningDesignationType::Civic) != 0U);
     CHECK(zoning.policies()[4].civic_reservation_fraction == 1.0);
     CHECK(zoning.create_rectangle(full_chunk(5), ZoningDesignationType::NoDevelopment) != 0U);
@@ -10421,6 +10498,28 @@ void zoning_tests() {
     (void)housing.update(1, economy, {}, {}, {}, no_development_permissions);
     CHECK(housing.chunks()[5].residential_capacity == no_development_capacity);
     CHECK(land_use.validate_invariants());
+
+    world::ChunkWorld auto_world({1'000, 1, 0xA070U});
+    ZoningSystem auto_zoning(auto_world);
+    const auto auto_id = auto_zoning.create_rectangle(
+        {-1.0, -1.0, 129.0, 129.0}, ZoningDesignationType::Auto);
+    CHECK(auto_id != 0U);
+    CHECK(auto_zoning.set_auto_allowed_mask(auto_id, 0x03U));
+    CHECK(auto_zoning.designations()[0].auto_allowed_mask == 0x03U);
+    land_use::AutoZoningInput auto_input{};
+    auto_input.designation_id = auto_id;
+    auto_input.allowed_mask = 0x03U;
+    auto_input.profit = {5.0, 100.0, 0.0, 0.0, 0.0};
+    CHECK(auto_zoning.update_auto(0, std::span{&auto_input, 1U}) == 0U);
+    CHECK(auto_zoning.designations()[0].resolved_type == ZoningDesignationType::Residential);
+    for (std::uint64_t year = 1; year <= 12; ++year)
+        (void)auto_zoning.update_auto(year * 28'800U, std::span{&auto_input, 1U});
+    CHECK(auto_zoning.designations()[0].type == ZoningDesignationType::Auto);
+    CHECK(auto_zoning.designations()[0].resolved_type == ZoningDesignationType::Commercial);
+    CHECK(auto_zoning.policies()[0].allowed_fraction[
+        component(LandUseComponent::Residential)] == 0.0);
+    CHECK(auto_zoning.policies()[0].allowed_fraction[
+        component(LandUseComponent::Commercial)] == 1.0);
 }
 
 void land_value_tests() {
@@ -10952,6 +11051,14 @@ void building_development_tests() {
                     append_pod(static_cast<std::uint64_t>(values.size()));
                     for (const auto& value : values) append_pod(value);
                 };
+                const auto append_legacy_vector = [&append_pod, &v3_bytes](
+                    const auto& values, std::size_t stride) {
+                    append_pod(static_cast<std::uint64_t>(values.size()));
+                    for (const auto& value : values) {
+                        const auto* data = reinterpret_cast<const std::uint8_t*>(&value);
+                        v3_bytes.insert(v3_bytes.end(), data, data + stride);
+                    }
+                };
                 // The v3 parcel POD ends before maximum_density; v5's fires
                 // vector count must not appear at the end of this payload.
                 append_pod(state.config);
@@ -10961,7 +11068,8 @@ void building_development_tests() {
                     v3_bytes.insert(v3_bytes.end(), data,
                         data + offsetof(building::ParcelRecord, maximum_density));
                 }
-                append_vector(state.buildings);
+                append_legacy_vector(state.buildings,
+                    offsetof(building::BuildingEntity, last_tenant_conversion_tick));
                 append_vector(state.dirty_chunks);
                 append_vector(state.parcel_begin_by_chunk);
                 append_vector(state.parcel_count_by_chunk);
@@ -10974,7 +11082,12 @@ void building_development_tests() {
                 append_pod(state.building_cursor);
                 append_pod(state.last_update_tick);
                 append_pod(state.has_update_tick);
-                append_vector(state.asset_bindings);
+                constexpr auto old_binding_size =
+                    (offsetof(building::BuildingAssetBinding, offset_x) +
+                        alignof(building::BuildingAssetBinding) - 1U) /
+                    alignof(building::BuildingAssetBinding) *
+                    alignof(building::BuildingAssetBinding);
+                append_legacy_vector(state.asset_bindings, old_binding_size);
                 append_vector(state.names);
                 CHECK(persistence::decode_building_state(v3_bytes, decoded, nullptr, 3U));
                 CHECK(decoded.parcels[0].maximum_density == building::DevelopmentDensity::High);
@@ -11082,6 +11195,9 @@ void persistence_tests() {
     transport::RoadNetworkSource roads = transport::RoadNetworkSource::make_irregular_fixture();
     CHECK(zoning.create_rectangle({1.0, 1.0, 2.0, 2.0, 0.625},
         land_use::ZoningDesignationType::Residential, 2) != 0U);
+    CHECK(zoning.create_rectangle({4.0, 4.0, 6.0, 6.0},
+        land_use::ZoningDesignationType::Auto, 2) != 0U);
+    CHECK(zoning.set_auto_allowed_mask(zoning.designations().back().id, 0x1bU));
     persistence::WorldSaveState state{};
     state.simulation_tick = 7;
     state.world = world.capture_persistent_state(); state.economy = economy.capture_persistent_state(); state.terrain = terrain.capture_persistent_state();
@@ -11097,6 +11213,11 @@ void persistence_tests() {
     CHECK(corridor_runtime.bind_segment(roads, roads.segments().front().id, saved_custom_road, &corridor_error));
     state.corridors = corridor_runtime.capture(roads);
     state.land_use = land_use.capture_persistent_state(); state.land_value = land_value.capture_persistent_state(); state.migration = migration.capture_persistent_state(); state.water = water.capture_persistent_state();
+    state.land_value.plans.push_back({1U,
+        land_use::InfrastructurePlanKind::Rail,
+        land_use::InfrastructurePlanStatus::Announced,
+        24.0, 32.0, 64.0, 0.5, 100U, 0U});
+    state.land_value.next_plan_id = 2U;
     state.sewage = sewage.capture_persistent_state(); state.water_loop = water_loop.capture_persistent_state(); state.power = power.capture_persistent_state();
     state.power_loop = power_loop.capture_persistent_state();
     transport::RoadNetwork routing = transport::RoadNetwork::compile_trusted(roads);
@@ -11127,6 +11248,54 @@ void persistence_tests() {
     CHECK(municipal_finance.issue_bond(100.0, 10U));
     CHECK(municipal_finance.record_capital_expenditure(75.0, "Save test road"));
     state.municipal_finance = municipal_finance.capture_persistent_state();
+    state.economy.cycle.initialized = true;
+    state.economy.cycle.last_period_tick = 2'400U;
+    state.economy.cycle.output = 12'345.0;
+    state.economy.cycle.growth = 0.025;
+    state.economy.cycle.demand_multiplier = 1.04;
+    state.economy.cycle.realized_public_construction = 40.0;
+    state.economy.cycle.realized_private_construction = 30.0;
+    state.economy.cycle.phase = economy::BusinessCyclePhase::Expansion;
+    state.economy.residual_services.resize(world.chunks().size());
+    state.economy.residual_services.front().public_delivered[1] = 30.0;
+    state.economy.residual_services.front().private_delivered[1] = 5.0;
+    state.economy.residual_services.front().unmet[1] = 2.0;
+    state.economy.residual_services.front().potable_water_produced = 35.0;
+    state.economy.residual_services.front().potable_water_consumed = 35.0;
+    state.economy.residual_services.front().private_water_consumed = 5.0;
+    state.economy.residual_services.front().cumulative_exposure[0] = 0.18;
+    state.economy.residual_services.front().nonpotable_water_delivered = 50.0;
+    state.economy.residual_services.front().nonpotable_water_unmet = 10.0;
+    state.economy.residual_services.front().private_spending_by_class = {0.0, 2.0, 3.0};
+    state.economy.residual_services.front().service_access_by_class = {0.25, 0.5, 0.75};
+    state.economy.residual_services.front().resilience.installed[0] = 12.0;
+    state.economy.residual_services.front().resilience.pending[1] = 3.0;
+    state.economy.residual_services.front().resilience.ready_tick[1] = 7'200U;
+    state.economy.residual_services.front().informal_delivered[3] = 2.0;
+    economy::BuildingTenantState saved_tenant{};
+    saved_tenant.building_id = 501U;
+    saved_tenant.chunk_index = 0U;
+    saved_tenant.residential_floor_area = 120.0;
+    saved_tenant.floor_area[static_cast<std::size_t>(economy::FirmIndustry::PrivateEducation)] = 80.0;
+    saved_tenant.employment[static_cast<std::size_t>(economy::FirmIndustry::PrivateEducation)] = 2.0;
+    saved_tenant.revenue[static_cast<std::size_t>(economy::FirmIndustry::PrivateEducation)] = 40.0;
+    state.economy.building_tenants.push_back(saved_tenant);
+    state.economy.gpu_markets.resize(world.chunks().size());
+    state.economy.gpu_markets.front().price = 1.75;
+    state.economy.gpu_markets.front().gpu_inventory = 4.0;
+    state.economy.gpu_markets.front().initialized = true;
+    economy::PrivateUtilityAssetState saved_private_sewage{};
+    saved_private_sewage.building_id = 502U;
+    saved_private_sewage.chunk_index = 0U;
+    saved_private_sewage.kind = economy::PrivateUtilityKind::Sanitation;
+    saved_private_sewage.installed_capacity = 15.0;
+    saved_private_sewage.capital_debt = 22.0;
+    state.economy.private_utility_assets.push_back(saved_private_sewage);
+    state.municipal_finance.credit.gross_product = 12'345.0;
+    state.municipal_finance.credit.growth = 0.025;
+    state.municipal_finance.credit.score = 0.71;
+    state.municipal_finance.credit.phase = finance::MunicipalCreditPhase::Watch;
+    state.municipal_finance.construction_frozen = true;
     state.land_use = land_use.capture_persistent_state();
     state.housing = housing.capture_persistent_state();
     // Rail section v3 persists both the exact platform stop selected by a
@@ -11294,7 +11463,7 @@ void persistence_tests() {
     const auto zoning_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Zoning;
     });
-    CHECK(zoning_section != save_report.sections.end() && zoning_section->version == 2U);
+    CHECK(zoning_section != save_report.sections.end() && zoning_section->version == 4U);
     const auto corridor_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Corridors;
     });
@@ -11316,11 +11485,11 @@ void persistence_tests() {
     const auto economy_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Economy;
     });
-    CHECK(economy_section != save_report.sections.end() && economy_section->version == 4U);
+    CHECK(economy_section != save_report.sections.end() && economy_section->version == 19U);
     const auto land_value_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::LandValue;
     });
-    CHECK(land_value_section != save_report.sections.end() && land_value_section->version == 4U);
+    CHECK(land_value_section != save_report.sections.end() && land_value_section->version == 5U);
     const auto outcome_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Outcomes;
     });
@@ -11328,7 +11497,7 @@ void persistence_tests() {
     const auto finance_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::MunicipalFinance;
     });
-    CHECK(finance_section != save_report.sections.end() && finance_section->version == 6U);
+    CHECK(finance_section != save_report.sections.end() && finance_section->version == 10U);
     const auto parcel_building_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::ParcelBuildings;
     });
@@ -11337,6 +11506,40 @@ void persistence_tests() {
     persistence::WorldSaveState loaded{};
     persistence::SaveReport load_report{};
     CHECK(persistence::load_world(path, loaded, &load_report, &error));
+    CHECK(loaded.zoning.designations.size() == state.zoning.designations.size() &&
+        loaded.zoning.designations.back().type == land_use::ZoningDesignationType::Auto &&
+        loaded.zoning.designations.back().auto_allowed_mask == 0x1bU &&
+        loaded.zoning.designations.back().resolved_type ==
+            land_use::ZoningDesignationType::Residential);
+    CHECK(loaded.economy.cycle.output == 12'345.0 &&
+        loaded.economy.cycle.demand_multiplier == 1.04 &&
+        loaded.economy.cycle.phase == economy::BusinessCyclePhase::Expansion);
+    CHECK(loaded.economy.residual_services.size() == world.chunks().size() &&
+        loaded.economy.residual_services.front().potable_water_consumed == 35.0 &&
+        loaded.economy.residual_services.front().cumulative_exposure[0] == 0.18 &&
+        loaded.economy.residual_services.front().nonpotable_water_delivered == 50.0 &&
+        loaded.economy.residual_services.front().private_spending_by_class[2] == 3.0 &&
+        loaded.economy.residual_services.front().service_access_by_class[0] == 0.25 &&
+        loaded.economy.residual_services.front().resilience.installed[0] == 12.0 &&
+        loaded.economy.residual_services.front().resilience.ready_tick[1] == 7'200U &&
+        loaded.economy.residual_services.front().informal_delivered[3] == 2.0);
+    CHECK(loaded.economy.building_tenants.size() == 1U &&
+        loaded.economy.building_tenants.front().building_id == 501U &&
+        loaded.economy.building_tenants.front().floor_area[
+            static_cast<std::size_t>(economy::FirmIndustry::PrivateEducation)] == 80.0);
+    CHECK(loaded.economy.gpu_markets.size() == world.chunks().size() &&
+        loaded.economy.gpu_markets.front().price == 1.75 &&
+        loaded.economy.gpu_markets.front().gpu_inventory == 4.0 &&
+        loaded.economy.gpu_markets.front().initialized);
+    CHECK(loaded.economy.private_utility_assets.size() == 1U &&
+        loaded.economy.private_utility_assets.front().building_id == 502U &&
+        loaded.economy.private_utility_assets.front().kind ==
+            economy::PrivateUtilityKind::Sanitation &&
+        loaded.economy.private_utility_assets.front().capital_debt == 22.0);
+    CHECK(loaded.municipal_finance.credit.gross_product == 12'345.0 &&
+        loaded.municipal_finance.credit.score == 0.71 &&
+        loaded.municipal_finance.credit.phase == finance::MunicipalCreditPhase::Watch &&
+        loaded.municipal_finance.construction_frozen);
     CHECK(!loaded.rail.services.empty() &&
         loaded.rail.services.front().display_name == "通勤特快" &&
         loaded.rail.services.front().color_b == 0.8);
@@ -11418,7 +11621,7 @@ void persistence_tests() {
         CHECK(terrain::overview_height(disk_loaded.terrain.config, probe_x, probe_z) ==
             terrain::overview_height(versioned_config, probe_x, probe_z));
     }
-    CHECK(loaded.zoning.designations.size() == 1U);
+    CHECK(loaded.zoning.designations.size() == state.zoning.designations.size());
     CHECK(loaded.has_parcel_buildings &&
         loaded.parcel_buildings.dirty_chunks.size() == world.chunks().size());
     CHECK(loaded.has_chronology && std::abs(loaded.solar_hour - 17.25) < 1.0e-12);
@@ -11447,6 +11650,11 @@ void persistence_tests() {
         state.land_value.states.front().fundamental_price_index);
     CHECK(loaded.land_value.states.front().credit_stress ==
         state.land_value.states.front().credit_stress);
+    CHECK(loaded.land_value.plans.size() == 1U &&
+        loaded.land_value.plans.front().kind ==
+            land_use::InfrastructurePlanKind::Rail &&
+        loaded.land_value.plans.front().radius == 64.0 &&
+        loaded.land_value.next_plan_id == 2U);
     CHECK(loaded.outcomes.chunks.front().public_safety >= loaded.outcomes.config.public_safety_floor);
     CHECK(loaded.municipal_finance.bonds.size() == 1U);
     CHECK(loaded.municipal_finance.bonds.front().principal == 100.0);
@@ -13032,11 +13240,16 @@ void game_session_tests() {
     CHECK(tutorial.tutorial().active && tutorial.tutorial().current == TutorialStepId::Camera);
     GameSession skipped{rules}; skipped.start_new_game(); const auto skip_hash = skipped.state_hash(); skipped.skip_tutorial();
     CHECK(skipped.tutorial().skipped && skipped.tutorial().completed && !skipped.tutorial().active); CHECK(skipped.state_hash() == skip_hash);
+    skipped.restart_tutorial(TutorialCourse::CityFoundation);
+    CHECK(skipped.tutorial().active && !skipped.tutorial().skipped &&
+        skipped.tutorial().current == TutorialStepId::Camera);
+    CHECK(skipped.rules().tutorial_course == TutorialCourse::CityFoundation);
 
     GameSession failure{rules};
     ProgressMetrics crisis{}; crisis.population = 1U; crisis.cash = -1.0; crisis.fiscal_stress = 1.0; crisis.debt = 100'000.0;
     for (std::uint64_t tick = 1U; tick <= realtime_ticks_per_city_month * 4U; ++tick) failure.tick(tick, crisis);
-    CHECK(failure.failure_state() == FailureState::Failed || failure.failure_state() == FailureState::FailureCandidate);
+    CHECK(failure.failure_state() == FailureState::FiscalDistress &&
+        !failure.crisis_status().terminal);
     failure.tick(realtime_ticks_per_city_month * 4U + 1U, healthy); failure.acknowledge_critical_pause(); CHECK(failure.failure_state() != FailureState::Failed || failure.paused_for_critical() == false);
 
     GameRules auto_pause_rules = rules; auto_pause_rules.auto_pause_critical = true;

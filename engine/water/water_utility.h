@@ -68,6 +68,11 @@ struct WaterDemandService {
     double quality = 1.0;
 };
 
+struct WaterSourceDelivery {
+    std::uint64_t source_id = 0;
+    double delivered = 0.0;
+};
+
 struct WaterServiceMetrics {
     double total_demand = 0.0;
     double available_supply = 0.0;
@@ -91,6 +96,7 @@ struct WaterServiceMetrics {
     std::array<double, 3> demand_by_category{};
     std::array<double, 3> delivered_by_category{};
     std::vector<WaterDemandService> demand_services;
+    std::vector<WaterSourceDelivery> source_deliveries;
 };
 
 struct SewageTreatment {

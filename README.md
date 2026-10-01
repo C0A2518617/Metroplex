@@ -30,6 +30,7 @@ build.bat test
 build.bat run
 build.bat run 50000
 build.bat run 200000
+build.bat run new200k
 build.bat run 1000000
 ```
 
@@ -46,6 +47,22 @@ CTest は `CMakeLists.txt` の `add_test` が正（数十件。旧「22 テス�
 実行時データ: `%LOCALAPPDATA%\Metroplex\`（`logs`、`settings.ini`、`saves`、`assets/drafts`、`assets/published`）。
 
 要件の骨格: Windows 11 64-bit、VS 2022 C++、Windows SDK（DX12）、CMake 3.25+、Ninja、Git LFS。Developer PowerShell または `VsDevCmd.bat`。詳細は `docs/00_PROJECT.md`。
+
+## 開発・検証の入口
+
+`dev.bat` は既存コマンドへ委譲する薄い入口。詳細・引数・出力先は [scripts/README.md](scripts/README.md)。`build.bat test` と `web-ui-release` が受け入れの正本。
+
+```bat
+dev.bat build
+dev.bat test
+dev.bat verify
+dev.bat perf quick
+dev.bat capture visual24
+dev.bat visual chkdensity -i out\visual_review\legacy-inputs\01.webp
+dev.bat visual chkreference -i out\visual_review\current.png -r references\visual\target.png
+```
+
+Gemini Visual Reviewはadvisory。CTestの合否には使用しない。ツールは `tools/visual_review/`、参照画像は `references/visual/`、撮影・レビュー結果は `out/visual_review/`。
 
 ## セーブ
 

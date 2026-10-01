@@ -1,22 +1,37 @@
 #ifndef METROPLEX_PARCEL_MATERIAL_H
 #define METROPLEX_PARCEL_MATERIAL_H
 // assetMaterial is a tagged union: bit30 is ground ONLY on civil/authored
-// surfaces. Moving and parked actors use it for road-light segment parity.
+// surfaces. Clear panes additionally reserve bit7 (outside ground texture bits0..6).
+// Moving and parked actors use high bits for road-light segment parity.
 #ifdef __cplusplus
 #include <cstdint>
 namespace metroplex::graphics {
 using ParcelMaterialWord = std::uint32_t;
 #define PM_FUNCTION inline constexpr
+#define PM_CONSTANT inline constexpr
 #else
 #define ParcelMaterialWord uint
 #define PM_FUNCTION
+#define PM_CONSTANT static const
 #endif
+PM_CONSTANT ParcelMaterialWord optional_city_prop_material_marker = 0x80000040U;
+PM_FUNCTION bool is_optional_city_prop(ParcelMaterialWord traffic,
+    ParcelMaterialWord profile, ParcelMaterialWord material) {
+    return profile==0U && traffic==254U &&
+        (material&optional_city_prop_material_marker)==optional_city_prop_material_marker;
+}
 PM_FUNCTION bool is_parcel_ground_surface(ParcelMaterialWord traffic,
     ParcelMaterialWord profile, ParcelMaterialWord material) {
     return profile == 0U && (traffic == 254U || traffic == 21U ||
-        traffic == 29U || traffic == 30U) && (material & 0x40000000U) != 0U;
+        traffic == 29U || traffic == 30U) && (material & 0x40000080U) == 0x40000000U;
+}
+PM_FUNCTION bool is_authored_clear_glazing(ParcelMaterialWord traffic,
+    ParcelMaterialWord profile, ParcelMaterialWord material) {
+    return profile == 0U && (traffic == 254U || traffic == 29U) &&
+        (material & 0x40000080U) == 0x40000080U;
 }
 #undef PM_FUNCTION
+#undef PM_CONSTANT
 #ifdef __cplusplus
 }
 #else

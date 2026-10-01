@@ -1,6 +1,7 @@
 #include "engine/graphics/async_zoning_overlay.h"
 #include <chrono>
 #include <cstring>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <thread>
@@ -30,6 +31,41 @@ int main() {
         terrain::TerrainConfig config;
         config.fixture = terrain::TerrainFixture::Flat;
         terrain::TerrainHeightfield terrain(config);
+        // A saved large designation survives new perpendicular streets: road
+        // interiors disappear while remote/off-road portions retain coverage.
+        const std::vector<land_use::ZoningDesignation> original{
+            {77,{-10,-10,10,10,0},land_use::ZoningDesignationType::Residential,2}};
+        const std::vector<land_use::ZoningRect> crossing_roads{
+            {-1,-12,1,12,0},{-12,-1,12,1,0}};
+        const auto clipped=graphics::zoning_overlay_mesh(original,{},{},
+            land_use::ZoningDesignationType::Unrestricted,0,false,nullptr,false,crossing_roads);
+        double surviving_area=0;
+        for(std::size_t i=0;i<clipped.indices.size();i+=3) {
+            const auto& a=clipped.vertices[clipped.indices[i]];
+            const auto& b=clipped.vertices[clipped.indices[i+1]];
+            const auto& c=clipped.vertices[clipped.indices[i+2]];
+            surviving_area+=std::abs((b.position[0]-a.position[0])*(c.position[2]-a.position[2])-
+                (b.position[2]-a.position[2])*(c.position[0]-a.position[0]))*.5;
+            // Check triangle interiors, not just vertices on clipping edges.
+            for(int u=1;u<8;++u)for(int v=1;v<8-u;++v) {
+                const auto x=(a.position[0]*u+b.position[0]*v+c.position[0]*(8-u-v))/8.;
+                const auto z=(a.position[2]*u+b.position[2]*v+c.position[2]*(8-u-v))/8.;
+                require(std::abs(x)>=.999 && std::abs(z)>=.999,"saved zoning crosses new intersection");
+            }
+        }
+        require(std::abs(surviving_area-324.)<1e-5,"unrelated off-road zoning was lost");
+        graphics::AsyncZoningOverlay road_worker;
+        graphics::ZoningOverlayKey road_key{1,1,1,terrain.render_content_hash(),false};
+        road_key.roads=1;
+        require(road_worker.request(road_key,original,{},terrain),"initial saved designation");
+        require(drain(road_worker).has_value(),"initial zoning absent");
+        road_key.roads=2;
+        require(road_worker.request(road_key,original,{},terrain,crossing_roads),"road revision ignored");
+        const auto road_ready=drain(road_worker);
+        require(road_ready.has_value(),"road revision not published");
+        const auto road_reference=graphics::zoning_overlay_mesh(original,{},{},
+            land_use::ZoningDesignationType::Unrestricted,0,false,&terrain,false,crossing_roads);
+        equal(*road_ready,road_reference);
         auto& page = terrain.ensure_resident({0,0});
         std::fill(page.heights.begin(), page.heights.end(), 3.0F);
         page.edited = true; ++page.version; terrain.notify_render_content_changed();

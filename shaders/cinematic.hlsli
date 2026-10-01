@@ -143,7 +143,7 @@ float waterGradientNoise(float2 p) {
     float4 v=gx*float4(f.x,f.x-1,f.x,f.x-1)+gz*float4(f.y,f.y,f.y-1,f.y-1);
     return lerp(lerp(v.x,v.y,u.x),lerp(v.z,v.w,u.x),u.y);
 }
-float3 cinemaWaterNormal(float2 xz,float seconds) {
+float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail) {
     float2 slope=0;
     // Broad swells remain resolved after capillary ripples fall below a pixel.
     // Without these bands distant water becomes a perfectly flat solar stripe.
@@ -174,7 +174,7 @@ float3 cinemaWaterNormal(float2 xz,float seconds) {
             float2(19.17f,-7.83f)+float2(-.031f,.019f)*seconds;
         amplitude*=.66f;
     }
-    return normalize(float3(-slope.x,1,-slope.y));
+    return normalize(float3(-slope.x*waveDetail,1,-slope.y*waveDetail));
 }
 float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night) {
     // Match the post-process sky's horizon and celestial bodies. This bounded
@@ -202,9 +202,9 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night) {
 }
 // Shared physical-scale water shading across all LODs, raster only.
 float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
-    float day, float night, float seconds, float depth) {
+    float day, float night, float seconds, float depth, float waveDetail) {
     depth=depth<0 ? 4.0f : max(depth,0);
-    float3 n=cinemaWaterNormal(xz,seconds);
+    float3 n=cinemaWaterNormal(xz,seconds,waveDetail);
     n=normalize(lerp(float3(0,1,0),n,smoothstep(.025f,1.2f,depth)));
     float nv=max(.025f,saturate(dot(n,view)));
     float fresnel=.0204f+.9796f*pow(1-nv,5);

@@ -44,7 +44,7 @@ bool SettingsState::valid() const noexcept {
         master_volume >= 0.0F && master_volume <= 1.0F && ui_volume >= 0.0F && ui_volume <= 1.0F && effects_volume >= 0.0F && effects_volume <= 1.0F && ambient_volume >= 0.0F && ambient_volume <= 1.0F && music_volume >= 0.0F && music_volume <= 1.0F &&
         (autosave_interval_seconds == 0U ||
             (autosave_interval_seconds >= 15U && autosave_interval_seconds <= 3600U)) &&
-        (language == "ja" || language == "en");
+        music_track < 6U && (language == "ja" || language == "en");
 }
 
 SettingsState default_settings() noexcept { return {}; }
@@ -58,6 +58,8 @@ bool save_settings(const std::filesystem::path& path, const SettingsState& setti
     if (!out) return fail(error, "cannot open settings temp file");
     out << "version=" << current_settings_version << "\nwidth=" << settings.width << "\nheight=" << settings.height << "\nfullscreen=" << settings.fullscreen << "\nvsync=" << settings.vsync << "\nframe_rate_limit=" << settings.frame_rate_limit << "\ngraphics=" << static_cast<int>(settings.graphics) << "\npan_speed=" << settings.pan_speed << "\nzoom_speed=" << settings.zoom_speed << "\nedge_scroll=" << settings.edge_scroll << "\nperformance_overlay=" << settings.performance_overlay << "\nmaster_volume=" << settings.master_volume << "\nui_volume=" << settings.ui_volume << "\neffects_volume=" << settings.effects_volume << "\nambient_volume=" << settings.ambient_volume << "\nmusic_volume=" << settings.music_volume << "\nmuted=" << settings.muted << "\ntutorial_hints=" << settings.tutorial_hints << "\nautosave_interval_seconds=" << settings.autosave_interval_seconds << "\nlanguage=" << settings.language << "\n";
     out << "cinematic_lens=" << settings.cinematic_lens << '\n';
+    out << "music_automatic=" << settings.music_automatic << "\nmusic_paused=" << settings.music_paused
+        << "\nmusic_track=" << settings.music_track << '\n';
     out.flush(); if (!out) { std::filesystem::remove(temp); return fail(error, "cannot write settings"); }
     out.close();
     return core::replace_file_atomically(temp, path, error);
@@ -101,6 +103,9 @@ bool load_settings(const std::filesystem::path& path, SettingsState& settings, s
             else if (key == "ambient_volume") { if (!parse_float(value, loaded.ambient_volume)) return invalid("invalid settings value"); }
             else if (key == "music_volume") { if (!parse_float(value, loaded.music_volume)) return invalid("invalid settings value"); }
             else if (key == "muted") { if (!parse_bool(value, loaded.muted)) return invalid("invalid settings boolean"); }
+            else if (key == "music_automatic") { if (!parse_bool(value, loaded.music_automatic)) return invalid("invalid settings boolean"); }
+            else if (key == "music_paused") { if (!parse_bool(value, loaded.music_paused)) return invalid("invalid settings boolean"); }
+            else if (key == "music_track") { if (!parse_u32(value, loaded.music_track)) return invalid("invalid settings value"); }
             else if (key == "tutorial_hints") { if (!parse_bool(value, loaded.tutorial_hints)) return invalid("invalid settings boolean"); }
             else if (key == "autosave_interval_seconds") { if (!parse_u32(value, loaded.autosave_interval_seconds)) return invalid("invalid settings value"); }
             else if (key == "language") loaded.language = std::string(value);

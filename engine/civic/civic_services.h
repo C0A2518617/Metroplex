@@ -183,6 +183,10 @@ public:
     // Copies reachability inputs into owned, immutable storage. Call again on
     // road/terrain edits. The borrowed API above still observes mutable edges.
     void set_road_network_snapshot(const transport::RoadNetwork& network);
+    // Derived epidemic pressure, one normalized value per world chunk. The
+    // authoritative epidemic event is persisted by DisasterSystem and this
+    // input is reconstructed before each civic update.
+    bool set_epidemic_healthcare_pressure(std::span<const double> pressure);
     [[nodiscard]] const transport::RoadNetwork* road_network() const noexcept { return road_network_; }
 
     CivicFacilityId create_facility(CivicServiceType service, world::ChunkCoord chunk, double capacity,
@@ -241,6 +245,7 @@ private:
     const transport::RoadNetwork* road_snapshot_source_ = nullptr;
     std::vector<CivicFacility> facilities_;
     std::vector<CivicChunkServiceState> chunks_;
+    std::vector<double> epidemic_healthcare_pressure_;
     std::vector<CivicFacilityDiagnostic> facility_diagnostics_;
     std::array<CivicServiceSummary, CivicServiceTypeCount> services_{};
     CivicTickMetrics metrics_{};

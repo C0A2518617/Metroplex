@@ -1,4 +1,5 @@
 param(
+    [ValidateSet('200000','new200k')][string]$City = '200000',
     [string]$OutputDirectory = 'out/city200k-visual-20260920/baseline',
     [string[]]$Views = @('street','rooftops','hero'),
     [double]$DayHour = 13.5,
@@ -8,7 +9,8 @@ param(
     [switch]$Cinematic,
     [switch]$MetropolitanDistricts,
     [ValidateRange(12,600)][int]$PrepareFrames = 120,
-    [ValidateSet('none','stages','depth')][string]$TerrainDebug = 'none'
+    [ValidateSet('none','stages','depth')][string]$TerrainDebug = 'none',
+    [string[]]$ExtraArguments = @()
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -34,13 +36,14 @@ foreach ($job in $jobs) {
     New-Item -ItemType Directory -Force -Path $profile | Out-Null
     $stdout = Join-Path $output ($stem + '-stdout.log')
     $stderr = Join-Path $output ($stem + '-stderr.log')
-    $arguments = @('--play-city=200000','--flat-terrain',"--seed=$Seed",
+    $arguments = @("--play-city=$City",'--flat-terrain',"--seed=$Seed",
         "--time-of-day=$hourText", "--play-city-capture-view=$($job.View)",
         "--play-city-capture-frame=$PrepareFrames",
         ('--play-city-capture="' + $bmp + '"'), ('--play-city-save="' + $save + '"'))
     if ($Cinematic) { $arguments += '--cinematic' }
     if ($MetropolitanDistricts) { $arguments += '--metropolitan-districts' }
     if ($TerrainDebug -ne 'none') { $arguments += "--terrain-debug=$TerrainDebug" }
+    $arguments += $ExtraArguments
     $previousLocal = $env:LOCALAPPDATA
     $started = Get-Date
     try {
@@ -57,6 +60,7 @@ foreach ($job in $jobs) {
     Add-Type -AssemblyName System.Drawing
     $sourceImage = [Drawing.Image]::FromFile($bmp)
     try { $sourceImage.Save($png,[Drawing.Imaging.ImageFormat]::Png) } finally { $sourceImage.Dispose() }
+    Remove-Item -LiteralPath $bmp
     $gameLog = Join-Path $profile 'Metroplex/logs/metroplex.log'
     if (Test-Path -LiteralPath $gameLog) {
         Copy-Item -LiteralPath $gameLog -Destination (Join-Path $output ($stem + '-metroplex.log')) -Force
@@ -65,7 +69,7 @@ foreach ($job in $jobs) {
         view=$job.View; lighting=$job.Lighting; hour=$job.Hour; seed=$Seed
         cinematic=[bool]$Cinematic; prepare_frames=$PrepareFrames; terrain_debug=$TerrainDebug
         elapsed_seconds=[Math]::Round(((Get-Date)-$started).TotalSeconds,3)
-        png=$png; bmp=$bmp; png_sha256=(Get-FileHash -LiteralPath $png -Algorithm SHA256).Hash
+        png=$png; png_sha256=(Get-FileHash -LiteralPath $png -Algorithm SHA256).Hash
         arguments=$arguments
     }
     Write-Output "$($job.View) $($job.Lighting): $png"
@@ -74,10 +78,16 @@ foreach ($job in $jobs) {
 $inspection = Join-Path $output 'city200k-save-inspection.txt'
 & $probe inspect-city (Join-Path $output 'city200k.city') 2>&1 | Set-Content -LiteralPath $inspection -Encoding utf8
 if ($LASTEXITCODE -ne 0) { throw "Saved city inspection failed: $LASTEXITCODE" }
+$shaderHashes = [ordered]@{}
+Get-ChildItem -LiteralPath (Join-Path (Split-Path $exe) 'shaders') -Filter '*.cso' |
+    Sort-Object Name | ForEach-Object {
+        $shaderHashes[$_.Name] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+    }
 @{
-    requested_population=200000; seed=$Seed; build='web-ui-release'
+    requested_population=200000; city=$City; seed=$Seed; build='web-ui-release'
     cinematic=[bool]$Cinematic; prepare_frames=$PrepareFrames; terrain_debug=$TerrainDebug
     executable=$exe; executable_sha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+    shader_sha256=$shaderHashes
     executable_last_write=(Get-Item -LiteralPath $exe).LastWriteTime.ToString('o')
     save=(Join-Path $output 'city200k.city'); save_inspection=$inspection
     captures=$captures; created=(Get-Date).ToString('o')

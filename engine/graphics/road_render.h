@@ -1,4 +1,6 @@
 #pragma once
+#include "shaders/parcel_material.h"
+#include "engine/graphics/city_detail_tuning.h"
 
 #include "engine/graphics/corridor_render.h"
 #include "engine/transport/road_geometry.h"
@@ -53,7 +55,7 @@ inline constexpr std::uint32_t architectural_lighting_material_marker = 1U << 31
 inline constexpr std::uint32_t public_glazing_material_marker = 1U << 26U;
 // A clear authored pane is skipped in the opaque pass and blended after the
 // building and its actual interior have been drawn.
-inline constexpr std::uint32_t clear_glazing_material_marker = 1U << 30U;
+inline constexpr std::uint32_t clear_glazing_material_marker = (1U << 30U) | (1U << 7U);
 static_assert(((storefront_glazing_material_marker |
     storefront_glazing_family_mask) & (data_overlay_material_marker |
     foliage_normal_material_marker | clear_glazing_material_marker)) == 0U);
@@ -122,8 +124,8 @@ inline constexpr double road_median_render_offset = 0.020;
 inline constexpr double road_separator_render_offset = 0.015;
 inline constexpr double road_shoulder_render_offset = 0.001;
 
-[[nodiscard]] inline constexpr double road_sidewalk_render_height(double corridor_width) noexcept {
-    return corridor_width >= 3.0 ? road_metre_sidewalk_render_offset : road_sidewalk_render_offset;
+[[nodiscard]] inline double road_sidewalk_render_height(double corridor_width) noexcept {
+    return corridor_width >= 3.0 ? city_detail_tuning().curb_height : road_sidewalk_render_offset;
 }
 
 struct RoadUtilityPoleAnchor {
@@ -367,6 +369,7 @@ private:
     std::vector<transport::RoadSegmentId> affected_segments_;
     RoadNodeRenderMetrics metrics_{};
     CorridorRenderLod detail_level_ = CorridorRenderLod::Near;
+    std::uint64_t detail_tuning_revision_ = 0;
 };
 
 struct RoadRenderMetrics {
@@ -515,6 +518,7 @@ private:
     std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*> corridor_bindings_;
     std::unordered_map<transport::RoadSegmentId, std::uint64_t> corridor_binding_hashes_;
     CorridorRenderLod detail_level_ = CorridorRenderLod::Near;
+    std::uint64_t detail_tuning_revision_ = 0;
     RoadNodeRenderCache node_cache_;
 };
 
@@ -580,6 +584,7 @@ private:
     std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*> corridor_bindings_;
     std::unordered_map<transport::RoadSegmentId, std::uint64_t> corridor_binding_hashes_;
     CorridorRenderLod detail_level_ = CorridorRenderLod::Near;
+    std::uint64_t detail_tuning_revision_ = 0;
     RoadNodeRenderCache node_cache_;
 };
 

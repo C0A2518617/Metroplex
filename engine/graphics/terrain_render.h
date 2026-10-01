@@ -70,6 +70,7 @@ struct TerrainRenderPage {
     std::uint64_t visual_version = 0;
     std::uint32_t visual_step = 1;
     std::uint32_t tile_size = 1;
+    bool contains_edited_terrain = false;
 };
 
 struct TerrainRenderMetrics {

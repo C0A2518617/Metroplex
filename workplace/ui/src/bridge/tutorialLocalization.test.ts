@@ -176,7 +176,7 @@ describe("Standard New Game tutorial localization contract", () => {
     expect(styles).toContain(".tutorial-close[hidden]");
   });
 
-  it("starts tutorials from a course library instead of every new city", () => {
+  it("offers an in-city guide as well as the course library", () => {
     const html = readFileSync(resolve(workplaceRoot, "final.html"), "utf8");
     const app = readFileSync(resolve(workplaceRoot, "legacy/app.js"), "utf8");
     const main = readFileSync(resolve(workplaceRoot, "../engine/app/main.cpp"), "utf8");
@@ -186,6 +186,10 @@ describe("Standard New Game tutorial localization contract", () => {
     expect(html).toContain('data-tutorial-course="FirstCity"');
     expect(app).toContain("type:'tutorialSelect'");
     expect(app).toContain("newWorld.tutorialEnabled");
+    expect(html).toContain('data-new-game-guide="true"');
+    expect(html).toContain('id="cityGuideBtn"');
+    expect(runtime).toContain("type:'tutorialResume'");
+    expect(main).toContain('if (*type == "newGameGuide")');
     expect(runtime).toContain("tutorial.stepCount");
     expect(main).toContain("bool pending_tutorial_enabled = false");
     expect(main).toContain('if (*type == "tutorialSelect")');

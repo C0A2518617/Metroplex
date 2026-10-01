@@ -10,6 +10,7 @@
 #include "engine/land_use/zoning.h"
 #include "engine/power/power_utility.h"
 #include "engine/simulation/migration_feedback.h"
+#include "engine/simulation/disasters.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
 #include "engine/transport/goods_flow.h"
@@ -34,7 +35,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 24;
+inline constexpr std::uint32_t SaveFormatVersion = 25;
 inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 14;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
@@ -65,6 +66,7 @@ enum class SaveSectionId : std::uint32_t {
     PlacedProps = 23,
     PlacedAssets = 24,
     RoadDistribution = 25,
+    Disasters = 26,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -177,6 +179,7 @@ struct WorldSaveState {
     water::PopulationUtilityPersistentState water_loop;
     power::PowerNetworkPersistentState power;
     power::PopulationPowerPersistentState power_loop;
+    simulation::DisasterPersistentState disasters;
     land_use::LandValuePersistentState land_value;
     civic::CivicPersistentState civic;
     civic::CivicOutcomePersistentState outcomes;

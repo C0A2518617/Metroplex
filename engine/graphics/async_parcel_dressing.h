@@ -18,6 +18,8 @@ struct ParcelDressingFallback {
 struct ParcelDressingOptions {
     GrowableDetailFocus focus;
     bool surface_only_far = false;
+    float detail_density = 1.F;
+    bool mid_cards = false;
 };
 struct ParcelDressingTileResult {
     RoadRenderMesh mesh;
