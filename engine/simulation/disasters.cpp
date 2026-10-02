@@ -101,6 +101,76 @@ double exposure(const DisasterEvent& event, double x, double z,
 bool in_radius(const DisasterEvent& event, double x, double z) noexcept {
     return distance(x, z, event.x, event.z) <= event.radius;
 }
+
+bool valid_health_area(double x0, double z0, double x1, double z1) noexcept {
+    return std::isfinite(x0) && std::isfinite(z0) && std::isfinite(x1) && std::isfinite(z1) &&
+        x1 > x0 && z1 > z0 && std::isfinite((x1 - x0) * (z1 - z0)) &&
+        (x1 - x0) * (z1 - z0) > 0.0;
+}
+
+// Analytic disk/rectangle intersection. Coordinates are relative to the
+// reactor, in world metres. Clipping before integration avoids cancellation
+// from the very large district extents used by the standard city grid.
+double disk_rectangle_area(double radius, double x0, double z0, double x1, double z1) noexcept {
+    x0 = std::max(x0, -radius); x1 = std::min(x1, radius);
+    z0 = std::max(z0, -radius); z1 = std::min(z1, radius);
+    if (x1 <= x0 || z1 <= z0) return 0.0;
+    const double nearest_x = std::clamp(0.0, x0, x1);
+    const double nearest_z = std::clamp(0.0, z0, z1);
+    const double nearest = std::hypot(nearest_x, nearest_z);
+    if (nearest >= radius) return 0.0;
+    const auto quadrant = [radius](double x, double z) {
+        const double u = std::min(1.0, std::abs(x) / radius);
+        const double v = std::min(1.0, std::abs(z) / radius);
+        double area = u * v;
+        if (u * u + v * v > 1.0) {
+            const double edge = std::sqrt(std::max(0.0, 1.0 - v * v));
+            const auto integral = [](double t) {
+                return 0.5 * (t * std::sqrt(std::max(0.0, 1.0 - t * t)) + std::asin(t));
+            };
+            area = edge * v + integral(u) - integral(edge);
+        }
+        return std::copysign(1.0, x) * std::copysign(1.0, z) * area * radius * radius;
+    };
+    const double area = quadrant(x1, z1) - quadrant(x0, z1) - quadrant(x1, z0) + quadrant(x0, z0);
+    // Any positive overlap contains this small rectangle around its nearest
+    // point. Its lower bound protects tiny edge slivers against subtraction
+    // cancellation; tangencies were rejected above and remain exactly zero.
+    const double inset = (radius - nearest) * 0.25;
+    const double inner_width = std::min(x1 - x0, inset);
+    const double inner_depth = std::min(z1 - z0, inset);
+    return std::clamp(std::max(area, inner_width * inner_depth), 0.0, (x1 - x0) * (z1 - z0));
+}
+
+double nuclear_area_exposure(const DisasterEvent& event,
+    double x0, double z0, double x1, double z1, std::uint64_t tick) noexcept {
+    if (event.kind != DisasterKind::NuclearMeltdown || tick < event.started_tick ||
+        tick - event.started_tick >= event.duration_ticks) return 0.0;
+    const double district_area = (x1 - x0) * (z1 - z0);
+    x0 -= event.x; x1 -= event.x; z0 -= event.z; z1 -= event.z;
+    const double nearest = std::hypot(std::clamp(0.0, x0, x1), std::clamp(0.0, z0, z1));
+    if (nearest >= event.radius) return 0.0;
+    // The integral of the linear radial kernel equals the integral of disk
+    // overlap areas over radius. Eight fixed Gauss points integrate that
+    // one-dimensional quantity with bounded work. Starting at nearest distance
+    // ensures even a tiny positive edge overlap is sampled, unlike grid points.
+    constexpr std::array nodes{-0.9602898564975363, -0.7966664774136267,
+        -0.5255324099163290, -0.1834346424956498, 0.1834346424956498,
+        0.5255324099163290, 0.7966664774136267, 0.9602898564975363};
+    constexpr std::array weights{0.1012285362903763, 0.2223810344533745,
+        0.3137066458778873, 0.3626837833783620, 0.3626837833783620,
+        0.3137066458778873, 0.2223810344533745, 0.1012285362903763};
+    const double half_range = (event.radius - nearest) * 0.5;
+    const double midpoint = nearest + half_range;
+    double weighted_area = 0.0;
+    for (std::size_t i = 0; i < nodes.size(); ++i)
+        weighted_area += weights[i] * disk_rectangle_area(midpoint + half_range * nodes[i], x0, z0, x1, z1);
+    const double mean_radial = std::clamp(weighted_area / district_area * half_range / event.radius,
+        0.0, 1.0 - nearest / event.radius);
+    const double remaining = 1.0 - static_cast<double>(tick - event.started_tick) /
+        static_cast<double>(event.duration_ticks);
+    return event.severity * remaining * mean_radial;
+}
 }
 
 TsunamiWaveState tsunami_wave(const DisasterEvent& event, std::uint64_t tick) noexcept {
@@ -125,8 +195,11 @@ bool DisasterSystem::trigger(DisasterKind kind, double x, double z, double radiu
         static_cast<std::uint64_t>(game::realtime_ticks_per_city_month) * 3ULL :
         kind == DisasterKind::Tsunami ? game::realtime_ticks_per_city_month / 6ULL :
         game::realtime_ticks_per_city_month / 12ULL;
-    DisasterEvent event{state_.next_event_id++, kind, x, z, radius, severity,
-        tick, duration};
+    DisasterEvent event{};
+    event.id = state_.next_event_id++;
+    event.kind = kind;
+    event.x = x; event.z = z; event.radius = radius; event.severity = severity;
+    event.started_tick = tick; event.duration_ticks = duration;
     if (kind == DisasterKind::Epidemic) {
         event.epidemic.exposed = 0.015 * severity;
         event.epidemic.infectious = 0.005 * severity;
@@ -134,6 +207,36 @@ bool DisasterSystem::trigger(DisasterKind kind, double x, double z, double radiu
         event.epidemic.last_update_tick = tick;
     }
     state_.events.push_back(std::move(event));
+    return true;
+}
+
+bool DisasterSystem::trigger_meltdown(std::uint64_t generator_id, double severity,
+    std::uint64_t tick, power::PowerNetwork& power) {
+    if (!std::isfinite(severity) || severity <= 0.0 || severity > 1.0 ||
+        state_.next_event_id == 0 || state_.next_event_id == std::numeric_limits<std::uint64_t>::max() ||
+        std::any_of(state_.disabled_generators.begin(), state_.disabled_generators.end(),
+            [generator_id](const auto& outage) { return outage.id == generator_id; })) return false;
+    const auto generator = std::find_if(power.generators().begin(), power.generators().end(),
+        [generator_id](const auto& value) { return value.id == generator_id; });
+    if (generator == power.generators().end() || generator->type != power::PowerGeneratorType::Nuclear ||
+        !generator->enabled || generator->failed || generator->capacity <= 0.0) return false;
+    const auto node = std::find_if(power.nodes().begin(), power.nodes().end(),
+        [&](const auto& value) { return value.id == generator->node; });
+    if (node == power.nodes().end()) return false;
+    // Gameplay-scale fallout, not a physical radiation model. Its duration and
+    // radial decay are deterministic; the ordinary damage scan remains bounded.
+    DisasterEvent event{};
+    event.id = state_.next_event_id++;
+    event.kind = DisasterKind::NuclearMeltdown;
+    event.x = node->x; event.z = node->z;
+    event.radius = 250.0 + severity * 750.0; event.severity = severity;
+    event.started_tick = tick;
+    event.duration_ticks = static_cast<std::uint64_t>(game::realtime_ticks_per_city_month) * 6ULL;
+    event.source_generator_id = generator_id;
+    state_.events.push_back(std::move(event));
+    state_.disabled_generators.push_back({generator_id, true});
+    (void)power.set_generator_enabled(generator_id, false);
+    (void)power.fail_generator(generator_id);
     return true;
 }
 
@@ -206,7 +309,8 @@ DisasterAdvanceReport DisasterSystem::advance(std::uint64_t tick,
                     defer_target(event, DisasterTargetKind::Building, building.id, building.generation, d);
                 return;
             }
-            const double force = exposure(event, x, z, terrain);
+            const double force = event.kind == DisasterKind::NuclearMeltdown ?
+                std::max(0.0, 1.0 - d / 120.0) : exposure(event, x, z, terrain);
             if (force <= 0.0) return;
             const building::BuildingReference ref{building.id, building.generation};
             if (event.kind == DisasterKind::Arson) {
@@ -215,7 +319,8 @@ DisasterAdvanceReport DisasterSystem::advance(std::uint64_t tick,
             }
             const double damage = std::clamp(event.severity * force *
                 (event.kind == DisasterKind::Missile ? 1.7 : event.kind == DisasterKind::FireExplosion ? 1.4 :
-                    event.kind == DisasterKind::Tsunami ? 1.1 : 0.9), 0.0, 1.0);
+                    event.kind == DisasterKind::Tsunami ? 1.1 :
+                    event.kind == DisasterKind::NuclearMeltdown ? 0.65 : 0.9), 0.0, 1.0);
             if (damage <= 0.0) return;
             if (before_damage) before_damage(ref, damage);
             const bool destroyed = building.condition <= damage;
@@ -227,7 +332,8 @@ DisasterAdvanceReport DisasterSystem::advance(std::uint64_t tick,
                     ++report.buildings_destroyed;
                 }
             }
-            if ((event.kind == DisasterKind::Earthquake || event.kind == DisasterKind::FireExplosion) &&
+            if ((event.kind == DisasterKind::Earthquake || event.kind == DisasterKind::FireExplosion ||
+                event.kind == DisasterKind::NuclearMeltdown) &&
                 force * event.severity > 0.45 &&
                 buildings.ignite(ref, tick)) ++report.buildings_ignited;
         };
@@ -473,6 +579,14 @@ double DisasterSystem::health_stress_at(double x, double z, std::uint64_t tick) 
         stress = std::max(stress, event.severity * burden *
             (1.0 - distance(x, z, event.x, event.z) / event.radius));
     }
+    for (const auto& event : state_.events) if (event.kind == DisasterKind::NuclearMeltdown &&
+        tick >= event.started_tick && tick - event.started_tick < event.duration_ticks &&
+        in_radius(event, x, z)) {
+        const double remaining = 1.0 - static_cast<double>(tick - event.started_tick) /
+            static_cast<double>(event.duration_ticks);
+        stress = std::max(stress, event.severity * remaining *
+            (1.0 - distance(x, z, event.x, event.z) / event.radius));
+    }
     return std::clamp(stress, 0.0, 1.0);
 }
 
@@ -483,7 +597,50 @@ double DisasterSystem::healthcare_load_at(double x, double z, std::uint64_t tick
         tick >= event.started_tick && in_radius(event, x, z))
         load = std::max(load, std::clamp(event.epidemic.hospitalized * 12.0, 0.0, 1.0) *
             (1.0 - distance(x, z, event.x, event.z) / event.radius));
+    for (const auto& event : state_.events) if (event.kind == DisasterKind::NuclearMeltdown &&
+        tick >= event.started_tick && tick - event.started_tick < event.duration_ticks &&
+        in_radius(event, x, z)) {
+        const double remaining = 1.0 - static_cast<double>(tick - event.started_tick) /
+            static_cast<double>(event.duration_ticks);
+        load = std::max(load, 0.65 * event.severity * remaining *
+            (1.0 - distance(x, z, event.x, event.z) / event.radius));
+    }
     return load;
+}
+
+double DisasterSystem::health_stress_in_area(double x0, double z0, double x1, double z1,
+    std::uint64_t tick) const noexcept {
+    if (!valid_health_area(x0, z0, x1, z1)) return 0.0;
+    const double center_x = x0 + (x1 - x0) * 0.5, center_z = z0 + (z1 - z0) * 0.5;
+    double stress = 0.0;
+    for (const auto& event : state_.events) {
+        if (event.kind == DisasterKind::NuclearMeltdown)
+            stress = std::max(stress, nuclear_area_exposure(event, x0, z0, x1, z1, tick));
+        else if (event.kind == DisasterKind::Epidemic && tick >= event.started_tick &&
+            in_radius(event, center_x, center_z)) {
+            const double burden = std::clamp(event.epidemic.infectious * 4.0 +
+                event.epidemic.hospitalized * 10.0, 0.0, 1.0);
+            stress = std::max(stress, event.severity * burden *
+                (1.0 - distance(center_x, center_z, event.x, event.z) / event.radius));
+        }
+    }
+    return std::clamp(stress, 0.0, 1.0);
+}
+
+double DisasterSystem::healthcare_load_in_area(double x0, double z0, double x1, double z1,
+    std::uint64_t tick) const noexcept {
+    if (!valid_health_area(x0, z0, x1, z1)) return 0.0;
+    const double center_x = x0 + (x1 - x0) * 0.5, center_z = z0 + (z1 - z0) * 0.5;
+    double load = 0.0;
+    for (const auto& event : state_.events) {
+        if (event.kind == DisasterKind::NuclearMeltdown)
+            load = std::max(load, 0.65 * nuclear_area_exposure(event, x0, z0, x1, z1, tick));
+        else if (event.kind == DisasterKind::Epidemic && tick >= event.started_tick &&
+            in_radius(event, center_x, center_z))
+            load = std::max(load, std::clamp(event.epidemic.hospitalized * 12.0, 0.0, 1.0) *
+                (1.0 - distance(center_x, center_z, event.x, event.z) / event.radius));
+    }
+    return std::clamp(load, 0.0, 1.0);
 }
 
 bool DisasterSystem::is_rubble(building::BuildingReference ref) const noexcept {
@@ -516,10 +673,23 @@ bool DisasterSystem::resume_rail(std::uint64_t id, rail::RailNetwork& rail) {
 }
 
 bool DisasterSystem::repair_power(std::uint64_t id, power::PowerNetwork& power) {
+    if (power_repair_blocked(id)) return false;
     const auto it = std::find_if(state_.disabled_generators.begin(), state_.disabled_generators.end(),
         [&](const auto& item) { return item.id == id; });
-    if (it == state_.disabled_generators.end() || !power.set_generator_enabled(id, it->formerly_enabled)) return false;
+    if (it == state_.disabled_generators.end()) return false;
+    const auto generator = std::find_if(power.generators().begin(), power.generators().end(),
+        [id](const auto& value) { return value.id == id; });
+    if (generator == power.generators().end()) return false;
+    if (generator->type == power::PowerGeneratorType::Nuclear && generator->failed)
+        (void)power.repair_generator(id);
+    if (!power.set_generator_enabled(id, it->formerly_enabled)) return false;
     state_.disabled_generators.erase(it); return true;
+}
+
+bool DisasterSystem::power_repair_blocked(std::uint64_t id) const noexcept {
+    return std::any_of(state_.events.begin(), state_.events.end(), [id](const auto& event) {
+        return event.kind == DisasterKind::NuclearMeltdown && event.source_generator_id == id;
+    });
 }
 
 bool DisasterSystem::restore_persistent_state(const DisasterPersistentState& state, std::string* error) {
@@ -532,9 +702,11 @@ bool DisasterSystem::restore_persistent_state(const DisasterPersistentState& sta
         state.closed_roads.size() > 10'000'000U || state.stopped_services.size() > 1'000'000U ||
         state.disabled_generators.size() > 1'000'000U) return fail();
     std::unordered_set<std::uint64_t> ids;
+    std::unordered_set<std::uint64_t> meltdown_sources;
     for (const auto& event : state.events) {
         if (event.id == 0 || event.id >= state.next_event_id ||
-            !ids.insert(event.id).second || event.kind > DisasterKind::FireExplosion ||
+            !ids.insert(event.id).second || event.kind > DisasterKind::NuclearMeltdown ||
+            (event.kind == DisasterKind::NuclearMeltdown ? event.source_generator_id == 0 : event.source_generator_id != 0) ||
             !std::isfinite(event.x) || !std::isfinite(event.z) || !std::isfinite(event.radius) ||
             !std::isfinite(event.severity) || event.radius < 1.0 || event.radius > 50'000.0 ||
             event.severity <= 0.0 || event.severity > 1.0 || event.duration_ticks == 0 ||
@@ -547,6 +719,9 @@ bool DisasterSystem::restore_persistent_state(const DisasterPersistentState& sta
             std::adjacent_find(event.coastal_road_candidates.begin(), event.coastal_road_candidates.end()) !=
                 event.coastal_road_candidates.end() ||
             !std::is_heap(event.pending_targets.begin(), event.pending_targets.end(), pending_later)) return fail();
+        if (event.kind == DisasterKind::NuclearMeltdown &&
+            (!meltdown_sources.insert(event.source_generator_id).second || event.radius > 1000.0 ||
+                event.duration_ticks != static_cast<std::uint64_t>(game::realtime_ticks_per_city_month) * 6ULL)) return fail();
         for (const auto id : event.coastal_road_candidates) if (id == 0) return fail();
         const auto& p = event.epidemic;
         const double sum = p.susceptible + p.exposed + p.infectious + p.recovered + p.hospitalized;
@@ -570,6 +745,7 @@ bool DisasterSystem::restore_persistent_state(const DisasterPersistentState& sta
         item.former_state > rail::RailOperatingState::DepotUnavailable) return fail();
     ids.clear();
     for (const auto& item : state.disabled_generators) if (item.id == 0 || !ids.insert(item.id).second) return fail();
+    for (const auto id : meltdown_sources) if (!ids.contains(id)) return fail();
     ids.clear();
     for (const auto& item : state.rubble) if (item.id == 0 || item.generation == 0 || !ids.insert(item.id).second) return fail();
     ids.clear();

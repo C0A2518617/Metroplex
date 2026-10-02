@@ -159,6 +159,9 @@ bool zoning_rect_contains(const ZoningRect& raw_area, double x, double z) noexce
         local_z >= area.minimum_z - epsilon && local_z < area.maximum_z + epsilon;
 }
 
+ZoningSystem::ZoningSystem(const world::ChunkWorld& world)
+    : ZoningSystem(world, Config{}) {}
+
 ZoningSystem::ZoningSystem(const world::ChunkWorld& world, Config config)
     : world_(world), config_(config), policies_(world.chunks().size()),
       residential_permissions_(world.chunks().size(), 1.0), dirty_chunks_(world.chunks().size(), 1U) {

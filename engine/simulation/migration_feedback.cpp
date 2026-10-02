@@ -462,7 +462,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
                 config_.external_out_migration_rate * std::max(0.0,
                     disadvantage - config_.external_attractiveness_threshold)) : 0U;
         external_out[index] = std::min(desired_external_out,
-            population > internal_outgoing[index] ? population - internal_outgoing[index] : 0ULL);
+            population > internal_outgoing[index] ? population - internal_outgoing[index] : std::uint64_t{0});
         states_[index].desired_out_migration += static_cast<double>(desired_external_out);
         if (external_in[index] > 0U || external_out[index] > 0U) {
             external_changes.push_back({static_cast<std::uint32_t>(index),

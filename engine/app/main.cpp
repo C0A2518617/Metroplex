@@ -5,6 +5,7 @@
 #endif
 #include "build_identity.h"
 #include "engine/game/simulation_clock.h"
+#include "engine/simulation/population_demography.h"
 #include "engine/app/performance_statistics.h"
 #include "engine/app/diagnostic_city_input.h"
 #include "engine/app/service_snapshot.h"
@@ -225,7 +226,7 @@ metroplex::ui::UiControlId civic_visual_capture_control(
 
 bool is_utility_visual_capture_mode(std::wstring_view mode) noexcept {
     return mode == L"utility" || mode == L"utility-power" ||
-        mode == L"utility-solar" ||
+        mode == L"utility-solar" || mode == L"utility-nuclear" ||
         mode == L"utility-wind" || mode == L"utility-wind-large" ||
         mode == L"utility-water" || mode == L"utility-sewage" ||
         mode == L"utility-landfill" || mode == L"utility-incinerator";
@@ -245,6 +246,8 @@ metroplex::ui::UtilityFacilityKind utility_visual_capture_kind(
         return metroplex::ui::UtilityFacilityKind::MegaSolar;
     if (mode == L"utility-wind")
         return metroplex::ui::UtilityFacilityKind::WindTurbine;
+    if (mode == L"utility-nuclear")
+        return metroplex::ui::UtilityFacilityKind::NuclearPowerPlant;
     if (mode == L"utility-wind-large")
         return metroplex::ui::UtilityFacilityKind::LargeWindTurbine;
     return metroplex::ui::UtilityFacilityKind::OilPowerPlant;
@@ -298,6 +301,7 @@ constexpr UtilityFacilityGameplaySpec utility_facility_gameplay_spec(
     case WaterPlant: return {5'000.0, 4.0, 2'500.0, true};
     case SewagePlant: return {5'000.0, 2.0, 2'500.0, true};
     case OilPowerPlant: return {5'000.0, 2.0, 2'500.0, true};
+    case NuclearPowerPlant: return {60'000.0, 14.0, 20'000.0, true};
     case MegaSolar: return {12'000.0, 2.0, 3'000.0, true};
     case WindTurbine: return {8'000.0, 4.0, 1'600.0, true};
     case LargeWindTurbine: return {24'000.0, 9.0, 6'000.0, true};
@@ -5050,7 +5054,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
                         runtime_paths.asset_root,indices[quality_index],1U,specimen,nullptr,&error))
                     throw std::runtime_error(error);
-            } else if (quality_kind==L"utility" && quality_index<10) {
+            } else if (quality_kind==L"utility" && quality_index<11) {
                 specimen=graphics::build_utility_facility_mesh(
                     static_cast<ui::UtilityFacilityKind>(quality_index),0,0,0,nullptr);
             } else if (quality_kind==L"civic" && quality_index<8) {
@@ -5162,6 +5166,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         power::PopulationPowerLoop power_loop(utility_world, power_network, nullptr,
             {.solve_period_ticks = utility_solve_period_ticks});
         std::uint64_t utility_tick = 0U;
+        simulation::PopulationDemographyConfig demography_config{};
+        // Fixed benchmark populations must remain comparable between runs.
+        demography_config.enabled = !(benchmark_city_population > 0U && !playable_city_fixture);
+        simulation::PopulationDemographySystem visual_demography(
+            utility_world.chunks().size(), demography_config);
+        visual_demography.reset(utility_tick, utility_world.total_population());
+        std::vector<double> demography_health(utility_world.chunks().size());
         simulation::DisasterSystem disasters;
         std::vector<double> epidemic_healthcare_pressure;
         const auto refresh_epidemic_healthcare_pressure = [&] {
@@ -5169,8 +5180,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto chunk_size = zoning.config().chunk_world_size;
             for (std::size_t i = 0; i < epidemic_healthcare_pressure.size(); ++i) {
                 const auto coord = utility_world.chunks()[i].coord();
-                epidemic_healthcare_pressure[i] = disasters.healthcare_load_at(
-                    (coord.x + 0.5) * chunk_size, (coord.y + 0.5) * chunk_size, utility_tick);
+                epidemic_healthcare_pressure[i] = disasters.healthcare_load_in_area(
+                    coord.x * chunk_size, coord.y * chunk_size,
+                    (coord.x + 1.0) * chunk_size, (coord.y + 1.0) * chunk_size, utility_tick);
             }
             visual_civic.set_epidemic_healthcare_pressure(epidemic_healthcare_pressure);
         };
@@ -5212,6 +5224,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             case ui::UtilityFacilityKind::MegaSolar: return Saved::MegaSolar;
             case ui::UtilityFacilityKind::WindTurbine: return Saved::WindTurbine;
             case ui::UtilityFacilityKind::LargeWindTurbine: return Saved::LargeWindTurbine;
+            case ui::UtilityFacilityKind::NuclearPowerPlant: return Saved::NuclearPowerPlant;
             }
             return std::nullopt;
         };
@@ -5229,6 +5242,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             case Saved::MegaSolar: return ui::UtilityFacilityKind::MegaSolar;
             case Saved::WindTurbine: return ui::UtilityFacilityKind::WindTurbine;
             case Saved::LargeWindTurbine: return ui::UtilityFacilityKind::LargeWindTurbine;
+            case Saved::NuclearPowerPlant: return ui::UtilityFacilityKind::NuclearPowerPlant;
             }
             return std::nullopt;
         };
@@ -6552,6 +6566,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 case ui::UtilityFacilityKind::MegaSolar: height = 7.5; break;
                 case ui::UtilityFacilityKind::WindTurbine: height = 44.0; break;
                 case ui::UtilityFacilityKind::LargeWindTurbine: height = 124.0; break;
+                case ui::UtilityFacilityKind::NuclearPowerPlant: height = 34.0; break;
                 }
                 structures.push_back({facility.x, facility.z, facility.width, facility.depth,
                     facility.rotation, height,
@@ -7203,6 +7218,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 case ui::UtilityFacilityKind::Landfill: air=1;noise=.4;water=.5;break;
                 case ui::UtilityFacilityKind::WindTurbine: noise=.8;break;
                 case ui::UtilityFacilityKind::LargeWindTurbine: noise=1.5;break;
+                case ui::UtilityFacilityKind::NuclearPowerPlant: noise=.8;break;
                 case ui::UtilityFacilityKind::SewagePlant: noise=.5;break;
                 default:break;
                 }
@@ -8480,7 +8496,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     f.kind==ui::UtilityFacilityKind::Landfill?"Landfill":f.kind==ui::UtilityFacilityKind::WasteIncinerator?"Incinerator":
                     f.kind==ui::UtilityFacilityKind::MegaSolar?"Mega Solar":f.kind==ui::UtilityFacilityKind::WindTurbine?"Wind Turbine":
                     f.kind==ui::UtilityFacilityKind::LargeWindTurbine?"Large Wind Turbine":f.kind==ui::UtilityFacilityKind::PocketPark?"Pocket Park":
-                    f.kind==ui::UtilityFacilityKind::StationPlaza?"Station Plaza":"Oil Power Plant";
+                    f.kind==ui::UtilityFacilityKind::StationPlaza?"Station Plaza":
+                    f.kind==ui::UtilityFacilityKind::NuclearPowerPlant?"Nuclear Power Plant":"Oil Power Plant";
                 out<<"{\"id\":"<<f.id<<",\"name\":\""<<label<<"\",\"kind\":"<<k<<",\"capacity\":"
                     <<(k<3?by_node[f.id][k]:k==3?spec.capacity:0.0)<<",\"generation\":"<<by_node[f.id][3]
                     <<",\"monthlyCost\":"<<spec.upkeep*game_session.difficulty_config().maintenance_cost_multiplier<<"}";
@@ -8818,6 +8835,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const bool matching =
                         (segment.network == ui::UtilityNetworkKind::Power &&
                             (facility.kind == ui::UtilityFacilityKind::OilPowerPlant ||
+                                facility.kind == ui::UtilityFacilityKind::NuclearPowerPlant ||
                                 facility.kind == ui::UtilityFacilityKind::MegaSolar ||
                                 facility.kind == ui::UtilityFacilityKind::WindTurbine ||
                                 facility.kind == ui::UtilityFacilityKind::LargeWindTurbine)) ||
@@ -9206,6 +9224,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             shipping::CitySaveState city{};
             city.session = game_session.capture_persistent_state();
             city.world.simulation_tick = utility_tick;
+            city.world.demography = visual_demography.capture_persistent_state();
             city.world.world = utility_world.capture_persistent_state(); city.world.economy = visual_economy.capture_persistent_state();
             city.world.terrain = terrain_heightfield.capture_persistent_state(); city.world.roads = road_source.capture_persistent_state();
             city.world.corridors = corridor_runtime.capture(road_source);
@@ -9435,6 +9454,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (!utility_world.restore_persistent_state(city.world.world, error) || !visual_economy.restore_persistent_state(city.world.economy, error) ||
                 !terrain_heightfield.restore_persistent_state(city.world.terrain, error) ||
                 !road_source.restore_persistent_state(city.world.roads, error)) return false;
+            if (city.world.demography.initialized) {
+                if (!visual_demography.restore_persistent_state(city.world.demography,
+                        utility_world.chunks().size(), error)) return false;
+            } else {
+                visual_demography = simulation::PopulationDemographySystem(
+                    utility_world.chunks().size(), demography_config);
+                visual_demography.reset(utility_tick, utility_world.total_population());
+            }
+            demography_health.assign(utility_world.chunks().size(), 1.0);
             invalidate_visible_zoning_grid();
             if (!corridor_runtime.restore(city.world.corridors, road_source, {}, error)) return false;
             road_cache.set_corridor_bindings(corridor_runtime.bindings());
@@ -10455,6 +10483,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 infrastructure_undo.erase(infrastructure_undo.begin());
         };
         const auto undo_infrastructure = [&] {
+            if (std::any_of(disasters.events().begin(), disasters.events().end(), [](const auto& event) {
+                    return event.kind == simulation::DisasterKind::NuclearMeltdown; })) return false;
             if (infrastructure_undo.empty()) return false;
             auto record = std::move(infrastructure_undo.back());
             infrastructure_undo.pop_back();
@@ -10466,6 +10496,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return true;
         };
         const auto redo_infrastructure = [&] {
+            if (std::any_of(disasters.events().begin(), disasters.events().end(), [](const auto& event) {
+                    return event.kind == simulation::DisasterKind::NuclearMeltdown; })) return false;
             if (infrastructure_redo.empty()) return false;
             auto record = std::move(infrastructure_redo.back());
             infrastructure_redo.pop_back();
@@ -10680,8 +10712,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             for (const auto& generator : power_network.generators()) {
                 const bool outage = std::any_of(disasters.disabled_generators().begin(),
                     disasters.disabled_generators().end(), [&](const auto& item) { return item.id == generator.id; });
-                if (!outage && generator.condition >= 1.0 && !generator.failed) continue;
-                const auto spec = utility_facility_gameplay_spec(ui::UtilityFacilityKind::OilPowerPlant);
+                if (disasters.power_repair_blocked(generator.id) ||
+                    (!outage && generator.condition >= 1.0 && !generator.failed)) continue;
+                const auto spec = utility_facility_gameplay_spec(generator.type == power::PowerGeneratorType::Nuclear ?
+                    ui::UtilityFacilityKind::NuclearPowerPlant : ui::UtilityFacilityKind::OilPowerPlant);
                 costs[2] += generator.capacity / spec.capacity * spec.construction_cost *
                     std::max(outage ? 0.25 : 0.0, 1.0 - generator.condition);
             }
@@ -11362,9 +11396,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 {next_utility_record_id++, node, payload.capacity});
                             placed = treatment;
                             tutorial_action = game::TutorialAction::SewageFacilityBuilt;
-                        } else if (payload.kind == ui::UtilityFacilityKind::OilPowerPlant) {
+                        } else if (payload.kind == ui::UtilityFacilityKind::OilPowerPlant ||
+                            payload.kind == ui::UtilityFacilityKind::NuclearPowerPlant) {
                             const bool generator = power_network.add_generator({next_utility_record_id++, node,
-                                power::PowerGeneratorType::Generic, payload.capacity, true});
+                                payload.kind == ui::UtilityFacilityKind::NuclearPowerPlant ?
+                                    power::PowerGeneratorType::Nuclear : power::PowerGeneratorType::Generic, payload.capacity, true});
                             placed = generator;
                             tutorial_action = game::TutorialAction::ElectricityFacilityBuilt;
                         } else if (payload.kind == ui::UtilityFacilityKind::MegaSolar ||
@@ -11829,6 +11865,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 
             simulation::MigrationAttractivenessSystem empty_migration(utility_world.chunks().size(), visual_migration.config());
             restore_empty(visual_migration, empty_migration);
+            visual_demography = simulation::PopulationDemographySystem(
+                utility_world.chunks().size(), demography_config);
+            visual_demography.reset(utility_tick, utility_world.total_population());
+            demography_health.assign(utility_world.chunks().size(), 1.0);
             water::PopulationUtilityLoop empty_utility_loop(utility_world, water_network, sewage_network, utility_loop.config());
             restore_empty(utility_loop, empty_utility_loop);
             power::PopulationPowerLoop empty_power_loop(utility_world, power_network, nullptr, power_loop.config());
@@ -11900,6 +11940,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             parcel_development_inputs.assign(utility_world.chunks().size(), {});
         };
         const auto start_new_game = [&] {
+            // All reset systems and the new calendar share the same tick epoch.
+            utility_tick = 0U;
             reset_async_terrain_generation();
             if (train_cab_view) camera = train_cab_return_camera;
             train_cab_view = false;
@@ -13075,6 +13117,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             check(!build_road_utility_overlay(ui::UtilityNetworkKind::Power).vertices.empty(), "district overlay missing");
             // Capacity is finite even when every district has a path to a source.
             for (const auto& chunk : utility_world.chunks()) check(utility_world.set_chunk_population(chunk.coord(),100'000), "test demand setup failed");
+            visual_demography.reset(utility_tick, utility_world.total_population());
             (void)utility_loop.update(utility_tick,true); (void)power_loop.update(utility_tick,true);
             check(power_network.metrics().total_demand>utilities::starter_import_capacity, "test did not create overload");
             check(power_network.metrics().delivered <= utilities::starter_import_capacity + 1e-6 &&
@@ -15925,6 +15968,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 case ui::UtilityFacilityKind::WaterPlant:
                     camera.world_height = std::max(camera.world_height, 58.0);
                     break;
+                case ui::UtilityFacilityKind::NuclearPowerPlant:
+                    camera.world_height = std::max(camera.world_height, 130.0);
+                    break;
                 case ui::UtilityFacilityKind::OilPowerPlant:
                     camera.world_height = std::max(camera.world_height, 70.0);
                     break;
@@ -16126,7 +16172,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (*type == "disaster") {
                     if (!game_active) continue;
                     const auto action = web_json_string(message, "action").value_or("");
-                    if (action == "trigger") {
+                    if (action == "meltdown") {
+                        const auto id = web_json_number(message, "generatorId").value_or(0.0);
+                        const bool valid_id = std::isfinite(id) && id >= 1.0 && id <= 9'007'199'254'740'991.0 && std::floor(id) == id;
+                        const bool triggered = valid_id && disasters.trigger_meltdown(static_cast<std::uint64_t>(id),
+                            web_json_number(message, "severity").value_or(0.5), utility_tick, power_network);
+                        disaster_status = triggered ?
+                            "原子炉事故が発生しました。発電停止・周辺被害・6か月間の放射能汚染が発生します。" :
+                            "稼働中の原子力発電所を選んでください。停止・故障・事故中の原子炉は対象にできません。";
+                        if (triggered) {
+                            infrastructure_undo.clear(); infrastructure_redo.clear();
+                            (void)power_loop.update(utility_tick, true);
+                            refresh_epidemic_healthcare_pressure();
+                            (void)visual_civic.update(utility_tick);
+                            construction_recheck = true;
+                            notification_feed.push(disaster_status, ui::NotificationSeverity::Critical, utility_tick);
+                        }
+                    } else if (action == "trigger") {
                         const auto kind = static_cast<simulation::DisasterKind>(web_json_number(message, "kind").value_or(0));
                         const bool triggered = disasters.trigger(kind, camera.center_x, camera.center_y,
                             web_json_number(message, "radius").value_or(250.0),
@@ -16135,6 +16197,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             "発生条件を満たしません。津波は水域に近い地点を選んでください。";
                     } else {
                         const std::size_t index = action == "repairRoads" ? 0 : action == "resumeRail" ? 1 : action == "repairPower" ? 2 : 3;
+                        if (index == 2 && std::none_of(power_network.generators().begin(), power_network.generators().end(),
+                            [&](const auto& generator) {
+                                if (disasters.power_repair_blocked(generator.id)) return false;
+                                return generator.failed || generator.condition < 1.0 ||
+                                    std::any_of(disasters.disabled_generators().begin(), disasters.disabled_generators().end(),
+                                        [&](const auto& outage) { return outage.id == generator.id; });
+                            })) {
+                            disaster_status = "復旧可能な発電所がありません。放射能汚染中の原子炉は汚染終了後に復旧できます。";
+                            continue;
+                        }
                         const auto cost = disaster_repair_costs()[index];
                         if (!record_construction_expense("災害復旧", cost, true)) {
                             disaster_status = "復旧に必要な資金が不足しています。";
@@ -16152,8 +16224,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             for (const auto& outage : outages) (void)disasters.repair_power(outage.id, power_network);
                             std::vector<std::uint64_t> generator_ids;
                             for (const auto& generator : power_network.generators())
-                                if (generator.failed || generator.condition < 1) generator_ids.push_back(generator.id);
+                                if (!disasters.power_repair_blocked(generator.id) &&
+                                    (generator.failed || generator.condition < 1)) generator_ids.push_back(generator.id);
                             for (const auto id : generator_ids) (void)power_network.repair_generator(id);
+                            infrastructure_undo.clear(); infrastructure_redo.clear();
+                            (void)power_loop.update(utility_tick, true);
                         } else {
                             const auto rubble = disasters.capture_persistent_state().rubble;
                             for (const auto ref : rubble) (void)disasters.clear_rubble(ref, parcel_buildings);
@@ -16161,7 +16236,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         construction_recheck = true; building_upload_required = true;
                         (void)refresh_utility_coverage();
-                        disaster_status = "復旧費を計上し、復旧を反映しました。";
+                        const bool contaminated = index == 2 && std::any_of(disasters.events().begin(), disasters.events().end(),
+                            [](const auto& event) { return event.kind == simulation::DisasterKind::NuclearMeltdown; });
+                        disaster_status = contaminated ? "復旧可能な発電所を復旧しました。汚染中の原子炉は停止を継続します。" :
+                            "復旧費を計上し、復旧を反映しました。";
                     }
                     continue;
                 }
@@ -16343,6 +16421,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         kind == "MegaSolar" ? ui::UtilityFacilityKind::MegaSolar :
                         kind == "WindTurbine" ? ui::UtilityFacilityKind::WindTurbine :
                         kind == "LargeWindTurbine" ? ui::UtilityFacilityKind::LargeWindTurbine :
+                        kind == "NuclearPowerPlant" ? ui::UtilityFacilityKind::NuclearPowerPlant :
                         ui::UtilityFacilityKind::OilPowerPlant;
                     utility_mode = kind == "Water" ? UtilityMode::Water :
                         kind == "Sewage" ? UtilityMode::Sewage : UtilityMode::Power;
@@ -21198,6 +21277,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (const auto* chunk = utility_chunk_at(cursor.x, cursor.y)) {
                         const auto population = chunk->aggregate().population;
                         utility_world.set_chunk_population(chunk->coord(), population + 100U);
+                        visual_demography.reset(utility_tick, utility_world.total_population());
                         core::log_format(core::LogLevel::Info, "Increased debug population at chunk ({}, {}) to {}", chunk->coord().x, chunk->coord().y, population + 100U);
                     } else {
                         core::log(core::LogLevel::Warning, "Population debug input must target an automatic chunk utility endpoint");
@@ -22369,6 +22449,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             std::abs(local_z) <= footprint.depth * 0.5 + 0.5;
                     };
                     bool removed = false;
+                    bool demolition_blocked = false;
                     bool refresh_parcels_after_removal = false;
                     std::string removed_label;
                     auto history_before = capture_infrastructure_history(true);
@@ -22391,7 +22472,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             removed_label = "Building demolished";
                         }
                     }
-                    if (!removed) {
+                    if (!removed && !demolition_blocked) {
                         for (const auto& station : rail_network.stations()) {
                             const auto spec = rail::rail_station_layout_spec(station.layout);
                             const building::ParcelFootprint footprint{station.x, station.z,
@@ -22406,7 +22487,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             break;
                         }
                     }
-                    if (!removed) {
+                    if (!removed && !demolition_blocked) {
                         for (const auto& depot : rail_network.depots()) {
                             if (!point_in_footprint(rail_depot_site(depot.x, depot.z,
                                     depot.heading_radians).footprint)) continue;
@@ -22418,11 +22499,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             break;
                         }
                     }
-                    if (!removed) {
+                    if (!removed && !demolition_blocked) {
                         for (const auto& facility : utility_facility_placements) {
                             if (!point_in_footprint({facility.x, facility.z, facility.width,
                                     facility.depth, facility.rotation})) continue;
                             const auto node = facility.id;
+                            if (std::any_of(power_network.generators().begin(), power_network.generators().end(),
+                                [&](const auto& generator) {
+                                    return generator.node == node && std::any_of(disasters.disabled_generators().begin(),
+                                        disasters.disabled_generators().end(), [&](const auto& outage) { return outage.id == generator.id; });
+                                })) {
+                                demolition_blocked = true;
+                                break;
+                            }
                             const bool owns_node = !is_aggregate_utility_node(node);
                             if (facility.kind == ui::UtilityFacilityKind::WaterPlant) {
                                 std::vector<std::uint64_t> pipes;
@@ -22480,7 +22569,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             break;
                         }
                     }
-                    if (!removed) {
+                    if (!removed && !demolition_blocked) {
                         for (const auto& facility : visual_civic.facilities()) {
                             const auto [width, depth] = civic_facility_dimensions(facility.service);
                             if (!point_in_footprint({facility.x, facility.z, width, depth,
@@ -22496,7 +22585,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
 
-                    if (!removed) {
+                    if (!removed && !demolition_blocked) {
                         const double tolerance = std::max(0.8, camera.world_height * 0.015);
                         double nearest_distance = tolerance;
                         rail::RailEdgeId nearest_edge = 0U;
@@ -22536,7 +22625,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
 
-                    if (!removed) {
+                    if (!removed && !demolition_blocked) {
                         const auto road = underground_view ? graphics::pick_tunnel_road_segment(
                             road_source, terrain_heightfield, cursor, camera.world_height * 0.015) :
                             graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
@@ -22548,7 +22637,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             removed_label = "Road queued for demolition";
                         }
                     }
-                    if (!removed && zoning.remove_at(cursor.x, cursor.y)) {
+                    if (!removed && !demolition_blocked && zoning.remove_at(cursor.x, cursor.y)) {
                         refresh_zoned_parcels();
                         removed = true;
                         removed_label = "Zoning removed";
@@ -22572,8 +22661,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 ui::NotificationSeverity::Info, utility_tick);
                         }
                     } else {
-                        notification_feed.push("Nothing removable here",
-                            ui::NotificationSeverity::Info, utility_tick);
+                        notification_feed.push(demolition_blocked ?
+                            "災害で停止した発電所は復旧後に撤去できます。汚染中の原子炉は安全確保が必要です。" : "Nothing removable here",
+                            demolition_blocked ? ui::NotificationSeverity::Warning : ui::NotificationSeverity::Info, utility_tick);
                         audio_bridge.command_failed(audio::PlayerAudioAction::Demolition,
                             utility_tick);
                     }
@@ -23307,6 +23397,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         break;
                     }
                     ++utility_tick;
+                    (void)visual_demography.begin_tick(utility_tick, utility_world.total_population());
                     const auto disaster_report = disasters.advance(utility_tick, parcel_buildings,
                         road_source, rail_network, power_network, terrain_heightfield,
                         [&](building::BuildingReference ref, double fraction) {
@@ -23748,8 +23839,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             visual_housing.receiving_capacity_people(), completed_housing_for_batch(),
                             utility_world, visual_housing.config().residents_per_unit);
                         visual_migration.set_external_access(visual_goods.metrics().connected_gateways > 0U);
-                        (void)visual_migration.tick(utility_tick, utility_world,
+                        const auto migration_result = visual_migration.tick(utility_tick, utility_world,
                             visual_economy, migration_receiving_capacity);
+                        for (std::size_t index = 0U; index < demography_health.size(); ++index)
+                            demography_health[index] = visual_outcomes.chunks()[index].health;
+                        const auto birth_capacity = simulation::completed_housing_population_capacity(
+                            completed_housing_for_batch(), visual_housing.config().residents_per_unit);
+                        const auto natural_change = visual_demography.tick(utility_tick, utility_world,
+                            birth_capacity, demography_health, migration_result.external_in_population,
+                            migration_result.external_out_population);
+                        if (!natural_change.valid)
+                            core::log_format(core::LogLevel::Error,
+                                "Population demography failed at tick {}", utility_tick);
+                        else if (natural_change.month_completed &&
+                            !visual_demography.current_month().reconciled)
+                            core::log_format(core::LogLevel::Error,
+                                "Population flows do not reconcile at tick {}", utility_tick);
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                         if(city_startup_self_test) {
                             audit_migration_in+=visual_migration.last_metrics().external_in_population;
@@ -24070,8 +24175,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             const auto coord = utility_world.chunks()[i].coord();
                             const auto size = zoning.config().chunk_world_size;
                             combined_health_stress[i] = std::clamp(combined_health_stress[i] +
-                                disasters.health_stress_at((coord.x + 0.5) * size,
-                                    (coord.y + 0.5) * size, utility_tick), 0.0, 1.0);
+                                disasters.health_stress_in_area(coord.x * size, coord.y * size,
+                                    (coord.x + 1.0) * size, (coord.y + 1.0) * size, utility_tick), 0.0, 1.0);
                         }
                         for(std::size_t i=0;i<combined_health_stress.size()&&i<city_environment.exposure.size();++i)
                             combined_health_stress[i]=std::clamp(combined_health_stress[i]+city_environment.exposure[i].health_stress(),0.0,1.0);
@@ -24478,12 +24583,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             wave.width * visual_tuning.get(graphics::VisualTuningId::TsunamiBandWidth),
                             12.0 * wave.strength * visual_tuning.get(graphics::VisualTuningId::TsunamiWaveHeight),
                             terrain_heightfield.config().water_level};
-                    } else if (event.kind == simulation::DisasterKind::Missile || event.kind == simulation::DisasterKind::FireExplosion) {
+                    } else if (event.kind == simulation::DisasterKind::Missile || event.kind == simulation::DisasterKind::FireExplosion ||
+                        event.kind == simulation::DisasterKind::NuclearMeltdown) {
                         const double strength = event.severity * std::max(0.0, 1.0 - age / 20.0);
                         if (strength <= explosion_strength) continue;
                         explosion_strength = strength;
                         renderer.set_disaster_explosion(static_cast<float>(event.x), static_cast<float>(event.z),
-                            static_cast<float>(event.radius), static_cast<float>(strength), static_cast<float>(age));
+                            static_cast<float>(event.kind == simulation::DisasterKind::NuclearMeltdown ? 120.0 : event.radius),
+                            static_cast<float>(strength), static_cast<float>(age));
                     }
                 }
                 const auto wave_terrain_hash = wanted_water_shape ? terrain_heightfield.render_content_hash() : 0U;
@@ -25779,6 +25886,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         history_landfill_capacity, history_incinerator_capacity);
                     ui::record_utility_finance(history,power_network.metrics(),road_distribution.import_sources[0],
                         utility_expense_breakdown(),visual_finance.expenditure().operating[static_cast<std::size_t>(finance::OperatingCategory::Utilities)]);
+                    // Stock graphs use the live endpoint. Flow graphs use the
+                    // previous completed city-month at that endpoint, never a
+                    // partial month or fabricated legacy zero.
+                    constexpr std::array flow_metrics{ui::HistoryMetric::PopulationBirths,
+                        ui::HistoryMetric::PopulationDeaths, ui::HistoryMetric::PopulationInflow,
+                        ui::HistoryMetric::PopulationOutflow, ui::HistoryMetric::PopulationNetChange};
+                    for (const auto metric : flow_metrics)
+                        history[static_cast<std::size_t>(metric)] = -1.0;
+                    if (visual_demography.has_completed_month()) {
+                        const auto& flow = visual_demography.last_completed_month();
+                        if (flow.fully_tracked && flow.reconciled) {
+                            const std::array values{static_cast<double>(flow.births),
+                                static_cast<double>(flow.deaths), static_cast<double>(flow.in_migration),
+                                static_cast<double>(flow.out_migration),
+                                static_cast<double>(flow.population_after) - static_cast<double>(flow.population_before)};
+                            for (std::size_t index = 0U; index < values.size(); ++index)
+                                history[static_cast<std::size_t>(flow_metrics[index])] = values[index];
+                        }
+                    }
                     (void)city_history.record_month(utility_tick,
                         game_session.calendar().year, game_session.calendar().month, history);
                     last_advisor_tick = utility_tick;
@@ -26255,6 +26381,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     return "Sewage Treatment Plant";
                                 case ui::UtilityFacilityKind::OilPowerPlant:
                                     return "Oil Power Plant";
+                                case ui::UtilityFacilityKind::NuclearPowerPlant:
+                                    return "Nuclear Power Plant";
                                 case ui::UtilityFacilityKind::Landfill:
                                     return "Landfill";
                                 case ui::UtilityFacilityKind::WasteIncinerator:
@@ -26315,6 +26443,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                             " / " + ui::format_compact_number(
                                                 sewage_network.metrics().generated)});
                                     break;
+                                case ui::UtilityFacilityKind::NuclearPowerPlant:
+                                    for (const auto& reactor : power_network.generators()) if (reactor.node == facility->id) {
+                                        web_inspection.rows.push_back({"Reactor status", disasters.power_repair_blocked(reactor.id) ?
+                                            "Fallout active: repair and demolition blocked" : reactor.failed ? "Failed: repair required" :
+                                            reactor.enabled ? "Online" : "Offline"});
+                                        web_inspection.rows.push_back({"Reactor health",
+                                            ui::format_precise_number(reactor.condition * 100.0, 1U) + "%"});
+                                    }
+                                    [[fallthrough]];
                                 case ui::UtilityFacilityKind::OilPowerPlant:
                                 case ui::UtilityFacilityKind::MegaSolar:
                                 case ui::UtilityFacilityKind::WindTurbine:
@@ -26601,6 +26738,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             append_history_series(web_history_json, metric, scale);
                         };
                         append_named_history("childPopulation", ui::HistoryMetric::ChildPopulation);
+                        append_named_history("populationBirths", ui::HistoryMetric::PopulationBirths);
+                        append_named_history("populationDeaths", ui::HistoryMetric::PopulationDeaths);
+                        append_named_history("populationInflow", ui::HistoryMetric::PopulationInflow);
+                        append_named_history("populationOutflow", ui::HistoryMetric::PopulationOutflow);
+                        append_named_history("populationNetChange", ui::HistoryMetric::PopulationNetChange);
                         append_named_history("workingAgePopulation", ui::HistoryMetric::WorkingAgePopulation);
                         append_named_history("seniorPopulation", ui::HistoryMetric::SeniorPopulation);
                         append_named_history("unemploymentRate", ui::HistoryMetric::Unemployment, 100.0);
@@ -26822,13 +26964,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     web_municipal_land << "]}";
                     double web_generator_health = 1.0, web_generator_capacity = 0.0, web_generator_age_years = 0.0;
                     std::size_t web_generator_failed = 0U;
+                    std::ostringstream web_nuclear_reactors;
+                    web_nuclear_reactors << '[';
+                    bool first_reactor = true;
+                    const auto web_active_meltdowns = std::count_if(disasters.events().begin(), disasters.events().end(),
+                        [](const auto& event) { return event.kind == simulation::DisasterKind::NuclearMeltdown; });
                     for (const auto& generator : power_network.generators()) {
+                        if (generator.type == power::PowerGeneratorType::Nuclear) {
+                            if (!first_reactor) web_nuclear_reactors << ',';
+                            first_reactor = false;
+                            web_nuclear_reactors << "{\"id\":" << generator.id
+                                << ",\"enabled\":" << (generator.enabled ? "true" : "false")
+                                << ",\"failed\":" << (generator.failed ? "true" : "false")
+                                << ",\"blocked\":" << (disasters.power_repair_blocked(generator.id) ? "true" : "false")
+                                << ",\"ageYears\":" << static_cast<double>(generator.age_ticks) / (game::realtime_ticks_per_city_month * 12.0)
+                                << ",\"health\":" << generator.condition << '}';
+                        }
                         web_generator_health = std::min(web_generator_health, generator.condition);
                         web_generator_capacity += generator.capacity;
                         web_generator_failed += generator.failed ? 1U : 0U;
                         web_generator_age_years = std::max(web_generator_age_years,
                             static_cast<double>(generator.age_ticks) / (game::realtime_ticks_per_city_month * 12.0));
                     }
+                    web_nuclear_reactors << ']';
                     const auto web_tax_rates = visual_finance.tax_rates();
                     const auto web_effective_tax_rates = visual_finance.effective_tax_rates();
                     const auto web_civic_funding = visual_finance.civic_funding();
@@ -27186,6 +27344,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     };
                     append_catalog_item("build.power", "build", "utilities", true,
                         catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::OilPowerPlant).construction_cost)), direct_utility_upkeep(2.0), "2,500", "40 x 34 m", "Road within 3 m");
+                    append_catalog_item("build.nuclear", "build", "utilities", true,
+                        catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::NuclearPowerPlant).construction_cost)), direct_utility_upkeep(14.0), "20,000 power", "72 x 60 m", "Road within 3 m; reactor meltdown causes 6 months of fallout");
                     append_catalog_item("build.solar", "build", "utilities", true,
                         catalog_money(scaled_construction_cost(utility_facility_gameplay_spec(ui::UtilityFacilityKind::MegaSolar).construction_cost)), direct_utility_upkeep(2.0), "3,000 power", "64 x 52 m", "Flat clear ground; road within 3 m");
                     append_catalog_item("build.wind", "build", "utilities", true,
@@ -27545,6 +27705,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"rubble\":" << disasters.rubble().size()
                         << ",\"generators\":" << power_network.generators().size()
                         << ",\"epidemics\":" << web_epidemics.str()
+                        << ",\"nuclearReactors\":" << web_nuclear_reactors.str()
+                        << ",\"activeMeltdowns\":" << web_active_meltdowns
                         << ",\"generatorHealth\":" << web_generator_health
                         << ",\"generatorAgeYears\":" << web_generator_age_years
                         << ",\"failedGenerators\":" << web_generator_failed

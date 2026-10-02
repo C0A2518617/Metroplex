@@ -44,7 +44,7 @@ WebView2 は子ウィンドウコントローラ（CompositionController では�
 コンテナ `MPLXCITY` version **1**（`engine/shipping/city_save.cpp`）。中身:
 
 - セッション: magic `MPGAMES1`、**v7**（実績資格ビット）。v1–6 は読み込み可、実績は ineligible
-- ワールド: magic `MPLXSAVE`、`SaveFormatVersion = 25`、互換下限 **14**（`engine/persistence/world_save.h`）
+- ワールド: magic `MPLXSAVE`、`SaveFormatVersion = 26`、互換下限 **14**（`engine/persistence/world_save.h`）
 
 都市ライブラリ: `saves/cities/<city-id>/city.mplxsave` + `autosave_0..2`。同一ディレクトリ temp → 検証 → 原子置換。失敗時は既存を残し `.bak` を試す。`.meta` はカタログ用キャッシュ。レガシー root の manual/quick/autosave は読み込み移行。
 
@@ -60,11 +60,12 @@ WebView2 は子ウィンドウコントローラ（CompositionController では�
 | ParcelBuildings（`BuildingSaveVersion`） | 12 |
 | MunicipalFinance | 10 |
 | Economy | 19 |
-| Disasters | 3 |
-| Chronology | 7 |
+| Disasters | 4 |
+| Chronology | 8 |
+| Demography | 1 |
 | Rail | 12 |
 
-`RoadDistribution` はワールド format **≥23** で必須。旧文書のワールド v20 / Chronology v5 は古い。GPU キャッシュは権威外。`BuildingDevelopment` セクションは復元されるが製品は tick しない。
+`RoadDistribution` はワールド format **≥23**、`Disasters` は **≥25**、`Demography` は **≥26** で必須。Chronology v8 は人口動態 5 系列を末尾追加し、v1–7 の欠測を -1 として復元する（純増減 -1 は他の4系列が有効なら実値）。Demography は月途中の実転入出・端数・最終適用 tick を永続化し、旧セーブはロード時点から追跡する。旧文書のワールド v20 / Chronology v5 は古い。GPU キャッシュは権威外。`BuildingDevelopment` セクションは復元されるが製品は tick しない。
 
 ## 主要モジュール
 

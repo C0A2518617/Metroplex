@@ -206,7 +206,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "constructionFreeze") return "type frozen";
     if (type == "infrastructurePlan") return "type action kind radius id";
     if (type == "municipalLand") return "type action id generation";
-    if (type == "disaster") return "type action kind radius severity";
+    if (type == "disaster") return "type action kind radius severity generatorId";
     if (type == "visualTuning") return "type key value";
     if (type == "buildingPlacement") return "type id generation x z";
     if (type == "buildingSurface") return "type id generation surface";
@@ -445,6 +445,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
                 number_is("haircut", 0.0, 0.5) && number_is("termYears", 1.0, 30.0, true));
     }
     else if (type == "disaster") valid = string_is("action", {"repairRoads", "resumeRail", "repairPower", "clearRubble"}) ||
+        (string_is("action", {"meltdown"}) && number_is("generatorId", 1, 9'007'199'254'740'991.0, true) && number_is("severity", .01, 1)) ||
         (string_is("action", {"trigger"}) && number_is("kind", 0, 4, true) && number_is("radius", 1, 50000) && number_is("severity", .01, 1));
     else if (type == "zoneAuto") valid = string_is("preset", {"RCIO", "RCO", "RC"}) && bool_is("roadside") &&
         (!find_field(fields, "activate") || bool_is("activate"));
@@ -455,7 +456,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "municipalLand") valid = string_is("action", {"purchase", "sell"}) &&
         number_is("id", 1, 9007199254740991.0, true) && number_is("generation", 0, 4294967295.0, true);
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
-    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine"});
+    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant"});
     else if (type == "propTool") valid = string_is("kind", {"VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Remove"});
     else if (type == "propSettings") valid = string_is("mode", {"Single", "Row"}) &&
         number_is("spacing", .5, 30) && bool_is("align");

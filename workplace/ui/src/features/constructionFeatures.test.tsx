@@ -96,6 +96,7 @@ describe("modular construction features", () => {
     expect(buildItems("utilities", false, 1, 1).map(item =>
       [item.id, item.kind, item.footprint])).toEqual([
       ["build.power", "Power", "40 × 34m"],
+      ["build.nuclear", "NuclearPowerPlant", "72 × 60m"],
       ["build.solar", "MegaSolar", "64 × 52m"],
       ["build.wind", "WindTurbine", "24 × 70m"],
       ["build.windLarge", "LargeWindTurbine", "72 × 70m"],

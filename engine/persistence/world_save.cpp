@@ -1,4 +1,5 @@
 #include "engine/persistence/world_save.h"
+#include "engine/persistence/population_demography_save.h"
 #include <memory>
 #include "engine/persistence/building_save.h"
 #include "engine/core/atomic_file.h"
@@ -1478,7 +1479,7 @@ void write_power(Writer& w, const power::PowerNetworkPersistentState& s) {
 }
 bool read_power(Reader& r, power::PowerNetworkPersistentState& s, std::uint32_t section_version) {
     if (!read_vector(r, s.nodes, 10'000'000ULL, [&r](Reader&, power::PowerNode& v) { return r.u64(v.id) && r.f64(v.x) && r.f64(v.z); }) || !read_vector(r, s.lines, 10'000'000ULL, [&r](Reader&, power::PowerLine& v) { return r.u64(v.id) && r.u64(v.from) && r.u64(v.to) && r.f64(v.capacity) && r.boolean(v.bidirectional) && r.boolean(v.enabled); })) return false;
-    if (!read_vector(r, s.generators, 10'000'000ULL, [&r, section_version](Reader&, power::PowerGenerator& v) { std::uint8_t type{}; return r.u64(v.id) && r.u64(v.node) && r.u8(type) && type <= static_cast<std::uint8_t>(power::PowerGeneratorType::Variable) && (v.type = static_cast<power::PowerGeneratorType>(type), true) && r.f64(v.capacity) && r.boolean(v.enabled) && (section_version < 3U || (r.u64(v.age_ticks) && r.f64(v.condition) && r.boolean(v.failed) && r.f64(v.minimum_output_fraction))); }) || !read_vector(r, s.demands, 10'000'000ULL, [&r](Reader&, power::PowerDemand& v) { return r.u64(v.id) && r.u64(v.node) && r.u64(v.population) && r.f64(v.residential) && r.f64(v.services) && r.f64(v.manufacturing) && r.f64(v.demand); }) || !r.u64(s.network_generation)) return false;
+    if (!read_vector(r, s.generators, 10'000'000ULL, [&r, section_version](Reader&, power::PowerGenerator& v) { std::uint8_t type{}; return r.u64(v.id) && r.u64(v.node) && r.u8(type) && type <= static_cast<std::uint8_t>(power::PowerGeneratorType::Nuclear) && (v.type = static_cast<power::PowerGeneratorType>(type), true) && r.f64(v.capacity) && r.boolean(v.enabled) && (section_version < 3U || (r.u64(v.age_ticks) && r.f64(v.condition) && r.boolean(v.failed) && r.f64(v.minimum_output_fraction))); }) || !read_vector(r, s.demands, 10'000'000ULL, [&r](Reader&, power::PowerDemand& v) { return r.u64(v.id) && r.u64(v.node) && r.u64(v.population) && r.f64(v.residential) && r.f64(v.services) && r.f64(v.manufacturing) && r.f64(v.demand); }) || !r.u64(s.network_generation)) return false;
     return true;
 }
 
@@ -1503,6 +1504,7 @@ void write_disasters(Writer& w, const simulation::DisasterPersistentState& s) {
         w.boolean(e.legacy_spatial_scan);
         write_count(w, e.coastal_road_candidates);
         for (const auto id : e.coastal_road_candidates) w.u64(id);
+        w.u64(e.source_generator_id);
     }
     write_count(w, s.closed_roads);
     for (const auto& e : s.closed_roads) { w.u64(e.id); w.f64(e.former_capacity); w.f64(e.former_cost); }
@@ -1517,12 +1519,12 @@ void write_disasters(Writer& w, const simulation::DisasterPersistentState& s) {
 }
 
 bool read_disasters(Reader& r, simulation::DisasterPersistentState& s, std::uint32_t section_version) {
-    if (section_version == 0U || section_version > 3U) return false;
+    if (section_version == 0U || section_version > 4U) return false;
     if (!r.u64(s.next_event_id) || !r.u64(s.next_event_cursor) || !r.u64(s.fire_cursor) ||
         !r.u64(s.response_cursor) || !read_vector(r, s.events, 1'000'000U,
         [&r, section_version](Reader&, simulation::DisasterEvent& e) {
             std::uint8_t kind{};
-            if (!(r.u64(e.id) && r.u8(kind) && kind <= static_cast<std::uint8_t>(simulation::DisasterKind::FireExplosion) &&
+            if (!(r.u64(e.id) && r.u8(kind) && kind <= static_cast<std::uint8_t>(section_version >= 4U ? simulation::DisasterKind::NuclearMeltdown : simulation::DisasterKind::FireExplosion) &&
                 (e.kind = static_cast<simulation::DisasterKind>(kind), true) &&
                 r.f64(e.x) && r.f64(e.z) && r.f64(e.radius) && r.f64(e.severity) &&
                 r.u64(e.started_tick) && r.u64(e.duration_ticks) &&
@@ -1552,8 +1554,9 @@ bool read_disasters(Reader& r, simulation::DisasterPersistentState& s, std::uint
             if (!(r.u64(e.coastal_chunk_cursor) && r.u32(e.coastal_parcel_cursor) &&
                 r.boolean(e.coastal_buildings_done) && r.boolean(e.coastal_roads_initialized) &&
                 r.boolean(e.legacy_spatial_scan))) return false;
-            return read_vector(r, e.coastal_road_candidates, 10'000'000U,
-                [&r](Reader&, std::uint64_t& id) { return r.u64(id) && id != 0; });
+            if (!read_vector(r, e.coastal_road_candidates, 10'000'000U,
+                [&r](Reader&, std::uint64_t& id) { return r.u64(id) && id != 0; })) return false;
+            return section_version < 4U || r.u64(e.source_generator_id);
         }) || !read_vector(r, s.closed_roads, 10'000'000U,
         [&r](Reader&, simulation::DisasterRoadClosure& e) { return r.u64(e.id) && r.f64(e.former_capacity) && r.f64(e.former_cost); }) ||
         !read_vector(r, s.stopped_services, 1'000'000U,
@@ -1571,7 +1574,35 @@ bool read_disasters(Reader& r, simulation::DisasterPersistentState& s, std::uint
     return validator.restore_persistent_state(s);
 }
 
+bool validate_demography(const WorldSaveState& state, SaveError* error_out) {
+    const auto& demography = state.demography;
+    // Empty defaults represent legacy saves and fixture authors that do not
+    // run the product demography loop. The product initializes on load.
+    if (!demography.initialized && demography.carries.empty()) return true;
+    if (state.world.chunks.empty()) {
+        error(error_out, SaveErrorCode::InvalidRecord, "demography requires population chunks");
+        return false;
+    }
+    simulation::PopulationDemographySystem validator(state.world.chunks.size());
+    if (!validator.restore_persistent_state(demography, state.world.chunks.size()) ||
+        (demography.initialized && (demography.last_tick != state.simulation_tick ||
+            demography.current.population_after != state.world.config.population))) {
+        error(error_out, SaveErrorCode::InvalidRecord, "demography state does not match the saved world");
+        return false;
+    }
+    return true;
+}
+
 bool valid_disaster_references(const WorldSaveState& state) {
+    for (const auto& event : state.disasters.events) {
+        if (event.kind != simulation::DisasterKind::NuclearMeltdown) continue;
+        if (std::none_of(state.power.generators.begin(), state.power.generators.end(),
+                [&](const auto& generator) { return generator.id == event.source_generator_id &&
+                    generator.type == power::PowerGeneratorType::Nuclear && !generator.enabled &&
+                    generator.failed && generator.condition == 0.0; })) return false;
+        if (std::none_of(state.disasters.disabled_generators.begin(), state.disasters.disabled_generators.end(),
+                [&](const auto& outage) { return outage.id == event.source_generator_id && outage.formerly_enabled; })) return false;
+    }
     for (const auto& closure : state.disasters.closed_roads)
         if (std::none_of(state.roads.segments.begin(), state.roads.segments.end(),
             [&](const auto& segment) { return segment.id == closure.id; })) return false;
@@ -1933,7 +1964,9 @@ bool read_chronology(Reader& reader, WorldSaveState& state,
     std::uint32_t section_version) {
     if (!reader.f64(state.solar_hour) || state.solar_hour < 0.0 ||
         state.solar_hour >= 24.0) return false;
-    const auto metric_count = section_version >= 7U ? ui::HistoryMetricCount :
+    if (section_version == 0U || section_version > 8U) return false;
+    const auto metric_count = section_version >= 8U ? ui::HistoryMetricCount :
+        section_version >= 7U ? ui::HistoryMetricV7Count :
         section_version >= 6U ? ui::HistoryMetricV6Count :
         section_version >= 5U ? ui::HistoryMetricV5Count :
         section_version >= 4U ? ui::HistoryMetricV4Count :
@@ -2016,7 +2049,7 @@ bool read_utility_facilities(Reader& reader, WorldSaveState& state,
             std::uint8_t kind = 0U;
             if (!reader.u64(placement.utility_node_id) || !reader.u8(kind) ||
                 kind > static_cast<std::uint8_t>(
-                    UtilityFacilitySaveKind::LargeWindTurbine) ||
+                    UtilityFacilitySaveKind::NuclearPowerPlant) ||
                 !reader.f64(placement.x) || !reader.f64(placement.z) ||
                 !reader.f64(placement.width) || !reader.f64(placement.depth) ||
                 !reader.f64(placement.rotation)) return false;
@@ -2112,7 +2145,7 @@ bool validate_utility_facilities(const WorldSaveState& state,
         const auto kind = static_cast<std::uint8_t>(placement.kind);
         if (placement.utility_node_id == 0U ||
             kind > static_cast<std::uint8_t>(
-                UtilityFacilitySaveKind::LargeWindTurbine) ||
+                UtilityFacilitySaveKind::NuclearPowerPlant) ||
             !placed_nodes.insert(placement.utility_node_id).second ||
             !std::isfinite(placement.x) || !std::isfinite(placement.z) ||
             !std::isfinite(placement.width) || placement.width <= 0.0 ||
@@ -2151,6 +2184,13 @@ bool validate_utility_facilities(const WorldSaveState& state,
                     return generator.node == placement.utility_node_id;
                 });
             break;
+        case UtilityFacilitySaveKind::NuclearPowerPlant:
+            has_operating_record = std::any_of(state.power.generators.begin(),
+                state.power.generators.end(), [&](const auto& generator) {
+                    return generator.node == placement.utility_node_id &&
+                        generator.type == power::PowerGeneratorType::Nuclear;
+                });
+            break;
         case UtilityFacilitySaveKind::Landfill:
         case UtilityFacilitySaveKind::PocketPark:
         case UtilityFacilitySaveKind::StationPlaza:
@@ -2175,11 +2215,11 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::Terrain) return 3U;
     if (id == SaveSectionId::Water) return 2U;
     if (id == SaveSectionId::Power) return 3U;
-    if (id == SaveSectionId::Disasters) return 3U;
+    if (id == SaveSectionId::Disasters) return 4U;
     if (id == SaveSectionId::BuildingDevelopment) return 2U;
     if (id == SaveSectionId::Zoning) return 4U;
     if (id == SaveSectionId::Rail) return 12U;
-    if (id == SaveSectionId::Chronology) return 7U;
+    if (id == SaveSectionId::Chronology) return 8U;
     if (id == SaveSectionId::ParcelBuildings) return BuildingSaveVersion;
     if (id == SaveSectionId::MunicipalFinance) return 10U;
     if (id == SaveSectionId::UtilityFacilities) return 2U;
@@ -2231,6 +2271,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
         write_count(w, d.generated_nodes); for (auto id : d.generated_nodes) w.u64(id);
         for (const auto& edges : d.generated_edges) { write_count(w, edges); for (auto id : edges) w.u64(id); }
     });
+    add(SaveSectionId::Demography, [&state](Writer& w) { write_population_demography(w, state.demography); });
     // Rail remains the final payload for the focused v2/v3 migration fixtures,
     // which truncate only the tail introduced by newer Rail section versions.
     add(SaveSectionId::Rail, [&state](Writer& w) { write_rail(w, state); });
@@ -2265,6 +2306,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     }
     bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, corridors_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false, parcel_buildings_seen = false, rail_seen = false, chronology_seen = false, utility_facilities_seen = false;
     bool disasters_seen = false;
+    bool demography_seen = false;
     bool props_seen = false;
     bool placed_assets_seen = false;
     bool road_distribution_seen = false;
@@ -2285,6 +2327,8 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::Sewage: sewage_seen = true; ok = read_sewage(reader, state.sewage); break;
         case SaveSectionId::Power: power_seen = true; ok = read_power(reader, state.power, entry.version) && read_power_loop(reader, state.power_loop, entry.version); break;
         case SaveSectionId::Disasters: disasters_seen = true; ok = read_disasters(reader, state.disasters, entry.version); break;
+        case SaveSectionId::Demography: demography_seen = true;
+            ok = entry.version == 1U && read_population_demography(reader, state.demography); break;
         case SaveSectionId::LandValue: land_value_seen = true; ok = read_land_value(reader, state.land_value, entry.version); break;
         case SaveSectionId::Civic: civic_seen = true; ok = read_civic(reader, state.civic, entry.version); break;
         case SaveSectionId::Outcomes: outcomes_seen = true; ok = read_outcomes(reader, state.outcomes, entry.version); break;
@@ -2323,10 +2367,11 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         (version >= 18U && !chronology_seen) ||
         (version >= 20U && !utility_facilities_seen) || (version >= 21U && !props_seen) ||
         (version >= 22U && !placed_assets_seen) || (version >= 23U && !road_distribution_seen) ||
-        (version >= 25U && !disasters_seen)) {
+        (version >= 25U && !disasters_seen) || (version >= 26U && !demography_seen)) {
         error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false;
     }
     state.has_chronology = chronology_seen;
+    if (!validate_demography(state, error_out)) return false;
     if (!valid_disaster_references(state)) {
         error(error_out, SaveErrorCode::InvalidReference, "invalid disaster reference"); return false;
     }
@@ -2885,6 +2930,7 @@ std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
 }
 
 bool save_world(const std::filesystem::path& path, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+    if (!validate_demography(state, error_out)) return false;
     simulation::DisasterSystem disaster_validator;
     if (!disaster_validator.restore_persistent_state(state.disasters) ||
         !valid_disaster_references(state)) {

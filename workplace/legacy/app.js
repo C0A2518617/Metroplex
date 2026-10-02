@@ -659,6 +659,7 @@ const toolData = {
     教育: [{ label:'小学校', controls:['Civic', 'CivicEducation'] }],
     生活インフラ: [
       { label:'石油発電所', utilityKind:'Power' },
+      { label:'原子力発電所', utilityKind:'NuclearPowerPlant' },
       { label:'給水塔', utilityKind:'Water' },
       { label:'下水処理場', utilityKind:'Sewage' }
     ]
@@ -705,7 +706,7 @@ const constructionItemUnlocked = (tool, genre, label) => {
   if (tool === 'zones' && genre === '工業') return constructionUnlocks.industrial;
   if (tool === 'transit') return label === '快速路線' ? constructionUnlocks.rapidRail : constructionUnlocks.rail;
   if ((tool === 'build' || tool === 'emergency' || tool === 'education') &&
-      !['石油発電所', '給水塔', '下水処理場'].includes(label)) return constructionUnlocks.civic;
+      !['石油発電所', '原子力発電所', '給水塔', '下水処理場'].includes(label)) return constructionUnlocks.civic;
   return true;
 };
 window.updateConstructionAvailability = unlocks => {
@@ -764,6 +765,9 @@ function constructionItemMeta(tool, genre, label, item = {}) {
     return { implemented:true, price:'$0', upkeep:'列車運行費', capacity:'初期1編成', footprint:'既存線路', condition:'接続済み2駅・車庫が必要', summary:'停車駅を順に選び開業' };
   }
   if (tool === 'build' || tool === 'emergency' || tool === 'education') {
+    if (label === '原子力発電所') return { implemented:true, price:tunedMoney(60000),
+      upkeep:`${tunedMoney(14, 'maintenance')} / 月`, capacity:'20,000', footprint:'72 × 60m',
+      condition:'道路から3m以内・平坦な空き地', summary:'大容量発電・メルトダウン時は6都市月の汚染' };
     if (['石油発電所', '給水塔', '下水処理場'].includes(label)) {
       const footprint = label.includes('下水') ? '48 × 44m' : label.includes('給水') ? '26 × 24m' : '40 × 34m';
       return { implemented:true, price:tunedMoney(5000), upkeep:'需給量で変動', capacity:'250', footprint,
@@ -2299,6 +2303,29 @@ const popSeries = {
   workingAgePopulation: { name:'生産年齢人口', color:'#50d47b', values:[] },
   seniorPopulation:     { name:'高齢人口', color:'#c984ff', values:[] }
 };
+const populationFlowSeries = {
+  populationBirths:    { name:'出生', color:'#50d47b', values:[] },
+  populationInflow:    { name:'転入', color:'#37c7ff', values:[] },
+  populationDeaths:   { name:'死亡', color:'#ff8b94', values:[] },
+  populationOutflow:  { name:'転出', color:'#ffb16c', values:[] },
+  populationNetChange:{ name:'人口純増減', color:'#c984ff', values:[] }
+};
+// BEGIN POPULATION FLOW HISTORY
+// Native values are completed-month counts, not cumulative counters or levels.
+// Keep every date in place. Old saves have -1 counts; never turn those into zero
+// or join a line across missing history. A negative net (including -1) is valid
+// only when all four native component counts were recorded for the same month.
+function populationFlowHistory(history) {
+  const count = Array.isArray(history.population) ? history.population.length : 0;
+  const counts = ['populationBirths', 'populationInflow', 'populationDeaths', 'populationOutflow'];
+  const recorded = index => counts.every(key => Array.isArray(history[key]) &&
+    history[key].length === count && Number.isFinite(history[key][index]) && history[key][index] >= 0);
+  return Object.fromEntries([...counts, 'populationNetChange'].map(key => [key,
+    Array.from({length:count}, (_, index) => recorded(index) &&
+      Array.isArray(history[key]) && history[key].length === count &&
+      Number.isFinite(history[key][index]) ? history[key][index] : null)]));
+}
+// END POPULATION FLOW HISTORY
 const zoningSeries = {
   zoningResidentialTotal:      { name:'住宅 合計', color:'#50d47b', values:[0,0] },
   zoningResidentialPlanned:    { name:'住宅 予定', color:'#9af0b3', values:[0,0] },
@@ -2536,6 +2563,7 @@ const chartData = {
   ...Object.fromEntries(Object.entries(utilityChartGroups).map(([key, group]) =>
     [key, { label:group.label, unit:group.unit }])),
   pop:     { label:'人口構成', unit:'人' },
+  populationFlows: { label:'人口動態（月次）', unit:'人/月' },
   labour:  { label:'労働市場', unit:'人' },
   unemployment: { label:'失業率', unit:'%', color:'#ff5a65', values:[0,0], name:'失業率' },
   housing: { label:'住宅供給', unit:'戸' },
@@ -2573,6 +2601,8 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
     return totals.map((value, index) => Math.max(0, value - (index > 0 ? totals[index - 1] : 0)));
   };
   popSeries.population.values = normalized(history.population);
+  const flows = populationFlowHistory(history);
+  Object.keys(populationFlowSeries).forEach(key => populationFlowSeries[key].values = flows[key]);
   const populationDelta = document.getElementById('populationDelta');
   if (populationDelta) {
     const values = popSeries.population.values;
@@ -2817,6 +2847,8 @@ function seriesFor(key) {
     const selected = currentPopSeries();
     return selected.map(s => ({ ...s, unit:'人' }));
   }
+  if (key === 'populationFlows')
+    return selectedStatsSeries('#populationFlowsSubs', populationFlowSeries).map(series => ({ ...series, unit:'人/月' }));
   if (key === 'zoning')
     return selectedStatsSeries('#zoningSubs', zoningSeries).map(series => ({ ...series, unit:'区画' }));
   if (key === 'jobs')
@@ -2848,8 +2880,16 @@ function seriesFor(key) {
 }
 
 function drawChart(key) {
+  hideChartTip();
   const report=document.getElementById('utilityManagementReport');
   const reporting=key==='utilityReport';
+  const populationNote = document.getElementById('populationChartNote');
+  if (populationNote) {
+    populationNote.hidden = key !== 'pop' && key !== 'populationFlows';
+    populationNote.textContent = uiText(key === 'populationFlows'
+      ? '各時点で直前に完了した都市月の実績です。出生・転入は増加、死亡・転出は減少の人数です。純増減＝出生＋転入−死亡−転出。未記録の月は空白で、過去の値は推計しません。'
+      : '月ごとの人口の時点値です。月間の出生・転入・死亡・転出は「人口動態（月次）」で確認できます。');
+  }
   if(report)report.hidden=!reporting;
   statsChart.hidden=reporting;
   statsScaleLabel.hidden=chartCompare.hidden=reporting;
@@ -2949,9 +2989,9 @@ function drawChart(key) {
       ticks = [0, 25, 50, 75, 100];
     }
   } else {
-    if (growth) {
+    if (growth || key === 'populationFlows') {
       min = Math.min(0, min); max = Math.max(0, max);
-      if (min === 0 && max === 0) { min = -0.01; max = 0.01; }
+      if (min === 0 && max === 0) { min = growth ? -0.01 : 0; max = growth ? 0.01 : 1; }
     }
     const pad = (max - min) * 0.12 || (growth ? 0.01 : 1);
     min = min < 0 ? min - pad : Math.max(0, min - pad);
@@ -3254,6 +3294,7 @@ document.querySelectorAll('[data-nav="stats"] .side-sub[data-chart-owner] .side-
     const key = group.dataset.chartOwner;
     tab.classList.toggle('active');
     if (!group.querySelector('.side-subtab.active')) tab.classList.add('active');
+    tab.setAttribute('aria-pressed', String(tab.classList.contains('active')));
     document.querySelectorAll('[data-nav="stats"] .side-tab').forEach(button =>
       button.classList.toggle('active', button.dataset.chart === key));
     setStatsSubs(key);

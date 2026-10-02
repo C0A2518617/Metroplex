@@ -15,7 +15,7 @@
 | 環境 WAV（`scripts/prepare_audio_assets.ps1`） | SFX（`scripts/generate_project_sfx.py`、`sfx/generated.manifest`） |
 | 例: `examples/asset_builder/` | フォールバック建物メッシュ |
 
-カタログをここに複製しない。件数はコード: 成長 58 件は `engine/assets/growable_buildings.cpp` の `SeedDefinition`。施設メッシュは `civic_facility_render.cpp` / `utility_facility_render.cpp`。連絡シート画像は `docs/model_catalog/images/`（日付付き台帳本文は古い）。
+カタログをここに複製しない。件数はコード: 成長 81 件（基本 58 + 追加 23）は `engine/assets/growable_buildings.cpp` の `SeedDefinition`。施設メッシュは `civic_facility_render.cpp` / `utility_facility_render.cpp`。連絡シート画像は `docs/model_catalog/images/`（日付付き台帳本文は古い）。
 
 ## フォーマット
 
@@ -50,7 +50,7 @@
 
 施設メッシュは多くがプロシージャル。**MegaSolar / WindTurbine / LargeWindTurbine** だけコンパイル済み `.massetproj`。石炭/原子力・ポンプはオーサ例のみ（`assets_source/projects/utilities/README.md`）。区画パスの GPU LOD は現状 Near 固定。夜窓は `building.hlsl`。車両材質 ID は `shaders/vehicle_material.h`。沿道電線は `road_render`（Near）。鉄道縦断メッシュは `rail_render`。
 
-区画ライフ: `parcel_life_dressing.h`（33 ファミリー）。Props は `placed_props.h`。夜窓の部屋ハッシュは `building.hlsl`。`window_lighting.h` は試験専用。道路アクターは輸送権威ではない。鉄道車両は `rail_vehicle_runtime` + `rail_render`。
+区画ライフ: `parcel_life_dressing.h`（34 ファミリー）。Props は `placed_props.h`。夜窓の部屋ハッシュは `building.hlsl`。`window_lighting.h` は試験専用。道路アクターは輸送権威ではない。鉄道車両は `rail_vehicle_runtime` + `rail_render`。
 
 ## 地形・水・植生・大気
 

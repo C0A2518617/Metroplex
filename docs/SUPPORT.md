@@ -25,7 +25,7 @@
 
 中断書込みの `.tmp` は読み込み対象になりません。`.tmp` を正常セーブへ上書きしないでください。
 
-ワールドセーブは magic `MPLXSAVE`、format **23**、互換下限 **14**（`engine/persistence/world_save.h`）。
+ワールドセーブは magic `MPLXSAVE`、format **26**、互換下限 **14**（`engine/persistence/world_save.h`）。
 
 ## English
 
@@ -37,4 +37,4 @@ Logs and save names can contain Windows account names, local paths, and city nam
 
 Save recovery: one manual save and up to three autosaves per city. Failed validation tries the last verified `.bak`. Copy `%LOCALAPPDATA%\Metroplex\saves` before moving files. Ignore leftover `.tmp` files.
 
-World save magic `MPLXSAVE`, format **23**, min compatible **14**. See `docs/KNOWN_ISSUES.md` for current limitations.
+World save magic `MPLXSAVE`, format **26**, min compatible **14**. See `docs/KNOWN_ISSUES.md` for current limitations.

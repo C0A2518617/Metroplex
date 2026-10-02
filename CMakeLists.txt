@@ -143,6 +143,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/simulation/simulation_utils.cpp
     engine/simulation/population_lod.cpp
     engine/simulation/migration_feedback.cpp
+    engine/simulation/population_demography.cpp
     engine/land_use/residential_housing.cpp
     engine/land_use/generalized_land_use.cpp
     engine/land_use/land_value.cpp
@@ -442,6 +443,14 @@ add_test(NAME metroplex_building_debris_tests COMMAND metroplex_building_debris_
 add_executable(metroplex_music_player_tests tests/music_player_tests.cpp)
 target_link_libraries(metroplex_music_player_tests PRIVATE metroplex_engine)
 add_test(NAME metroplex_music_player_tests COMMAND metroplex_music_player_tests)
+add_executable(metroplex_population_demography_tests tests/population_demography_tests.cpp)
+target_link_libraries(metroplex_population_demography_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_population_demography_tests COMMAND metroplex_population_demography_tests)
+
+add_executable(metroplex_nuclear_facility_tests tests/nuclear_facility_tests.cpp)
+target_link_libraries(metroplex_nuclear_facility_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_nuclear_facility_tests COMMAND metroplex_nuclear_facility_tests)
+
 add_executable(metroplex_disaster_tests tests/disaster_tests.cpp)
 target_link_libraries(metroplex_disaster_tests PRIVATE metroplex_engine)
 add_test(NAME metroplex_disaster_tests COMMAND metroplex_disaster_tests)

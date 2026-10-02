@@ -715,6 +715,81 @@ PopulationExternalMigrationResult ChunkWorld::apply_external_migration(
     return result;
 }
 
+PopulationDemographicResult ChunkWorld::apply_demographic_changes(
+    std::span<const PopulationDemographicChange> changes) {
+    PopulationDemographicResult result{};
+    result.population_before = total_population();
+    result.population_after = result.population_before;
+    std::vector<PopulationDemographicChange> totals(chunks_.size());
+    const auto add = [](std::uint64_t& total, std::uint64_t amount) {
+        if (amount > std::numeric_limits<std::uint64_t>::max() - total) return false;
+        total += amount;
+        return true;
+    };
+    for (const auto& change : changes) {
+        if (change.chunk_index >= chunks_.size()) return result;
+        auto& total = totals[change.chunk_index];
+        if (!add(total.births, change.births) ||
+            !add(total.child_deaths, change.child_deaths) ||
+            !add(total.working_age_deaths, change.working_age_deaths) ||
+            !add(total.senior_deaths, change.senior_deaths) ||
+            !add(result.requested_births, change.births) ||
+            !add(result.requested_deaths, change.child_deaths) ||
+            !add(result.requested_deaths, change.working_age_deaths) ||
+            !add(result.requested_deaths, change.senior_deaths)) return result;
+    }
+    std::uint64_t total_deaths = 0U;
+    for (std::size_t index = 0; index < chunks_.size(); ++index) {
+        auto& change = totals[index];
+        const auto& aggregate = chunks_[index].aggregate_;
+        change.births = std::min(change.births, aggregate.working_age_population);
+        change.child_deaths = std::min(change.child_deaths, aggregate.child_population);
+        change.working_age_deaths = std::min(change.working_age_deaths, aggregate.working_age_population);
+        change.senior_deaths = std::min(change.senior_deaths, aggregate.senior_population);
+        total_deaths += change.child_deaths + change.working_age_deaths + change.senior_deaths;
+    }
+    auto birth_headroom = std::numeric_limits<std::uint64_t>::max() -
+        (result.population_before - total_deaths);
+    for (std::size_t index = 0; index < chunks_.size(); ++index) {
+        const auto& change = totals[index];
+        const auto deaths = change.child_deaths + change.working_age_deaths + change.senior_deaths;
+        const auto births = std::min(change.births, birth_headroom);
+        birth_headroom -= births;
+        if (deaths == 0U && births == 0U) continue;
+        auto& chunk = chunks_[index];
+        // Invalidate detailed records before the aggregate update, then restore
+        // Hot detail immediately so saves and consumers observe a valid world.
+        if (!chunk.detail_.empty()) chunk.dematerialize();
+        auto& aggregate = chunk.aggregate_;
+        const auto removed_income = proportional_counts(aggregate.population, deaths,
+            {aggregate.low_income, aggregate.middle_income, aggregate.high_income});
+        const auto removed_employed = proportional_counts(aggregate.working_age_population,
+            change.working_age_deaths, {aggregate.employed, aggregate.unemployed, 0U})[0];
+        // Newborn household-income mix follows the pre-change population,
+        // while their age and employment are always child/non-working.
+        const auto added_income = proportional_counts(aggregate.population, births,
+            {aggregate.low_income, aggregate.middle_income, aggregate.high_income});
+        aggregate.population = aggregate.population - deaths + births;
+        aggregate.child_population = aggregate.child_population - change.child_deaths + births;
+        aggregate.working_age_population -= change.working_age_deaths;
+        aggregate.senior_population -= change.senior_deaths;
+        aggregate.employed -= removed_employed;
+        aggregate.unemployed = aggregate.working_age_population - aggregate.employed;
+        aggregate.low_income = aggregate.low_income - removed_income[0] + added_income[0];
+        aggregate.middle_income = aggregate.middle_income - removed_income[1] + added_income[1];
+        aggregate.high_income = aggregate.high_income - removed_income[2] + added_income[2];
+        aggregate.households = aggregate.population / 3U + (aggregate.population % 3U != 0U ? 1U : 0U);
+        ++aggregate.generation;
+        if (chunk.state_ == ChunkState::Hot && chunk.resident_) chunk.materialize(config_.seed);
+        result.applied_births += births;
+        result.applied_deaths += deaths;
+    }
+    config_.population = total_population();
+    result.population_after = config_.population;
+    result.valid = true;
+    return result;
+}
+
 std::uint64_t ChunkWorld::simulate_reference_tick(std::uint64_t tick, bool enable_migration, bool enable_employment, bool enable_income) {
     std::uint64_t detailed_records = 0;
     for (auto& chunk : chunks_) {

@@ -225,12 +225,12 @@ int main() {
     constexpr std::array kinds{Kind::WaterPlant, Kind::SewagePlant,
         Kind::OilPowerPlant, Kind::Landfill, Kind::WasteIncinerator,
         Kind::PocketPark, Kind::StationPlaza, Kind::MegaSolar,
-        Kind::WindTurbine, Kind::LargeWindTurbine};
-    constexpr std::array<std::pair<double, double>, 10U> expected_dimensions{{
+        Kind::WindTurbine, Kind::LargeWindTurbine, Kind::NuclearPowerPlant};
+    constexpr std::array<std::pair<double, double>, 11U> expected_dimensions{{
         std::pair{26.0,24.0}, std::pair{48.0,44.0}, std::pair{40.0,34.0},
         std::pair{48.0,40.0}, std::pair{40.0,34.0}, std::pair{18.0,18.0},
         std::pair{24.0,16.0}, std::pair{64.0,52.0}, std::pair{24.0,70.0},
-        std::pair{72.0,70.0}}};
+        std::pair{72.0,70.0}, std::pair{72.0,60.0}}};
     std::set<std::uint64_t> visual_hashes;
     std::array<std::size_t, kinds.size()> vertex_counts{};
     std::array<double, kinds.size()> heights{};

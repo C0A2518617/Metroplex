@@ -91,7 +91,8 @@ public:
         std::uint64_t seed = 0x5A4F4E494E47504FULL;
     };
 
-    explicit ZoningSystem(const world::ChunkWorld& world, Config config = {});
+    explicit ZoningSystem(const world::ChunkWorld& world);
+    ZoningSystem(const world::ChunkWorld& world, Config config);
 
     [[nodiscard]] const Config& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const ZoningDesignation> designations() const noexcept { return designations_; }

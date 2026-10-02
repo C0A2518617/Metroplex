@@ -178,6 +178,7 @@ bool PowerNetwork::add_line(PowerLine line) {
 
 bool PowerNetwork::add_generator(PowerGenerator generator) {
     if (generator.id == 0 || generator.node == 0 || !finite_nonnegative(generator.capacity) ||
+        generator.type > PowerGeneratorType::Nuclear ||
         !std::isfinite(generator.condition) || generator.condition < 0.0 || generator.condition > 1.0 ||
         !std::isfinite(generator.minimum_output_fraction) || generator.minimum_output_fraction < 0.0 || generator.minimum_output_fraction > 1.0 ||
         !node_ids_.contains(generator.node) || !generator_ids_.insert(generator.id).second) return false;
@@ -266,6 +267,18 @@ bool PowerNetwork::advance_generator_age(std::uint64_t elapsed_ticks, GeneratorA
     return changed;
 }
 
+bool PowerNetwork::fail_generator(std::uint64_t generator_id) {
+    for (auto& generator : generators_) if (generator.id == generator_id) {
+        if (!generator.failed || generator.condition != 0.0) {
+            generator.failed = true;
+            generator.condition = 0.0;
+            ++network_generation_;
+        }
+        return true;
+    }
+    return false;
+}
+
 bool PowerNetwork::repair_generator(std::uint64_t generator_id) {
     for (auto& generator : generators_) if (generator.id == generator_id) {
         if (generator.condition >= 1.0 && !generator.failed && generator.age_ticks == 0) return false;
@@ -289,6 +302,7 @@ bool PowerNetwork::set_line_enabled(std::uint64_t line_id, bool enabled) {
 bool PowerNetwork::validate() const noexcept {
     for (const auto& line : lines_) if (!finite_nonnegative(line.capacity) || !node_ids_.contains(line.from) || !node_ids_.contains(line.to)) return false;
     for (const auto& generator : generators_) if (!finite_nonnegative(generator.capacity) ||
+        generator.type > PowerGeneratorType::Nuclear ||
         !std::isfinite(generator.condition) || generator.condition < 0.0 || generator.condition > 1.0 ||
         !std::isfinite(generator.minimum_output_fraction) || generator.minimum_output_fraction < 0.0 || generator.minimum_output_fraction > 1.0 ||
         !node_ids_.contains(generator.node)) return false;

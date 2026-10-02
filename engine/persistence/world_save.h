@@ -10,6 +10,7 @@
 #include "engine/land_use/zoning.h"
 #include "engine/power/power_utility.h"
 #include "engine/simulation/migration_feedback.h"
+#include "engine/simulation/population_demography.h"
 #include "engine/simulation/disasters.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
@@ -35,7 +36,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 25;
+inline constexpr std::uint32_t SaveFormatVersion = 26;
 inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 14;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
@@ -67,6 +68,7 @@ enum class SaveSectionId : std::uint32_t {
     PlacedAssets = 24,
     RoadDistribution = 25,
     Disasters = 26,
+    Demography = 27,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -135,6 +137,7 @@ enum class UtilityFacilitySaveKind : std::uint8_t {
     MegaSolar,
     WindTurbine,
     LargeWindTurbine,
+    NuclearPowerPlant,
 };
 
 struct UtilityFacilityPlacementSaveState {
@@ -174,6 +177,7 @@ struct WorldSaveState {
     land_use::ResidentialHousingPersistentState housing;
     land_use::GeneralizedLandUsePersistentState land_use;
     simulation::MigrationAttractivenessPersistentState migration;
+    simulation::PopulationDemographyPersistentState demography;
     water::WaterNetworkPersistentState water;
     water::SewageNetworkPersistentState sewage;
     water::PopulationUtilityPersistentState water_loop;

@@ -15,7 +15,7 @@ Windows 11 / C++20 / DirectX 12 の都市建設シミュレーション。プレ
 | ランタイム資産の入力 | `assets_source/`。CMake が実行ファイル横の `assets/` へコピーする。`assets/` は生成物 |
 | ドキュメント | 本ファイルを含む `docs/00_PROJECT.md` … `docs/04_RELEASE.md`。サポート `docs/SUPPORT.md`。実績パック `docs/steam_achievements/`。連絡シート画像 `docs/model_catalog/images/` |
 
-文書の正本は本ファイルを含む 5 ファイル。プレイヤー向けは `docs/SUPPORT.md` / `docs/KNOWN_ISSUES.md`。依存は `THIRD_PARTY.md`。コードと食い違う古いメモや作業報告は保管しない。
+実装文書の正本は本ファイルを含む 5 ファイル。公開した製品約束は `05_STEAMWORKS.md`、未確認ゲートは `04_RELEASE.md` も合わせて確認する。プレイヤー向けは `docs/SUPPORT.md` / `docs/KNOWN_ISSUES.md`。依存は `THIRD_PARTY.md`。コードと食い違う古いメモや作業報告は保管しない。
 
 ## リポジトリ（触る場所）
 
@@ -40,6 +40,8 @@ Windows 11 / C++20 / DirectX 12 の都市建設シミュレーション。プレ
 | `tools-external/model-workbench/` | OBJ 制作の外部ヘルパー。ゲーム権威ではない |
 
 ## 必須ビルド
+
+Web UI のビルドには Node.js / npm と `workplace/ui/package-lock.json` の依存が必要。
 
 受け入れ構成は **`web-ui-release`**（Release + `METROPLEX_ENABLE_WEB_UI=ON`）。日常の入口:
 
@@ -75,7 +77,7 @@ build.bat run 10000000
 - Web UI: JS で金銭・需要・建設可否を再計算しない。`engine/ui/web_message_contract.h` と `workplace/ui/src/bridge`。
 - アイコン: `assets_source/ui/icons/icon_manifest.inc` が意味名の正本。SVG をランタイムへコピーしない。
 - 生成物（`build/`、`workplace/ui/dist`、ステージ済み `bin/web_ui`）はソースではない。
-- 依存追加は `THIRD_PARTY.md`。必須サードパーティランタイムライブラリは無い。
+- 依存追加は `THIRD_PARTY.md`。Windows/WebView2 に加え、配布音声には VOICEVOX Core / ONNX Runtime・音声モデル・辞書を同梱する。部品別の版・条件は `assets_source/voicevox/README.md` と同梱ライセンスを参照。
 - スタイルの骨格: RAII、contiguous、`PascalCase` 型 / `snake_case` 関数。詳細はコードに従う。
 
 ## 都市名フィクスチャ（製品名ではない）

@@ -778,6 +778,51 @@ void station_plaza_mesh(RoadRenderMesh& mesh, double x, double z,
     }
 }
 
+void nuclear_power_mesh(RoadRenderMesh& mesh, double x, double z, double rotation,
+    double ground, const FacilityMaterials& m) {
+    // A compact reactor campus with a containment dome, separate turbine hall,
+    // cooling towers and switchyard. No external asset is needed for placement.
+    append_box(mesh,x,z,rotation,0,0,71.6,59.6,ground+.04,.16,m.asphalt);
+    append_cylinder(mesh,x,z,rotation,-15,8,9,ground+.2,15,24,m.concrete);
+    constexpr double tau = 6.28318530717958647692;
+    for (unsigned ring = 0; ring < 6; ++ring) for (unsigned side = 0; side < 24; ++side) {
+        const auto point = [&](unsigned r, unsigned s) -> Point {
+            const double latitude = static_cast<double>(r) * tau / 24.0;
+            const double angle = static_cast<double>(s) * tau / 24.0;
+            const double radius = 9.0 * std::cos(latitude);
+            return {-15.0 + radius * std::cos(angle), ground + 15.2 + 9.0 * std::sin(latitude),
+                8.0 + radius * std::sin(angle)};
+        };
+        append_quad(mesh,x,z,rotation,{point(ring,side),point(ring,side+1),
+            point(ring+1,side+1),point(ring+1,side)},m.concrete,1,1);
+    }
+    append_box(mesh,x,z,rotation,13,8,23,21,ground+.2,12,m.wall_metal);
+    append_box(mesh,x,z,rotation,13,8,23.5,21.5,ground+12.2,.45,m.roof);
+    for (int i=0;i<8;++i) {
+        append_box(mesh,x,z,rotation,3.5+i*2.7,18.55,1.8,.08,ground+8.0,2.1,m.window);
+        append_box(mesh,x,z,rotation,3.5+i*2.7,18.6,.12,.12,ground+.3,11.8,m.steel);
+    }
+    for (double center : {-17.0, 15.0}) {
+        constexpr std::array radii{8.5,7.0,5.8,5.2,5.5,6.3,7.0};
+        for (unsigned ring=0;ring+1<radii.size();++ring) for (unsigned side=0;side<24;++side) {
+            const auto point = [&](unsigned r,unsigned s) -> Point {
+                const double angle=static_cast<double>(s)*tau/24.0;
+                return {center+radii[r]*std::cos(angle),ground+.2+static_cast<double>(r)*5.5,
+                    -15.0+radii[r]*std::sin(angle)};
+            };
+            append_quad(mesh,x,z,rotation,{point(ring,side),point(ring,side+1),
+                point(ring+1,side+1),point(ring+1,side)},m.concrete,1,1);
+        }
+        append_cylinder(mesh,x,z,rotation,center,-15,6.8,ground+32.9,.3,24,m.roof);
+    }
+    for (int i=0;i<5;++i) {
+        append_box(mesh,x,z,rotation,-24.0+i*10.5,25,5.5,3.0,ground+.2,2.8,m.steel);
+        for (double dx : {-1.7,1.7})
+            append_cylinder(mesh,x,z,rotation,-24.0+i*10.5+dx,25,.3,ground+3.0,2.2,8,m.white);
+    }
+    append_perimeter(mesh,x,z,rotation,71.5,59.5,ground,m.steel,0,7);
+}
+
 // Runtime and editor share the very same process assemblies. This is also a
 // real fallback for asset loading/capture: missing assets must not turn a wind
 // turbine into an empty grass rectangle or a solar farm into a white slab.
@@ -932,6 +977,7 @@ std::pair<double, double> utility_facility_render_dimensions(
     case ui::UtilityFacilityKind::MegaSolar: return {64.0, 52.0};
     case ui::UtilityFacilityKind::WindTurbine: return {24.0, 70.0};
     case ui::UtilityFacilityKind::LargeWindTurbine: return {72.0, 70.0};
+    case ui::UtilityFacilityKind::NuclearPowerPlant: return {72.0, 60.0};
     }
     return {40.0, 34.0};
 }
@@ -1011,6 +1057,8 @@ RoadRenderMesh build_utility_facility_mesh(ui::UtilityFacilityKind kind,
         sewage_treatment_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::OilPowerPlant:
         oil_power_mesh(mesh, x, z, rotation, ground, m); break;
+    case ui::UtilityFacilityKind::NuclearPowerPlant:
+        nuclear_power_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::Landfill:
         landfill_mesh(mesh, x, z, rotation, ground, m); break;
     case ui::UtilityFacilityKind::WasteIncinerator:

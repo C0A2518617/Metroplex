@@ -15,7 +15,8 @@
 
 namespace metroplex::simulation {
 
-enum class DisasterKind : std::uint8_t { Earthquake, Missile, Arson, Epidemic, Tsunami, FireExplosion };
+// Persisted values are append-only. Meltdowns require a real nuclear generator.
+enum class DisasterKind : std::uint8_t { Earthquake, Missile, Arson, Epidemic, Tsunami, FireExplosion, NuclearMeltdown };
 
 struct TsunamiWaveState {
     double front_radius = 0.0;
@@ -56,6 +57,7 @@ struct DisasterEvent {
     bool coastal_roads_initialized = false;
     bool legacy_spatial_scan = false;
     std::vector<std::uint64_t> coastal_road_candidates;
+    std::uint64_t source_generator_id = 0;
 };
 
 [[nodiscard]] TsunamiWaveState tsunami_wave(const DisasterEvent& event, std::uint64_t tick) noexcept;
@@ -90,6 +92,8 @@ class DisasterSystem {
 public:
     bool trigger(DisasterKind kind, double x, double z, double radius, double severity,
         std::uint64_t tick, const terrain::TerrainHeightfield* terrain = nullptr);
+    bool trigger_meltdown(std::uint64_t generator_id, double severity,
+        std::uint64_t tick, power::PowerNetwork& power);
     DisasterAdvanceReport advance(std::uint64_t tick,
         building::ParcelBuildingSystem& buildings,
         transport::RoadNetworkSource& roads, rail::RailNetwork& rail,
@@ -101,11 +105,20 @@ public:
         const std::function<double(std::uint32_t chunk_index)>& fire_service_ratio);
     [[nodiscard]] double health_stress_at(double x, double z, std::uint64_t tick) const noexcept;
     [[nodiscard]] double healthcare_load_at(double x, double z, std::uint64_t tick) const noexcept;
+    // District authority assumes residents are uniformly distributed inside
+    // these bounds. Nuclear effects are area-weighted aggregate exposure, not
+    // a physical radiation or individual-person model. Epidemics retain their
+    // existing district-center semantics. No parcel scans or extra saved state.
+    [[nodiscard]] double health_stress_in_area(double x0, double z0, double x1, double z1,
+        std::uint64_t tick) const noexcept;
+    [[nodiscard]] double healthcare_load_in_area(double x0, double z0, double x1, double z1,
+        std::uint64_t tick) const noexcept;
     [[nodiscard]] bool is_rubble(building::BuildingReference building) const noexcept;
     bool clear_rubble(building::BuildingReference building, building::ParcelBuildingSystem& buildings);
     bool repair_road(std::uint64_t id, transport::RoadNetworkSource& roads);
     bool resume_rail(std::uint64_t id, rail::RailNetwork& rail);
     bool repair_power(std::uint64_t id, power::PowerNetwork& power);
+    [[nodiscard]] bool power_repair_blocked(std::uint64_t id) const noexcept;
     [[nodiscard]] std::span<const DisasterEvent> events() const noexcept { return state_.events; }
     [[nodiscard]] std::span<const building::BuildingReference> rubble() const noexcept { return state_.rubble; }
     [[nodiscard]] std::span<const DisasterRoadClosure> closed_roads() const noexcept { return state_.closed_roads; }

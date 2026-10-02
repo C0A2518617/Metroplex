@@ -161,6 +161,14 @@
         <p id="disasterCounts"></p>
         <p id="generatorCondition"></p>
         <p id="epidemicCondition"></p>
+        <fieldset class="meltdown-controls">
+          <legend>原子炉メルトダウン試験</legend>
+          <p>実在する原子炉を選択します。発電が停止し、周辺の建物・交通に被害を与え、汚染が6都市月続きます。汚染中は修繕しても再稼働できません。</p>
+          <label>対象の原子炉 <select id="meltdownReactor" disabled><option value="">原子炉がありません</option></select></label>
+          <p id="meltdownReactorCondition" aria-live="polite"></p>
+          <button type="button" id="meltdownTrigger" disabled>選択した原子炉でメルトダウンを発生</button>
+          <p id="meltdownCondition" aria-live="polite"></p>
+        </fieldset>
         <button type="button" data-disaster-repair="repairRoads">道路を復旧</button>
         <button type="button" data-disaster-repair="resumeRail">鉄道の運行を再開</button>
         <button type="button" data-disaster-repair="repairPower">発電設備を修繕</button>
@@ -676,6 +684,14 @@
             <button class="side-subtab active" data-series="workingAgePopulation">生産年齢人口</button>
             <button class="side-subtab active" data-series="seniorPopulation">高齢人口</button>
           </div>
+          <button class="side-tab" data-chart="populationFlows">人口動態（月次）</button>
+          <div class="side-sub" id="populationFlowsSubs" data-chart-owner="populationFlows">
+            <button class="side-subtab active" aria-pressed="true" data-series="populationBirths">出生</button>
+            <button class="side-subtab active" aria-pressed="true" data-series="populationInflow">転入</button>
+            <button class="side-subtab active" aria-pressed="true" data-series="populationDeaths">死亡</button>
+            <button class="side-subtab active" aria-pressed="true" data-series="populationOutflow">転出</button>
+            <button class="side-subtab active" aria-pressed="true" data-series="populationNetChange">人口純増減</button>
+          </div>
           <button class="side-tab" data-chart="labour">労働市場</button>
           <div class="side-sub" id="labourSubs" data-chart-owner="labour">
             <button class="side-subtab active" data-series="laborForce">労働力人口</button>
@@ -890,6 +906,7 @@
             </div>
             <div class="chart-transform-note" id="chartTransformNote" hidden></div>
             <div class="chart-transform-note" id="utilityChartNote" hidden></div>
+            <div class="chart-transform-note" id="populationChartNote" hidden></div>
             <div class="chart-summary" id="chartSummary"></div>
             <div class="chart-annotations" id="chartAnnotations"></div>
             <div class="chart-meta">

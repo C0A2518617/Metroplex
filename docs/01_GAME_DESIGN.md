@@ -49,7 +49,7 @@
 
 `BuildingDevelopmentSystem` はセーブされるが **`main.cpp` で tick されない**。製品は `property_development_rate = 0` のため `GeneralizedLandUse` は C/I/O を建てない。チャンク開発レイヤを現行プレイと混同しない。
 
-建物用途: `BuildingUse` R/C/I/Mixed/Office。密度は天井。カタログ 58 件（`growable_buildings.cpp`）。不足時フォールバック。ランドマーク/ワンダーカタログは無い。
+建物用途: `BuildingUse` R/C/I/Mixed/Office。密度は天井。カタログ 81 件（基本 58 + 追加 23）（`growable_buildings.cpp`）。不足時フォールバック。ランドマーク/ワンダーカタログは無い。
 
 プレイヤー設置: 公共 4 種とユーティリティ施設。Props は装飾のみ（上限 2000、sim 効果なし）。
 
@@ -61,7 +61,7 @@ Workshop / プレイヤー公開カタログは未実装。
 
 `utilities::UtilitySystem`（半径施設・Telecom 含む）はコア試験用。**`main.cpp` は構築しない。** 通信のプレイヤーツールは無い。廃棄物容量は住民相当。公園/広場はコマンド上ユーティリティだが kWh ではない。
 
-プレイヤー施設 `UtilityFacilityKind`: WaterPlant, SewagePlant, OilPowerPlant, Landfill, WasteIncinerator, PocketPark, StationPlaza, MegaSolar, WindTurbine, LargeWindTurbine。例の石炭/原子力はこの列挙に無い。
+プレイヤー施設 `UtilityFacilityKind`: WaterPlant, SewagePlant, OilPowerPlant, Landfill, WasteIncinerator, PocketPark, StationPlaza, MegaSolar, WindTurbine, LargeWindTurbine, NuclearPowerPlant。石炭はこの列挙に無い。原子力は容量 20,000（ゲーム内単位）、建設費 60,000、基礎維持費 14/月、72×60 m。
 
 ## 公共サービス
 
@@ -76,6 +76,10 @@ Workshop / プレイヤー公開カタログは未実装。
 - 移住: `migration_feedback.h`。外部は貨物ゲートウェイ接続が必要。住宅容量が上限
 - 貨物: 製品は `AggregateGoodsFlow`。`LogisticsSystem`（Port/Airport 列挙）はコア試験用で **製品 tick に無い**
 - 財政: `engine/finance/municipal_finance.h`。用途別税率 4 + 所得税・消費税。消防/警察/医療/教育予算。市債・手数料。政策は即時ターゲット、実効は月次
+
+人口の自然増減は `PopulationDemographySystem`。都市月 2400 tick ごとに出生・年齢帯別死亡を適用し、住宅容量・医療成果が制約となる。率はゲーム用の設定で現実人口の予測ではない。出生は子供へ加算する。既存の年齢帯進行はこの変更に含めない。
+
+人口動態グラフは出生・死亡・実転入・実転出・純増減を分離する。表示は各時点で直前に完了した都市月の実績。内部引越しは転入出に含めず、四要因と人口差分が合わない月・旧セーブの未記録期間・途中から追跡した月は欠測にする。小人口の端数は繰り越し、住宅で止まった出生を後月へ積み上げない。
 
 統計は月次最大 2400 サンプル。グラフは Web UI。現行セーブは都市全体スコープ。
 
@@ -98,3 +102,7 @@ New Game は地形プリセットを選ぶ（`RiverTerrace` / `MountainBasin` / 
 環境暴露（空気・騒音・水質インデックス）: `engine/environment/environment.h`。物理濃度ではない。
 
 Asset Builder は通常 HUD に出さない。`metroplex.exe --asset-builder`。
+
+## 原子力事故の試験
+
+災害・復旧パネルで実在する稼働中原子力発電機を選び、明示的にメルトダウンを発生できる。座標のみの架空原子炉事故は作らない。ランダム自動事故ではない。原子炉出力は直ちに停止し、近傍施設・交通へ被害を与える。250〜1000 m の範囲に強度に応じた健康負荷が発生し、6 都市月で減衰する。人口が均一に分布する地区集約モデルとして、汚染円と地区矩形の面積重なり・距離減衰を健康/医療負荷へ反映する。4,096 m 地区の中心に届かない事故も欠落させない。個体住民や物理的な放射線量のモデルではない。汚染期間は原子炉を修繕再稼働できず、終了後も有料の明示的復旧が必要。セーブ・ロード後も状態を保持する。

@@ -72,3 +72,13 @@ The mandatory `web-ui-release` preset enables it. The SDK package remains in the
 build tree; release packages contain its required license and notice. Running
 the player UI requires the Microsoft Edge WebView2 Evergreen Runtime available
 with supported Windows 11 installations.
+
+## VOICEVOX railway announcements
+
+The packaged Japanese railway announcements use VOICEVOX:冥鳴ひまり (style 14).
+The bundled components are VOICEVOX Core C API 0.17.0 (MIT), VOICEVOX ONNX
+Runtime 1.17.3, voice model 1.vvm 0.16.4, and the Open JTalk UTF-8 dictionary.
+Component origins, pinned versions and checksums are recorded in
+`assets_source/voicevox/README.md`. Preserve the component-specific LICENSE,
+TERMS, third-party notices and dictionary COPYING files and the voice credit;
+check the included model/character conditions before public distribution.

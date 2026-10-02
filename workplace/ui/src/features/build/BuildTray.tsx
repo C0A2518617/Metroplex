@@ -8,7 +8,7 @@ import { useEnglishUi } from "../shared/useLocale";
 import { previewCategory, trayText } from "../shared/trayText";
 
 export type BuildKind = "CivicPolice" | "CivicFire" | "CivicHealthcare" | "CivicEducation" |
-  "Power" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
+  "Power" | "NuclearPowerPlant" | "Water" | "Sewage" | "Landfill" | "WasteIncinerator" | "PocketPark" |
   "StationPlaza" | "MegaSolar" | "WindTurbine" | "LargeWindTurbine" |
   "UtilityPower" | "UtilityWater" | "UtilitySewage";
 export interface BuildItem extends CompactItem {
@@ -43,7 +43,7 @@ export function buildItems(category: string, english: boolean, constructionMulti
     ...buildItems("networks", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
       .filter(item => item.kind === "UtilityPower"),
     ...buildItems("utilities", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
-      .filter(item => ["Power", "MegaSolar", "WindTurbine", "LargeWindTurbine"].includes(String(item.kind))),
+      .filter(item => ["Power", "NuclearPowerPlant", "MegaSolar", "WindTurbine", "LargeWindTurbine"].includes(String(item.kind))),
   ];
   if (category === "water") return [
     ...buildItems("networks", english, constructionMultiplier, maintenanceMultiplier, nativeCatalog)
@@ -94,6 +94,7 @@ export function buildItems(category: string, english: boolean, constructionMulti
   });
   if (category === "utilities") return [
     ["build.power", "石油発電所", "Oil Power Plant", "Power", "40 × 34m", "5000", "2,500"],
+    ["build.nuclear", "原子力発電所", "Nuclear Power Plant", "NuclearPowerPlant", "72 × 60m", "60000", english ? "20,000 power" : "発電 20,000"],
     ["build.solar", "メガソーラー", "Mega Solar Farm", "MegaSolar", "64 × 52m", "12000", english ? "3,000 power" : "発電 3,000"],
     ["build.wind", "風力発電機", "Wind Turbine", "WindTurbine", "24 × 70m", "8000", english ? "1,600 power" : "発電 1,600"],
     ["build.windLarge", "大型風力発電機", "Large Wind Turbine", "LargeWindTurbine", "72 × 70m", "24000", english ? "6,000 power" : "発電 6,000"],
@@ -105,8 +106,13 @@ export function buildItems(category: string, english: boolean, constructionMulti
     return {
       id, label:english ? en : ja, kind:kind as BuildKind, utility:true,
       price:native?.price ?? money(Number(fallbackPrice) * constructionMultiplier),
-      summary:english ? "Connects automatically to the service network" : "サービス網へ自動接続する大型施設",
-      upkeep:nativeUpkeep ?? (english ? "Varies with supply" : "需給量で変動"),
+      summary:kind === "NuclearPowerPlant" ? (english
+        ? "High-capacity generation; meltdown stops the reactor and contaminates its surroundings for 6 city-months"
+        : "大容量発電・メルトダウン時は停止し、周辺が6都市月汚染されます")
+        : (english ? "Connects automatically to the service network" : "サービス網へ自動接続する大型施設"),
+      upkeep:nativeUpkeep ?? (kind === "NuclearPowerPlant"
+        ? `${money(14 * maintenanceMultiplier)} / ${english ? "month" : "月"}`
+        : (english ? "Varies with supply" : "需給量で変動")),
       capacity:native?.capacity ?? fallbackCapacity, footprint:native?.footprint ?? footprint,
       condition:english ? "Flat clear ground within 3m of a road" : "道路から3m以内・平坦な空き地",
     };

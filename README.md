@@ -6,13 +6,13 @@ Windows 11 / C++20 / DirectX 12 の都市建設シミュレーション。プレ
 
 ## エージェントはここから読む
 
-実装の正本はコード。文書の正本は次の 5 ファイル。
+実装の正本はコード。実装文書の正本は次の 5 ファイル。公開済みの製品約束・リリース要件は [docs/05_STEAMWORKS.md](docs/05_STEAMWORKS.md) を併読する（管理画面の記録は記載日の情報）。
 
 | ファイル | 内容 |
 | --- | --- |
 | [docs/00_PROJECT.md](docs/00_PROJECT.md) | 製品定義、レイアウト、ビルド・試験、規約 |
 | [docs/01_GAME_DESIGN.md](docs/01_GAME_DESIGN.md) | プレイヤー規則（ゾーン、交通、経済、UI） |
-| [docs/02_TECHNICAL.md](docs/02_TECHNICAL.md) | 層、sim/render、セーブ（ワールド **v23**）、モジュール |
+| [docs/02_TECHNICAL.md](docs/02_TECHNICAL.md) | 層、sim/render、セーブ（ワールド **v26**）、モジュール |
 | [docs/03_CONTENT_VISUAL.md](docs/03_CONTENT_VISUAL.md) | 資産パイプライン、フォーマット、シェーダ |
 | [docs/04_RELEASE.md](docs/04_RELEASE.md) | パッケージ、Steam、残リリース作業 |
 
@@ -42,11 +42,11 @@ build.bat run 1000000
 ctest --test-dir build/web-ui-release -C Release --output-on-failure
 ```
 
-CTest は `CMakeLists.txt` の `add_test` が正（数十件。旧「22 テスト」は使わない）。成長建物カタログは `engine/assets/growable_buildings.cpp` の 58 シード。
+CTest は `CMakeLists.txt` の `add_test` が正（数十件。旧「22 テスト」は使わない）。成長建物カタログは `engine/assets/growable_buildings.cpp` の 58 基本シード + 23 追加定義（合計 81）。
 
 実行時データ: `%LOCALAPPDATA%\Metroplex\`（`logs`、`settings.ini`、`saves`、`assets/drafts`、`assets/published`）。
 
-要件の骨格: Windows 11 64-bit、VS 2022 C++、Windows SDK（DX12）、CMake 3.25+、Ninja、Git LFS。Developer PowerShell または `VsDevCmd.bat`。詳細は `docs/00_PROJECT.md`。
+要件の骨格: Windows 11 64-bit、VS 2022 C++、Windows SDK（DX12）、CMake 3.25+、Ninja、Git LFS、Node.js / npm（Web UI の lockfile に対応する版）。Developer PowerShell または `VsDevCmd.bat`。詳細は `docs/00_PROJECT.md`。
 
 ## 開発・検証の入口
 
@@ -66,7 +66,7 @@ Gemini Visual Reviewはadvisory。CTestの合否には使用しない。ツー�
 
 ## セーブ
 
-都市コンテナ `MPLXCITY` v1。セッション `MPGAMES1` v7。ワールド `MPLXSAVE` format **23**、互換下限 **14**。節バージョンは `docs/02_TECHNICAL.md`。
+都市コンテナ `MPLXCITY` v1。セッション `MPGAMES1` v7。ワールド `MPLXSAVE` format **26**、互換下限 **14**。節バージョンは `docs/02_TECHNICAL.md`。
 
 ## 触らないこと
 

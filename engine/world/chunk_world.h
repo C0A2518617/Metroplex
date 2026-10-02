@@ -101,6 +101,27 @@ struct PopulationExternalMigrationResult {
     std::uint64_t population_after = 0;
 };
 
+// Natural population changes have a distinct authority path: newborns are
+// children, and deaths remove members of the requested age cohort. They must
+// never be represented as external migration, which has a different age mix.
+struct PopulationDemographicChange {
+    std::uint32_t chunk_index = 0;
+    std::uint64_t births = 0;
+    std::uint64_t child_deaths = 0;
+    std::uint64_t working_age_deaths = 0;
+    std::uint64_t senior_deaths = 0;
+};
+
+struct PopulationDemographicResult {
+    bool valid = false;
+    std::uint64_t requested_births = 0;
+    std::uint64_t requested_deaths = 0;
+    std::uint64_t applied_births = 0;
+    std::uint64_t applied_deaths = 0;
+    std::uint64_t population_before = 0;
+    std::uint64_t population_after = 0;
+};
+
 struct ChunkPersistentState {
     ChunkCoord coord{};
     ChunkState state = ChunkState::Cold;
@@ -194,6 +215,11 @@ public:
         std::span<const PopulationMigrationFlow> flows);
     [[nodiscard]] PopulationExternalMigrationResult apply_external_migration(
         std::span<const PopulationExternalMigration> changes);
+    // Invalid indices/overflow reject the whole batch. Otherwise deaths are
+    // capped by each cohort and births by the pre-change working-age cohort
+    // and global integer headroom; applied counts are the ledger authority.
+    [[nodiscard]] PopulationDemographicResult apply_demographic_changes(
+        std::span<const PopulationDemographicChange> changes);
     [[nodiscard]] PopulationEventCounts event_counts() const noexcept { return event_counts_; }
     [[nodiscard]] std::uint64_t simulate_reference_tick(
         std::uint64_t tick,

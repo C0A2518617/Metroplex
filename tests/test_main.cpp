@@ -1,3 +1,4 @@
+#include <cstring>
 #include "engine/assets/runtime_asset.h"
 #include "engine/assets/material_runtime.h"
 #include "engine/assets/mtx_asset.h"
@@ -11481,7 +11482,7 @@ void persistence_tests() {
     const auto chronology_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Chronology;
     });
-    CHECK(chronology_section != save_report.sections.end() && chronology_section->version == 7U);
+    CHECK(chronology_section != save_report.sections.end() && chronology_section->version == 8U);
     const auto economy_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Economy;
     });
@@ -11702,6 +11703,59 @@ void persistence_tests() {
         rail_save_runtime.states().front().fixed_ticks_elapsed);
     CHECK(std::abs(loaded_rail_vehicle_runtime.states().front().metres_along_route_edge -
         rail_save_runtime.states().front().metres_along_route_edge) < 1.0e-9);
+    // Product additions survive the real section directory/checksum codec.
+    // A reactor is a distinct facility/generator, and fallout is attached to it.
+    {
+        auto nuclear_state = state;
+        nuclear_state.utility_facilities.next_node_id = 9'600U;
+        nuclear_state.utility_facilities.next_record_id = 9'600U;
+        nuclear_state.water.nodes.push_back({9'500U, 500.0, 500.0});
+        nuclear_state.sewage.nodes.push_back({9'500U, 500.0, 500.0});
+        nuclear_state.power.nodes.push_back({9'500U, 500.0, 500.0});
+        nuclear_state.power.generators.push_back({9'501U, 9'500U,
+            power::PowerGeneratorType::Nuclear, 20'000.0, true});
+        nuclear_state.utility_facilities.placements.push_back({9'500U,
+            persistence::UtilityFacilitySaveKind::NuclearPowerPlant,
+            500.0, 500.0, 72.0, 60.0, 0.0});
+        power::PowerNetwork reactors;
+        CHECK(reactors.restore_persistent_state(nuclear_state.power));
+        simulation::DisasterSystem nuclear_disasters;
+        CHECK(nuclear_disasters.trigger_meltdown(9'501U, 0.5,
+            nuclear_state.simulation_tick, reactors));
+        nuclear_state.power = reactors.capture_persistent_state();
+        nuclear_state.disasters = nuclear_disasters.capture_persistent_state();
+        simulation::PopulationDemographySystem demography(nuclear_state.world.chunks.size());
+        demography.reset(nuclear_state.simulation_tick, nuclear_state.world.config.population);
+        nuclear_state.demography = demography.capture_persistent_state();
+        const auto nuclear_path = std::filesystem::path(path.string() + ".nuclear");
+        const bool nuclear_saved = persistence::save_world(nuclear_path, nuclear_state, nullptr, &error);
+        CHECK(nuclear_saved);
+        if (!nuclear_saved) { std::cerr << "nuclear save: " << error.message << '\n'; return; }
+        persistence::WorldSaveState nuclear_loaded;
+        const bool nuclear_restored = persistence::load_world(nuclear_path, nuclear_loaded, nullptr, &error);
+        CHECK(nuclear_restored);
+        if (!nuclear_restored) { std::cerr << "nuclear load: " << error.message << '\n'; return; }
+        CHECK(nuclear_loaded.disasters.events.size() == 1U &&
+            nuclear_loaded.disasters.events.front().kind == simulation::DisasterKind::NuclearMeltdown &&
+            nuclear_loaded.disasters.events.front().source_generator_id == 9'501U);
+        CHECK(nuclear_loaded.power.generators.back().type == power::PowerGeneratorType::Nuclear &&
+            !nuclear_loaded.power.generators.back().enabled && nuclear_loaded.power.generators.back().failed);
+        CHECK(nuclear_loaded.utility_facilities.placements.back().kind ==
+            persistence::UtilityFacilitySaveKind::NuclearPowerPlant);
+        simulation::PopulationDemographySystem restored_demography(nuclear_state.world.chunks.size());
+        CHECK(restored_demography.restore_persistent_state(nuclear_loaded.demography,
+            nuclear_state.world.chunks.size()));
+        CHECK(restored_demography.state_hash() == demography.state_hash());
+        CHECK(persistence::authoritative_state_hash(nuclear_loaded) ==
+            persistence::authoritative_state_hash(nuclear_state));
+        auto bad_nuclear = nuclear_state;
+        bad_nuclear.power.generators.back().type = power::PowerGeneratorType::Generic;
+        CHECK(!persistence::save_world(nuclear_path, bad_nuclear, nullptr, &error));
+        auto bad_demography = nuclear_state;
+        ++bad_demography.demography.last_tick;
+        CHECK(!persistence::save_world(nuclear_path, bad_demography, nullptr, &error));
+        std::filesystem::remove(nuclear_path);
+    }
     // The ordinary (non-Asset-Builder) fleet has its own v8 payload. Restore
     // must continue exact position, dwell state, direction and derived pose.
     auto generic_rail_state = state;
@@ -11780,10 +11834,75 @@ void persistence_tests() {
     std::ifstream input(path, std::ios::binary);
     std::vector<char> bytes((std::istreambuf_iterator<char>(input)), {});
     CHECK(!bytes.empty());
+    // Rebuild the exact pre-demography envelope: world v25, Chronology v7,
+    // Disasters v3, no section 27. Legacy population history stays unchanged.
+    {
+        const auto read_integer = [](const auto& data, std::size_t offset, std::size_t length) {
+            std::uint64_t value = 0U;
+            for (std::size_t i = 0U; i < length; ++i)
+                value |= static_cast<std::uint64_t>(static_cast<unsigned char>(data[offset+i])) << (i*8U);
+            return value;
+        };
+        const auto put = [](auto& data, std::size_t offset, std::uint64_t value, std::size_t length) {
+            for (std::size_t i = 0U; i < length; ++i) data[offset+i] = static_cast<char>(value >> (i*8U));
+        };
+        const auto checksum = [](const auto& data) {
+            std::uint64_t value = 1469598103934665603ULL;
+            for (const auto byte : data) { value ^= static_cast<unsigned char>(byte); value *= 1099511628211ULL; }
+            return value;
+        };
+        struct LegacySection { std::uint32_t id, version; std::vector<char> payload; };
+        std::vector<LegacySection> sections;
+        const auto count = read_integer(bytes, 20U, 4U);
+        for (std::size_t index = 0U; index < count; ++index) {
+            const auto entry = 40U + index*32U;
+            const auto id = static_cast<std::uint32_t>(read_integer(bytes, entry, 4U));
+            if (id == static_cast<std::uint32_t>(persistence::SaveSectionId::Demography)) continue;
+            const auto offset = static_cast<std::size_t>(read_integer(bytes, entry+8U, 8U));
+            const auto length = static_cast<std::size_t>(read_integer(bytes, entry+16U, 8U));
+            LegacySection section{id, static_cast<std::uint32_t>(read_integer(bytes, entry+4U, 4U)),
+                std::vector<char>(bytes.begin()+static_cast<std::ptrdiff_t>(offset),
+                    bytes.begin()+static_cast<std::ptrdiff_t>(offset+length))};
+            if (id == static_cast<std::uint32_t>(persistence::SaveSectionId::Chronology)) {
+                CHECK(state.history.samples.size() == 1U);
+                section.version = 7U;
+                section.payload.resize(section.payload.size() -
+                    (ui::HistoryMetricCount-ui::HistoryMetricV7Count)*8U);
+            }
+            if (id == static_cast<std::uint32_t>(persistence::SaveSectionId::Disasters)) {
+                CHECK(state.disasters.events.empty());
+                section.version = 3U; // With no events, v3/v4 payloads are identical.
+            }
+            sections.push_back(std::move(section));
+        }
+        std::vector<char> legacy(bytes.begin(), bytes.begin()+40);
+        legacy.resize(40U + sections.size()*32U);
+        put(legacy, 8U, 25U, 4U);
+        put(legacy, 20U, sections.size(), 4U);
+        for (std::size_t index = 0U; index < sections.size(); ++index) {
+            const auto entry = 40U+index*32U;
+            const auto& section = sections[index];
+            put(legacy, entry, section.id, 4U); put(legacy, entry+4U, section.version, 4U);
+            put(legacy, entry+8U, legacy.size(), 8U); put(legacy, entry+16U, section.payload.size(), 8U);
+            put(legacy, entry+24U, checksum(section.payload), 8U);
+            legacy.insert(legacy.end(), section.payload.begin(), section.payload.end());
+        }
+        put(legacy, 24U, legacy.size(), 8U); put(legacy, 32U, 0U, 8U);
+        put(legacy, 32U, checksum(legacy), 8U);
+        { std::ofstream output(legacy_path, std::ios::binary|std::ios::trunc);
+          output.write(legacy.data(), static_cast<std::streamsize>(legacy.size())); }
+        persistence::WorldSaveState old;
+        CHECK(persistence::load_world(legacy_path, old, nullptr, &error));
+        CHECK(!old.demography.initialized && old.demography.carries.empty());
+        CHECK(old.world.config.population == state.world.config.population);
+        CHECK(old.history.samples.front().values[static_cast<std::size_t>(ui::HistoryMetric::Population)] == 1'000.0);
+        for (std::size_t index = ui::HistoryMetricV7Count; index < ui::HistoryMetricCount; ++index)
+            CHECK(old.history.samples.front().values[index] == -1.0);
+    }
     // Load exact v1-v5 chronology payloads: missing utility histories must
     // remain unrecorded, not fabricated zeroes. Other sections are unchanged.
     const std::array old_history_counts{ui::HistoryMetricV1Count, ui::HistoryMetricV2Count,
-        ui::HistoryMetricV3Count, ui::HistoryMetricV4Count, ui::HistoryMetricV5Count, ui::HistoryMetricV6Count};
+        ui::HistoryMetricV3Count, ui::HistoryMetricV4Count, ui::HistoryMetricV5Count, ui::HistoryMetricV6Count, ui::HistoryMetricV7Count};
     for (std::size_t version = 1; version <= old_history_counts.size(); ++version) {
         auto old_bytes = bytes;
         const auto read_integer = [&](std::size_t offset, std::size_t length) {
@@ -15855,6 +15974,11 @@ void shipping_demo_save_tests() {
 }
 
 int main(int argc,char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--persistence-only") {
+        persistence_tests();
+        std::cout << "persistence_tests: " << failures << " failure(s)\n";
+        return failures == 0 ? 0 : 1;
+    }
     if(argc>1 && std::string_view(argv[1])=="--metro-view-only") {
         metro_view_tests();
         std::cout<<"metro_view_tests: "<<failures<<" failure(s)\n";

@@ -370,7 +370,7 @@ AssetUuid make_test_asset_uuid(std::uint64_t seed) noexcept {
 
 AssetUuid make_asset_uuid() noexcept {
     static std::atomic<std::uint64_t> sequence{1};
-    static const std::uint64_t entropy = [] {
+    static const std::uint64_t entropy = []() -> std::uint64_t {
         try { return (std::uint64_t{std::random_device{}()} << 32) ^ std::random_device{}(); }
         catch (...) { return 0xD1B54A32D192ED03ULL; }
     }();

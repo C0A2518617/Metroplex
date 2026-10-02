@@ -190,6 +190,7 @@ enum class UtilityFacilityKind : std::uint8_t {
     MegaSolar,
     WindTurbine,
     LargeWindTurbine,
+    NuclearPowerPlant,
 };
 
 struct BuildRoadCommand {

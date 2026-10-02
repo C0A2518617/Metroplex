@@ -80,6 +80,30 @@ int main() {
     CHECK(target && std::abs(target->x-50)<.001 && std::abs(target->z-100)<.001);
     CHECK(!metroplex::ui::road_focus_target(roads,1234567));
     using metroplex::ui::validate_web_message;
+    // A meltdown identifies a real generator; its radius and kind are native authority.
+    CHECK(validate_web_message(R"({"type":"utilityFacility","kind":"NuclearPowerPlant"})").accepted);
+    CHECK(validate_web_message(R"({"type":"disaster","action":"meltdown","generatorId":1,"severity":0.01})").accepted);
+    CHECK(validate_web_message(R"({"type":"disaster","action":"meltdown","generatorId":9007199254740991,"severity":1})").accepted);
+    CHECK(validate_web_message(R"({"type":"disaster","action":"trigger","kind":0,"radius":100,"severity":0.5})").accepted);
+    CHECK(!validate_web_message(R"({"type":"disaster","action":"trigger","kind":6,"radius":100,"severity":0.5})").accepted);
+    for (const auto* message : {
+        R"({"type":"disaster","action":"meltdown","severity":1})",
+        R"({"type":"disaster","action":"meltdown","generatorId":0,"severity":1})",
+        R"({"type":"disaster","action":"meltdown","generatorId":-1,"severity":1})",
+        R"({"type":"disaster","action":"meltdown","generatorId":1.5,"severity":1})",
+        R"({"type":"disaster","action":"meltdown","generatorId":"1","severity":1})",
+        R"({"type":"disaster","action":"meltdown","generatorId":true,"severity":1})",
+        R"({"type":"disaster","action":"meltdown","generatorId":9007199254740992,"severity":1})",
+        R"({"type":"disaster","action":"meltdown","generatorId":1e309,"severity":1})",
+        R"({"type":"disaster","action":"meltdown","generatorId":1})",
+        R"({"type":"disaster","action":"meltdown","generatorId":1,"severity":0})",
+        R"({"type":"disaster","action":"meltdown","generatorId":1,"severity":0.009})",
+        R"({"type":"disaster","action":"meltdown","generatorId":1,"severity":1.001})",
+        R"({"type":"disaster","action":"meltdown","generatorId":1,"severity":"1"})",
+        R"({"type":"disaster","action":"meltdown","generatorId":1,"severity":null})",
+        R"({"type":"disaster","action":"meltdown","generatorId":1,"severity":1e309})",
+        R"({"type":"disaster","action":"meltdown","generatorId":1,"severity":1,"unknownField":true})"})
+        CHECK(!validate_web_message(message).accepted);
     // The citizen tab is a valid finance observation, even though it is not a
     // prerequisite for the first-city course. Do not reject its real UI event.
     CHECK(validate_web_message(R"({"type":"tutorialFinance","action":"citizen"})").accepted);

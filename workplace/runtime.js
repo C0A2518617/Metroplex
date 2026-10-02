@@ -371,7 +371,7 @@ window.enrichCityArticle = (source, locale) => {
     ['Office', 'オフィス'], ['Low', '低密度'], ['Medium', '中密度'], ['High', '高密度'], ['One way', '一方通行'], ['Two way', '双方向'],
     ['Grade separated', '立体交差'], ['Surface', '地上'],
     ['Water Plant', '浄水場'], ['Sewage Treatment Plant', '下水処理場'],
-    ['Oil Power Plant', '石油発電所'], ['Mega Solar Farm', 'メガソーラー'],
+    ['Oil Power Plant', '石油発電所'], ['Nuclear Power Plant', '原子力発電所'], ['Mega Solar Farm', 'メガソーラー'],
     ['Wind Turbine', '風力発電機'], ['Large Wind Turbine', '大型風力発電機'], ['Landfill', '最終処分場'],
     ['Waste Incinerator', 'ごみ発電施設'], ['Pocket Park', 'ポケットパーク'],
     ['Station Plaza', '駅前広場'], ['Monthly upkeep', '月間維持費'], ['Water capacity', '上水能力'],
@@ -404,6 +404,7 @@ window.enrichCityArticle = (source, locale) => {
       .replace(/^Water Plant (\d+)$/, '浄水場 $1')
       .replace(/^Sewage Treatment Plant (\d+)$/, '下水処理場 $1')
       .replace(/^Oil Power Plant (\d+)$/, '石油発電所 $1')
+      .replace(/^Nuclear Power Plant (\d+)$/, '原子力発電所 $1')
       .replace(/^Landfill (\d+)$/, '埋立地 $1')
       .replace(/^Waste Incinerator (\d+)$/, '焼却場 $1')
       .replace(/^Pocket Park (\d+)$/, 'ポケットパーク $1')

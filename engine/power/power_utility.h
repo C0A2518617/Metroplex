@@ -15,7 +15,8 @@
 
 namespace metroplex::power {
 
-enum class PowerGeneratorType : std::uint8_t { Generic, Baseload, Variable };
+// Append types: these values are persisted in city saves.
+enum class PowerGeneratorType : std::uint8_t { Generic, Baseload, Variable, Nuclear };
 enum class PowerServiceCategory : std::uint8_t { Unpowered, PartiallyServed, Powered };
 
 struct PowerNode {
@@ -142,6 +143,7 @@ public:
     bool set_generator_enabled(std::uint64_t generator_id, bool enabled);
     bool advance_generator_age(std::uint64_t elapsed_ticks, GeneratorAgeingConfig config = {});
     bool repair_generator(std::uint64_t generator_id);
+    bool fail_generator(std::uint64_t generator_id);
     bool set_line_enabled(std::uint64_t line_id, bool enabled);
 
 private:

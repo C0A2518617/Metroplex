@@ -2,7 +2,7 @@
 
 製品バージョンはリポジトリ根の `VERSION`。ビルド同一性は `scripts/write_build_identity.cmake` → `build_identity.h`。Demo は `METROPLEX_DEMO_BUILD`。フルと Demo は同一セーブコンテナ。プレイヤー向けは `docs/SUPPORT.md`、制約は `docs/KNOWN_ISSUES.md`。
 
-旧 `go_to_release.md` の 25 項目＋CS 表は方針メモだった。実装済みは下記「落としたもの」。残作業だけを本ファイルに置く。
+旧 `go_to_release.md` の 25 項目＋CS 表は方針メモだった。実装済みは下記「落としたもの」。未確認ゲートを本ファイルに置く。公開済みの製品約束は `05_STEAMWORKS.md` を併読する。
 
 ## パッケージ
 
@@ -38,11 +38,14 @@ CMake POST_BUILD と `package_release.ps1` は `docs/SUPPORT.md` と `docs/KNOWN
 詳細な過去作業報告と `out/` の検証成果物は整理済み。この一覧は未確認の外部ゲートと、コードだけでは完了を証明できない項目に絞る。
 
 - Steamworks に実績スキーマを公開し、実アカウントで解除を確認する。公開状態はコード外。
+- `05_STEAMWORKS.md` の 2026-11-20 向け要件（登録 Interface 言語、Express / Limited Express、Steam 起動設定）と実装差分を解消する。外部ストアの現況はこの監査で確認していない。
+- SUPPORT の窓口は現在 private リポジトリの Issues。一般購入者がアクセスできる正式窓口を決定・検証し、配布文書を更新する。
+- この変更の Linux 検査は Windows `web-ui-release` と DX12/WebView2 の受入試験の代替ではない。
 - 最低 PC での長時間確認、150% 表示倍率、初見プレイを実施する。
 - 近景美術と大都市の性能を、現行ビルド・現行条件で再確認する。古い測定値は現行の合格根拠として使わない。
 - 複数都市圏、港スタート、バス・路面電車を製品機能として約束する場合は、対応するゲーム経路を実装するか、ストア説明から外す。
 - 専用 BGM が必要なら Music 用クリップを用意する。
-- 郵便局、石炭・原子力発電所などを製品施設として約束する場合は施設種別と配置経路を追加する。
+- 郵便局、石炭発電所などを製品施設として約束する場合は施設種別と配置経路を追加する。原子力の配置・事故経路は追加済みだが、Windows 実機の表示・セーブ継続・復旧操作確認は必要。
 
 `scripts/package_release.ps1` がコピーする SUPPORT / KNOWN_ISSUES は本パスで `docs/` に復元済み。
 
