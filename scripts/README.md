@@ -46,9 +46,18 @@ scripts\capture_city_new200k_evaluate.bat
 
 両方とも最初に必須の `web-ui-release` をビルドする。撮影専用はPNG/JPEGと一覧を保存し、evaluateは撮影後に `tools/visual_review/check.bat -t general` を呼ぶ。ローカルレビュアーサーバーが必要。APIや通信が失敗した場合は非0で終了し、撮影済み画像は残す。主観評価の `needs_attention` は実行失敗として扱わず、結果に明記する。
 
-`capture_city_new200k.recipe.json` が撮影条件の正本。seed=200000、120準備フレーム、1920×1080。全景、東西住宅街、標準駅、踏切、住宅近景、夕景、夜景の9枚を、各画像の指定座標・高さ・yaw/pitch・注視高さ・ゲーム内時刻で撮る。yaw/pitchはラジアン。夕景は全景と同じカメラ、夜景は駅昼景と同じカメラ。シミュレーションは撮影モードで停止する。
+`capture_city_new200k.recipe.json` が撮影条件の正本。seed=200000、12準備フレーム、1920×1080、朝08:10。添付された6画像のHUD座標と角度を使う。XYZはカメラの実位置（m）、`yaw_degrees` / `pitch_degrees` は度数で、Pitchは真下=0°・水平=90°。HUD表示は丸められているため元画像の小数精度までは復元できない。画角は通常カメラの垂直FOV 42°、`view_height` は描画距離やLOD用のカメラスパン。撮影時に度数をラジアンへ変換し、`--capture-eye-x/y/z=` で実位置を指定する。シミュレーションは撮影モードで停止する。
 
-出力は `out/visual_review/captures/new200k/<UTC-ID>/`。`index.html` で画像一覧、`capture-manifest.json` で条件・PNG/JPEG・実行ファイルのハッシュを確認できる。各画像のフォルダにもゲームログ、セーブと検査、シェーダーハッシュを残す。JPEGは原寸quality 92のレビュー用で、PNG原本を保持する。全景/住宅街/鉄道周辺の3組に分けてレビューし、`review-city.json`、`review-housing.json`、`review-rail.json`、集計 `evaluation.json` と `evaluation.md` に保存する。
+| 画像順 | X / Y / Z (m) | Yaw / Pitch |
+| --- | --- | --- |
+| 1 住宅街 | 761 / 3 / 578 | 101° / 84° |
+| 2 川沿い俯瞰 | 376 / 32 / 944 | 235° / 68° |
+| 3 中層街路 | 618 / 2 / 417 | 257° / 87° |
+| 4 幹線道路俯瞰 | 1215 / 58 / 725 | 279° / 66° |
+| 5 踏切 | 816 / 19 / 590 | 24° / 72° |
+| 6 交差点 | 452 / 2 / 404 | 84° / 90° |
+
+出力は `out/visual_review/captures/new200k/<UTC-ID>/`。6枚のPNG/JPEG、一覧、評価結果を同じフォルダにまとめる。`index.html` で画像一覧、`capture-manifest.json` で指定条件・撮影時の実カメラ位置と角度・PNG/JPEG・実行ファイルのハッシュを確認できる。撮影時の位置と角度が指定値と一致しない場合は失敗として停止する。ゲームログ、セーブと検査、カメラ列は `_details/` にまとめ、シェーダーハッシュは全体のmanifestへ記録する。撮影は直接PNGへ出力し、BMPは生成しない。都市を1回だけ起動して6地点を連続撮影する。最初は12準備フレーム、カメラ切替後は4フレーム描画してから撮影する。全撮影のタイムアウトは600秒。明示的な撮影位置は地形追従で補正しない。JPEGは原寸quality 92のレビュー用。都市俯瞰/住宅街/鉄道周辺の3組に分けてレビューし、`review-city.json`、`review-housing.json`、`review-rail.json`、集計 `evaluation.json` と `evaluation.md` も同じ出力フォルダに保存する。
 
 ```bat
 scripts\capture_city_new200k.bat -PlanOnly

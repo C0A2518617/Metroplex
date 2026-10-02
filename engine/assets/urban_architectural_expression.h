@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/assets/asset_builder.h"
+#include "engine/assets/japanese_building_life.h"
 #include <algorithm>
 #include <cmath>
 
@@ -18,9 +19,9 @@ inline void detail_urban_expression(AssetDocument& doc,std::size_t variant) {
     }
     if(!principal)return;
     constexpr std::array<std::array<float,4>,4> ceramic_colours{{
-        {.67F,.34F,.23F,1},{.77F,.57F,.23F,1},{.46F,.56F,.34F,1},{.63F,.24F,.22F,1}}};
+        {.58F,.51F,.43F,1},{.69F,.64F,.53F,1},{.48F,.49F,.43F,1},{.49F,.39F,.32F,1}}};
     constexpr std::array<std::array<float,4>,4> metal_colours{{
-        {.18F,.43F,.54F,1},{.23F,.51F,.45F,1},{.34F,.40F,.52F,1},{.80F,.79F,.68F,1}}};
+        {.28F,.35F,.37F,1},{.34F,.39F,.35F,1},{.34F,.37F,.41F,1},{.76F,.75F,.68F,1}}};
     const auto ceramic=static_cast<std::uint16_t>(doc.materials.size());
     doc.materials.push_back({"Architectural ceramic accent","",.08F,.74F,0,ceramic_colours[(variant/2U)%4U],1});
     const auto metal=static_cast<std::uint16_t>(doc.materials.size());
@@ -107,5 +108,8 @@ inline void detail_urban_expression(AssetDocument& doc,std::size_t variant) {
                 mass.dimensions[0]*.89F,.22F,relief,accent);
         }
     }
+    // Fit service attachments against the final architectural relief too, so
+    // shade blades and projecting tenant bays cannot intersect their signs.
+    detail_japanese_building_life(doc,variant);
 }
 } // namespace metroplex::assets

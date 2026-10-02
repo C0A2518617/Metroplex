@@ -36,7 +36,8 @@ enum class VisualTuningId : std::size_t {
     VegetationColorVariation, VegetationFarBlend, NightNearDensity, NightFarDensity,
     AtmosphereClose, AtmosphereBlock, AtmosphereDistrict, AtmosphereCity,
     AtmosphereMetropolitan, AtmosphereNational, GpuPostQualityLimit,
-    TsunamiBandWidth, MidDetailDensity, NightAmbient, Count
+    TsunamiBandWidth, MidDetailDensity, NightAmbient,
+    ColorContrast, ColorSaturation, ColorTemperature, ColorVignette, ColorGrain, Count
 };
 
 struct VisualTuningDescriptor {
@@ -116,6 +117,11 @@ inline constexpr std::array<VisualTuningDescriptor,
     {VisualTuningId::TsunamiBandWidth, "tsunamiBandWidth", "disaster", "津波の波面幅", .25F, 3.0F, .05F, 1.0F},
     {VisualTuningId::MidDetailDensity, "midDetailDensity", "cityDetail", "中景の小物密度", 0.0F, 2.0F, .05F, .35F},
     {VisualTuningId::NightAmbient, "nightAmbient", "lighting", "夜間の環境光", .25F, 1.5F, .05F, .65F},
+    {VisualTuningId::ColorContrast, "colorContrast", "lighting", "コントラスト", .5F, 1.5F, .05F, 1.05F},
+    {VisualTuningId::ColorSaturation, "colorSaturation", "lighting", "彩度", 0.0F, 2.0F, .05F, .95F},
+    {VisualTuningId::ColorTemperature, "colorTemperature", "lighting", "色温度", -1.0F, 1.0F, .05F, .05F},
+    {VisualTuningId::ColorVignette, "colorVignette", "lighting", "周辺減光", 0.0F, 1.0F, .05F, 0.0F},
+    {VisualTuningId::ColorGrain, "colorGrain", "lighting", "フィルム粒子", 0.0F, 1.0F, .05F, 0.0F},
 }};
 
 [[nodiscard]] constexpr std::span<const VisualTuningDescriptor> visual_tuning_descriptors() noexcept {

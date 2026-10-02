@@ -49,6 +49,11 @@ struct PopulationAggregate {
     auto operator<=>(const PopulationAggregate&) const = default;
 };
 
+// Household demand follows adult composition rather than assigning every
+// three unrelated residents to one household. Children share adult homes;
+// elderly households have a higher single-person share.
+[[nodiscard]] std::uint64_t estimated_households(const PopulationAggregate& population) noexcept;
+
 struct WorldConfig {
     std::uint64_t population = 0;
     std::uint32_t chunk_count = 0;
@@ -185,6 +190,8 @@ private:
 
 class ChunkWorld {
 public:
+    bool apply_age_transitions(std::size_t chunk_index, std::uint64_t adults,
+        std::uint64_t retirees) noexcept;
     explicit ChunkWorld(WorldConfig config);
     ChunkWorld(WorldConfig config, std::span<const ChunkCoord> coordinates);
 

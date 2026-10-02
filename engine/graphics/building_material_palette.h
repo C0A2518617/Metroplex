@@ -55,14 +55,14 @@ inline std::array<float, 3> authored_building_material_color(
     if (!mineral_wall) return base;
     constexpr std::array<std::array<float, 3>, 9> wall_colors{{
         {0.98F, 0.95F, 0.87F}, // warm white render
-        {0.91F, 0.78F, 0.55F}, // cream ochre
-        {0.67F, 0.77F, 0.83F}, // blue-gray ceramic
-        {0.49F, 0.68F, 0.80F}, // faded blue
-        {0.59F, 0.76F, 0.65F}, // sage green
+        {0.86F, 0.81F, 0.70F}, // beige render
+        {0.73F, 0.76F, 0.76F}, // pale gray ceramic
+        {0.57F, 0.59F, 0.60F}, // weathered gray
+        {0.63F, 0.65F, 0.59F}, // gray olive
         {0.33F, 0.38F, 0.43F}, // charcoal
-        {0.80F, 0.51F, 0.40F}, // terracotta
-        {0.85F, 0.69F, 0.62F}, // salmon mineral finish
-        {0.42F, 0.64F, 0.65F}, // muted teal
+        {0.55F, 0.43F, 0.34F}, // brown mineral finish
+        {0.75F, 0.70F, 0.61F}, // warm stone
+        {0.38F, 0.35F, 0.31F}, // dark brown siding
     }};
     // District selects a family, each persisted building selects a nearby
     // member. Previously all buildings in a 64m block shared one wall cast.

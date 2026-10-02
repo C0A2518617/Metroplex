@@ -116,7 +116,7 @@ foreach ($item in $selectedSpecimens) {
     $arguments = @("$switch=`"$captureDir`"","--quality-kind=$($item.Kind)","--quality-index=$($item.Index)","--time-of-day=$hourText",'--quality-audit-fit')
     if ($Appearance) { $arguments += "--quality-appearance=$Appearance" }
     if ($Rear) { $arguments += '--quality-rear' }
-    if ($item.Kind -in @('road-vehicle','pedestrian')) { $arguments += '--flat-terrain' }
+    if ($item.Kind -in @('road-vehicle','pedestrian','vehicle-style')) { $arguments += '--flat-terrain' }
     $profile = Join-Path $captureDir 'profile'
     New-Item -ItemType Directory -Force -Path $profile | Out-Null
     $savedLocalAppData = $env:LOCALAPPDATA
@@ -145,10 +145,13 @@ foreach ($item in $selectedSpecimens) {
             throw "Runtime document label mismatch: index $($item.Index), expected '$($item.DocumentName)', got '$runtimeName'"
         }
     }
-    $bmp=Get-ChildItem -LiteralPath $captureDir -Filter '*.bmp' | Select-Object -First 1
-    if (!$bmp) { throw "Capture did not emit a bitmap: $($item.Kind) $($item.Index)" }
+    $captureImage=Get-ChildItem -LiteralPath $captureDir -File |
+        Where-Object { $_.Extension -in @('.png','.bmp') } |
+        Sort-Object @{Expression={if($_.Extension -eq '.png'){0}else{1}}} |
+        Select-Object -First 1
+    if (!$captureImage) { throw "Capture did not emit an image: $($item.Kind) $($item.Index)" }
     New-Item -ItemType Directory -Force -Path (Split-Path $destination -Parent) | Out-Null
-    $image=[System.Drawing.Image]::FromFile($bmp.FullName)
+    $image=[System.Drawing.Image]::FromFile($captureImage.FullName)
     try { $image.Save($destination,[System.Drawing.Imaging.ImageFormat]::Png) } finally { $image.Dispose() }
     Write-Output "OK $relative"
 }

@@ -57,7 +57,9 @@ describe('native monthly population flow chart',()=>{
     const ui=fixture();ui.window.applyHistorySnapshot(history());ui.api.drawChart('populationFlows');
     expect(ui.api.view.series.map((s:any)=>s.rawValues)).toEqual([[null,4,0,3],[null,8,1,6],[null,2,1,2],[null,4,1,3],[null,6,-1,4]]);
     expect(ui.api.view.unit).toBe('人/月');expect(ui.api.view.min).toBeLessThan(-1);expect(ui.api.view.max).toBeGreaterThan(8);
-    expect(ui.node('populationChartNote').textContent).toContain('直前に完了した都市月');
+    expect(ui.node('populationChartNote').textContent).toContain('表示月の出生・転入・死亡・転出');
+    expect(ui.node('populationChartNote').textContent).toContain('当月は途中の累計');
+    expect(ui.node('populationChartNote').textContent).toContain('月末に確定');
     expect(ui.node('statsChart').innerHTML).not.toContain('NaN');
   });
   it('keeps old-save gaps, missing fields, invalid data and mismatched dates unavailable',()=>{
@@ -84,7 +86,15 @@ describe('native monthly population flow chart',()=>{
     ui.node('statsChart').listeners.click({clientX:54,clientY:100});expect(ui.api.view.comparisonIndex).toBe(0);
     ui.node('statsChart').listeners.mousemove({clientX:626,clientY:100});
     expect(ui.node('chartTip').innerHTML).toContain('1950/03');expect(ui.node('chartTip').innerHTML).toContain('Baseline -1');
-    ui.node('chartCompare').onclick!();expect(ui.api.view.comparisonIndex).toBe(-1);expect(ui.node('chartTip').classList.contains('show')).toBe(false);
+    ui.node('chartCompare').onclick!();expect(ui.api.view.comparisonIndex).toBe(-1);
+    // Redrawing preserves the hovered month and immediately refreshes its
+    // values. Clearing the comparison removes deltas without hiding that tip.
+    expect(ui.node('chartTip').classList.contains('show')).toBe(true);
+    expect(ui.node('chartTip').innerHTML).toContain('1950/04');
+    expect(ui.node('chartTip').innerHTML).not.toContain('Baseline');
+    expect(ui.node('chartTip').innerHTML).not.toContain('compared with');
+    ui.node('statsChart').listeners.mouseleave({});
+    expect(ui.node('chartTip').classList.contains('show')).toBe(false);
     ui.toggles.slice(0,4).forEach(n=>n.onclick!());ui.toggles[4].onclick!();expect(ui.api.view.series).toHaveLength(1);
   });
   it('leaves growth percentages unavailable for zero and negative net denominators',()=>{

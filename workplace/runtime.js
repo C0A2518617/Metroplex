@@ -291,64 +291,43 @@ window.enrichCityArticle = (source, locale) => {
     priorityScreen.querySelector('p').textContent=en?'3D rendering is off. Speed, pause, finances and graphs remain available.':'3D描画を停止中。速度・一時停止・財政・グラフは引き続き操作できます。';
     priorityButton.textContent=en?'F5 · Return to the city':'F5 · 街の表示に戻る';
   };
-  // Photo controls remain HTML-only: hiding the HUD never destroys WebView.
-  const photoPanel = document.createElement('section');
-  photoPanel.id = 'photoSettingsPanel';
-  photoPanel.hidden = true;
-  photoPanel.setAttribute('aria-label', 'Photo settings');
-  const photoEnglish = currentLocale().startsWith('en');
-  const pt = (ja, en) => photoEnglish ? en : ja;
-  photoPanel.style.cssText = 'position:absolute;left:18px;top:100px;width:300px;max-height:calc(100vh - 230px);overflow:auto;padding:16px;background:#192d38f5;color:#edf3f6;border:1px solid #7096a5;border-radius:6px;z-index:120;box-shadow:0 8px 30px #0008;font-size:14px;pointer-events:auto';
-  photoPanel.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><strong>${pt('撮影設定','Photo settings')}</strong><button id="photoPanelClose" aria-label="Close photo settings">×</button></div>
-    <p style="font-size:12px;line-height:1.5">${pt('街にカーソルを合わせてピントを調整。パネル上では追従を止めます。','Point at the city to focus. Focus tracking stops over the panel.')}</p>
-    <label>${pt('時刻','Time')} <input id="photoHour" aria-label="Hour" type="number" min="0" max="23" step="1" style="width:60px"> : <input id="photoMinute" aria-label="Minute" type="number" min="0" max="59" step="1" style="width:60px"></label>
-    <label style="display:block;margin:10px 0"><input id="photoTimeRunning" type="checkbox"> ${pt('時刻を進める（ゲーム停止中は停止）','Advance time (respects game pause)')}</label>
-    <label style="display:block;margin:10px 0"><input id="photoAutofocus" type="checkbox" checked> ${pt('カーソルに自動フォーカス','Cursor autofocus')}</label>
-    <label style="display:block;margin:10px 0">${pt('手動ピント距離 (m)','Manual focus distance (m)')} <input id="photoDepth" type="number" min="1" max="100000" value="250" style="width:90px"></label>
-    <label style="display:block;margin:10px 0">${pt('鮮明な範囲 ± (m)','Sharp range ± (m)')} <input id="photoRange" type="number" min="1" max="2000" value="50" style="width:90px"></label>
-    <label style="display:block;margin:10px 0">${pt('ボケの強さ','Blur strength')} <output id="photoBlurValue">1.00</output><input id="photoBlur" type="range" min="0" max="2" step="0.05" value="1" style="width:100%"></label>
-    <label style="display:block;margin:10px 0">${pt('撮影色調','Color grade')} <output id="photoGradeValue">1.00</output><input id="photoGrade" type="range" min="0" max="1" step="0.05" value="1" style="width:100%"></label>`;
-  document.getElementById('frame').appendChild(photoPanel);
-  const photoInput = id => document.getElementById(id);
+  const proCamera = window.MetroplexProCamera.create({send,currentLocale});
+  const photoPanel = proCamera.panel;
   let photoEnabled = false;
-  let photoEditingUntil = 0;
-  photoInput('photoPanelClose').addEventListener('click', () => { photoPanel.hidden = true; });
-  const publishPhotoLens = () => {
-    const inputs = ['photoDepth','photoRange','photoBlur','photoGrade'].map(photoInput);
-    if (inputs.some(input => !input.checkValidity() || input.value === '')) return;
-    photoEditingUntil = performance.now() + 350;
-    photoInput('photoDepth').disabled = photoInput('photoAutofocus').checked;
-    photoInput('photoBlurValue').value = Number(photoInput('photoBlur').value).toFixed(2);
-    photoInput('photoGradeValue').value = Number(photoInput('photoGrade').value).toFixed(2);
-    send({type:'photoSettings', autofocus:photoInput('photoAutofocus').checked,
-      depth:Number(photoInput('photoDepth').value), range:Number(photoInput('photoRange').value),
-      blur:Number(photoInput('photoBlur').value), grade:Number(photoInput('photoGrade').value)});
-  };
-  for (const id of ['photoAutofocus','photoDepth','photoRange','photoBlur','photoGrade'])
-    photoInput(id).addEventListener('input', publishPhotoLens);
-  const publishPhotoTime = () => {
-    if (['photoHour','photoMinute'].some(id => !photoInput(id).checkValidity() || photoInput(id).value === '')) return;
-    photoEditingUntil = performance.now() + 350;
-    send({type:'photoTime', minutes:Number(photoInput('photoHour').value)*60 + Number(photoInput('photoMinute').value),
-      running:photoInput('photoTimeRunning').checked});
-  };
-  for (const id of ['photoHour','photoMinute','photoTimeRunning'])
-    photoInput(id).addEventListener('input', publishPhotoTime);
   const updatePhotoPanel = state => {
     photoEnabled = !!state.photoMode;
-    if (photoPanel.contains(document.activeElement) || performance.now() < photoEditingUntil) return;
-    const minutes = Math.floor(Number(state.photoMinutes) || 0) % 1440;
-    photoInput('photoHour').value = Math.floor(minutes / 60);
-    photoInput('photoMinute').value = String(minutes % 60).padStart(2,'0');
-    photoInput('photoTimeRunning').checked = !!state.photoTimeRunning;
-    photoInput('photoAutofocus').checked = state.photoAutofocus !== false;
-    photoInput('photoDepth').disabled = state.photoAutofocus !== false;
-    for (const [id,key,fallback] of [['photoDepth','photoDepth',250],['photoRange','photoRange',50],['photoBlur','photoBlur',1],['photoGrade','photoGrade',1]])
-      photoInput(id).value = state[key] ?? fallback;
-    photoInput('photoBlurValue').value = Number(photoInput('photoBlur').value).toFixed(2);
-    photoInput('photoGradeValue').value = Number(photoInput('photoGrade').value).toFixed(2);
+    proCamera.update(state);
   };
+  const diagnosticsButton = document.getElementById('cityDiagnostics');
+  let diagnosticsExpanded = false;
+  try { diagnosticsExpanded = localStorage.getItem('metroplex.diagnosticsDisplay') === 'full'; } catch {}
+  const diagnosticsToggleLabel = () => currentLocale().startsWith('en') ?
+    (diagnosticsExpanded ? 'City diagnostics · Click to collapse' : 'City diagnostics · Click to show details') :
+    (diagnosticsExpanded ? '都市デバッグ情報・クリックで1行表示' : '都市デバッグ情報・クリックで詳細を表示');
+  const syncDiagnosticsDisplay = () => {
+    if (!diagnosticsButton) return;
+    diagnosticsButton.dataset.expanded = String(diagnosticsExpanded);
+    diagnosticsButton.setAttribute('aria-expanded', String(diagnosticsExpanded));
+    diagnosticsButton.setAttribute('aria-label', diagnosticsToggleLabel());
+    diagnosticsButton.title = diagnosticsToggleLabel();
+    const details = document.getElementById('diagnosticsDetails');
+    if (details) details.hidden = !diagnosticsExpanded;
+    const arrow = diagnosticsButton.querySelector('.diagnostics-toggle');
+    if (arrow) arrow.textContent = diagnosticsExpanded ? '▴' : '▾';
+    const hud = document.getElementById('cityStatusHud');
+    const hint = document.querySelector('.city-connection-hint');
+    if (hud && hint) hint.style.top = `${hud.getBoundingClientRect().bottom + 10}px`;
+  };
+  diagnosticsButton?.addEventListener('click', () => {
+    diagnosticsExpanded = !diagnosticsExpanded;
+    try { localStorage.setItem('metroplex.diagnosticsDisplay', diagnosticsExpanded ? 'full' : 'compact'); } catch {}
+    syncDiagnosticsDisplay();
+  });
+  // Let the native button handle Enter/Space without also forwarding game shortcuts.
+  for (const phase of ['keydown','keyup']) diagnosticsButton?.addEventListener(phase, event => {
+    if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+  });
+  syncDiagnosticsDisplay();
   let latestInspectionInfoView = '';
   let latestInspection = null;
   let inspectionMode = 'normal';
@@ -558,6 +537,14 @@ window.enrichCityArticle = (source, locale) => {
   };
   const inspectionStatus = (kind, rows, reasons) => {
     const byLabel = new Map(rows.map(row => [String(row?.label || ''), row]));
+    if (kind === 'vehicle' || kind === 'pedestrian') {
+      const motion = String(byLabel.get('移動状態')?.value || '');
+      return {tone:'good', label:motion || inspectionCopy('移動','Travel'),
+        title:inspectionCopy('街の移動を観察','Observe a trip'),
+        hint:inspectionCopy('出発地から目的地までの経路と現在の速度を確認できます。',
+          'Inspect the route and current speed from origin to destination.'),
+        occupancy:Number.NaN,condition:Number.NaN,utility:Number.NaN};
+    }
     const condition = percentageValue(byLabel.get('Condition')?.value);
     const utility = percentageValue(byLabel.get('Utility service')?.value);
     const access = percentageValue(byLabel.get('Accessibility')?.value);
@@ -1718,17 +1705,9 @@ window.enrichCityArticle = (source, locale) => {
     if (event.target.closest('#saveBtn')) send({ type: 'control', name: 'SaveCity' });
     else if (event.target.closest('#settingsBtn')) send({ type: 'control', name: 'OpenMenu' });
     else if (event.target.closest('#mapBtn, #overview')) send({ type: 'control', name: 'Overview' });
-    else if (event.target.closest('#cityCenterBtn')) send({ type: 'control', name: 'CityCenter' });
-    else if (event.target.closest('#hiResBtn')) send({ type: 'control', name: 'HighResolution' });
+    else if (event.target.closest('#cameraBtn')) send({ type: 'control', name: 'CityCenter' });
     else if (event.target.closest('#photoModeBtn')) {
-      if (event.shiftKey) {
-        photoPanel.hidden = !photoPanel.hidden;
-        if (!photoPanel.hidden) { photoEnabled = true; send({type:'photoMode',enabled:true}); }
-      } else {
-        photoEnabled = !photoEnabled;
-        send({type:'photoMode',enabled:photoEnabled});
-        if (!photoEnabled) photoPanel.hidden = true;
-      }
+      proCamera.toggle(event.shiftKey);
     }
     else if (event.target.closest('#heatBtn')) send({ type: 'control', name: 'ToggleDataPanel' });
     if (event.target.closest('#cityGuideBtn')) {
@@ -2081,6 +2060,31 @@ window.enrichCityArticle = (source, locale) => {
   utilityContract.appendChild(utilityContractHelp);
   utilityContract.appendChild(utilityContractToggle);
   document.body.appendChild(utilityContract);
+  let latestMarkerCamera = null;
+  // BEGIN ISSUE MARKER PROJECTION
+  function projectIssueMarker(marker, camera) {
+    if (!camera || camera.height < 0 || !Array.isArray(camera.rows) || camera.rows.length !== 16) return null;
+    const value = [marker.worldX - camera.x, marker.worldY, marker.worldZ - camera.z, 1];
+    if (!value.every(Number.isFinite)) return null;
+    const clip = Array.from({length:4},(_,r) => value.reduce((sum,v,c) => sum + camera.rows[r*4+c]*v,0));
+    if (clip[3] <= 0 || clip[2] < 0 || clip[2] > clip[3]) return null;
+    const x = .5 + .5*clip[0]/clip[3], y = .5 - .5*clip[1]/clip[3];
+    return x >= .02 && x <= .98 && y >= .14 && y <= .83 ? {x,y} : null;
+  }
+  // END ISSUE MARKER PROJECTION
+  const updateMarkerCamera = camera => {
+    latestMarkerCamera = camera;
+    const now = performance.now();
+    for (const entry of problemButtons.values()) {
+      const point = projectIssueMarker(entry.marker, camera);
+      entry.button.hidden = !point || now - entry.firstSeen < 1000;
+      if (!point) continue;
+      entry.button.style.left = `${point.x*100}%`;
+      entry.button.style.top = `${point.y*100}%`;
+      const scale = Math.max(.76,Math.min(1,1-Math.log2(Math.max(1,camera.height/120))*.09));
+      entry.button.style.transform = `translate(-50%,-100%) scale(${scale})`;
+    }
+  };
   const updateBuildingProblems = state => {
     const hudHidden = document.documentElement.classList.contains('hud-hidden');
     problemLayer.hidden = !state.cityActive || hudHidden;
@@ -2103,6 +2107,7 @@ window.enrichCityArticle = (source, locale) => {
         entry = {button, firstSeen:now}; problemButtons.set(key,entry); problemLayer.appendChild(button);
       }
       const label = `${marker.text || '建物の問題'}${marker.count > 1 ? `（周辺${marker.count}棟。クリックで代表建物を確認）` : ''}`;
+      entry.marker = marker;
       entry.button.title = label; entry.button.setAttribute('aria-label', label);
       entry.button.style.left = `${marker.x * 100}%`; entry.button.style.top = `${marker.y * 100}%`;
       const markerScale = Number.isFinite(marker.scale) ? Math.max(.76, Math.min(1, marker.scale)) : 1;
@@ -2110,7 +2115,10 @@ window.enrichCityArticle = (source, locale) => {
       entry.button.hidden = now - entry.firstSeen < 1000;
     }
     for (const [key, entry] of problemButtons) if (!live.has(key)) {entry.button.remove();problemButtons.delete(key);}
+    if (latestMarkerCamera) updateMarkerCamera(latestMarkerCamera);
     connectionHint.hidden = !state.cityActive || hudHidden;
+    const cityStatusBounds = document.getElementById('cityStatusHud')?.getBoundingClientRect();
+    if (cityStatusBounds) connectionHint.style.top = `${cityStatusBounds.bottom + 10}px`;
     const english = currentLocale() === 'en-US';
     connectionHint.textContent = state.externalConnected ?
       (english ? 'City connected · Vacant homes welcome new residents' : '外部接続あり · 移住には空き住宅が必要') :
@@ -2125,6 +2133,7 @@ window.enrichCityArticle = (source, locale) => {
   };
   window.chrome.webview.addEventListener('message', event => {
     const state = event.data;
+    if (state?.type === 'cityCamera') { updateMarkerCamera(state); return; }
     if (state?.type === 'citizenPolicyPreview') {
       window.applyCitizenPolicyPreview?.(state);
       return;
@@ -2139,6 +2148,7 @@ window.enrichCityArticle = (source, locale) => {
       return;
     }
     if (!state || state.type !== 'snapshot') return;
+    document.body.classList.toggle('store-capture', state.capturePresentation === true);
     const nativeLanguage = state.settings?.language;
     const nativeLocale = nativeLanguage === 'en' ? 'en-US' :
       nativeLanguage === 'ja' ? 'ja-JP' : '';
@@ -2146,19 +2156,12 @@ window.enrichCityArticle = (source, locale) => {
       window.MetroplexI18n?.setLocale(nativeLocale, { source:'native' });
     updateBuildingProblems(state);
     updatePhotoPanel(state);
-    const hiResButton = document.getElementById('hiResBtn');
     const photoButton = document.getElementById('photoModeBtn');
     if (photoButton) {
       photoButton.classList.toggle('active', !!state.photoMode);
       photoButton.setAttribute('aria-pressed', String(!!state.photoMode));
       photoButton.style.color = state.photoMode ? '#66ddff' : '';
       photoButton.style.boxShadow = state.photoMode ? 'inset 0 0 0 2px #66ddff' : '';
-    }
-    if (hiResButton) {
-      hiResButton.classList.toggle('active', !!state.highResolution);
-      hiResButton.setAttribute('aria-pressed', String(!!state.highResolution));
-      hiResButton.style.color = state.highResolution ? '#66ddff' : '';
-      hiResButton.style.boxShadow = state.highResolution ? 'inset 0 0 0 2px #66ddff' : '';
     }
     window.applyTitleScreen?.(state);
     window.applySystemScreens?.(state);
@@ -2220,15 +2223,17 @@ window.enrichCityArticle = (source, locale) => {
       button.setAttribute('aria-pressed', selected ? 'true' : 'false');
     });
     const performance = state.performance || {};
-    const performanceHud = document.getElementById('performanceHud');
+    const performanceHud = document.getElementById('cityDiagnostics');
     const performanceFps = document.getElementById('performanceFps');
     const performanceDetail = document.getElementById('performanceDetail');
     const performanceSimulationSpeed = document.getElementById('performanceSimulationSpeed');
     const performanceCameraPosition = document.getElementById('performanceCameraPosition');
     const performanceCameraRotation = document.getElementById('performanceCameraRotation');
+    const performanceCompactRotation = document.getElementById('performanceCompactRotation');
     const performanceTerrainState = document.getElementById('performanceTerrainState');
     if (performanceHud) {
       performanceHud.hidden = !performance.visible;
+      performanceHud.setAttribute('aria-label', diagnosticsToggleLabel());
       const fps = Math.max(0, Number(performance.fps) || 0);
       const cpu = Math.max(0, Number(performance.cpuMs) || 0);
       const gpu = Math.max(0, Number(performance.gpuMs) || 0);
@@ -2252,15 +2257,19 @@ window.enrichCityArticle = (source, locale) => {
         `CPU ${cpu.toFixed(1)} · GPU ${gpu.toFixed(1)} · SIM ${simulation.toFixed(1)} ms`;
       const coord = value => Number.isFinite(Number(value)) ? Math.round(Number(value)).toLocaleString() : '—';
       if (performanceCameraPosition) performanceCameraPosition.textContent =
-        `XYZ ${coord(performance.cameraX)}, ${coord(performance.cameraY)}, ${coord(performance.cameraZ)} m`;
+        `X ${coord(performance.cameraX)} / Y ${coord(performance.cameraY)} / Z ${coord(performance.cameraZ)} m`;
       if (performanceCameraRotation) performanceCameraRotation.textContent =
         `Rotate ${coord(performance.cameraYawDegrees)}° · Pitch ${coord(performance.cameraPitchDegrees)}°`;
+      if (performanceCompactRotation) performanceCompactRotation.textContent =
+        `Yaw ${coord(performance.cameraYawDegrees)}° · Pitch ${coord(performance.cameraPitchDegrees)}°`;
       if (performanceTerrainState) performanceTerrainState.textContent =
         `${performance.zoomBand || '—'} · H ${coord(performance.worldHeight)} m · Terrain ${coord(performance.terrainPages)} pages · ${performance.overviewReady ? 'LOD ready' : 'LOD loading'}`;
       const camera = `CAM ${Math.round(Number(performance.cameraYawDegrees) || 0)}° / ${Math.round(Number(performance.cameraPitchDegrees) || 0)}°`;
       const placement = performance.placementActive ?
         ` · 配置 ${Math.round(Number(performance.placementDegrees) || 0)}°` : '';
-      performanceHud.title = `${camera}${placement} · Target ${coord(performance.targetX)}, ${coord(performance.targetY)}, ${coord(performance.targetZ)} m · ${Math.round(Number(performance.drawCalls) || 0)} draws`;
+      performanceHud.title = `${diagnosticsToggleLabel()} · ${camera}${placement} · Target ${coord(performance.targetX)}, ${coord(performance.targetY)}, ${coord(performance.targetZ)} m · ${Math.round(Number(performance.drawCalls) || 0)} draws`;
+      const drawCalls = document.getElementById('performanceDrawCalls');
+      if (drawCalls) drawCalls.textContent = `Draw ${coord(performance.drawCalls)}`;
       performanceHud.classList.toggle('slow', fps > 0 && fps < 45);
     }
     const heatmapPanel = document.getElementById('heatmapPanel');
@@ -2317,10 +2326,10 @@ window.enrichCityArticle = (source, locale) => {
       NoisePollution:{ ja:'騒音', en:'Noise', unitJa:'ゲーム指数・dBではありません', unitEn:'Game index, not dB', min:'0', mid:'50', max:'100', ramp:'linear-gradient(90deg,#26cc73,#8c7550,#f21f26)' },
       WaterPollution:{ ja:'水質汚染・地表流出', en:'Water Pollution / Runoff', unitJa:'高いほど汚染・取水位置に注意', unitEn:'Higher is worse; check intake location', min:'0', mid:'50', max:'100', ramp:'linear-gradient(90deg,#26cc73,#8c7550,#f21f26)' },
       Development:{ ja:'開発圧力', en:'Development Pressure', unitJa:'指数', unitEn:'Index', min:'−1', mid:'0', max:'+1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
-      LandValue:{ ja:'土地価格', en:'Land Price', unitJa:'$/m²（対数）', unitEn:'$/m² (log)', min:'$55', mid:'$220', max:'$880+', ramp:'linear-gradient(90deg,#0d1a29 0%,#14597a 25%,#1aaeae 50%,#b3d140 75%,#ff731f 100%)' },
-      Transportation:{ ja:'交通量・混雑', en:'Traffic / Congestion', unitJa:'交通量/容量', unitEn:'Volume / Capacity', min:'0', mid:'0.75', max:'1.5', ramp:'linear-gradient(90deg,#19c76f,#a6d12f,#faac1a,#f14720,#b80a24)' },
+      LandValue:{ ja:'地区別地価指数', en:'District Land Price Index', unitJa:'基準100・地区単位（対数）', unitEn:'Base 100, district resolution (log)', min:'≤10', mid:'100', max:'≥1200', ramp:'linear-gradient(90deg,#0d1a29 0%,#14597a 25%,#1aaeae 50%,#b3d140 75%,#ff731f 100%)' },
+      Transportation:{ ja:'交通量・混雑', en:'Traffic / Congestion', unitJa:'最大方向の交通需要／容量（5段階）', unitEn:'Highest directional demand / capacity (5 bands)', min:'≤50%', mid:'80–100%', max:'>150%', ramp:'linear-gradient(90deg,#33b861 0% 20%,#b8d138 20% 40%,#faa81f 40% 60%,#f54d1f 60% 80%,#b81429 80% 100%)' },
       RailData:{ ja:'鉄道利用', en:'Rail Ridership', unitJa:'乗客/時', unitEn:'Passengers/h', min:'0', mid:'100', max:'10k', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' },
-      Freight:{ ja:'貨物流動', en:'Freight Flow', unitJa:'流動指数', unitEn:'Flow Index', min:'0', mid:'0.5', max:'1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
+      Freight:{ ja:'道路上の貨物交通量', en:'Freight on Roads', unitJa:'貨物車換算・道路区間（対数）', unitEn:'Truck equivalents, road segments (log)', min:'0', mid:'100', max:'10k', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' },
       UtilityData:{ ja:'電力', en:'Electricity', unitJa:'供給率', unitEn:'Service Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },
       PowerData:{ ja:'電力', en:'Electricity', unitJa:'供給率', unitEn:'Service Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },
       WaterData:{ ja:'上水', en:'Water', unitJa:'供給率', unitEn:'Service Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },

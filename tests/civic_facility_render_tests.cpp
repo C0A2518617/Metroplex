@@ -1,6 +1,7 @@
 #include "engine/graphics/civic_facility_render.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "shaders/vehicle_material.h"
 
 #include <array>
 #include <cmath>
@@ -171,6 +172,68 @@ bool same_positions(const metroplex::graphics::RoadRenderMesh& left,
     return true;
 }
 
+bool patrol_vehicle_ok(const metroplex::graphics::RoadRenderMesh& mesh,
+    const metroplex::civic::CivicFacility& facility,std::size_t& vertices,std::size_t& indices) {
+    using namespace metroplex::graphics;
+    vertices=0;indices=0;
+    if(mesh.structural_values.empty())return true;
+    if(!require(mesh.structural_values.size()==mesh.vertices.size(),"civic actor tags do not align with vertices"))return false;
+    if(!require(mesh.indices.size()%3U==0U,"civic actor has incomplete triangle indices"))return false;
+    for(const auto index:mesh.indices)
+        if(!require(index<mesh.vertices.size(),"civic actor index outside its vertex buffer"))return false;
+    unsigned white=0,black=0,panes=0,mirrors=0,roof_lights=0;
+    double low_x=100,high_x=-100,low_z=100,high_z=-100,low_y=100,high_y=-100;
+    const double c=std::cos(facility.rotation),s=std::sin(facility.rotation);
+    for(std::size_t i=0;i<mesh.vertices.size();++i){
+        const auto tag=mesh.structural_values[i];if(tag!=50U&&tag!=52U)continue;
+        const auto& v=mesh.vertices[i];++vertices;
+        if(!require(facility.service==metroplex::civic::CivicServiceType::Police,
+                "patrol appeared at a non-police facility") ||
+            !require((v.road_flags&(1U<<8U))!=0U&&(v.road_flags&(1U<<15U))!=0U,
+                "patrol lost actor material or authored normal flags"))return false;
+        const auto material=vehicle_material_from(v.road_flags);
+        if(!require(material>=vehicle_material_paint&&material<=vehicle_material_metal,
+                "patrol lost its explicit material"))return false;
+        const double dx=v.position[0]-facility.x,dz=v.position[2]-facility.z;
+        const double x=dx*c+dz*s,z=-dx*s+dz*c,y=v.position[1];
+        low_x=std::min(low_x,x);high_x=std::max(high_x,x);low_z=std::min(low_z,z);high_z=std::max(high_z,z);
+        low_y=std::min(low_y,y);high_y=std::max(high_y,y);
+        if(material==vehicle_material_paint){
+            white+=v.color[0]>.7F&&v.color[1]>.7F&&v.color[2]>.7F;
+            black+=v.color[0]<.04F&&v.color[1]<.04F&&v.color[2]<.04F;
+            if(!require(is_vehicle_clearcoat(tag,v.road_flags),"patrol paint lost its clearcoat"))return false;
+        }
+        panes+=is_vehicle_clear_glazing(tag,v.road_flags);
+        if(material==vehicle_material_glass&&std::abs(z+5.0)>.84&&y>1.3){
+            if(!require(!is_vehicle_clear_glazing(tag,v.road_flags),"patrol mirror became transparent"))return false;
+            ++mirrors;
+        }
+        if(tag==52U&&y>2.02){
+            ++roof_lights;
+            if(!require(v.color[0]>v.color[1]*4&&v.color[0]>v.color[2]*4,
+                    "Japanese patrol roof bar contains a blue or white emergency lamp"))return false;
+        }
+    }
+    for(std::size_t i=0;i<mesh.indices.size();i+=3U){
+        const auto tag=mesh.structural_values[mesh.indices[i]];
+        if(tag==50U||tag==52U){
+            indices+=3U;
+            if(!require(mesh.structural_values[mesh.indices[i+1]]==tag&&mesh.structural_values[mesh.indices[i+2]]==tag,
+                    "patrol triangle mixed building and vehicle semantics"))return false;
+        }
+    }
+    if(vertices==0)return true;
+    return require(vertices>=6000U&&vertices<=9000U&&indices<=27000U,
+            "parked patrol exceeded its independent medium-LOD budget") &&
+        require(white>24&&black>24&&panes>24&&mirrors>0&&roof_lights>0,
+            "patrol lost white/black paint, clear windows, mirrors or red lightbar") &&
+        require(low_x>-5.5&&high_x<-1.5&&low_z>-6.05&&high_z<-3.95,
+            "patrol no longer fits the reserved bay beside the public walk") &&
+        require(high_x-low_x>3.65&&high_x-low_x<3.80&&high_z-low_z>1.80&&high_z-low_z<2.05&&
+            std::abs(low_y-.225)<.002&&high_y>2.25&&high_y<2.40,
+            "patrol lost full-size proportions or tyre contact with the paved apron");
+}
+
 } // namespace
 
 int main() {
@@ -206,11 +269,15 @@ int main() {
                 metroplex::civic::CivicFacilityArchetype::Major;
             facility.x=31.5; facility.z=-19.2; facility.rotation=.47;
             const auto model=build_civic_facility_mesh(facility,nullptr);
+            std::size_t patrol_vertices=0,patrol_indices=0;
+            if(!patrol_vehicle_ok(model,facility,patrol_vertices,patrol_indices) ||
+                !require((patrol_vertices>0)==(facility.service==CivicServiceType::Police),
+                    "both police archetypes require their detailed patrol vehicle"))return 1;
             if(!require(model.vertices.size()>=2500 &&
-                    model.vertices.size()<=vertex_budgets[service][variant],
+                    model.vertices.size()-patrol_vertices<=vertex_budgets[service][variant],
                     "civic assembly outside its bounded detailed geometry budget") ||
                !require(model.indices.size()%3==0 &&
-                    model.indices.size()<=index_budgets[service][variant],
+                    model.indices.size()-patrol_indices<=index_budgets[service][variant],
                     "civic triangle budget exceeded")) return 1;
             std::set<std::uint32_t> textures;
             std::size_t authored=0,scheduled=0;
@@ -235,7 +302,7 @@ int main() {
             const auto leaves=masked_leaf_vertices(model);
             if(!require(leaves==tree_counts[service]*528U,
                     "civic planted crowns lost the shared masked geometry") ||
-               !require(authored*100/(model.vertices.size()-leaves)>=95,
+               !require(authored*100/(model.vertices.size()-leaves-patrol_vertices)>=95,
                     "civic building lost authored materials") ||
                !require(textures.contains(15) && textures.contains(32) &&
                     textures.contains(34) && textures.contains(44),
@@ -253,8 +320,8 @@ int main() {
                     "civic geometry is not deterministic")) return 1;
             const auto preview=build_civic_facility_preview_mesh(facility.service,
                 facility.archetype,facility.x,facility.z,facility.rotation,nullptr,true);
-            if(!require(same_positions(model,preview),
-                    "civic preview changed committed geometry")) return 1;
+            if(!require(same_positions(model,preview) && model.structural_values==preview.structural_values,
+                    "civic preview changed committed geometry or vehicle tags")) return 1;
             for(std::size_t i=0;i<model.vertices.size();++i)
                 if(!require(std::abs(preview.vertices[i].color[3]-.48F)<1e-6F &&
                         preview.vertices[i].road_flags==model.vertices[i].road_flags &&

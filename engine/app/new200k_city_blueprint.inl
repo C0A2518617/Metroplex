@@ -80,6 +80,38 @@ PopulationCityBlueprint make_new200k_blueprint(PopulationCityConfig config) {
     #include "engine/app/new200k_dense_streets.inl"
     #include "engine/app/new200k_dense_infill.inl"
 
+    // Short inherited access lanes end inside a block. They share a real
+    // junction with the public street and receive the same frontage pass as
+    // every other road, so the houses at the end remain reachable.
+    const auto through_street_count=strokes.size();
+    unsigned access_lane_count=0;
+    const auto reserved_station=central_station_layout_for(config);
+    for(std::size_t i=0;i<through_street_count && access_lane_count<24;++i) {
+        const auto street=strokes[i];
+        const auto random=mix(config.seed^i^0x414343455353ULL);
+        const double length=std::hypot(street.b.x-street.a.x,street.b.y-street.a.y);
+        if(street.profile!=local || length<60 || random%9!=0)continue;
+        const double t=.35+unit(random>>8)*.30;
+        const Point start{street.a.x+(street.b.x-street.a.x)*t,street.a.y+(street.b.y-street.a.y)*t};
+        const double side=random%2==0?1.0:-1.0;
+        const Point end{start.x-(street.b.y-street.a.y)/length*side*13.0,
+            start.y+(street.b.x-street.a.x)/length*side*13.0};
+        if(end.x<45 || end.x>1230 || end.y<45 || end.y>1200 || std::abs(end.y-rail_z)<42 ||
+            std::abs(end.x-terrain::new200k_river_x(end.y))<55)continue;
+        bool clear=true;
+        for(std::size_t other=0;other<strokes.size();++other) {
+            if(other==i)continue;
+            const auto& road=strokes[other];
+            const double dx=road.b.x-road.a.x,dz=road.b.y-road.a.y;
+            const double fraction=std::clamp(((end.x-road.a.x)*dx+(end.y-road.a.y)*dz)/(dx*dx+dz*dz),0.0,1.0);
+            if(std::hypot(end.x-road.a.x-fraction*dx,end.y-road.a.y-fraction*dz)<10) {clear=false;break;}
+        }
+        for(const auto& site:std::array<building::ParcelFootprint,3>{reserved_station.hall,
+                reserved_station.street_plaza,reserved_station.opposite_landing})
+            if(line_intersects_expanded_footprint(site,start,end,4.0))clear=false;
+        if(clear) {strokes.push_back({start,end,local});++access_lane_count;}
+    }
+
     const auto cross=[](Point a,Point b){return a.x*b.y-a.y*b.x;};
     // Split every geometric intersection, including T-junctions; visual
     // crossing without shared routable authority would leave disconnected roads.
@@ -210,6 +242,99 @@ PopulationCityBlueprint make_new200k_blueprint(PopulationCityConfig config) {
             } else result.parcel_formation[parcel.chunk_index].candidates.push_back(parcel.formation);
             result.parcels.push_back(parcel);index_parcel(result.parcels.size()-1);
         }
+    }
+    // The shallow railway-facing lots need their own frontage pass: an
+    // ordinary 8--10 m-deep house cannot fit between a 6.5 m street and the
+    // rail reserve. Leaving every rejected lot as lawn made the side streets
+    // read as a landscaped boulevard rather than a Japanese railway edge.
+    #include "engine/app/new200k_railside_lots.inl"
+    // Parking needs a usable driveway outside the public junction/crosswalk
+    // envelope. A road-fronting rectangle alone does not guarantee access:
+    // acute corners can consume most of a short segment's sidewalk. Keep
+    // those parcels as quiet gravel gardens, rather than inaccessible bays.
+    graphics::RoadNodeRenderCache parking_junctions;
+    for(const auto& parcel:result.parcels)
+        if(!parcel.buildable&&!parcel.civic_site&&parcel.open_space==OpenSpaceType::ParkingLot)
+            parking_junctions.mark_segment_created(parcel.formation.road_id);
+    parking_junctions.rebuild(result.roads);
+    for(auto& parcel:result.parcels) {
+        if(parcel.buildable||parcel.civic_site||parcel.open_space!=OpenSpaceType::ParkingLot)continue;
+        const auto& f=parcel.formation.footprint;
+        const auto* road=result.roads.find_segment(parcel.formation.road_id);
+        const auto* from=road?result.roads.find_node(road->from_node):nullptr;
+        const auto* to=road?result.roads.find_node(road->to_node):nullptr;
+        bool accessible=road&&from&&to&&road->grade==transport::RoadGrade::AtGrade&&
+            road->elevation_mode==transport::RoadElevationMode::FollowTerrain;
+        if(accessible) {
+            const double dx=to->position.x-from->position.x,dz=to->position.y-from->position.y;
+            const double length=std::hypot(dx,dz);
+            const double entry_station=((f.center_x-from->position.x)*dx+
+                (f.center_z-from->position.y)*dz)/std::max(.001,length);
+            const auto* cuts=parking_junctions.find_segment_cutbacks(road->id);
+            const double start=cuts&&cuts->from?std::min(cuts->from->distance,length*.49)+
+                cuts->from->marking_clearance:0.0;
+            const double end=length-(cuts&&cuts->to?std::min(cuts->to->distance,length*.49)+
+                cuts->to->marking_clearance:0.0);
+            const double entry_width=f.depth<10.5?f.width-.02:std::min(4.6,f.width-.02);
+            const double clearance=entry_width*.5+graphics::road_driveway_transition_length+.01;
+            accessible=entry_station-clearance>=start&&entry_station+clearance<=end;
+            if(accessible&&cuts) {
+                const auto pose=road_frontage_pose(result.roads,road->id,f.center_x,f.center_z);
+                const auto& runtime=transport::road_corridor_type(road->profile);
+                const double signed_lateral=((f.center_z-from->position.y)*dx-
+                    (f.center_x-from->position.x)*dz)/std::max(.001,length);
+                double sidewalk_width=0.0;
+                for(const auto& band:runtime.bands) {
+                    if(band.type!=corridor::CorridorElementType::Sidewalk)continue;
+                    if((band.minimum_offset+band.maximum_offset)*signed_lateral>0)
+                        sidewalk_width=band.maximum_offset-band.minimum_offset;
+                }
+                if(!pose||sidewalk_width<=.02)accessible=false;
+                else {
+                    const double outer=road_corridor_half_width(road->profile);
+                    const building::ParcelFootprint crossing{
+                        pose->closest_x-pose->front_x*(outer-sidewalk_width*.5),
+                        pose->closest_z-pose->front_z*(outer-sidewalk_width*.5),
+                        entry_width-.01,sidewalk_width-.01,pose->rotation};
+                    const auto crosses_carriageway=[&](const auto& endpoint) {
+                        if(!endpoint)return false;
+                        for(const auto& exclusion:endpoint->carriageway_exclusions) {
+                            graphics::parcel_ground::Polygon boundary;
+                            double winding=0;
+                            for(std::size_t i=0;i<exclusion.size();++i) {
+                                const auto a=exclusion[i],b=exclusion[(i+1)%exclusion.size()];
+                                boundary.push_back({a.x,a.y});winding+=a.x*b.y-b.x*a.y;
+                            }
+                            if(winding<0)std::reverse(boundary.begin(),boundary.end());
+                            if(graphics::parcel_ground::area(graphics::parcel_ground::intersect(
+                                graphics::parcel_ground::corners(crossing),boundary))>.0001)return true;
+                        }
+                        return false;
+                    };
+                    // At acute joins, an adjoining carriageway can clip an
+                    // outer sidewalk farther along than its centre cutback.
+                    // That exclusion is also authoritative for lot access.
+                    accessible=!crosses_carriageway(cuts->from)&&!crosses_carriageway(cuts->to);
+                }
+            }
+        }
+        if(!accessible)parcel.open_space=OpenSpaceType::VacantLot;
+    }
+    // Tall station residences survive frontage variation. Selecting from
+    // accepted lots keeps the skyline inside the same clearance authority;
+    // a rare random combination must not erase the district's height layer.
+    unsigned station_towers=0;
+    for(auto& parcel:result.parcels) {
+        if(station_towers>=3)break;
+        const auto& footprint=parcel.formation.footprint;
+        if(!parcel.buildable || parcel.planned_floor_count<4 ||
+            parcel.district!=CityDistrict::StationFront || footprint.center_z<710 ||
+            footprint.width<14 || footprint.depth<12 ||
+            parcel.formation.land_use==building::BuildingUse::Industrial)continue;
+        parcel.planned_floor_count=static_cast<std::uint16_t>(8+station_towers);
+        parcel.initial_capacity_weight=footprint.width*footprint.depth*parcel.planned_floor_count;
+        parcel.future_capacity_weight=parcel.initial_capacity_weight*1.15;
+        ++station_towers;
     }
     result.metrics=measure_population_city_blueprint(result);
     return result;

@@ -66,7 +66,7 @@ struct ResidentialHousingConfig {
     double affordability_income_reference = 1.0;
     double demand_realization_floor = 0.25;
     double demand_realization_rate = 0.20;
-    bool allow_overcrowding = false;
+    bool allow_overcrowding = true;
 };
 
 struct HousingMarketInput {

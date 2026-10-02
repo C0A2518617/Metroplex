@@ -408,7 +408,7 @@ window.applySystemScreens = state => {
   document.getElementById('settingsVsync').textContent = `VSync ${settings.vsync ? 'ON' : 'OFF'}`;
   const performanceButton = document.getElementById('settingsPerformanceOverlay');
   if (performanceButton) {
-    performanceButton.textContent = localized(settings.performanceOverlay ? 'FPS表示 ON' : 'FPS表示 OFF');
+    performanceButton.textContent = localized(settings.performanceOverlay ? 'デバッグ情報 ON' : 'デバッグ情報 OFF');
     performanceButton.classList.toggle('selected', Boolean(settings.performanceOverlay));
     performanceButton.setAttribute('aria-pressed', settings.performanceOverlay ? 'true' : 'false');
   }
@@ -525,24 +525,6 @@ const toggleCityFeed = () => {
 };
 feedBtn.onclick = toggleCityFeed;
 if (cityFeedTicker) cityFeedTicker.onclick = toggleCityFeed;
-
-const cameraButton = document.getElementById('cameraBtn');
-const cameraMenu = document.getElementById('cameraMenu');
-if (cameraButton && cameraMenu) {
-  const setCameraMenuOpen = open => {
-    cameraMenu.hidden = !open;
-    cameraButton.setAttribute('aria-expanded', String(open));
-    cameraButton.classList.toggle('active', open);
-  };
-  cameraButton.addEventListener('click', event => {
-    event.stopPropagation();
-    setCameraMenuOpen(cameraMenu.hidden);
-  });
-  document.addEventListener('click', () => setCameraMenuOpen(false));
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !cameraMenu.hidden) setCameraMenuOpen(false);
-  });
-}
 
 // The lower ticker deliberately excludes crucial items. Those retain the
 // established toast/notification path; the ticker is calm ambient context.
@@ -2288,6 +2270,7 @@ const chartTip = document.getElementById('chartTip');
 const chartLegend = document.getElementById('chartLegend');
 const statsPeriod = document.getElementById('statsPeriod');
 const statsTransform = document.getElementById('statsTransform');
+const statsIncludeCurrent = document.getElementById('statsIncludeCurrent');
 const chartTransformNote = document.getElementById('chartTransformNote');
 const statsScaleLabel = document.getElementById('statsScaleLabel');
 const chartCompare = document.getElementById('chartCompare');
@@ -2296,6 +2279,7 @@ const chartSummary = document.getElementById('chartSummary');
 const chartAnnotations = document.getElementById('chartAnnotations');
 let chartComparisonMonth = null;
 let chartMonths = [];
+let chartCurrentMonth = null;
 let policyAnnotations = [];
 const popSeries = {
   population:           { name:'総人口', color:'#37c7ff', values:[] },
@@ -2338,7 +2322,10 @@ const zoningSeries = {
   zoningIndustrialProperties:  { name:'工業 物件', color:'#a57424', values:[0,0] },
   zoningOfficeTotal:           { name:'オフィス 合計', color:'#c984ff', values:[0,0] },
   zoningOfficePlanned:         { name:'オフィス 予定', color:'#e0b5ff', values:[0,0] },
-  zoningOfficeProperties:      { name:'オフィス 物件', color:'#8650b8', values:[0,0] }
+  zoningOfficeProperties:      { name:'オフィス 物件', color:'#8650b8', values:[0,0] },
+  zoningMixedTotal:            { name:'混合 合計', color:'#ffb16c', values:[] },
+  zoningMixedPlanned:          { name:'混合 予定', color:'#ffd39f', values:[] },
+  zoningMixedProperties:       { name:'混合 物件', color:'#b97532', values:[] }
 };
 const jobSeries = {
   jobsResidentialAvailable: { name:'求人 R', color:'#9af0b3', values:[0,0] },
@@ -2397,7 +2384,8 @@ const landValueSeries = {
   landValueResidential: { name:'住宅地価', color:'#50d47b', values:[] },
   landValueCommercial:  { name:'商業地価', color:'#37c7ff', values:[] },
   landValueIndustrial:  { name:'工業地価', color:'#e8bf55', values:[] },
-  landValueOffice:      { name:'オフィス地価', color:'#c984ff', values:[] }
+  landValueOffice:      { name:'オフィス地価', color:'#c984ff', values:[] },
+  landValueMixed:       { name:'混合用途地価', color:'#ffb16c', values:[] }
 };
 const policyTaxSeries = {
   taxRateResidentialTarget:    { name:'住宅税 決定', color:'#9af0b3', values:[] },
@@ -2475,7 +2463,7 @@ function renderUtilityManagement() {
   });
 }
 const utilityChartGroups = {
-  powerSources:{label:'自前発電・外部受電',unit:'電力単位',series:{
+  powerSources:{label:'自前発電・外部受電',unit:'MW',series:{
     powerLocalCapacity:{name:'自前の発電能力',color:'#50d47b',values:[]},
     powerImportCapacity:{name:'外部契約の供給能力',color:'#ffe18a',values:[]},
     powerLocalGeneration:{name:'自前の実発電量',color:'#37c7ff',values:[]},
@@ -2491,7 +2479,7 @@ const utilityChartGroups = {
     utilityBilledCost:{name:'直近会計のインフラ総費用',color:'#eaf4fb',values:[]}
   }},
   power: {
-    label:'電力需給', unit:'電力単位', series:{
+    label:'電力需給', unit:'MW', series:{
       powerCapacity: { name:'供給可能な発電能力（外部含む）', color:'#50d47b', values:[] },
       powerGeneration: { name:'実発電・受電量', color:'#c984ff', values:[] },
       powerConsumption: { name:'電力消費（到達分）', color:'#37c7ff', values:[] },
@@ -2501,14 +2489,14 @@ const utilityChartGroups = {
     }
   },
   powerDemandMix: {
-    label:'電力需要の内訳', unit:'電力単位', series:{
+    label:'電力需要の内訳', unit:'MW', series:{
       powerResidentialDemand: { name:'住宅の電力需要', color:'#50d47b', values:[] },
       powerServicesDemand: { name:'商業・オフィスの電力需要', color:'#c984ff', values:[] },
       powerIndustrialDemand: { name:'工業の電力需要', color:'#37c7ff', values:[] }
     }
   },
   water: {
-    label:'上水需給', unit:'水量単位', series:{
+    label:'上水需給', unit:'m³/日', series:{
       waterCapacity: { name:'給水可能量', color:'#50d47b', values:[] },
       waterConsumption: { name:'水消費（到達分）', color:'#c984ff', values:[] },
       waterDemand: { name:'水需要', color:'#37c7ff', values:[] },
@@ -2518,7 +2506,7 @@ const utilityChartGroups = {
     }
   },
   sewage: {
-    label:'下水処理', unit:'水量単位', series:{
+    label:'下水処理', unit:'m³/日', series:{
       sewageGenerated: { name:'下水発生量', color:'#50d47b', values:[] },
       sewageCollected: { name:'下水回収量', color:'#c984ff', values:[] },
       sewageTreated: { name:'下水処理量', color:'#37c7ff', values:[] },
@@ -2528,13 +2516,19 @@ const utilityChartGroups = {
     }
   },
   waste: {
-    label:'ごみ処理', unit:'人相当', series:{
-      wasteGenerated: { name:'ごみ発生量（人口換算）', color:'#50d47b', values:[] },
+    label:'ごみ処理', unit:'t/日', series:{
+      wasteGenerated: { name:'ごみ発生量', color:'#50d47b', values:[] },
       wasteCapacity: { name:'ごみ処理能力', color:'#c984ff', values:[] },
-      wasteProcessed: { name:'処理できるごみ量', color:'#37c7ff', values:[] },
+      wasteProcessed: { name:'実際に処分したごみ量', color:'#37c7ff', values:[] },
       wasteUnprocessed: { name:'ごみ処理不足', color:'#ffe18a', values:[] },
       wasteLandfillCapacity: { name:'埋立施設の処理能力', color:'#ff667a', values:[] },
       wasteIncineratorCapacity: { name:'焼却施設の処理能力', color:'#ffb16c', values:[] }
+    }
+  },
+  wasteStock: {
+    label:'ごみ在庫・埋立残容量', unit:'t', series:{
+      wasteBacklog: {name:'未処理ごみ・焼却灰',color:'#ff667a',values:[]},
+      wasteLandfillRemaining: {name:'埋立残容量',color:'#50d47b',values:[]}
     }
   },
   utilityService: {
@@ -2578,7 +2572,7 @@ const chartData = {
   zoning:  { label:'ゾーニング', unit:'区画' },
   jobs:    { label:'求人・雇用', unit:'人' },
   traffic: { label:'最大道路混雑率', unit:'%', color:'#ff5a65', values:[0,0], name:'混雑率' },
-  transit: { label:'鉄道旅客数', unit:'人', color:'#c984ff', values:[0,0], name:'鉄道旅客数' },
+  transit: { label:'鉄道輸送量（時間当たり）', unit:'人/時', color:'#c984ff', values:[0,0], name:'鉄道輸送量' },
   money:   { label:'手元資金', unit:'$', color:'#a9e65f', values:[0,0], name:'資金' },
   net:     { label:'会計収支', unit:'$', color:'#74d79a', values:[0,0], name:'収支' },
   gdp:     { label:'都市総生産', unit:'$', color:'#ffb16c', values:[], name:'都市総生産' },
@@ -2586,6 +2580,8 @@ const chartData = {
 };
 window.applyHistorySnapshot = (history, calendar = {}) => {
   if (!history) return;
+  chartCurrentMonth = Number(calendar.year) > 0 && Number(calendar.month) >= 1 && Number(calendar.month) <= 12
+    ? `${calendar.year}/${String(calendar.month).padStart(2,'0')}` : null;
   const normalized = values => {
     if (!Array.isArray(values)) return [];
     const result = values.map(Number);
@@ -2594,11 +2590,12 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
   const nonnegativeHistory = values => {
     const result = normalized(values);
     const firstRecorded = result.findIndex(value => value >= 0);
-    return firstRecorded < 0 ? [] : result.slice(firstRecorded);
+    return firstRecorded < 0 ? [] : result.slice(firstRecorded).map(value => value >= 0 ? value : null);
   };
   const monthlyFlow = values => {
     const totals = nonnegativeHistory(values);
-    return totals.map((value, index) => Math.max(0, value - (index > 0 ? totals[index - 1] : 0)));
+    return totals.map((value, index) => index > 0 && Number.isFinite(value) &&
+      Number.isFinite(totals[index - 1]) && value >= totals[index - 1] ? value - totals[index - 1] : null);
   };
   popSeries.population.values = normalized(history.population);
   const flows = populationFlowHistory(history);
@@ -2616,17 +2613,20 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
   Object.keys(labourSeries).forEach(key => labourSeries[key].values = normalized(history[key]));
   Object.keys(housingSeries).forEach(key => housingSeries[key].values = normalized(history[key]));
   Object.keys(demandSeries).forEach(key => demandSeries[key].values = normalized(history[key]));
-  Object.keys(vacancySeries).forEach(key => vacancySeries[key].values = normalized(history[key]));
+  Object.keys(vacancySeries).forEach(key => vacancySeries[key].values = nonnegativeHistory(history[key]));
   Object.keys(rejectionSeries).forEach(key => rejectionSeries[key].values = normalized(history[key]));
   constructionSeries.constructionStartsMonthly.values = monthlyFlow(history.constructionStartsTotal);
   constructionSeries.constructionCompletionsMonthly.values = monthlyFlow(history.constructionCompletionsTotal);
   constructionSeries.buildingsUnderConstruction.values = nonnegativeHistory(history.buildingsUnderConstruction);
   Object.values(utilityChartGroups).forEach(group =>
-    Object.keys(group.series).forEach(key => group.series[key].values = nonnegativeHistory(history[key])));
+    Object.keys(group.series).forEach(key => {
+      const scale = group.unit === 'MW' ? 0.001 : group.unit === 'm³/日' ? 0.20 : group.unit === 't/日' ? 0.001 : 1;
+      group.series[key].values = nonnegativeHistory(history[key]).map(value => value === null ? null : value * scale);
+    }));
   const pressureLength = Math.max(2, demandSeries.demandResidential.values.length);
   demandSeries.developmentThreshold.values = Array(pressureLength).fill(44);
   Object.keys(financeFlowSeries).forEach(key => financeFlowSeries[key].values = normalized(history[key]));
-  Object.keys(zoningSeries).forEach(key => zoningSeries[key].values = normalized(history[key]));
+  Object.keys(zoningSeries).forEach(key => zoningSeries[key].values = nonnegativeHistory(history[key]));
   Object.keys(jobSeries).forEach(key => jobSeries[key].values = normalized(history[key]));
   Object.keys(landValueSeries).forEach(key => landValueSeries[key].values = nonnegativeHistory(history[key]));
   Object.keys(policyTaxSeries).forEach(key => policyTaxSeries[key].values = nonnegativeHistory(history[key]));
@@ -2634,6 +2634,8 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
   Object.keys(policyOutcomeSeries).forEach(key => policyOutcomeSeries[key].values = nonnegativeHistory(history[key]));
   chartData.unemployment.values = normalized(history.unemploymentRate);
   chartData.traffic.values = normalized(history.congestion);
+  chartData.traffic.averageValues = nonnegativeHistory(history.averageCongestion);
+  chartData.traffic.congestedValues = nonnegativeHistory(history.congestedRoadShare);
   chartData.transit.values = normalized(history.railRidership);
   chartData.money.values = normalized(history.cash);
   chartData.net.values = normalized(history.net);
@@ -2849,6 +2851,11 @@ function seriesFor(key) {
   }
   if (key === 'populationFlows')
     return selectedStatsSeries('#populationFlowsSubs', populationFlowSeries).map(series => ({ ...series, unit:'人/月' }));
+  if (key === 'traffic') return [
+    {name:'最大混雑率',color:'#ff5a65',values:chartData.traffic.values,unit:'%'},
+    {name:'容量・延長加重平均',color:'#e8bf55',values:chartData.traffic.averageValues || [],unit:'%'},
+    {name:'混雑区間の延長割合',color:'#37c7ff',values:chartData.traffic.congestedValues || [],unit:'%'}
+  ];
   if (key === 'zoning')
     return selectedStatsSeries('#zoningSubs', zoningSeries).map(series => ({ ...series, unit:'区画' }));
   if (key === 'jobs')
@@ -2880,15 +2887,22 @@ function seriesFor(key) {
 }
 
 function drawChart(key) {
-  hideChartTip();
+  hideChartTip(chartHoverPointer?.key !== key);
   const report=document.getElementById('utilityManagementReport');
   const reporting=key==='utilityReport';
   const populationNote = document.getElementById('populationChartNote');
   if (populationNote) {
-    populationNote.hidden = key !== 'pop' && key !== 'populationFlows';
+    populationNote.hidden = !['pop','populationFlows','landValue','gdp','traffic','transit'].includes(key);
     populationNote.textContent = uiText(key === 'populationFlows'
-      ? '各時点で直前に完了した都市月の実績です。出生・転入は増加、死亡・転出は減少の人数です。純増減＝出生＋転入−死亡−転出。未記録の月は空白で、過去の値は推計しません。'
-      : '月ごとの人口の時点値です。月間の出生・転入・死亡・転出は「人口動態（月次）」で確認できます。');
+      ? '表示月の出生・転入・死亡・転出です。当月は途中の累計で、月末に確定します。人口の同じ月末との差を照合できます。純増減＝出生＋転入−死亡−転出。未記録の月は空白です。'
+      : '各月末の人口です。当月は現在値で、人口動態の当月累計と同じ時点です。');
+    const explanations = {
+      landValue:'地価は用途ごとの基準100に対する価格指数です。実区画の面積で加重します。用途間の実価格の高低を示す値ではありません。供給のない用途は空白です。',
+      gdp:'都市内の産出量を現在価格で評価し、輸入投入額を差し引いたモデルの名目付加価値です。輸出は産出の内訳で、二重加算しません。月末の産出率で、月間の累積額ではありません。',
+      traffic:'混雑率は需要÷道路容量です。100%で容量相当、1492%は最悪の道路・方向に容量の14.92倍の需要があるという意味です。全市平均と混雑区間の割合も併記します。',
+      transit:'鉄道の輸送量は人/時の需要推計です。月間の乗車人数や毎月の延べ実績ではありません。'
+    };
+    if (explanations[key]) populationNote.textContent = uiText(explanations[key]);
   }
   if(report)report.hidden=!reporting;
   statsChart.hidden=reporting;
@@ -2909,8 +2923,8 @@ function drawChart(key) {
   if (utilityNote) {
     utilityNote.hidden = !utilityChartGroups[key];
     utilityNote.textContent = uiText(key === 'waste'
-      ? 'ごみは人口換算の処理能力モデルです。処理量は能力から算出し、収集車の実績・埋立残量・累積ごみ量を表すものではありません。'
-      : '月ごとの時点値です（月間合計ではありません）。電力・水量はゲーム内単位で、MW・m³ではありません。発電能力と実発電・受電量には外部供給を含みます。');
+      ? 'ごみは道路接続・混雑と施設能力から収集量を計算します。未処理ごみと焼却灰は蓄積し、埋立地は残容量を消費します。生成量の基準は1人1kg/日です。'
+      : '月末の供給・需要の時点値です。当月は現在値。電力はMW、水量はm³/日です。基準需要は住宅1人1kW・上水1人200L/日。外部供給を含みます。');
     if(key==='utilityCosts')utilityNote.textContent=uiText('設備費は現在設備の月額、総費用は直近会計です。総費用には共通配給費も含むため、設備費の合計とは異なります。');
     const demandKey={power:'powerDemand',water:'waterDemand',sewage:'sewageGenerated',waste:'wasteGenerated'}[key];
     const capacityKey={power:'powerCapacity',water:'waterCapacity',sewage:'sewageTreatmentCapacity',waste:'wasteCapacity'}[key];
@@ -2938,28 +2952,33 @@ function drawChart(key) {
     : uiText('前月の値に対する増減率。指標の規模を揃えて比較できます。')) + ' ' +
     uiText('比較元が0以下・当月が負・履歴不足の場合は「—」。元が％の指標も相対変化率です。');
   const requestedPeriod = Number(statsPeriod?.value ?? 12);
+  const omitCurrent = !statsIncludeCurrent?.checked && chartMonths.at(-1) === chartCurrentMonth ? 1 : 0;
+  const displayMonths = omitCurrent ? chartMonths.slice(0,-1) : chartMonths;
   const availableCount = sourceSeries.length > 0
-    ? Math.min(chartMonths.length, Math.max(...sourceSeries.map(series => series.values.length)))
+    ? Math.max(0, Math.min(chartMonths.length, Math.max(...sourceSeries.map(series => series.values.length))) - omitCurrent)
     : 0;
   const visibleCount = requestedPeriod > 0 ? Math.min(requestedPeriod, availableCount) : availableCount;
   const series = sourceSeries.map(item => ({ ...item, originalUnit:item.unit,
-    rawValues:visibleCount ? transformChartValues(item.values, chartMonths, 'level').slice(-visibleCount) : [],
+    rawValues:visibleCount ? transformChartValues(item.values, chartMonths, 'level').slice(0,chartMonths.length-omitCurrent).slice(-visibleCount) : [],
     unit:growth ? 'growth%' : item.unit,
-    values:visibleCount ? transformChartValues(item.values, chartMonths, mode).slice(-visibleCount) : [] }));
-  const visibleMonths = visibleCount ? chartMonths.slice(-visibleCount) : [];
+    values:visibleCount ? transformChartValues(item.values, chartMonths, mode).slice(0,chartMonths.length-omitCurrent).slice(-visibleCount) : [] }));
+  const visibleMonths = visibleCount ? displayMonths.slice(-visibleCount) : [];
   const all = series.flatMap(s => s.values).filter(Number.isFinite);
   const regionSel = document.getElementById('statsRegion');
   const regionName = regionSel?.tagName === 'SELECT'
     ? regionSel.options[regionSel.selectedIndex].text
     : (regionSel?.textContent || '全市');
   const periodName = statsPeriod?.options[statsPeriod.selectedIndex]?.text ?? '直近12か月';
-  statsChartLabel.textContent = uiText(chartData[key].label) + ' · ' + modeName + ' · ' + periodName + ' · ' + regionName;
+  statsChartLabel.textContent = uiText(chartData[key].label) + ' · ' + modeName + ' · ' + periodName + ' · ' + regionName +
+    ' · ' + uiText(statsIncludeCurrent?.checked ? '当月は途中の値' : '確定月のみ');
   chartLegend.innerHTML = (sourceSeries.length ? sourceSeries : requestedSeries)
     .map(s => `<span><i style="background:${s.color}"></i>${uiText(s.name)}</span>`).join('');
   statsChart.querySelectorAll('svg').forEach(s => s.remove());
   if (all.length === 0) {
     chartEmpty.hidden = false;
-    chartEmpty.textContent = growth ? uiText('成長率を計算できる履歴がありません。表示期間・比較元の値を確認してください。') : uiText('月が進むと履歴を表示します');
+    chartEmpty.textContent = omitCurrent && availableCount === 0
+      ? uiText('確定月の履歴はまだありません。「当月を含む」で途中値を表示できます。')
+      : growth ? uiText('成長率を計算できる履歴がありません。表示期間・比較元の値を確認してください。') : uiText('月が進むと履歴を表示します');
     chartSummary.innerHTML = '';
     chartAnnotations.innerHTML = '';
     statsScaleLabel.textContent = uiText('履歴なし');
@@ -2985,8 +3004,9 @@ function drawChart(key) {
       max = 200;
       ticks = [0, 50, 100, 150, 200];
     } else {
-      max = 100;
-      ticks = [0, 25, 50, 75, 100];
+      max = Math.max(100, Math.ceil(max / 25) * 25);
+      ticks = niceTicks(0, max, 4);
+      max = Math.max(max, ticks.at(-1));
     }
   } else {
     if (growth || key === 'populationFlows') {
@@ -3075,6 +3095,7 @@ function drawChart(key) {
     `<span>${annotation.month} · ${formatPolicyAnnotation(annotation)}</span>`).join('');
   chartView = { key, series, months:visibleMonths, unit, x0, y0, x1, y1,
     min, max, xAt, yAt, n, comparisonIndex, annotations:visibleAnnotations };
+  if (chartHoverPointer) updateChartHover(chartHoverPointer, true);
 }
 
 function svgPoint(svg, e) {
@@ -3082,19 +3103,26 @@ function svgPoint(svg, e) {
   pt.x = e.clientX; pt.y = e.clientY;
   return pt.matrixTransform(svg.getScreenCTM().inverse());
 }
-function hideChartTip() {
+let chartHoverPointer = null;
+function hideChartTip(clearPointer = true) {
+  if (clearPointer) chartHoverPointer = null;
   if (chartTip) chartTip.classList.remove('show');
   const hover = document.getElementById('chartHover');
   if (hover) hover.setAttribute('opacity', '0');
 }
-statsChart.addEventListener('mousemove', e => {
+function updateChartHover(e, preserveMonth = false) {
   if (!chartView) return;
   const svg = statsChart.querySelector('svg');
   if (!svg) return;
   const p = svgPoint(svg, e);
   const { x0, x1, n, series, months, unit, xAt, yAt, comparisonIndex, annotations } = chartView;
   let i = n === 1 ? 0 : Math.round((p.x - x0) / (x1 - x0) * (n - 1));
+  if (preserveMonth) {
+    i = months.indexOf(e.month);
+    if (i < 0) { hideChartTip(); return; }
+  }
   i = Math.max(0, Math.min(n - 1, i));
+  if (!preserveMonth) chartHoverPointer = {clientX:e.clientX,clientY:e.clientY,key:chartView.key,month:months[i]};
   const x = xAt(i);
   document.getElementById('chartHair').setAttribute('x1', x);
   document.getElementById('chartHair').setAttribute('x2', x);
@@ -3148,7 +3176,8 @@ statsChart.addEventListener('mousemove', e => {
   chartTip.style.left = left + 'px';
   chartTip.style.top = top + 'px';
   chartTip.style.transform = 'none';
-});
+}
+statsChart.addEventListener('mousemove', e => updateChartHover(e));
 statsChart.addEventListener('mouseleave', hideChartTip);
 statsChart.addEventListener('click', e => {
   if (!chartView) return;
@@ -4074,6 +4103,10 @@ document.querySelectorAll('.adv-act').forEach(btn => {
 });
 
 statsPeriod.onchange = () => {
+  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+  if (active) drawChart(active.dataset.chart);
+};
+if (statsIncludeCurrent) statsIncludeCurrent.onchange = () => {
   const active = document.querySelector('[data-nav="stats"] .side-tab.active');
   if (active) drawChart(active.dataset.chart);
 };

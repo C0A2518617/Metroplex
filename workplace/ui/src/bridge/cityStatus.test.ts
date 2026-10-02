@@ -45,6 +45,7 @@ function renderStatuses(statuses: Record<string, unknown>[], locale = "ja-JP") {
     querySelector: () => null, querySelectorAll: () => [], addEventListener() {},
   };
   const window = {
+    MetroplexProCamera: { create: () => ({panel:new ElementStub(),update() {},toggle() {}}) },
     MetroplexI18n: { locale }, addEventListener() {}, dispatchEvent() {},
     chrome: { webview: {
       postMessage() {},

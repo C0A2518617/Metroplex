@@ -156,12 +156,12 @@ TutorialSnapshot build_tutorial_snapshot(const game::TutorialState& state,
         }
     } else if (state.current == game::TutorialStepId::Civic && !context.civic_unlocked) {
         snapshot.instruction = "公共施設は集落マイルストーン到達で解禁されます。人口または開発床面積を増やしてください。";
-        snapshot.hint = "住宅を増やして集落マイルストーンの解禁進捗を100%にします。";
+        snapshot.hint = "住宅と商業のゾーンで住まいと働く場所を増やし、集落の解禁進捗を100%にします。雇用不足は労働市場で確認できます。";
         snapshot.waiting_for_unlock = true;
         snapshot.unlock_progress = std::clamp(context.settlement_progress, 0.0F, 1.0F);
     } else if (state.current == game::TutorialStepId::Rail && !context.rail_unlocked) {
         snapshot.instruction = "鉄道は集落マイルストーン到達で解禁されます。人口または開発床面積を増やしてください。";
-        snapshot.hint = "住宅を増やして集落マイルストーンの解禁進捗を100%にします。";
+        snapshot.hint = "住宅と商業のゾーンで住まいと働く場所を増やし、集落の解禁進捗を100%にします。雇用不足は労働市場で確認できます。";
         snapshot.waiting_for_unlock = true;
         snapshot.unlock_progress = std::clamp(context.settlement_progress, 0.0F, 1.0F);
     } else if (state.current == game::TutorialStepId::Rail) {

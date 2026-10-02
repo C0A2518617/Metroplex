@@ -60,7 +60,8 @@ Triangles reference(const building::ParcelBuildingSystem& system,const assets::G
             context.building_occupancy=building::fitted_building_occupancy_footprint(parcel->footprint,
                 document->growable.footprint_width,document->growable.footprint_depth,binding->scale,binding->offset_x,binding->offset_z);
             for(const auto& object:document->objects){
-                if(object.name!="Street entrance threshold"&&object.name!="Reference lobby landing"&&object.name!="Reference shopfront floor")continue;
+                if(object.name!="Street entrance threshold"&&object.name!="Entrance step"&&
+                    object.name!="Reference lobby landing"&&object.name!="Reference shopfront floor")continue;
                 const auto outer=object.position[2]+object.dimensions[2]*.5F;
                 if(outer<document->growable.footprint_depth*.25F)continue;
                 context.entrance_local=std::array<float,2>{object.position[0]*binding->scale+binding->offset_x,outer*binding->scale+binding->offset_z};break;
@@ -173,6 +174,43 @@ int main(){
         restore(demolished);submit(3);auto empty=drain(worker);
         require(empty&&empty->tiles.empty()&&empty->removed_tiles.size()==3,"demolition left old lots");
         require(geometry(*first)==expected,"later changes mutated retained immutable lots");
+        // A detached house has an off-centre authored step. Check the actual
+        // access surface, independently of the reference context above: a
+        // centre-of-building fallback leads straight into the living-room wall.
+        auto entrance_state=initial;
+        auto& entrance_parcel=entrance_state.parcels[0];
+        entrance_parcel.footprint={120,10,10,14,.37};
+        auto& entrance_binding=*std::find_if(entrance_state.asset_bindings.begin(),
+            entrance_state.asset_bindings.end(),[&](const auto& value){return value.building_id==ids[0];});
+        const auto& detached=catalog.assets()[0];
+        const auto step=std::find_if(detached.document.objects.begin(),detached.document.objects.end(),
+            [](const auto& object){return object.name=="Entrance step";});
+        require(step!=detached.document.objects.end(),"detached entrance fixture missing");
+        entrance_binding.revision=detached.revision;entrance_binding.scale=.85F;
+        entrance_binding.offset_x=.35F;entrance_binding.offset_z=.15F;
+        const auto expected_x=step->position[0]*entrance_binding.scale+entrance_binding.offset_x;
+        const auto expected_start=(step->position[2]+step->dimensions[2]*.5F)*
+            entrance_binding.scale+entrance_binding.offset_z-.05F;
+        restore(entrance_state);
+        graphics::parcel_ground::Plan entrance_plan;entrance_plan.prepare(system.parcels());
+        const auto entrance_geometry=graphics::build_parcel_dressing_tile(system,catalog,terrain,
+            entrance_plan,ids,{}, {}, {0,0});
+        double minimum_x=1e9,maximum_x=-1e9,minimum_z=1e9;
+        std::size_t access_vertices=0;
+        for(const auto& vertex:entrance_geometry.mesh.vertices) {
+            if(!(vertex.asset_material&graphics::parcel_life_ground_material_marker) ||
+                std::abs(vertex.position[1]-.098F)>.0001F)continue;
+            const double dx=vertex.position[0]-120.,dz=vertex.position[2]-10.;
+            const double x=dx*std::cos(.37)+dz*std::sin(.37);
+            const double z=-dx*std::sin(.37)+dz*std::cos(.37);
+            minimum_x=std::min(minimum_x,x);maximum_x=std::max(maximum_x,x);
+            minimum_z=std::min(minimum_z,z);++access_vertices;
+        }
+        require(access_vertices>=4,"detached entrance access paving missing");
+        require(std::abs((minimum_x+maximum_x)*.5-expected_x)<.001,
+            "detached entrance path ends at the wall instead of the authored door");
+        require(std::abs(minimum_z-expected_start)<.001,
+            "detached entrance path does not meet the authored doorstep");
         std::cout<<"parcel dressing legacy parity, locality, lifecycle, fallback and async tests passed\n";
         return 0;
     }catch(const std::exception& exception){std::cerr<<exception.what()<<'\n';return 1;}

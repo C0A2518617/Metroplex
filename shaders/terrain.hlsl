@@ -242,8 +242,8 @@ float material_lod(float camera_height) {
 
 float3 land_cover_grass(float cover) {
     const float3 wetland = float3(0.16f, 0.30f, 0.17f);
-    const float3 openLand = float3(0.29f, 0.40f, 0.18f);
-    const float3 field = float3(0.34f, 0.43f, 0.17f);
+    const float3 openLand = float3(0.24f, 0.305f, 0.16f);
+    const float3 field = float3(0.30f, 0.345f, 0.18f);
     const float3 riparian = float3(0.105f, 0.265f, 0.115f);
     const float3 forest = float3(0.075f, 0.205f, 0.085f);
     const float3 sparse = float3(0.18f, 0.29f, 0.115f);
@@ -392,7 +392,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         clamp(-input.materialAux.z - 1.0f, 0.0f, 7.0f) : 7.0f;
     const bool authored_cover = water_type == 0U && land_cover < 6.75f;
 
-    float3 grass = float3(0.27f, 0.38f, 0.18f);
+    float3 grass = float3(0.235f, 0.30f, 0.16f);
     float3 soil = float3(0.36f, 0.27f, 0.16f);
     float3 rock = float3(0.38f, 0.37f, 0.36f);
     float3 shore_col = float3(0.62f, 0.54f, 0.34f);
@@ -410,14 +410,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float macro_strength = 0.08f;
     float medium_strength = 0.05f;
     if (fixture == 3 || fixture == 5 || fixture == 6) {
-        grass = float3(0.32f, 0.46f, 0.22f);
+        grass = float3(0.27f, 0.345f, 0.19f);
         ocean_width = 22.0f;
         lake_width = 10.0f;
         lowland_darken = 0.14f;
         rock_start = 26.0f;
         rock_full = 48.0f;
     } else if (fixture == 4) {
-        grass = float3(0.22f, 0.34f, 0.16f);
+        grass = float3(0.205f, 0.285f, 0.155f);
         wet = float3(0.14f, 0.22f, 0.12f);
         river_width = 7.0f;
         lowland_darken = 0.16f;

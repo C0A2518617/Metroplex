@@ -49,6 +49,30 @@ struct RoadActivityVisibility {
 [[nodiscard]] std::uint64_t road_activity_actor_identity_signature(
     std::span<const std::uint64_t> ordered_actor_keys) noexcept;
 
+struct RoadActivityCrossingControl {
+    friend bool operator==(const RoadActivityCrossingControl&, const RoadActivityCrossingControl&) = default;
+    transport::RoadSegmentId segment = 0U;
+    double station_metres = 0.0;
+    // Clear region measured from the crossing centre to the stop line.
+    // Vehicle half-length and a further .6 m safety gap are added by the worker.
+    double protected_half_length = 6.2;
+    bool blocked = false;
+};
+
+struct RoadActivityRoadLayout {
+    friend bool operator==(const RoadActivityRoadLayout&, const RoadActivityRoadLayout&) = default;
+    transport::RoadSegmentId segment = 0U;
+    double total_width = 0.0;
+    // Relative to the left normal of the respective direction of travel.
+    double forward_lane_offset = 0.0;
+    double reverse_lane_offset = 0.0;
+    // Signed offsets in the source segment's forward coordinate frame.
+    double minimum_walk_offset = 0.0;
+    double maximum_walk_offset = 0.0;
+    double sidewalk_height = 0.0;
+    double maximum_speed_kmh = 0.0;
+};
+
 struct RoadActivityConfig {
     friend bool operator==(const RoadActivityConfig&, const RoadActivityConfig&) = default;
     // Bounded geometry/route reuse; false retains the reference path for A/B tests.
@@ -95,6 +119,11 @@ struct RoadActivityConfig {
     double boundary_fade_distance = 96.0;
     double individual_visibility = 1.0;
     double flow_visibility = 0.0;
+    // The main thread replaces this immutable snapshot only when entrances
+    // change. Async jobs retain their own ownership while the city is edited.
+    std::shared_ptr<const std::vector<RoadDrivewayAccess>> driveway_accesses;
+    std::shared_ptr<const std::vector<RoadActivityCrossingControl>> crossing_controls;
+    std::shared_ptr<const std::vector<RoadActivityRoadLayout>> road_layouts;
 };
 
 struct RoadActivityMetrics {
@@ -127,6 +156,12 @@ struct RoadActivityMetrics {
 
 struct RoadActorInstance {
     std::uint64_t stable_id = 0U;
+    // Routes and current speed belong to an aggregate-flow representative,
+    // not an authoritative simulated citizen or individually owned vehicle.
+    transport::RoadSegmentId origin_segment = 0U;
+    transport::RoadSegmentId current_segment = 0U;
+    transport::RoadSegmentId destination_segment = 0U;
+    float speed_kmh = 0.0F;
     std::array<float, 3> position{};
     float yaw = 0.0F;
     std::array<float, 3> previous_position{};
@@ -225,10 +260,14 @@ private:
 
 [[nodiscard]] RoadRenderMesh build_road_vehicle_style_specimen(std::uint8_t style);
 
+// Full-size {width, length} including mirrors/bumpers, measured from the near
+// production mesh. Styles 0..6 are traffic; 7 is the police-facility patrol car.
+[[nodiscard]] std::array<double,2> road_vehicle_visual_footprint(std::uint8_t style);
+
 // Parked dressing uses the exact moving actor, centered at the supplied pose.
 // Elevation is tyre contact height; heading zero points the cab along +X.
 [[nodiscard]] RoadRenderMesh build_parked_road_vehicle_visual(std::uint8_t style,
     double x, double z, double elevation, double heading,
-    const std::array<float,4>& color = {.42F,.46F,.49F,1.0F});
+    const std::array<float,4>& color = {.42F,.46F,.49F,1.0F}, std::uint32_t lod = 0U);
 
 } // namespace metroplex::graphics

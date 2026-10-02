@@ -689,7 +689,7 @@ void ui_icon_system_tests() {
     CHECK(atlas->pixels.size() == static_cast<std::size_t>(atlas->width) * atlas->height * atlas->page_count);
     CHECK(std::any_of(atlas->pixels.begin(), atlas->pixels.end(), [](std::uint8_t value) { return value != 0U; }));
     const auto semantic_count = static_cast<std::size_t>(UiIcon::Count) - 1U;
-    CHECK(semantic_count == 74U);
+    CHECK(semantic_count == 75U);
     CHECK(atlas->entries.size() == semantic_count * ui_icon_raster_sizes.size());
 
     for (std::uint16_t raw = 1U; raw < static_cast<std::uint16_t>(UiIcon::Count); ++raw) {
@@ -4845,6 +4845,73 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(collector_t_geometry.mesh.pedestrian_signal_count == 3U);
     CHECK(std::all_of(collector_t_geometry.approaches.begin(), collector_t_geometry.approaches.end(),
         [](const auto& approach) { return approach.stop_control && approach.pedestrian_crossing; }));
+
+    // Supplied artwork uses a long vertical word, correctly facing arriving
+    // left-hand traffic. A signal stop bar must not acquire a STOP instruction.
+    const auto road_art_vertices = [](const auto& mesh, std::uint32_t element) {
+        std::vector<graphics::RoadRenderVertex> result;
+        for (const auto& vertex : mesh.vertices)
+            if (((vertex.road_flags >> graphics::road_render_element_shift) & 0xffU) == element)
+                result.push_back(vertex);
+        return result;
+    };
+    CHECK(road_art_vertices(collector_t_geometry.mesh, graphics::road_stop_word_element).empty());
+    CHECK(road_art_vertices(collector_t_geometry.mesh, graphics::road_japanese_sign_element).empty());
+    for (const bool side_at_from : {false, true}) {
+        RoadNetworkSource art_junction;
+        CHECK(art_junction.add_node({1U, {0.0, 0.0}, {}}));
+        add_spoke(art_junction, 1U, 2U, {80.0, 0.0}, RoadProfile::Collector);
+        add_spoke(art_junction, 2U, 3U, {-80.0, 0.0}, RoadProfile::Collector);
+        CHECK(art_junction.add_node({4U, {0.0, 80.0}, {}}));
+        CHECK(art_junction.add_segment({3U, side_at_from ? 1U : 4U,
+            side_at_from ? 4U : 1U, RoadProfile::Local}));
+        graphics::RoadCorridorRuntimeMap bindings{
+            {1U, &built_in_runtime_corridor(BuiltInCorridorPreset::Japanese4Lane)},
+            {2U, &built_in_runtime_corridor(BuiltInCorridorPreset::Japanese4Lane)},
+            {3U, &built_in_runtime_corridor(BuiltInCorridorPreset::Japanese2Lane)}};
+        const auto geometry = graphics::build_road_junction_geometry(
+            art_junction, *art_junction.find_node(1U), nullptr, &bindings);
+        CHECK(geometry.control == graphics::RoadJunctionControl::Priority);
+        const auto paint = road_art_vertices(geometry.mesh, graphics::road_stop_word_element);
+        CHECK(paint.size() == 4U);
+        if (paint.size() == 4U) {
+            std::array<graphics::RoadRenderVertex, 4U> corners{};
+            for (const auto& vertex : paint) {
+                CHECK(vertex.road_coordinates[0] == 0.F || vertex.road_coordinates[0] == 1.F);
+                CHECK(vertex.road_coordinates[1] == 0.F || vertex.road_coordinates[1] == 1.F);
+                const auto index = static_cast<unsigned>(vertex.road_coordinates[0]) +
+                    static_cast<unsigned>(vertex.road_coordinates[1]) * 2U;
+                corners[index] = vertex;
+                CHECK(vertex.position[0] > 0.F); // arriving traffic keeps left
+            }
+            CHECK(std::abs(corners[2].position[2] - corners[0].position[2] - 9.6F) < 1e-4F);
+            CHECK(std::abs(corners[0].position[0] - corners[1].position[0] - 1.2F) < 1e-4F);
+            CHECK(corners[0].position[2] < corners[2].position[2]); // image top faces node
+        }
+        const auto signs = road_art_vertices(geometry.mesh, graphics::road_japanese_sign_element);
+        CHECK(signs.size() >= 8U);
+        std::size_t stop_front_count = 0U, stop_back_count = 0U;
+        for (const auto& vertex : signs) {
+            if ((vertex.asset_material & 3U) != static_cast<std::uint32_t>(graphics::JapaneseRoadSign::Stop)) continue;
+            CHECK(vertex.position[0] > 3.0F); // inside the sidewalk, clear of the lane
+            if (vertex.asset_material & graphics::road_japanese_sign_back_marker) ++stop_back_count;
+            else ++stop_front_count;
+        }
+        CHECK(stop_front_count == 4U && stop_back_count == 4U);
+        for (const auto lod : {graphics::CorridorRenderLod::Medium, graphics::CorridorRenderLod::Far}) {
+            const auto reduced = graphics::build_road_junction_geometry(
+                art_junction, *art_junction.find_node(1U), nullptr, &bindings, lod);
+            CHECK(road_art_vertices(reduced.mesh, graphics::road_stop_word_element).empty());
+            CHECK(road_art_vertices(reduced.mesh, graphics::road_japanese_sign_element).empty());
+        }
+        // The same source art must not be squeezed onto a residual short link.
+        CHECK(art_junction.remove_segment(3U));
+        CHECK(art_junction.add_node({5U, {0.0, 12.0}, {}}));
+        CHECK(art_junction.add_segment({3U, 1U, 5U, RoadProfile::Local}));
+        const auto short_geometry = graphics::build_road_junction_geometry(
+            art_junction, *art_junction.find_node(1U), nullptr, &bindings);
+        CHECK(road_art_vertices(short_geometry.mesh, graphics::road_stop_word_element).empty());
+    }
 
     terrain::TerrainConfig elevated_config{};
     elevated_config.fixture = terrain::TerrainFixture::Flat;
@@ -9636,8 +9703,8 @@ void migration_feedback_tests() {
     const auto& singleton_population = singleton_arrival_world.chunks()[0].aggregate();
     CHECK(singleton_population.population == 244U);
     CHECK(singleton_population.child_population == 48U);
-    CHECK(singleton_population.working_age_population == 158U);
-    CHECK(singleton_population.senior_population == 38U);
+    CHECK(singleton_population.working_age_population == 159U);
+    CHECK(singleton_population.senior_population == 37U);
     CHECK(singleton_arrival_world.validate_invariants());
     economy::AggregateEconomy singleton_arrival_economy(singleton_arrival_world);
     const economy::JobCapacityInput singleton_jobs{
@@ -11376,6 +11443,9 @@ void persistence_tests() {
     state.utility_facilities.next_node_id = 9'100U;
     state.utility_facilities.next_record_id = 9'200U;
     state.utility_facilities.next_connection_id = 9'300U;
+    const std::array waste_facilities{simulation::WasteFacility{9004U, 5.0, true, true},
+        simulation::WasteFacility{9005U, 5.0, false, true}};
+    simulation::advance_solid_waste(state.utility_facilities.solid_waste, 4U, 10.0, 1.0, waste_facilities);
     constexpr std::array utility_kinds{
         persistence::UtilityFacilitySaveKind::WaterPlant,
         persistence::UtilityFacilitySaveKind::SewagePlant,
@@ -11478,11 +11548,11 @@ void persistence_tests() {
             return section.id == persistence::SaveSectionId::UtilityFacilities;
         });
     CHECK(utility_facility_section != save_report.sections.end() &&
-        utility_facility_section->version == 2U);
+        utility_facility_section->version == 3U);
     const auto chronology_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Chronology;
     });
-    CHECK(chronology_section != save_report.sections.end() && chronology_section->version == 8U);
+    CHECK(chronology_section != save_report.sections.end() && chronology_section->version == 9U);
     const auto economy_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Economy;
     });
@@ -11676,6 +11746,17 @@ void persistence_tests() {
         loaded.utility_facilities.next_node_id == 9'100U &&
         loaded.utility_facilities.next_record_id == 9'200U &&
         loaded.utility_facilities.next_connection_id == 9'300U);
+    CHECK(simulation::valid_solid_waste(loaded.utility_facilities.solid_waste));
+    CHECK(loaded.utility_facilities.solid_waste.generated_tonnes == state.utility_facilities.solid_waste.generated_tonnes);
+    CHECK(loaded.utility_facilities.solid_waste.ash_tonnes == state.utility_facilities.solid_waste.ash_tonnes);
+    CHECK(loaded.utility_facilities.solid_waste.landfills.size() == 1U);
+    CHECK(loaded.utility_facilities.solid_waste.landfills[0].used_tonnes == state.utility_facilities.solid_waste.landfills[0].used_tonnes);
+    auto continued_waste = state.utility_facilities.solid_waste;
+    auto restored_waste = loaded.utility_facilities.solid_waste;
+    simulation::advance_solid_waste(continued_waste, 8U, 10.0, .5, waste_facilities);
+    simulation::advance_solid_waste(restored_waste, 8U, 10.0, .5, waste_facilities);
+    CHECK(continued_waste.uncollected_tonnes == restored_waste.uncollected_tonnes);
+    CHECK(continued_waste.landfilled_tonnes == restored_waste.landfilled_tonnes);
     for (std::size_t index = 0U; index < utility_kinds.size(); ++index) {
         const auto& facility = loaded.utility_facilities.placements[index];
         CHECK(facility.kind == utility_kinds[index] &&
@@ -11902,7 +11983,7 @@ void persistence_tests() {
     // Load exact v1-v5 chronology payloads: missing utility histories must
     // remain unrecorded, not fabricated zeroes. Other sections are unchanged.
     const std::array old_history_counts{ui::HistoryMetricV1Count, ui::HistoryMetricV2Count,
-        ui::HistoryMetricV3Count, ui::HistoryMetricV4Count, ui::HistoryMetricV5Count, ui::HistoryMetricV6Count, ui::HistoryMetricV7Count};
+        ui::HistoryMetricV3Count, ui::HistoryMetricV4Count, ui::HistoryMetricV5Count, ui::HistoryMetricV6Count, ui::HistoryMetricV7Count, ui::HistoryMetricV8Count};
     for (std::size_t version = 1; version <= old_history_counts.size(); ++version) {
         auto old_bytes = bytes;
         const auto read_integer = [&](std::size_t offset, std::size_t length) {
@@ -11954,8 +12035,22 @@ void persistence_tests() {
         persistence::WorldSaveState old_loaded{};
         CHECK(persistence::load_world(legacy_path,old_loaded,nullptr,&error));
         CHECK(old_loaded.history.samples.size() == 1);
-        for (std::size_t i = 0; i < old_history_counts[version-1]; ++i)
-            CHECK(old_loaded.history.samples.front().values[i] == state.history.samples.front().values[i]);
+        const std::array redefined{ui::HistoryMetric::CommercialVacancyRate,
+            ui::HistoryMetric::IndustrialVacancyRate, ui::HistoryMetric::OfficeVacancyRate,
+            ui::HistoryMetric::EconomicOutput, ui::HistoryMetric::ResidentialLandValue,
+            ui::HistoryMetric::CommercialLandValue, ui::HistoryMetric::IndustrialLandValue,
+            ui::HistoryMetric::OfficeLandValue, ui::HistoryMetric::GeneralLandValue,
+            ui::HistoryMetric::ResidentialZoningTotal, ui::HistoryMetric::ResidentialZoningPlanned,
+            ui::HistoryMetric::ResidentialZoningProperties, ui::HistoryMetric::CommercialZoningTotal,
+            ui::HistoryMetric::CommercialZoningPlanned, ui::HistoryMetric::CommercialZoningProperties,
+            ui::HistoryMetric::WasteProcessed, ui::HistoryMetric::WasteUnprocessed,
+            ui::HistoryMetric::WasteServiceRate, ui::HistoryMetric::PopulationBirths,
+            ui::HistoryMetric::PopulationDeaths, ui::HistoryMetric::PopulationInflow,
+            ui::HistoryMetric::PopulationOutflow, ui::HistoryMetric::PopulationNetChange};
+        for (std::size_t i = 0; i < old_history_counts[version-1]; ++i) {
+            const auto changed = std::find(redefined.begin(), redefined.end(), static_cast<ui::HistoryMetric>(i)) != redefined.end();
+            CHECK(old_loaded.history.samples.front().values[i] == (changed ? -1.0 : state.history.samples.front().values[i]));
+        }
         for (std::size_t i = old_history_counts[version-1]; i < ui::HistoryMetricCount; ++i)
             CHECK(old_loaded.history.samples.front().values[i] == -1.0);
     }
@@ -12453,39 +12548,52 @@ void rail_tests() {
     CHECK(station_surface_vertices[graphics::rail_station_glazing_light_surface] > 0U);
     CHECK(station_surface_vertices[graphics::rail_station_sign_light_surface] > 0U);
     CHECK(station_light_pool_vertices > 0U);
-    // The first fixture edge runs along X. Its first sleeper follows ballast
-    // and the two volumetric rails (20 vertices) and must span Z,
-    // perpendicular to them. Rails and sleepers both have a real vertical
-    // profile instead of being paint on the ballast.
-    // A former dark centre ribbon looked like an unexplained third rail.
-    CHECK(mesh.vertices.size() >= 28U);
-    if (mesh.vertices.size() >= 28U) {
-        float first_rail_min_y = std::numeric_limits<float>::max();
-        float first_rail_max_y = std::numeric_limits<float>::lowest();
-        for (std::size_t index = 4U; index < 12U; ++index) {
-            first_rail_min_y = std::min(first_rail_min_y,
-                mesh.vertices[index].position[1]);
-            first_rail_max_y = std::max(first_rail_max_y,
-                mesh.vertices[index].position[1]);
+    // The first fixture edge runs along X. Identify real construction parts
+    // by semantic material markers: ballast shoulders and the head/web/foot
+    // prisms can change vertex order without making a rail become a sleeper.
+    const auto first_part=[&](std::uint32_t marker) {
+        return std::find_if(mesh.vertices.begin(),mesh.vertices.end(),[marker](const auto& vertex) {
+            return (vertex.asset_material&marker)!=0U;
+        });
+    };
+    const auto first_oxide=first_part(graphics::rail_oxidized_steel_marker);
+    const auto first_head=first_part(graphics::rail_running_steel_marker);
+    const auto first_sleeper=first_part(graphics::rail_sleeper_marker);
+    CHECK(first_oxide!=mesh.vertices.end()&&first_head!=mesh.vertices.end());
+    CHECK(first_sleeper!=mesh.vertices.end());
+    if(first_oxide!=mesh.vertices.end()&&first_head!=mesh.vertices.end()&&
+        std::distance(first_oxide,mesh.vertices.end())>=8&&
+        std::distance(first_head,mesh.vertices.end())>=8) {
+        float first_rail_min_y=std::numeric_limits<float>::max();
+        float first_rail_max_y=std::numeric_limits<float>::lowest();
+        for(std::size_t vertex=0;vertex<8U;++vertex) {
+            first_rail_min_y=std::min(first_rail_min_y,(first_oxide+vertex)->position[1]);
+            first_rail_max_y=std::max(first_rail_max_y,(first_head+vertex)->position[1]);
         }
-        CHECK(first_rail_max_y - first_rail_min_y > 0.10F);
+        CHECK(first_rail_max_y-first_rail_min_y>.10F);
+    }
+    if(first_sleeper!=mesh.vertices.end()&&std::distance(first_sleeper,mesh.vertices.end())>=8) {
         float sleeper_min_x = std::numeric_limits<float>::max();
         float sleeper_max_x = std::numeric_limits<float>::lowest();
         float sleeper_min_z = std::numeric_limits<float>::max();
         float sleeper_max_z = std::numeric_limits<float>::lowest();
         float sleeper_min_y = std::numeric_limits<float>::max();
         float sleeper_max_y = std::numeric_limits<float>::lowest();
-        for (std::size_t index = 20U; index < 28U; ++index) {
-            sleeper_min_x = std::min(sleeper_min_x, mesh.vertices[index].position[0]);
-            sleeper_max_x = std::max(sleeper_max_x, mesh.vertices[index].position[0]);
-            sleeper_min_z = std::min(sleeper_min_z, mesh.vertices[index].position[2]);
-            sleeper_max_z = std::max(sleeper_max_z, mesh.vertices[index].position[2]);
-            sleeper_min_y = std::min(sleeper_min_y, mesh.vertices[index].position[1]);
-            sleeper_max_y = std::max(sleeper_max_y, mesh.vertices[index].position[1]);
+        for (std::size_t index = 0U; index < 8U; ++index) {
+            const auto& position=(first_sleeper+index)->position;
+            sleeper_min_x = std::min(sleeper_min_x, position[0]);
+            sleeper_max_x = std::max(sleeper_max_x, position[0]);
+            sleeper_min_z = std::min(sleeper_min_z, position[2]);
+            sleeper_max_z = std::max(sleeper_max_z, position[2]);
+            sleeper_min_y = std::min(sleeper_min_y, position[1]);
+            sleeper_max_y = std::max(sleeper_max_y, position[1]);
         }
         CHECK(sleeper_max_z - sleeper_min_z > 1.5F);
         CHECK(sleeper_max_x - sleeper_min_x < 0.25F);
-        CHECK(sleeper_max_y - sleeper_min_y > 0.08F);
+        CHECK(sleeper_max_y - sleeper_min_y > 0.04F);
+        CHECK(std::abs(sleeper_max_z-sleeper_min_z-static_cast<float>(graphics::rail_sleeper_length))<.002F);
+        CHECK(std::abs(sleeper_max_x-sleeper_min_x-static_cast<float>(graphics::rail_sleeper_width))<.002F);
+        CHECK(std::abs(sleeper_max_y-sleeper_min_y-static_cast<float>(graphics::rail_sleeper_height))<.002F);
     }
     CHECK(network.station_contains_point(station_a, 8.0, 1.0));
     CHECK(!network.station_contains_point(station_a, 30.0, 1.0));
@@ -13103,27 +13211,28 @@ void rail_tests() {
         far_surface_mesh.structural_values.end(), [](std::uint32_t value) {
             return (value & 0xFFU) == graphics::rail_track_visual_code;
         }));
-    // The ballast ribbon remains terrain-following; sleepers and rails are
-    // additional detail layers and therefore no longer have a fixed 8-vertex
-    // interval stride.
+    // Volumetric ballast includes buried foundations and sloping shoulders.
+    // Identify its material independently of palette and emission order,
+    // retain terrain contact, and reject burial deeper than its real base.
     std::size_t terrain_following_vertices = 0U;
     std::size_t ballast_vertices = 0U;
+    std::size_t exposed_ballast_vertices = 0U;
     for (const auto& vertex : surface_mesh.vertices) {
-        const double expected = rolling_terrain.sample_render_height(
-            vertex.position[0], vertex.position[2]) + 0.04;
+        const double ground=rolling_terrain.sample_render_height(vertex.position[0],vertex.position[2]);
+        const double expected=ground+graphics::rail_bed_surface_height;
         if (std::abs(static_cast<double>(vertex.position[1]) - expected) < 0.002)
             ++terrain_following_vertices;
-        if (std::abs(vertex.color[0] - 0.20F) < 0.001F &&
-            std::abs(vertex.color[1] - 0.17F) < 0.001F &&
-            std::abs(vertex.color[2] - 0.15F) < 0.001F) {
+        if ((vertex.asset_material&graphics::rail_ballast_marker)!=0U) {
             ++ballast_vertices;
-            // A surface-rail cross-section may stand above the low side of a
-            // slope, but no ballast corner may be buried by the terrain.
-            CHECK(static_cast<double>(vertex.position[1]) + 0.002 >= expected);
+            CHECK(static_cast<double>(vertex.position[1])+.002>=
+                ground+graphics::rail_ballast_foundation_height);
+            if(static_cast<double>(vertex.position[1])+.002>=expected)
+                ++exposed_ballast_vertices;
         }
     }
     CHECK(terrain_following_vertices > 0U);
     CHECK(ballast_vertices > 0U);
+    CHECK(exposed_ballast_vertices>0U&&exposed_ballast_vertices<ballast_vertices);
     CHECK(surface_network.state_hash() == surface_hash);
     const graphics::RoadRenderBounds rail_clip_bounds{-8.0, -8.0, 8.0, 8.0};
     const auto clipped_surface_mesh = graphics::build_rail_mesh(
@@ -13146,19 +13255,21 @@ void rail_tests() {
     const auto surface_station_mesh = graphics::build_rail_mesh(
         surface_station_network, 0.0, &rolling_terrain);
     std::size_t station_ballast_vertices = 0U;
+    std::size_t station_exposed_ballast_vertices = 0U;
     for (std::size_t index = 0U; index < surface_station_mesh.vertices.size(); ++index) {
         const auto& vertex = surface_station_mesh.vertices[index];
         if (surface_station_mesh.structural_values[index] !=
                 graphics::rail_track_visual_code ||
-            std::abs(vertex.color[0] - 0.20F) >= 0.001F ||
-            std::abs(vertex.color[1] - 0.17F) >= 0.001F ||
-            std::abs(vertex.color[2] - 0.15F) >= 0.001F) continue;
+            (vertex.asset_material&graphics::rail_ballast_marker)==0U) continue;
         ++station_ballast_vertices;
-        const double expected = rolling_terrain.sample_render_height(
-            vertex.position[0], vertex.position[2]) + 0.04;
-        CHECK(static_cast<double>(vertex.position[1]) + 0.002 >= expected);
+        const double ground=rolling_terrain.sample_render_height(vertex.position[0],vertex.position[2]);
+        CHECK(static_cast<double>(vertex.position[1])+.002>=
+            ground+graphics::rail_ballast_foundation_height);
+        if(static_cast<double>(vertex.position[1])+.002>=ground+graphics::rail_bed_surface_height)
+            ++station_exposed_ballast_vertices;
     }
     CHECK(station_ballast_vertices > 0U);
+    CHECK(station_exposed_ballast_vertices>0U);
 
     rail::RailNetwork bridge_network;
     const auto bridge_track = bridge_network.build_track(
@@ -13168,10 +13279,21 @@ void rail_tests() {
     const auto bridge_mesh = graphics::build_rail_mesh(bridge_network, 0.0, &rolling_terrain);
     CHECK(bridge_mesh.vertices.size() > 8U);
     const auto bridge_nodes = bridge_network.nodes();
-    CHECK(std::abs(bridge_mesh.vertices[0].position[1] -
-        static_cast<float>(bridge_nodes[0].elevation + 0.04)) < 0.002F);
-    CHECK(std::abs(bridge_mesh.vertices[2].position[1] -
-        static_cast<float>(bridge_nodes[1].elevation + 0.04)) < 0.002F);
+    for(const auto& node:bridge_nodes) {
+        float slab_top=std::numeric_limits<float>::lowest();
+        float slab_bottom=std::numeric_limits<float>::max();
+        std::size_t endpoint_vertices=0;
+        for(const auto& vertex:bridge_mesh.vertices) {
+            if((vertex.asset_material&graphics::rail_slab_marker)==0U||
+                std::abs(vertex.position[0]-static_cast<float>(node.x))>.002F) continue;
+            ++endpoint_vertices;
+            slab_top=std::max(slab_top,vertex.position[1]);
+            slab_bottom=std::min(slab_bottom,vertex.position[1]);
+        }
+        CHECK(endpoint_vertices>0U);
+        CHECK(std::abs(slab_top-static_cast<float>(node.elevation+graphics::rail_bed_surface_height))<.002F);
+        CHECK(std::abs(slab_bottom-static_cast<float>(node.elevation+graphics::rail_slab_foundation_height))<.002F);
+    }
     const auto saved = network.capture_persistent_state(); rail::RailNetwork restored; CHECK(restored.restore_persistent_state(saved)); CHECK(restored.state_hash() == network.state_hash());
     auto broken = saved; broken.services.front().route_edges.push_back(999999U); CHECK(!restored.restore_persistent_state(broken));
     CHECK(network.remove_edge(network.edges()[0].id)); CHECK(network.services()[0].state == rail::RailOperatingState::Disconnected); CHECK(network.validate_invariants()); CHECK(restored.validate_invariants());
@@ -15974,10 +16096,28 @@ void shipping_demo_save_tests() {
 }
 
 int main(int argc,char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--streetscape-only") {
+        representative_road_activity_tests(); ui_icon_system_tests();
+        road_render_and_interactive_edit_tests(); road_construction_quality_tests();
+        world_visual_correctness_contract_tests(); production_inspection_tests();
+        std::cout << "streetscape regressions: " << failures << " failure(s)\n";
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc > 1 && std::string_view(argv[1]) == "--statistics-only") {
+        data_visualization_tests(); migration_feedback_tests(); residential_housing_tests();
+        land_value_tests(); persistence_tests(); rail_tests();
+        std::cout << "statistics regressions: " << failures << " failure(s)\n";
+        return failures == 0 ? 0 : 1;
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--persistence-only") {
         persistence_tests();
         std::cout << "persistence_tests: " << failures << " failure(s)\n";
         return failures == 0 ? 0 : 1;
+    }
+    if(argc>1&&std::string_view(argv[1])=="--rail-render-only") {
+        rail_tests();
+        std::cout<<"rail render regressions: "<<failures<<" failure(s)\n";
+        return failures==0?0:1;
     }
     if(argc>1 && std::string_view(argv[1])=="--metro-view-only") {
         metro_view_tests();

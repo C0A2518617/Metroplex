@@ -528,6 +528,7 @@ struct RailStationDemand {
 };
 struct RailDemandSummary {
     double trips = 0.0, served = 0.0, denied = 0.0;
+    double commute_trips = 0.0, diverted_commute_trips = 0.0, accessible_trips = 0.0;
     double fare_per_hour = 0.0, operating_per_hour = 0.0;
     std::vector<double> chunk_share;
     std::vector<RailStationDemand> stations;

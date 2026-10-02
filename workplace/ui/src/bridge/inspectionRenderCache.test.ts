@@ -46,6 +46,7 @@ function inspectorRuntime() {
     querySelector:()=>null, querySelectorAll:()=>[], addEventListener() {},
   };
   const window = {
+    MetroplexProCamera: { create: () => ({panel:new ElementStub(),update() {},toggle() {}}) },
     MetroplexI18n:{
       locale:"en-US",
       source:(value:unknown)=>String(value ?? ""),
@@ -67,6 +68,19 @@ function inspectorRuntime() {
 }
 
 describe("native inspection render cache",()=>{
+  it("shows movement status for traffic actors without fabricating building condition",()=>{
+    const ui=inspectorRuntime();
+    ui.send({visible:true,kind:"vehicle",id:21,title:"走行車両",rows:[
+      {label:"現在地",value:"青葉通り"},{label:"目的地",value:"中央通り"},
+      {label:"移動速度",value:"18.5 km/h"},{label:"移動状態",value:"移動中"}]});
+    expect(ui.node("inspectionStatusPill").textContent).toBe("移動中");
+    expect(ui.node("inspectionStatusTitle").textContent).toBe("Observe a trip");
+    expect(ui.node("inspectionHighlights").children).toHaveLength(0);
+    expect(ui.node("inspectionTitle").textContent).toBe("走行車両");
+    ui.send({visible:true,kind:"pedestrian",id:22,title:"街を歩く人",rows:[
+      {label:"移動状態",value:"表示範囲の外へ移動しました"}]});
+    expect(ui.node("inspectionStatusPill").textContent).toBe("表示範囲の外へ移動しました");
+  });
   it("preserves DOM for unchanged snapshots and refreshes changed values and selection",()=>{
     const ui=inspectorRuntime();
     const inspection={visible:true,kind:"building",id:7,title:"Home",rows:[{label:"Residential",value:"2 / 4"}]};

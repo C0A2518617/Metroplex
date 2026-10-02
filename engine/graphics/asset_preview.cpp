@@ -211,6 +211,21 @@ bool metropolitan_letter_volume(std::string_view name) noexcept {
         name=="Letter mounting pin";
 }
 
+bool authored_life_detail_part(std::string_view name) noexcept {
+    // Service fittings and domestic furniture belong to streamed detail, not
+    // the city-wide building body. Adding these to every compact template can
+    // exhaust the body ceiling and replace entire later streets with fallback
+    // boxes, losing their windows, material palette and authored roof shapes.
+    return name.starts_with("Domestic ") ||
+        name.starts_with("Japanese wall condenser") ||
+        name.starts_with("Japanese condenser") ||
+        name.starts_with("Japanese roof ") ||
+        name.starts_with("Japanese cubicle ") ||
+        name.starts_with("Japanese lightning ") ||
+        name.starts_with("Japanese balcony ") ||
+        name.starts_with("Japanese occupied balcony");
+}
+
 bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const assets::AssetObject& object, Point offset, const std::vector<std::uint32_t>& texture_slots,
     AssetPreviewLimits limits, std::string* error) {
@@ -268,7 +283,7 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
         if ((limits.compact_facade_panels || limits.facade_detail_only) &&
-            !metropolitan_letter_volume(object.name)) {
+            !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name)) {
             const int axis = object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
             if (axis >= 0) {
@@ -416,7 +431,9 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     std::string* error) {
     for (const auto& object:document.objects) {
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
-        if (limits.facade_detail_only && object.kind != assets::AssetObjectKind::Box) continue;
+        const bool life_detail=authored_life_detail_part(object.name);
+        if(limits.compact_facade_panels && life_detail)continue;
+        if (limits.facade_detail_only && object.kind != assets::AssetObjectKind::Box && !life_detail) continue;
         // These tiny, genuinely extruded letter parts belong wholly to the
         // compact silhouette. Splitting away five sides leaves a flat glyph.
         if (limits.facade_detail_only && metropolitan_letter_volume(object.name)) continue;

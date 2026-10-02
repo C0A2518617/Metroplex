@@ -165,6 +165,9 @@ enum class HistoryMetric : std::uint8_t {
     UtilityBilledCost,
     PopulationBirths, PopulationDeaths, PopulationInflow, PopulationOutflow,
     PopulationNetChange,
+    MixedLandValue, MixedZoningTotal, MixedZoningPlanned, MixedZoningProperties,
+    AverageCongestion, CongestedRoadShare,
+    WasteBacklog, WasteLandfillRemaining,
     Count
 };
 inline constexpr std::size_t HistoryMetricCount = static_cast<std::size_t>(HistoryMetric::Count);
@@ -191,6 +194,8 @@ inline constexpr std::size_t HistoryMetricV6Count =
 // Chronology v7 ended at utility finance. Population flows are completed-month totals.
 inline constexpr std::size_t HistoryMetricV7Count =
     static_cast<std::size_t>(HistoryMetric::PopulationBirths);
+inline constexpr std::size_t HistoryMetricV8Count =
+    static_cast<std::size_t>(HistoryMetric::MixedLandValue);
 
 struct HistorySnapshot {
     std::uint64_t tick = 0;

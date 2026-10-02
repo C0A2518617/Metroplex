@@ -32,20 +32,22 @@ std::uint64_t bounded_population(double population, double fraction) noexcept {
     return static_cast<std::uint64_t>(bounded);
 }
 
-std::uint64_t bounded_population_ceil(double population, double fraction) noexcept {
-    if (!std::isfinite(population) || !std::isfinite(fraction) || population <= 0.0 || fraction <= 0.0) return 0;
-    const auto bounded = population * fraction;
-    if (bounded >= static_cast<double>(std::numeric_limits<std::uint64_t>::max())) {
-        return std::numeric_limits<std::uint64_t>::max();
-    }
-    return static_cast<std::uint64_t>(std::ceil(bounded));
-}
-
 struct Candidate {
     std::size_t index = 0;
     std::uint32_t distance = 0;
     double utility = 0.0;
 };
+
+double expected_positive_advantage(double gap) noexcept {
+    // Households do not all have identical preferences. Integrate positive
+    // utility gains over a bounded +/-4-point preference variation. This
+    // permits modest turnover near regional parity without admitting a
+    // severely uncompetitive city or rounding every district up to one person.
+    constexpr double variation = 0.04;
+    if (gap <= -variation) return 0.0;
+    if (gap >= variation) return gap;
+    return (gap + variation) * (gap + variation) / (4.0 * variation);
+}
 
 } // namespace
 
@@ -60,6 +62,10 @@ MigrationAttractivenessConfig standard_city_migration_config() noexcept {
     // ten-million-person city by almost ten percent in ten seconds.
     config.external_in_migration_rate = 0.002;
     config.external_out_migration_rate = 0.001;
+    // External scores now compare to the region's neutral 0.5 benchmark.
+    // A two-point friction band allows a viable starter town to compete;
+    // the old eight-point band was calibrated against zero for arrivals.
+    config.external_attractiveness_threshold = 0.02;
     return config;
 }
 
@@ -68,7 +74,7 @@ MigrationAttractivenessSystem::MigrationAttractivenessSystem(
     MigrationAttractivenessConfig config)
     : config_(config), states_(chunk_count), last_destination_desired_(chunk_count),
       last_destination_realized_(chunk_count), last_destination_housing_blocked_(chunk_count),
-      residential_inputs_(chunk_count) {
+      residential_inputs_(chunk_count), external_out_carries_(chunk_count) {
     config_.update_period = std::max(1U, config_.update_period);
     config_.candidate_radius = std::clamp(config_.candidate_radius, 1U, 64U);
     config_.maximum_destinations = std::clamp(config_.maximum_destinations, 1U, 64U);
@@ -133,9 +139,9 @@ double MigrationAttractivenessSystem::score_chunk(
     const auto& economy_chunk = economy.chunk_at(index);
     double labor = 0.0;
     double employment = 0.0;
-    for (const auto& sector : economy_chunk.sectors) {
-        labor += std::max(0.0, sector.labor_supply);
-        employment += std::max(0.0, sector.employment);
+    for (const auto& cohort : economy_chunk.household_cohorts) {
+        labor += std::max(0.0, cohort.labor_force);
+        employment += std::max(0.0, cohort.employed);
     }
     const auto employment_signal = labor > 0.0 ? clamp01(employment / labor) : 0.5;
     const auto households = static_cast<double>(std::max<std::uint64_t>(1ULL, aggregate.households));
@@ -158,8 +164,8 @@ double MigrationAttractivenessSystem::score_chunk(
         config_.civic_outcome_weight * input.civic_outcome +
         config_.land_value_weight * input.residential_land_value +
         config_.commute_burden_weight * (1.0 - input.commute_burden)) / residential_weight_sum;
-    return clamp01(0.30 * base + 0.55 * residential_signal +
-        0.10 * input.employment_accessibility + 0.05 * input.local_economic_condition);
+    return clamp01(0.55 * base + 0.25 * residential_signal +
+        0.10 * input.employment_accessibility + 0.10 * input.local_economic_condition);
 }
 
 MigrationTickMetrics MigrationAttractivenessSystem::tick(
@@ -373,9 +379,6 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     external_changes.reserve(world.chunks().size());
     std::vector<std::uint64_t> external_in(states_.size(), 0U);
     std::vector<std::uint64_t> external_out(states_.size(), 0U);
-    double mean_attractiveness = 0.0;
-    for (const auto& state : states_) mean_attractiveness += state.smoothed_attractiveness;
-    mean_attractiveness = states_.empty() ? 0.5 : mean_attractiveness / static_cast<double>(states_.size());
 
     // An empty city cannot bootstrap external migration from a percentage of its
     // current population. Once completed housing provides real spare capacity,
@@ -392,7 +395,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
             }
         }
         if (destination < states_.size()) {
-            const auto seed_population = std::min<std::uint64_t>(3U, inbound_remaining[destination]);
+            const auto seed_population = std::min({std::uint64_t{3U}, inbound_remaining[destination], regional_population_});
             external_in[destination] += seed_population;
             inbound_remaining[destination] -= seed_population;
             last_metrics_.desired_population += seed_population;
@@ -405,7 +408,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     // External demand is city-wide. The old per-chunk percentage made a
     // neighbourhood with zero residents mathematically unable to receive its
     // first resident, even when it contained completed vacant homes. Compute a
-    // single market budget from the whole city, then allocate it to the most
+    // single budget from a finite regional pool, then allocate it to the most
     // attractive chunks that still have housing room.
     if (external_access_ && !admitted_starter_household && !states_.empty() &&
         config_.external_in_migration_rate > 0.0) {
@@ -420,12 +423,20 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
             }
             return left < right;
         });
-        const auto market_attractiveness =
-            states_[destinations.front()].smoothed_attractiveness;
-        auto remaining = bounded_population_ceil(
-            static_cast<double>(world.total_population()),
-            config_.external_in_migration_rate * std::max(0.0,
-                market_attractiveness - config_.external_attractiveness_threshold));
+        double weighted_attractiveness = 0.0, weight = 0.0;
+        for (const auto destination : destinations) {
+            const auto supply = has_residential_inputs_ ? residential_inputs_[destination].residential_capacity :
+                static_cast<double>(world.chunks()[destination].aggregate().population);
+            weighted_attractiveness += supply * states_[destination].smoothed_attractiveness;
+            weight += supply;
+        }
+        const auto market_attractiveness = weight > 0.0 ? weighted_attractiveness / weight : 0.0;
+        constexpr double outside_attractiveness = 0.50;
+        const auto expected = external_in_carry_ + static_cast<double>(regional_population_) *
+            config_.external_in_migration_rate * expected_positive_advantage(
+                market_attractiveness - outside_attractiveness - config_.external_attractiveness_threshold);
+        auto remaining = std::min(regional_population_, static_cast<std::uint64_t>(std::floor(expected)));
+        external_in_carry_ = expected - std::floor(expected);
         const auto desired_external_in = remaining;
         last_metrics_.desired_population += desired_external_in;
         for (const auto destination : destinations) {
@@ -453,14 +464,18 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
 
     for (std::size_t index = 0; index < states_.size(); ++index) {
         const auto population = world.chunks()[index].aggregate().population;
-        const auto disadvantage = mean_attractiveness - states_[index].smoothed_attractiveness;
+        const auto disadvantage = 0.50 - states_[index].smoothed_attractiveness;
         // The external gateway is a physical prerequisite in both directions.
         // A disconnected district cannot silently lose residents to the same
         // regional market that it cannot receive arrivals from.
-        const auto desired_external_out = external_access_ ?
-            bounded_population(static_cast<double>(population),
-                config_.external_out_migration_rate * std::max(0.0,
-                    disadvantage - config_.external_attractiveness_threshold)) : 0U;
+        // A small background departure propensity represents family and
+        // personal moves that aggregate economic utility cannot explain.
+        const auto expected = external_out_carries_[index] + (external_access_ ?
+            static_cast<double>(population) * config_.external_out_migration_rate *
+                (0.01 + expected_positive_advantage(
+                    disadvantage - config_.external_attractiveness_threshold)) : 0.0);
+        const auto desired_external_out = static_cast<std::uint64_t>(std::floor(expected));
+        external_out_carries_[index] = expected - std::floor(expected);
         external_out[index] = std::min(desired_external_out,
             population > internal_outgoing[index] ? population - internal_outgoing[index] : std::uint64_t{0});
         states_[index].desired_out_migration += static_cast<double>(desired_external_out);
@@ -473,6 +488,9 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     last_metrics_.population_conserved = last_metrics_.population_conserved && external_result.valid;
     last_metrics_.external_in_population = external_result.applied_in_population;
     last_metrics_.external_out_population = external_result.applied_out_population;
+    regional_population_ -= std::min(regional_population_, external_result.applied_in_population);
+    regional_population_ += std::min(external_result.applied_out_population,
+        std::numeric_limits<std::uint64_t>::max() - regional_population_);
     for (const auto& change : external_changes) {
         states_[change.chunk_index].realized_in_migration += static_cast<double>(change.in_population);
         states_[change.chunk_index].realized_out_migration += static_cast<double>(change.out_population);
@@ -491,6 +509,9 @@ std::uint64_t MigrationAttractivenessSystem::state_hash() const noexcept {
         hash ^= value;
         hash *= 1099511628211ULL;
     };
+    mix(static_cast<std::uint64_t>(std::llround(external_in_carry_ * 1.0e9)));
+    mix(regional_population_);
+    for (const auto carry : external_out_carries_) mix(static_cast<std::uint64_t>(std::llround(carry * 1.0e9)));
     for (const auto& state : states_) {
         mix(static_cast<std::uint64_t>(std::llround(state.raw_attractiveness * 1.0e9)));
         mix(static_cast<std::uint64_t>(std::llround(state.smoothed_attractiveness * 1.0e9)));
@@ -525,7 +546,8 @@ MigrationAttractivenessPersistentState MigrationAttractivenessSystem::capture_pe
     persistent_metrics.generation_ms = 0.0;
     persistent_metrics.application_ms = 0.0;
     return {config_, states_, last_flows_, last_destination_desired_, last_destination_realized_,
-        last_destination_housing_blocked_, residential_inputs_, has_residential_inputs_, persistent_metrics};
+        last_destination_housing_blocked_, residential_inputs_, has_residential_inputs_, persistent_metrics,
+        external_in_carry_, external_out_carries_, regional_population_};
 }
 
 bool MigrationAttractivenessSystem::restore_persistent_state(const MigrationAttractivenessPersistentState& state, std::string* error) {
@@ -535,6 +557,11 @@ bool MigrationAttractivenessSystem::restore_persistent_state(const MigrationAttr
     };
     // Restore the incoming city's shape, not the previously loaded city's.
     const auto count = state.states.size();
+    if (!std::isfinite(state.external_in_carry) || state.external_in_carry < 0.0 || state.external_in_carry >= 1.0 ||
+        (!state.external_out_carries.empty() && state.external_out_carries.size() != count))
+        return fail("invalid external migration continuation");
+    for (const auto value : state.external_out_carries)
+        if (!std::isfinite(value) || value < 0.0 || value >= 1.0) return fail("invalid external migration carry");
     if (state.last_destination_desired.size() != count ||
         state.last_destination_realized.size() != count || state.last_destination_housing_blocked.size() != count ||
         state.residential_inputs.size() != count) return fail("migration state size mismatch");
@@ -551,6 +578,9 @@ bool MigrationAttractivenessSystem::restore_persistent_state(const MigrationAttr
     residential_inputs_ = state.residential_inputs;
     has_residential_inputs_ = state.has_residential_inputs;
     last_metrics_ = state.last_metrics;
+    external_in_carry_ = state.external_in_carry;
+    external_out_carries_ = state.external_out_carries.empty() ? std::vector<double>(count) : state.external_out_carries;
+    regional_population_ = state.regional_population;
     return true;
 }
 

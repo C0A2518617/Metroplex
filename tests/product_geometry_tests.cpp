@@ -1,5 +1,6 @@
 #include "engine/graphics/product_geometry.h"
 #include "engine/graphics/pedestrian_geometry.h"
+#include "engine/graphics/japanese_plate_geometry.h"
 #include "engine/graphics/road_activity.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/industrial_smoke.h"
@@ -48,7 +49,24 @@ void valid_preview(const graphics::RoadRenderMesh& mesh) {
 }
 }
 int main() {
+    for(const bool rear : {false,true}) {
+        graphics::RoadRenderMesh ink;
+        graphics::product::Builder plate{ink,0,0,0,0,50U,graphics::vehicle_material_plastic};
+        graphics::product::append_japanese_plate_ink(plate,[&](double u,double v) {
+            return graphics::product::Point{rear?-.001:.001,v,rear?u:-u};
+        },rear);
+        valid(ink);
+        require(!ink.indices.empty(),"Japanese registration has visible lettering");
+        for(std::size_t i=0;i<ink.indices.size();i+=3) {
+            const auto& a=ink.vertices[ink.indices[i]].position;
+            const auto& b=ink.vertices[ink.indices[i+1]].position;
+            const auto& c=ink.vertices[ink.indices[i+2]].position;
+            const auto nx=(b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]);
+            require(rear?nx<0:nx>0,"registration lettering faces the observer on both bumpers");
+        }
+    }
     std::array<double,4> widths{},heights{};
+    std::array<unsigned,4> warm_leaves{};
     for(unsigned species=0;species<4;++species) {
         graphics::RoadRenderMesh tree;
         graphics::append_broadleaf_tree(tree,0,0,0,9,3.2,71,species,
@@ -66,12 +84,17 @@ int main() {
             min_z=std::min(min_z,static_cast<double>(v.position[2]));
             max_z=std::max(max_z,static_cast<double>(v.position[2]));
             heights[species]=std::max(heights[species],static_cast<double>(v.position[1]));
+            if((v.asset_material&0x0c000000U)==0x0c000000U&&v.color[0]>v.color[1]*1.1F)
+                ++warm_leaves[species];
         }
         widths[species]=std::max(max_x-min_x,max_z-min_z);
     }
     require(widths[1]<widths[0]*.82,"upright species must visibly differ from broad oval");
     require(widths[2]/heights[2]>widths[0]/heights[0]*1.10,
         "spreading species has a wider crown to height ratio");
+    require(warm_leaves[0]==0&&warm_leaves[1]==0&&warm_leaves[2]>0&&
+        warm_leaves[3]>0&&warm_leaves[3]<528U/10U,
+        "evergreens stay green; maple warms locally and crape myrtle has sparse flowers");
     const auto profile0=graphics::build_terrain_tree_specimen(17ULL);
     const auto profile1=graphics::build_terrain_tree_specimen(17ULL|(1ULL<<31U));
     require(std::memcmp(profile0.vertices.data(),profile1.vertices.data(),
@@ -249,7 +272,8 @@ int main() {
         using namespace graphics;
         constexpr std::uint32_t lighting_and_normal=5U|(1U<<8U)|p::smooth_normal_flag;
         for(const auto material : {vehicle_material_paint,vehicle_material_glass,
-                vehicle_material_rubber,vehicle_material_plastic,vehicle_material_metal}) {
+                vehicle_material_rubber,vehicle_material_plastic,vehicle_material_metal,
+                vehicle_material_satin_metal}) {
             const auto flags=vehicle_material_with(lighting_and_normal|(1U<<9U),material);
             require((flags&lighting_and_normal)==lighting_and_normal,"material preserves lighting and normals");
             require(vehicle_material_from(flags)==material,"explicit material round trip");

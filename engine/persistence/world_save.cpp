@@ -973,13 +973,28 @@ void write_migration(Writer& w, const simulation::MigrationAttractivenessPersist
     write_u64_vector(s.last_destination_desired); write_u64_vector(s.last_destination_realized); write_u64_vector(s.last_destination_housing_blocked);
     write_count(w, s.residential_inputs); for (const auto& input : s.residential_inputs) { w.i32(input.chunk.x); w.i32(input.chunk.y); w.f64(input.housing_affordability); w.f64(input.housing_vacancy); w.f64(input.residential_capacity); w.f64(input.residential_land_value); w.f64(input.employment_accessibility); w.f64(input.commute_burden); w.f64(input.civic_outcome); w.f64(input.local_economic_condition); } w.boolean(s.has_residential_inputs);
     const auto& m = s.last_metrics; w.boolean(m.updated); w.boolean(m.population_conserved); w.u64(m.chunks_scored); w.u64(m.candidate_pairs_evaluated); w.u64(m.flows_generated); w.u64(m.desired_population); w.u64(m.realized_population); w.u64(m.housing_blocked_population); w.u64(m.outbound_population); w.u64(m.inbound_population); w.u64(m.external_in_population); w.u64(m.external_out_population); w.u64(m.external_in_blocked_population); w.u64(m.internal_same_region_population); w.u64(m.internal_cross_region_population); w.f64(m.total_distance_proxy); w.u64(m.bidirectional_churn); w.f64(m.generation_ms); w.f64(m.application_ms);
+    w.f64(s.external_in_carry); w.u64(s.regional_population);
+    write_count(w, s.external_out_carries); for (auto value : s.external_out_carries) w.f64(value);
+
 }
-bool read_migration(Reader& r, simulation::MigrationAttractivenessPersistentState& s) {
+bool read_migration(Reader& r, simulation::MigrationAttractivenessPersistentState& s, std::uint32_t version) {
     if (!read_migration_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, simulation::MigrationChunkState& v) { return r.f64(v.raw_attractiveness) && r.f64(v.smoothed_attractiveness) && r.f64(v.desired_in_migration) && r.f64(v.desired_out_migration) && r.f64(v.realized_in_migration) && r.f64(v.realized_out_migration) && r.f64(v.blocked_in_migration) && r.f64(v.net_migration) && r.f64(v.housing_constraint) && r.f64(v.employment_accessibility) && r.f64(v.jobs_to_housing_ratio); }) || !read_vector(r, s.last_flows, 100'000'000ULL, [&r](Reader&, world::PopulationMigrationFlow& v) { return r.u32(v.origin_index) && r.u32(v.destination_index) && r.u64(v.population); })) return false;
     auto read_u64_vector = [&r](std::vector<std::uint64_t>& values) { return read_vector(r, values, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }); };
     if (!read_u64_vector(s.last_destination_desired) || !read_u64_vector(s.last_destination_realized) || !read_u64_vector(s.last_destination_housing_blocked)) return false;
     if (!read_vector(r, s.residential_inputs, 10'000'000ULL, [&r](Reader&, simulation::MigrationResidentialInput& input) { return r.i32(input.chunk.x) && r.i32(input.chunk.y) && r.f64(input.housing_affordability) && r.f64(input.housing_vacancy) && r.f64(input.residential_capacity) && r.f64(input.residential_land_value) && r.f64(input.employment_accessibility) && r.f64(input.commute_burden) && r.f64(input.civic_outcome) && r.f64(input.local_economic_condition); }) || !r.boolean(s.has_residential_inputs)) return false;
-    auto& m = s.last_metrics; return r.boolean(m.updated) && r.boolean(m.population_conserved) && r.u64(m.chunks_scored) && r.u64(m.candidate_pairs_evaluated) && r.u64(m.flows_generated) && r.u64(m.desired_population) && r.u64(m.realized_population) && r.u64(m.housing_blocked_population) && r.u64(m.outbound_population) && r.u64(m.inbound_population) && r.u64(m.external_in_population) && r.u64(m.external_out_population) && r.u64(m.external_in_blocked_population) && r.u64(m.internal_same_region_population) && r.u64(m.internal_cross_region_population) && r.f64(m.total_distance_proxy) && r.u64(m.bidirectional_churn) && r.f64(m.generation_ms) && r.f64(m.application_ms);
+    auto& m = s.last_metrics; const auto valid = r.boolean(m.updated) && r.boolean(m.population_conserved) && r.u64(m.chunks_scored) && r.u64(m.candidate_pairs_evaluated) && r.u64(m.flows_generated) && r.u64(m.desired_population) && r.u64(m.realized_population) && r.u64(m.housing_blocked_population) && r.u64(m.outbound_population) && r.u64(m.inbound_population) && r.u64(m.external_in_population) && r.u64(m.external_out_population) && r.u64(m.external_in_blocked_population) && r.u64(m.internal_same_region_population) && r.u64(m.internal_cross_region_population) && r.f64(m.total_distance_proxy) && r.u64(m.bidirectional_churn) && r.f64(m.generation_ms) && r.f64(m.application_ms);
+    if (!valid) return false;
+    if (version >= 2U && (!r.f64(s.external_in_carry) || !r.u64(s.regional_population) ||
+        !read_vector(r, s.external_out_carries, 10'000'000ULL,
+            [](Reader& reader, double& value) { return reader.f64(value); }))) return false;
+    const auto standard = simulation::standard_city_migration_config();
+    if (version == 1U && s.config.update_period == standard.update_period &&
+        s.config.external_in_migration_rate == standard.external_in_migration_rate &&
+        s.config.external_out_migration_rate == standard.external_out_migration_rate &&
+        s.config.external_attractiveness_threshold == 0.08)
+        s.config.external_attractiveness_threshold = standard.external_attractiveness_threshold;
+    return true;
+
 }
 
 void write_transport_demand(Writer& w, const transport::TransportDemandPersistentState& s) {
@@ -1964,8 +1979,9 @@ bool read_chronology(Reader& reader, WorldSaveState& state,
     std::uint32_t section_version) {
     if (!reader.f64(state.solar_hour) || state.solar_hour < 0.0 ||
         state.solar_hour >= 24.0) return false;
-    if (section_version == 0U || section_version > 8U) return false;
-    const auto metric_count = section_version >= 8U ? ui::HistoryMetricCount :
+    if (section_version == 0U || section_version > 9U) return false;
+    const auto metric_count = section_version >= 9U ? ui::HistoryMetricCount :
+        section_version >= 8U ? ui::HistoryMetricV8Count :
         section_version >= 7U ? ui::HistoryMetricV7Count :
         section_version >= 6U ? ui::HistoryMetricV6Count :
         section_version >= 5U ? ui::HistoryMetricV5Count :
@@ -1984,6 +2000,23 @@ bool read_chronology(Reader& reader, WorldSaveState& state,
             sample.values.fill(-1.0);
             for (std::size_t index = 0U; index < metric_count; ++index)
                 if (!reader.f64(sample.values[index])) return false;
+            if (section_version < 9U) {
+                // Definitions changed: preserve the old save, but never splice
+                // estimates or previous-month flows into measured new series.
+                for (const auto metric : {ui::HistoryMetric::CommercialVacancyRate,
+                    ui::HistoryMetric::IndustrialVacancyRate, ui::HistoryMetric::OfficeVacancyRate,
+                    ui::HistoryMetric::EconomicOutput, ui::HistoryMetric::ResidentialLandValue,
+                    ui::HistoryMetric::CommercialLandValue, ui::HistoryMetric::IndustrialLandValue,
+                    ui::HistoryMetric::OfficeLandValue, ui::HistoryMetric::GeneralLandValue,
+                    ui::HistoryMetric::ResidentialZoningTotal, ui::HistoryMetric::ResidentialZoningPlanned,
+                    ui::HistoryMetric::ResidentialZoningProperties, ui::HistoryMetric::CommercialZoningTotal,
+                    ui::HistoryMetric::CommercialZoningPlanned, ui::HistoryMetric::CommercialZoningProperties,
+                    ui::HistoryMetric::WasteProcessed, ui::HistoryMetric::WasteUnprocessed,
+                    ui::HistoryMetric::WasteServiceRate, ui::HistoryMetric::PopulationBirths,
+                    ui::HistoryMetric::PopulationDeaths, ui::HistoryMetric::PopulationInflow,
+                    ui::HistoryMetric::PopulationOutflow, ui::HistoryMetric::PopulationNetChange})
+                    sample.values[static_cast<std::size_t>(metric)] = -1.0;
+            }
             return true;
         })) return false;
     ui::HistoryStore validator(2'400U, 1U);
@@ -2007,6 +2040,14 @@ void write_utility_facilities(Writer& writer, const WorldSaveState& state) {
         writer.f64(placement.depth);
         writer.f64(placement.rotation);
     }
+    const auto& waste = facilities.solid_waste;
+    writer.u64(waste.last_tick); writer.boolean(waste.initialized);
+    for (const auto value : {waste.uncollected_tonnes, waste.collected_stock_tonnes, waste.ash_tonnes,
+        waste.generated_tonnes, waste.collected_tonnes, waste.destroyed_tonnes, waste.landfilled_tonnes,
+        waste.generated_per_day, waste.collected_per_day, waste.disposed_per_day,
+        waste.landfill_per_day, waste.incinerator_per_day, waste.landfill_remaining_tonnes}) writer.f64(value);
+    write_count(writer, waste.landfills);
+    for (const auto& value : waste.landfills) { writer.u64(value.id); writer.f64(value.used_tonnes); }
 }
 
 bool valid_placed_asset(const WorldSaveState::PlacedAsset& asset) {
@@ -2035,7 +2076,7 @@ bool read_props(Reader& reader, WorldSaveState& state) {
 }
 
 bool read_utility_facilities(Reader& reader, WorldSaveState& state,
-    std::uint32_t) {
+    std::uint32_t version) {
     state.has_utility_facilities = false;
     state.utility_facilities = {};
     if (!reader.boolean(state.has_utility_facilities)) return false;
@@ -2044,7 +2085,7 @@ bool read_utility_facilities(Reader& reader, WorldSaveState& state,
     if (!reader.u64(facilities.next_node_id) ||
         !reader.u64(facilities.next_record_id) ||
         !reader.u64(facilities.next_connection_id)) return false;
-    return read_vector(reader, facilities.placements, 1'000'000ULL,
+    if (!read_vector(reader, facilities.placements, 1'000'000ULL,
         [&reader](Reader&, UtilityFacilityPlacementSaveState& placement) {
             std::uint8_t kind = 0U;
             if (!reader.u64(placement.utility_node_id) || !reader.u8(kind) ||
@@ -2055,7 +2096,20 @@ bool read_utility_facilities(Reader& reader, WorldSaveState& state,
                 !reader.f64(placement.rotation)) return false;
             placement.kind = static_cast<UtilityFacilitySaveKind>(kind);
             return true;
-        });
+        })) return false;
+    if (version >= 3U) {
+        auto& waste = facilities.solid_waste;
+        if (!reader.u64(waste.last_tick) || !reader.boolean(waste.initialized)) return false;
+        for (auto* value : {&waste.uncollected_tonnes, &waste.collected_stock_tonnes, &waste.ash_tonnes,
+            &waste.generated_tonnes, &waste.collected_tonnes, &waste.destroyed_tonnes, &waste.landfilled_tonnes,
+            &waste.generated_per_day, &waste.collected_per_day, &waste.disposed_per_day,
+            &waste.landfill_per_day, &waste.incinerator_per_day, &waste.landfill_remaining_tonnes})
+            if (!reader.f64(*value)) return false;
+        if (!read_vector(reader, waste.landfills, 1'000'000ULL,
+            [](Reader& source, simulation::LandfillInventory& value) { return source.u64(value.id) && source.f64(value.used_tonnes); }) ||
+            !simulation::valid_solid_waste(waste)) return false;
+    }
+    return true;
 }
 
 bool validate_road_distribution(const WorldSaveState& state, SaveError* error_out) {
@@ -2124,6 +2178,11 @@ bool validate_utility_facilities(const WorldSaveState& state,
     if (!validate_road_distribution(state, error_out)) return false;
     if (!state.has_utility_facilities) return true;
     const auto& saved = state.utility_facilities;
+    if (!simulation::valid_solid_waste(saved.solid_waste) ||
+        saved.solid_waste.last_tick > state.simulation_tick) {
+        error(error_out, SaveErrorCode::InvalidRecord, "invalid solid waste inventory or clock");
+        return false;
+    }
     if (saved.next_node_id == 0U || saved.next_record_id == 0U ||
         saved.next_connection_id == 0U) {
         error(error_out, SaveErrorCode::InvalidRecord,
@@ -2219,10 +2278,12 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::BuildingDevelopment) return 2U;
     if (id == SaveSectionId::Zoning) return 4U;
     if (id == SaveSectionId::Rail) return 12U;
-    if (id == SaveSectionId::Chronology) return 8U;
+    if (id == SaveSectionId::Chronology) return 9U;
+    if (id == SaveSectionId::Demography) return 2U;
+    if (id == SaveSectionId::Migration) return 2U;
     if (id == SaveSectionId::ParcelBuildings) return BuildingSaveVersion;
     if (id == SaveSectionId::MunicipalFinance) return 10U;
-    if (id == SaveSectionId::UtilityFacilities) return 2U;
+    if (id == SaveSectionId::UtilityFacilities) return 3U;
     if (id == SaveSectionId::LandValue) return 5U;
     if (id == SaveSectionId::Economy) return 19U;
     if (id == SaveSectionId::Civic) return 2U;
@@ -2322,13 +2383,14 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::Corridors: corridors_seen = true; ok = read_corridors(reader, state.corridors); break;
         case SaveSectionId::Zoning: zoning_seen = true; ok = read_zoning(reader, state.zoning, entry.version); break;
         case SaveSectionId::HousingLandUse: land_use_seen = true; ok = read_housing(reader, state.housing) && read_land_use(reader, state.land_use, entry.version); break;
-        case SaveSectionId::Migration: migration_seen = true; ok = read_migration(reader, state.migration); break;
+        case SaveSectionId::Migration: migration_seen = true; ok = entry.version <= 2U && read_migration(reader, state.migration, entry.version); break;
         case SaveSectionId::Water: water_seen = true; ok = read_water(reader, state.water) && read_water_loop(reader, state.water_loop, entry.version); break;
         case SaveSectionId::Sewage: sewage_seen = true; ok = read_sewage(reader, state.sewage); break;
         case SaveSectionId::Power: power_seen = true; ok = read_power(reader, state.power, entry.version) && read_power_loop(reader, state.power_loop, entry.version); break;
         case SaveSectionId::Disasters: disasters_seen = true; ok = read_disasters(reader, state.disasters, entry.version); break;
         case SaveSectionId::Demography: demography_seen = true;
-            ok = entry.version == 1U && read_population_demography(reader, state.demography); break;
+            ok = entry.version >= 1U && entry.version <= 2U &&
+                read_population_demography(reader, state.demography, entry.version); break;
         case SaveSectionId::LandValue: land_value_seen = true; ok = read_land_value(reader, state.land_value, entry.version); break;
         case SaveSectionId::Civic: civic_seen = true; ok = read_civic(reader, state.civic, entry.version); break;
         case SaveSectionId::Outcomes: outcomes_seen = true; ok = read_outcomes(reader, state.outcomes, entry.version); break;

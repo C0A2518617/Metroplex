@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "check:types": "tsc --noEmit && node --check ../runtime.js && node --check ../legacy/app.js && node --check ../legacy/visual-inspector.js && node --check ../legacy/music-player.js && node --check ../legacy/disasters.js && node --check ../legacy/infrastructure-plans.js && node --check ../legacy/municipal-land.js && node --check ../legacy/industry-report.js && node --check ../legacy/asset-builder.js",
-    "build": "vite build",
+    "build": "node --check ../legacy/pro-camera.js && vite build",
     "check": "npm run check:types && vitest run",
     "test": "vitest run"
   },

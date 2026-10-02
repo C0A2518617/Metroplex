@@ -150,6 +150,16 @@ void append_detailed_vending(DetailPropBuilder& b) {
         b.rod({px,py,-.395},{px,py,-.407},.013,metal,8);
     b.rod({.31,.25,-.39},{.31,.08,-.41},.018,rubber);
     b.rod({.31,.08,-.41},{.08,.035,-.41},.018,rubber);
+    // Paired can/bottle holes on a recycling box are a recognisable street
+    // companion to the illuminated drinks display, kept in the same footprint.
+    b.box(.78,.035,.01,.36,.035,.54,concrete);
+    b.box(.78,.07,.01,.35,.88,.51,cream);
+    b.box(.78,.95,.01,.39,.065,.55,metal);
+    for(double hole:{.69,.86}) {
+        b.rod({hole,.87,.273},{hole,.87,.288},.057,charcoal,12);
+        b.box(hole,.71,.274,.095,.04,.02,blue);
+    }
+    b.box(.78,.18,.274,.28,.46,.013,white);
     for(auto i=start;i<b.mesh.vertices.size();++i) {
         auto& v=b.mesh.vertices[i];
         if(v.color[0]>.50F && v.color[1]<.15F)
@@ -160,7 +170,7 @@ void append_detailed_vending(DetailPropBuilder& b) {
 void append_detailed_garbage_net(DetailPropBuilder& b) {
     // Bags sit on the ground. The net drapes over them and has weighted edges,
     // a visible fine grid and a folded-back upper corner, not green solid walls.
-    const Color sack{.68F,.70F,.64F,1},net{.25F,.38F,.24F,1};
+    const Color sack{.68F,.70F,.64F,1},net{.10F,.30F,.56F,1};
     for(int i=0;i<5;++i) {
         const double px=-.44+(i%3)*.43,pz=i<3?-.14:.15;
         const double h=.30+(i%2)*.09;

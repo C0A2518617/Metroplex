@@ -446,6 +446,9 @@ add_test(NAME metroplex_music_player_tests COMMAND metroplex_music_player_tests)
 add_executable(metroplex_population_demography_tests tests/population_demography_tests.cpp)
 target_link_libraries(metroplex_population_demography_tests PRIVATE metroplex_engine)
 add_test(NAME metroplex_population_demography_tests COMMAND metroplex_population_demography_tests)
+add_executable(metroplex_statistics_consistency_tests tests/statistics_consistency_tests.cpp)
+target_link_libraries(metroplex_statistics_consistency_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_statistics_consistency_tests COMMAND metroplex_statistics_consistency_tests)
 
 add_executable(metroplex_nuclear_facility_tests tests/nuclear_facility_tests.cpp)
 target_link_libraries(metroplex_nuclear_facility_tests PRIVATE metroplex_engine)
@@ -570,6 +573,13 @@ target_link_libraries(metroplex_hachiyo_fixture_tests PRIVATE metroplex_engine)
 add_executable(metroplex_parcel_life_dressing_tests
     tests/parcel_life_dressing_tests.cpp)
 target_link_libraries(metroplex_parcel_life_dressing_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_japanese_road_sign_tests tests/japanese_road_sign_tests.cpp)
+target_link_libraries(metroplex_japanese_road_sign_tests PRIVATE metroplex_engine)
+add_executable(metroplex_road_driveway_access_tests tests/road_driveway_access_tests.cpp)
+target_link_libraries(metroplex_road_driveway_access_tests PRIVATE metroplex_engine)
+add_executable(metroplex_new200k_parking_access_tests tests/new200k_parking_access_tests.cpp)
+target_link_libraries(metroplex_new200k_parking_access_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_asset_station_train_tests tests/asset_station_train_tests.cpp)
 target_link_libraries(metroplex_asset_station_train_tests PRIVATE metroplex_engine)
@@ -985,6 +995,9 @@ if(BUILD_TESTING)
         LABELS "city;graphics;determinism")
     add_test(NAME metroplex_parcel_life_dressing_tests
         COMMAND metroplex_parcel_life_dressing_tests)
+    add_test(NAME metroplex_japanese_road_sign_tests COMMAND metroplex_japanese_road_sign_tests)
+    add_test(NAME metroplex_road_driveway_access_tests COMMAND metroplex_road_driveway_access_tests)
+    add_test(NAME metroplex_new200k_parking_access_tests COMMAND metroplex_new200k_parking_access_tests)
     set_tests_properties(metroplex_parcel_life_dressing_tests PROPERTIES
         LABELS "building;graphics;determinism")
     add_test(NAME metroplex_asset_station_train_tests COMMAND metroplex_asset_station_train_tests)

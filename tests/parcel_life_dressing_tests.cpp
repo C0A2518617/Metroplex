@@ -297,9 +297,11 @@ struct FamilySample {
 
 BuildingEntity isolated_building_for(ParcelLifePropFamily family) {
     auto building=building_for(family_uses[static_cast<std::size_t>(family)]);
-    // A real van/truck needs a delivery yard; the normal 55%-covered lot has
-    // only 2.075 m of side clearance. Match the isolated specimen's 40% lot.
-    if(family==ParcelLifePropFamily::ParkedVan || family==ParcelLifePropFamily::ParkedTruck)
+    // Full-size cars and freight need a parking/loading yard; the normal
+    // 55%-covered lot has only 2.075 m of usable side clearance. Match the
+    // production isolated specimen's 40% lot, keeping collision gates intact.
+    if(family==ParcelLifePropFamily::ParkedSedan || family==ParcelLifePropFamily::ParkedVan ||
+        family==ParcelLifePropFamily::ParkedTruck)
         building.floor_area=18.0*22.0*.40*building.floor_count;
     return building;
 }
@@ -1253,26 +1255,28 @@ int main(int argc, char** argv) {
     // lot, but a 4x10 m lot has no legal space for a car. Verify both the
     // positive placement case and the narrow-lot rejection directly.
     ParcelLifeDressingBudget car_budget{};
-    car_budget.family_filter = ParcelLifePropFamily::ParkedKei;
     ParcelLifeDressingContext exact_context{};
     exact_context.building_occupancy = parcel.footprint;
     exact_context.building_occupancy->width = 13.0;
     exact_context.building_occupancy->depth = 16.0;
-    bool car_found = false;
-    for (std::uint64_t seed = 1U; seed <= 16'384U && !car_found; ++seed) {
-        RoadRenderMesh car_mesh{};
-        const auto car_metrics = append_parcel_life_dressing(car_mesh, parcel,
-            building, seed, car_budget, 0.0F, exact_context);
-        if (car_metrics.family_count(ParcelLifePropFamily::ParkedKei) == 0U) continue;
-        for (const auto& vertex : car_mesh.vertices) {
-            const auto local = local_xz(vertex, parcel);
-            if (std::abs(local[0]) < 6.5 + exact_context.building_clearance - 0.001 &&
-                std::abs(local[1]) < 8.0 + exact_context.building_clearance - 0.001)
-                return fail(18, "parked vehicle entered the building clearance");
+    for(const auto family:{ParcelLifePropFamily::ParkedKei,ParcelLifePropFamily::ParkedSedan}) {
+        car_budget.family_filter=family;
+        bool car_found = false;
+        for (std::uint64_t seed = 1U; seed <= 16'384U && !car_found; ++seed) {
+            RoadRenderMesh car_mesh{};
+            const auto car_metrics = append_parcel_life_dressing(car_mesh, parcel,
+                building, seed, car_budget, 0.0F, exact_context);
+            if (car_metrics.family_count(family) == 0U) continue;
+            for (const auto& vertex : car_mesh.vertices) {
+                const auto local = local_xz(vertex, parcel);
+                if (std::abs(local[0]) < 6.5 + exact_context.building_clearance - 0.001 &&
+                    std::abs(local[1]) < 8.0 + exact_context.building_clearance - 0.001)
+                    return fail(18, "parked vehicle entered the building clearance");
+            }
+            car_found = true;
         }
-        car_found = true;
+        if (!car_found) return fail(18, "normal lot could not place a legal side-driveway car");
     }
-    if (!car_found) return fail(18, "normal lot could not place a legal side-driveway car");
 
     // Large private parking courts should have a canopy that actually covers
     // a kei car, while the ordinary infill specimen remains a compact bay.
@@ -1303,13 +1307,15 @@ int main(int argc, char** argv) {
     narrow_parcel.area = 40.0;
     narrow_parcel.footprint.width = 4.0;
     narrow_parcel.footprint.depth = 10.0;
-    for (std::uint64_t seed = 1U; seed <= 16'384U; ++seed) {
-        RoadRenderMesh narrow_mesh{};
-        const auto narrow_metrics = append_parcel_life_dressing(narrow_mesh,
-            narrow_parcel, building, seed, car_budget);
-        if (narrow_metrics.family_count(ParcelLifePropFamily::ParkedKei) != 0U ||
-            !narrow_mesh.vertices.empty())
-            return fail(19, "4x10 m lot placed a vehicle through its building");
+    for(const auto family:{ParcelLifePropFamily::ParkedKei,ParcelLifePropFamily::ParkedSedan}) {
+        car_budget.family_filter=family;
+        for (std::uint64_t seed = 1U; seed <= 16'384U; ++seed) {
+            RoadRenderMesh narrow_mesh{};
+            const auto narrow_metrics = append_parcel_life_dressing(narrow_mesh,
+                narrow_parcel, building, seed, car_budget);
+            if (narrow_metrics.family_count(family) != 0U || !narrow_mesh.vertices.empty())
+                return fail(19, "4x10 m lot placed a vehicle through its building");
+        }
     }
 
     const auto busy_revision = parcel_life_dressing_revision(parcel, building);
@@ -1715,6 +1721,79 @@ int main(int argc, char** argv) {
                     return fail(80,"domestic pot lacks optional prop fade");
         }
         if(!found_pot)return fail(81,"domestic/storefront pot family unavailable");
+    }
+
+    // A narrow station-side shop must retain useful frontage details without
+    // obstructing its door or stacking unrelated props at one random point.
+    // Filtered families preserve the same layout reservations as the combined
+    // mesh, so their bounds can verify that the selected objects remain apart.
+    for(const double rotation:{0.,.43}) {
+        auto shop=parcel_for(BuildingUse::Commercial);
+        shop.footprint={0,0,7,12,rotation};shop.area=84;
+        auto shop_building=building_for(BuildingUse::Commercial);
+        ParcelLifeDressingContext shop_context;
+        auto occupied=shop.footprint;
+        occupied.center_x=.7*std::sin(rotation);
+        occupied.center_z=-.7*std::cos(rotation);
+        occupied.width=6;occupied.depth=9;
+        shop_context.building_occupancy=occupied;
+        shop_context.ground_boundary=parcel_ground::corners(shop.footprint);
+        constexpr std::array families{ParcelLifePropFamily::VendingMachine,
+            ParcelLifePropFamily::BannerFlag,ParcelLifePropFamily::SandwichBoard,
+            ParcelLifePropFamily::SmallBin};
+        std::array<bool,families.size()> reached{};
+        for(std::uint64_t seed=1;seed<=64;++seed) {
+            std::vector<LocalBounds> frontages;
+            for(std::size_t family=0;family<families.size();++family) {
+                ParcelLifeDressingBudget filter;filter.family_filter=families[family];
+                RoadRenderMesh detail;
+                const auto metrics=append_parcel_life_dressing(detail,shop,shop_building,
+                    seed,filter,0,shop_context);
+                if(metrics.props==0)continue;
+                reached[family]=true;
+                if(metrics.props!=1 || metrics.budget_rejected!=0 || !validate_mesh(detail,shop,0))
+                    return fail(105,"compact shop frontage escaped its parcel or mesh budget");
+                const auto bounds=local_bounds(detail,shop);
+                if(bounds.minimum_z<4.05 ||
+                    (bounds.minimum_x<.875 && bounds.maximum_x>-.875))
+                    return fail(106,"compact shop frontage obstructs its building or doorway");
+                for(const auto& previous:frontages)
+                    if(bounds.minimum_x<previous.maximum_x-.001 && bounds.maximum_x>previous.minimum_x+.001 &&
+                        bounds.minimum_z<previous.maximum_z-.001 && bounds.maximum_z>previous.minimum_z+.001)
+                        return fail(107,"compact shop details overlap one another");
+                frontages.push_back(bounds);
+            }
+        }
+        if(std::any_of(reached.begin(),reached.end(),[](bool value){return !value;}))
+            return fail(108,"compact shop lost a common street-life family");
+    }
+
+    // Dense detached-house gaps use gravel/earth while retaining the same
+    // bounded five-quad access plan. Explicit user grass overrides still win.
+    {
+        auto home=parcel_for(BuildingUse::Residential);
+        home.footprint={0,0,7,12,.31};home.area=84;
+        auto resident=building_for(BuildingUse::Residential);resident.floor_count=2;
+        ParcelLifeDressingBudget filter;filter.family_filter=ParcelLifePropFamily::ResidentialDriveway;
+        bool checked=false;
+        for(std::uint64_t seed=1;seed<=32;++seed) {
+            RoadRenderMesh ground;
+            const auto metrics=append_parcel_life_dressing(ground,home,resident,seed,filter);
+            if(metrics.props==0)continue;
+            checked=true;
+            const auto texture=ground.vertices.front().asset_material&parcel_life_ground_texture_mask;
+            if((texture!=parcel_life_ground_gravel_02_texture &&
+                    texture!=parcel_life_ground_compacted_earth_texture) || metrics.vertices>44 ||
+                !validate_mesh(ground,home,0))
+                return fail(109,"compact house backland regained lawn or exceeded existing geometry");
+            ParcelLifeDressingContext grass;grass.surface_override=metroplex::building::ParcelSurfaceOverride::Grass;
+            RoadRenderMesh explicit_grass;
+            (void)append_parcel_life_dressing(explicit_grass,home,resident,seed,filter,0,grass);
+            if(explicit_grass.vertices.empty() ||
+                (explicit_grass.vertices.front().asset_material&parcel_life_ground_texture_mask)!=parcel_life_ground_weedy_soil_texture)
+                return fail(110,"compact house ignored an explicit grass surface override");
+        }
+        if(!checked)return fail(111,"compact house ground regression did not exercise a surface");
     }
 
     if (gallery_path.has_value() && !write_gallery(*gallery_path, family_samples))

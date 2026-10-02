@@ -23,6 +23,19 @@ inline constexpr std::uint8_t rail_track_visual_code = 21U;
 inline constexpr std::uint8_t rail_station_visual_code = 29U;
 inline constexpr std::uint8_t rail_depot_visual_code = 30U;
 inline constexpr std::uint8_t rail_train_visual_code = 31U;
+inline constexpr std::uint32_t rail_running_steel_marker = 1U << 17U;
+inline constexpr std::uint32_t rail_ballast_marker = 1U << 15U;
+inline constexpr std::uint32_t rail_oxidized_steel_marker = 1U << 14U;
+inline constexpr std::uint32_t rail_sleeper_marker = 1U << 13U;
+inline constexpr std::uint32_t rail_slab_marker = 1U << 12U;
+// Formation-relative construction datums. Ballast/slab prisms include buried
+// foundations; their visible upper surface shares the same +4 cm datum.
+inline constexpr double rail_bed_surface_height = .04;
+inline constexpr double rail_ballast_foundation_height = -.12;
+inline constexpr double rail_slab_foundation_height = -.18;
+inline constexpr double rail_sleeper_length = 2.0;
+inline constexpr double rail_sleeper_width = .22;
+inline constexpr double rail_sleeper_height = .055;
 // Ground-relative perimeter dimensions shared by live railway and city fixture.
 inline constexpr double rail_perimeter_fence_height = 2.0;
 inline constexpr double rail_perimeter_fence_base_height = 0.18;
@@ -95,6 +108,7 @@ private:
     const rail::RailNetwork& network_;
     const terrain::TerrainHeightfield* terrain_;
     const RoadRenderBounds* render_bounds_;
+    std::unordered_map<rail::RailNodeId, unsigned> joint_modes_;
     std::unordered_map<rail::RailEdgeId, std::vector<ProfileSample>> edge_profiles_;
     std::unordered_map<rail::RailStationId, double> station_elevations_;
 };

@@ -17,6 +17,47 @@ float3 cinemaBump(float3 n,float3 p,float height,float metres) {
     gradient*=min(1.0f,.22f/max(length(gradient),1.e-5f));
     return normalize(n-gradient);
 }
+// Physical construction detail shared by catalogue and instanced buildings.
+// The joints are millimetres wide and converge to their area average rather
+// than becoming stripes when the camera pulls back. Families: mortar 0,
+// siding 1, slate 2, kawara 3, corrugated steel 4, concrete blocks 5.
+float urbanMaterialJoint(float metres,float spacing,float width) {
+    const float phase=frac(metres/spacing)*spacing;
+    const float distance=min(phase,spacing-phase);
+    const float aa=max(fwidth(metres),.0007f);
+    const float resolved=1-smoothstep(width,width+aa,distance);
+    return lerp(resolved,min(1.0f,width*2/spacing),smoothstep(spacing*.2f,spacing*.8f,aa));
+}
+float2 urbanConstructionDetail(float3 p,float3 n,uint family) {
+    const float along=abs(n.x)>abs(n.z) ? p.z : p.x;
+    const float footprint=max(length(ddx(p)),length(ddy(p)));
+    const float fade=1-smoothstep(.10f,.70f,footprint);
+    float relief=0, dark=0;
+    if(family==1U) {
+        const float row=urbanMaterialJoint(p.y,.19f,.0035f);
+        const float panel=urbanMaterialJoint(along+floor(p.y/1.8f)*.63f,1.82f,.004f);
+        relief=-(row*.003f+panel*.003f)*fade;
+        dark=(row*.23f+panel*.14f)*fade;
+    } else if(family==2U||family==3U) {
+        const float slope=dot(p,float3(n.x,0,n.z))*n.y-p.y*length(n.xz);
+        const float row=urbanMaterialJoint(slope,family==3U?.29f:.22f,.009f);
+        const float tile=urbanMaterialJoint(along+floor(slope/.29f)*.15f,.31f,.006f);
+        relief=family==3U ? sin(along*20.268f)*.010f-row*.004f : -row*.004f;
+        relief*=fade;
+        dark=(row*.20f+(family==3U?tile*.10f:0))*fade;
+    } else if(family==4U) {
+        relief=sin(along*41.89f)*.006f*fade;
+        dark=(.5f+.5f*sin(along*41.89f))*.07f*fade;
+    } else if(family==5U) {
+        const float row=urbanMaterialJoint(p.y,.20f,.005f);
+        const float block=urbanMaterialJoint(along+fmod(floor(p.y/.20f),2)*.20f,.40f,.005f);
+        relief=-max(row,block)*.004f*fade;
+        dark=max(row,block)*.26f*fade;
+    } else {
+        relief=(cinemaNoise(float2(along,p.y)*37.0f)-.5f)*.002f*fade;
+    }
+    return float2(relief,dark);
+}
 // GGX / Schlick dielectric BRDF. Reflectivity is not metalness.
 // Metric UV gradients on horizontal parcel patches. Normalized UV edge bands
 // used to become several metres wide on large lots and vanish on small ones.
@@ -100,6 +141,21 @@ float3 cinemaGlazingEnvironment(float3 reflected,float3 sun,float3 tint,float da
     return environment*day+float3(.008f,.013f,.022f)*(1-day);
 }
 
+// Indirect dielectric specular also exists on opaque walls and roofs. Roughness
+// broadens the environment lobe; it does not erase all reflected sky energy.
+float3 cinemaSurfaceEnvironment(float3 n,float3 v,float3 sun,float3 tint,
+    float day,float wet,float roughness,float f0) {
+    const float3 reflected=reflect(-v,n);
+    float3 environment=cinemaGlazingEnvironment(reflected,sun,tint,day,wet);
+    const float sky=saturate(n.y*.5f+.5f);
+    const float3 broad=lerp(float3(.12f,.13f,.13f),float3(.23f,.27f,.32f),sky)*day+
+        float3(.008f,.013f,.022f)*(1-day);
+    environment=lerp(environment,broad,saturate(roughness*roughness));
+    const float nv=saturate(abs(dot(n,v)));
+    const float fresnel=f0+(1-f0)*pow(1-nv,5);
+    return environment*fresnel*(1-.55f*roughness);
+}
+
 // Shared daytime response for architectural glazing. Rough panes retain a
 // broader sky lobe at normal incidence; smooth panes gain energy toward the
 // grazing angle. This returns radiance, not albedo or night emission.
@@ -111,8 +167,8 @@ float3 cinemaArchitecturalGlazing(float3 reflected,float3 sun,float3 tint,
     environment=lerp(environment,broadSky*day+float3(.008f,.013f,.022f)*(1-day),
         smoothstep(.18f,.72f,r)*.38f);
     float grazing=pow(1-saturate(abs(faceView)),5);
-    float response=lerp(.29f,.23f,smoothstep(.12f,.58f,r))+
-        grazing*lerp(.61f,.38f,r);
+    float response=lerp(.43f,.30f,smoothstep(.12f,.58f,r))+
+        grazing*lerp(.53f,.36f,r);
     return environment*response;
 }
 

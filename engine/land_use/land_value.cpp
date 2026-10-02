@@ -1,4 +1,5 @@
 #include "engine/land_use/land_value.h"
+#include "engine/land_use/generalized_land_use.h"
 
 #include <algorithm>
 #include <bit>
@@ -394,14 +395,14 @@ LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
     metrics.mean_market_price_index = 0.0;
     const auto start = std::chrono::steady_clock::now();
     double regional_income_per_household = 0.0;
-    std::size_t income_chunks = 0;
+    double income_households = 0.0;
     for (std::size_t index = 0; index < states_.size() && index < economy_.chunk_count(); ++index) {
         const auto households = world_.chunks()[index].aggregate().households;
         if (households == 0U) continue;
-        regional_income_per_household += ratio(economy_.chunk_at(index).household_income, static_cast<double>(households));
-        ++income_chunks;
+        regional_income_per_household += economy_.chunk_at(index).household_income;
+        income_households += static_cast<double>(households);
     }
-    regional_income_per_household = income_chunks > 0 ? regional_income_per_household / static_cast<double>(income_chunks) : 0.0;
+    regional_income_per_household = ratio(regional_income_per_household, income_households);
 
     for (std::size_t index = 0; index < states_.size(); ++index) {
         const auto& aggregate = world_.chunks()[index].aggregate();
@@ -453,11 +454,17 @@ LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
             housing_pressure, commercial_pressure, industrial_pressure,
             std::sqrt(std::max(0.0, housing_pressure * commercial_pressure)),
             office_pressure};
+        const auto property_vacancy = [](const PropertyMarketState& property) {
+            // No completed supply is an unobserved market, not a full market.
+            return property.floor_space > 0.0 ?
+                clamp01(property.vacant_space / property.floor_space) : 0.5;
+        };
+        const auto* properties = property_market_ && index < property_market_->chunks().size() ?
+            &property_market_->chunks()[index] : nullptr;
+        const auto commercial_vacancy = properties ? property_vacancy(properties->commercial) : 0.5;
         const std::array<double, LandValueUseCount> market_vacancy{
-            vacancy, clamp01((1.0 - commercial_pressure) * 0.60),
-            clamp01((1.0 - industrial_pressure) * 0.60),
-            clamp01((vacancy + (1.0 - commercial_pressure) * 0.60) * 0.50),
-            clamp01((1.0 - office_pressure) * 0.60)};
+            vacancy, commercial_vacancy, properties ? property_vacancy(properties->industrial) : 0.5,
+            (vacancy + commercial_vacancy) * 0.5, properties ? property_vacancy(properties->office) : 0.5};
         const std::array<double, LandValueUseCount> market_rent{
             finite_clamp(housing_state.rent_index, 0.25, 4.0, 1.0),
             input.commercial_rent, input.industrial_rent,

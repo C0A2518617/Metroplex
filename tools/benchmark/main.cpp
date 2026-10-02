@@ -3785,7 +3785,11 @@ void apply_lifecycle_intervention(SaveLoadRuntime& runtime, LifecycleMutationSta
         }
         state.fiscal_constrained = fiscal;
     }
-    if (fiscal) (void)runtime.finance.record_capital_expenditure(100'000.0);
+    // Unaffordable construction is rejected by the finance API. Make the
+    // fiscal scenario impose an actual recurring obligation instead of
+    // repeatedly attempting a purchase that never debits the treasury.
+    runtime.finance.set_utility_operating_cost(fiscal ?
+        std::max(100'000.0, runtime.finance.revenue().total * 2.0) : 0.0);
     const auto regional = scenario == LifecycleScenario::RegionalDivergence && active;
     auto land_inputs = state.base_land_inputs;
     if (regional) {

@@ -53,21 +53,24 @@
 
   <div class="corner-right">
     <button type="button" class="visual-inspector-launch" id="visualInspectorBtn" aria-controls="inspectorPanel" aria-expanded="false">Inspector</button>
-    <div class="performance-hud" id="performanceHud" hidden role="status" aria-label="パフォーマンス">
-      <div class="performance-headline"><strong id="performanceFps">— FPS</strong><span id="performanceSimulationSpeed" aria-label="実効シミュレーション速度">x—(—%)</span></div>
-      <span id="performanceDetail">CPU — · GPU —</span>
-      <span id="performanceCameraPosition">X — · Y — · Z —</span>
-      <span id="performanceCameraRotation">Yaw — · Pitch —</span>
-      <span id="performanceTerrainState">LOD — · Terrain —</span>
-    </div>
     <button class="icon-btn" id="cityGuideBtn" title="都市ガイドを表示" aria-label="都市ガイドを表示"><span class="icon" data-ui-icon="Advisor" data-ui-icon-size="21"></span><span class="tip">ガイド</span></button>
     <button class="icon-btn" id="saveBtn"><span class="icon" data-ui-icon="Save" data-ui-icon-size="21"></span><span class="tip">保存</span></button>
     <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
   </div>
 
+  <section id="cityStatusHud" aria-label="都市ステータス">
   <div class="top-status" id="topStatus" aria-label="都市サービス状態">
     <button type="button" class="status idle" title="シミュレーションと同期中"><span class="sicon" data-ui-icon="StatusInfoViews" data-ui-icon-size="18"></span><span class="svalue">—</span><span class="slabel">同期中</span></button>
   </div>
+  <button type="button" class="city-diagnostics" id="cityDiagnostics" data-expanded="false" hidden aria-label="都市デバッグ情報・詳細を表示" aria-expanded="false" aria-controls="diagnosticsDetails">
+    <span class="diagnostics-line diagnostics-summary"><strong id="performanceFps">— FPS</strong><span id="performanceSimulationSpeed" aria-label="実効シミュレーション速度">x—(—%)</span><span id="performanceCameraPosition">X — / Y — / Z —</span><span id="performanceCompactRotation">Yaw — · Pitch —</span></span>
+    <span id="diagnosticsDetails" hidden>
+      <span class="diagnostics-line"><span id="performanceDetail">CPU — · GPU —</span><span id="performanceCameraRotation">Yaw — · Pitch —</span></span>
+      <span class="diagnostics-line"><span id="performanceTerrainState">LOD — · Terrain —</span><span id="performanceDrawCalls">Draw —</span></span>
+    </span>
+    <span class="diagnostics-toggle" aria-hidden="true">▾</span>
+  </button>
+  </section>
 
   <aside class="tutorial-card" id="tutorialCard" hidden aria-live="polite">
     <div class="tutorial-head">
@@ -295,12 +298,8 @@
     <div class="bottom-primary">
       <div class="bottom-overview-tools" aria-label="俯瞰・カメラ">
         <button class="icon-btn hud-action overview-action" id="mapBtn"><span class="icon" data-ui-icon="Overview" data-ui-icon-size="21"></span><span class="tip">都市俯瞰</span></button>
-        <button class="icon-btn hud-action camera-action" id="cameraBtn" aria-expanded="false" aria-controls="cameraMenu"><span class="icon" data-ui-icon="CityCenter" data-ui-icon-size="21"></span><span class="tip">カメラ</span></button>
-        <div class="camera-menu" id="cameraMenu" hidden>
-          <button class="icon-btn" id="cityCenterBtn" aria-label="都市中心へ戻る"><span class="icon" data-ui-icon="CityCenter" data-ui-icon-size="18"></span><span>中心</span></button>
-          <button class="icon-btn" id="photoModeBtn" aria-label="Photo" aria-pressed="false"><span class="icon" data-ui-icon="Overview" data-ui-icon-size="18"></span><span>Photo</span></button>
-          <button class="icon-btn" id="hiResBtn" aria-label="Hi-Res" aria-pressed="false"><span class="icon" data-ui-icon="StatusInfoViews" data-ui-icon-size="18"></span><span>Hi-Res</span></button>
-        </div>
+        <button class="icon-btn hud-action camera-action" id="cameraBtn" aria-label="中心へ"><span class="icon" data-ui-icon="CityCenter" data-ui-icon-size="21"></span><span class="tip">中心へ</span></button>
+        <button class="icon-btn hud-action" id="photoModeBtn" aria-label="ProCamera" aria-pressed="false" aria-controls="photoSettingsPanel" aria-expanded="false"><span class="icon" data-ui-icon="ProCamera" data-ui-icon-size="21"></span><span class="tip">ProCamera</span></button>
       </div>
 
       <nav class="tools construction-tools" aria-label="建設カテゴリ">
@@ -671,6 +670,7 @@
             <option value="120">直近10年</option>
             <option value="0">全履歴</option>
           </select>
+          <label class="stats-scope stats-current-month" title="当月は途中の値です。確定月のみの表示では高速進行中も比較が安定します。"><input type="checkbox" id="statsIncludeCurrent"> 当月を含む</label>
           <span class="stats-scope" id="statsRegion">全市</span>
           <button class="close-x" data-close-modal>×</button>
         </div>
@@ -790,12 +790,17 @@
           </div>
           <button class="side-tab" data-chart="waste">ごみ処理</button>
           <div class="side-sub" id="wasteSubs" data-chart-owner="waste">
-            <button class="side-subtab active" data-series="wasteGenerated">ごみ発生量（人口換算）</button>
+            <button class="side-subtab active" data-series="wasteGenerated">ごみ発生量</button>
             <button class="side-subtab active" data-series="wasteCapacity">ごみ処理能力</button>
-            <button class="side-subtab active" data-series="wasteProcessed">処理できるごみ量</button>
+            <button class="side-subtab active" data-series="wasteProcessed">実際に処分したごみ量</button>
             <button class="side-subtab active" data-series="wasteUnprocessed">ごみ処理不足</button>
             <button class="side-subtab" data-series="wasteLandfillCapacity">埋立施設の処理能力</button>
             <button class="side-subtab" data-series="wasteIncineratorCapacity">焼却施設の処理能力</button>
+          </div>
+          <button class="side-tab" data-chart="wasteStock">ごみ在庫・埋立残容量</button>
+          <div class="side-sub" id="wasteStockSubs" data-chart-owner="wasteStock">
+            <button class="side-subtab active" data-series="wasteBacklog">未収集・処理待ち・焼却灰</button>
+            <button class="side-subtab active" data-series="wasteLandfillRemaining">埋立残容量</button>
           </div>
           <button class="side-tab" data-chart="utilityService">インフラ充足率</button>
           <div class="side-sub" id="utilityServiceSubs" data-chart-owner="utilityService">
@@ -865,6 +870,9 @@
             <button class="side-subtab" data-series="zoningOfficeTotal">オフィス 合計</button>
             <button class="side-subtab" data-series="zoningOfficePlanned">オフィス 予定</button>
             <button class="side-subtab" data-series="zoningOfficeProperties">オフィス 物件</button>
+            <button class="side-subtab" data-series="zoningMixedTotal">混合 合計</button>
+            <button class="side-subtab" data-series="zoningMixedPlanned">混合 予定</button>
+            <button class="side-subtab" data-series="zoningMixedProperties">混合 物件</button>
           </div>
           <button class="side-tab" data-chart="jobs">求人・雇用</button>
           <div class="side-sub" id="jobSubs" data-chart-owner="jobs">
@@ -885,6 +893,7 @@
             <button class="side-subtab" data-series="landValueCommercial">商業</button>
             <button class="side-subtab" data-series="landValueIndustrial">工業</button>
             <button class="side-subtab" data-series="landValueOffice">オフィス</button>
+            <button class="side-subtab" data-series="landValueMixed">混合用途</button>
           </div>
           <div class="side-adds" hidden title="カスタム統計の追加は未接続">
             <button class="side-add" id="addDataBtn" title="新しいデータを追加">+</button>
@@ -1176,7 +1185,7 @@
         <div class="system-row"><span class="system-label">UI密度</span><div class="system-controls"><button class="system-btn" data-ui-density="compact">Compact</button><button class="system-btn" data-ui-density="standard">Standard</button><button class="system-btn" data-ui-density="accessible">Accessible</button></div></div>
         <div class="system-row"><span class="system-label">グラフィック品質</span><div class="system-controls"><button class="system-btn" data-setting-graphics="Low" data-system-control="SettingsGraphicsLow">Low</button><button class="system-btn" data-setting-graphics="Medium" data-system-control="SettingsGraphicsMedium">Medium</button><button class="system-btn" data-setting-graphics="High" data-system-control="SettingsGraphicsHigh">High</button><button class="system-btn" data-setting-graphics="Cinematic" data-system-control="SettingsGraphicsCinematic" title="美観優先：材質・反射・間接光・大気。RT/PT/FG不使用。GPU負荷増。">Cinematic</button></div></div>
         <div class="system-row"><span class="system-label">垂直同期 / FPS</span><div class="system-controls"><button class="system-btn" id="settingsVsync" data-system-control="SettingsVsync">VSync —</button><button class="system-btn" data-system-control="SettingsFrameRateDown">−</button><strong class="system-value" id="settingsFrameRate">—</strong><button class="system-btn" data-system-control="SettingsFrameRateUp">＋</button></div></div>
-        <div class="system-row"><span class="system-label">パフォーマンス表示</span><div class="system-controls"><button class="system-btn" id="settingsPerformanceOverlay" data-system-control="SettingsPerformanceOverlay" aria-pressed="false">FPS表示 OFF</button><span class="system-hint">FPSとCPU/GPU時間を保存ボタンの左に表示</span></div></div>
+        <div class="system-row"><span class="system-label">デバッグ情報</span><div class="system-controls"><button class="system-btn" id="settingsPerformanceOverlay" data-system-control="SettingsPerformanceOverlay" aria-pressed="false">デバッグ情報 OFF</button><span class="system-hint">都市ステータスバーの下にFPS・座標・CPU/GPU時間を表示</span></div></div>
         <div class="system-row"><span class="system-label">フィルム効果</span><div class="system-controls"><button class="system-btn" id="settingsCinematicLens" data-system-control="SettingsCinematicLens" aria-pressed="false" title="Cinematic専用：カメラブラー・微粒子・色収差。被写界深度はPhotoで調整。">Film lens</button></div></div>
         <div class="system-row"><span class="system-label">カメラ移動速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsPanDown">−</button><strong class="system-value" id="settingsPanSpeed">—</strong><button class="system-btn" data-system-control="SettingsPanUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">ズーム速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsZoomDown">−</button><strong class="system-value" id="settingsZoomSpeed">—</strong><button class="system-btn" data-system-control="SettingsZoomUp">＋</button></div></div>
@@ -1311,6 +1320,7 @@
 <script src="localization.js"></script>
 <script src="icons/metroplex_ui_icons.js"></script>
 <script src="web_icons.js"></script>
+<script src="legacy/pro-camera.js"></script>
 <script src="runtime.js"></script>
 <script src="legacy/visual-inspector.js"></script>
 <script src="legacy/music-player.js"></script>

@@ -4,6 +4,8 @@
 #include "engine/terrain/new200k_region.h"
 #include "engine/terrain/water_geography.h"
 #include "engine/graphics/metro_view.h"
+#include "engine/graphics/rail_render.h"
+#include "engine/graphics/parcel_ground_plan.h"
 #include <cmath>
 #include <iostream>
 #include <queue>
@@ -63,6 +65,22 @@ int main() {
             <<city.metrics.diagonal_road_segments<<" crossings="<<city.metrics.rail_crossings<<'\n';return 3;
     }
     const auto repeated=app::make_population_city_blueprint(config);
+    std::size_t shallow_rail_houses=0,shallow_rail_parking=0;
+    for(const auto& parcel:city.parcels) {
+        if(!parcel.street_infill)continue;
+        const auto& f=parcel.formation.footprint;
+        if(f.depth>6.61 || f.width>6.41 || std::abs(f.center_z-652.0)>44.0 ||
+            !city.roads.find_segment(parcel.formation.road_id)) {
+            std::cerr<<"Railside infill lost its shallow, road-connected footprint\n";return 26;
+        }
+        if(parcel.buildable)++shallow_rail_houses;
+        else if(parcel.open_space==app::OpenSpaceType::ParkingLot)++shallow_rail_parking;
+    }
+    if(shallow_rail_houses<5 || shallow_rail_parking<5) {
+        std::cerr<<"Rail-facing gaps lack mixed shallow land uses: houses="<<shallow_rail_houses
+            <<" parking="<<shallow_rail_parking<<'\n';return 27;
+    }
+    std::cout<<"Railside infill: houses="<<shallow_rail_houses<<" parking="<<shallow_rail_parking<<'\n';
     if(repeated.roads.state_hash()!=city.roads.state_hash()||repeated.parcels.size()!=city.parcels.size())return 4;
     for(std::size_t i=0;i<city.parcels.size();++i) {
         const auto& a=city.parcels[i];const auto& b=repeated.parcels[i];
@@ -155,7 +173,96 @@ int main() {
         }
         if(!covered)return 12;
     }
-    const auto landscape=app::build_population_city_landscape_mesh(city,&ground,false,500000,1000000);
+    // Exercise the complete production landscape. Detailed shared parking
+    // meshes exceed the old 1M-index fixture cap before the rail boundary is
+    // emitted; that artificial truncation must not replace the safety checks.
+    const auto landscape_budget=app::population_city_landscape_budget(config.target_population);
+    const auto landscape=app::build_population_city_landscape_mesh(city,&ground,false,
+        landscape_budget.vertices,landscape_budget.indices);
+    {
+        // A controlled piece of the same New200K railway reserve gives exact
+        // witnesses for the visible defect: gravel must reach a rotated house
+        // and driveway edge, without paving over either or the nearby street.
+        namespace pg=graphics::parcel_ground;
+        app::PopulationCityBlueprint edge_city;
+        edge_city.config=config;
+        if(!edge_city.roads.add_node({1U,{780,671},{}}) ||
+            !edge_city.roads.add_node({2U,{900,683},{}}) ||
+            !edge_city.roads.add_segment({1U,1U,2U,transport::RoadProfile::Local}))return 29;
+        app::CityParcelBlueprint house;
+        house.formation.footprint={815,660.8,6,8,.31};
+        edge_city.parcels.push_back(house);
+        app::CityParcelBlueprint parking;
+        parking.buildable=false;
+        parking.open_space=app::OpenSpaceType::ParkingLot;
+        parking.formation.footprint={848,670.5,6,5.6,std::atan2(12.,120.)};
+        parking.formation.road_id=1U;
+        edge_city.parcels.push_back(parking);
+        const auto edges=app::build_population_city_landscape_mesh(edge_city,&ground,false,500000,1000000);
+        if(edges.metrics.truncated || edges.public_ground_polygons.empty() ||
+            edges.driveway_accesses.size()!=1) {
+            std::cerr<<"Railside edge fixture lacks its ground or road-connected parking apron\n";return 29;
+        }
+        const auto road=pg::corners({840,677,std::hypot(120.,12.),6.5,std::atan2(12.,120.)});
+        const auto house_boundary=pg::corners(house.formation.footprint);
+        for(const auto& polygon:edges.public_ground_polygons) {
+            if(pg::area(pg::intersect(polygon,house_boundary))>1.e-5 ||
+                pg::area(pg::intersect(polygon,road))>1.e-5) {
+                std::cerr<<"Rail maintenance ground intrudes into a house or street\n";return 30;
+            }
+            for(const auto& reserved:edges.public_ground_footprints) {
+                if(pg::area(pg::intersect(polygon,pg::corners(reserved)))>1.e-5) {
+                    std::cerr<<"Rail maintenance ground covers reserved parking, driveway or station paving\n";return 31;
+                }
+            }
+        }
+        const auto covered=[&](pg::Point point) {
+            return std::any_of(edges.public_ground_polygons.begin(),edges.public_ground_polygons.end(),
+                [&](const auto& polygon){return pg::contains(polygon,point);});
+        };
+        const auto local_point=[](const building::ParcelFootprint& f,double x,double z) {
+            return pg::Point{f.center_x+x*std::cos(f.rotation)-z*std::sin(f.rotation),
+                f.center_z+x*std::sin(f.rotation)+z*std::cos(f.rotation)};
+        };
+        // Five centimetres outside each real edge must be covered. Rejecting
+        // a whole 2 m cell cannot satisfy these rotated-boundary witnesses.
+        for(const auto point:std::array<pg::Point,4>{{
+            local_point(house.formation.footprint,3.05,0),
+            local_point(house.formation.footprint,-3.05,0),
+            local_point(house.formation.footprint,0,4.05),
+            local_point(house.formation.footprint,0,-4.05)}}) {
+            if(!covered(point)) {
+                std::cerr<<"Stair-step lawn remnant remains beside the rotated house\n";return 32;
+            }
+        }
+        bool apron_checked=false;
+        for(const auto& apron:edges.public_ground_footprints) {
+            if(std::hypot(apron.center_x-848,apron.center_z-674)>2 ||
+                apron.depth>=2 || apron.width<5)continue;
+            for(double side:{-1.,1.}) {
+                if(!covered(local_point(apron,side*(apron.width*.5+.05),0))) {
+                    std::cerr<<"Lawn gap remains beside the parking driveway\n";return 33;
+                }
+            }
+            apron_checked=true;
+        }
+        if(!apron_checked) {std::cerr<<"Parking driveway coverage was not exercised\n";return 34;}
+    }
+    const auto cycle_vertices=std::count_if(landscape.mesh.vertices.begin(),landscape.mesh.vertices.end(),
+        [](const auto& vertex){return (vertex.asset_material & graphics::rail_station_cycle_marker)!=0;});
+    if(cycle_vertices==0) {std::cerr<<"Station remnants lack connected cycle courts\n";return 28;}
+    std::size_t dry_rail_fence_vertices=0;
+    for (const auto& vertex:landscape.mesh.vertices) {
+        if (std::abs(vertex.color[0]-.16F)>1e-5F ||
+            std::abs(vertex.color[1]-.20F)>1e-5F ||
+            std::abs(vertex.color[2]-.18F)>1e-5F) continue;
+        const auto surface=ground.sample_landscape_surface(vertex.position[0],vertex.position[2]);
+        if (surface.authored.water && surface.height<surface.authored.water_surface) {
+            std::cerr<<"Rail boundary fence extends into the river\n";return 24;
+        }
+        ++dry_rail_fence_vertices;
+    }
+    if (dry_rail_fence_vertices==0) return 25;
     if(landscape.metrics.truncated||landscape.mesh.vertices.empty()||landscape.metrics.shared_residential_courts!=0)return 9;
     // Every striped arm face must wind outwards. Reversed thickness axes
     // made closed booms invisible to the renderer's back-face culling.

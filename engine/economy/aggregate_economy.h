@@ -307,6 +307,9 @@ struct EconomyChunkState {
     std::uint64_t trade_update_count = 0;
 };
 
+// Exports are a destination of production, not additional production.
+double nominal_value_added(const EconomyChunkState& state) noexcept;
+
 struct EconomyTotals {
     std::uint64_t population = 0;
     std::uint64_t labor_supply = 0;

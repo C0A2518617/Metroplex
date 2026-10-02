@@ -76,7 +76,8 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
             document->growable.footprint_width,document->growable.footprint_depth,binding->scale,
             binding->offset_x,binding->offset_z);
         for (const auto& object:document->objects) {
-            if (object.name!="Street entrance threshold" && object.name!="Reference lobby landing" &&
+            if (object.name!="Street entrance threshold" && object.name!="Entrance step" &&
+                object.name!="Reference lobby landing" &&
                 object.name!="Reference shopfront floor") continue;
             const float outer_z=object.position[2]+object.dimensions[2]*.5F;
             if (outer_z<document->growable.footprint_depth*.25F) continue;

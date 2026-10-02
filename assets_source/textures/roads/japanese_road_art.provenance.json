@@ -1,0 +1,42 @@
+{
+  "atlas_grid": [
+    2,
+    2
+  ],
+  "tile_size": 512,
+  "sources": [
+    {
+      "name": "stop",
+      "tile": 0,
+      "source": "作業場/生成した標識/01_一時停止.png",
+      "sha256": "2f88318a342b803813d9d12bdcbd079304b2a121b3819bb5020815a0ab252d29"
+    },
+    {
+      "name": "crosswalk",
+      "tile": 1,
+      "source": "作業場/生成した標識/29_横断歩道.png",
+      "sha256": "591386b410ea5f2365cb49fd236d707a0ab9f735f7ed52db25445bf967b864b4"
+    },
+    {
+      "name": "rail_crossing",
+      "tile": 2,
+      "source": "作業場/生成した標識/49_踏切あり.png",
+      "sha256": "00c7012b835b77da098c8daf18c38d2652520fa9c09fd37c39503208fec7df80"
+    },
+    {
+      "name": "parking",
+      "tile": 3,
+      "source": "作業場/生成した標識/73_駐車場.png",
+      "sha256": "085636d6954227024d3ff34f0866e5fdc4d1d094f69acc185bd9bdb5ffb132a9"
+    }
+  ],
+  "stop_marking": {
+    "source": "作業場/生成した路面標示/止まれ_路面標示.png",
+    "sha256": "76de615d1eba2e17a3f7662873536c0b32cb0b68ebc012987e498a713585e26f",
+    "physical_size_metres": [
+      1.2,
+      9.6
+    ],
+    "uv_origin": "top-left; top is the junction, bottom is the arriving vehicle"
+  }
+}

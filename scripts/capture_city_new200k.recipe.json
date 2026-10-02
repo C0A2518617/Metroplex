@@ -1,19 +1,18 @@
 {
-  "recipe": "new200k-quality-v1",
+  "recipe": "new200k-reference-six-v2",
   "seed": 200000,
-  "prepare_frames": 120,
+  "prepare_frames": 12,
   "width": 1920,
   "height": 1080,
-  "context": "日本の密集市街地を目標にしたニュー200Kの固定撮影です。駅は標準サイズの三両対応65mホーム。建物の接触・浮き・めり込み、道路や線路の継ぎ目、密度と余白、建物や敷地の反復、材質、影、夕景と夜景の視認性を評価してください。画像だけでは分からない数値や内部状態を断定せず、目立つ指摘を画像名と位置を付けて記載してください。時間帯の違いは意図された撮影条件です。",
+  "vertical_fov_degrees": 42,
+  "camera_coordinates": "HUD eye XYZ in metres; yaw/pitch in degrees, pitch measured from vertical. Source HUD values are rounded. Default vertical FOV is 42 degrees.",
+  "context": "日本の密集市街地を目標にしたニュー200Kの固定撮影です。ユーザーの添付画像6枚のHUDに表示されたカメラ実位置XYZとYaw/Pitchを再現し、全画像を朝08:10、同じseedで撮影しています。住宅街の地上視点、川沿い住宅街の俯瞰、中層街路、幹線道路の俯瞰、踏切周辺を確認してください。建物の接触・浮き・めり込み、車両や歩行者と街路の接地、道路や線路の継ぎ目、密度と余白、建物や敷地の反復、材質、影を評価してください。画像だけでは分からない数値や内部状態を断定せず、目立つ指摘を画像名と位置を付けて記載してください。",
   "shots": [
-    {"id":"01-overview-day", "view":"overview", "hour":13.5, "group":"city", "camera":{"x":640,"z":640,"height":900,"yaw":0,"pitch":0.08,"target-height":0}},
-    {"id":"02-city-day", "view":"hero", "hour":13.5, "group":"city", "camera":{"x":660,"z":655,"height":450,"yaw":0.2,"pitch":0.63,"target-height":6}},
-    {"id":"03-housing-east-day", "view":"rooftops", "hour":13.5, "group":"housing", "camera":{"x":900,"z":350,"height":140,"yaw":0.3,"pitch":1.1,"target-height":0.5}},
-    {"id":"04-housing-west-day", "view":"rooftops", "hour":13.5, "group":"housing", "camera":{"x":180,"z":390,"height":100,"yaw":-0.25,"pitch":1.1,"target-height":0.5}},
-    {"id":"05-station-day", "view":"station", "hour":13.5, "group":"rail", "camera":{"x":640,"z":652,"height":90,"yaw":0.3,"pitch":1.1,"target-height":0.5}},
-    {"id":"06-crossing-day", "view":"rail", "hour":13.5, "group":"rail", "camera":{"x":448,"z":652,"height":48,"yaw":0.3,"pitch":1.05,"target-height":0.5}},
-    {"id":"07-housing-detail-day", "view":"rooftops", "hour":13.5, "group":"housing", "camera":{"x":900,"z":350,"height":60,"yaw":0.3,"pitch":1.1,"target-height":0.5}},
-    {"id":"08-city-evening", "view":"hero", "hour":18.25, "group":"city", "camera":{"x":660,"z":655,"height":450,"yaw":0.2,"pitch":0.63,"target-height":6}},
-    {"id":"09-station-night", "view":"station", "hour":21, "group":"rail", "camera":{"x":640,"z":652,"height":90,"yaw":0.3,"pitch":1.1,"target-height":0.5}}
+    {"id":"01-residential-street", "view":"street", "hour":8.166666666666666, "group":"housing", "source_image":"codex-clipboard-925a72d0-834c-4cd2-8c39-7be01c4536dc.png", "camera":{"x":761,"y":3,"z":578,"yaw_degrees":101,"pitch_degrees":84,"view_height":22}},
+    {"id":"02-riverside-overview", "view":"rooftops", "hour":8.166666666666666, "group":"city", "source_image":"codex-clipboard-5c3ff6ea-538c-4bc2-bfc5-be5ee5ed1bbe.png", "camera":{"x":376,"y":32,"z":944,"yaw_degrees":235,"pitch_degrees":68,"view_height":65}},
+    {"id":"03-midrise-street", "view":"street", "hour":8.166666666666666, "group":"housing", "source_image":"codex-clipboard-926e1151-16f7-47c6-b2bf-e441d6c5c35c.png", "camera":{"x":618,"y":2,"z":417,"yaw_degrees":257,"pitch_degrees":87,"view_height":29}},
+    {"id":"04-arterial-overview", "view":"rooftops", "hour":8.166666666666666, "group":"city", "source_image":"codex-clipboard-0caeb7d5-9a05-4192-92d9-82780e33629c.png", "camera":{"x":1215,"y":58,"z":725,"yaw_degrees":279,"pitch_degrees":66,"view_height":109}},
+    {"id":"05-rail-crossing", "view":"rail", "hour":8.166666666666666, "group":"rail", "source_image":"codex-clipboard-dc81767f-cc58-4274-a6c9-aae896395b33.png", "camera":{"x":816,"y":19,"z":590,"yaw_degrees":24,"pitch_degrees":72,"view_height":47}},
+    {"id":"06-street-intersection", "view":"street", "hour":8.166666666666666, "group":"housing", "source_image":"codex-clipboard-d0f6d9c0-a5d3-4e36-90de-2307957c0b39.png", "camera":{"x":452,"y":2,"z":404,"yaw_degrees":84,"pitch_degrees":90,"view_height":10}}
   ]
 }

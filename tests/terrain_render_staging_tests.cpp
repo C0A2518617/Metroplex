@@ -642,5 +642,32 @@ int main() {
         }
     }
     CHECK(maximum_height - minimum_height > 1.0F);
+    // New200K's water contour and bank must use the same source triangles,
+    // even when the requested landscape LOD is coarse. The bed is ground,
+    // not a second transparent water surface.
+    TerrainConfig kawase_config{};
+    kawase_config.generator_version=metroplex::terrain::terrain_generator_new200k_version;
+    kawase_config.fixture=TerrainFixture::RiverValley;
+    kawase_config.water_level=-1;
+    TerrainHeightfield kawase(kawase_config);
+    const double extent=kawase_config.sample_spacing*(kawase_config.resolution-1);
+    const TerrainPageCoord bank_id{static_cast<std::int32_t>(std::floor(422/extent)),
+        static_cast<std::int32_t>(std::floor(652/extent))};
+    const auto& bank_source=kawase.ensure_resident(bank_id);
+    CHECK(*std::min_element(bank_source.heights.begin(),bank_source.heights.end()) < -1);
+    CHECK(*std::max_element(bank_source.heights.begin(),bank_source.heights.end()) >= -1);
+    TerrainRenderPageCache kawase_fine,kawase_coarse;
+    (void)kawase_fine.synchronize(kawase,nullptr,1U,1U,0U);
+    (void)kawase_coarse.synchronize(kawase,nullptr,8U,1U,0U);
+    const auto* fine_bank=find_page(kawase_fine,bank_id);
+    const auto* coarse_bank=find_page(kawase_coarse,bank_id);
+    CHECK(fine_bank && coarse_bank);
+    CHECK(fine_bank->mesh.indices==coarse_bank->mesh.indices);
+    CHECK(fine_bank->mesh.vertices.size()==coarse_bank->mesh.vertices.size());
+    for (std::size_t i=0;i<fine_bank->mesh.vertices.size();++i) {
+        CHECK(fine_bank->mesh.vertices[i].water_depth==-2);
+        for (unsigned c=0;c<3;++c)
+            CHECK(fine_bank->mesh.vertices[i].position[c]==coarse_bank->mesh.vertices[i].position[c]);
+    }
     return 0;
 }

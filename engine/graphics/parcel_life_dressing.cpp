@@ -2,6 +2,7 @@
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/graphics/road_activity.h"
+#include "engine/graphics/liftback_palette.h"
 #include "engine/graphics/pedestrian_geometry.h"
 #include "engine/graphics/parcel_ground_plan.h"
 
@@ -342,27 +343,18 @@ void append_wheel_geometry(RoadRenderMesh& mesh, const building::ParcelRecord& p
     }
 }
 
-// Parked cars retain a low-poly body/cabin silhouette, then spend a modest
-// fixed budget on separate glazing, tyre blocks and lamps. The truck adds a
-// ribbed cargo body. These cues survive the near-camera downsample without the
-// cost of round vehicle wheels on every occupied parcel.
-void append_vehicle_geometry(RoadRenderMesh& mesh,
+// Private parking uses the same full-size near model as moving traffic,
+// including its glass, wheel arches, trim and material assignments.
+RoadRenderMesh build_vehicle_geometry(
     const building::ParcelRecord& parcel, float center_x, float base_y,
-    float center_z, float width, float depth, float body_height,
-    float cabin_width, float cabin_depth, float cabin_height, float heading,
+    float center_z, float heading,
     ParcelLifePropFamily family, const Color& body_color) {
     const std::uint8_t style=family==ParcelLifePropFamily::ParkedKei?0U:
         family==ParcelLifePropFamily::ParkedSedan?1U:
         family==ParcelLifePropFamily::ParkedVan?4U:5U;
     const auto p=world_point(parcel,center_x,center_z);
-    const auto placed=build_parked_road_vehicle_visual(style,p.x,p.z,base_y,
+    return build_parked_road_vehicle_visual(style,p.x,p.z,base_y,
         parcel.footprint.rotation+heading-pi*.5,body_color);
-    const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
-    mesh.vertices.insert(mesh.vertices.end(),placed.vertices.begin(),placed.vertices.end());
-    for(auto index:placed.indices)mesh.indices.push_back(base+index);
-    mesh.structural_values.insert(mesh.structural_values.end(),
-        placed.structural_values.begin(),placed.structural_values.end());
-    (void)width;(void)depth;(void)body_height;(void)cabin_width;(void)cabin_depth;(void)cabin_height;
 }
 
 void append_person_geometry(RoadRenderMesh& mesh,
@@ -709,6 +701,9 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         *context.building_occupancy : inferred_occupancy;
     const bool urban_residential=building.land_use==building::BuildingUse::Residential &&
         building.floor_count>=3U;
+    const bool compact_home=building.land_use==building::BuildingUse::Residential &&
+        !urban_residential && original_parcel.footprint.width<=12.0 &&
+        original_parcel.footprint.depth<=20.0;
     const bool urban_access=building.land_use==building::BuildingUse::Residential || building.land_use==building::BuildingUse::Commercial ||
         building.land_use==building::BuildingUse::Office || building.land_use==building::BuildingUse::Mixed;
     const double parcel_c=std::cos(parcel.footprint.rotation),parcel_s=std::sin(parcel.footprint.rotation);
@@ -740,6 +735,10 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     // treatments use fits_inside_parcel explicitly: paving may continue below
     // a structure, while raised detail and street furniture may not.
     std::optional<building::ParcelFootprint> cycle_court_occupancy;
+    // Small frontage uses share a deliberately shallow row. Reserving their
+    // selected footprints prevents a bicycle, shop board and vending machine
+    // from occupying the same corner on a narrow Japanese shop lot.
+    std::vector<building::ParcelFootprint> frontage_occupancy;
     const auto fits = [&](const building::ParcelRecord& candidate_parcel,
         float center_x, float center_z, float object_width,
         float object_depth, float heading = 0.0F,bool walking = false) {
@@ -759,7 +758,12 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 entrance_occupancy,.05F,center_x,center_z,object_width,object_depth,heading)) &&
             (!cycle_court_occupancy || footprint_clears_building(
                 candidate_parcel, *cycle_court_occupancy, 0.12F,
-                center_x, center_z, object_width, object_depth, heading));
+                center_x, center_z, object_width, object_depth, heading)) &&
+            std::all_of(frontage_occupancy.begin(),frontage_occupancy.end(),
+                [&](const auto& occupied) {
+                    return footprint_clears_building(candidate_parcel,occupied,.08F,
+                        center_x,center_z,object_width,object_depth,heading);
+                });
     };
     // Each logical prop is translated as one rigid object to the terrain
     // sampled beneath its geometry centroid. This prevents wheels/posts from
@@ -827,22 +831,48 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     const auto back_center = [&](float object_depth) noexcept {
         return back_z + 0.12F + object_depth * 0.5F;
     };
+    const auto frontage_position = [&](std::uint64_t salt,float object_width,
+        float object_depth,float heading=0.F) -> std::optional<LocalPoint> {
+        const float extent_x=(std::abs(std::cos(heading))*object_width+
+            std::abs(std::sin(heading))*object_depth)*.5F;
+        const float extent_z=(std::abs(std::sin(heading))*object_width+
+            std::abs(std::cos(heading))*object_depth)*.5F;
+        const float edge=width*.5F-extent_x-.10F;
+        if(edge<=0.F)return std::nullopt;
+        const float side=unit_random(seed,salt)<.5F?-1.F:1.F;
+        const float z=front_z-.10F-extent_z;
+        // Work inward from the two property corners, then try the two door
+        // jambs. The entrance remains clear and large deep objects are never
+        // shrunk to force them onto a small site.
+        const std::array<float,8> positions{{side*edge,-side*edge,
+            side*edge*.65F,-side*edge*.65F,
+            entrance_x+entrance_width*.5F+extent_x+.14F,
+            entrance_x-entrance_width*.5F-extent_x-.14F,
+            side*edge*.35F,-side*edge*.35F}};
+        for(const float x:positions) {
+            if(!fits(parcel,x,z,object_width,object_depth,heading))continue;
+            const auto center=world_point(parcel,x,z);
+            // Reserve a selected layout even in a filtered specimen or when
+            // its mesh budget is exhausted, so selection cannot move later
+            // props into that object's intended place.
+            frontage_occupancy.push_back({center.x,center.z,object_width,
+                object_depth,parcel.footprint.rotation+heading});
+            return LocalPoint{x,z};
+        }
+        return std::nullopt;
+    };
     const auto vehicle = [&](ParcelLifePropFamily family, float x, float z,
         float w, float d, float body_h, float cabin_w, float cabin_d,
         float cabin_h, float heading, const Color& body_color) {
         if((budget.family_filter && *budget.family_filter!=family) || recorded_limit(family)==0)return false;
-        // Tyre blocks and lamps protrude slightly beyond the nominal body.
-        // Reserve their complete envelope for both lot and building checks.
-        // Production actors are full size; a delivery van is not a shortened
-        // parcel proxy. Reserve mirrors, bumpers and the exact physical length.
-        w=family==ParcelLifePropFamily::ParkedKei?1.72F:
-            family==ParcelLifePropFamily::ParkedSedan?2.05F:
-            family==ParcelLifePropFamily::ParkedVan?2.30F:2.66F;
-        // The production kei visual has front trim beyond its 3.32 m body.
-        // Reserve that complete mesh before snapping a car to a parcel edge.
-        d=family==ParcelLifePropFamily::ParkedKei?3.55F:
-            family==ParcelLifePropFamily::ParkedSedan?4.40F:
-            family==ParcelLifePropFamily::ParkedVan?5.25F:6.40F;
+        // Reserve the complete production model, including mirrors and
+        // bumpers, for both lot and building-clearance checks.
+        const auto style=family==ParcelLifePropFamily::ParkedKei?0U:
+            family==ParcelLifePropFamily::ParkedSedan?1U:
+            family==ParcelLifePropFamily::ParkedVan?4U:5U;
+        const auto footprint=road_vehicle_visual_footprint(static_cast<std::uint8_t>(style));
+        w=static_cast<float>(footprint[0]+.02);
+        d=static_cast<float>(footprint[1]+.02);
         const auto placement_width = w;
         const auto placement_depth = d;
         if (!fits(parcel, x, z, placement_width, placement_depth, heading)) {
@@ -882,12 +912,37 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
             x = replacement->x;
             z = replacement->z;
         }
-        const std::size_t reserved_vertices = 7'000U;
-        const std::size_t reserved_indices = 30'000U;
+        const auto& paint=family==ParcelLifePropFamily::ParkedSedan?
+            liftback_paint_for_id(seed).color:body_color;
+        const auto placed=build_vehicle_geometry(parcel,x,ground_y,z,heading,family,paint);
+        if(placed.vertices.empty())return false;
+        // Charge the actual shared model plus the five bay-marking/wheel-stop
+        // boxes. A more detailed traffic model must not silently disappear
+        // from parking because an unrelated historical mesh allowance expired.
+        const std::size_t reserved_vertices = placed.vertices.size()+40U;
+        const std::size_t reserved_indices = placed.indices.size()+180U;
+        (void)body_h;(void)cabin_w;(void)cabin_d;(void)cabin_h;
         return try_prop(mesh, parcel, budget, metrics, family,
             reserved_vertices, reserved_indices, [&] {
-            append_vehicle_geometry(mesh, parcel, x, ground_y, z, w, d,
-                body_h, cabin_w, cabin_d, cabin_h, heading, family, body_color);
+            // The occupied bay reads as a small private/monthly parking space
+            // instead of a car abandoned on a blank apron. Paint and paired
+            // wheel stops stay inside the already validated vehicle envelope.
+            const float c=std::cos(heading),s=std::sin(heading);
+            const auto bay_piece=[&](float dx,float dz,float piece_width,
+                float piece_height,float piece_depth,const Color& color) {
+                append_box_geometry(mesh,parcel,x+dx*c-dz*s,ground_y+.092F,
+                    z+dx*s+dz*c,piece_width,piece_height,piece_depth,heading,color);
+            };
+            for(float side:{-1.F,1.F}) {
+                bay_piece(side*(w*.5F-.045F),0,.055F,.008F,d-.10F,white);
+                bay_piece(side*w*.29F,-d*.36F,w*.24F,.09F,.15F,concrete);
+            }
+            bay_piece(0,-d*.5F+.045F,w-.08F,.008F,.055F,white);
+            const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+            mesh.vertices.insert(mesh.vertices.end(),placed.vertices.begin(),placed.vertices.end());
+            for(auto index:placed.indices)mesh.indices.push_back(base+index);
+            mesh.structural_values.insert(mesh.structural_values.end(),
+                placed.structural_values.begin(),placed.structural_values.end());
             return true;
         });
     };
@@ -948,6 +1003,13 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
             lot_color = surface < 0.34F ?
                 Color{0.30F,0.34F,0.25F,1.0F} :
                 surface < 0.66F ? dirt : gravel;
+            if(compact_home) {
+                // A narrow infill house leaves service gravel and worn earth,
+                // not a clipped lawn spanning every gap in a dense block.
+                lot_texture=surface<.76F ? parcel_life_ground_gravel_02_texture :
+                    parcel_life_ground_compacted_earth_texture;
+                lot_color=surface<.76F ? gravel : dirt;
+            }
             if(urban_residential) {
                 // An apartment entrance is shared hardscape, not an oversized
                 // detached-house lawn. Soil is limited to the planted border.
@@ -1299,10 +1361,13 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     if ((commercial || office || mixed || (residential &&
             building.development_level != building::DevelopmentDensity::Low)) &&
         selected(seed, 701U, density * .72F)) {
-        const float court_x=(urban_residential ? -1.F : 1.F)*(width*.5F-1.02F);
+        const float preferred_side=urban_residential ? -1.F : 1.F;
         const float court_z=depth>=4.4F ?
             std::clamp(-depth*.12F,-depth*.5F+2.15F,depth*.5F-2.15F) : 0.0F;
-        if (depth>=4.4F && width>=4.5F && fits(parcel,court_x,court_z,1.92F,4.12F)) {
+        for(const float side:{preferred_side,-preferred_side}) {
+            const float court_x=side*(width*.5F-1.02F);
+            if(depth<4.4F || width<4.5F || !fits(parcel,court_x,court_z,1.92F,4.12F))continue;
+            const auto rejected=metrics.budget_rejected;
             if (try_prop(mesh,parcel,budget,metrics,ParcelLifePropFamily::SideCycleCourt,
                     550U, 2500U,[&] {
                 DetailPropBuilder detail{mesh,parcel,court_x,ground_y,court_z,0};
@@ -1312,7 +1377,9 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                 const auto center=world_point(parcel,court_x,court_z);
                 cycle_court_occupancy=building::ParcelFootprint{
                     center.x,center.z,1.92,4.12,parcel.footprint.rotation};
+                break;
             }
+            if(metrics.budget_rejected!=rejected)break;
         }
     }
 
@@ -1366,6 +1433,9 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         const auto z = front_center(0.20F);
         const auto wall_height = (contemporary_site?.50F:.75F) + unit_random(seed, 15U) * .25F;
         if (segment >= 1.2F && fits(parcel, x, z, segment + 0.20F, 0.20F)) {
+            const auto center=world_point(parcel,x,z);
+            frontage_occupancy.push_back({center.x,center.z,segment+.20F,.20F,
+                parcel.footprint.rotation});
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::BlockWall,
                 272U, 1'224U, [&] {
                     if(traditional_site) {
@@ -1449,7 +1519,7 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         const auto heading = signed_random(seed, 33U) * 0.08F;
         if (fits(parcel, x, z, 2.8F, d, heading)) {
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::Carport,
-                56U, 252U, [&] {
+                236U, 1'116U, [&] {
                     const auto c = std::cos(heading);
                     const auto s = std::sin(heading);
                     const auto point = [&](float local_x, float local_z) {
@@ -1472,17 +1542,43 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                     const auto gutter = point(1.34F, 0.0F);
                     append_box_geometry(mesh, parcel, gutter.x, ground_y + 1.98F,
                         gutter.z, 0.07F, 0.10F, d + 0.05F, heading, metal);
+                    // Polycarbonate corrugations and the eave framing remain
+                    // actual relief at the street angle, rather than a flat
+                    // transparent-looking slab with four unrelated posts.
+                    for(unsigned rib=0;rib<12;++rib) {
+                        const float local_x=-1.24F+static_cast<float>(rib)*2.48F/11.F;
+                        const auto p=point(local_x,0);
+                        append_box_geometry(mesh,parcel,p.x,
+                            ground_y+1.85F+(local_x+1.35F)*.22F/2.70F,p.z,
+                            .028F,.022F,d-.03F,heading,galvanized);
+                    }
+                    for(float along:{-d*.5F+.14F,d*.5F-.14F}) {
+                        const auto p=point(0,along);
+                        append_profile_beam_geometry(mesh,parcel,p.x,p.z,
+                            -1.35F,ground_y+1.79F,1.35F,ground_y+2.01F,
+                            .045F,.055F,heading,metal);
+                    }
+                    // A compact seasonal tyre rack belongs under the back
+                    // corner, leaving the central parking/walking bay open.
+                    const auto rack=point(-.94F,-d*.5F+.44F);
+                    for(float shelf_y:{.12F,.59F})
+                        append_box_geometry(mesh,parcel,rack.x,ground_y+shelf_y,rack.z,
+                            .45F,.035F,.62F,heading,galvanized);
+                    for(float local_z:{-.19F,.19F}) {
+                        const auto tyre=point(-.94F,-d*.5F+.44F+local_z);
+                        append_wheel_geometry(mesh,parcel,tyre.x,ground_y+.17F,
+                            tyre.z,.19F,.09F,heading,rubber);
+                    }
                     return true;
                 });
         }
     }
     if ((residential || mixed) && selected(seed, 41U, density * 0.60F)) {
-        const auto x = frontage_x(42U);
-        const auto z = front_center(0.12F);
         const auto heading = signed_random(seed, 43U) * 0.15F;
-        if (fits(parcel, x, z, 1.45F, 0.14F, heading)) {
+        if (const auto position=frontage_position(42U,1.45F,.34F,heading)) {
+            const auto [x,z]=*position;
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::Bicycle,
-                92U, 444U, [&] {
+                180U, 840U, [&] {
                     const float wheel = 0.42F;
                     const auto c = std::cos(heading);
                     const auto s = std::sin(heading);
@@ -1512,6 +1608,15 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
                     append_box_geometry(mesh, parcel, x + 0.39F * c,
                         ground_y + 0.88F, z + 0.39F * s,
                         0.30F, 0.050F, 0.050F, heading, metal);
+                    DetailPropBuilder cycle{mesh,parcel,x,ground_y,z,heading};
+                    cycle.box(-.39,.62,0,.34,.025,.15,galvanized);
+                    cycle.box(.46,.76,0,.30,.025,.31,galvanized);
+                    for(double side:{-.145,.145}) {
+                        cycle.box(.46,.79,side,.30,.17,.018,metal);
+                        cycle.box(.46,.96,side,.30,.018,.025,galvanized);
+                    }
+                    for(double along:{.315,.605})
+                        cycle.box(along,.79,0,.018,.17,.31,galvanized);
                     return true;
                 });
         }
@@ -1548,11 +1653,10 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         }
     }
     if ((residential || mixed) && selected(seed, 61U, 0.35F + density * 0.45F)) {
-        const auto x = frontage_x(63U);
-        const auto z = front_center(0.34F);
         const auto heading = signed_random(seed, 65U) * 0.12F;
         const auto height = 1.0F + unit_random(seed, 64U) * 0.18F;
-        if (fits(parcel, x, z, 0.48F, 0.34F, heading)) {
+        if (const auto position=frontage_position(63U,.48F,.38F,heading)) {
+            const auto [x,z]=*position;
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::Mailbox,
                 48U, 216U, [&] {
                     append_box_geometry(mesh, parcel, x, ground_y, z,
@@ -1574,10 +1678,9 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         }
     }
     if ((residential || mixed) && selected(seed, 71U, density * 0.64F)) {
-        const auto x = frontage_x(73U);
-        const auto z = front_center(0.82F);
         const auto heading = signed_random(seed, 74U) * 0.08F;
-        if (fits(parcel, x, z, 1.42F, 0.82F, heading)) {
+        if (const auto position=frontage_position(73U,1.42F,.82F,heading)) {
+            const auto [x,z]=*position;
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::GarbageNet,
                 5000U, 26000U, [&] {
                     DetailPropBuilder detail{mesh,parcel,x,ground_y,z,heading};
@@ -1588,26 +1691,20 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     }
 
     if ((commercial || mixed) && selected(seed, 101U, density * 0.95F)) {
-        const auto z = front_center(0.90F);
-        const float side=unit_random(seed,102U)<.5F?-1.F:1.F;
-        const std::array<float,3> positions{{
-            side*(width*.5F-.70F),-side*(width*.5F-.70F),frontage_x(103U)}};
-        for(const float x:positions) {
-            if(!fits(parcel,x,z,1.12F,.90F))continue;
-            const auto rejected=metrics.budget_rejected;
-            if(try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::VendingMachine,
+        if (const auto position=frontage_position(102U,1.98F,.90F)) {
+            const auto [x,z]=*position;
+            try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::VendingMachine,
                     2500U, 11000U, [&] {
                 DetailPropBuilder detail{mesh,parcel,x,ground_y,z,0};
                 append_detailed_vending(detail);
                 return true;
-            }) || metrics.budget_rejected!=rejected)break;
+            });
         }
     }
     if ((commercial || mixed) && selected(seed, 111U, density * 0.72F)) {
-        const auto x = frontage_x(112U);
-        const auto z = front_center(0.34F);
         const auto heading = signed_random(seed, 113U) * 0.10F;
-        if (fits(parcel, x, z, 0.84F, 0.34F, heading)) {
+        if (const auto position=frontage_position(112U,.84F,.34F,heading)) {
+            const auto [x,z]=*position;
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::BannerFlag,
                 400U, 1600U, [&] {
                     DetailPropBuilder detail{mesh,parcel,x,ground_y,z,heading};
@@ -1617,9 +1714,8 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         }
     }
     if ((commercial || mixed) && selected(seed, 121U, density * 0.78F)) {
-        const auto x = frontage_x(122U);
-        const auto z = front_center(0.52F);
-        if (fits(parcel, x, z, 0.85F, 0.52F)) {
+        if (const auto position=frontage_position(122U,.85F,.52F)) {
+            const auto [x,z]=*position;
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::SandwichBoard,
                 600U, 2300U, [&] {
                     DetailPropBuilder detail{mesh,parcel,x,ground_y,z,0};
@@ -1629,9 +1725,8 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         }
     }
     if ((commercial || mixed) && selected(seed, 131U, density * 0.52F)) {
-        const auto x = frontage_x(132U);
-        const auto z = front_center(0.34F);
-        if (fits(parcel, x, z, 0.36F, 0.36F)) {
+        if (const auto position=frontage_position(132U,.36F,.36F)) {
+            const auto [x,z]=*position;
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::TrafficCone,
                 62U, 324U, [&] {
                     append_box_geometry(mesh, parcel, x, ground_y, z,
@@ -1647,9 +1742,8 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
     }
     }
     if ((commercial || mixed) && selected(seed, 141U, density * 0.58F)) {
-        const auto x = frontage_x(142U);
-        const auto z = front_center(1.90F);
-        if (fits(parcel, x, z, 1.90F, 1.90F)) {
+        if (const auto position=frontage_position(142U,1.90F,1.90F)) {
+            const auto [x,z]=*position;
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::BikeParking,
                 550U, 2500U, [&] {
                     DetailPropBuilder detail{mesh,parcel,x,ground_y,z,0};
@@ -1659,9 +1753,8 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         }
     }
     if ((commercial || mixed) && selected(seed, 151U, density * 0.65F)) {
-        const auto x = frontage_x(153U);
-        const auto z = front_center(0.42F);
-        if (fits(parcel, x, z, 0.48F, 0.42F)) {
+        if (const auto position=frontage_position(153U,.52F,.46F)) {
+            const auto [x,z]=*position;
             try_prop(mesh, parcel, budget, metrics, ParcelLifePropFamily::SmallBin,
                 40U, 180U, [&] {
                     append_box_geometry(mesh, parcel, x, ground_y, z,
@@ -1819,14 +1912,15 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         }
     }
     if ((residential || commercial) && selected(seed, 309U, density * .38F)) {
-        const auto x=frontage_x(310U),z=front_center(.40F);
-        if(fits(parcel,x,z,.40F,.40F))
+        if(const auto position=frontage_position(310U,.40F,.40F)) {
+            const auto [x,z]=*position;
             try_prop(mesh,parcel,budget,metrics,ParcelLifePropFamily::Planter,
                 400U,1600U,[&] {
                     DetailPropBuilder detail{mesh,parcel,x,ground_y,z,0};
                     append_detailed_domestic_pot(detail,static_cast<unsigned>(seed%3));
                     return true;
                 });
+        }
     }
     if ((office || mixed) && selected(seed, 311U, density * 0.63F)) {
         const auto x = frontage_x(312U);
@@ -2139,10 +2233,11 @@ RoadRenderMesh build_parcel_life_prop_specimen(ParcelLifePropFamily family) {
     building::BuildingEntity building{}; building.id=22; building.land_use=use;
     building.development_level=building::DevelopmentDensity::Medium; building.floor_count=3;
     building.lifecycle=building::BuildingLifecycleState::Active;
-    // Freight specimens require a loading-yard lot, not the default 55%-covered
-    // residential-style fixture whose side gap is narrower than a real truck.
+    // Full-size car and freight specimens need a genuine parking/loading yard.
+    // The default 55%-covered fixture has only 2.075 m of usable side clearance.
     // This is preview fixture data only; production collision checks stay intact.
-    if(family==ParcelLifePropFamily::ParkedVan || family==ParcelLifePropFamily::ParkedTruck)
+    if(family==ParcelLifePropFamily::ParkedSedan || family==ParcelLifePropFamily::ParkedVan ||
+        family==ParcelLifePropFamily::ParkedTruck)
         building.floor_area=18.0*22.0*.40*building.floor_count;
     if(use==BuildingUse::Residential) building.residential_capacity=building.residential_occupancy=80;
     else if(use==BuildingUse::Commercial) building.commercial_capacity=building.commercial_occupancy=80;

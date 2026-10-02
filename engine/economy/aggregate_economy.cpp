@@ -9,6 +9,13 @@
 #include <unordered_map>
 
 namespace metroplex::economy {
+double nominal_value_added(const EconomyChunkState& state) noexcept {
+    double output = 0.0;
+    for (const auto& sector : state.sectors)
+        output += std::max(0.0, sector.production) * std::max(0.0, sector.price);
+    return std::max(0.0, output - std::max(0.0, state.external_imports));
+}
+
 namespace {
 
 constexpr std::array<double, SectorCount> kLaborShares{0.38, 0.32, 0.30};
@@ -784,7 +791,10 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
                     chunk.office_tax_base += firm.revenue;
             }
         }
-        chunk.economic_output = chunk.sectors[0].production + chunk.sectors[1].production + chunk.sectors[2].production + chunk.external_exports;
+        // Nominal gross value added: price each department's output once.
+        // Imported inputs do not constitute domestic value added; exports are
+        // a destination of output and must never be added a second time.
+        chunk.economic_output = nominal_value_added(chunk);
         chunk.tax_base = std::max(0.0, chunk.household_income + chunk.firm_revenue + chunk.household_demand);
         if (chunk.vacancies > 0.0 && chunk.jobs_available < std::accumulate(chunk.household_cohorts.begin(), chunk.household_cohorts.end(), 0.0,
             [](double total, const HouseholdCohortState& cohort) { return total + cohort.labor_force; })) chunk.unemployment_reason = UnemploymentReason::InsufficientJobs;

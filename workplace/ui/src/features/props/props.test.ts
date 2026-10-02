@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { propCatalog, sendPropSettings } from "./index";
 
-describe("Props and Hi-Res toolbar contract", () => {
+describe("Props and camera toolbar contract", () => {
   afterEach(() => vi.unstubAllGlobals());
   it("sends row/single settings with spacing and alignment to native placement", () => {
     const postMessage = vi.fn();
@@ -21,11 +21,11 @@ describe("Props and Hi-Res toolbar contract", () => {
       "VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Remove",
     ]);
   });
-  it("puts Props after Transport and Hi-Res after City Center", () => {
+  it("puts Props after Transport and ProCamera after direct City Center", () => {
     const html = readFileSync(new URL("../../../../final.html", import.meta.url), "utf8");
     expect(html.indexOf('data-tool="props"')).toBeGreaterThan(html.indexOf('data-tool="transit"'));
     expect(html.indexOf('data-tool="props"')).toBeLessThan(html.indexOf('data-tool="demolish"'));
-    expect(html.indexOf('id="hiResBtn"')).toBeGreaterThan(html.indexOf('id="cityCenterBtn"'));
-    expect(html).toContain('id="hiResBtn" aria-label="Hi-Res" aria-pressed="false"');
+    expect(html.indexOf('id="photoModeBtn"')).toBeGreaterThan(html.indexOf('id="cameraBtn"'));
+    expect(html).toContain('id="photoModeBtn" aria-label="ProCamera" aria-pressed="false"');
   });
 });

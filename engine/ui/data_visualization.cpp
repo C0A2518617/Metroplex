@@ -44,7 +44,7 @@ constexpr DataViewDefinition make(DataMetric metric, std::string_view title, std
 constexpr std::array Definitions{
     make(DataMetric::PopulationDensity, "data.population_density", "unit.people_per_chunk", "world.population", NormalizationMode::Logarithmic, 0.0, 10000.0, 0.0),
     make(DataMetric::Occupancy, "data.occupancy", "unit.percent", "buildings.occupancy", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Coverage),
-    make(DataMetric::LandValue, "data.land_value", "unit.index", "land_value.composite", NormalizationMode::Linear, 0.0, 1.0, 0.0),
+    make(DataMetric::LandValue, "data.land_value", "unit.index", "land_value.market_price", NormalizationMode::Logarithmic, 10.0, 1200.0, 100.0),
     make(DataMetric::DevelopmentPressure, "data.development_pressure", "unit.index", "development.pressure", NormalizationMode::Diverging, -1.0, 1.0, 0.0, Diverging),
     make(DataMetric::Vacancy, "data.vacancy", "unit.percent", "buildings.vacancy", NormalizationMode::Clamped, 0.0, 0.35, 0.0, Diverging),
     make(DataMetric::Employment, "data.employment", "unit.jobs", "economy.employment", NormalizationMode::Logarithmic, 0.0, 8000.0, 0.0),
@@ -55,7 +55,7 @@ constexpr std::array Definitions{
     make(DataMetric::TrafficVolume, "data.traffic", "unit.vehicles", "roads.flow", NormalizationMode::Logarithmic, 0.0, 10000.0, 0.0, Sequential, 4U),
     make(DataMetric::RailRidership, "data.rail_ridership", "unit.passengers", "rail.ridership", NormalizationMode::Logarithmic, 0.0, 10000.0, 0.0),
     make(DataMetric::Accessibility, "data.accessibility", "unit.index", "transport.accessibility", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Coverage),
-    make(DataMetric::FreightFlow, "data.freight_flow", "unit.tons", "freight.flow", NormalizationMode::Logarithmic, 0.0, 10000.0, 0.0),
+    make(DataMetric::FreightFlow, "data.freight_flow", "unit.truck_equivalents", "roads.freight_road_equivalent_flow", NormalizationMode::Logarithmic, 0.0, 10000.0, 0.0),
     make(DataMetric::FreightBottleneck, "data.freight_bottleneck", "unit.index", "freight.bottleneck", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Diverging),
     make(DataMetric::PowerCoverage, "data.power_coverage", "unit.percent", "utilities.power.coverage", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Coverage),
     make(DataMetric::PowerStress, "data.power_stress", "unit.percent", "utilities.power.stress", NormalizationMode::Clamped, 0.0, 1.0, 0.0, Diverging),
@@ -82,6 +82,10 @@ constexpr std::array Definitions{
 
 double denormalize(const DataViewDefinition& definition, double normalized) noexcept {
     if (definition.normalization == NormalizationMode::Logarithmic) {
+        if (definition.minimum > 0.0 && definition.pivot > definition.minimum && definition.pivot < definition.maximum) {
+            return normalized <= 0.5 ? definition.minimum * std::pow(definition.pivot / definition.minimum, normalized * 2.0) :
+                definition.pivot * std::pow(definition.maximum / definition.pivot, (normalized - 0.5) * 2.0);
+        }
         return std::expm1(normalized * std::log1p(std::max(0.0, definition.maximum - definition.minimum))) + definition.minimum;
     }
     if (definition.normalization == NormalizationMode::Diverging) {
@@ -101,6 +105,11 @@ const DataViewDefinition& data_view_definition(DataMetric metric) noexcept {
 double normalize_data_value(const DataViewDefinition& definition, double value) noexcept {
     if (!std::isfinite(value) || definition.maximum <= definition.minimum) return std::numeric_limits<double>::quiet_NaN();
     if (definition.normalization == NormalizationMode::Logarithmic) {
+        if (definition.minimum > 0.0 && definition.pivot > definition.minimum && definition.pivot < definition.maximum) {
+            value = std::clamp(value, definition.minimum, definition.maximum);
+            return value <= definition.pivot ? 0.5 * std::log(value / definition.minimum) / std::log(definition.pivot / definition.minimum) :
+                0.5 + 0.5 * std::log(value / definition.pivot) / std::log(definition.maximum / definition.pivot);
+        }
         const auto shifted = std::max(0.0, value - definition.minimum);
         return std::clamp(std::log1p(shifted) / std::log1p(definition.maximum - definition.minimum), 0.0, 1.0);
     }

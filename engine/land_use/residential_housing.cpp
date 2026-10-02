@@ -39,14 +39,16 @@ std::vector<std::uint64_t> cap_receiving_capacity_to_completed_housing(
     std::vector<std::uint64_t> result(world.chunks().size(), 0U);
     if (estimated_people.size() != completed_dwelling_units.size() ||
         estimated_people.size() != world.chunks().size()) return result;
+    // The regional 20/65/15 age mix needs 0.4 dwellings per resident in
+    // estimated_households(). Occupied homes are not spare homes for arrivals.
     const auto household_size = std::isfinite(residents_per_unit) ?
-        std::max(1.0, residents_per_unit) : 1.0;
+        std::clamp(residents_per_unit, 1.0, 2.5) : 1.0;
     for (std::size_t index = 0; index < result.size(); ++index) {
-        const auto population = world.chunks()[index].aggregate().population;
-        const auto resident_capacity = ceil_to_u64(
-            static_cast<double>(completed_dwelling_units[index]) * household_size);
-        const auto authored_spare = resident_capacity > population ?
-            resident_capacity - population : 0U;
+        const auto occupied = world.chunks()[index].aggregate().households;
+        const auto vacant = completed_dwelling_units[index] > occupied ?
+            completed_dwelling_units[index] - occupied : 0U;
+        const auto authored_spare = ceil_to_u64(std::floor(
+            static_cast<double>(vacant) * household_size));
         result[index] = std::min(estimated_people[index], authored_spare);
     }
     return result;
@@ -141,17 +143,11 @@ void ResidentialHousingSystem::refresh_chunk(std::size_t chunk_index) noexcept {
 
 void ResidentialHousingSystem::refresh_receiving_capacity() noexcept {
     for (std::size_t index = 0; index < states_.size(); ++index) {
-        // A non-empty dwelling is not necessarily full. Household count is
-        // ceil(population / residents_per_unit), so vacant_units alone drops
-        // the remaining places in partially occupied households. Migration is
-        // measured in people: derive its headroom from the same completed
-        // integer dwelling capacity and the authoritative population instead.
-        const auto resident_capacity = ceil_to_u64(
-            static_cast<double>(states_[index].residential_capacity) *
-            config_.residents_per_unit);
-        const auto population = world_.chunks()[index].aggregate().population;
-        receiving_capacity_people_[index] = resident_capacity > population ?
-            resident_capacity - population : 0U;
+        const auto occupied = world_.chunks()[index].aggregate().households;
+        const auto capacity = states_[index].residential_capacity;
+        const auto vacant = capacity > occupied ? capacity - occupied : 0U;
+        receiving_capacity_people_[index] = ceil_to_u64(std::floor(
+            static_cast<double>(vacant) * std::min(config_.residents_per_unit, 2.5)));
     }
 }
 

@@ -716,6 +716,80 @@ int main() {
     CHECK(unalignedHeight.formation_elevation(heightPose) == 1.0);
     rail::RailNetwork topologyNetwork;
     {
+        // Bank splits in an old centreline save must not turn a double-track
+        // corridor into a single-track bridge with disconnected running rails.
+        rail::RailPersistentState corridor{};
+        corridor.nodes = {{1,0,0,.3},{2,100,0,.3},{3,200,0,.3},{4,300,0,.3}};
+        for (std::uint64_t id = 1; id <= 3; ++id) {
+            rail::RailEdge edge{};
+            edge.id=id; edge.from=id; edge.to=id+1; edge.length=100;
+            if (id==2) edge.elevation_mode=rail::RailElevationMode::Bridge;
+            corridor.edges.push_back(edge);
+        }
+        rail::RailStation corridor_station{};
+        corridor_station.id=1; corridor_station.name="Legacy corridor"; corridor_station.elevation=.3;
+        corridor_station.layout=rail::RailStationLayout::CorridorThreeCar;
+        corridor.stations.push_back(corridor_station);
+        rail::RailNetwork line;
+        CHECK(line.restore_persistent_state(corridor,&error));
+        const auto hash=line.state_hash();
+        for (const auto lod : {graphics::CorridorRenderLod::Near,
+                graphics::CorridorRenderLod::Medium,graphics::CorridorRenderLod::Far}) {
+            const auto mesh=graphics::build_rail_mesh(line,0,nullptr,nullptr,nullptr,lod);
+            std::array<bool,2> tracks{};
+            double deck_width=0;
+            for (const auto& v:mesh.vertices) {
+                if (v.position[0]<99.9F || v.position[0]>200.1F) continue;
+                if (std::abs(v.color[0]-.66F)<1e-5F &&
+                    std::abs(v.color[1]-.70F)<1e-5F && std::abs(v.color[2]-.73F)<1e-5F) {
+                    CHECK(std::abs(v.position[2])>.7F);
+                    tracks[v.position[2]>0 ? 1U : 0U]=true;
+                }
+                if (std::abs(v.color[0]-.39F)<1e-5F &&
+                    std::abs(v.color[1]-.42F)<1e-5F)
+                    deck_width=std::max(deck_width,std::abs(static_cast<double>(v.position[2])));
+            }
+            CHECK(tracks[0] && tracks[1]);
+            if (lod!=graphics::CorridorRenderLod::Far) CHECK(deck_width>3.6);
+        }
+        terrain::TerrainConfig flooded_config{};
+        flooded_config.fixture=terrain::TerrainFixture::RiverValley;
+        flooded_config.water_level=100;
+        terrain::TerrainHeightfield flooded(flooded_config);
+        const auto flooded_mesh=graphics::build_rail_mesh(line,0,&flooded);
+        for (const auto& v:flooded_mesh.vertices)
+            CHECK(!(std::abs(v.color[0]-.31F)<1e-5F &&
+                std::abs(v.color[1]-.38F)<1e-5F && std::abs(v.color[2]-.35F)<1e-5F));
+        CHECK(line.state_hash()==hash);
+        terrain::TerrainConfig bank_config{};
+        bank_config.generator_version=terrain::terrain_generator_new200k_version;
+        bank_config.fixture=terrain::TerrainFixture::RiverValley;
+        bank_config.water_level=-1;
+        terrain::TerrainHeightfield bank(bank_config);
+        const auto continuous_mesh=graphics::build_rail_mesh(line,0,&bank);
+        std::size_t joint_heads=0, ballast_vertices=0;
+        for (const auto& v:continuous_mesh.vertices) {
+            if (v.asset_material & graphics::rail_ballast_marker) {
+                ++ballast_vertices;
+                CHECK(v.position[0]<=100.001F || v.position[0]>=199.999F);
+            }
+            if ((v.asset_material & graphics::rail_running_steel_marker) &&
+                (std::abs(v.position[0]-100)<.001 || std::abs(v.position[0]-200)<.001)) {
+                CHECK(std::abs(v.position[1]-.52)<.036); // Both rail-head faces meet at .3+.22.
+                ++joint_heads;
+            }
+        }
+        CHECK(joint_heads>=32 && ballast_vertices>0);
+        graphics::RailTrainElevationResolver alignment(line,&bank);
+        rail::RailVehiclePose joint_pose{};
+        joint_pose.x=100; joint_pose.z=0;
+        for (const auto id : {1U,2U}) {
+            joint_pose.edge_id=id;
+            CHECK(std::abs(alignment.formation_elevation(joint_pose)-.3)<1e-6);
+        }
+        CHECK(line.state_hash()==hash);
+    }
+    {
         rail::RailNetwork crossingRail;
         CHECK(crossingRail.build_track({0,20,50,20},topologyTerrain).success());
         transport::RoadNetworkSource crossingRoad;

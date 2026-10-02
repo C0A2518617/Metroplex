@@ -18,6 +18,7 @@
 #include "engine/assets/japan_large_facilities.h"
 #include "engine/assets/greengrocer.h"
 #include "engine/assets/retro_cafe.h"
+#include "engine/assets/japanese_home_life.h"
 
 namespace metroplex::assets {
 namespace {
@@ -502,6 +503,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         definition.density == GrowableBuildingDensity::Low) {
         auto home=make_low_residential_document(definition,index);
         detail_product_building(home);
+        detail_japanese_home_life(home,index);
         return home;
     }
     AssetDocument document;

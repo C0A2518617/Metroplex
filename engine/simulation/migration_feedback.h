@@ -106,6 +106,9 @@ struct MigrationAttractivenessPersistentState {
     std::vector<MigrationResidentialInput> residential_inputs;
     bool has_residential_inputs = false;
     MigrationTickMetrics last_metrics{};
+    double external_in_carry = 0.0;
+    std::vector<double> external_out_carries;
+    std::uint64_t regional_population = 1'000'000U;
 };
 
 class MigrationAttractivenessSystem {
@@ -158,6 +161,9 @@ private:
     bool has_residential_inputs_ = false;
     bool external_access_ = true;
     MigrationTickMetrics last_metrics_{};
+    double external_in_carry_ = 0.0;
+    std::vector<double> external_out_carries_;
+    std::uint64_t regional_population_ = 1'000'000U;
 };
 
 } // namespace metroplex::simulation

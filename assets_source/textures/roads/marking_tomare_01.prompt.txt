@@ -1,3 +1,7 @@
-Generated with built-in OpenAI ImageGen on 2026-09-28.
-Use case: stylized-concept.
-Prompt: Top-down Japanese road-marking decal reading exactly 止まれ, three white pavement-paint characters arranged vertically with restrained wear, transparent background, no road surface, no extra marks, no perspective.
+Imported without pixel changes from the user-supplied transparent PNG on 2026-10-02.
+Source: 作業場/生成した路面標示/止まれ_路面標示.png
+The supplied provenance identifies traced traffic-marking outlines, not AI-generated lettering.
+Repack and verify: python3 scripts/import_japanese_road_art.py --check
+Image: 512 x 4096 RGBA. Full-plane dimensions: 1.2 m wide x 9.6 m long.
+UV top is nearest the stop line; bottom faces the arriving vehicle.
+Source SHA-256 and the sign atlas mapping: japanese_road_art.provenance.json

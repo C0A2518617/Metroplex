@@ -35,7 +35,7 @@ close(yearly[12],120); close(yearly[13],(230/110-1)*100);
 assert.equal(context.chartFiniteRuns([null,1,2,null,3]).length,2);
 
 const element = () => ({innerHTML:'',textContent:'',hidden:false,style:{},
-  classList:{toggle(){},remove(){},add(){}},setAttribute(name,value){this[name]=value;},
+  classList:{values:new Set(),toggle(v,on){if(on)this.values.add(v);else this.values.delete(v);},remove(v){this.values.delete(v);},add(v){this.values.add(v);},contains(v){return this.values.has(v);}},setAttribute(name,value){this[name]=value;},
   handlers:{}, addEventListener(name,callback){this.handlers[name]=callback;},
   querySelectorAll(){return [];}, appendChild(child){child.parentNode=this;},
   getBoundingClientRect(){return {left:0,top:0,width:640,height:280};},offsetWidth:200,offsetHeight:80,
@@ -45,6 +45,7 @@ for (const name of ['statsChart','statsChartLabel','chartLegend','chartEmpty','c
 Object.assign(context, {
   statsTransform:{value:'mom',selectedIndex:0,options:[{text:'Monthly growth'}]},
   statsPeriod:{value:'2',selectedIndex:0,options:[{text:'Last 2 months'}]},
+  statsIncludeCurrent:{checked:false}, chartCurrentMonth:null,
   chartData:{pop:{label:'Population'}}, chartMonths:months, chartComparisonMonth:null, policyAnnotations:[],
   utilityChartGroups:{}, requestUtilityReport(){},
   uiText:v=>v, uiLocale:()=> 'en-US',
@@ -87,6 +88,16 @@ assert(context.chartTip.innerHTML.includes('—'));
 assert(context.chartTip.innerHTML.includes('元の値'));
 context.statsChart.handlers.mousemove({clientX:245,clientY:100});
 assert.equal(hoverElements.chartDot0.visibility,'visible');
+assert(context.chartTip.classList.contains('show'));
+context.sourceSeries[0].values[1]=120;
+context.drawChart('pop');
+assert(context.chartTip.classList.contains('show')); // Snapshot redraw with a stationary mouse.
+assert(context.chartTip.innerHTML.includes('1950/12'));
+assert(context.chartTip.innerHTML.includes('120'));
+context.statsChart.handlers.mouseleave();
+context.drawChart('pop');
+assert(!context.chartTip.classList.contains('show'));
+context.sourceSeries[0].values[1]=110;
 context.statsChart.handlers.click({clientX:245,clientY:100});
 assert.equal(context.chartComparisonMonth,'1950/12');
 assert(context.chartSummary.innerHTML.includes('—'));
@@ -114,6 +125,15 @@ context.statsTransform.value='level';
 context.drawChart('pop');
 assert.equal(vm.runInContext('chartView',context).series[0].values[0],220);
 assert.equal(context.chartTransformNote.hidden,true);
+context.chartCurrentMonth='1951/02';
+context.sourceSeries[0].values[13]=1000000;
+context.drawChart('pop');
+assert.equal(vm.runInContext('chartView',context).months.at(-1),'1951/01');
+assert(vm.runInContext('chartView',context).max<1000);
+context.statsIncludeCurrent.checked=true;
+context.drawChart('pop');
+assert.equal(vm.runInContext('chartView',context).months.at(-1),'1951/02');
+assert(vm.runInContext('chartView',context).max>=1000000);
 assert(source.includes('statsTransform.onchange ='));
 console.log('Chart monthly / annualized / YoY, missing values, units, cropping, signed SVG axis and original-value regressions passed');
 
@@ -138,12 +158,13 @@ for (const name of ['statsChart','statsChartLabel','chartLegend','chartEmpty','c
   utilityContext[name] = utilityContext.document.getElementById(name);
 utilityContext.statsTransform = {value:'level',selectedIndex:0,options:[{text:'実数'}]};
 utilityContext.statsPeriod = {value:'0',selectedIndex:0,options:[{text:'全期間'}]};
+utilityContext.statsIncludeCurrent = {checked:false};
 vm.createContext(utilityContext);
 vm.runInContext(source.slice(source.indexOf('let chartComparisonMonth ='),
   source.indexOf('function setStatsSubs(')), utilityContext);
 const utilityGroups = vm.runInContext('utilityChartGroups', utilityContext);
-assert.equal(Object.keys(utilityGroups).length,10);
-assert.equal(Object.values(utilityGroups).reduce((n,g)=>n+Object.keys(g.series).length,0),46);
+assert.equal(Object.keys(utilityGroups).length,11);
+assert.equal(Object.values(utilityGroups).reduce((n,g)=>n+Object.keys(g.series).length,0),48);
 const utilityHistory = {population:[10,20,30],dates:['1950/01','1950/02','1950/03']};
 for (const group of Object.values(utilityGroups)) {
   for (const key of Object.keys(group.series)) {
@@ -152,16 +173,27 @@ for (const group of Object.values(utilityGroups)) {
   }
 }
 utilityContext.window.applyHistorySnapshot(utilityHistory);
+assert.deepEqual(Array.from(vm.runInContext('constructionSeries.constructionStartsMonthly.values',utilityContext)),[]);
+utilityContext.window.applyHistorySnapshot({...utilityHistory,constructionStartsTotal:[10,-1,20]});
+assert.deepEqual(Array.from(vm.runInContext('constructionSeries.constructionStartsMonthly.values',utilityContext)),[null,null,null]);
+utilityContext.window.applyHistorySnapshot({...utilityHistory,constructionStartsTotal:[10,15,20]});
+assert.deepEqual(Array.from(vm.runInContext('constructionSeries.constructionStartsMonthly.values',utilityContext)),[null,5,5]);
 for (const [key, group] of Object.entries(utilityGroups)) {
   utilityContext.drawChart(key);
   const rendered = vm.runInContext('chartView',utilityContext);
   assert(rendered && rendered.series.length > 0, key);
   assert.deepEqual(Array.from(rendered.months),['1950/02','1950/03']);
-  assert.equal(rendered.series[0].values[0],25);
+  assert.equal(rendered.series[0].values[0],25 * (group.unit === 'MW' ? .001 : group.unit === 'm³/日' ? .20 : group.unit === 't/日' ? .001 : 1));
   assert(!/NaN|Infinity/.test(utilityContext.statsChart.innerHTML));
   assert(utilityContext.statsScaleLabel.textContent.includes(group.unit));
   assert.equal(elements.utilityChartNote.hidden,false);
 }
+utilityContext.window.applyHistorySnapshot(utilityHistory,{year:1950,month:3});
+utilityContext.drawChart('power');
+assert.equal(vm.runInContext('chartView',utilityContext).months.at(-1),'1950/02');
+utilityContext.window.applyHistorySnapshot(utilityHistory,{year:1950,month:4});
+utilityContext.drawChart('power');
+assert.equal(vm.runInContext('chartView',utilityContext).months.at(-1),'1950/03');
 utilityContext.window.applyHistorySnapshot({population:[10],dates:['1950/01']});
 utilityContext.drawChart('power');
 assert.equal(utilityContext.chartEmpty.hidden,false);
@@ -203,4 +235,30 @@ assert.equal(messages.at(-1).network,0);
 utilityContext.drawChart('power');
 assert.equal(utilityContext.statsChart.hidden,false);
 assert.equal(utilityContext.statsScaleLabel.hidden,false);
-console.log('46 utility histories, capacity forecasts and deduplicated diagnostic subscriptions passed');
+console.log('48 utility histories, capacity forecasts and deduplicated diagnostic subscriptions passed');
+
+context.statsTransform.value='level';
+context.statsPeriod.value='0';
+context.chartMonths=['1950/01','1950/02'];
+context.sourceSeries=[{name:'Capacity load',values:[100,1492],unit:'%',color:'#37c7ff'}];
+context.drawChart('pop');
+assert(vm.runInContext('chartView',context).max >= 1492);
+assert(!/NaN|Infinity/.test(context.statsChart.innerHTML));
+console.log('1492 percent traffic values remain within the chart axis');
+
+// Project the existing world anchor after camera movement without waiting for
+// another economy snapshot or replacing its DOM button.
+const runtimeSource=fs.readFileSync(path.join(__dirname,'../workplace/runtime.js'),'utf8');
+const projectionContext={}; vm.createContext(projectionContext);
+vm.runInContext(runtimeSource.slice(runtimeSource.indexOf('// BEGIN ISSUE MARKER PROJECTION'),
+  runtimeSource.indexOf('// END ISSUE MARKER PROJECTION')),projectionContext);
+const project=projectionContext.projectIssueMarker;
+const marker={worldX:2,worldY:3,worldZ:5};
+const camera={x:0,z:0,height:120,rows:[.1,0,0,0, 0,.1,0,0, 0,0,.1,0, 0,0,0,1]};
+close(project(marker,camera).x,.6); close(project(marker,camera).y,.35);
+close(project(marker,{...camera,x:2}).x,.5);
+assert.equal(project(marker,{...camera,height:-1}),null);
+assert.equal(project({...marker,worldZ:-1},camera),null);
+assert.equal(project({...marker,worldX:20},camera),null);
+assert.equal(project({...marker,worldX:NaN},camera),null);
+console.log('Camera-frame world-anchor projection, clipping and hidden overlays passed');

@@ -184,18 +184,29 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
     session.record_action(game::TutorialAction::CameraPan, 1U);
     session.record_action(game::TutorialAction::CameraZoom, 1U);
     const auto road_edit = transport::place_straight_road(roads,
-        {10.0, 20.0}, {74.0, 20.0});
+        {10.0, 20.0}, {122.0, 20.0});
     if (!road_edit.success) { error = "road placement failed: " + road_edit.error; return false; }
     session.record_action(game::TutorialAction::RoadBuilt, 2U);
-    const auto zone_cells = land_use::build_roadside_zoning_grid(roads, 42.0, 20.0,
-        {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 40.0,
-            .maximum_cells = 4096U});
+    const auto zone_cells = land_use::build_roadside_zoning_grid(roads, 66.0, 20.0,
+        {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 70.0,
+            .maximum_cells = 8192U});
     if (zone_cells.empty() || zoning.create_rectangles(zone_cells,
             land_use::ZoningDesignationType::Residential, 1).empty()) {
         error = "residential zoning placement failed";
         return false;
     }
     session.record_action(game::TutorialAction::ZoneAppliedResidential, 3U);
+    // A regional labor market no longer fills a residential-only town
+    // indefinitely. Provide ordinary, initially unlocked commercial land
+    // along the same starter road so newcomers can actually find work.
+    std::vector<land_use::ZoningRect> commercial_cells;
+    for (const auto& cell : zone_cells)
+        if (cell.minimum_x >= 82.0) commercial_cells.push_back(cell);
+    if (commercial_cells.empty() || zoning.paint_rectangles(commercial_cells,
+            land_use::ZoningDesignationType::Commercial, 1).empty()) {
+        error = "starter commercial zoning placement failed";
+        return false;
+    }
 
     water::WaterNetwork water_network;
     water::SewageNetwork sewage_network;
@@ -557,7 +568,11 @@ bool create_standard_acceptance_city(const std::filesystem::path& path,
     if (settlement == nullptr || !settlement->completed ||
         !has_unlock(session_state, game::UnlockId::Rail) ||
         !has_unlock(session_state, game::UnlockId::CivicServices)) {
-        error = "Settlement did not unlock rail and civic services";
+        error = "Settlement did not unlock rail and civic services: population=" +
+            std::to_string(progress.population) + " developed_floor=" +
+            std::to_string(progress.developed_floor_area) + " buildings=" +
+            std::to_string(buildings.metrics().building_count) + " attractiveness=" +
+            std::to_string(migration.states().front().smoothed_attractiveness);
         return false;
     }
     session.record_action(game::TutorialAction::EntityInspected, ++simulation_tick);

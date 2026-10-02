@@ -2,6 +2,7 @@
 #include "engine/ui/data_visualization.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
+#include "engine/simulation/solid_waste.h"
 #include <algorithm>
 
 namespace metroplex::ui {
@@ -12,7 +13,8 @@ inline void record_utility_diagnostics(
     std::array<double, HistoryMetricCount>& history,
     const power::PowerServiceMetrics& p, const water::WaterServiceMetrics& w,
     const water::SewageMetrics& s, std::span<const water::SewageTreatment> treatments,
-    double population, double landfill, double incinerator) {
+    double population, double landfill, double incinerator,
+    const simulation::SolidWasteState* waste = nullptr) {
     double residential = 0.0, services = 0.0, industrial = 0.0;
     for (const auto& demand : p.demand_services) {
         residential += demand.residential;
@@ -65,6 +67,28 @@ inline void record_utility_diagnostics(
     history[static_cast<std::size_t>(HistoryMetric::WaterPipeLoad)] = w.max_pipe_utilization * 100.0;
     history[static_cast<std::size_t>(HistoryMetric::PowerUnservedPopulation)] = static_cast<double>(p.unserved_population);
     history[static_cast<std::size_t>(HistoryMetric::WaterUnservedPopulation)] = static_cast<double>(w.unserved_population);
+    if (waste) {
+        if (!waste->initialized) {
+            // No solved interval exists yet. Zero would claim that a populated
+            // city generated no waste or had a measured 100% disposal rate.
+            constexpr std::array missing{HistoryMetric::WasteGenerated, HistoryMetric::WasteCapacity,
+                HistoryMetric::WasteProcessed, HistoryMetric::WasteUnprocessed, HistoryMetric::WasteLandfillCapacity,
+                HistoryMetric::WasteIncineratorCapacity, HistoryMetric::WasteServiceRate,
+                HistoryMetric::WasteBacklog, HistoryMetric::WasteLandfillRemaining};
+            for (const auto metric : missing) history[static_cast<std::size_t>(metric)] = -1.0;
+            return;
+        }
+        constexpr auto scale = 1.0 / simulation::waste_tonnes_per_resident_day;
+        history[static_cast<std::size_t>(HistoryMetric::WasteGenerated)] = waste->generated_per_day * scale;
+        history[static_cast<std::size_t>(HistoryMetric::WasteCapacity)] = (waste->landfill_per_day + waste->incinerator_per_day) * scale;
+        history[static_cast<std::size_t>(HistoryMetric::WasteProcessed)] = waste->disposed_per_day * scale;
+        history[static_cast<std::size_t>(HistoryMetric::WasteUnprocessed)] = std::max(0.0, waste->generated_per_day - waste->disposed_per_day) * scale;
+        history[static_cast<std::size_t>(HistoryMetric::WasteLandfillCapacity)] = waste->landfill_per_day * scale;
+        history[static_cast<std::size_t>(HistoryMetric::WasteIncineratorCapacity)] = waste->incinerator_per_day * scale;
+        history[static_cast<std::size_t>(HistoryMetric::WasteServiceRate)] = fulfillment(waste->disposed_per_day, waste->generated_per_day);
+        history[static_cast<std::size_t>(HistoryMetric::WasteBacklog)] = waste->uncollected_tonnes + waste->collected_stock_tonnes + waste->ash_tonnes;
+        history[static_cast<std::size_t>(HistoryMetric::WasteLandfillRemaining)] = waste->landfill_remaining_tonnes;
+    }
 }
 } // namespace metroplex::ui
 

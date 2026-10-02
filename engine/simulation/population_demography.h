@@ -26,6 +26,10 @@ struct PopulationDemographyCarry {
     // Births, child deaths, working-age deaths, senior deaths. Only fractional
     // remainders persist; housing-blocked births never become a future backlog.
     std::array<double, 4> fractions{};
+    // Annual age cohorts, retained across saves. Existing aggregate-only saves
+    // are initialized once with a uniform distribution within each age band.
+    std::array<std::uint64_t, 101> ages{};
+    bool ages_initialized = false;
 };
 
 struct PopulationMonthFlow {

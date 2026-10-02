@@ -1439,25 +1439,62 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     add_scaled(add_scaled(center, approach.direction, -stop_depth * 0.5), approach.normal, inbound_maximum)},
                     terrain, junction_deck_elevation, profile_code, RoadRenderStopLine);
                 ++result.stop_lines;
-                if (lod == CorridorRenderLod::Near && road_stop_word_art_assigned) {
+                // A signal's stop bar is not a Japanese STOP control. Word
+                // paint and the triangular sign belong only to priority mouths.
+                if (lod == CorridorRenderLod::Near && road_stop_word_art_assigned &&
+                    result.control == RoadJunctionControl::Priority) {
                     const double scale = metre_scale ? 1.0 : 0.10;
-                    const double text_depth = scale * 2.2;
-                    const double text_width = std::min(inbound_maximum - inbound_minimum,
-                        scale * 1.8);
-                    const auto text_center = add_scaled(center, approach.direction,
-                        stop_depth * .5 + scale * .45 + text_depth * .5);
+                    const double text_depth = scale * road_stop_word_length;
+                    const double text_width = scale * road_stop_word_width;
+                    const double start_distance = approach.output.cutback.distance +
+                        (supports_crosswalk ? crosswalk_depth : 0.0) + layout.marking_gap +
+                        stop_depth + scale * road_stop_word_line_gap;
                     const auto text_left = (inbound_minimum + inbound_maximum - text_width) * .5;
                     const auto text_right = text_left + text_width;
-                    append_stop_text_decal(result.mesh, {
-                        add_scaled(add_scaled(text_center, approach.direction,
-                            -text_depth * .5), approach.normal, text_left),
-                        add_scaled(add_scaled(text_center, approach.direction,
-                            text_depth * .5), approach.normal, text_left),
-                        add_scaled(add_scaled(text_center, approach.direction,
-                            text_depth * .5), approach.normal, text_right),
-                        add_scaled(add_scaled(text_center, approach.direction,
-                            -text_depth * .5), approach.normal, text_right)},
-                        terrain, junction_deck_elevation, profile_code);
+                    // Each end owns half its approach. A full-length marking
+                    // that cannot fit is omitted rather than squeezed or painted
+                    // across the adjacent node's crossing. Follow curved roads.
+                    if (start_distance + text_depth <= approach.length * .5 &&
+                        text_width + scale * .3 <= inbound_maximum - inbound_minimum) {
+                        transport::RoadGeometryPoint first{}, last{}, first_tangent{}, last_tangent{};
+                        sample_outward(approach.outward_centerline, start_distance, first, first_tangent);
+                        sample_outward(approach.outward_centerline, start_distance + text_depth,
+                            last, last_tangent);
+                        const transport::RoadGeometryPoint first_normal{-first_tangent.y, first_tangent.x};
+                        const transport::RoadGeometryPoint last_normal{-last_tangent.y, last_tangent.x};
+                        if (first_tangent.x * last_tangent.x + first_tangent.y * last_tangent.y > .97) {
+                            append_stop_text_decal(result.mesh, {
+                                add_scaled(first, first_normal, text_left),
+                                add_scaled(last, last_normal, text_left),
+                                add_scaled(last, last_normal, text_right),
+                                add_scaled(first, first_normal, text_right)},
+                                terrain, junction_deck_elevation, profile_code);
+                            ++result.mesh.roadside_marking_count;
+                        }
+                    }
+                }
+            }
+
+            if (lod == CorridorRenderLod::Near && road_japanese_sign_art_assigned &&
+                result.control == RoadJunctionControl::Priority &&
+                inbound_maximum > inbound_minimum + junction_epsilon) {
+                const double scale = metre_scale ? 1.0 : .10;
+                const bool stop_sign = approach.output.stop_control;
+                const bool crossing_sign = approach.output.pedestrian_crossing && supports_crosswalk;
+                if ((stop_sign || crossing_sign) &&
+                    approach.clockwise_sidewalk_width >= scale * .4) {
+                    // Arriving traffic keeps left. The pole stays inside its
+                    // outer pedestrian band, beyond the tactile crossing ramp.
+                    const auto sign_position = add_scaled(add_scaled(anchors.stop_line_center,
+                        approach.direction, scale * .45), approach.normal,
+                        -approach.output.clockwise_extent +
+                            std::min(approach.clockwise_sidewalk_width * .5, scale * .35));
+                    const auto ground_y = junction_surface_height(terrain, junction_deck_elevation,
+                        sign_position, road_surface_render_offset +
+                            road_sidewalk_render_height(runtime.total_width));
+                    append_japanese_road_sign(result.mesh,
+                        stop_sign ? JapaneseRoadSign::Stop : JapaneseRoadSign::Crosswalk,
+                        sign_position, ground_y, approach.direction, scale, profile_code);
                 }
             }
 

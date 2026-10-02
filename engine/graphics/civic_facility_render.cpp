@@ -1,6 +1,7 @@
 #include "engine/graphics/civic_facility_render.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/japanese_signs.h"
+#include "engine/graphics/patrol_geometry.h"
 
 #include "engine/terrain/terrain_footprint.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -690,6 +691,25 @@ void append_fire_station(RoadRenderMesh& mesh,
     }
 }
 
+void append_station_patrol(RoadRenderMesh& mesh,const civic::CivicFacility& facility,
+    double ground,bool preview,bool placement_valid) {
+    // Preserve actor tags in a facility whose building vertices use authored
+    // materials, so the shared transparent-glass pass can see the interior.
+    mesh.structural_values.resize(mesh.vertices.size(),0U);
+    constexpr double car_x=-3.5,car_z=-5.0;
+    const auto c=std::cos(facility.rotation),s=std::sin(facility.rotation);
+    const auto first=mesh.vertices.size();
+    product::Builder patrol{mesh,facility.x+car_x*c-car_z*s,ground+.225,
+        facility.z+car_x*s+car_z*c,facility.rotation,50U,
+        (1U<<8U)|vehicle_material_paint};
+    product::patrol::append(patrol,{.91F,.92F,.88F,1.0F},0,0,1U);
+    if(preview) for(std::size_t i=first;i<mesh.vertices.size();++i) {
+        auto& v=mesh.vertices[i];
+        const auto color=tint({v.color[0],v.color[1],v.color[2],v.color[3]},true,placement_valid);
+        std::copy(color.begin(),color.end(),v.color);
+    }
+}
+
 void append_police_station(RoadRenderMesh& mesh,
     const civic::CivicFacility& facility, double ground,
     bool preview, bool placement_valid) {
@@ -703,8 +723,7 @@ void append_police_station(RoadRenderMesh& mesh,
     const auto foundation_color = tint({0.36F,0.39F,0.40F,1.0F}, preview, placement_valid);
     const auto roof_color = tint({0.18F,0.22F,0.25F,1.0F}, preview, placement_valid);
     const auto police_blue = tint({0.075F,0.23F,0.48F,1.0F}, preview, placement_valid);
-    const auto blue_light = tint({0.82F,0.08F,0.06F,1.0F}, preview, placement_valid); // Japanese emergency red
-    const auto red_light = tint({0.82F,0.10F,0.075F,1.0F}, preview, placement_valid);
+    const auto blue_light = tint({0.82F,0.08F,0.06F,1.0F}, preview, placement_valid); // Entrance beacon is red.
     const auto glass_color = tint({0.50F,0.68F,0.76F,1.0F}, preview, placement_valid);
     const auto dark_glass_color = tint({0.16F,0.25F,0.31F,1.0F}, preview, placement_valid);
     const auto asphalt_color = tint({0.22F,0.24F,0.24F,1.0F}, preview, placement_valid);
@@ -713,7 +732,6 @@ void append_police_station(RoadRenderMesh& mesh,
     const auto metal_color = tint({0.34F,0.39F,0.41F,1.0F}, preview, placement_valid);
     const auto dark_metal = tint({0.10F,0.12F,0.13F,1.0F}, preview, placement_valid);
     const auto crest_color = tint({0.86F,0.68F,0.21F,1.0F}, preview, placement_valid);
-    const auto vehicle_white = tint({0.91F,0.92F,0.88F,1.0F}, preview, placement_valid);
     const auto foliage_dark = tint({0.16F,0.32F,0.16F,1.0F}, preview, placement_valid);
     const auto foliage_light = tint({0.28F,0.47F,0.22F,1.0F}, preview, placement_valid);
     const auto wood_color = tint({0.34F,0.23F,0.15F,1.0F}, preview, placement_valid);
@@ -777,12 +795,9 @@ void append_police_station(RoadRenderMesh& mesh,
         foliage_dark, foliage_material);
     box(0.04, 6.48, 14.80, 0.68, ground + 0.185, 0.040,
         foliage_dark, foliage_material);
-    for (const double lane_x : {-7.18,-2.48}) {
-        box(lane_x, -5.02, 0.060, 3.18, ground + 0.230, 0.020,
-            line_color, masonry_material);
-    }
-    box(-4.83, -6.56, 4.75, 0.060, ground + 0.230, 0.020,
-        line_color, masonry_material);
+    for (const double edge_z : {-6.22,-3.78})
+        box(-4.83,edge_z,4.75,.060,ground+.230,.020,line_color,masonry_material);
+    box(-7.18,-5.00,.060,2.50,ground+.230,.020,line_color,masonry_material);
 
     constexpr double building_bottom_offset = 0.22;
     const double building_bottom = ground + building_bottom_offset;
@@ -931,37 +946,6 @@ void append_police_station(RoadRenderMesh& mesh,
         ground + 2.54, 0.31, police_blue, painted_metal_material);
     box(entrance_x, office_front - 0.224, 1.32, 0.055,
         ground + 2.82, 0.10, line_color, masonry_material);
-
-    // One compact patrol car gives the paved bay an unambiguous purpose.  The
-    // body, windows, blue belt, wheels and split lightbar are deliberately
-    // simple but proportioned for a kei-class urban response vehicle.
-    constexpr double car_x = -4.83;
-    constexpr double car_z = -5.17;
-    box(car_x, car_z, 1.78, 3.08, ground + 0.23, 0.64,
-        vehicle_white, painted_metal_material);
-    box(car_x, car_z - 0.04, 1.48, 1.58, ground + 0.87, 0.58,
-        vehicle_white, painted_metal_material);
-    box(car_x, car_z - 0.86, 1.34, 0.075, ground + 0.95, 0.40,
-        dark_glass_color, door_glass_material, window_metadata(0U, 13U), 0.58F);
-    box(car_x, car_z + 0.78, 1.30, 0.075, ground + 0.95, 0.37,
-        dark_glass_color, door_glass_material, window_metadata(0U, 14U), 0.58F);
-    for (const double side_x : {car_x - 0.765,car_x + 0.765}) {
-        box(side_x, car_z - 0.07, 0.075, 0.92,
-            ground + 0.94, 0.40, dark_glass_color, door_glass_material,
-            window_metadata(0U, side_x < car_x ? 9U : 10U), 0.58F);
-        box(side_x, car_z, 0.080, 2.48,
-            ground + 0.63, 0.18, police_blue, painted_metal_material);
-        for (const double wheel_z : {car_z - 0.98,car_z + 0.98}) {
-            box(side_x, wheel_z, 0.14, 0.48,
-                ground + 0.23, 0.40, dark_metal, painted_metal_material);
-        }
-    }
-    box(car_x - 0.31, car_z - 0.03, 0.52, 0.23,
-        ground + 1.45, 0.16, red_light, beacon_material);
-    box(car_x + 0.31, car_z - 0.03, 0.52, 0.23,
-        ground + 1.45, 0.16, blue_light, beacon_material);
-    box(car_x, car_z - 1.565, 1.24, 0.055,
-        ground + 0.52, 0.16, police_blue, painted_metal_material);
 
     // Rear/right security fence, CCTV, bollards and a small bicycle rack add
     // close-range operational detail while leaving the public entrance open.
@@ -1365,8 +1349,12 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
 
     append_box(mesh, facility.x, facility.z, facility.rotation, 0.0, 0.0,
         width, depth, ground + 0.04, 0.14, paving);
-    if (append_japanese_civic(mesh,facility,ground,preview,placement_valid))
+    if (append_japanese_civic(mesh,facility,ground,preview,placement_valid)) {
+        if(facility.service==civic::CivicServiceType::Police)
+            append_station_patrol(mesh,facility,ground,preview,placement_valid);
+        mesh.structural_values.resize(mesh.vertices.size(),0U);
         return mesh;
+    }
     if (facility.service == civic::CivicServiceType::Fire) {
         append_fire_station(mesh, facility, ground, preview, placement_valid);
     } else if (facility.service == civic::CivicServiceType::Police) {
@@ -1727,6 +1715,9 @@ RoadRenderMesh build_civic_facility_mesh(const civic::CivicFacility& facility,
                 metal_color, painted_metal_material);
         }
     }
+    if(facility.service==civic::CivicServiceType::Police)
+        append_station_patrol(mesh,facility,ground,preview,placement_valid);
+    mesh.structural_values.resize(mesh.vertices.size(),0U);
     return mesh;
 }
 

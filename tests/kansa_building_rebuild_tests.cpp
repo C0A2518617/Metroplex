@@ -55,6 +55,61 @@ int main() {
         using namespace metroplex;
         auto catalog=assets::make_builtin_growable_buildings();
         require(catalog.size()==81,"catalog remains append-only");
+        std::size_t wall_condensers=0,street_sleeves=0,header_tanks=0;
+        for (const auto& asset:catalog) {
+            const auto& d=asset.document;
+            unsigned condensers=0,sleeves=0,tanks=0,divisions=0;
+            for (const auto& part:d.objects) {
+                const bool street_service = part.name.starts_with("Japanese wall condenser") ||
+                    part.name=="Japanese projecting tenant sleeve" ||
+                    part.name=="Japanese sleeve wall bracket" ||
+                    part.name.starts_with("Japanese roof tank") ||
+                    part.name=="Japanese roof header tank" ||
+                    part.name=="Japanese narrow tenant division";
+                if (!street_service) continue;
+                require(d.growable.density!=assets::GrowableBuildingDensity::Low,
+                    d.name+": dense street fittings changed approved detached homes");
+                for (unsigned axis:{0U,2U})
+                    require(std::abs(part.position[axis])+part.dimensions[axis]*.5F <=
+                        (axis==0?d.growable.footprint_width:d.growable.footprint_depth)*.5F,
+                        d.name+": Japanese street fitting crossed the parcel boundary");
+                if (part.name=="Japanese wall condenser cabinet") {
+                    ++condensers;
+                    // Condensers must be attached to a real side wall, including
+                    // offset/stepped wings; a nominal parcel envelope is insufficient.
+                    require(std::any_of(d.objects.begin(),d.objects.end(),[&](const auto& wall) {
+                        if (wall.kind!=assets::AssetObjectKind::Box || wall.dimensions[1]<5.F ||
+                            wall.dimensions[0]<2.F || wall.dimensions[2]<2.F) return false;
+                        const float dx=std::abs(part.position[0]-wall.position[0]);
+                        return std::abs(dx-wall.dimensions[0]*.5F-.17F)<.002F &&
+                            std::abs(part.position[2]-wall.position[2])+part.dimensions[2]*.5F<wall.dimensions[2]*.5F &&
+                            part.position[1]-part.dimensions[1]*.5F>=wall.position[1]-wall.dimensions[1]*.5F &&
+                            part.position[1]+part.dimensions[1]*.5F<=wall.position[1]+wall.dimensions[1]*.5F;
+                    }),d.name+": condenser has no structural wall support");
+                } else if (part.name=="Japanese projecting tenant sleeve") {
+                    ++sleeves;
+                    require(d.materials[part.face_materials[2]].texture.starts_with("sign_") &&
+                        part.face_materials[2]==part.face_materials[3],
+                        d.name+": sleeve lacks matching Japanese business faces");
+                } else if (part.name=="Japanese roof header tank") {
+                    ++tanks;
+                    const float support_y=part.position[1]-.95F;
+                    require(std::any_of(d.objects.begin(),d.objects.end(),[&](const auto& roof) {
+                        return roof.kind==assets::AssetObjectKind::Box && roof.dimensions[1]>=5.F &&
+                            std::abs(roof.position[1]+roof.dimensions[1]*.5F-support_y)<.002F &&
+                            std::abs(part.position[0]-roof.position[0])+.60F<=roof.dimensions[0]*.5F &&
+                            std::abs(part.position[2]-roof.position[2])+.54F<=roof.dimensions[2]*.5F;
+                    }),d.name+": header tank floats outside its supporting roof tier");
+                } else if (part.name=="Japanese narrow tenant division") ++divisions;
+            }
+            require(condensers<=4 && sleeves<=1 && tanks<=1 && divisions<=2,
+                d.name+": Japanese service details exceeded the per-property budget");
+            wall_condensers+=condensers;street_sleeves+=sleeves;header_tanks+=tanks;
+        }
+        require(wall_condensers>0 && street_sleeves>0 && header_tanks>0,
+            "production catalogue lost Japanese street-service silhouettes");
+        std::cout<<"Japanese building details: AC="<<wall_condensers
+            <<" sleeves="<<street_sleeves<<" tanks="<<header_tanks<<'\n';
         {
             assets::AssetDocument sparse;
             sparse.id=assets::make_test_asset_uuid(0x535041525345ULL);

@@ -9,6 +9,7 @@ param(
     [switch]$Cinematic,
     [switch]$MetropolitanDistricts,
     [ValidateRange(12,600)][int]$PrepareFrames = 120,
+    [ValidateRange(30,3600)][int]$CaptureTimeoutSeconds = 600,
     [ValidateSet('none','stages','depth')][string]$TerrainDebug = 'none',
     [string[]]$ExtraArguments = @()
 )
@@ -29,7 +30,6 @@ if ($IncludeEvening) { $jobs += [pscustomobject]@{ View='hero'; Hour=$EveningHou
 foreach ($job in $jobs) {
     $hourText = $job.Hour.ToString('0.00',[Globalization.CultureInfo]::InvariantCulture)
     $stem = "city200k-$($job.View)-$($job.Lighting)-$hourText"
-    $bmp = Join-Path $output ($stem + '.bmp')
     $png = Join-Path $output ($stem + '.png')
     $save = Join-Path $output 'city200k.city'
     $profile = Join-Path $output ('profile-' + $job.View + '-' + $job.Lighting)
@@ -37,9 +37,9 @@ foreach ($job in $jobs) {
     $stdout = Join-Path $output ($stem + '-stdout.log')
     $stderr = Join-Path $output ($stem + '-stderr.log')
     $arguments = @("--play-city=$City",'--flat-terrain',"--seed=$Seed",
-        "--time-of-day=$hourText", "--play-city-capture-view=$($job.View)",
+        "--time-of-day=$($job.Hour.ToString('0.########', [Globalization.CultureInfo]::InvariantCulture))", "--play-city-capture-view=$($job.View)",
         "--play-city-capture-frame=$PrepareFrames",
-        ('--play-city-capture="' + $bmp + '"'), ('--play-city-save="' + $save + '"'))
+        ('--play-city-capture="' + $png + '"'), ('--play-city-save="' + $save + '"'))
     if ($Cinematic) { $arguments += '--cinematic' }
     if ($MetropolitanDistricts) { $arguments += '--metropolitan-districts' }
     if ($TerrainDebug -ne 'none') { $arguments += "--terrain-debug=$TerrainDebug" }
@@ -52,15 +52,14 @@ foreach ($job in $jobs) {
             -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     } finally { $env:LOCALAPPDATA = $previousLocal }
     $null = $process.Handle
-    if (!$process.WaitForExit(180000)) { $process.Kill(); throw "Capture timed out: $($job.View)" }
+    if (!$process.WaitForExit($CaptureTimeoutSeconds * 1000)) {
+        $process.Kill()
+        throw "Capture timed out after ${CaptureTimeoutSeconds}s: $($job.View). See $stderr and $profile/Metroplex/logs/metroplex.log"
+    }
     $process.WaitForExit()
-    if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $bmp)) {
+    if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $png)) {
         throw "Capture failed: $($job.View), exit $($process.ExitCode). See $stderr"
     }
-    Add-Type -AssemblyName System.Drawing
-    $sourceImage = [Drawing.Image]::FromFile($bmp)
-    try { $sourceImage.Save($png,[Drawing.Imaging.ImageFormat]::Png) } finally { $sourceImage.Dispose() }
-    Remove-Item -LiteralPath $bmp
     $gameLog = Join-Path $profile 'Metroplex/logs/metroplex.log'
     if (Test-Path -LiteralPath $gameLog) {
         Copy-Item -LiteralPath $gameLog -Destination (Join-Path $output ($stem + '-metroplex.log')) -Force

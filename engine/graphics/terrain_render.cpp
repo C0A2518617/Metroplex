@@ -233,6 +233,14 @@ std::uint32_t terrain_source_step(const terrain::TerrainPage& source, double ext
     // physically valid rail/road alignment. Keep only those pages at source
     // precision, for every generator; unedited landscape keeps its normal LOD.
     std::uint32_t step = source.edited ? 1U : std::max(1U, render_step);
+    if (memo.heightfield.config().generator_version == terrain::terrain_generator_new200k_version && !source.heights.empty()) {
+        const auto [low, high] = std::minmax_element(source.heights.begin(), source.heights.end());
+        // Match the water mesh's source-grid contour. Coarse bank triangles
+        // rise through the water surface and leave a dark dry wedge between
+        // the full-resolution river and its decimated terrain bank.
+        const auto level = memo.heightfield.config().water_level;
+        if (*low < level + .02 && *high >= level) step = 1U;
+    }
     if(terrain::terrain_generator_is_hachiyo(memo.heightfield.config().generator_version) &&
         !source.heights.empty()) {
         const auto [low,high]=std::minmax_element(source.heights.begin(),source.heights.end());
@@ -318,7 +326,8 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
                 dest.mesh.vertices.back().normal[1] = 1.0F;
                 dest.mesh.vertices.back().normal[2] = 0.0F;
             }
-            if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version)) {
+            if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
+                memo.heightfield.config().generator_version == terrain::terrain_generator_new200k_version) {
                 // Riverbed is ground, even where its wet material uses the
                 // same packed class as water. Only the separate surface reflects.
                 dest.mesh.vertices.back().water_depth = -2.0F;

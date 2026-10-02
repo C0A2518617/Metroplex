@@ -7,6 +7,7 @@
 #include "engine/graphics/rail_render.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "shaders/vehicle_material.h"
 
 #include <algorithm>
 #include <array>
@@ -1977,21 +1978,32 @@ int main() {
     }
     if (check(ordinary_housing > 0U && lowrise_housing * 4U >= ordinary_housing * 3U) != 0) return 19;
     const auto standalone_landscape=[](const PopulationCityBlueprint& blueprint,bool rail=true) {
+        const auto budget=population_city_landscape_budget(blueprint.config.target_population);
         return build_population_city_landscape_mesh(blueprint,nullptr,rail,
-            small_city_landscape_budget.vertices,small_city_landscape_budget.indices,
+            budget.vertices,budget.indices,
             PopulationCityParcelSurfaceOwner::LandscapePreview);
     };
     const auto landscape = standalone_landscape(first);
     const auto landscape_repeat = standalone_landscape(second);
+    const auto is_tagged_vehicle=[](const auto& mesh,std::size_t index) {
+        if(index>=mesh.structural_values.size())return false;
+        const auto semantic=mesh.structural_values[index];
+        return (semantic==50U || semantic==52U) &&
+            (mesh.vertices[index].road_flags&(1U<<8U))!=0U;
+    };
     // A normal game also renders ParcelLifeDressing from actual ParcelRecords.
     // Private pads remain parcel-owned. Developed central blocks additionally
     // retain a low managed-ground underlay so leftover slivers cannot be grass.
     const auto runtime_landscape=build_population_city_landscape_mesh(first);
-    const auto managed_ground_vertices=std::count_if(runtime_landscape.mesh.vertices.begin(),
-        runtime_landscape.mesh.vertices.end(),[](const auto& vertex) {
-            return std::abs(vertex.position[1]-.005F)<.0001F &&
-                (vertex.asset_material&metroplex::graphics::parcel_life_ground_material_marker)==metroplex::graphics::parcel_life_ground_material_marker;
-        });
+    std::size_t managed_ground_vertices=0U,hedge_vertices=0U;
+    for(std::size_t index=0;index<runtime_landscape.mesh.vertices.size();++index) {
+        if(is_tagged_vehicle(runtime_landscape.mesh,index))continue;
+        const auto& vertex=runtime_landscape.mesh.vertices[index];
+        if(std::abs(vertex.position[1]-.005F)<.0001F &&
+            (vertex.asset_material&metroplex::graphics::parcel_life_ground_material_marker)==metroplex::graphics::parcel_life_ground_material_marker)
+            ++managed_ground_vertices;
+        if((vertex.asset_material&0x2e000000U)==0x2a000000U)++hedge_vertices;
+    }
     if(runtime_landscape.metrics.central_managed_ground_cells==0 || managed_ground_vertices<4) {
         std::cerr<<"central managed ground underlay missing or above private surfaces\n";return 118;
     }
@@ -2001,7 +2013,9 @@ int main() {
         runtime_landscape.metrics.public_managed_ground_cells>runtime_landscape.metrics.central_managed_ground_cells) {
         std::cerr<<"station/public managed ground coverage missing\n";return 119;
     }
-    for(const auto& vertex:runtime_landscape.mesh.vertices) {
+    for(std::size_t index=0;index<runtime_landscape.mesh.vertices.size();++index) {
+        if(is_tagged_vehicle(runtime_landscape.mesh,index))continue;
+        const auto& vertex=runtime_landscape.mesh.vertices[index];
         if(std::abs(vertex.position[1]-.005F)>.0001F ||
             (vertex.asset_material&metroplex::graphics::parcel_life_ground_material_marker)!=metroplex::graphics::parcel_life_ground_material_marker)continue;
         const double reserve_z=test_rail_corridor_z_at(first.config,
@@ -2011,10 +2025,6 @@ int main() {
             std::cerr<<"managed ground intruded into physical railway reserve\n";return 120;
         }
     }
-    const auto hedge_vertices=std::count_if(runtime_landscape.mesh.vertices.begin(),
-        runtime_landscape.mesh.vertices.end(),[](const auto& vertex) {
-            return (vertex.asset_material&0x2e000000U)==0x2a000000U;
-        });
     if(hedge_vertices<20 || hedge_vertices%20!=0) {
         std::cerr<<"opaque public hedges missing or no longer bounded five-face geometry\n";return 117;
     }
@@ -2038,11 +2048,40 @@ int main() {
         std::cerr<<"runtime/private landscape ownership or public open-space preservation failed\n";
         return 116;
     }
-    const auto upgraded_tree_count=[](const auto& mesh) {
-        const auto leaves=std::count_if(mesh.vertices.begin(),mesh.vertices.end(),[](const auto& vertex) {
-            return (vertex.asset_material&0x2c000000U)==0x0c000000U;
-        });
-        return static_cast<std::size_t>(leaves)/528U;
+    // Shared parked actors carry their own mesh/material budgets. Keep the
+    // original street, lot and planting allowance independent of vehicle detail.
+    if(landscape.mesh.structural_values.size()!=landscape.mesh.vertices.size() ||
+        landscape.mesh.indices.size()%3U!=0U) {
+        std::cerr<<"landscape actor tags or triangle indices are incomplete\n";return 84;
+    }
+    const auto is_landscape_vehicle=[&](std::size_t index) {
+        return is_tagged_vehicle(landscape.mesh,index);
+    };
+    std::size_t vehicle_vertices=0U,vehicle_indices=0U;
+    for(std::size_t index=0;index<landscape.mesh.vertices.size();++index)
+        vehicle_vertices+=is_landscape_vehicle(index)?1U:0U;
+    for(std::size_t index=0;index<landscape.mesh.indices.size();index+=3U) {
+        unsigned actor_corners=0U;
+        for(unsigned corner=0U;corner<3U;++corner) {
+            const auto vertex=landscape.mesh.indices[index+corner];
+            if(vertex>=landscape.mesh.vertices.size()) {
+                std::cerr<<"landscape triangle index exceeds mesh\n";return 84;
+            }
+            actor_corners+=is_landscape_vehicle(vertex)?1U:0U;
+        }
+        if(actor_corners!=0U && actor_corners!=3U) {
+            std::cerr<<"landscape triangle mixes vehicles and ground\n";return 84;
+        }
+        if(actor_corners==3U)vehicle_indices+=3U;
+    }
+    const auto environment_vertices=landscape.mesh.vertices.size()-vehicle_vertices;
+    const auto environment_indices=landscape.mesh.indices.size()-vehicle_indices;
+    const auto upgraded_tree_count=[&](const auto& mesh) {
+        std::size_t leaves=0U;
+        for(std::size_t index=0;index<mesh.vertices.size();++index)
+            if(!is_tagged_vehicle(mesh,index) &&
+                (mesh.vertices[index].asset_material&0x2c000000U)==0x0c000000U)++leaves;
+        return leaves/528U;
     };
     const auto upgraded_trees=upgraded_tree_count(landscape.mesh);
     // Every standalone crown is preceded by its stem at the production call
@@ -2052,12 +2091,13 @@ int main() {
     // charge either as a complete 636-vertex mature model.
     std::size_t compact_vertex_delta=0,compact_crowns=0,compact_six=0,compact_ten=0;
     for(std::size_t index=0;index<landscape.mesh.vertices.size();) {
-        const auto compact=[](const auto& vertex) {
-            return (vertex.asset_material&0x2c000000U)==0x2c000000U;
+        const auto compact=[&](std::size_t vertex_index) {
+            return !is_landscape_vehicle(vertex_index) &&
+                (landscape.mesh.vertices[vertex_index].asset_material&0x2c000000U)==0x2c000000U;
         };
-        if(!compact(landscape.mesh.vertices[index])) { ++index; continue; }
+        if(!compact(index)) { ++index; continue; }
         const auto begin=index;
-        while(index<landscape.mesh.vertices.size() && compact(landscape.mesh.vertices[index])) ++index;
+        while(index<landscape.mesh.vertices.size() && compact(index)) ++index;
         const auto count=index-begin;
         if(count!=48U && count!=64U && count!=80U) {
             std::cerr << "invalid compact crown vertex run: " << count << '\n';
@@ -2073,15 +2113,20 @@ int main() {
         << " indices=" << landscape.mesh.indices.size() << '\n';
     // Public-space detail must be real geometry, not anonymous flat patches.
     std::size_t swing_vertices = 0U, car_glass_vertices = 0U, play_ground_vertices = 0U;
-    for (const auto& v : landscape.mesh.vertices) {
+    for (std::size_t index=0;index<landscape.mesh.vertices.size();++index) {
+        const auto& v=landscape.mesh.vertices[index];
         if (v.color[0] == .23F && v.color[1] == .40F && v.color[2] == .43F) {
             ++swing_vertices;
             if (!std::isfinite(v.position[1]) || v.position[1] < .07F || v.position[1] > 2.50F) return 83;
         }
-        if (v.color[0] == .13F && v.color[1] == .22F && v.color[2] == .27F) ++car_glass_vertices;
+        if (is_landscape_vehicle(index) &&
+            landscape.mesh.structural_values[index]==50U &&
+            metroplex::graphics::vehicle_material_from(v.road_flags)==
+                metroplex::graphics::vehicle_material_glass) ++car_glass_vertices;
         // Play lots now use the requested fine grey gravel, not the old
         // brown sand tint. Require both the ground material and grey palette.
-        if ((v.asset_material & metroplex::graphics::parcel_life_ground_material_marker)!=0 &&
+        if (!is_landscape_vehicle(index) &&
+            (v.asset_material & metroplex::graphics::parcel_life_ground_material_marker)!=0 &&
             (v.asset_material & 127U)==metroplex::graphics::parcel_life_ground_gravel_02_texture &&
             v.color[0]>=.46F && v.color[0]<=.53F && v.color[1]>=.46F && v.color[1]<=.52F)
             ++play_ground_vertices;
@@ -2540,14 +2585,16 @@ int main() {
         check(landscape.mesh.structural_values == landscape_repeat.mesh.structural_values) != 0 ||
         check(landscape.mesh.structural_values.size() == landscape.mesh.vertices.size()) != 0 ||
         check(upgraded_trees <= landscape_mature_tree_reserve) != 0 ||
-        check(landscape.mesh.vertices.size() <= 250'000U+
+        check(environment_vertices <= 250'000U+
             upgraded_trees*landscape_mature_tree_vertex_delta+compact_vertex_delta) != 0 ||
-        check(landscape.mesh.indices.size() <= 500'000U+
+        check(environment_indices <= 500'000U+
             upgraded_trees*landscape_mature_tree_index_delta) != 0 ||
-        check(landscape.mesh.vertices.size() <= small_city_landscape_budget.vertices) != 0 ||
-        check(landscape.mesh.indices.size() <= small_city_landscape_budget.indices) != 0) {
+        check(environment_vertices <= small_city_landscape_budget.vertices) != 0 ||
+        check(environment_indices <= small_city_landscape_budget.indices) != 0) {
         std::cerr << "landscape gate: vertices=" << landscape.mesh.vertices.size()
             << " indices=" << landscape.mesh.indices.size()
+            << " vehicle_vertices=" << vehicle_vertices
+            << " vehicle_indices=" << vehicle_indices
             << " courts=" << landscape.metrics.shared_residential_courts
             << " court_cells=" << landscape.metrics.shared_residential_court_cells
             << " candidates=" << landscape.metrics.residential_backland_candidates
@@ -2657,6 +2704,7 @@ int main() {
     std::size_t meadow_ground_vertices = 0U;
     std::size_t residential_lot_ground_vertices = 0U;
     for (std::size_t index = 0U; index < landscape.mesh.vertices.size(); ++index) {
+        if(is_landscape_vehicle(index))continue;
         const auto material = landscape.mesh.vertices[index].asset_material;
         const auto& color = landscape.mesh.vertices[index].color;
         if (std::abs(color[0] - 0.24F) < 1.0e-6F &&

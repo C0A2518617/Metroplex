@@ -215,11 +215,10 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     // A cheap directional/hemisphere baseline keeps low-poly silhouettes readable
     // without a per-building shadow caster or an expensive global illumination pass.
     const float3 lightDirection = normalize(sunDirection);
-    const bool roofLike = surface == SurfaceRoof || surface == SurfaceTileRoof ||
-        surface == SurfaceMetalRoof || surface == SurfaceSolarPanel;
-    const float3 pseudoNormal = roofLike ? float3(0.0f, 1.0f, 0.0f) :
-        surface == SurfaceWindow ? float3(0.0f, 0.35f, 0.94f) :
-        float3(-0.62f, 0.32f, 0.72f);
+    const float3 pseudoNormal = normalize(geometricNormal);
+    float3 relativeWorld=worldPosition;
+    relativeWorld.xz-=cameraOriginXZ;
+    const float3 viewToEye=normalize(cameraEyeRelative-relativeWorld);
     const float diffuse = saturate(dot(normalize(pseudoNormal), lightDirection));
     const float ageLift = 1.0f + 0.04f * ((flags >> 4) & 3);
     const float shadow = shadowFactor(worldPosition, normalize(pseudoNormal));
@@ -228,9 +227,9 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float3 moonDirection = normalize(float3(-lightDirection.x, max(0.32f, lightDirection.y), -lightDirection.z));
     const float moonDiffuse = saturate(dot(normalize(pseudoNormal), moonDirection));
     const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
-    const float broadSpec = pow(saturate(dot(reflect(-lightDirection, normalize(pseudoNormal)), float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
+    const float broadSpec = pow(saturate(dot(reflect(-lightDirection, pseudoNormal), viewToEye)), lerp(48.0f,8.0f,roughness));
     const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normalize(pseudoNormal)),
-        float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
+        viewToEye)), lerp(48.0f,8.0f,roughness));
     if (cinemaEnabled()) {
         float wet=weatherWetness();
         // Perspective glazing needs the ray from this fragment to the real
@@ -256,11 +255,19 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
             if(debugMode==19U) return glazing;
             result+=glazing;
         }
+        else result+=cinemaSurfaceEnvironment(n,v,lightDirection,sunColor,
+            daylight,wet,roughness,.04f);
         return result;
     }
-    return saturate(color * (lighting + moonColor * moonDiffuse * 0.34f) +
-        broadSpec * (1.0f - roughness) * 0.075f * sunColor * daylight +
+    float3 lit=saturate(color * (lighting + moonColor * moonDiffuse * 0.34f) +
+        broadSpec * (1.0f - roughness) * 0.075f * sunColor * daylight * shadow +
         moonSpec * (1.0f - roughness) * 0.055f * moonColor);
+    if(surface==SurfaceWindow)
+        lit+=cinemaArchitecturalGlazing(reflect(-viewToEye,pseudoNormal),lightDirection,
+            sunColor,daylight,weatherWetness(),roughness,dot(pseudoNormal,viewToEye));
+    else lit+=cinemaSurfaceEnvironment(pseudoNormal,viewToEye,lightDirection,sunColor,
+        daylight,weatherWetness(),roughness,.04f);
+    return lit;
 }
 
 PixelInput main(VertexInput input) {
@@ -321,7 +328,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float4 color = float4(lerp(broadColor.rgb, detailedColor.rgb, wallDetail),
         detailedColor.a);
     const float decalDistance = length(input.worldPosition.xz - cameraOriginXZ);
-    const float weatherFade = materialTuning.w <= 1.0f && cinemaEnabled() ?
+    const float weatherFade = materialTuning.w <= 1.0f ?
         (1.0f - smoothstep(75.0f * decalTuning.x,
             260.0f * decalTuning.x, decalDistance)) * decalTuning.y : 0.0f;
     if (weatherFade > .001f &&
@@ -340,9 +347,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float runoffCell = cinemaNoise(input.worldPosition.xz * 2.7f + 17.0f);
             const float drip = pow(saturate(runoffCell - .42f), 2.0f) *
                 (1.0f - smoothstep(1.0f, 8.0f, aboveGround));
-            const float grime = footDirt * (.11f + weatherMedium * .12f) +
-                drip * .27f;
+            const float grime = footDirt * (.16f + weatherMedium * .14f) +
+                drip * .42f;
             color.rgb *= 1.0f - grime * weatherFade;
+            color.rgb=lerp(color.rgb,color.rgb*float3(.77f,.86f,.64f),
+                footDirt*smoothstep(.58f,.76f,weatherMedium)*.24f*weatherFade);
         }
     }
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
@@ -370,6 +379,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float3 normal=cross(ddx(input.cameraRelativePosition),ddy(input.cameraRelativePosition));
     normal*=rsqrt(max(dot(normal,normal),1.e-20f));
     if(dot(normal,-cameraRow2.xyz)<0.0f) normal=-normal;
+    if(input.surface==SurfaceWall||input.surface==SurfaceFoundation||
+        input.surface==SurfaceTileRoof||input.surface==SurfaceMetalRoof) {
+        const uint family=input.surface==SurfaceTileRoof ? 3U :
+            input.surface==SurfaceMetalRoof ? 4U : input.surface==SurfaceFoundation ? 0U :
+            (slice==87U||slice==94U ? 0U : 1U);
+        const float2 construction=urbanConstructionDetail(input.worldPosition,normal,family);
+        color.rgb*=1-construction.y*saturate(decalTuning.y);
+        normal=cinemaBump(normal,input.cameraRelativePosition,construction.x,materialTuning.y);
+    }
     if (materialTuning.w <= 1.0f && materialTuning.y > 0.0f &&
         (input.surface == SurfaceWall || input.surface == SurfaceFoundation)) {
         const float2 ux = ddx(input.uv), uy = ddy(input.uv);

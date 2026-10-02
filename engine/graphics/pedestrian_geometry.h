@@ -86,7 +86,7 @@ inline void person_torso(Builder& b, std::span<const BodyRing> rings, Color colo
 }
 
 inline void append_pedestrian(Builder& b, double metres, std::uint64_t identity,
-                              Color clothes, bool walking=true) {
+                              Color clothes, bool walking=true, unsigned everyday_activity=0U) {
     const float alpha=clothes[3];
     const Color trousers{.075F,.095F,.13F,alpha},shoes{.028F,.032F,.037F,alpha};
     constexpr std::array<Color,4> skins{{{.72F,.52F,.38F,1},{.48F,.30F,.20F,1},
@@ -149,8 +149,17 @@ inline void append_pedestrian(Builder& b, double metres, std::uint64_t identity,
         person_volume(b,{foot.x+.04,.012+foot.lift,z},{.15,.012,.067},shoes,{0,1,0},8,3);
         const double swing=walking ? -foot.x*.55 : .015;
         const Point shoulder{0,1.32+bob,side*.19*width};
-        const Point elbow{swing,1.08+bob,side*.225*width};
-        const Point wrist{swing+.07,.88+bob,side*.235*width};
+        Point elbow{swing,1.08+bob,side*.225*width};
+        Point wrist{swing+.07,.88+bob,side*.235*width};
+        // Keep carrying/phone poses on the moving skeleton. An accessory
+        // floating beside an unchanged walking hand reads as a mannequin.
+        if (right && everyday_activity==3U) {
+            elbow={.19,1.12+bob,.20*width}; wrist={.31,1.30+bob,.13*width};
+        } else if (right && everyday_activity==4U) {
+            elbow={.17,1.13+bob,.24*width}; wrist={.22,1.41+bob,.25*width};
+        } else if (right && everyday_activity==5U) {
+            elbow={.025,1.08+bob,.245*width}; wrist={.06,.88+bob,.30*width};
+        }
         limb(shoulder,elbow,.057*width,clothes,true);limb(elbow,wrist,.045*width,outfit==0?skin:clothes);
         const auto cuff=outfit==0?elbow:wrist;
         person_volume(b,cuff,{.049*width,.018,.049*width},trim,{0,1,0},8,3);

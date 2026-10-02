@@ -14,6 +14,8 @@
 
 namespace metroplex::land_use {
 
+class GeneralizedLandUseSystem;
+
 enum class LandValueUse : std::uint8_t {
     Residential = 0,
     Commercial = 1,
@@ -221,6 +223,7 @@ public:
     }
 
     void set_external_inputs(std::span<const LandValueExternalInput> inputs);
+    void set_property_market(const GeneralizedLandUseSystem* market) noexcept { property_market_ = market; }
     LandValueTickMetrics update(std::uint64_t tick);
     void apply_economy_feedback(economy::AggregateEconomy& economy) const;
 
@@ -242,6 +245,7 @@ private:
     const world::ChunkWorld& world_;
     const economy::AggregateEconomy& economy_;
     const ResidentialHousingSystem& housing_;
+    const GeneralizedLandUseSystem* property_market_ = nullptr;
     LandValueConfig config_{};
     std::vector<LandValueChunkState> states_;
     std::vector<LandValueExternalInput> external_inputs_;

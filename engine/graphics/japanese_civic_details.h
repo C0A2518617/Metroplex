@@ -205,10 +205,11 @@ bool append_japanese_civic(RoadRenderMesh& mesh,
             box(-6+i*.8,5.6,.05,.75,.22,.45,metal,steel);
             box(-6+i*.8,5.25,.35,.05,.63,.06,metal,steel);
         }
-        for(double x:{-5.5,-2.5}) {
-            box(x,-5,.07,2.9,.205,.015,white,paint);
-            box(x+1.2,-6.35,2.4,.07,.205,.015,white,paint);
-        }
+        // One full-size sideways mini-patrol bay; the car is appended after
+        // the complete facility so its transparent-material tags stay aligned.
+        box(-3.5,-5.0,4.7,2.55,.18,.045,dark,paint);
+        for(double z:{-6.17,-3.83}) box(-3.5,z,4.5,.065,.23,.015,white,paint);
+        box(-5.75,-5.0,.065,2.40,.23,.015,white,paint);
         tree(6.6,5.4,.60); tree(-6.8,-4.1,.48);
         return true;
     }

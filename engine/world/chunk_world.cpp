@@ -7,6 +7,19 @@
 #include <stdexcept>
 
 namespace metroplex::world {
+
+std::uint64_t estimated_households(const PopulationAggregate& population) noexcept {
+    if (population.population == 0U) return 0U;
+    const auto adults = population.working_age_population;
+    const auto seniors = population.senior_population;
+    const auto parents = std::min(adults, population.child_population);
+    // Two adults commonly share a dwelling; families share more often than
+    // adults without dependants, while many elderly residents live alone.
+    const auto demand = static_cast<long double>(adults) * 0.50L -
+        static_cast<long double>(parents) * 0.15L + static_cast<long double>(seniors) * 0.70L;
+    return std::min(population.population,
+        std::max<std::uint64_t>(1U, static_cast<std::uint64_t>(std::ceil(demand))));
+}
 namespace {
 
 std::uint64_t splitmix64(std::uint64_t value) noexcept {
@@ -30,7 +43,7 @@ PopulationAggregate make_aggregate(std::uint64_t population) noexcept {
     aggregate.senior_population = population - aggregate.child_population - aggregate.working_age_population;
     aggregate.employed = aggregate.working_age_population * 60ULL / 100ULL;
     aggregate.unemployed = aggregate.working_age_population - aggregate.employed;
-    aggregate.households = (population + 2ULL) / 3ULL;
+    aggregate.households = estimated_households(aggregate);
     aggregate.low_income = population * 50ULL / 100ULL;
     aggregate.middle_income = population * 35ULL / 100ULL;
     aggregate.high_income = population - aggregate.low_income - aggregate.middle_income;
@@ -49,7 +62,7 @@ void add_record(PopulationAggregate& aggregate, const PopulationRecord& record) 
     if (record.income_band == 0U) ++aggregate.low_income;
     else if (record.income_band == 1U) ++aggregate.middle_income;
     else ++aggregate.high_income;
-    aggregate.households = (aggregate.population + 2ULL) / 3ULL;
+    aggregate.households = estimated_households(aggregate);
 }
 
 void remove_record(PopulationAggregate& aggregate, const PopulationRecord& record) noexcept {
@@ -65,7 +78,7 @@ void remove_record(PopulationAggregate& aggregate, const PopulationRecord& recor
     if (record.income_band == 0U && aggregate.low_income > 0) --aggregate.low_income;
     else if (record.income_band == 1U && aggregate.middle_income > 0) --aggregate.middle_income;
     else if (record.income_band == 2U && aggregate.high_income > 0) --aggregate.high_income;
-    aggregate.households = (aggregate.population + 2ULL) / 3ULL;
+    aggregate.households = estimated_households(aggregate);
 }
 
 PopulationRecord take_aggregate_record(PopulationAggregate& aggregate, std::uint64_t seed) noexcept {
@@ -96,7 +109,7 @@ PopulationRecord take_aggregate_record(PopulationAggregate& aggregate, std::uint
         if (aggregate.high_income > 0) --aggregate.high_income;
     }
     if (aggregate.population > 0) --aggregate.population;
-    aggregate.households = (aggregate.population + 2ULL) / 3ULL;
+    aggregate.households = estimated_households(aggregate);
     return record;
 }
 
@@ -183,7 +196,7 @@ void Chunk::rebuild_aggregate() {
     aggregate.working_age_population = 0;
     for (const auto& record : detail_) aggregate.working_age_population += record.age_band == 1U ? 1ULL : 0ULL;
     aggregate.unemployed = aggregate.working_age_population - aggregate.employed;
-    aggregate.households = (aggregate.population + 2ULL) / 3ULL;
+    aggregate.households = estimated_households(aggregate);
     aggregate.generation = aggregate_.generation;
     aggregate_ = aggregate;
 }
@@ -235,7 +248,7 @@ void Chunk::reconcile_aggregate() noexcept {
     }
     aggregate_.employed = std::min(aggregate_.employed, aggregate_.working_age_population);
     aggregate_.unemployed = aggregate_.working_age_population - aggregate_.employed;
-    aggregate_.households = (aggregate_.population + 2ULL) / 3ULL;
+    aggregate_.households = estimated_households(aggregate_);
 }
 
 void Chunk::migrate_population_to(Chunk& destination, std::uint64_t amount, std::uint64_t seed) {
@@ -273,7 +286,7 @@ void Chunk::migrate_population_to(Chunk& destination, std::uint64_t amount, std:
         aggregate_.low_income -= moved_income[0];
         aggregate_.middle_income -= moved_income[1];
         aggregate_.high_income -= moved_income[2];
-        aggregate_.households = (aggregate_.population + 2ULL) / 3ULL;
+        aggregate_.households = estimated_households(aggregate_);
 
         destination.aggregate_.population += amount;
         destination.aggregate_.child_population += moved_age[0];
@@ -284,7 +297,7 @@ void Chunk::migrate_population_to(Chunk& destination, std::uint64_t amount, std:
         destination.aggregate_.low_income += moved_income[0];
         destination.aggregate_.middle_income += moved_income[1];
         destination.aggregate_.high_income += moved_income[2];
-        destination.aggregate_.households = (destination.aggregate_.population + 2ULL) / 3ULL;
+        destination.aggregate_.households = estimated_households(destination.aggregate_);
         return;
     }
 
@@ -665,33 +678,25 @@ PopulationExternalMigrationResult ChunkWorld::apply_external_migration(
         remove(outgoing[index]);
         if (incoming[index] > 0) {
             const auto added = incoming[index];
-            const auto target = make_aggregate(aggregate.population + added);
-            const auto allocate_toward = [](std::uint64_t amount,
-                                            std::array<std::uint64_t, 3> current,
-                                            std::array<std::uint64_t, 3> desired) {
-                std::array<std::uint64_t, 3> deficits{};
-                std::uint64_t deficit_total = 0U;
-                for (std::size_t component = 0; component < deficits.size(); ++component) {
-                    deficits[component] = desired[component] > current[component] ?
-                        desired[component] - current[component] : 0U;
-                    deficit_total += deficits[component];
-                }
-                // Positive deficits cover the incoming members; if an old save
-                // has a skewed profile they may be larger than this batch.
-                // Distributing toward the cumulative target keeps repeated
-                // one-person arrivals from being rounded into the same cohort.
-                return proportional_counts(deficit_total, std::min(amount, deficit_total), deficits);
+            // Arrival demographics belong to the regional source population;
+            // they must not repair the destination's age/income distribution.
+            const auto phase = (event_counts_.migration + result.applied_in_population) % 100U;
+            const auto profile = [](std::uint64_t count, bool income) {
+                const auto first = income ? count / 2U : count / 5U;
+                const auto remaining = count - first;
+                const auto second = income ? remaining / 10U * 7U + remaining % 10U * 7U / 10U :
+                    remaining / 16U * 13U + remaining % 16U * 13U / 16U;
+                return std::array<std::uint64_t, 3>{first, second, remaining - second};
             };
-            const auto ages = allocate_toward(added,
-                {aggregate.child_population, aggregate.working_age_population, aggregate.senior_population},
-                {target.child_population, target.working_age_population, target.senior_population});
-            const auto incomes = allocate_toward(added,
-                {aggregate.low_income, aggregate.middle_income, aggregate.high_income},
-                {target.low_income, target.middle_income, target.high_income});
+            auto ages = profile(phase + added, false), incomes = profile(phase + added, true);
+            const auto previous_ages = profile(phase, false), previous_incomes = profile(phase, true);
+            for (std::size_t part = 0; part < 3U; ++part) {
+                ages[part] -= previous_ages[part];
+                incomes[part] -= previous_incomes[part];
+            }
             const auto working = ages[1];
-            const auto employment = allocate_toward(working,
-                {aggregate.employed, aggregate.unemployed, 0U},
-                {target.employed, target.unemployed, 0U});
+            const auto employed = working * 60U / 100U;
+            const std::array<std::uint64_t, 3> employment{employed, working - employed, 0U};
             aggregate.population += added;
             aggregate.child_population += ages[0];
             aggregate.working_age_population += ages[1];
@@ -702,7 +707,7 @@ PopulationExternalMigrationResult ChunkWorld::apply_external_migration(
             aggregate.middle_income += incomes[1];
             aggregate.high_income += incomes[2];
         }
-        aggregate.households = (aggregate.population + 2ULL) / 3ULL;
+        aggregate.households = estimated_households(aggregate);
         aggregate.generation += 1U;
         result.applied_in_population += incoming[index];
         result.applied_out_population += outgoing[index];
@@ -713,6 +718,29 @@ PopulationExternalMigrationResult ChunkWorld::apply_external_migration(
         result.applied_out_population == result.requested_out_population;
     event_counts_.migration += result.applied_in_population + result.applied_out_population;
     return result;
+}
+
+bool ChunkWorld::apply_age_transitions(std::size_t index, std::uint64_t adults,
+    std::uint64_t retirees) noexcept {
+    if (index >= chunks_.size()) return false;
+    auto& chunk = chunks_[index];
+    auto& aggregate = chunk.aggregate_;
+    if (adults > aggregate.child_population || retirees > aggregate.working_age_population)
+        return false;
+    if (!chunk.detail_.empty()) chunk.dematerialize();
+    const auto employed_retirees = proportional_counts(aggregate.working_age_population,
+        retirees, {aggregate.employed, aggregate.unemployed, 0U})[0];
+    aggregate.child_population -= adults;
+    aggregate.working_age_population += adults;
+    aggregate.working_age_population -= retirees;
+    aggregate.senior_population += retirees;
+    aggregate.employed -= employed_retirees;
+    aggregate.unemployed = aggregate.working_age_population - aggregate.employed;
+    aggregate.households = estimated_households(aggregate);
+    ++aggregate.generation;
+    event_counts_.aging += adults + retirees;
+    if (chunk.state_ == ChunkState::Hot && chunk.resident_) chunk.materialize(config_.seed);
+    return true;
 }
 
 PopulationDemographicResult ChunkWorld::apply_demographic_changes(
@@ -778,7 +806,7 @@ PopulationDemographicResult ChunkWorld::apply_demographic_changes(
         aggregate.low_income = aggregate.low_income - removed_income[0] + added_income[0];
         aggregate.middle_income = aggregate.middle_income - removed_income[1] + added_income[1];
         aggregate.high_income = aggregate.high_income - removed_income[2] + added_income[2];
-        aggregate.households = aggregate.population / 3U + (aggregate.population % 3U != 0U ? 1U : 0U);
+        aggregate.households = estimated_households(aggregate);
         ++aggregate.generation;
         if (chunk.state_ == ChunkState::Hot && chunk.resident_) chunk.materialize(config_.seed);
         result.applied_births += births;

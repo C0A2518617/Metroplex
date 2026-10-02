@@ -1,5 +1,6 @@
 #include "engine/graphics/async_road_activity.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "shaders/vehicle_material.h"
 #include <chrono>
 #include <cstring>
 #include <iostream>
@@ -171,6 +172,11 @@ void japanese_left_hand_vehicle_lanes() {
             if (!graphics::road_actor_instance_template_is_vehicle(group.template_key))
                 continue;
             for (const auto& actor : group.instances) {
+                require(two_way.find_segment(actor.origin_segment)!=nullptr &&
+                    two_way.find_segment(actor.current_segment)!=nullptr &&
+                    two_way.find_segment(actor.destination_segment)!=nullptr &&
+                    std::isfinite(actor.speed_kmh) && actor.speed_kmh>0.0F,
+                    "inspectable representative route metadata must refer to real roads");
                 if (actor.position[0] < 20.0F || actor.position[0] > 100.0F ||
                     std::abs(std::sin(actor.yaw)) > 0.01) continue;
                 const auto heading = std::cos(actor.yaw);
@@ -204,48 +210,302 @@ void japanese_left_hand_vehicle_lanes() {
         "parked vehicle lost its requested world position");
 }
 void japanese_vehicle_silhouettes() {
-    const auto kei_truck = graphics::build_road_vehicle_style_specimen(6U);
-    const auto box_truck = graphics::build_road_vehicle_style_specimen(5U);
-    require(!kei_truck.vertices.empty() && !box_truck.vertices.empty(),
-        "commercial style specimen missing");
-    const auto measure = [](const graphics::RoadRenderMesh& mesh) {
-        std::array<float,6> bounds{
-            std::numeric_limits<float>::max(),std::numeric_limits<float>::lowest(),
-            std::numeric_limits<float>::max(),std::numeric_limits<float>::lowest(),
-            std::numeric_limits<float>::max(),std::numeric_limits<float>::lowest()};
-        for(const auto& vertex:mesh.vertices) {
-            bounds[0]=std::min(bounds[0],vertex.position[0]);
-            bounds[1]=std::max(bounds[1],vertex.position[0]);
-            bounds[2]=std::min(bounds[2],vertex.position[1]);
-            bounds[3]=std::max(bounds[3],vertex.position[1]);
-            bounds[4]=std::min(bounds[4],vertex.position[2]);
-            bounds[5]=std::max(bounds[5],vertex.position[2]);
-        }
-        return bounds;
-    };
-    const auto kei=measure(kei_truck), box=measure(box_truck);
-    require(kei[1]-kei[0] < box[1]-box[0]-.8F &&
-        kei[3]-kei[2] < box[3]-box[2]-.4F &&
-        kei[5]-kei[4] < box[5]-box[4]-.3F,
-        "kei truck must be visibly narrower, lower and shorter than box truck");
-    std::size_t rear_lamp_vertices=0U,front_lamp_vertices=0U;
-    for(std::size_t i=0;i<kei_truck.vertices.size();++i) {
-        if(kei_truck.structural_values[i]!=graphics::road_activity_lamp_visual_code) continue;
-        const auto& vertex=kei_truck.vertices[i];
-        if(vertex.position[0]<0.0F) {
-            ++rear_lamp_vertices;
-            require(vertex.position[1]>=.54F && vertex.position[1]<=.66F &&
-                vertex.position[0]<-1.69F,
-                "kei truck tail lamp floats above or inside its tailgate");
-        } else {
-            ++front_lamp_vertices;
-            require(vertex.position[1]>=.61F && vertex.position[1]<=.73F &&
-                vertex.position[0]>1.69F,
-                "kei truck headlamp is detached from cab face");
+    // Photo-based models have deliberately different cabins, axles and lamps.
+    // Validate their full-size silhouettes, material contract and all LODs,
+    // rather than retaining coordinates from the retired generic box cars.
+    constexpr std::array<double,8> lengths{3.395,4.60,3.950,4.400,4.695,5.000,3.395,3.710};
+    constexpr std::array<double,8> heights{1.790,1.43,1.495,1.475,1.980,2.850,1.765,1.765};
+    for(const std::uint8_t style:std::array<std::uint8_t,7>{0,2,3,4,5,6,7}) {
+        std::size_t previous=std::numeric_limits<std::size_t>::max();
+        const auto footprint=graphics::road_vehicle_visual_footprint(style);
+        for(std::uint32_t lod=0;lod<3;++lod) {
+            const auto mesh=graphics::build_parked_road_vehicle_visual(style,0,0,0,0,{1,1,1,1},lod);
+            const auto blue=graphics::build_parked_road_vehicle_visual(style,0,0,0,0,{.15F,.35F,.70F,1},lod);
+            require(!mesh.vertices.empty() && mesh.vertices.size()==mesh.structural_values.size() &&
+                mesh.indices.size()%3==0,"reference fleet lost complete semantic geometry");
+            require(mesh.vertices.size()<previous,"reference fleet LOD did not reduce geometry");
+            previous=mesh.vertices.size();
+            require(mesh.vertices.size()<=(lod==0?18000U:lod==1?9000U:2000U) &&
+                mesh.indices.size()/3<=(lod==0?24000U:lod==1?12000U:2800U),
+                "reference fleet exceeded per-model render budget");
+            require(mesh.indices==blue.indices && mesh.vertices.size()==blue.vertices.size(),
+                "paint changed reference fleet topology");
+            std::array<float,3> low{},high{};
+            low.fill(std::numeric_limits<float>::max());high.fill(std::numeric_limits<float>::lowest());
+            unsigned glazing=0,coat=0,front_lamps=0,rear_lamps=0,rubber=0;
+            for(std::size_t i=0;i<mesh.vertices.size();++i) {
+                const auto& v=mesh.vertices[i];
+                for(unsigned k=0;k<3;++k) {
+                    require(std::isfinite(v.position[k]),"non-finite fleet surface");
+                    low[k]=std::min(low[k],v.position[k]);high[k]=std::max(high[k],v.position[k]);
+                    require(v.position[k]==blue.vertices[i].position[k],"paint moved a fleet surface");
+                }
+                const auto tag=mesh.structural_values[i];
+                const auto material=graphics::vehicle_material_from(v.road_flags);
+                glazing+=graphics::is_vehicle_clear_glazing(tag,v.road_flags);
+                coat+=graphics::is_vehicle_clearcoat(tag,v.road_flags);
+                rubber+=material==graphics::vehicle_material_rubber;
+                if(tag==graphics::road_activity_lamp_visual_code) {
+                    front_lamps+=v.position[0]>lengths[style]*.35;
+                    rear_lamps+=v.position[0]<-lengths[style]*.35;
+                }
+                if(material!=graphics::vehicle_material_paint)
+                    for(unsigned k=0;k<3;++k)
+                        require(std::abs(v.color[k]-blue.vertices[i].color[k])<1e-6F,
+                            "fleet paint contaminated glass, trim, lamps or tyres");
+                require(std::abs(v.position[0])*2<=footprint[1]+.08 &&
+                    std::abs(v.position[2])*2<=footprint[0]+.08,
+                    "fleet LOD escaped its reserved parking footprint");
+            }
+            require(std::abs((high[0]-low[0])-lengths[style])<.25 &&
+                high[1]>=heights[style]-.15 && high[1]<=heights[style]+.60 && low[1]>=-.025 && low[1]<.04,
+                "reference fleet lost real scale or tyre contact");
+            require(coat>0 && rubber>0 && front_lamps>0 && rear_lamps>0,
+                "reference fleet lost paint, tyres or directional lamps");
+            require(lod<2?glazing>0:glazing==0,"fleet glazing LOD contract changed");
+            for(std::size_t i=0;i<mesh.indices.size();i+=3) {
+                for(unsigned k=0;k<3;++k)
+                    require(mesh.indices[i+k]<mesh.vertices.size(),"fleet index outside vertex stream");
+                const auto& a=mesh.vertices[mesh.indices[i]].position;
+                const auto& b=mesh.vertices[mesh.indices[i+1]].position;
+                const auto& c=mesh.vertices[mesh.indices[i+2]].position;
+                const double ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+                const double vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+                const double nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+                require(nx*nx+ny*ny+nz*nz>1e-16,"degenerate reference fleet triangle");
+            }
         }
     }
-    require(rear_lamp_vertices>0U && front_lamp_vertices>0U,
-        "kei truck front or rear lamps missing");
+}
+void reference_liftback_geometry_and_shared_identity() {
+    constexpr std::uint8_t sedan_style=1U;
+    constexpr std::uint32_t smooth_normal=1U<<15U;
+    constexpr auto lighting_flags=3U|(1U<<8U)|smooth_normal;
+    constexpr auto clear_glass_flags=lighting_flags|graphics::vehicle_material_glass|
+        graphics::vehicle_clear_glazing_flag;
+    require(graphics::is_vehicle_clear_glazing(50U,clear_glass_flags) &&
+        !graphics::is_vehicle_clear_glazing(31U,clear_glass_flags) &&
+        !graphics::is_vehicle_clear_glazing(52U,clear_glass_flags) &&
+        !graphics::is_vehicle_clear_glazing(50U,clear_glass_flags&~(1U<<8U)) &&
+        !graphics::is_vehicle_clear_glazing(50U,clear_glass_flags&~graphics::vehicle_clear_glazing_flag) &&
+        !graphics::is_vehicle_clear_glazing(50U,lighting_flags|graphics::vehicle_material_paint|
+            graphics::vehicle_clear_glazing_flag),
+        "clear glazing leaked to legacy glass, a mirror, a lamp, a train or a non-glass material");
+    require(graphics::vehicle_material_with(clear_glass_flags,graphics::vehicle_material_glass)==clear_glass_flags &&
+        graphics::vehicle_material_with(clear_glass_flags,graphics::vehicle_material_plastic)==
+            (lighting_flags|graphics::vehicle_material_plastic),
+        "changing pane material lost lighting metadata or retained clear glazing on opaque trim");
+    constexpr auto clearcoat_flags=lighting_flags|graphics::vehicle_material_paint|
+        graphics::vehicle_clearcoat_flag;
+    require(graphics::is_vehicle_clearcoat(50U,clearcoat_flags) &&
+        !graphics::is_vehicle_clearcoat(31U,clearcoat_flags) &&
+        !graphics::is_vehicle_clearcoat(52U,clearcoat_flags) &&
+        !graphics::is_vehicle_clearcoat(50U,clearcoat_flags&~(1U<<8U)) &&
+        !graphics::is_vehicle_clearcoat(50U,clearcoat_flags&~graphics::vehicle_clearcoat_flag) &&
+        !graphics::is_vehicle_clearcoat(50U,lighting_flags|graphics::vehicle_material_glass|
+            graphics::vehicle_clearcoat_flag),
+        "vehicle clearcoat leaked to legacy paint, a lamp, a train or a non-paint material");
+    require(graphics::vehicle_material_with(clearcoat_flags,graphics::vehicle_material_paint)==clearcoat_flags &&
+        graphics::vehicle_material_with(clearcoat_flags,graphics::vehicle_material_glass)==
+            (lighting_flags|graphics::vehicle_material_glass),
+        "changing painted material lost lighting metadata or retained clearcoat on glazing");
+    std::array<graphics::RoadRenderMesh,3> parked;
+    for(std::uint32_t lod=0U;lod<parked.size();++lod) {
+        auto& mesh=parked[lod];
+        mesh=graphics::build_parked_road_vehicle_visual(sedan_style,0,0,0,0,{1,1,1,1},lod);
+        require(!mesh.vertices.empty() && mesh.indices.size()%3U==0U &&
+            mesh.vertices.size()==mesh.structural_values.size(),"reference liftback has incomplete geometry");
+        std::array<float,3> low{},high{};
+        low.fill(std::numeric_limits<float>::max());
+        high.fill(std::numeric_limits<float>::lowest());
+        std::array<unsigned,6> materials{};
+        std::array<unsigned,3> glass_regions{};
+        std::array<unsigned,4> clear_window_regions{},lamp_regions{};
+        unsigned opaque_mirrors=0U;
+        unsigned roof=0U,grounded_tires=0U;
+        for(std::size_t i=0;i<mesh.vertices.size();++i) {
+            const auto& v=mesh.vertices[i];
+            for(unsigned axis=0;axis<3;++axis) {
+                require(std::isfinite(v.position[axis]),"reference liftback nonfinite position");
+                low[axis]=std::min(low[axis],v.position[axis]);
+                high[axis]=std::max(high[axis],v.position[axis]);
+            }
+            if(mesh.structural_values[i]==graphics::road_activity_lamp_visual_code) {
+                const bool front=v.position[0]>0.0F;
+                require(std::abs(v.position[0])>1.4F && std::abs(v.position[0])<2.40F &&
+                    v.position[1]>.40F && v.position[1]<1.12F && std::abs(v.position[2])<.94F,
+                    "reference liftback light is detached from its front or rear fascia");
+                require((v.road_flags&graphics::vehicle_clear_glazing_flag)==0U,
+                    "headlamp or tail lamp acquired cabin transmission");
+                ++lamp_regions[(front?0U:2U)+(v.position[2]>0.0F?1U:0U)];
+            }
+            if(mesh.structural_values[i]!=graphics::road_activity_actor_visual_code) continue;
+            const auto material=graphics::vehicle_material_from(v.road_flags);
+            const auto id=(v.road_flags&graphics::vehicle_material_mask)>>10U;
+            require(id>0U && id<materials.size() && (v.road_flags&smooth_normal)!=0U,
+                "reference liftback lost authored material or smooth normal");
+            ++materials[id];
+            if(material==graphics::vehicle_material_paint && v.position[1]>1.27F &&
+                std::abs(v.position[2])<.5F) ++roof;
+            if(material==graphics::vehicle_material_glass && v.position[1]>.8F) {
+                glass_regions[0]+=v.position[0]>.45F;
+                glass_regions[1]+=v.position[0]<-.95F;
+                glass_regions[2]+=std::abs(v.position[2])>.55F;
+                if(graphics::is_vehicle_clear_glazing(mesh.structural_values[i],v.road_flags)) {
+                    clear_window_regions[0]+=v.position[0]>.45F;
+                    clear_window_regions[1]+=v.position[0]<-.95F;
+                    clear_window_regions[2]+=v.position[2]>.55F;
+                    clear_window_regions[3]+=v.position[2]<-.55F;
+                }
+                if(std::abs(v.position[2])>.91F) {
+                    require((v.road_flags&graphics::vehicle_clear_glazing_flag)==0U,
+                        "reference liftback mirror became a see-through window");
+                    ++opaque_mirrors;
+                }
+            }
+            if(material==graphics::vehicle_material_rubber && v.position[1]<.015F &&
+                std::abs(v.position[0])>1.0F) ++grounded_tires;
+        }
+        for(const auto index:mesh.indices) require(index<mesh.vertices.size(),"reference liftback invalid index");
+        for(std::size_t triangle=0U;triangle<mesh.indices.size();triangle+=3U) {
+            const auto& a=mesh.vertices[mesh.indices[triangle]];
+            const auto& b=mesh.vertices[mesh.indices[triangle+1U]];
+            const auto& c=mesh.vertices[mesh.indices[triangle+2U]];
+            std::array<double,3> ab{},ac{};
+            for(unsigned axis=0U;axis<3U;++axis) {
+                ab[axis]=b.position[axis]-a.position[axis];
+                ac[axis]=c.position[axis]-a.position[axis];
+            }
+            const std::array<double,3> face{ab[1]*ac[2]-ab[2]*ac[1],
+                ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]};
+            const double magnitude=std::sqrt(face[0]*face[0]+face[1]*face[1]+face[2]*face[2]);
+            require(magnitude>1e-7,"reference liftback contains a collapsed surface triangle");
+            double normal_alignment=0.0;
+            for(unsigned axis=0U;axis<3U;++axis)
+                normal_alignment+=face[axis]*(static_cast<double>((a.road_profile>>(axis*10U))&1023U)*2.0/1023.0-1.0);
+            require(normal_alignment>=-.05*magnitude,
+                "reference liftback surface folded against its authored normal");
+        }
+        require(high[0]-low[0]>4.45F && high[0]-low[0]<4.75F &&
+            high[2]-low[2]>1.74F && high[2]-low[2]<2.12F &&
+            high[1]>1.36F && high[1]<1.53F && low[1]>-.02F,
+            "reference liftback lost full-size low-roof proportions");
+        require(roof>0U && std::all_of(glass_regions.begin(),glass_regions.end(),
+            [](unsigned count){return count>0U;}),"reference liftback roof or separate glazing disappeared at a distance");
+        require(grounded_tires>=4U,"reference liftback tires float above the contact plane");
+        require(std::all_of(lamp_regions.begin(),lamp_regions.end(),[](unsigned n){return n>0U;}),
+            "reference liftback is missing a front or rear light on one side");
+        if(lod<2U) {
+            require(opaque_mirrors>0U && std::all_of(clear_window_regions.begin(),clear_window_regions.end(),
+                [](unsigned n){return n>0U;}),"reference liftback needs opaque mirrors and clear front/rear/side windows");
+            // Trace through the real side windows. The first opaque surface
+            // behind a pane must include modeled cabin contents on both sides;
+            // a dark shell directly behind transparent polygons cannot pass.
+            std::array<unsigned,2> cabin_seen{};
+            for(unsigned side_index=0U;side_index<2U;++side_index) {
+                const double side=side_index==0U?-1.0:1.0;
+                for(unsigned column=0U;column<12U;++column) for(unsigned row=0U;row<4U;++row) {
+                    const double ray_x=-1.22+column*.16,ray_y=.91+row*.075;
+                    double first_pane=100.0,first_opaque=100.0,opaque_z=0.0;
+                    std::uint32_t opaque_material=0U;
+                    for(std::size_t triangle=0;triangle<mesh.indices.size();triangle+=3U) {
+                        const auto ai=mesh.indices[triangle];
+                        const auto& a=mesh.vertices[ai];
+                        const auto& b=mesh.vertices[mesh.indices[triangle+1U]];
+                        const auto& c=mesh.vertices[mesh.indices[triangle+2U]];
+                        const double determinant=(b.position[1]-c.position[1])*(a.position[0]-c.position[0])+
+                            (c.position[0]-b.position[0])*(a.position[1]-c.position[1]);
+                        if(std::abs(determinant)<1e-9)continue;
+                        const double u=((b.position[1]-c.position[1])*(ray_x-c.position[0])+
+                            (c.position[0]-b.position[0])*(ray_y-c.position[1]))/determinant;
+                        const double v=((c.position[1]-a.position[1])*(ray_x-c.position[0])+
+                            (a.position[0]-c.position[0])*(ray_y-c.position[1]))/determinant;
+                        if(u<0.0 || v<0.0 || u+v>1.0)continue;
+                        const double z=u*a.position[2]+v*b.position[2]+(1.0-u-v)*c.position[2];
+                        const double depth=2.0-side*z;
+                        if(graphics::is_vehicle_clear_glazing(mesh.structural_values[ai],a.road_flags))
+                            first_pane=std::min(first_pane,depth);
+                        else if(depth<first_opaque) {
+                            first_opaque=depth;opaque_z=z;
+                            opaque_material=graphics::vehicle_material_from(a.road_flags);
+                        }
+                    }
+                    if(first_pane<first_opaque-.04 && first_opaque<3.0 && std::abs(opaque_z)<.60 &&
+                        opaque_material==graphics::vehicle_material_plastic) ++cabin_seen[side_index];
+                }
+            }
+            require(cabin_seen[0]>0U && cabin_seen[1]>0U,
+                "reference liftback glazing is blocked or has no visible opaque cabin on both sides");
+        }
+        for(unsigned id=1U;id<=4U;++id) require(materials[id]>0U,"reference liftback material category missing");
+        std::cout<<"Reference liftback LOD "<<lod<<": "<<mesh.vertices.size()<<" vertices, "
+            <<mesh.indices.size()/3U<<" triangles\n";
+        require(mesh.vertices.size()<=(lod==0U?17000U:lod==1U?9000U:1800U) &&
+            mesh.indices.size()/3U<=(lod==0U?22000U:lod==1U?10000U:1600U),
+            "reference liftback exceeded its explicit render budget");
+    }
+    require(parked[1].vertices.size()<parked[0].vertices.size() &&
+        parked[2].vertices.size()<parked[1].vertices.size(),"reference liftback LOD does not reduce geometry");
+
+    // Exercise the actual traffic instance API against the parking API. Only
+    // the wheels may animate: the painted shell and glazing must retain the
+    // same positions, topology, materials and lighting normals in both uses.
+    transport::RoadNetworkSource roads;
+    std::vector<transport::RoadSegmentTrafficStats> statistics;
+    for(std::uint64_t row=0U;row<4U;++row) {
+        const auto first=100U+row*2U,second=first+1U,segment=200U+row;
+        require(roads.add_node({first,{0.0,row*30.0},{}}) &&
+            roads.add_node({second,{100.0,row*30.0},{}}) &&
+            roads.add_segment({segment,first,second,transport::RoadProfile::Collector,
+                transport::RoadDirectionality::OneWay,224.0,1.0,{}}),"reference traffic fixture road");
+        statistics.push_back({segment,1U,100.0,0.0,100.0,.5,0.0,.5});
+    }
+    graphics::RoadActivityConfig config;
+    config.compact_instances=true;
+    config.minimum_vehicles_per_origin=12U;
+    config.maximum_pedestrians=0U;
+    config.maximum_route_legs=1U;
+    config.boundary_fade_distance=0.0;
+    config.camera_lod_reference_valid=true;
+    config.camera_lod_x=50.0;config.camera_lod_z=45.0;
+    config.camera_lod_viewport_height=1000U;
+    config.camera_lod_vertical_fov=1.0;
+    const graphics::RoadRenderBounds bounds{-10,-10,110,100};
+    for(std::uint32_t lod=0U;lod<parked.size();++lod) {
+        config.camera_lod_eye_height=std::array{1.0,180.0,1000.0}[lod];
+        graphics::RoadActorInstanceScene scene;
+        static_cast<void>(graphics::build_representative_road_activity(roads,statistics,0.0,
+            nullptr,&bounds,config,nullptr,nullptr,&scene));
+        unsigned compared=0U;
+        for(const auto& group:scene.groups) {
+            if(!graphics::road_actor_instance_template_is_vehicle(group.template_key) ||
+                group.template_key%graphics::road_actor_templates_per_lod/4U!=sedan_style) continue;
+            require(group.template_key/graphics::road_actor_templates_per_lod==lod,
+                "reference traffic fixture did not select the intended LOD");
+            require(group.geometry && group.geometry->vertices.size()==parked[lod].vertices.size() &&
+                group.geometry->indices==parked[lod].indices &&
+                group.geometry->structural_values==parked[lod].structural_values,
+                "parked and moving reference liftbacks use different topology");
+            for(std::size_t i=0;i<parked[lod].vertices.size();++i) {
+                const auto& a=parked[lod].vertices[i];
+                const auto& b=group.geometry->vertices[i];
+                const auto material=graphics::vehicle_material_from(a.road_flags);
+                require(material==graphics::vehicle_material_from(b.road_flags) &&
+                    (a.road_flags&smooth_normal)==(b.road_flags&smooth_normal),
+                    "parked and moving reference liftbacks use different surface shading");
+                if(material!=graphics::vehicle_material_paint && material!=graphics::vehicle_material_glass) continue;
+                for(unsigned axis=0U;axis<3U;++axis) {
+                    require(std::abs(a.position[axis]-b.position[axis])<.0002F,
+                        "parked and moving reference liftbacks have different body shapes");
+                    const auto an=static_cast<int>((a.road_profile>>(axis*10U))&1023U);
+                    const auto bn=static_cast<int>((b.road_profile>>(axis*10U))&1023U);
+                    require(std::abs(an-bn)<=2,"parked and moving reference liftback normals differ");
+                }
+            }
+            ++compared;
+        }
+        require(compared>0U,"reference traffic fixture did not exercise the liftback");
+    }
 }
 std::optional<graphics::RoadActivityResult> drain(graphics::AsyncRoadActivity& worker) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
@@ -265,12 +525,26 @@ void equal(const graphics::RoadRenderMesh& a, const graphics::RoadRenderMesh& b)
             << " indices=" << a.indices.size() << '/' << b.indices.size()
             << " semantics=" << a.structural_values.size() << '/' << b.structural_values.size() << '\n';
         const auto count = std::min(a.indices.size(), b.indices.size());
+        std::size_t mismatch_count=0U;
         for (std::size_t index = 0; index < count; ++index) {
             if (a.indices[index] == b.indices[index]) continue;
-            std::cerr << "first index mismatch offset=" << index << " value="
-                << a.indices[index] << '/' << b.indices[index] << '\n';
-            break;
+            if(++mismatch_count>8U)continue;
+            std::cerr << "index mismatch offset=" << index << " value="
+                << a.indices[index] << '/' << b.indices[index]
+                << " xor=0x"<<std::hex<<(a.indices[index]^b.indices[index])<<std::dec<<'\n';
+            const auto triangle=index-index%3U;
+            for(auto corner=triangle;corner<std::min(triangle+3U,count);++corner) {
+                const auto left=a.indices[corner],right=b.indices[corner];
+                std::cerr<<"  triangle["<<corner<<"]="<<left<<'/'<<right;
+                if(left<a.vertices.size() && right<b.vertices.size()) {
+                    const auto& lv=a.vertices[left];const auto& rv=b.vertices[right];
+                    std::cerr<<" pos="<<lv.position[0]<<','<<lv.position[1]<<','<<lv.position[2]
+                        <<" / "<<rv.position[0]<<','<<rv.position[1]<<','<<rv.position[2];
+                }
+                std::cerr<<'\n';
+            }
         }
+        std::cerr<<"index mismatch count="<<mismatch_count<<'/'<<count<<'\n';
         throw std::runtime_error("mesh structure differs");
     }
     if (!a.vertices.empty() && std::memcmp(a.vertices.data(), b.vertices.data(),
@@ -485,11 +759,208 @@ void bounded_baked_camera_activity() {
     for (const auto index:bounded.indices) require(index<bounded.vertices.size(),"bounded actor index overflow");
 }
 
+void driveway_pedestrian_grounding() {
+    transport::RoadNetworkSource roads;
+    require(roads.add_node({1U,{0,0},{}}) && roads.add_node({2U,{80,0},{}}) &&
+        roads.add_segment({3U,1U,2U,transport::RoadProfile::Local,
+            transport::RoadDirectionality::TwoWay,224.,1.,{}}),"driveway activity fixture");
+    const std::array statistics{transport::RoadSegmentTrafficStats{3U,1U,60.,60.,120.,.5,.5,.5}};
+    const graphics::RoadRenderBounds bounds{-10,-10,90,10};
+    graphics::RoadActivityConfig config;
+    config.maximum_vehicles=1;config.minimum_pedestrians_per_origin=3;
+    config.boundary_fade_distance=0;config.origin_query_margin=0;
+    const auto baked=graphics::build_representative_road_activity(roads,statistics,0,nullptr,&bounds,config);
+    config.compact_instances=true;
+    graphics::RoadActivityCache cache;
+    graphics::RoadActorInstanceScene baseline;
+    static_cast<void>(graphics::build_representative_road_activity(roads,statistics,0,nullptr,
+        &bounds,config,nullptr,&cache,&baseline));
+    std::map<std::uint64_t,std::pair<bool,graphics::RoadActorInstance>> actors;
+    std::optional<graphics::RoadActorInstance> target;
+    bool forward=false,reverse=false;
+    for(const auto& group:baseline.groups)for(const auto& actor:group.instances) {
+        const bool vehicle=graphics::road_actor_instance_template_is_vehicle(group.template_key);
+        actors.emplace(actor.stable_id,std::pair{vehicle,actor});
+        if(!vehicle && actor.position[0]>5 && actor.position[0]<75) {
+            if(!target || std::cos(actor.yaw)<0)target=actor;
+            if(std::cos(actor.yaw)>0)forward=true;else reverse=true;
+        }
+    }
+    require(target.has_value(),"driveway regression has no interior pedestrian");
+    // A two-way dead end exercises returning walkers, whose visual left/right
+    // differs from the canonical road side used by the actual curb opening.
+    require(forward && reverse,"driveway regression lacks forward/returning pedestrians");
+    const double sign=target->position[2]<0?-1.:1.;
+    const double normal_height=graphics::road_sidewalk_render_height(6.5);
+    for(const auto scenario:std::array<std::array<double,2>,4>{{
+            {{0,sign}},{{1.5+graphics::road_driveway_transition_length*.5,sign}},
+            {{1.5+graphics::road_driveway_transition_length+.1,sign}},{{0,-sign}}}}) {
+        const graphics::RoadDrivewayAccess access{3U,{target->position[0]+scenario[0],scenario[1]*3.5},3.};
+        std::vector<graphics::RoadDrivewayAccess> live_accesses{access};
+        config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(live_accesses);
+        live_accesses.clear(); // editing the source cannot mutate a retained job snapshot
+        const auto drop=[&](double station,double side) {
+            if(side*access.center.y<=0)return 0.;
+            const double blend=std::clamp((std::abs(station-access.center.x)-1.5)/
+                graphics::road_driveway_transition_length,0.,1.);
+            return (normal_height-graphics::road_driveway_sidewalk_height)*(1.-blend);
+        };
+        graphics::RoadActorInstanceScene shifted;
+        static_cast<void>(graphics::build_representative_road_activity(roads,statistics,0,nullptr,
+            &bounds,config,nullptr,&cache,&shifted));
+        require(shifted.actor_count==baseline.actor_count,"driveway changed actor selection");
+        for(const auto& group:shifted.groups)for(const auto& actor:group.instances) {
+            const auto& [vehicle,prior]=actors.at(actor.stable_id);
+            const double expected_drop=vehicle?0.:drop(prior.position[0],prior.position[2]);
+            require(actor.position[0]==prior.position[0] && actor.position[2]==prior.position[2] &&
+                actor.yaw==prior.yaw && std::abs(actor.position[1]-prior.position[1]+expected_drop)<.0001,
+                "instanced pedestrian does not follow driveway curb/transition or altered a vehicle");
+        }
+        auto baked_config=config;baked_config.compact_instances=false;
+        const auto lowered=graphics::build_representative_road_activity(roads,statistics,0,nullptr,&bounds,baked_config);
+        require(lowered.vertices.size()==baked.vertices.size() && lowered.indices==baked.indices &&
+            lowered.structural_values==baked.structural_values,"driveway changed baked actor topology");
+        for(std::size_t i=0;i<baked.vertices.size();++i) {
+            const auto& a=baked.vertices[i];const auto& b=lowered.vertices[i];
+            const bool pedestrian=baked.structural_values[i]==graphics::road_activity_actor_visual_code &&
+                (a.road_flags&(1U<<8U))==0;
+            const double expected_drop=pedestrian?drop(a.road_coordinates[1],a.road_coordinates[0]):0.;
+            require(a.position[0]==b.position[0] && a.position[2]==b.position[2] &&
+                std::abs(b.position[1]-a.position[1]+expected_drop)<.0001,
+                "baked pedestrian does not follow driveway curb/transition or altered a vehicle");
+        }
+    }
+    // No access keeps the legacy geometry byte-identical, including other cities.
+    config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>();
+    config.compact_instances=false;
+    equal(baked,graphics::build_representative_road_activity(roads,statistics,0,nullptr,&bounds,config));
+    terrain::TerrainConfig tc;tc.fixture=terrain::TerrainFixture::Flat;
+    terrain::TerrainHeightfield terrain(tc);
+    config.driveway_accesses=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(
+        std::vector<graphics::RoadDrivewayAccess>{{3U,{target->position[0],sign*3.5},3.}});
+    const auto expected=graphics::build_representative_road_activity(roads,statistics,0,&terrain,&bounds,config);
+    graphics::AsyncRoadActivity worker;
+    worker.prepare(roads,terrain,bounds,config);worker.request({statistics.begin(),statistics.end()},0);
+    config.driveway_accesses.reset();
+    const auto result=drain(worker);
+    require(result.has_value(),"driveway snapshot async result missing");
+    equal(expected,result->mesh);
+}
+
+void crossing_controls_and_narrow_road_layouts() {
+    transport::RoadNetworkSource roads;
+    require(roads.add_node({1,{0,0},{}}) && roads.add_node({2,{160,0},{}}) &&
+        roads.add_segment({9,1,2,transport::RoadProfile::Collector,
+            transport::RoadDirectionality::TwoWay,224,1,{}}),"controlled crossing road");
+    const std::array stats{transport::RoadSegmentTrafficStats{9,2,120,120,240,.4,.4,.4}};
+    graphics::RoadActivityConfig config;
+    config.compact_instances=true;config.minimum_vehicles_per_origin=6;
+    config.minimum_pedestrians_per_origin=0;config.maximum_route_legs=1;
+    config.boundary_fade_distance=0;config.origin_query_margin=0;
+    const graphics::RoadRenderBounds bounds{-10,-20,170,20};
+    config.crossing_controls=std::make_shared<const std::vector<graphics::RoadActivityCrossingControl>>(
+        std::vector<graphics::RoadActivityCrossingControl>{{9,80,6.2,true}});
+    graphics::RoadActivityCache cache;
+    const auto frame=[&](double time) {
+        graphics::RoadActorInstanceScene result;
+        static_cast<void>(graphics::build_representative_road_activity(roads,stats,time,nullptr,&bounds,
+            config,nullptr,&cache,&result));
+        return result;
+    };
+    for(unsigned step=0;step<=160;++step)static_cast<void>(frame(step*.25));
+    const auto stopped=frame(40.05);
+    std::map<std::uint64_t,graphics::RoadActorInstance> waiting;
+    std::array<unsigned,2> directions{};
+    for(const auto& group:stopped.groups)for(const auto& actor:group.instances) {
+        if(actor.speed_kmh>0.001F)continue;
+        waiting.emplace(actor.stable_id,actor);
+        const bool reverse=std::cos(actor.yaw)<0;
+        ++directions[reverse?1U:0U];
+        const auto style=static_cast<std::uint8_t>((group.template_key%
+            graphics::road_actor_templates_per_lod)/4U);
+        const auto half_length=graphics::road_vehicle_visual_footprint(style)[1]*.5;
+        require(reverse?actor.position[0]-half_length>=86.2:actor.position[0]+half_length<=73.8,
+            "waiting vehicle body intrudes into the protected crossing");
+    }
+    require(waiting.size()>=2 && directions[0]>0 && directions[1]>0,
+        "actual closure must queue vehicles on both approaches");
+    const auto held=frame(40.10);
+    for(const auto& group:held.groups)for(const auto& actor:group.instances) {
+        const auto previous=waiting.find(actor.stable_id);
+        if(previous!=waiting.end())require(actor.position==previous->second.position && actor.speed_kmh==0,
+            "closed crossing allowed a queued representative to advance");
+    }
+    config.crossing_controls=std::make_shared<const std::vector<graphics::RoadActivityCrossingControl>>(
+        std::vector<graphics::RoadActivityCrossingControl>{{9,80,6.2,false}});
+    const auto opened=frame(40.20);
+    unsigned resumed=0;
+    for(const auto& group:opened.groups)for(const auto& actor:group.instances) {
+        const auto previous=waiting.find(actor.stable_id);if(previous==waiting.end())continue;
+        const auto advance=(actor.position[0]-previous->second.position[0])*std::cos(actor.yaw);
+        require(advance>0 && advance<2.0 && actor.speed_kmh>0,
+            "opening a crossing must resume continuously without accumulated-distance teleport");
+        ++resumed;
+    }
+    require(resumed>=2,"queued identities disappeared on reopening");
+
+    transport::RoadNetworkSource split;
+    require(split.add_node({1,{0,0},{}}) && split.add_node({2,{80,0},{}}) &&
+        split.add_node({3,{160,0},{}}) &&
+        split.add_segment({91,1,2,transport::RoadProfile::Collector,
+            transport::RoadDirectionality::OneWay,224,1,{}}) &&
+        split.add_segment({92,2,3,transport::RoadProfile::Collector,
+            transport::RoadDirectionality::OneWay,224,1,{}}),"split crossing road");
+    const std::array split_stats{transport::RoadSegmentTrafficStats{91,1,240,0,240,.4,0,.4},
+        transport::RoadSegmentTrafficStats{92,1,240,0,240,.4,0,.4}};
+    auto split_config=config;split_config.maximum_route_legs=2;
+    split_config.crossing_controls=std::make_shared<const std::vector<graphics::RoadActivityCrossingControl>>(
+        std::vector<graphics::RoadActivityCrossingControl>{{92,0,6.2,true}});
+    graphics::RoadActivityCache split_cache;
+    graphics::RoadActorInstanceScene split_scene;
+    for(unsigned step=0;step<=160;++step)static_cast<void>(graphics::build_representative_road_activity(
+        split,split_stats,step*.25,nullptr,&bounds,split_config,nullptr,&split_cache,&split_scene));
+    unsigned upstream_waiters=0;
+    for(const auto& group:split_scene.groups)for(const auto& actor:group.instances) {
+        if(actor.origin_segment!=91 || actor.speed_kmh>0.001F)continue;
+        require(actor.current_segment==91 && actor.position[0]<73.8,
+            "node crossing stop line must resolve onto the preceding route leg");
+        ++upstream_waiters;
+    }
+    require(upstream_waiters>0,"split/node crossing silently omitted its upstream queue");
+
+    transport::RoadNetworkSource narrow;
+    require(narrow.add_node({1,{0,0},{}}) && narrow.add_node({2,{120,0},{}}) &&
+        narrow.add_segment({7,1,2,transport::RoadProfile::Local,
+            transport::RoadDirectionality::OneWay,80,2,{}}),"narrow corridor fixture");
+    const std::array narrow_stats{transport::RoadSegmentTrafficStats{7,1,120,0,120,.3,0,.3}};
+    auto narrow_config=config;narrow_config.crossing_controls.reset();narrow_config.minimum_pedestrians_per_origin=3;
+    narrow_config.road_layouts=std::make_shared<const std::vector<graphics::RoadActivityRoadLayout>>(
+        std::vector<graphics::RoadActivityRoadLayout>{{7,4.2,0,0,-1.8,1.8,0,20}});
+    graphics::RoadActorInstanceScene scene;
+    static_cast<void>(graphics::build_representative_road_activity(narrow,narrow_stats,0,nullptr,&bounds,
+        narrow_config,nullptr,nullptr,&scene));
+    unsigned cars=0,people=0;
+    for(const auto& group:scene.groups)for(const auto& actor:group.instances) {
+        const bool vehicle=graphics::road_actor_instance_template_is_vehicle(group.template_key);
+        if(vehicle) {
+            require(std::abs(actor.position[2])<.001 && actor.speed_kmh<=20.001,
+                "single Japanese lane must keep vehicles centered and respect its speed");++cars;
+        } else {
+            require(std::abs(std::abs(actor.position[2])-1.8)<.001 && actor.position[1]<.1,
+                "narrow-road pedestrians must use flush roadside shoulders");++people;
+        }
+    }
+    require(cars>0 && people>0,"narrow corridor must remain inhabited");
+}
+
 int main() {
     try {
         japanese_left_hand_vehicle_lanes();
+        crossing_controls_and_narrow_road_layouts();
         japanese_vehicle_silhouettes();
+        reference_liftback_geometry_and_shared_identity();
         bounded_baked_camera_activity();
+        driveway_pedestrian_grounding();
         terrain_sampling_parity(terrain::terrain_generator_blueprint_version);
         terrain_sampling_parity(terrain::terrain_generator_hachiyo_version);
         large_scene_cache_reuse();
@@ -532,8 +1003,12 @@ int main() {
                     const auto lod = group.template_key / graphics::road_actor_templates_per_lod;
                     if (lod == 0U) continue;
                     seen_lods[lod] = true;
-                    require_closed_actor(*group.geometry);
-                    require(group.geometry->indices.size()/3U <= (lod == 1U ? 650U : 260U),
+                    const bool vehicle=graphics::road_actor_instance_template_is_vehicle(group.template_key);
+                    // Vehicle lamps, glazing and trim are independent surface
+                    // inlays. Pedestrian LODs retain their closed-solid rule.
+                    if(!vehicle) require_closed_actor(*group.geometry);
+                    require(group.geometry->indices.size()/3U <= (vehicle ?
+                            (lod == 1U ? 12000U : 2800U) : (lod == 1U ? 650U : 260U)),
                         "compact actor LOD exceeded solid geometry budget");
                 }
             }

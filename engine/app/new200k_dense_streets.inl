@@ -97,7 +97,19 @@
             if(line_intersects_expanded_footprint(station_reserve.street_plaza,a,b,3.3)||
                 line_intersects_expanded_footprint(station_reserve.hall,a,b,3.3)||
                 line_intersects_expanded_footprint(station_reserve.opposite_landing,a,b,3.3))return;
-            strokes.push_back({a,b,local});lane_endpoints.push_back(a);lane_endpoints.push_back(b);
+            // Ownership boundaries bend residential lanes gently. Preserve
+            // both routable street endpoints, rather than drawing a cosmetic
+            // curve over an unrelated straight simulation road.
+            const double length=std::hypot(b.x-a.x,b.y-a.y);
+            const auto bend_seed=mix(random^static_cast<std::uint64_t>(strokes.size()));
+            if(length>65 && bend_seed%4!=0) {
+                const double fraction=.38+unit(bend_seed>>8)*.24;
+                const double offset=(unit(bend_seed>>20)-.5)*5.0;
+                const Point middle{a.x+(b.x-a.x)*fraction-(b.y-a.y)/length*offset,
+                    a.y+(b.y-a.y)*fraction+(b.x-a.x)/length*offset};
+                strokes.push_back({a,middle,local});strokes.push_back({middle,b,local});
+            } else strokes.push_back({a,b,local});
+            lane_endpoints.push_back(a);lane_endpoints.push_back(b);
         };
         std::vector<double> residential_lanes;
         double v=min_v+26+unit(random)*4;
@@ -106,7 +118,7 @@
             const auto cuts=intersections(v,true);
             for(std::size_t i=1;i<cuts.size();i+=2)lane(world({cuts[i-1],v}),world({cuts[i],v}));
             residential_lanes.push_back(v);
-            v+=26+unit(mix(random^++lane_index))*4;
+            v+=24+unit(mix(random^++lane_index))*9;
         }
         unsigned connector=0;
         for(double u=min_u+59+unit(random>>9)*17;u<max_u-35;u+=66+unit(mix(random^++connector^0x43524FULL))*25) {

@@ -196,7 +196,8 @@ bool SelectionState::validate(const building::ParcelBuildingSystem& buildings,
     case SelectionKind::Station: valid = std::any_of(rail_network.stations().begin(), rail_network.stations().end(), [this](const auto& value) { return value.id == current_.id; }); break;
     case SelectionKind::Depot: valid = std::any_of(rail_network.depots().begin(), rail_network.depots().end(), [this](const auto& value) { return value.id == current_.id; }); break;
     case SelectionKind::Service: valid = std::any_of(rail_network.services().begin(), rail_network.services().end(), [this](const auto& value) { return value.id == current_.id; }); break;
-    case SelectionKind::Utility: case SelectionKind::Civic: case SelectionKind::Municipality: valid = current_.id != 0U; break;
+    case SelectionKind::Utility: case SelectionKind::Civic: case SelectionKind::Municipality:
+    case SelectionKind::Vehicle: case SelectionKind::Pedestrian: valid = current_.id != 0U; break;
     }
     if (!valid) clear();
     return valid;

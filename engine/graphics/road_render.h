@@ -120,6 +120,8 @@ inline constexpr double road_covered_gutter_render_offset = 0.009;
 inline constexpr double road_crosswalk_render_offset = 0.012;
 inline constexpr double road_sidewalk_render_offset = 0.012;
 inline constexpr double road_metre_sidewalk_render_offset = 0.14;
+inline constexpr double road_driveway_sidewalk_height = 0.020;
+inline constexpr double road_driveway_transition_length = 0.65;
 inline constexpr double road_median_render_offset = 0.020;
 inline constexpr double road_separator_render_offset = 0.015;
 inline constexpr double road_shoulder_render_offset = 0.001;
@@ -221,6 +223,15 @@ enum class BridgePierStyle : std::uint8_t {
 void append_road_junction_wires(RoadRenderMesh& mesh,
     std::span<const RoadUtilityPoleAnchor> anchors);
 
+// Tile order matches the supplied RGBA artwork's 2 x 2 atlas. Callers own the
+// real stop/crossing/parking context; the helper never invents road controls.
+// `facing` points from the post toward the reader of the printed face.
+enum class JapaneseRoadSign : std::uint8_t { Stop, Crosswalk, RailCrossing, Parking };
+void append_japanese_road_sign(RoadRenderMesh& mesh, JapaneseRoadSign sign,
+    transport::RoadGeometryPoint position, double ground_y,
+    transport::RoadGeometryPoint facing, double scale = 1.0,
+    std::uint32_t profile_code = 1U);
+
 // Shared road/rail-ready support primitive. `tangent` follows the deck,
 // `corridor_half_width` spans outward from its centreline, and `deck_bottom_y`
 // is the underside of the structural slab.
@@ -255,6 +266,19 @@ struct RoadSegmentEndpointCutback {
 struct RoadSegmentCutbacks {
     std::optional<RoadSegmentEndpointCutback> from;
     std::optional<RoadSegmentEndpointCutback> to;
+};
+
+// Presentation-only vehicle access. The centre is the world-space property
+// entrance; projecting it onto its road determines the side and station.
+// Width measures the clear vehicle opening along the road, in metres.
+struct RoadDrivewayAccess {
+    transport::RoadSegmentId segment_id = 0;
+    transport::RoadGeometryPoint center{};
+    double width = 0.0;
+    friend bool operator==(const RoadDrivewayAccess& a, const RoadDrivewayAccess& b) {
+        return a.segment_id == b.segment_id && a.center.x == b.center.x &&
+            a.center.y == b.center.y && a.width == b.width;
+    }
 };
 
 enum class RoadJunctionControl : std::uint8_t {
@@ -487,10 +511,12 @@ struct RoadDebugColor {
     const terrain::TerrainHeightfield* terrain = nullptr,
     const corridor::RuntimeCorridorType* runtime = nullptr,
     CorridorRenderLod lod = CorridorRenderLod::Near,
-    const RoadSegmentCutbacks* cutbacks = nullptr);
+    const RoadSegmentCutbacks* cutbacks = nullptr,
+    std::span<const RoadDrivewayAccess> driveway_accesses = {});
 
 class RoadRenderCache {
 public:
+    void set_driveway_accesses(std::span<const RoadDrivewayAccess> accesses);
     void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept {
         terrain_ = terrain;
         node_cache_.set_terrain(terrain);
@@ -509,6 +535,7 @@ public:
     [[nodiscard]] const RoadRenderMetrics& metrics() const noexcept { return metrics_; }
 
 private:
+    std::unordered_map<transport::RoadSegmentId, std::vector<RoadDrivewayAccess>> driveway_accesses_;
     std::unordered_map<transport::RoadSegmentId, RoadRenderMesh> segment_meshes_;
     std::unordered_set<transport::RoadSegmentId> dirty_;
     std::unordered_set<transport::RoadSegmentId> removed_;
@@ -524,6 +551,7 @@ private:
 
 class RoadRenderPageCache {
 public:
+    void set_driveway_accesses(std::span<const RoadDrivewayAccess> accesses);
     explicit RoadRenderPageCache(double page_size = 64.0);
     void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept {
         terrain_ = terrain;
@@ -550,6 +578,7 @@ public:
     [[nodiscard]] double page_size() const noexcept { return page_size_; }
 
 private:
+    std::unordered_map<transport::RoadSegmentId, std::vector<RoadDrivewayAccess>> driveway_accesses_;
     struct SegmentEntry {
         RoadRenderMesh mesh;
         RoadRenderPageId page{};

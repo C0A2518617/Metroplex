@@ -11,6 +11,7 @@
 #include "engine/power/power_utility.h"
 #include "engine/simulation/migration_feedback.h"
 #include "engine/simulation/population_demography.h"
+#include "engine/simulation/solid_waste.h"
 #include "engine/simulation/disasters.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
@@ -155,6 +156,7 @@ struct UtilityFacilityPersistentState {
     std::uint64_t next_node_id = 1U;
     std::uint64_t next_record_id = 1U;
     std::uint64_t next_connection_id = 1U;
+    simulation::SolidWasteState solid_waste{};
 };
 
 struct WorldSaveState {

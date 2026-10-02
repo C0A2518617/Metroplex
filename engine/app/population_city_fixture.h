@@ -406,6 +406,8 @@ struct PopulationCityLandscapeResult {
     // surface planner. These are not reconstructed from screenshot geometry.
     std::vector<building::ParcelFootprint> public_ground_footprints;
     std::vector<std::vector<std::array<double,2>>> public_ground_polygons;
+    // Vehicle entries share their exact location with the sidewalk/curb mesh.
+    std::vector<graphics::RoadDrivewayAccess> driveway_accesses;
 };
 
 struct PopulationCityRailCrossing {

@@ -1896,7 +1896,7 @@ void RailNetwork::tick(std::uint64_t tick) {
     const auto previous_demand_metrics = metrics_;
     metrics_ = {};
     metrics_.tick = tick;
-    double total_wait = 0.0, total_travel = 0.0, total_load = 0.0, active_frequency = 0.0;
+    double total_wait = 0.0, total_travel = 0.0, total_boardings = 0.0, total_capacity = 0.0, active_frequency = 0.0;
     std::size_t active_count = 0;
     for (auto& edge : edges_) edge.service_usage = 0.0;
 
@@ -1961,7 +1961,10 @@ void RailNetwork::tick(std::uint64_t tick) {
         service.load_factor = service.capacity_per_hour > 0.0 ? service.ridership_per_hour / service.capacity_per_hour : 0.0;
         service.operating_cost_per_hour = service.assigned_trainsets * 120.0 + service.frequency_per_hour * 35.0;
         metrics_.passenger_trips += static_cast<std::uint64_t>(std::max(0.0, service.ridership_per_hour));
-        total_wait += service.waiting_time_minutes; total_travel += service.journey_minutes; total_load += service.load_factor;
+        total_wait += service.waiting_time_minutes * service.ridership_per_hour;
+        total_travel += service.journey_minutes * service.ridership_per_hour;
+        total_boardings += service.ridership_per_hour;
+        total_capacity += service.capacity_per_hour;
         active_frequency += service.frequency_per_hour; ++active_count;
         if (service.load_factor > 1.0) ++metrics_.overloaded_services;
     }
@@ -1971,12 +1974,12 @@ void RailNetwork::tick(std::uint64_t tick) {
     }
     for (const auto& station : stations_) if (station.usage > station.passenger_capacity) ++metrics_.overloaded_stations;
     metrics_.mean_headway_minutes = active_count > 0U ? 60.0 * static_cast<double>(active_count) / std::max(0.01, active_frequency) : 0.0;
-    metrics_.mean_waiting_time_minutes = active_count > 0U ? total_wait / static_cast<double>(active_count) : 0.0;
-    metrics_.mean_travel_time_minutes = active_count > 0U ? total_travel / static_cast<double>(active_count) : 0.0;
-    metrics_.mean_load_factor = active_count > 0U ? total_load / static_cast<double>(active_count) : 0.0;
+    metrics_.mean_waiting_time_minutes = total_boardings > 0.0 ? total_wait / total_boardings : 0.0;
+    metrics_.mean_travel_time_minutes = total_boardings > 0.0 ? total_travel / total_boardings : 0.0;
+    metrics_.mean_load_factor = total_capacity > 0.0 ? total_boardings / total_capacity : 0.0;
     metrics_.rail_mode_share = demand_.trips > 0.0 ? demand_.served / demand_.trips : 0.0;
-    metrics_.road_relief = metrics_.rail_mode_share;
-    metrics_.accessibility = metrics_.rail_mode_share;
+    metrics_.road_relief = demand_.commute_trips > 0.0 ? demand_.diverted_commute_trips / demand_.commute_trips : 0.0;
+    metrics_.accessibility = demand_.trips > 0.0 ? demand_.accessible_trips / demand_.trips : 0.0;
     metrics_.evaluated_station_candidates = static_cast<std::uint64_t>(std::min<std::size_t>(stations_.size(), 64U));
     metrics_.transfer_candidates = static_cast<std::uint64_t>(std::min<std::size_t>(services_.size() * services_.size(), 256U));
     metrics_.passenger_trips = static_cast<std::uint64_t>(demand_.served);
@@ -2261,6 +2264,7 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         const auto& point = locations[i];
         trips[i] = std::max(0.0, point.workers) + std::max(0.0, point.residents) * 0.20;
         demand_.trips += trips[i];
+        demand_.commute_trips += std::max(0.0, point.workers);
         if (point.chunk < chunk_count) chunk_trips[point.chunk] += trips[i];
         double distance = 500.0; // Walking catchment: no city-wide access floor.
         const auto consider = [&](std::size_t j) {
@@ -2447,24 +2451,36 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
     metrics_.passenger_trips = static_cast<std::uint64_t>(demand_.served);
     metrics_.unserved_passengers = static_cast<std::uint64_t>(demand_.denied);
     metrics_.rail_mode_share = demand_.trips > 0.0 ? demand_.served / demand_.trips : 0.0;
-    metrics_.road_relief = metrics_.rail_mode_share;
-    metrics_.accessibility = metrics_.rail_mode_share;
     metrics_.mean_load_factor = 0.0; metrics_.overloaded_services = 0; metrics_.overloaded_stations = 0;
-    std::size_t active = 0;
+    double total_boardings = 0.0, total_capacity = 0.0, total_wait = 0.0, total_travel = 0.0;
     for (std::size_t i = 0; i < services_.size(); ++i) {
         auto& service = services_[i];
         service.load_factor = service.capacity_per_hour > 0.0 ? service.ridership_per_hour/service.capacity_per_hour : 0.0;
-        if (service.capacity_per_hour > 0.0) { metrics_.mean_load_factor += service.load_factor; ++active; }
+        total_boardings += service.ridership_per_hour;
+        total_capacity += service.capacity_per_hour;
+        total_wait += service.waiting_time_minutes * service.ridership_per_hour;
+        total_travel += service.journey_minutes * service.ridership_per_hour;
         if (wanted[i] > service.capacity_per_hour) ++metrics_.overloaded_services;
     }
-    if (active) metrics_.mean_load_factor /= static_cast<double>(active);
+    metrics_.mean_load_factor = total_capacity > 0.0 ? total_boardings / total_capacity : 0.0;
+    metrics_.mean_waiting_time_minutes = total_boardings > 0.0 ? total_wait / total_boardings : 0.0;
+    metrics_.mean_travel_time_minutes = total_boardings > 0.0 ? total_travel / total_boardings : 0.0;
     for (std::size_t i = 0; i < count; ++i) {
         stations_[i].usage = demand_.stations[i].boardings + demand_.stations[i].alightings;
         stations_[i].waiting_passengers = demand_.stations[i].waiting;
         if (station_wanted[i] > stations_[i].passenger_capacity) ++metrics_.overloaded_stations;
     }
-    for (std::size_t i = 0; i < locations.size(); ++i) if (nearest[i] < count && locations[i].chunk < chunk_count && origins[nearest[i]] > 0.0)
-        demand_.chunk_share[locations[i].chunk] += served_origin[nearest[i]] * trips[i]/origins[nearest[i]];
+    for (std::size_t i = 0; i < locations.size(); ++i) if (nearest[i] < count) {
+        if (!graph[nearest[i]].empty()) demand_.accessible_trips += trips[i];
+        if (origins[nearest[i]] > 0.0) {
+            const auto served_fraction = std::clamp(served_origin[nearest[i]] / origins[nearest[i]], 0.0, 1.0);
+            demand_.diverted_commute_trips += std::max(0.0, locations[i].workers) * served_fraction;
+            if (locations[i].chunk < chunk_count)
+                demand_.chunk_share[locations[i].chunk] += served_fraction * trips[i];
+        }
+    }
+    metrics_.road_relief = demand_.commute_trips > 0.0 ? demand_.diverted_commute_trips / demand_.commute_trips : 0.0;
+    metrics_.accessibility = demand_.trips > 0.0 ? demand_.accessible_trips / demand_.trips : 0.0;
     for (std::size_t i = 0; i < chunk_count; ++i)
         demand_.chunk_share[i] = chunk_trips[i] > 0.0 ? std::clamp(demand_.chunk_share[i]/chunk_trips[i], 0.0, 1.0) : 0.0;
     recompute_hash();

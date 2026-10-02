@@ -32,6 +32,7 @@
 #include "engine/app/interchange_access.h"
 #include "engine/graphics/city_detail_tuning.h"
 #include "engine/graphics/road_activity.h"
+#include "engine/graphics/liftback_palette.h"
 #include "shaders/vehicle_material.h"
 #include "engine/graphics/pedestrian_geometry.h"
 #include "engine/graphics/async_road_activity.h"
@@ -1330,8 +1331,7 @@ using metroplex::graphics::zoning_overlay_mesh;
         const auto price = states[parcel.chunk_index]
             .market_price_index[static_cast<std::size_t>(use)];
         const auto normalized = metroplex::ui::normalize_data_value(definition,
-            std::clamp((std::log(std::clamp(price, 0.25, 4.0)) - std::log(0.25)) /
-                std::log(16.0), 0.0, 1.0));
+            price * 100.0);
         const auto sampled = metroplex::ui::sample_color_ramp(definition, normalized);
         const std::array color{sampled.red, sampled.green, sampled.blue,
             std::clamp(sampled.alpha * 0.48F, 0.28F, 0.44F)};
@@ -1367,8 +1367,7 @@ land_value_building_colors(
         for (std::size_t use = 0U; use < metroplex::building::BuildingUseCount; ++use) {
             const auto price = states[chunk].market_price_index[use];
             const auto normalized = metroplex::ui::normalize_data_value(
-                definition, std::clamp((std::log(std::clamp(price, 0.25, 4.0)) -
-                    std::log(0.25)) / std::log(16.0), 0.0, 1.0));
+                definition, price * 100.0);
             const auto sampled = metroplex::ui::sample_color_ramp(definition, normalized);
             colors[chunk][use] = {sampled.red, sampled.green, sampled.blue,
                 std::clamp(sampled.alpha * 0.82F, 0.54F, 0.74F)};
@@ -1631,6 +1630,58 @@ metroplex::graphics::RoadRenderMesh transport_overlay_mesh(
         mesh.vertices.push_back({{x + 1.0f, y, z + 1.0f}, {color[0], color[1], color[2], color[3]}});
         mesh.vertices.push_back({{x, y, z + 1.0f}, {color[0], color[1], color[2], color[3]}});
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+    }
+    return mesh;
+}
+
+metroplex::graphics::RoadRenderMesh freight_road_overlay_mesh(
+    const metroplex::transport::RoadNetworkSource& source,
+    const metroplex::transport::RoadNetwork& routing,
+    const metroplex::terrain::TerrainHeightfield& terrain) {
+    using namespace metroplex;
+    graphics::RoadRenderMesh mesh;
+    std::unordered_map<transport::RoadSegmentId, std::array<double, 2>> flows;
+    for (const auto& edge : routing.edges()) if (edge.enabled) {
+        auto& value = flows[edge.source_segment_id];
+        value[0] += edge.freight_road_equivalent_flow * edge.length;
+        value[1] += edge.length;
+    }
+    const auto& definition = ui::data_view_definition(ui::DataMetric::FreightFlow);
+    for (const auto& [id, flow] : flows) {
+        const auto* segment = source.find_segment(id);
+        if (!segment || flow[1] <= 0.0) continue;
+        const auto* from = source.find_node(segment->from_node);
+        const auto* to = source.find_node(segment->to_node);
+        if (!from || !to) continue;
+        const auto path = transport::segment_centerline(*segment, from->position, to->position);
+        const auto volume = flow[0] / flow[1] *
+            (segment->directionality == transport::RoadDirectionality::TwoWay ? 2.0 : 1.0);
+        const auto color = ui::sample_color_ramp(definition, ui::normalize_data_value(definition, volume));
+        const auto half_width = graphics::road_visual_width(segment->profile) * 0.42;
+        const auto total_length = transport::polyline_length(path);
+        double travelled = 0.0;
+        for (std::size_t index = 1; index < path.size(); ++index) {
+            const auto& a = path[index - 1U]; const auto& b = path[index];
+            const auto length = std::hypot(b.x - a.x, b.y - a.y);
+            if (length <= 0.0) continue;
+            const auto nx = -(b.y - a.y) / length * half_width, nz = (b.x - a.x) / length * half_width;
+            const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+            std::size_t corner = 0U;
+            for (const auto& point : std::array<std::array<double, 2>, 4>{{{a.x + nx,a.y + nz}, {b.x + nx,b.y + nz}, {b.x - nx,b.y - nz}, {a.x - nx,a.y - nz}}}) {
+                const auto along = travelled + ((corner == 1U || corner == 2U) ? length : 0.0);
+                const auto y = segment->elevation_mode == transport::RoadElevationMode::Fixed ?
+                    (segment->linear_vertical_profile && total_length > 0.0 ?
+                        std::lerp(segment->fixed_elevation, segment->fixed_elevation_end, along / total_length) :
+                        segment->fixed_elevation) : terrain.sample_render_height(point[0],point[1]);
+                graphics::RoadRenderVertex vertex{{static_cast<float>(point[0]),static_cast<float>(y + 0.20),static_cast<float>(point[1])},
+                    {color.red,color.green,color.blue,0.80F}};
+                vertex.asset_material = graphics::data_overlay_material_marker;
+                mesh.vertices.push_back(vertex);
+                ++corner;
+            }
+            mesh.indices.insert(mesh.indices.end(), {base,base+1U,base+2U,base,base+2U,base+3U});
+            travelled += length;
+        }
     }
     return mesh;
 }
@@ -2538,6 +2589,52 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool quality_rear = arguments.find(L"--quality-rear") != std::wstring::npos;
         const bool quality_close = arguments.find(L"--quality-close") != std::wstring::npos;
         const bool quality_audit_fit = arguments.find(L"--quality-audit-fit") != std::wstring::npos;
+        const auto quality_view = argument_value(L"--quality-view=");
+        const auto quality_lod_text = argument_value(L"--quality-lod=");
+        const auto quality_zoom_text = argument_value(L"--quality-zoom=");
+        const auto quality_paint = argument_value(L"--quality-paint=");
+        const bool quality_vehicle_options = arguments.find(L"--quality-view=") != std::wstring::npos ||
+            arguments.find(L"--quality-lod=") != std::wstring::npos ||
+            arguments.find(L"--quality-zoom=") != std::wstring::npos ||
+            arguments.find(L"--quality-paint=") != std::wstring::npos;
+        if (quality_vehicle_options && (!asset_utility_capture ||
+                quality_kind != L"vehicle-style" || quality_index < 0 || quality_index >= 8))
+            throw std::runtime_error("quality view, LOD, zoom and paint require a vehicle-style specimen");
+        for (const auto* option : {L"--quality-view=", L"--quality-lod=", L"--quality-zoom=", L"--quality-paint="})
+            if (arguments.find(option) != std::wstring::npos && argument_value(option).empty())
+                throw std::runtime_error("vehicle quality option cannot be empty");
+        if (!quality_view.empty() && quality_view != L"reference" && quality_view != L"front" &&
+            quality_view != L"side" && quality_view != L"rear" && quality_view != L"rear-quarter")
+            throw std::runtime_error("quality view must be reference, front, side, rear or rear-quarter");
+        const auto* quality_vehicle_paint = [&]() -> const graphics::LiftbackPaint* {
+            if (quality_paint.empty() && quality_index != 1 && quality_index != 7) return nullptr;
+            const std::wstring_view name = quality_paint.empty() ? std::wstring_view{L"white"} :
+                quality_paint == L"dark" ? std::wstring_view{L"black"} : std::wstring_view{quality_paint};
+            for (const auto& paint : graphics::liftback_paints)
+                if (paint.name.size() == name.size() &&
+                    std::equal(paint.name.begin(),paint.name.end(),name.begin(),
+                        [](char a,wchar_t b) { return static_cast<wchar_t>(a) == b; }))
+                    return &paint;
+            throw std::runtime_error("quality paint must be white, silver, graphite, black, red, blue, green, champagne or dark");
+        }();
+        const unsigned quality_lod = [&] {
+            if (quality_lod_text.empty()) return 0U;
+            std::size_t end=0;
+            const auto value=std::stoul(quality_lod_text,&end);
+            if (end != quality_lod_text.size() || value > 2U)
+                throw std::runtime_error("quality LOD must be 0, 1 or 2");
+            return static_cast<unsigned>(value);
+        }();
+        const double quality_zoom = [&] {
+            if (quality_zoom_text.empty()) return 1.0;
+            std::size_t end=0;
+            const auto value=std::stod(quality_zoom_text,&end);
+            if (end != quality_zoom_text.size() || !std::isfinite(value) || value < .5 || value > 2.0)
+                throw std::runtime_error("quality zoom must be between 0.5 and 2.0");
+            return value;
+        }();
+        const auto quality_vehicle_view = !quality_view.empty() ? quality_view :
+            quality_rear ? std::wstring{L"rear-quarter"} : std::wstring{L"reference"};
         if (quality_index >= 0 && !asset_utility_capture && !fallback_building_capture)
             throw std::runtime_error("quality specimen requires a catalog capture directory");
         const bool catalog_visual_capture = building_visual_capture ||
@@ -2582,14 +2679,66 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto value = argument_value(L"--play-city-capture-frame="); !value.empty())
             playable_city_capture_frame = std::clamp<std::uint64_t>(
                 std::stoull(value), 12U, 600U);
+        struct CityCaptureCamera {
+            double x{}, y{}, z{}, height{}, yaw{}, pitch{}, fov{};
+            double hour{-1.0};
+            bool dof{};
+            std::filesystem::path path;
+        };
+        std::vector<CityCaptureCamera> city_capture_sequence;
+        std::size_t city_capture_index = 0U;
+        if (const auto value = argument_value(L"--play-city-capture-sequence="); !value.empty()) {
+            if (!playable_city_capture)
+                throw std::runtime_error("capture sequence requires play-city-capture");
+            std::ifstream input{std::filesystem::path{value}};
+            if (!input) throw std::runtime_error("could not read capture sequence");
+            std::string line;
+            while (std::getline(input, line)) {
+                if (line.empty()) continue;
+                CityCaptureCamera shot;
+                std::istringstream fields{line};
+                if (!(fields >> shot.x >> shot.y >> shot.z >> shot.height >> shot.yaw >> shot.pitch >> shot.fov))
+                    throw std::runtime_error("invalid capture sequence camera");
+                std::string path;
+                std::getline(fields >> std::ws, path);
+                if (!path.empty() && path.back() == '\r') path.pop_back();
+                shot.path = std::filesystem::path{std::u8string_view{
+                    reinterpret_cast<const char8_t*>(path.data()), path.size()}};
+                const auto valid = [](double number, double low, double high) {
+                    return std::isfinite(number) && number >= low && number <= high;
+                };
+                if (path.empty() || !valid(shot.x,-100000,100000) ||
+                    !valid(shot.y,-100000,100000) || !valid(shot.z,-100000,100000) ||
+                    !valid(shot.height,2,10000) || !valid(shot.yaw,-6.3,6.3) ||
+                    !valid(shot.pitch,0,graphics::road_camera_horizon_maximum_pitch) ||
+                    !valid(shot.fov,0.5235987755982988,1.3962634015954636))
+                    throw std::runtime_error("capture sequence value outside supported range");
+                city_capture_sequence.push_back(std::move(shot));
+                if (city_capture_sequence.size() > 100U)
+                    throw std::runtime_error("capture sequence exceeds 100 images");
+            }
+            if (city_capture_sequence.empty()) throw std::runtime_error("empty capture sequence");
+        }
+        if (const auto value=argument_value(L"--play-city-capture-lighting="); !value.empty()) {
+            if(city_capture_sequence.empty())throw std::runtime_error("capture lighting requires a camera sequence");
+            std::ifstream input{std::filesystem::path{value}};
+            for(auto& shot:city_capture_sequence) {
+                unsigned dof{};
+                if(!(input>>shot.hour>>dof)||!std::isfinite(shot.hour)||shot.hour<0||shot.hour>=24||dof>1)
+                    throw std::runtime_error("invalid capture sequence lighting");
+                shot.dof=dof!=0;
+            }
+            std::string extra;
+            if(input>>extra)throw std::runtime_error("capture lighting count differs from camera sequence");
+        }
         const auto playable_city_source = argument_value(L"--play-city-source=");
         std::filesystem::path ui_screenshot_path;
         if (const auto value = argument_value(L"--ui-screenshot="); !value.empty())
             ui_screenshot_path = value;
         const bool ui_screenshot_scene_only =
             arguments.find(L"--ui-screenshot-scene-only") != std::wstring::npos;
-        if (ui_screenshot_scene_only && ui_screenshot_path.extension() != L".bmp")
-            throw std::runtime_error("scene-only UI screenshot requires a .bmp output path");
+        if (ui_screenshot_scene_only && ui_screenshot_path.extension() != L".png")
+            throw std::runtime_error("scene-only UI screenshot requires a .png output path");
         const auto ui_screenshot_view = argument_value(L"--ui-screenshot-view=");
         const auto ui_screenshot_source = argument_value(L"--ui-screenshot-source=");
         const double ui_screenshot_delay_seconds = [&] {
@@ -2640,6 +2789,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             ui_screenshot_view != L"selection" &&
             ui_screenshot_view != L"selection-analysis" &&
             ui_screenshot_view != L"selection-road" &&
+            ui_screenshot_view != L"selection-vehicle" && ui_screenshot_view != L"selection-pedestrian" &&
             ui_screenshot_view != L"rail" &&
             ui_screenshot_view != L"air-pollution" && ui_screenshot_view != L"noise" && ui_screenshot_view != L"water-pollution" &&
             ui_screenshot_view != L"new-world" && ui_screenshot_view != L"new-city" &&
@@ -3125,6 +3275,68 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (!corridor_runtime.restore({}, road_source, {}, &corridor_restore_error)) {
             throw std::runtime_error("could not initialize corridor runtime: " + corridor_restore_error);
         }
+        if (new200k_city_fixture) {
+            // Use the same editable/saved corridor as player-built narrow streets.
+            // Leave cul-de-sacs two-way and avoid consecutive one-way junctions.
+            std::unordered_set<transport::RoadSourceNodeId> narrow_street_nodes;
+            std::vector<transport::RoadSegmentId> narrow_streets;
+            const auto has_return_path = [&](const transport::RoadSourceSegment& excluded) {
+                std::vector<transport::RoadSourceNodeId> pending{excluded.to_node};
+                std::unordered_set<transport::RoadSourceNodeId> visited{excluded.to_node};
+                for (std::size_t index = 0U; index < pending.size(); ++index) {
+                    const auto* node = road_source.find_node(pending[index]);
+                    if (!node) continue;
+                    for (const auto id : node->connected_segments) {
+                        if (id == excluded.id) continue;
+                        const auto* edge = road_source.find_segment(id);
+                        if (!edge || (edge->directionality == transport::RoadDirectionality::OneWay &&
+                            edge->from_node != node->id)) continue;
+                        const auto next = edge->from_node == node->id ? edge->to_node : edge->from_node;
+                        if (next == excluded.from_node) return true;
+                        if (visited.insert(next).second) pending.push_back(next);
+                    }
+                }
+                return false;
+            };
+            for (const auto& segment : road_source.segments()) {
+                if (segment.profile != transport::RoadProfile::Local || segment.id % 4U != 1U ||
+                    road_source.node_degree(segment.from_node) < 2U ||
+                    road_source.node_degree(segment.to_node) < 2U ||
+                    narrow_street_nodes.contains(segment.from_node) ||
+                    narrow_street_nodes.contains(segment.to_node) || !has_return_path(segment)) continue;
+                narrow_streets.push_back(segment.id);
+                road_source.update_segment_directionality(segment.id, transport::RoadDirectionality::OneWay);
+                narrow_street_nodes.insert(segment.from_node);
+                narrow_street_nodes.insert(segment.to_node);
+            }
+            const auto& narrow_definition = corridor::built_in_corridor_definition(
+                corridor::BuiltInCorridorPreset::JapaneseOneLane);
+            for (const auto id : narrow_streets) {
+                if (!corridor_runtime.bind_segment(road_source, id,
+                        corridor::CorridorAssetReference{narrow_definition.asset_id,
+                            narrow_definition.revision}, &corridor_restore_error))
+                    throw std::runtime_error("could not bind narrow street: " + corridor_restore_error);
+            }
+            core::log_format(core::LogLevel::Info,
+                "Japanese streets: {} saved 4.2m one-lane corridors", narrow_streets.size());
+            double best_camera_distance = std::numeric_limits<double>::infinity();
+            for (const auto id : narrow_streets) {
+                const auto* segment = road_source.find_segment(id);
+                const auto* from = road_source.find_node(segment->from_node);
+                const auto* to = road_source.find_node(segment->to_node);
+                const auto dx = to->position.x - from->position.x;
+                const auto dz = to->position.y - from->position.y;
+                if (std::hypot(dx, dz) < 30.0) continue;
+                const auto x = from->position.x + dx * .2;
+                const auto z = from->position.y + dz * .2;
+                const auto distance = std::hypot(x - 761.0, z - 578.0);
+                if (distance >= best_camera_distance) continue;
+                best_camera_distance = distance;
+                core::log_format(core::LogLevel::Info,
+                    "Narrow street camera candidate: segment={} x={} z={} yaw_degrees={}",
+                    id, x, z, std::atan2(dx, dz) * 180.0 / 3.14159265358979323846);
+            }
+        }
         const auto road_visual_registry = graphics::RoadVisualRegistry::make_default();
         const double road_render_page_size = road_benchmark_count > 0U ? 512.0 :
             render_benchmark ? 4.0 : 32.0;
@@ -3510,6 +3722,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         graphics::RoadRenderMesh cached_rail_activity_mesh;
         graphics::RoadActivityCache road_activity_cache;
         graphics::AsyncRoadActivity road_activity_worker;
+        graphics::RoadActorInstanceScene inspectable_road_actors;
         bool perf_scene_capture_requested = false;
         unsigned perf_lod_sequence_frame = 0U;
         std::optional<std::uint64_t> perf_lod_settle_start;
@@ -4227,6 +4440,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 260.0};
         }
         app::PopulationCityLandscapeMetrics population_city_landscape_metrics{};
+        std::vector<graphics::RoadDrivewayAccess> city_driveway_accesses;
+        std::shared_ptr<const std::vector<graphics::RoadDrivewayAccess>> city_driveway_access_snapshot;
+        bool city_driveway_accesses_dirty = false;
         graphics::ParcelLifeDressingMetrics parcel_life_dressing_metrics{};
         graphics::ParcelLifeDressingCache parcel_dressing_cache;
         graphics::parcel_ground::Plan parcel_ground_plan;
@@ -4293,6 +4509,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         *playable_city_blueprint, &terrain_heightfield, false,
                         budget.vertices, budget.indices);
                     population_city_landscape_metrics = landscape.metrics;
+                    if (city_driveway_accesses != landscape.driveway_accesses) {
+                        city_driveway_accesses = std::move(landscape.driveway_accesses);
+                        city_driveway_access_snapshot=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(
+                            city_driveway_accesses);
+                        road_cache.set_driveway_accesses(city_driveway_accesses);
+                        city_driveway_accesses_dirty = true;
+                    }
                     public_ground_reservations=std::move(landscape.public_ground_footprints);
                     public_ground_polygon_reservations=std::move(landscape.public_ground_polygons);
                     if (landscape.metrics.truncated) {
@@ -4311,6 +4534,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     // Countryside trees are streamed through the dedicated
                     // world-tile instance layer below, not duplicated here.
                     next_landscape = {};
+                    if (!city_driveway_accesses.empty()) {
+                        city_driveway_accesses.clear();
+                        city_driveway_access_snapshot.reset();
+                        road_cache.set_driveway_accesses({});
+                        city_driveway_accesses_dirty = true;
+                    }
                     public_ground_reservations.clear();
                     public_ground_polygon_reservations.clear();
                 }
@@ -4480,6 +4709,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     // Rear/side shop slabs are not street entrance anchors.
                     for (const auto& object : document->objects) {
                         if (object.name != "Street entrance threshold" &&
+                            object.name != "Entrance step" &&
                             object.name != "Reference lobby landing" &&
                             object.name != "Reference shopfront floor") continue;
                         const float outer_z = object.position[2] + object.dimensions[2] * .5F;
@@ -4890,9 +5120,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     quality_index<4 ? graphics::TerrainVegetationLod::MidCluster :
                         graphics::TerrainVegetationLod::FarCanopy,
                     static_cast<unsigned>(quality_index&3));
-            } else if (quality_kind==L"vehicle-style" && quality_index<7) {
-                specimen=graphics::build_road_vehicle_style_specimen(
-                    static_cast<std::uint8_t>(quality_index));
+            } else if (quality_kind==L"vehicle-style" && quality_index<8) {
+                const auto paint=quality_vehicle_paint ? quality_vehicle_paint->color :
+                    std::array<float,4>{.22F,.48F,.72F,1.0F};
+                specimen=graphics::build_parked_road_vehicle_visual(
+                    static_cast<std::uint8_t>(quality_index),0,0,0,0,paint,quality_lod);
             } else if (quality_kind==L"placed-prop" && quality_index<5) {
                 specimen=graphics::build_placed_prop_mesh({1,
                     static_cast<world::PropKind>(quality_index),0,0,0},0);
@@ -5138,7 +5370,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             asset_utility_gallery_layout.width=maxx-minx;
             asset_utility_gallery_layout.depth=maxz-minz;
             asset_utility_gallery_layout.maximum_height=maxy;
-            if (quality_kind==L"road-vehicle" || quality_kind==L"pedestrian") {
+            if (quality_kind==L"road-vehicle" || quality_kind==L"pedestrian" ||
+                quality_kind==L"vehicle-style") {
                 // A model-quality comparison needs a quiet, known receiver for
                 // contact and cast shadows. Keep its bounds out of camera
                 // framing and append it only after measuring the actual actor.
@@ -5247,6 +5480,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return std::nullopt;
         };
         std::vector<UtilityFacilityPlacement> utility_facility_placements;
+        simulation::SolidWasteState solid_waste;
         additional_ground_reservations=[&] {
             std::vector<building::ParcelFootprint> result;
             result.reserve(utility_facility_placements.size());
@@ -5557,6 +5791,129 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             level_crossing_warning_seconds.resize(crossings.size(), 0.0);
         }
+        std::shared_ptr<const std::vector<graphics::RoadActivityRoadLayout>> road_activity_layouts;
+        std::shared_ptr<const std::vector<graphics::RoadActivityCrossingControl>> road_activity_crossings;
+        std::uint64_t road_activity_layout_stamp = 0U, road_activity_layout_hash = 0U;
+        std::uint64_t road_activity_crossing_stamp = 0U;
+        std::size_t road_activity_crossing_gate_count = 0U;
+        std::vector<std::size_t> road_activity_crossing_gate_indices;
+        const auto refresh_road_activity_controls = [&] {
+            std::uint64_t binding_hash = 1469598103934665603ULL;
+            for (const auto& binding : corridor_runtime.bindings()) {
+                binding_hash = (binding_hash ^ binding.segment_id) * 1099511628211ULL;
+                if (binding.runtime)
+                    binding_hash = (binding_hash ^ binding.runtime->content_hash) * 1099511628211ULL;
+            }
+            if (road_activity_layout_stamp != road_source.change_stamp() ||
+                road_activity_layout_hash != binding_hash) {
+                auto layouts = std::make_shared<std::vector<graphics::RoadActivityRoadLayout>>();
+                for (const auto& binding : corridor_runtime.bindings()) {
+                    if (!binding.runtime) continue;
+                    const auto& runtime = *binding.runtime;
+                    graphics::RoadActivityRoadLayout layout;
+                    layout.segment = binding.segment_id;
+                    layout.total_width = runtime.total_width;
+                    layout.minimum_walk_offset = -runtime.left_extent + .3;
+                    layout.maximum_walk_offset = runtime.right_extent - .3;
+                    bool forward_found = false, reverse_found = false;
+                    for (const auto& band : runtime.bands) {
+                        const auto centre = (band.minimum_offset + band.maximum_offset) * .5;
+                        if (band.type == corridor::CorridorElementType::Sidewalk) {
+                            (centre < 0.0 ? layout.minimum_walk_offset : layout.maximum_walk_offset) = centre;
+                            layout.sidewalk_height = .16;
+                        }
+                        if (band.type != corridor::CorridorElementType::VehicleLane) continue;
+                        if (band.direction == corridor::CorridorDirection::Forward ||
+                            band.direction == corridor::CorridorDirection::Bidirectional) {
+                            if (!forward_found || std::abs(centre) < std::abs(layout.forward_lane_offset))
+                                layout.forward_lane_offset = centre;
+                            forward_found = true;
+                        }
+                        if (band.direction == corridor::CorridorDirection::Backward ||
+                            band.direction == corridor::CorridorDirection::Bidirectional) {
+                            if (!reverse_found || std::abs(centre) < std::abs(layout.reverse_lane_offset))
+                                layout.reverse_lane_offset = -centre;
+                            reverse_found = true;
+                        }
+                        if (band.maximum_speed_kmh > 0.0)
+                            layout.maximum_speed_kmh = layout.maximum_speed_kmh > 0.0 ?
+                                std::min(layout.maximum_speed_kmh, band.maximum_speed_kmh) : band.maximum_speed_kmh;
+                    }
+                    layouts->push_back(layout);
+                }
+                road_activity_layouts = std::move(layouts);
+                road_activity_layout_stamp = road_source.change_stamp();
+                road_activity_layout_hash = binding_hash;
+            }
+            const bool remap = road_activity_crossing_stamp != road_source.change_stamp() ||
+                !road_activity_crossings || road_activity_crossing_gate_count != level_crossing_gates.size();
+            auto controls = remap ? std::vector<graphics::RoadActivityCrossingControl>{} :
+                *road_activity_crossings;
+            bool controls_changed = remap;
+            if (remap) {
+                road_activity_crossing_gate_indices.clear();
+                for (std::size_t i = 0U; i < level_crossing_gates.size(); ++i) {
+                    const auto& gate = level_crossing_gates[i];
+                    double closest_squared = 100.0;
+                    std::vector<std::pair<double, graphics::RoadActivityCrossingControl>> projected;
+                    const auto candidates = road_source.segments_in_bounds(
+                        {gate.crossing.x - 10.0, gate.crossing.z - 10.0},
+                        {gate.crossing.x + 10.0, gate.crossing.z + 10.0});
+                    for (const auto id : candidates) {
+                        const auto* segment = road_source.find_segment(id);
+                        if (!segment || segment->grade != transport::RoadGrade::AtGrade) continue;
+                        const auto* from = road_source.find_node(segment->from_node);
+                        const auto* to = road_source.find_node(segment->to_node);
+                        if (!from || !to) continue;
+                        graphics::RoadActivityCrossingControl control;
+                        double segment_squared = 100.0;
+                        const auto points = transport::segment_centerline(*segment, from->position, to->position);
+                        double station = 0.0;
+                        for (std::size_t j = 1U; j < points.size(); ++j) {
+                            const auto dx = points[j].x - points[j-1U].x;
+                            const auto dz = points[j].y - points[j-1U].y;
+                            const auto length = std::hypot(dx, dz);
+                            if (length < 1e-8) continue;
+                            const auto t = std::clamp(((gate.crossing.x - points[j-1U].x) * dx +
+                                (gate.crossing.z - points[j-1U].y) * dz) / (length * length), 0.0, 1.0);
+                            const auto squared = std::pow(gate.crossing.x - points[j-1U].x - t * dx, 2.0) +
+                                std::pow(gate.crossing.z - points[j-1U].y - t * dz, 2.0);
+                            const auto crossing_sine = std::abs((dx * std::sin(gate.crossing.heading_radians) -
+                                dz * std::cos(gate.crossing.heading_radians)) / length);
+                            if (crossing_sine > .25 && squared < segment_squared) {
+                                segment_squared = squared;
+                                control.segment = id;
+                                control.station_metres = station + t * length;
+                                control.protected_half_length = 6.2 / std::max(.35, crossing_sine);
+                            }
+                            station += length;
+                        }
+                        if (control.segment != 0U) {
+                            closest_squared = std::min(closest_squared, segment_squared);
+                            projected.emplace_back(segment_squared, control);
+                        }
+                    }
+                    // A crossing at a split road node controls both approaching
+                    // segments. Parallel roads beside the railway are excluded.
+                    for (const auto& [squared, control] : projected) {
+                        if (squared > closest_squared + .04 || squared > 4.0) continue;
+                        controls.push_back(control);
+                        road_activity_crossing_gate_indices.push_back(i);
+                    }
+                }
+                road_activity_crossing_gate_count = level_crossing_gates.size();
+            }
+            for (std::size_t i = 0U; i < controls.size(); ++i) {
+                const auto& gate = level_crossing_gates[road_activity_crossing_gate_indices[i]];
+                auto& control = controls[i];
+                const bool blocked = gate.warning || gate.closure > .08;
+                controls_changed = controls_changed || control.blocked != blocked;
+                control.blocked = blocked;
+            }
+            if (controls_changed) road_activity_crossings =
+                std::make_shared<const std::vector<graphics::RoadActivityCrossingControl>>(std::move(controls));
+            road_activity_crossing_stamp = road_source.change_stamp();
+        };
         audio_system.emit(audio::make_audio_event(audio::AudioEventType::MenuEnter, 0U));
         ui::PlayerCommandQueue player_commands;
         std::uint64_t finance_debt_status_revision = 0U;
@@ -6150,6 +6507,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 pv_city_showcase ? 30000.0 : 10000.0);
             photo_value(L"--capture-yaw=", camera.yaw, -6.3, 6.3);
             photo_value(L"--capture-pitch=", camera.pitch, 0.0, graphics::road_camera_horizon_maximum_pitch);
+            photo_value(L"--capture-fov=", camera.vertical_fov, 0.5235987755982988,
+                1.3962634015954636);
             photo_value(L"--capture-target-height=", camera.target_height, -100.0, 1000.0);
         }
         const bool metropolitan_store_hero = playable_city_capture &&
@@ -6289,7 +6648,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 camera.target_height=layout.maximum_height*.5;
                 camera.distance=camera.world_height*1.8;
             }
-            if (quality_close && quality_kind!=L"tree") {
+            if (quality_kind==L"vehicle-style" && (quality_close || quality_vehicle_options)) {
+                // Review the complete car from a photographer's low three-quarter
+                // view; the generic building close-up crops bumpers and wheels.
+                const auto aspect = window.height() == 0U ? 1.0 :
+                    static_cast<double>(window.width()) / static_cast<double>(window.height());
+                // RoadCamera pitch is measured from vertical, not the horizon;
+                // the car's nose points +X, so view it from positive X/Z.
+                camera.allow_horizon=true;
+                const bool quarter_view=quality_vehicle_view==L"reference" || quality_vehicle_view==L"rear-quarter";
+                camera.pitch=std::numbers::pi*.5-(quarter_view ? .16 : .07);
+                camera.yaw=quality_vehicle_view==L"front" ? -std::numbers::pi*.5 :
+                    quality_vehicle_view==L"side" ? std::numbers::pi :
+                    quality_vehicle_view==L"rear" ? std::numbers::pi*.5 :
+                    .85+std::numbers::pi+(quality_vehicle_view==L"rear-quarter" ? std::numbers::pi : 0.0);
+                const double projected_depth=std::abs(std::sin(camera.yaw))*layout.width +
+                    std::abs(std::cos(camera.yaw))*layout.depth;
+                const double projected_width=std::abs(std::cos(camera.yaw))*layout.width +
+                    std::abs(std::sin(camera.yaw))*layout.depth;
+                camera.world_height=std::max(
+                    (layout.maximum_height*std::sin(camera.pitch)+projected_depth*std::cos(camera.pitch))/.74,
+                    projected_width/std::max(1.0,aspect)/.82);
+                camera.target_height=layout.maximum_height*.48;
+                camera.world_height/=quality_zoom;
+                camera.distance=camera.world_height*1.8;
+            } else if (quality_close && quality_kind!=L"tree") {
                 camera.world_height*=.4;
                 camera.distance=camera.world_height*1.8;
             }
@@ -6315,8 +6698,54 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             (catalog_visual_capture || japan_night_showcase || pv_city_showcase) ? camera.pitch :
             visual_scene == L"terrain-showcase" ? 0.44 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
-        if (!ui_screenshot_path.empty() && !argument_value(L"--capture-pitch=").empty())
+        if ((playable_city_capture || !ui_screenshot_path.empty() || pv_city_showcase) &&
+            !argument_value(L"--capture-pitch=").empty())
             camera.allow_horizon = true;
+        if (playable_city_capture || !ui_screenshot_path.empty() || pv_city_showcase) {
+            // HUD XYZ denotes the eye, whereas legacy capture-x/z denotes
+            // the orbit target. Translate the target after all view presets
+            // and horizon limits have been applied so the eye is exact.
+            const std::array<std::wstring, 3U> eye_text{
+                argument_value(L"--capture-eye-x="),
+                argument_value(L"--capture-eye-y="),
+                argument_value(L"--capture-eye-z=")};
+            const auto supplied = std::count_if(eye_text.begin(), eye_text.end(),
+                [](const auto& text) { return !text.empty(); });
+            if (supplied != 0) {
+                if (supplied != 3)
+                    throw std::runtime_error("capture eye requires x, y and z together");
+                std::array<double, 3U> requested{};
+                for (std::size_t axis = 0U; axis < requested.size(); ++axis) {
+                    std::size_t consumed{};
+                    requested[axis] = std::stod(eye_text[axis], &consumed);
+                    if (consumed != eye_text[axis].size() ||
+                        !std::isfinite(requested[axis]) || std::abs(requested[axis]) > 100000.0)
+                        throw std::runtime_error("capture eye outside supported range");
+                }
+                const auto eye = camera.eye_position();
+                camera.center_x += requested[0] - eye[0];
+                camera.target_height += requested[1] - eye[1];
+                camera.center_y += requested[2] - eye[2];
+            }
+        }
+        const bool capture_eye_locked = playable_city_capture &&
+            (!city_capture_sequence.empty() || !argument_value(L"--capture-eye-x=").empty());
+        bool capture_sequence_dof=false;
+        const auto apply_city_capture_camera = [&](const CityCaptureCamera& shot) {
+            if(shot.hour>=0)forced_time_of_day=static_cast<float>(shot.hour);
+            capture_sequence_dof=shot.dof;
+            camera.world_height = shot.height;
+            camera.yaw = shot.yaw;
+            camera.pitch = shot.pitch;
+            camera.vertical_fov = shot.fov;
+            camera.allow_horizon = true;
+            const auto eye = camera.eye_position();
+            camera.center_x += shot.x - eye[0];
+            camera.target_height += shot.y - eye[1];
+            camera.center_y += shot.z - eye[2];
+            playable_city_capture_path = shot.path;
+        };
+        if (!city_capture_sequence.empty()) apply_city_capture_camera(city_capture_sequence.front());
         bool train_cab_view = false;
         graphics::RoadCamera train_cab_return_camera = camera;
         std::optional<rail::RailVehiclePose> train_cab_previous_pose;
@@ -6388,6 +6817,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             transport::RoadNetworkSource roads;
             terrain::TerrainPersistentState terrain;
             std::vector<RoadLodCorridorSnapshot> corridors;
+            std::vector<graphics::RoadDrivewayAccess> driveway_accesses;
         };
         std::shared_ptr<const RoadLodSceneSnapshot> road_lod_scene;
         const auto road_lod_content_signature = [&] {
@@ -6395,6 +6825,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             hash ^= metro_edit_generation + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
             hash ^= terrain_heightfield.config().seed;
             hash ^= static_cast<std::uint64_t>(terrain_heightfield.config().fixture) << 56U;
+            for (const auto& access : city_driveway_accesses) {
+                hash ^= access.segment_id + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
+                for (double value : {access.center.x, access.center.y, access.width})
+                    hash ^= std::bit_cast<std::uint64_t>(value) + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
+            }
             for (const auto& binding : corridor_runtime.bindings()) {
                 const auto runtime_hash = binding.runtime == nullptr ? 0U : binding.runtime->content_hash;
                 hash ^= binding.segment_id + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
@@ -6444,6 +6879,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             auto scene = std::make_shared<RoadLodSceneSnapshot>();
             scene->roads = road_source;
             scene->terrain = terrain_heightfield.capture_persistent_state();
+            scene->driveway_accesses = city_driveway_accesses;
             scene->corridors.reserve(corridor_runtime.bindings().size());
             for (const auto& binding : corridor_runtime.bindings()) {
                 if (binding.runtime == nullptr) continue;
@@ -6487,6 +6923,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     auto cache = std::make_unique<graphics::RoadRenderPageCache>(page_size);
                     cache->set_terrain(&terrain_snapshot);
                     cache->set_corridor_bindings(bindings);
+                    cache->set_driveway_accesses(scene->driveway_accesses);
                     (void)cache->set_detail_level(lod);
                     cache->mark_all_dirty(scene->roads);
                     (void)cache->rebuild_geometry(scene->roads);
@@ -7166,7 +7603,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             rail_network.tick(utility_tick);
         }
-        if (!japan_night_showcase && !pv_city_showcase) {
+        if (!japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
+            !(asset_utility_capture && quality_kind==L"vehicle-style")) {
             (void)graphics::constrain_camera_to_terrain(
                 camera, terrain_heightfield, 0.0, 10.0, 2.0, camera_maximum_world_height());
         }
@@ -9089,6 +9527,49 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             regional_access_revision=routing.revision();
             return regional_access_mapping;
         };
+        const auto update_solid_waste = [&] {
+            const auto period = std::max<std::uint32_t>(1U, game_session.rules().ticks_per_month / 12U);
+            if (utility_tick == 0U || utility_tick % period != 0U) return;
+            std::vector<simulation::WasteFacility> facilities;
+            std::vector<std::vector<std::uint32_t>> predecessors(routing.nodes().size());
+            for (const auto& edge : routing.edges()) if (edge.enabled && edge.capacity > 0.0)
+                predecessors[edge.to].push_back(edge.from);
+            std::vector<bool> reached(routing.nodes().size());
+            std::vector<std::uint32_t> queue;
+            for (const auto& facility : utility_facility_placements) {
+                if (facility.kind != ui::UtilityFacilityKind::Landfill && facility.kind != ui::UtilityFacilityKind::WasteIncinerator) continue;
+                double distance = 100.0 * 100.0;
+                auto nearest = static_cast<std::uint32_t>(routing.nodes().size());
+                for (std::uint32_t node = 0; node < routing.nodes().size(); ++node) {
+                    const auto& point = routing.nodes()[node];
+                    const auto squared = (point.x - facility.x) * (point.x - facility.x) + (point.y - facility.z) * (point.y - facility.z);
+                    if (squared < distance) { distance = squared; nearest = node; }
+                }
+                const auto connected = nearest < reached.size();
+                facilities.push_back({facility.id, utility_facility_gameplay_spec(facility.kind).capacity *
+                    simulation::waste_tonnes_per_resident_day, facility.kind == ui::UtilityFacilityKind::Landfill, connected});
+                if (connected && !reached[nearest]) { reached[nearest] = true; queue.push_back(nearest); }
+            }
+            for (std::size_t cursor = 0; cursor < queue.size(); ++cursor)
+                for (const auto node : predecessors[queue[cursor]]) if (!reached[node]) { reached[node] = true; queue.push_back(node); }
+            const auto mapping = city_transport_mapping();
+            double reachable = 0.0;
+            for (std::size_t chunk = 0; chunk < utility_world.chunks().size() && chunk < mapping.access_nodes.size(); ++chunk) {
+                const auto node = mapping.access_nodes[chunk];
+                if (node >= reached.size() || !reached[node]) continue;
+                double load = 0.0, capacity = 0.0;
+                for (const auto edge_id : routing.outgoing_edges(node)) {
+                    const auto& edge = routing.edges()[edge_id];
+                    load += edge.road_equivalent_flow(); capacity += edge.capacity;
+                }
+                const auto transport_fraction = capacity > 0.0 ? 1.0 / std::max(1.0, load / capacity) : 1.0;
+                reachable += utility_world.chunks()[chunk].aggregate().population * transport_fraction;
+            }
+            const auto population = static_cast<double>(utility_world.total_population());
+            simulation::advance_solid_waste(solid_waste, utility_tick,
+                population * simulation::waste_tonnes_per_resident_day,
+                population > 0.0 ? reachable / population : 1.0, facilities, game_session.rules().ticks_per_month);
+        };
         const auto run_assignment = [&] {
             refresh_rail_demand();
             if (routing.revision() != road_source.topology_version()) return;
@@ -9241,6 +9722,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             city.world.placed_assets = asset_builder.placements;
             city.world.road_distribution = road_distribution;
             city.world.utility_facilities.next_node_id = next_utility_node_id;
+            city.world.utility_facilities.solid_waste = solid_waste;
             city.world.utility_facilities.next_record_id = next_utility_record_id;
             city.world.utility_facilities.next_connection_id = next_utility_pipe_id;
             city.world.utility_facilities.placements.reserve(
@@ -9426,6 +9908,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             utility_placements.clear();
             utility_network_segments.clear();
             utility_facility_placements.clear();
+            solid_waste = city.world.utility_facilities.solid_waste;
             placed_props = city.world.placed_props;
             asset_builder.placements = city.world.placed_assets;
             road_distribution = city.world.road_distribution;
@@ -9795,6 +10278,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             cached_rail_activity_mesh = {};
             cached_road_activity_bounds = {1.0, 1.0, -1.0, -1.0};
             road_activity_worker.invalidate();
+            inspectable_road_actors={};
             renderer.set_road_actor_mesh({});
             renderer.set_road_actor_instances({});
             cached_road_activity_visibility = {-1.0, -1.0};
@@ -11819,6 +12303,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             utility_placements.clear();
             utility_network_segments.clear();
             utility_facility_placements.clear();
+            solid_waste = {};
             utility_facility_mode.reset();
             utility_facility_preview = {};
             construction_anarchy = false;
@@ -12020,6 +12505,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             cached_rail_activity_mesh = {};
             cached_road_activity_bounds = {1.0, 1.0, -1.0, -1.0};
             road_activity_worker.invalidate();
+            inspectable_road_actors={};
             renderer.set_road_actor_mesh({});
             renderer.set_road_actor_instances({});
             cached_road_activity_visibility = {-1.0, -1.0};
@@ -13018,6 +13504,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         compile_routing();
         visual_civic.set_road_network_snapshot(routing);
+        road_cache.set_driveway_accesses(city_driveway_accesses);
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; grid uses corner/width/depth clicks; O one-way; G grade; C cycles geometry; [ raises and ] lowers road elevation; B +6m overpass; T tunnel profile; N terrain profile; / select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Display: F11 toggles fullscreen. Mouse wheel zoom; hold WASD or middle-drag to smoothly pan; hold Q/E to rotate; hold R/F to change view angle; right-drag rotates an active building placement; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: Shift+F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: +/- raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, P population, Esc road mode. Diagnostic --diagnostic-city-keys (achievements disabled): I power generator, Shift+I selected-building fire, K treatment.");
@@ -14664,6 +15151,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         auto last_web_ui_snapshot = std::chrono::steady_clock::time_point::min();
+        std::array<double, 19> last_marker_camera{};
+        bool marker_camera_valid = false;
         std::uint64_t web_save_catalog_revision_sent = 0U;
         enum class UiScreenshotStage : std::uint8_t {
             Idle,
@@ -15758,7 +16247,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             "fallback_buildings_23_noon.bmp";
         bool asset_utility_capture_requested = false;
         const auto asset_utility_capture_path = asset_utility_capture_dir /
-            "asset_utilities_6_noon.bmp";
+            (quality_kind==L"vehicle-style" ? "vehicle_style.png" :
+             quality_kind==L"civic" ? "civic_facility.png" : "asset_utilities_6_noon.bmp");
         bool japan_capture_requested = false;
         const auto japan_capture_path = japan_night_capture_dir / "japan_night_store.bmp";
         bool pv_capture_requested = false;
@@ -16516,6 +17006,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     solar_clock.hour = hour;
                     if (*web_json_bool(message,"running")) forced_time_of_day.reset();
                     else forced_time_of_day = hour;
+                    continue;
+                }
+                if (*type == "photoWeather") {
+                    weather_state = *web_json_string(message,"weather") == "Rain" ?
+                        graphics::WeatherState::Rain : graphics::WeatherState::Clear;
+                    renderer.set_weather(weather_state);
+                    continue;
+                }
+                if (*type == "photoDetail") {
+                    camera.high_resolution = *web_json_bool(message,"enabled");
+                    continue;
+                }
+                if (*type == "photoCamera") {
+                    if (!photo_mode || train_cab_view) continue;
+                    const auto key = *web_json_string(message,"key");
+                    const auto value = *web_json_number(message,"value");
+                    constexpr double radians_per_degree = 0.017453292519943295;
+                    camera.allow_horizon = true;
+                    if (key == "fov") camera.vertical_fov = value * radians_per_degree;
+                    else if (key == "yaw") camera.yaw = value * radians_per_degree;
+                    else if (key == "pitch") camera.pitch = value * radians_per_degree;
+                    else if (key == "height") camera.world_height = value;
+                    graphics::sanitize_camera(camera,2.0,camera_maximum_world_height());
+                    camera_velocity_x = camera_velocity_z = camera_zoom_velocity = 0.0;
+                    player_ui.overview_active = false;
+                    page_upload_required = preview_upload_required = true;
                     continue;
                 }
                 if (*type == "propTool") {
@@ -18760,11 +19276,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         ++facility_test_stage; facility_test_next=frame_time+std::chrono::milliseconds{400};
                     } else if (facility_test_stage==31) {
                         if (forced_time_of_day) throw std::runtime_error("Photo clock resume failed");
+                        if (!web_ui.exercise_photo_controls_for_test(5)) throw std::runtime_error("ProCamera controls action failed");
+                        ++facility_test_stage; facility_test_next=frame_time+std::chrono::milliseconds{400};
+                    } else if (facility_test_stage==32) {
+                        if (!photo_mode || weather_state != graphics::WeatherState::Rain ||
+                            std::abs(camera.vertical_fov * 57.29577951308232 - 68.0) > .01 ||
+                            std::abs(camera.yaw * 57.29577951308232 - 135.0) > .01 ||
+                            std::abs(camera.pitch * 57.29577951308232 - 50.0) > .01 ||
+                            std::abs(visual_tuning.get(graphics::VisualTuningId::ColorContrast) - 1.25F) > .001F ||
+                            std::abs(visual_tuning.get(graphics::VisualTuningId::ColorSaturation) - .4F) > .001F ||
+                            std::abs(visual_tuning.get(graphics::VisualTuningId::ColorTemperature) - .5F) > .001F ||
+                            std::abs(visual_tuning.get(graphics::VisualTuningId::ColorVignette) - .5F) > .001F ||
+                            std::abs(visual_tuning.get(graphics::VisualTuningId::ColorGrain) - .35F) > .001F)
+                            throw std::runtime_error("ProCamera weather/camera/color controls did not reach renderer state");
+                        if (!web_ui.exercise_photo_controls_for_test(6)) throw std::runtime_error("ProCamera exit action failed");
+                        ++facility_test_stage; facility_test_next=frame_time+std::chrono::milliseconds{400};
+                    } else if (facility_test_stage==33) {
+                        if (photo_mode || weather_state != graphics::WeatherState::Clear)
+                            throw std::runtime_error("ProCamera exit/weather reset failed");
                         const auto saved = capture_city_state();
                         if (saved.world.placed_props.size()!=placed_props.size() ||
                             !world::valid_props(saved.world.placed_props))
                             throw std::runtime_error("Props missing from live city save snapshot");
-                        core::log(core::LogLevel::Info,"Props/photo regression passed: placement, save, Hi-Res, Shift Photo panel, live lens/time, cursor autofocus and UI focus hold");
+                        core::log(core::LogLevel::Info,"Props/ProCamera regression passed: placement, save, extended detail, live lens/time, cursor autofocus/UI hold, weather, camera, color and exit");
                         break;
                     }
                 }
@@ -21715,9 +22249,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const double camera_aspect = window.height() == 0U ? 1.0 :
                     static_cast<double>(window.width()) / static_cast<double>(window.height());
-                graphics::sanitize_camera(camera, 2.0,
+                graphics::sanitize_camera(camera,
+                    asset_utility_capture && quality_kind==L"vehicle-style" ? .5 : 2.0,
                     camera_maximum_world_height());
-                if (!japan_night_showcase && !pv_city_showcase) {
+                // A vehicle audit has a measured target and low studio angle.
+                // Ground-following would move that target to the floor and
+                // raise the eye, changing the requested photographic view.
+                if (!japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
+                    !(asset_utility_capture && quality_kind==L"vehicle-style")) {
                     if (metro_overview_hash == 0U) overview_ground_surface.clear();
                     if (metro_ground_fallback.terrain.vertices.empty())
                         coarse_ground_surface.clear();
@@ -22360,10 +22899,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     world_selection.clear(); selected.reset(); road_cache.set_selected({});
                     double nearest_distance = std::numeric_limits<double>::infinity();
                     ui::SelectionRef nearest_selection{};
+                    // Visible road actors precede road and facade selection.
+                    for (const auto& group : inspectable_road_actors.groups) {
+                        const bool vehicle=graphics::road_actor_instance_template_is_vehicle(group.template_key);
+                        for (const auto& actor : group.instances) {
+                            const double dx=cursor.x-actor.position[0],dz=cursor.y-actor.position[2];
+                            const double along=dx*std::cos(actor.yaw)+dz*std::sin(actor.yaw);
+                            const double across=-dx*std::sin(actor.yaw)+dz*std::cos(actor.yaw);
+                            if(std::abs(along)>(vehicle?2.6:.5)||std::abs(across)>(vehicle?1.15:.5))continue;
+                            const double distance=std::hypot(dx,dz);
+                            if(distance>=nearest_distance)continue;
+                            nearest_distance=distance;
+                            nearest_selection={vehicle?ui::SelectionKind::Vehicle:ui::SelectionKind::Pedestrian,actor.stable_id,0};
+                        }
+                    }
                     // Authored utility facilities are not ParcelBuilding
                     // entities, so test their actual rotated footprint before
                     // the generic ray pick.
-                    for (const auto& facility : utility_facility_placements) {
+                    if (!nearest_selection) for (const auto& facility : utility_facility_placements) {
                         const auto dx = cursor.x - facility.x;
                         const auto dz = cursor.y - facility.z;
                         const auto cosine = std::cos(facility.rotation);
@@ -23499,11 +24052,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     }
                                 }
                             }
-                            double waste_capacity = 0.0;
-                            for (const auto& facility : utility_facility_placements)
-                                if (facility.kind == ui::UtilityFacilityKind::Landfill ||
-                                    facility.kind == ui::UtilityFacilityKind::WasteIncinerator)
-                                    waste_capacity += utility_facility_gameplay_spec(facility.kind).capacity;
+                            const double waste_capacity = (solid_waste.landfill_per_day + solid_waste.incinerator_per_day) /
+                                simulation::waste_tonnes_per_resident_day;
                             const auto city_population = std::max(1.0,
                                 static_cast<double>(utility_world.total_population()));
                             for (std::size_t i = 0; i < chunk_count; ++i) {
@@ -23862,6 +24412,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
 #endif
                         visual_housing.sync_after_migration();
+                        update_solid_waste();
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.land_use_ms, [&] {
                         const auto& completed_job_capacity = completed_jobs_for_batch();
@@ -23902,18 +24453,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         // Solid-waste choices and small public spaces are local,
                         // persisted facilities. Their advertised trade-offs feed
                         // the same land-value inputs used by development.
-                        // Waste capacity is presented as resident-equivalent
-                        // capacity, so one resident consumes one unit here.
-                        const double generated_waste =
-                            static_cast<double>(utility_world.total_population());
-                        double waste_capacity = 0.0;
-                        for (const auto& facility : utility_facility_placements) {
-                            if (facility.kind == ui::UtilityFacilityKind::Landfill ||
-                                facility.kind == ui::UtilityFacilityKind::WasteIncinerator)
-                                waste_capacity += utility_facility_gameplay_spec(facility.kind).capacity;
-                        }
-                        const double waste_service = generated_waste <= 0.0 ? 1.0 :
-                            std::clamp(waste_capacity / generated_waste, 0.0, 1.0);
+                        // Fulfillment follows actual disposal, not nameplate capacity.
+                        const double waste_service = solid_waste.generated_per_day <= 0.0 ? 1.0 :
+                            std::clamp(solid_waste.disposed_per_day / solid_waste.generated_per_day, 0.0, 1.0);
                         const double chunk_size = zoning.config().chunk_world_size;
                         for (std::size_t i = 0; i < effective_land_inputs.size(); ++i) {
                             const auto coord = utility_world.chunks()[i].coord();
@@ -23948,6 +24490,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         for(std::size_t i=0;i<effective_land_inputs.size()&&i<city_environment.exposure.size();++i)
                             effective_land_inputs[i].civic_quality=std::clamp(effective_land_inputs[i].civic_quality-city_environment.exposure[i].residential_penalty(),0.0,1.0);
                         visual_land_value.set_external_inputs(effective_land_inputs);
+                        visual_land_value.set_property_market(&visual_land_use);
                         const auto land_value_update = visual_land_value.update(utility_tick);
                         if (land_value_update.updated && land_value_view)
                             preview_upload_required = true;
@@ -24629,6 +25172,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 renderer.set_horizon_haze(regional_city_fixture && playable_city_blueprint.has_value(),
                     playable_city_blueprint ? static_cast<float>(playable_city_blueprint->config.blocks_x * playable_city_blueprint->config.block_spacing) : 0.0F,
                     playable_city_blueprint ? static_cast<float>(playable_city_blueprint->config.blocks_z * playable_city_blueprint->config.block_spacing) : 0.0F);
+                if (capture_sequence_dof) {
+                    renderer.set_photo_effects({250.0F,.32F,.15F});
+                    renderer.set_photo_lens({.5F,.5F},true,70.0F);
+                }
                 if (photo_dof_test) {
                     renderer.set_photo_effects({photo_dof_test_sharp ? -2.0F : -1.0F, 1.0F, 0.0F});
                 }
@@ -24935,6 +25482,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 road_activity_visibility.flow = std::round(
                     road_activity_visibility.flow * 16.0) / 16.0;
                 graphics::RoadActivityConfig road_activity_config;
+                road_activity_config.driveway_accesses=city_driveway_access_snapshot;
+                refresh_road_activity_controls();
+                road_activity_config.road_layouts = road_activity_layouts;
+                road_activity_config.crossing_controls = road_activity_crossings;
                 road_activity_config.cache_centerlines =
                     arguments.find(L"--perf-uncached-road-activity") == std::wstring::npos;
                 road_activity_config.individual_visibility = road_activity_visibility.individual;
@@ -24998,12 +25549,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         terrain_heightfield, road_activity_bounds, road_activity_config);
                     completed_road_activity = road_activity_worker.poll();
                     if (road_activity_scene_changed) {
+                        inspectable_road_actors={};
                         renderer.set_road_actor_mesh({});
                         renderer.set_road_actor_instances({});
                         cached_rail_activity_mesh = {};
                         cached_road_activity_visual_tick = std::numeric_limits<std::uint64_t>::max();
                     }
                     if (completed_road_activity) {
+                        inspectable_road_actors=completed_road_activity->instances;
                         reported_road_activity = completed_road_activity->activity;
                         // Keep actors separate from trains/gates: a train pose
                         // must never copy and re-upload millions of unchanged
@@ -25514,10 +26067,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     news_fact("sewageGenerated",sewage_network.metrics().generated);
                     news_fact("sewageTreated",sewage_network.metrics().treated);
                     news_fact("sewageUnhandled",sewage_network.metrics().unhandled);
-                    double news_waste_capacity=0;
-                    for(const auto& facility:utility_facility_placements)
-                        if(facility.kind==ui::UtilityFacilityKind::Landfill || facility.kind==ui::UtilityFacilityKind::WasteIncinerator)
-                            news_waste_capacity+=utility_facility_gameplay_spec(facility.kind).capacity;
+                    const auto news_waste_capacity = solid_waste.disposed_per_day /
+                        simulation::waste_tonnes_per_resident_day;
                     news_fact("wasteGenerated",static_cast<double>(advisor_inputs.population)); news_fact("wasteCapacity",news_waste_capacity);
                     if(!visual_land_value.chunks().empty()) {
                         double price=0;
@@ -25679,15 +26230,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     history[static_cast<std::size_t>(ui::HistoryMetric::Imports)] = economy_totals.external_imports;
                     history[static_cast<std::size_t>(ui::HistoryMetric::Exports)] = economy_totals.external_exports;
                     history[static_cast<std::size_t>(ui::HistoryMetric::Congestion)] = cached_max_road_vc;
+                    double road_capacity_weight = 0.0, road_load_weight = 0.0, road_length = 0.0, congested_length = 0.0;
+                    for (const auto& edge : routing.edges()) if (edge.enabled && edge.capacity > 0.0) {
+                        road_capacity_weight += edge.capacity * edge.length;
+                        road_load_weight += edge.road_equivalent_flow() * edge.length;
+                    }
+                    for (const auto& traffic : traffic_statistics_for_frame()) {
+                        const auto* segment = road_source.find_segment(traffic.segment_id);
+                        if (!segment) continue;
+                        const auto* from = road_source.find_node(segment->from_node);
+                        const auto* to = road_source.find_node(segment->to_node);
+                        if (!from || !to) continue;
+                        const auto length = transport::polyline_length(transport::segment_centerline(*segment, from->position, to->position));
+                        road_length += length;
+                        if (traffic.combined_vc > 1.0) congested_length += length;
+                    }
+                    history[static_cast<std::size_t>(ui::HistoryMetric::AverageCongestion)] = road_capacity_weight > 0.0 ? road_load_weight / road_capacity_weight : -1.0;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::CongestedRoadShare)] = road_length > 0.0 ? congested_length / road_length : -1.0;
                     history[static_cast<std::size_t>(ui::HistoryMetric::RailRidership)] = static_cast<double>(rail_network.metrics().passenger_trips);
                     history[static_cast<std::size_t>(ui::HistoryMetric::OfficeDemand)] =
                         current_city_demand[3];
                     history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialCapacity)] = housing_capacity;
                     history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialOccupancy)] = housing_occupancy;
                     history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialVacancyRate)] = vacancy;
-                    std::array<double, 4> zoning_totals{};
-                    std::array<double, 4> zoning_planned{};
-                    std::array<double, 4> zoning_properties{};
+                    std::array<double, 5> zoning_totals{};
+                    std::array<double, 5> zoning_planned{};
+                    std::array<double, 5> zoning_properties{};
                     const auto building_use_index = [](building::BuildingUse use) -> std::optional<std::size_t> {
                         switch (use) {
                         case building::BuildingUse::Residential: return 0U;
@@ -25715,21 +26283,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             }
                         };
                         if (parcel.land_use == building::BuildingUse::Mixed) {
-                            count_for_use(0U);
-                            count_for_use(1U);
+                            count_for_use(4U);
                         } else if (const auto index = building_use_index(parcel.land_use)) {
                             count_for_use(*index);
                         }
                     }
                     constexpr std::array zoning_total_metrics{
                         ui::HistoryMetric::ResidentialZoningTotal, ui::HistoryMetric::CommercialZoningTotal,
-                        ui::HistoryMetric::IndustrialZoningTotal, ui::HistoryMetric::OfficeZoningTotal};
+                        ui::HistoryMetric::IndustrialZoningTotal, ui::HistoryMetric::OfficeZoningTotal,
+                        ui::HistoryMetric::MixedZoningTotal};
                     constexpr std::array zoning_planned_metrics{
                         ui::HistoryMetric::ResidentialZoningPlanned, ui::HistoryMetric::CommercialZoningPlanned,
-                        ui::HistoryMetric::IndustrialZoningPlanned, ui::HistoryMetric::OfficeZoningPlanned};
+                        ui::HistoryMetric::IndustrialZoningPlanned, ui::HistoryMetric::OfficeZoningPlanned,
+                        ui::HistoryMetric::MixedZoningPlanned};
                     constexpr std::array zoning_property_metrics{
                         ui::HistoryMetric::ResidentialZoningProperties, ui::HistoryMetric::CommercialZoningProperties,
-                        ui::HistoryMetric::IndustrialZoningProperties, ui::HistoryMetric::OfficeZoningProperties};
+                        ui::HistoryMetric::IndustrialZoningProperties, ui::HistoryMetric::OfficeZoningProperties,
+                        ui::HistoryMetric::MixedZoningProperties};
                     for (std::size_t index = 0; index < zoning_totals.size(); ++index) {
                         history[static_cast<std::size_t>(zoning_total_metrics[index])] = zoning_totals[index];
                         history[static_cast<std::size_t>(zoning_planned_metrics[index])] = zoning_planned[index];
@@ -25767,17 +26337,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     history[static_cast<std::size_t>(ui::HistoryMetric::JobsAvailableTotal)] = total_jobs_available;
                     history[static_cast<std::size_t>(ui::HistoryMetric::JobVacancies)] =
                         std::max(0.0, total_jobs_available - total_jobs_filled);
-                    current_development_vacancy_by_use[0] = vacancy;
-                    for (std::size_t index = 1; index < current_development_vacancy_by_use.size(); ++index) {
-                        current_development_vacancy_by_use[index] = jobs_available[index] > 0.0 ?
-                            std::clamp(1.0 - jobs_filled[index] / jobs_available[index], 0.0, 1.0) : 0.0;
+                    std::array<double, 4> property_space{}, property_vacant{};
+                    for (const auto& properties : visual_land_use.chunks()) {
+                        const std::array markets{properties.commercial, properties.industrial, properties.office};
+                        for (std::size_t index = 0; index < markets.size(); ++index) {
+                            property_space[index + 1U] += markets[index].floor_space;
+                            property_vacant[index + 1U] += markets[index].vacant_space;
+                        }
                     }
+                    current_development_vacancy_by_use[0] = vacancy;
+                    std::array<double, 4> measured_vacancy{housing_capacity > 0.0 ? vacancy : -1.0, -1.0, -1.0, -1.0};
+                    for (std::size_t index = 1; index < measured_vacancy.size(); ++index) {
+                        if (property_space[index] > 0.0)
+                            measured_vacancy[index] = std::clamp(property_vacant[index] / property_space[index], 0.0, 1.0);
+                        current_development_vacancy_by_use[index] = std::max(0.0, measured_vacancy[index]);
+                    }
+                    history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialVacancyRate)] = measured_vacancy[0];
                     history[static_cast<std::size_t>(ui::HistoryMetric::CommercialVacancyRate)] =
-                        current_development_vacancy_by_use[1];
+                        measured_vacancy[1];
                     history[static_cast<std::size_t>(ui::HistoryMetric::IndustrialVacancyRate)] =
-                        current_development_vacancy_by_use[2];
+                        measured_vacancy[2];
                     history[static_cast<std::size_t>(ui::HistoryMetric::OfficeVacancyRate)] =
-                        current_development_vacancy_by_use[3];
+                        measured_vacancy[3];
                     constexpr std::array rejection_history_metrics{
                         ui::HistoryMetric::DevelopmentPressureRejections,
                         ui::HistoryMetric::RoadAccessRejections,
@@ -25793,33 +26374,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     history[static_cast<std::size_t>(ui::HistoryMetric::OfficeTaxRevenue)] = visual_finance.revenue().categories[static_cast<std::size_t>(finance::RevenueCategory::OfficeProperty)];
                     history[static_cast<std::size_t>(ui::HistoryMetric::EconomicOutput)] =
                         economy_totals.economic_output;
-                    std::array<double, land_use::LandValueUseCount> land_value_sums{};
-                    double general_land_value = 0.0;
-                    for (const auto& state : visual_land_value.chunks()) {
-                        for (std::size_t index = 0U;
-                             index < state.market_price_index.size(); ++index)
-                            land_value_sums[index] += state.market_price_index[index];
-                        general_land_value += state.general_market_price_index;
+                    std::array<double, land_use::LandValueUseCount> land_value_sums{}, land_value_areas{};
+                    for (const auto& parcel : parcel_buildings.parcels()) {
+                        if (parcel.development_state == building::ParcelDevelopmentState::Demolished ||
+                            parcel.chunk_index >= visual_land_value.chunks().size()) continue;
+                        const auto use = static_cast<std::size_t>(parcel.land_use);
+                        if (use >= land_value_sums.size()) continue;
+                        const auto area = std::max(0.0, parcel.footprint.width * parcel.footprint.depth);
+                        land_value_sums[use] += area * visual_land_value.chunks()[parcel.chunk_index].market_price_index[use];
+                        land_value_areas[use] += area;
                     }
-                    const double land_value_divisor = visual_land_value.chunks().empty() ?
-                        1.0 : static_cast<double>(visual_land_value.chunks().size());
                     constexpr std::array land_value_history_metrics{
                         ui::HistoryMetric::ResidentialLandValue,
                         ui::HistoryMetric::CommercialLandValue,
                         ui::HistoryMetric::IndustrialLandValue,
-                        ui::HistoryMetric::OfficeLandValue};
+                        ui::HistoryMetric::OfficeLandValue, ui::HistoryMetric::MixedLandValue};
                     constexpr std::array land_value_uses{
                         land_use::LandValueUse::Residential,
                         land_use::LandValueUse::Commercial,
                         land_use::LandValueUse::Industrial,
-                        land_use::LandValueUse::Office};
+                        land_use::LandValueUse::Office, land_use::LandValueUse::Mixed};
                     for (std::size_t index = 0U; index < land_value_history_metrics.size(); ++index) {
+                        const auto use = static_cast<std::size_t>(land_value_uses[index]);
                         history[static_cast<std::size_t>(land_value_history_metrics[index])] =
-                            land_value_sums[static_cast<std::size_t>(land_value_uses[index])] /
-                            land_value_divisor;
+                            land_value_areas[use] > 0.0 ? land_value_sums[use] / land_value_areas[use] : -1.0;
                     }
-                    history[static_cast<std::size_t>(ui::HistoryMetric::GeneralLandValue)] =
-                        general_land_value / land_value_divisor;
+                    const auto total_land_area = std::accumulate(land_value_areas.begin(), land_value_areas.end(), 0.0);
+                    history[static_cast<std::size_t>(ui::HistoryMetric::GeneralLandValue)] = total_land_area > 0.0 ?
+                        std::accumulate(land_value_sums.begin(), land_value_sums.end(), 0.0) / total_land_area : -1.0;
                     const auto policy_tax_rates = visual_finance.tax_rates();
                     const auto policy_effective_tax_rates = visual_finance.effective_tax_rates();
                     const auto policy_civic_funding = visual_finance.civic_funding();
@@ -25883,19 +26465,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     ui::record_utility_diagnostics(history, power_network.metrics(), water_network.metrics(),
                         sewage_network.metrics(), sewage_network.treatments(),
                         static_cast<double>(utility_world.total_population()),
-                        history_landfill_capacity, history_incinerator_capacity);
+                        history_landfill_capacity, history_incinerator_capacity, &solid_waste);
                     ui::record_utility_finance(history,power_network.metrics(),road_distribution.import_sources[0],
                         utility_expense_breakdown(),visual_finance.expenditure().operating[static_cast<std::size_t>(finance::OperatingCategory::Utilities)]);
-                    // Stock graphs use the live endpoint. Flow graphs use the
-                    // previous completed city-month at that endpoint, never a
-                    // partial month or fabricated legacy zero.
+                    // Population stocks and cumulative flows share the same month
+                    // and instant. A partially tracked legacy month is missing.
                     constexpr std::array flow_metrics{ui::HistoryMetric::PopulationBirths,
                         ui::HistoryMetric::PopulationDeaths, ui::HistoryMetric::PopulationInflow,
                         ui::HistoryMetric::PopulationOutflow, ui::HistoryMetric::PopulationNetChange};
                     for (const auto metric : flow_metrics)
                         history[static_cast<std::size_t>(metric)] = -1.0;
-                    if (visual_demography.has_completed_month()) {
-                        const auto& flow = visual_demography.last_completed_month();
+                    {
+                        const auto& flow = visual_demography.current_month();
                         if (flow.fully_tracked && flow.reconciled) {
                             const std::array values{static_cast<double>(flow.births),
                                 static_cast<double>(flow.deaths), static_cast<double>(flow.in_migration),
@@ -25905,8 +26486,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 history[static_cast<std::size_t>(flow_metrics[index])] = values[index];
                         }
                     }
+                    const auto reporting_month = visual_demography.current_month().month_index;
                     (void)city_history.record_month(utility_tick,
-                        game_session.calendar().year, game_session.calendar().month, history);
+                        game_session.rules().start_year + reporting_month / 12U,
+                        static_cast<std::uint8_t>(reporting_month % 12U + 1U), history);
                     last_advisor_tick = utility_tick;
                 }
                 frame_phases.advisor_cpu_ms = std::chrono::duration<double, std::milli>(
@@ -26029,6 +26612,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     !graphics::metro_overview_covers_footprint(cached_rail_render_bounds,
                         graphics::MetroGroundFootprint{{}, rail_required_bounds, true});
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
+                // Camera-bound overlays need the render-frame camera, not the
+                // 10 Hz economy snapshot. Keep this message small and skip it
+                // completely while the camera and overlay visibility are idle.
+                if (web_ui_enabled && web_ui.ready() && web_ui.visible()) {
+                    const auto rows = camera.clip_rows(static_cast<double>(window.width()) / std::max(1U, window.height()));
+                    std::array<double, 19> key{camera.center_x, camera.center_y,
+                        player_ui.screen == ui::UiScreen::City && !photo_mode && !train_cab_view ? camera.world_height : -1.0};
+                    std::copy(rows.begin(), rows.end(), key.begin() + 3);
+                    if (!marker_camera_valid || key != last_marker_camera) {
+                        std::ostringstream projection;
+                        projection << "{\"type\":\"cityCamera\",\"x\":" << camera.center_x << ",\"z\":" << camera.center_y
+                            << ",\"height\":" << key[2] << ",\"rows\":[";
+                        for (std::size_t i = 0; i < rows.size(); ++i) { if (i) projection << ','; projection << rows[i]; }
+                        projection << "]}";
+                        if (web_ui.post_json(projection.str())) { last_marker_camera = key; marker_camera_valid = true; }
+                    }
+                }
                 if (web_ui_enabled && web_ui.ready() && web_ui.visible() &&
                     (last_web_ui_snapshot == std::chrono::steady_clock::time_point::min() ||
                     std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.10)) {
@@ -26501,6 +27101,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                                                 "DataTransportation" : facility->kind ==
                                                                     ui::UtilityFacilityKind::Landfill ?
                                                                         "DataUtilities" : "DataPower";
+                        } else if (selection.kind == ui::SelectionKind::Vehicle || selection.kind == ui::SelectionKind::Pedestrian) {
+                            web_inspection.selection=selection;
+                            const bool vehicle=selection.kind==ui::SelectionKind::Vehicle;
+                            web_inspection.title=vehicle?"走行車両":"街を歩く人";
+                            web_inspection.subtitle=vehicle?"道路交通の代表車両":"歩行交通の代表者";
+                            const graphics::RoadActorInstance* found_actor=nullptr;
+                            for(const auto& group:inspectable_road_actors.groups)
+                                for(const auto& actor:group.instances)
+                                    if(actor.stable_id==selection.id)found_actor=&actor;
+                            if(found_actor) {
+                                const auto road_name=[&](transport::RoadSegmentId id) {
+                                    const auto* road=road_source.find_segment(id);
+                                    return road?ui::display_road_name(*road,road_source):std::string{"不明"};
+                                };
+                                web_inspection.rows.push_back({"現在地",road_name(found_actor->current_segment)});
+                                web_inspection.rows.push_back({"出発地",road_name(found_actor->origin_segment)});
+                                web_inspection.rows.push_back({"目的地",road_name(found_actor->destination_segment)});
+                                web_inspection.rows.push_back({"移動速度",ui::format_precise_number(found_actor->speed_kmh,1U)+" km/h"});
+                                web_inspection.rows.push_back({"移動状態",found_actor->speed_kmh<.5?"待機中":"移動中"});
+                                web_inspection_display_name=web_inspection.title;
+                                web_inspection_address=ui::display_district_name(found_actor->position[0],found_actor->position[2],1);
+                                web_inspection.valid=true;
+                            } else {
+                                web_inspection.rows.push_back({"移動状態","表示範囲の外へ移動しました"});
+                                web_inspection.valid=true;
+                            }
+                            web_inspection_info_view="DataTransportation";
                         } else if (selection.kind == ui::SelectionKind::Municipality) {
                             web_inspection.selection = selection;
                             web_inspection.title = "Municipality " +
@@ -26539,6 +27166,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         case ui::SelectionKind::Utility: return "utility";
                         case ui::SelectionKind::Civic: return "civic";
                         case ui::SelectionKind::Municipality: return "municipality";
+                        case ui::SelectionKind::Vehicle: return "vehicle";
+                        case ui::SelectionKind::Pedestrian: return "pedestrian";
                         case ui::SelectionKind::None: return "none";
                         }
                         return "none";
@@ -26791,6 +27420,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         append_named_history("jobsOfficeFilled", ui::HistoryMetric::OfficeEmployment);
                         append_named_history("economicOutput", ui::HistoryMetric::EconomicOutput);
                         append_named_history("landValueResidential", ui::HistoryMetric::ResidentialLandValue, 100.0);
+                        append_named_history("landValueMixed", ui::HistoryMetric::MixedLandValue, 100.0);
+                        append_named_history("wasteBacklog", ui::HistoryMetric::WasteBacklog);
+                        append_named_history("wasteLandfillRemaining", ui::HistoryMetric::WasteLandfillRemaining);
+                        append_named_history("zoningMixedTotal", ui::HistoryMetric::MixedZoningTotal);
+                        append_named_history("zoningMixedPlanned", ui::HistoryMetric::MixedZoningPlanned);
+                        append_named_history("zoningMixedProperties", ui::HistoryMetric::MixedZoningProperties);
+                        append_named_history("averageCongestion", ui::HistoryMetric::AverageCongestion, 100.0);
+                        append_named_history("congestedRoadShare", ui::HistoryMetric::CongestedRoadShare, 100.0);
                         append_named_history("landValueCommercial", ui::HistoryMetric::CommercialLandValue, 100.0);
                         append_named_history("landValueIndustrial", ui::HistoryMetric::IndustrialLandValue, 100.0);
                         append_named_history("landValueOffice", ui::HistoryMetric::OfficeLandValue, 100.0);
@@ -27414,13 +28051,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     construction_catalog << "]}";
                     const double web_waste_generated =
                         static_cast<double>(utility_world.total_population());
-                    double web_waste_capacity = 0.0;
-                    for (const auto& facility : utility_facility_placements) {
-                        if (facility.kind == ui::UtilityFacilityKind::Landfill ||
-                            facility.kind == ui::UtilityFacilityKind::WasteIncinerator)
-                            web_waste_capacity +=
-                                utility_facility_gameplay_spec(facility.kind).capacity;
-                    }
+                    const double web_waste_capacity = (solid_waste.landfill_per_day + solid_waste.incinerator_per_day) /
+                        simulation::waste_tonnes_per_resident_day;
                     const auto web_road_grid_layout = road_tool.grid_layout();
                     const auto normalized_degrees = [](double radians) {
                         double degrees = std::fmod(radians * 180.0 /
@@ -27457,6 +28089,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (i) problem_json << ',';
                             problem_json << "{\"id\":" << marker.building.id << ",\"generation\":" << marker.building.generation
                                 << ",\"x\":" << marker.x << ",\"y\":" << marker.y << ",\"kind\":" << marker.kind
+                                << ",\"worldX\":" << marker.world_x << ",\"worldY\":" << marker.world_y << ",\"worldZ\":" << marker.world_z
                                 << ",\"scale\":" << std::clamp(1.0 - std::log2(std::max(1.0, camera.world_height / 120.0)) * 0.09, 0.76, 1.0)
                                 << ",\"count\":" << marker.count << ",\"text\":\"" << json_escape(ui::building_problem_text(marker.kind)) << "\"}";
                         }
@@ -27473,7 +28106,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"waste\":{\"generated\":" << web_waste_generated
                         << ",\"capacity\":" << web_waste_capacity
                         << ",\"serviceRatio\":" << (web_waste_generated <= 0.0 ? 1.0 :
-                            std::clamp(web_waste_capacity / web_waste_generated, 0.0, 1.0)) << "}"
+                            std::clamp(solid_waste.disposed_per_day /
+                                (web_waste_generated * simulation::waste_tonnes_per_resident_day), 0.0, 1.0)) << "}"
                         << ",\"unlocks\":{\"collector\":" <<
                             (game_session.is_unlocked(game::UnlockId::Collector) ? "true" : "false")
                         << ",\"arterial\":" <<
@@ -27631,7 +28265,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"expenses\":" << hud.expenses
                         << ",\"speed\":" << static_cast<unsigned int>(hud.speed)
                         << ",\"performance\":{\"visible\":"
-                        << (shipping_settings.performance_overlay ? "true" : "false")
+                        << (shipping_settings.performance_overlay && ui_screenshot_path.empty() ? "true" : "false")
                         << ",\"fps\":" << (smoothed_frame_seconds > 0.0 ?
                             1.0 / smoothed_frame_seconds : 0.0)
                         << ",\"cpuMs\":" << previous_render_metrics.cpu_submission_ms
@@ -27684,6 +28318,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"overviewActive\":" << (player_ui.overview_active ? "true" : "false")
                         << ",\"highResolution\":" << (camera.high_resolution ? "true" : "false")
                         << ",\"photoMode\":" << (photo_mode ? "true" : "false")
+                        << ",\"capturePresentation\":" << (!ui_screenshot_path.empty() &&
+                            ui_screenshot_view != L"inspector" ? "true" : "false")
                         << ",\"visualInspector\":" << app::visual_inspector_json(visual_tuning,
                             visual_inspector_revision, visual_inspector_request_id, visual_inspector_status,
                             &effective_visual_tuning)
@@ -27728,6 +28364,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"photoGrade\":" << photo_grade
                         << ",\"photoMinutes\":" << graphics::wrap_hour(forced_time_of_day.value_or(solar_clock.hour)) * 60.0F
                         << ",\"photoTimeRunning\":" << (forced_time_of_day ? "false" : "true")
+                        << ",\"photoWeather\":\"" << (weather_state == graphics::WeatherState::Rain ? "Rain" : "Clear") << "\""
+                        << ",\"proCamera\":{\"fov\":" << camera.vertical_fov * 57.29577951308232
+                        << ",\"yaw\":" << normalized_degrees(camera.yaw)
+                        << ",\"pitch\":" << normalized_degrees(camera.pitch)
+                        << ",\"height\":" << camera.world_height
+                        << ",\"maximumHeight\":" << camera_maximum_world_height() << '}'
                         << ",\"propCount\":" << placed_props.size()
                         << ",\"propValid\":" << (prop_preview_valid ? "true" : "false")
                         << ",\"propRowMode\":" << (prop_row_mode ? "true" : "false")
@@ -28521,7 +29163,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 presentation.city_feed = city_feed_items;
                 presentation.city_status = city_status;
                 presentation.city_status_count = static_cast<std::uint8_t>(presentation.city_status.size());
-                presentation.perf.visible = shipping_settings.performance_overlay;
+                presentation.perf.visible = shipping_settings.performance_overlay && ui_screenshot_path.empty();
                 presentation.perf.fps = frame_delta > 0.0 ? 1.0 / frame_delta : 0.0;
                 presentation.perf.cpu_ms = renderer.frame_metrics().cpu_submission_ms;
                 presentation.perf.gpu_ms = renderer.frame_metrics().gpu_frame_ms;
@@ -28626,7 +29268,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     renderer.update_water_pages(water_cache.pages()); water_upload_required = false;
                     frame_phases.water_upload_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-upload_started).count();
                 }
-                if (geometry_dirty) {
+                if (geometry_dirty || city_driveway_accesses_dirty) {
+                    road_cache.set_driveway_accesses(city_driveway_accesses);
+                    city_driveway_accesses_dirty = false;
                     const auto road_geometry_hash = road_source_content_hash();
                     if (road_geometry_hash != terrain_cutout_source_hash) {
                         refresh_terrain_visual(camera.world_height, 0U);
@@ -28850,7 +29494,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (!simulation_priority_mode && authored_building_upload_required) {
                     if (asset_utility_capture && quality_index>=0 &&
-                        (quality_kind==L"station" || quality_kind==L"rail-grade" || quality_kind==L"train-car" || quality_kind==L"road-vehicle" || quality_kind==L"pedestrian")) {
+                        (quality_kind==L"station" || quality_kind==L"rail-grade" || quality_kind==L"train-car" || quality_kind==L"road-vehicle" || quality_kind==L"pedestrian" || quality_kind==L"vehicle-style")) {
                         // Rail's semantic surface bytes must pass through the
                         // rail uploader; the asset uploader forces traffic=254.
                         renderer.set_authored_building_mesh({});
@@ -29179,7 +29823,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             std::optional<building::BuildingUse>{} :
                             std::optional<building::BuildingUse>{static_cast<building::BuildingUse>(land_value_use)};
                         publish_information_colors(land_value_building_colors(visual_land_value.chunks()), use);
-                        renderer.set_preview_mesh({});
+                        std::vector<double> district_prices;
+                        for (const auto& state : visual_land_value.chunks())
+                            district_prices.push_back(100.0 * (use ? state.market_price_index[static_cast<std::size_t>(*use)] : state.general_market_price_index));
+                        renderer.set_preview_mesh(build_chunk_data_overlay(district_prices, ui::DataMetric::LandValue, "LandValue"));
                     } else if (zoning_view) {
                         const auto zoning_started = std::chrono::steady_clock::now();
                         const auto preview = zoning_tool.preview();
@@ -29232,13 +29879,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         // buildings here would imply a false parcel metric.
                         renderer.set_preview_mesh({});
                     } else if (goods_view) {
-                        std::vector<double> values;
-                        values.reserve(visual_goods.chunks().size());
-                        for (const auto& state : visual_goods.chunks())
-                            values.push_back(std::max(0.0,
-                                state.freight_generated + state.freight_received));
-                        renderer.set_preview_mesh(build_chunk_data_overlay(values,
-                            ui::DataMetric::FreightFlow, "Freight"));
+                        renderer.set_preview_mesh(freight_road_overlay_mesh(road_source, routing, terrain_heightfield));
                     } else if (player_ui.category == ui::BuildCategory::Rail &&
                         player_ui.tool == ui::PlayerTool::Rail &&
                         (player_ui.active_option == ui::UiControlId::RailTrack ||
@@ -29743,6 +30384,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (playable_city_capture && rendered_frames >= playable_city_capture_frame &&
                     !playable_city_capture_requested) {
+                    const auto capture_eye = camera.eye_position();
+                    core::log_format(core::LogLevel::Info,
+                        "Capture camera: x={} y={} z={} yaw={} pitch={} fov={}",
+                        capture_eye[0], capture_eye[1], capture_eye[2],
+                        camera.yaw, camera.pitch, camera.vertical_fov);
+                    core::log_format(core::LogLevel::Info,"Capture lighting: hour={} dof={}",
+                        forced_time_of_day.value_or(static_cast<float>(solar_clock.hour)),capture_sequence_dof);
                     for (const auto& gate : level_crossing_gates)
                         core::log_format(core::LogLevel::Info,
                             "Capture crossing: x={} z={} warning={} closure={}",
@@ -29760,7 +30408,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                 if (ui_screenshot_stage == UiScreenshotStage::AwaitingUi) {
-                    const double screenshot_timeout = ui_screenshot_view == L"new-city" ?
+                    const double screenshot_timeout = ui_screenshot_view == L"new-city" || playable_city_fixture ?
                         180.0 : 15.0;
                     if (std::chrono::duration<double>(frame_time -
                             ui_screenshot_armed_at).count() >
@@ -29769,8 +30417,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             "UI screenshot timed out while waiting for the Web UI");
                     }
                     if (web_ui_enabled && web_ui.ready() && web_ui.visible() &&
+                        construction_scene_ready && !authored_building_upload_required &&
+                        !building_upload_required && !page_upload_required &&
                         last_web_ui_snapshot != std::chrono::steady_clock::time_point::min()) {
                         ++ui_screenshot_ready_frames;
+                        if ((ui_screenshot_view==L"selection-vehicle" || ui_screenshot_view==L"selection-pedestrian") &&
+                            ui_screenshot_ready_frames<=8U && !inspectable_road_actors.groups.empty()) {
+                            const bool vehicle=ui_screenshot_view==L"selection-vehicle";
+                            const graphics::RoadActorInstance* nearest=nullptr;
+                            double distance=std::numeric_limits<double>::infinity();
+                            for(const auto& group:inspectable_road_actors.groups) {
+                                if(graphics::road_actor_instance_template_is_vehicle(group.template_key)!=vehicle)continue;
+                                for(const auto& actor:group.instances) {
+                                    const double candidate=std::hypot(actor.position[0]-camera.center_x,actor.position[2]-camera.center_y);
+                                    if(candidate<distance) {distance=candidate;nearest=&actor;}
+                                }
+                            }
+                            if(nearest) {
+                                world_selection.select({vehicle?ui::SelectionKind::Vehicle:ui::SelectionKind::Pedestrian,nearest->stable_id,0});
+                                player_ui.select(nearest->stable_id,0);
+                                player_ui.tool=ui::PlayerTool::Inspect;
+                                player_ui.context_panel_open=false;player_ui.data_panel_open=false;
+                            }
+                        }
                         if (ui_screenshot_view == L"inspector" && ui_screenshot_ready_frames == 1U)
                             (void)web_ui.exercise_test_control(13U);
                         if (ui_screenshot_view == L"finance-preview") {
@@ -29797,7 +30466,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 ui_screenshot_view.empty() ? 0.0 : 0.75);
                         if (ui_screenshot_ready_frames >= 15U && settled_view) {
                             ui_screenshot_city_frame = ui_screenshot_output;
-                            ui_screenshot_city_frame += L".city.tmp.bmp";
+                            ui_screenshot_city_frame += L".city.tmp.png";
                             ui_screenshot_ui_preview = ui_screenshot_output;
                             ui_screenshot_ui_preview += L".ui.tmp.png";
                             if (!renderer.request_frame_capture(
@@ -30106,6 +30775,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         manifest << asset_utility_capture_slugs[index];
                     }
                     manifest << "\n";
+                    if (quality_kind==L"vehicle-style") {
+                        manifest << "vehicle_view=";
+                        for (const auto c:quality_vehicle_view) manifest << static_cast<char>(c);
+                        manifest << "\nvehicle_lod=" << quality_lod
+                            << "\nvehicle_paint=" << (quality_paint==L"dark" ? std::string_view{"dark"} :
+                                quality_vehicle_paint ? quality_vehicle_paint->name : std::string_view{"catalog"})
+                            << "\nvehicle_zoom=" << quality_zoom
+                            << "\ncamera_x=" << camera.center_x << "\ncamera_z=" << camera.center_y
+                            << "\ncamera_pitch=" << camera.pitch << "\ncamera_yaw=" << camera.yaw
+                            << "\ncamera_target_height=" << camera.target_height
+                            << "\ncamera_world_height=" << camera.world_height
+                            << "\ncamera_distance=" << camera.distance
+                            << "\ncamera_allow_horizon=" << camera.allow_horizon << "\n";
+                    }
                     core::log_format(core::LogLevel::Info,
                         "Asset utility gallery captured {} ({}x{}, {} assets, hash {:016x})",
                         asset_utility_capture_path.string(), result->width,
@@ -30125,7 +30808,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         "Playable city captured {} ({}x{}, hash {:016x})",
                         playable_city_capture_path.string(), result->width, result->height,
                         result->non_ui_pixel_hash);
-                    break;
+                    if (city_capture_sequence.empty() ||
+                        ++city_capture_index >= city_capture_sequence.size()) break;
+                    apply_city_capture_camera(city_capture_sequence[city_capture_index]);
+                    playable_city_capture_requested = false;
+                    playable_city_capture_frame = rendered_frames + 4U;
                 }
                 if (japan_capture_requested) {
                     const auto result = renderer.take_frame_capture_result();

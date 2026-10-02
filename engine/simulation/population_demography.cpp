@@ -41,6 +41,54 @@ std::uint64_t monthly_count(std::uint64_t cohort, double rate, double& fraction)
     return std::min(cohort, static_cast<std::uint64_t>(integral));
 }
 
+void reconcile_ages(PopulationDemographyCarry& carry, const world::PopulationAggregate& population) {
+    const std::array<std::uint64_t, 3> targets{
+        population.child_population, population.working_age_population, population.senior_population};
+    constexpr std::array<std::size_t, 4> edges{0U, 18U, 65U, 101U};
+    for (std::size_t band = 0; band < 3; ++band) {
+        std::uint64_t total = 0U;
+        for (auto age = edges[band]; age < edges[band + 1U]; ++age) total += carry.ages[age];
+        std::uint64_t cumulative = 0U, assigned = 0U;
+        for (auto age = edges[band]; age < edges[band + 1U]; ++age) {
+            cumulative += carry.ages[age];
+            const auto next = total > 0U ? static_cast<std::uint64_t>(
+                static_cast<long double>(cumulative) * targets[band] / total) :
+                targets[band] / (edges[band + 1U] - edges[band]) * (age - edges[band] + 1U) +
+                std::min<std::uint64_t>(targets[band] % (edges[band + 1U] - edges[band]), age - edges[band] + 1U);
+            carry.ages[age] = next - assigned;
+            assigned = next;
+        }
+    }
+    carry.ages_initialized = true;
+}
+
+void remove_senior_deaths(PopulationDemographyCarry& carry, std::uint64_t deaths) {
+    // Allocate the rounded band count to actual ages using age-specific risk.
+    // Bound each allocation by its cohort, then distribute rounding residuals.
+    while (deaths > 0U) {
+        long double total_risk = 0.0;
+        for (std::size_t age = 65U; age < carry.ages.size(); ++age)
+            total_risk += carry.ages[age] * std::min(12.0, std::exp((static_cast<double>(age) - 75.0) / 12.0));
+        if (total_risk <= 0.0) break;
+        std::uint64_t removed = 0U;
+        std::size_t largest = 65U;
+        long double largest_remainder = -1.0;
+        for (std::size_t age = 65U; age < carry.ages.size(); ++age) {
+            const auto expected = deaths * static_cast<long double>(carry.ages[age]) *
+                std::min(12.0, std::exp((static_cast<double>(age) - 75.0) / 12.0)) / total_risk;
+            const auto count = std::min(carry.ages[age], static_cast<std::uint64_t>(std::floor(expected)));
+            carry.ages[age] -= count;
+            removed += count;
+            if (carry.ages[age] > 0U && expected - count > largest_remainder) {
+                largest_remainder = expected - count; largest = age;
+            }
+        }
+        deaths -= std::min(deaths, removed);
+        if (deaths > 0U && largest_remainder >= 0.0) { --carry.ages[largest]; --deaths; }
+        else if (removed == 0U) break;
+    }
+}
+
 template<class Unit>
 std::vector<std::uint64_t> housing_capacity(std::span<const Unit> units, double residents_per_unit) {
     const auto household_size = std::isfinite(residents_per_unit) ? std::max(1.0, residents_per_unit) : 1.0;
@@ -159,27 +207,42 @@ PopulationDemographyTickMetrics PopulationDemographySystem::tick(std::uint64_t t
         std::vector<world::PopulationDemographicChange> changes;
         changes.reserve(world.chunks().size());
         for (std::size_t index = 0U; index < world.chunks().size(); ++index) {
-            const auto& population = world.chunks()[index].aggregate();
-            auto& fractions = next.carries[index].fractions;
+            const auto population = world.chunks()[index].aggregate();
+            auto& carry = next.carries[index];
+            reconcile_ages(carry, population);
+            auto& fractions = carry.fractions;
             const auto health = health_outcomes.empty() ? (2.0 / 3.0) : std::clamp(health_outcomes[index], 0.0, 1.0);
             const auto mortality = 1.5 - 0.75 * health;
             world::PopulationDemographicChange change{};
             change.chunk_index = static_cast<std::uint32_t>(index);
-            change.births = monthly_count(population.working_age_population,
-                state_.config.births_per_working_age_resident, fractions[0]);
+            std::uint64_t fertile_population = 0U;
+            for (std::size_t age = 20U; age < 40U; ++age) fertile_population += carry.ages[age];
+            // Aggregate sex ratio is 1:1. Calibrate the original working-age
+            // birth rate to women aged 20-39, not every working-age resident.
+            change.births = monthly_count(fertile_population,
+                state_.config.births_per_working_age_resident * 47.0 / 20.0, fractions[0]);
             change.child_deaths = monthly_count(population.child_population,
                 state_.config.child_death_rate * mortality, fractions[1]);
             change.working_age_deaths = monthly_count(population.working_age_population,
                 state_.config.working_age_death_rate * mortality, fractions[2]);
-            change.senior_deaths = monthly_count(population.senior_population,
-                state_.config.senior_death_rate * mortality, fractions[3]);
+            double senior_risk = 0.0;
+            for (std::size_t age = 65U; age < carry.ages.size(); ++age)
+                senior_risk += static_cast<double>(carry.ages[age]) *
+                    std::min(12.0, std::exp((static_cast<double>(age) - 75.0) / 12.0));
+            const auto senior_rate = population.senior_population > 0U ?
+                std::min(0.50, state_.config.senior_death_rate * mortality * senior_risk / population.senior_population) : 0.0;
+            change.senior_deaths = monthly_count(population.senior_population, senior_rate, fractions[3]);
             const auto deaths = change.child_deaths + change.working_age_deaths + change.senior_deaths;
-            const auto remaining = population.population - deaths;
-            const auto room = housing_capacity_people[index] > remaining ? housing_capacity_people[index] - remaining : 0U;
-            const auto requested_births = change.births;
-            change.births = std::min(change.births, room);
-            if (!add_count(metrics.births, change.births) || !add_count(metrics.deaths, deaths) ||
-                !add_count(metrics.housing_blocked_births, requested_births - change.births)) return {};
+            // Births are demographic events. Housing shortages produce
+            // overcrowding and housing demand, never erased newborns.
+            if (!add_count(metrics.births, change.births) || !add_count(metrics.deaths, deaths)) return {};
+            auto survivors = population;
+            survivors.child_population -= change.child_deaths;
+            survivors.working_age_population -= change.working_age_deaths;
+            survivors.senior_population -= change.senior_deaths;
+            remove_senior_deaths(carry, change.senior_deaths);
+            reconcile_ages(carry, survivors);
+            carry.ages[0] += change.births;
             changes.push_back(change);
         }
         if (!add_count(next.current.births, metrics.births) || !add_count(next.current.deaths, metrics.deaths) ||
@@ -192,6 +255,18 @@ PopulationDemographyTickMetrics PopulationDemographySystem::tick(std::uint64_t t
         next.current.deaths -= metrics.deaths - applied.applied_deaths;
         metrics.births = applied.applied_births;
         metrics.deaths = applied.applied_deaths;
+        for (std::size_t index = 0; index < next.carries.size(); ++index)
+            reconcile_ages(next.carries[index], world.chunks()[index].aggregate());
+        if ((next.current.month_index + 1U) % 12U == 0U) {
+            for (std::size_t index = 0; index < next.carries.size(); ++index) {
+                auto& ages = next.carries[index].ages;
+                const auto adults = ages[17U], retirees = ages[64U];
+                if (!world.apply_age_transitions(index, adults, retirees)) return {};
+                ages.back() += ages[ages.size() - 2U];
+                for (std::size_t age = ages.size() - 2U; age > 0U; --age) ages[age] = ages[age - 1U];
+                ages[0] = 0U;
+            }
+        }
         metrics.updated = true;
     }
     if (due) next.last_demography_tick = tick;
@@ -214,10 +289,16 @@ bool PopulationDemographySystem::restore_persistent_state(const PopulationDemogr
     const auto fail = [error](const char* message) { if (error) *error = message; return false; };
     if (!valid_config(state.config) || state.carries.size() != chunk_count || chunk_count == 0U)
         return fail("invalid demography configuration or chunk count");
-    for (const auto& carry : state.carries)
+    for (const auto& carry : state.carries) {
+        std::uint64_t age_total = 0U;
+        for (const auto count : carry.ages)
+            if (!add_count(age_total, count)) return fail("invalid demography age population overflow");
+        if (!carry.ages_initialized && age_total != 0U)
+            return fail("uninitialized demography age population");
         for (const auto fraction : carry.fractions)
             if (!std::isfinite(fraction) || fraction < 0.0 || fraction >= 1.0)
                 return fail("invalid demography fractional carry");
+    }
     if (state.last_demography_tick > state.last_tick ||
         state.last_demography_tick % state.config.ticks_per_month != 0U ||
         (state.initialized && state.current.month_index != month_for_tick(state.last_tick, state.config.ticks_per_month)) ||
@@ -250,7 +331,11 @@ std::uint64_t PopulationDemographySystem::state_hash() const noexcept {
     mix(state_.has_completed_month ? 1U : 0U);
     flow(state_.completed);
     for (const auto& carry : state_.carries)
+    {
         for (const auto fraction : carry.fractions) mix(std::bit_cast<std::uint64_t>(fraction));
+        mix(carry.ages_initialized ? 1U : 0U);
+        for (const auto count : carry.ages) mix(count);
+    }
     return hash;
 }
 

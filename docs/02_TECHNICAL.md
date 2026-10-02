@@ -33,6 +33,12 @@ Win32 は `engine/platform/windows`。音声バックエンドは XAudio2。ジ�
 
 `Dx12Renderer`: DX12 のみ（FL 11_0）。**フォワード HDR**（`R16G16B16A16_FLOAT`）。2 フレーム。平行光シャドウは3カスケードと境界ブレンド。ポスト: 半解像度 SSAO、TAA、ブルーム、トーンマップ、DOF。通常プレイの DOF・ブラー・色調は Inspector で調整でき、DOF は既定で無効。`shaders/*.hlsl` → `bin/shaders/*.cso`。`scripts/compile_shaders.py` は basic だけなので CMake を正とする。
 
+壁・屋根の反射は面法線、視線角度、粗さ、Fresnelを使う解析的な空の環境反射。直射ハイライトには影を反映する。近隣建物の反射やレイトレーシングではない。旧形式の複線コリドーは橋も同じ複線幅で描き、水域上の地面用フェンスを作らない。
+
+線路の地上部は灰色バラストの肩と斜面、近距離では約0.65 m間隔のコンクリート枕木と締結板を描く。橋・高架はコンクリート道床、橋には脱線防止ガードを付ける。レールは底部・腹部の酸化色と、視線依存の金属反射を持つ頭部を分ける。橋端と地上線の共有ノードは同じ路盤高さと短い取付勾配を使い、列車の表示高さもこの断面に合わせる。New200Kの川岸を含むページは地形LODによらず水面と同じ元の格子を使い、川底を二重の水面として描かない。
+
+建物問題マーカーは世界座標のアンカーを持つ。重い都市スナップショットは10 Hzのまま、カメラが変化した描画フレームだけ小さな`cityCamera`投影行列を送って既存DOMの位置を更新する。統計の再描画はマウス停止中のホバー月を保持する。グラフは既定で当月の途中値を除外し、チェックボックスで当月を含められる。表示期間を切る前に成長率を計算するため、期間外の比較元も保持する。
+
 生成系（ランタイムメッシュ）: 地形 `terrain_render`、道路 `road_render` / `junction_render` / `corridor_render`、鉄道 `rail_render`、成長建物 `growable_building_mesh`、フォールバック `fallback_building_mesh`、公共/インフラ施設、`parcel_life_dressing`、植生 `terrain_vegetation`、静的インスタンス `static_instances`。アップロードはデルタ（`upload_delta.h`）。可視性 `mesh_visibility.h`。
 
 カメラ: `engine/graphics/product_camera.h`、`metro_view.h`。画質 `GraphicsPreset`。prewarm は表示を飛ばさないソフト予算（`prewarm_budget.h`）。VRAM 数値目標の古いドキュメントは再計測していない。
@@ -52,20 +58,20 @@ WebView2 は子ウィンドウコントローラ（CompositionController では�
 
 | Section | Ver |
 | --- | ---: |
-| 多くの基本（World, Roads, Migration, Sewage, TransportDemand, GoodsFlow, Corridors, PlacedProps, PlacedAssets, RoadDistribution） | 1 |
-| Water, BuildingDevelopment, Civic, HousingLandUse, Outcomes, UtilityFacilities | 2 |
-| Terrain, Power | 3 |
+| 多くの基本（World, Roads, Sewage, TransportDemand, GoodsFlow, Corridors, PlacedProps, PlacedAssets, RoadDistribution） | 1 |
+| Water, BuildingDevelopment, Civic, HousingLandUse, Outcomes, Migration | 2 |
+| Terrain, Power, UtilityFacilities | 3 |
 | LandValue | 5 |
 | Zoning | 4 |
 | ParcelBuildings（`BuildingSaveVersion`） | 12 |
 | MunicipalFinance | 10 |
 | Economy | 19 |
 | Disasters | 4 |
-| Chronology | 8 |
-| Demography | 1 |
+| Chronology | 9 |
+| Demography | 2 |
 | Rail | 12 |
 
-`RoadDistribution` はワールド format **≥23**、`Disasters` は **≥25**、`Demography` は **≥26** で必須。Chronology v8 は人口動態 5 系列を末尾追加し、v1–7 の欠測を -1 として復元する（純増減 -1 は他の4系列が有効なら実値）。Demography は月途中の実転入出・端数・最終適用 tick を永続化し、旧セーブはロード時点から追跡する。旧文書のワールド v20 / Chronology v5 は古い。GPU キャッシュは権威外。`BuildingDevelopment` セクションは復元されるが製品は tick しない。
+`RoadDistribution` はワールド format **≥23**、`Disasters` は **≥25**、`Demography` は **≥26** で必須。Chronology v9 は複合用途地価・区画、道路平均・混雑延長割合、ごみ在庫・埋立残容量を末尾追加する。v1–8では定義変更前の非住宅空室、地価平均、GDP、複合用途を二重計上した住宅・商業区画、ごみ処理実績、前月人口フローを欠測 -1 として復元する（純増減 -1 は他の4系列が有効なら実値）。Demography v2 は101年齢コホートと月途中の実転入出・端数・最終適用 tick を永続化し、旧セーブはロード時点から追跡する。旧文書のワールド v20 / Chronology v5 は古い。GPU キャッシュは権威外。`BuildingDevelopment` セクションは復元されるが製品は tick しない。
 
 ## 主要モジュール
 

@@ -570,7 +570,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         base.commercial = nonnegative(p.commercial.occupied_space) * (90.0 * p.commercial.rent_index) + nonnegative(p.commercial.realized_employment) * 35.0;
         base.industrial = nonnegative(p.industrial.occupied_space) * (75.0 * p.industrial.rent_index) + nonnegative(p.industrial.realized_employment) * 28.0;
         base.office = nonnegative(p.office.occupied_space) * (105.0 * p.office.rent_index) + nonnegative(p.office.realized_employment) * 52.0;
-        base.income = nonnegative(e.household_income) + nonnegative(e.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment) * 80.0;
+        base.income = nonnegative(e.household_income);
         base.sales = nonnegative(e.household_demand) + nonnegative(e.sectors[static_cast<std::size_t>(economy::Sector::Services)].sales);
         base.total = base.residential + base.commercial + base.industrial + base.office + base.income + base.sales;
         const auto capacity = std::max(1.0, static_cast<double>(world.chunks()[i].aggregate().population) * 100.0 + base.residential);

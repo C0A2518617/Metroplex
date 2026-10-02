@@ -15,6 +15,7 @@ struct BuildingProblemMarker {
     building::BuildingReference building;
     double x = 0, y = 0, distance = 0;
     unsigned kind = 0, count = 1;
+    double world_x = 0, world_y = 0, world_z = 0;
 };
 inline unsigned building_problem_kind(const building::BuildingEntity& entity,
     const building::ParcelRecord& parcel, const building::ParcelDevelopmentInput* input, std::uint8_t access = 7,
@@ -78,6 +79,9 @@ inline std::vector<BuildingProblemMarker> building_problem_markers(
         const double x = .5 + .5 * clip[0] / clip[3], y = .5 - .5 * clip[1] / clip[3];
         if (x < .02 || x > .98 || y < .14 || y > .83) continue;
         BuildingProblemMarker marker{{entity.id, entity.generation}, x, y, dx * dx + dz * dz, kind};
+        marker.world_x = parcel->footprint.center_x;
+        marker.world_y = height;
+        marker.world_z = parcel->footprint.center_z;
         // Fixed screen bins also bound scratch memory to at most 160 records.
         auto& index = bins[static_cast<unsigned>(y * 10) * 16 + static_cast<unsigned>(x * 16)];
         if (index < 0) { index = static_cast<int>(candidates.size()); candidates.push_back(marker); }

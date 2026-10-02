@@ -22,7 +22,7 @@ const fs = require('node:fs');
         const keys=['power','water','sewage','fire','police','health','education','road','housing','employment','finance','rail'];
         const icons=['Electricity','Water','WaterSewage','Fire','Police','Healthcare','Education','Roads','Residential','Employment','Budget','Transport'];
         window.testSnapshot={type:'snapshot',population:1408123,cash:1234567890,revenue:0,expenses:987654321,year:1952,month:9,speed:1,
-          settings:{performanceOverlay:true},performance:{visible:true,fps:59.6,cpuMs:1.2,gpuMs:4.8,simulationMs:.3,drawCalls:123,cameraYawDegrees:42,cameraPitchDegrees:37,placementActive:false,placementDegrees:0},
+          settings:{performanceOverlay:true},performance:{visible:true,fps:59.6,cpuMs:1.2,gpuMs:4.8,simulationMs:.3,drawCalls:123,cameraX:733,cameraY:6,cameraZ:632,cameraYawDegrees:42,cameraPitchDegrees:37,effectiveSpeed:1,requestedSpeed:1,speedPercent:100,speedReady:true,placementActive:false,placementDegrees:0},
           cityStatus:keys.map((key,i)=>({key,label:['電力','上水','下水','消防','警察','医療','教育','道路','住宅','雇用','財政','鉄道'][i],quality:i===0?.4:1,displayRatio:0.97,activeServices:2,serviceCount:3,capacityRatio:131.6,icon:icons[i]}))};
         window.emitTest=()=>window.nativeListeners.forEach(fn=>fn({data:structuredClone(window.testSnapshot)})); window.emitTest();
         document.querySelector('#frame').style.setProperty('background','#405644','important');
@@ -72,15 +72,46 @@ const fs = require('node:fs');
         assert.deepEqual(issues,[],`${locale} ${width} ${density}`);
         assert.equal(await page.locator('#topStatus button:visible').count(),12);
         assert.equal(await page.locator('#performanceFps').textContent(),'60 FPS');
-        assert.equal(await page.locator('#performanceHud').getAttribute('hidden'),null);
-        assert.equal(await page.evaluate(()=>document.getElementById('performanceHud').getBoundingClientRect().right <=
-          document.getElementById('saveBtn').getBoundingClientRect().left),true);
+        assert.equal(await page.locator('#cityDiagnostics').getAttribute('hidden'),null);
+        assert.equal(await page.locator('#performanceHud').count(),0);
         assert.equal(await page.evaluate(()=>{
+          const hud=document.getElementById('cityStatusHud').getBoundingClientRect();
           const status=document.getElementById('topStatus').getBoundingClientRect();
-          const fps=document.getElementById('performanceHud').getBoundingClientRect();
-          return status.bottom<=fps.top || fps.bottom<=status.top || status.right<=fps.left;
-        }),true,'service status must not obscure FPS');
+          const data=document.getElementById('cityDiagnostics').getBoundingClientRect();
+          return status.bottom<=data.top && Math.abs(status.width-data.width)<1 &&
+            data.left>=hud.left && data.right<=hud.right && data.bottom<=hud.bottom;
+        }),true,'diagnostics must extend downward within the existing city status width');
+        assert.equal(await page.locator('#performanceCameraPosition').isVisible(),true);
+        assert.equal(await page.locator('#cityDiagnostics').getAttribute('aria-expanded'),'false');
+        assert.equal(await page.locator('#performanceCompactRotation').isVisible(),true);
+        assert.equal(await page.locator('#performanceTerrainState').isVisible(),false);
+        assert.equal(await page.locator('.diagnostics-summary').evaluate(el=>
+          el.scrollWidth<=el.clientWidth+1),true,'common diagnostics must fit in one row');
+        const compactHeight=await page.locator('#cityDiagnostics').evaluate(el=>el.getBoundingClientRect().height);
+        await page.screenshot({path:`${output}/${locale}-${width}-${scale}-${density}-compact.png`});
+        await page.locator('#cityDiagnostics').click();
+        assert.equal(await page.locator('#cityDiagnostics').getAttribute('aria-expanded'),'true');
+        assert.equal(await page.locator('#performanceCompactRotation').isVisible(),false);
+        assert.equal(await page.locator('#performanceTerrainState').isVisible(),true);
+        assert.equal(await page.locator('#cityDiagnostics').evaluate(el=>el.getBoundingClientRect().height>40),true);
+        assert.ok((await page.locator('#cityDiagnostics').evaluate(el=>el.getBoundingClientRect().height))>compactHeight);
+        await page.evaluate(()=>window.emitTest());
+        assert.equal(await page.locator('#cityDiagnostics').getAttribute('aria-expanded'),'true','snapshots must preserve the chosen display');
         await page.screenshot({path:`${output}/${locale}-${width}-${scale}-${density}.png`});
+        await page.locator('#cityDiagnostics').press('Enter');
+        assert.equal(await page.locator('#cityDiagnostics').getAttribute('aria-expanded'),'false');
+        await page.locator('#cityDiagnostics').press('Space');
+        assert.equal(await page.locator('#cityDiagnostics').getAttribute('aria-expanded'),'true');
+        await page.locator('#cityDiagnostics').click();
+      }
+      if (process.argv.includes('--hud-only')) {
+        await page.locator('#cityDiagnostics').click();
+        await page.reload();
+        await page.waitForFunction(()=>document.getElementById('cityDiagnostics').dataset.expanded==='true');
+        assert.equal(await page.locator('#cityDiagnostics').getAttribute('aria-expanded'),'true','display preference must survive reload');
+        console.log(`PASS ${locale} ${width}x${height} DPR=${scale}: 3 densities, compact/full diagnostics, keyboard and persistence`);
+        await page.close();
+        continue;
       }
       await page.evaluate(()=>{
         window.testSnapshot.speed=2;window.emitTest();

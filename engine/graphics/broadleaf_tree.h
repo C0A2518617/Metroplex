@@ -111,10 +111,11 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
     };
     species%=4U;
     const double maturity=std::clamp((height-3.5)/5.5,0.0,1.0);
-    // Species are architectural profiles inside the caller's planting bounds:
-    // oval, upright, spreading, and asymmetric forked broadleaf respectively.
-    constexpr std::array<double,4> profile_height{1.0,1.0,.84,.96};
-    constexpr std::array<double,4> profile_width{1.0,.66,1.04,.88};
+    // Japanese garden profiles, retaining the caller's planting envelope and
+    // fixed card budget: tiered pine, narrow evergreen hedge tree, low maple,
+    // and branching crape myrtle. These are silhouettes, not botanical meshes.
+    constexpr std::array<double,4> profile_height{1.0,1.0,.78,.94};
+    constexpr std::array<double,4> profile_width{1.0,.48,1.04,.88};
     constexpr std::array<double,4> fork_offset{0,.08,-.035,-.015};
     height*=profile_height[species];
     const double fork_height=.38-maturity*.13+fork_offset[species];
@@ -153,15 +154,17 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
         constexpr std::array<double,4> terminal_angle{-.08,-.47,.49,.18};
         const double azimuth=axis+terminal_angle[terminal];
         const double taper=profile_width[species]*(.86+random(40+scaffold)*.14);
-        constexpr std::array<double,4> branch_spread{.17,.49,.43,.27};
-        const double spread=radius*branch_spread[terminal]*taper;
+        constexpr std::array<std::array<double,4>,4> branch_spread{{
+            {{.17,.49,.43,.30}},{{.10,.31,.22,.35}},
+            {{.24,.49,.46,.35}},{{.17,.49,.43,.27}}}};
+        const double spread=radius*branch_spread[species][terminal]*taper;
         const double cx=x+lean_x*.4+std::cos(azimuth)*spread;
         const double cz=z+lean_z*.4+std::sin(azimuth)*spread;
         constexpr std::array<std::array<double,4>,4> branch_height{{
-            {{.82,.59,.71,.60}},{{.85,.62,.76,.68}},
+            {{.85,.47,.66,.66}},{{.89,.64,.78,.51}},
             {{.76,.62,.70,.60}},{{.84,.52,.69,.60}}}};
         const double tier=branch_height[species][terminal]+(random(20+scaffold)-.5)*
-            (species==3 ? .17 : .075)+(terminal==3 ? (1-maturity)*.04 : 0);
+            (species==0 ? .020 : species==3 ? .17 : .075)+(terminal==3 ? (1-maturity)*.04 : 0);
         const double cy=y+height*tier;
         const std::array<double,3> junction{
             x+lean_x*.8+std::cos(axis)*radius*.22,
@@ -180,13 +183,16 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
             // A few branchlets follow the branch inward; the rest retain dense
             // terminal masses. This closes the rear void without filling every
             // crotch or spending additional cards on a uniform foliage shell.
-            const double inward=spray<3 ? .24 : 0;
+            const double inward=species==0 ? 0 : spray<3 ? .24 : 0;
             const double px=std::lerp(cx,junction[0],inward)+std::cos(angle)*radius*.08*mass;
             const double pz=std::lerp(cz,junction[2],inward)+std::sin(angle)*radius*.08*mass;
-            const double py=std::lerp(cy,junction[1],inward)+(random(salt+1)-.5)*height*.14*mass;
+            const double vertical_spread=species==0 ? .024 : species==2 ? .075 : .14;
+            const double py=std::lerp(cy,junction[1],inward)+(random(salt+1)-.5)*height*vertical_spread*mass;
             // Rolled terminal branchlet cards cover street and aerial views.
-            const double tilt=(random(salt+2)-.5)*2.5;
-            const double roll=random(salt+3)*tau;
+            const double tilt=(random(salt+2)-.5)*(species==0 ? .30 : 2.5);
+            // Pine sprays lie in horizontal branch pads; a few upright cards
+            // retain street-view coverage within each shallow tier.
+            const double roll=species==0 ? (spray%4==0 ? tau*.25 : (random(salt+3)-.5)*.30) : random(salt+3)*tau;
             const double ux=std::cos(angle)*std::cos(tilt);
             const double uy=std::sin(tilt), uz=std::sin(angle)*std::cos(tilt);
             const double vx=-std::sin(angle)*std::cos(roll)-uy*std::cos(angle)*std::sin(roll);
@@ -195,11 +201,12 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
             const double desired_extent=radius*(.25+random(salt+4)*.060)*taper*mass;
             // Entire cards, not just their centres, must stay in the caller's
             // circular planting envelope, including the broad spreading type.
+            const double card_aspect=species==0 ? .28 : .68;
             const double extent=std::min({desired_extent,
-                std::max(radius*.02,radius-std::hypot(px-x,pz-z))/std::sqrt(1.0+.68*.68),
+                std::max(radius*.02,radius-std::hypot(px-x,pz-z))/std::sqrt(1.0+card_aspect*card_aspect),
                 std::max(height*.002,std::min(py-y,y+height-py))/
-                    std::max(.001,std::abs(uy)+.68*std::abs(vy))});
-            const double width=extent*.68;
+                    std::max(.001,std::abs(uy)+card_aspect*std::abs(vy))});
+            const double width=extent*card_aspect;
             // Crown-biased normals avoid alternating black/white leaf cards.
             const double nx=(px-x)/radius, nz=(pz-z)/radius;
             const double ny=.30+std::max(.0,(py-y)/height-.55)*1.6;
@@ -212,6 +219,21 @@ inline void append_broadleaf_tree(RoadRenderMesh& mesh, double x, double y,
                 const float tone=static_cast<float>(.14+(tier-.5)*.8+random(salt+5)*.30);
                 const float occlusion=static_cast<float>(terminal==0 ? .72 : .83+random(salt+6)*.13);
                 for(unsigned c=0;c<3;++c) color[c]=std::lerp(lower[c],upper[c],tone)*occlusion;
+                if(species==0) {
+                    color[0]*=.70F;color[1]*=.80F;color[2]*=.90F;
+                } else if(species==1) {
+                    color[0]*=.80F;color[1]*=.94F;color[2]*=.92F;
+                } else if(species==2) {
+                    // A single outer maple spray group changes colour before
+                    // the rest: restrained autumn variation, not a red tree.
+                    const float autumn=cluster==8U ? .48F : .045F;
+                    for(unsigned c=0;c<3;++c)
+                        color[c]=std::lerp(color[c],std::array<float,3>{.33F,.12F,.055F}[c],autumn);
+                } else if(spray==10U&&cluster%4U==0U) {
+                    // Three flower clusters among 132 leaf cards leave the
+                    // branching green crown dominant in summer/autumn views.
+                    color[0]=.43F;color[1]=.15F;color[2]=.27F;
+                }
                 add(px+ux*q[0]*extent+vx*q[1]*width,
                     py+uy*q[0]*extent+vy*q[1]*width,
                     pz+uz*q[0]*extent+vz*q[1]*width,color);

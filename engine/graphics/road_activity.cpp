@@ -1,5 +1,10 @@
 #include "engine/graphics/road_activity.h"
 #include "engine/graphics/product_geometry.h"
+#include "engine/graphics/liftback_geometry.h"
+#include "engine/graphics/liftback_palette.h"
+#include "engine/graphics/passenger_fleet_geometry.h"
+#include "engine/graphics/commercial_fleet_geometry.h"
+#include "engine/graphics/patrol_geometry.h"
 #include "engine/graphics/pedestrian_geometry.h"
 
 #include "engine/terrain/terrain_heightfield.h"
@@ -15,6 +20,7 @@
 #include <deque>
 #include <future>
 #include <list>
+#include <numbers>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -53,115 +59,7 @@ double smooth_range(double value, double start, double end) noexcept {
     return smooth_unit((value - start) / (end - start));
 }
 
-void append_prism(RoadRenderMesh& mesh, double x, double z, double y,
-    double heading, double length, double width, double height,
-    const std::array<float, 4>& color, std::uint8_t visual_code,
-    std::uint32_t lighting_profile = 0U, std::uint32_t lighting_metadata = 0U,
-    float road_lateral = 0.0F, float road_distance = 0.0F,
-    bool sculpted_vehicle = false) {
-    const auto cosine = std::cos(heading);
-    const auto sine = std::sin(heading);
-    const auto half_length = length * 0.5;
-    const auto half_width = width * 0.5;
-    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-    const bool wheel = sculpted_vehicle && width < .3 && length > .35 && height > .3;
-    const bool rounded_body = sculpted_vehicle && length > 1.0 && width > .6 && height > .3;
-    if (wheel || rounded_body) {
-        constexpr std::uint32_t sides = 16U;
-        const std::uint32_t rings = wheel ? 2U : 4U;
-        const auto emit = [&](double lx, double ly, double lz,
-                              const std::array<float,4>& tint) {
-            RoadRenderVertex v{};
-            v.position[0]=static_cast<float>(x+lx*cosine-lz*sine);
-            v.position[1]=static_cast<float>(y+ly);
-            v.position[2]=static_cast<float>(z+lx*sine+lz*cosine);
-            std::copy(tint.begin(),tint.end(),v.color);
-            v.road_flags=lighting_profile;
-            v.asset_material=lighting_metadata;
-            v.road_coordinates[0]=road_lateral;
-            v.road_coordinates[1]=road_distance;
-            mesh.vertices.push_back(v);
-            mesh.structural_values.push_back(visual_code);
-        };
-        for (std::uint32_t ring=0; ring<rings; ++ring) {
-            for (std::uint32_t side=0; side<sides; ++side) {
-                if (wheel) {
-                    const double a=6.283185307179586*side/sides;
-                    emit(std::cos(a)*height*.5,height*.5+std::sin(a)*height*.5,
-                        ring==0 ? -half_width : half_width,color);
-                } else {
-                    const double vertical[]{0.0,.16,.78,1.0};
-                    const double inset[]{.055,0.0,0.0,.10};
-                    const double hx=half_length-inset[ring]*std::min(width,height);
-                    const double hz=half_width-inset[ring]*std::min(width,height);
-                    const double radius=std::min(hz*.32,height*.35);
-                    const auto corner=side/4U;
-                    const double a=(corner+(side%4U)/3.0)*1.5707963267948966;
-                    const double cx=(corner==0||corner==3)?hx-radius:-hx+radius;
-                    const double cz=corner<2?hz-radius:-hz+radius;
-                    emit(cx+std::cos(a)*radius,vertical[ring]*height,
-                        cz+std::sin(a)*radius,color);
-                }
-            }
-        }
-        for (std::uint32_t ring=0;ring+1<rings;++ring)
-            for (std::uint32_t side=0;side<sides;++side) {
-                const auto a=base+ring*sides+side,b=base+ring*sides+(side+1)%sides;
-                if (wheel) mesh.indices.insert(mesh.indices.end(),{a,b,a+sides,b,b+sides,a+sides});
-                else mesh.indices.insert(mesh.indices.end(),{a,a+sides,b,b,a+sides,b+sides});
-            }
-        // Fan caps close the convex shell. Separate hub discs retain a dark tyre rim.
-        for (const auto ring : {0U,rings-1U}) {
-            for (std::uint32_t side=1;side+1<sides;++side) {
-                const auto a=base+ring*sides;
-                if ((ring==0)==wheel) mesh.indices.insert(mesh.indices.end(),{a,a+side+1,a+side});
-                else mesh.indices.insert(mesh.indices.end(),{a,a+side,a+side+1});
-            }
-        }
-        if (wheel) {
-            const std::array<float,4> hub{.28F,.30F,.32F,color[3]};
-            for (const double end : {-1.0,1.0}) {
-                const auto start=static_cast<std::uint32_t>(mesh.vertices.size());
-                emit(0,height*.5,end*(half_width+.002),hub);
-                for (std::uint32_t side=0;side<sides;++side) {
-                    const double a=6.283185307179586*side/sides;
-                    emit(std::cos(a)*height*.29,height*.5+std::sin(a)*height*.29,
-                        end*(half_width+.002),hub);
-                }
-                for(std::uint32_t side=0;side<sides;++side) {
-                    const auto a=start+1+side,b=start+1+(side+1)%sides;
-                    if (end < 0.0) mesh.indices.insert(mesh.indices.end(),{start,b,a});
-                    else mesh.indices.insert(mesh.indices.end(),{start,a,b});
-                }
-            }
-        }
-        return;
-    }
-    for (std::uint32_t upper = 0U; upper < 2U; ++upper) {
-        for (std::uint32_t corner = 0U; corner < 4U; ++corner) {
-            const auto local_x = (corner == 0U || corner == 3U) ? -half_length : half_length;
-            const auto local_z = corner < 2U ? -half_width : half_width;
-            RoadRenderVertex vertex{};
-            vertex.position[0] = static_cast<float>(x + local_x * cosine - local_z * sine);
-            vertex.position[1] = static_cast<float>(y + static_cast<double>(upper) * height);
-            vertex.position[2] = static_cast<float>(z + local_x * sine + local_z * cosine);
-            std::copy(color.begin(), color.end(), vertex.color);
-            // Road activity shares the basic pipeline with roads. Keep
-            // road_profile zero so vehicle paint is not replaced by asphalt;
-            // the compact profile code in road_flags is consumed only by the
-            // actor street-light branch in basic.hlsl.
-            vertex.road_flags = lighting_profile;
-            vertex.asset_material = lighting_metadata;
-            vertex.road_coordinates[0] = road_lateral;
-            vertex.road_coordinates[1] = road_distance;
-            mesh.vertices.push_back(vertex);
-            mesh.structural_values.push_back(visual_code);
-        }
-    }
-    constexpr std::uint32_t faces[]{0,1,2,0,2,3,4,6,5,4,7,6,0,4,5,0,5,1,
-        1,5,6,1,6,2,2,6,7,2,7,3,3,7,4,3,4,0};
-    for (const auto index : faces) mesh.indices.push_back(base + index);
-}
+
 
 struct PathSample {
     transport::RoadGeometryPoint point{};
@@ -361,6 +259,14 @@ struct ActivitySource {
     ActivityGeometryCache* shared_paths = nullptr;
     ActivityGeometry scratch;
     std::size_t builds = 0U, hits = 0U;
+    std::unordered_map<transport::RoadSegmentId,const RoadActivityRoadLayout*> layouts;
+    const RoadActivityRoadLayout* layout(transport::RoadSegmentId id) const {
+        const auto found=layouts.find(id);return found==layouts.end()?nullptr:found->second;
+    }
+    double width(const transport::RoadSourceSegment& segment) const {
+        const auto* value=layout(segment.id);
+        return value!=nullptr?value->total_width:profile_width(segment.profile);
+    }
     auto find_node(transport::RoadSourceNodeId id) const { return source.find_node(id); }
     auto find_segment(transport::RoadSegmentId id) const { return source.find_segment(id); }
     const ActivityGeometry& path(const transport::RoadSourceSegment& segment,
@@ -483,6 +389,8 @@ struct RoutePose {
     double endpoint_alpha = 1.0;
     double segment_distance = 0.0;
     double segment_length = 0.0;
+    double lane_offset_override = std::numeric_limits<double>::quiet_NaN();
+    double width_override = std::numeric_limits<double>::quiet_NaN();
 };
 
 bool sample_route_leg(ActivitySource& source, const RouteLeg& leg,
@@ -497,6 +405,8 @@ bool sample_route_leg(ActivitySource& source, const RouteLeg& leg,
     if (!sample_path(points, cumulative, local_distance, output.sample)) return false;
     output.reverse = leg.reverse;
     output.turning = false;
+    output.lane_offset_override = std::numeric_limits<double>::quiet_NaN();
+    output.width_override = std::numeric_limits<double>::quiet_NaN();
     output.segment_distance = local_distance;
     output.segment_length = leg.length;
     if (leg.reverse) {
@@ -544,6 +454,16 @@ bool sample_turn_connector(ActivitySource& source,
     output = progress < 0.5 ? start : finish;
     output.sample.point = curve_point;
     output.sample.tangent = curve_tangent;
+    const auto* start_layout=source.layout(start.segment->id);
+    const auto* finish_layout=source.layout(finish.segment->id);
+    if(start_layout || finish_layout) {
+        const auto lane=[&](const auto& pose,const auto* layout) {
+            return layout?(pose.reverse?layout->reverse_lane_offset:layout->forward_lane_offset):
+                profile_lane_offset(pose.segment->profile);
+        };
+        output.lane_offset_override=std::lerp(lane(start,start_layout),lane(finish,finish_layout),progress);
+        output.width_override=std::lerp(source.width(*start.segment),source.width(*finish.segment),progress);
+    }
     output.turning = std::abs(start.sample.tangent.x * finish.sample.tangent.y -
         start.sample.tangent.y * finish.sample.tangent.x) > 0.025;
     return true;
@@ -577,8 +497,7 @@ bool sample_route(ActivitySource& source, const AnalyticalRoute& route,
             const auto* first_segment = source.find_segment(first.segment);
             const auto* second_segment = source.find_segment(second.segment);
             if (first_segment == nullptr || second_segment == nullptr) return 0.0;
-            const auto road_scale = std::max(profile_width(first_segment->profile),
-                profile_width(second_segment->profile));
+            const auto road_scale = std::max(source.width(*first_segment),source.width(*second_segment));
             return std::min({std::clamp(road_scale * 0.42, 4.0, 9.0),
                 first.length * 0.24, second.length * 0.24});
         };
@@ -619,7 +538,102 @@ struct ActorCandidate {
     double travelled_metres = 0.0;
     double steering = 0.0;
     bool origin_reverse = false;
+    double sidewalk_height = .14;
+    transport::RoadSegmentId destination_segment = 0U;
+    double speed_metres_per_second = 0.0;
+    double previous_travelled_metres = 0.0;
+    double phase_metres = 0.0;
+    double road_width = 0.0;
+    double layout_lane_offset = std::numeric_limits<double>::quiet_NaN();
+    double layout_pedestrian_offset = std::numeric_limits<double>::quiet_NaN();
 };
+
+void apply_actor_road_layout(ActorCandidate& actor,const ActivitySource& source) {
+    const auto* layout=source.layout(actor.pose.segment->id);
+    if(layout==nullptr) {
+        actor.road_width=std::isfinite(actor.pose.width_override)?actor.pose.width_override:
+            profile_width(actor.pose.segment->profile);
+        actor.layout_lane_offset=std::isfinite(actor.pose.lane_offset_override)?actor.pose.lane_offset_override:
+            profile_lane_offset(actor.pose.segment->profile);
+        actor.layout_pedestrian_offset=std::numeric_limits<double>::quiet_NaN();
+        return;
+    }
+    actor.road_width=std::isfinite(actor.pose.width_override)?actor.pose.width_override:layout->total_width;
+    actor.layout_lane_offset=std::isfinite(actor.pose.lane_offset_override)?actor.pose.lane_offset_override:
+        actor.pose.reverse?layout->reverse_lane_offset:layout->forward_lane_offset;
+    const auto side=((actor.stable_id>>7U)&1U)==0U?-1.0:1.0;
+    const auto source_side=actor.pose.reverse?-side:side;
+    const auto source_offset=source_side<0?layout->minimum_walk_offset:layout->maximum_walk_offset;
+    actor.layout_pedestrian_offset=actor.pose.reverse?-source_offset:source_offset;
+    actor.sidewalk_height=layout->sidewalk_height;
+}
+
+double actor_lane_offset(const ActorCandidate& actor) {
+    return std::isfinite(actor.layout_lane_offset)?actor.layout_lane_offset:
+        profile_lane_offset(actor.pose.segment->profile);
+}
+
+double actor_pedestrian_offset(const ActorCandidate& actor) {
+    if(std::isfinite(actor.layout_pedestrian_offset))return actor.layout_pedestrian_offset;
+    const auto half_width=(actor.road_width>0?actor.road_width:
+        profile_width(actor.pose.segment->profile))*.5;
+    const auto side=((actor.stable_id>>7U)&1U)==0U?-1.0:1.0;
+    return std::max(half_width-.95,actor_lane_offset(actor)+1.5)*side;
+}
+
+void follow_driveway_sidewalks(std::vector<ActorCandidate>& pedestrians,
+    ActivitySource& source, std::span<const RoadDrivewayAccess> accesses) {
+    struct Opening { double station, half_width, side; };
+    std::unordered_map<transport::RoadSegmentId,std::vector<Opening>> openings;
+    for(const auto& access:accesses) {
+        if(!std::isfinite(access.width) || access.width<1.5 ||
+            !std::isfinite(access.center.x) || !std::isfinite(access.center.y))continue;
+        const auto* segment=source.find_segment(access.segment_id);
+        if(!segment || segment->grade!=transport::RoadGrade::AtGrade)continue;
+        const auto* from=source.find_node(segment->from_node);
+        const auto* to=source.find_node(segment->to_node);
+        if(!from || !to)continue;
+        const auto& [points,distances]=source.path(*segment,from->position,to->position);
+        if(points.size()<2)continue;
+        double best=std::numeric_limits<double>::infinity(),station=0,lateral=0;
+        for(std::size_t i=1;i<points.size();++i) {
+            const double dx=points[i].x-points[i-1].x,dz=points[i].y-points[i-1].y;
+            const double length=std::hypot(dx,dz);
+            if(length<1.e-8)continue;
+            const double px=access.center.x-points[i-1].x,pz=access.center.y-points[i-1].y;
+            const double t=std::clamp((px*dx+pz*dz)/(length*length),0.,1.);
+            const double distance=std::hypot(px-t*dx,pz-t*dz);
+            if(distance>=best)continue;
+            best=distance;station=std::lerp(distances[i-1],distances[i],t);
+            lateral=(pz*dx-px*dz)/length;
+        }
+        const auto width=source.width(*segment);
+        const double half=access.width*.5;
+        if(std::abs(lateral)<1.e-8 || best>width*.5+12. ||
+            station-half-road_driveway_transition_length<distances.front() ||
+            station+half+road_driveway_transition_length>distances.back())continue;
+        openings[segment->id].push_back({station,half,lateral<0?-1.:1.});
+    }
+    for(auto& actor:pedestrians) {
+        if(const auto* layout=source.layout(actor.pose.segment->id);layout && layout->sidewalk_height<=0.0)continue;
+        const auto found=openings.find(actor.pose.segment->id);
+        if(found==openings.end() || actor.pose.turning)continue;
+        const double normal_height=road_sidewalk_render_height(
+            transport::road_corridor_type(actor.pose.segment->profile).total_width);
+        actor.sidewalk_height=normal_height;
+        // Entrances are measured in the source road direction; a returning
+        // pedestrian's local side is reversed along with its route tangent.
+        const double travel_side=((actor.stable_id>>7U)&1U)==0U?-1.:1.;
+        const double side=actor.pose.reverse?-travel_side:travel_side;
+        for(const auto& opening:found->second) {
+            if(opening.side*side<=0)continue;
+            const double blend=std::clamp((std::abs(actor.pose.segment_distance-opening.station)-
+                opening.half_width)/road_driveway_transition_length,0.,1.);
+            actor.sidewalk_height=std::min(actor.sidewalk_height,
+                road_driveway_sidewalk_height+blend*(normal_height-road_driveway_sidewalk_height));
+        }
+    }
+}
 
 enum class VehicleVisualStyle : std::uint8_t {
     Kei = 0U,
@@ -632,11 +646,7 @@ enum class VehicleVisualStyle : std::uint8_t {
 };
 
 struct VehicleDimensions {
-    double length = 4.2;
-    double width = 1.78;
-    double body_height = 0.62;
-    double cabin_length = 2.22;
-    double cabin_height = 0.55;
+    double length, width, wheelbase;
 };
 
 VehicleVisualStyle vehicle_style(const ActorCandidate& actor) noexcept {
@@ -647,16 +657,15 @@ VehicleVisualStyle vehicle_style(const ActorCandidate& actor) noexcept {
 }
 
 VehicleDimensions vehicle_dimensions(const ActorCandidate& actor) noexcept {
-    switch (vehicle_style(actor)) {
-    case VehicleVisualStyle::Kei: return {3.32, 1.48, 0.50, 2.55, 0.88};
-    case VehicleVisualStyle::Hatchback: return {3.95, 1.72, 0.58, 2.08, 0.62};
-    case VehicleVisualStyle::Wagon: return {4.55, 1.80, 0.60, 2.70, 0.58};
-    case VehicleVisualStyle::Van: return {5.05, 1.90, 0.62, 3.10, 0.98};
-    case VehicleVisualStyle::Truck: return {6.20, 2.25, 0.62, 1.85, 1.50};
-    case VehicleVisualStyle::KeiTruck: return {3.39, 1.47, 0.54, 1.20, 0.99};
-    case VehicleVisualStyle::Sedan:
-    default: return {4.20, 1.78, 0.62, 2.22, 0.55};
+    const auto style=vehicle_style(actor);
+    if(style==VehicleVisualStyle::Sedan)
+        return {product::liftback::length,product::liftback::width,2.75};
+    if(style==VehicleVisualStyle::Kei || style==VehicleVisualStyle::Hatchback || style==VehicleVisualStyle::Wagon) {
+        const auto& d=product::passenger_fleet::dimensions_for(static_cast<std::uint8_t>(style));
+        return {d.length,d.width,d.wheelbase};
     }
+    const auto d=product::commercial_fleet::dimensions(static_cast<std::uint8_t>(style));
+    return {d.length,d.width,d.wheelbase};
 }
 
 std::uint32_t road_lighting_metadata(const ActorCandidate& actor) noexcept {
@@ -685,7 +694,7 @@ VehicleFootprint vehicle_footprint(const ActorCandidate& actor,
     ActivityTerrain& terrain, bool padded) {
     const auto& sample = actor.pose.sample;
     const auto& segment = *actor.pose.segment;
-    const auto lane_offset = profile_lane_offset(segment.profile);
+    const auto lane_offset = actor_lane_offset(actor);
     // The tangent's positive normal points to the actor's left. Japanese
     // traffic keeps that side in both directions, including collision checks.
     const auto lateral = lane_offset;
@@ -729,42 +738,6 @@ bool overlaps(const VehicleFootprint& left, const VehicleFootprint& right) noexc
 // Coarse templates are complete solids, never subsets of the near mesh's
 // triangles. Each loft ring is joined and both ends are capped so distance
 // transitions cannot expose holes in the body, cabin, wheels or people.
-void append_actor_lod_loft(product::Builder& builder,
-    std::span<const product::Section> sections, unsigned sides,
-    product::Color color, const product::Color* roof = nullptr) {
-    const auto point = [&](std::size_t ring, unsigned side) {
-        const auto& section = sections[ring];
-        const double angle = 6.283185307179586 * side / sides;
-        const auto shape = [&](double v) {
-            return std::copysign(std::pow(std::abs(v), section.curvature), v);
-        };
-        return product::Point{section.x, (section.top + section.bottom) * .5 +
-            (section.top - section.bottom) * .5 * shape(std::sin(angle)),
-            section.half_width * shape(std::cos(angle))};
-    };
-    for (std::size_t ring = 0; ring + 1 < sections.size(); ++ring) {
-        for (unsigned side = 0; side < sides; ++side) {
-            auto surface = builder;
-            const bool painted_roof = roof != nullptr &&
-                side >= sides / 8 && side < sides * 3 / 8;
-            if (painted_roof)
-                surface.flags = vehicle_material_with(surface.flags, vehicle_material_paint);
-            surface.quad(point(ring, side), point(ring + 1, side),
-                point(ring + 1, (side + 1) % sides), point(ring, (side + 1) % sides),
-                painted_roof ? *roof : color);
-        }
-    }
-    for (const auto ring : {std::size_t{0}, sections.size() - 1}) {
-        const auto& section = sections[ring];
-        const product::Point center{section.x, (section.top + section.bottom) * .5, 0};
-        for (unsigned side = 0; side < sides; ++side) {
-            auto a = point(ring, side), b = point(ring, (side + 1) % sides);
-            if (ring == 0) builder.triangle(center, a, b, color);
-            else builder.triangle(center, b, a, color);
-        }
-    }
-}
-
 void append_pedestrian_lod(product::Builder& builder, const ActorCandidate& actor,
     product::Color clothes, std::uint32_t lod) {
     const unsigned sides = lod == 1U ? 6U : 4U;
@@ -795,7 +768,12 @@ void append_pedestrian_lod(product::Builder& builder, const ActorCandidate& acto
         const auto foot = product::walking_foot(actor.travelled_metres, right);
         const double side = right ? 1.0 : -1.0;
         limb({0,.80,side*.09}, {foot.x,.10+foot.lift,side*.09}, .075, trousers);
-        limb({0,1.25,side*.23}, {-foot.x*.55,.83,side*.25}, .061, clothes);
+        const auto activity=splitmix64(actor.stable_id)%6U;
+        const product::Point wrist=right && activity==3U ? product::Point{.31,1.30,.13} :
+            right && activity==4U ? product::Point{.22,1.41,.25} :
+            right && activity==5U ? product::Point{.06,.88,.30} :
+            product::Point{-foot.x*.55,.83,side*.25};
+        limb({0,1.25,side*.23}, wrist, .061, clothes);
         if (lod == 1U)
             product::person_volume(builder, {foot.x+.045,.07+foot.lift,side*.09},
                 {.14,.055,.07}, shoes, {0,1,0}, 4, 3);
@@ -820,83 +798,53 @@ void append_pedestrian_identity(product::Builder& builder, const ActorCandidate&
         // A modest brim gives the older civilian cohort a different profile.
         product::person_volume(builder,{.025,1.725,0},{.13,.027,.145},
             {.31F,.30F,.27F,alpha},{0,1,0},sides,3);
-    }
-}
-
-void append_vehicle_lod(product::Builder& builder, const ActorCandidate& actor,
-    product::Color color, std::uint32_t lod) {
-    const auto dimensions = vehicle_dimensions(actor);
-    const auto style = vehicle_style(actor);
-    const double l = dimensions.length * .5, w = dimensions.width * .5;
-    const unsigned sides = lod == 1U ? 12U : 8U;
-    const product::Color glass{.035F,.105F,.145F,color[3]};
-    const product::Color tyre{.035F,.042F,.046F,color[3]};
-    auto roof = color;
-    for (unsigned c = 0; c < 3; ++c) roof[c] *= .82F;
-    const std::array<product::Section, 4> body{{
-        {-l,.29,.62,w*.84}, {-l*.68,.24,.80,w},
-        {l*.65,.24,.78,w}, {l,.30,.57,w*.84}}};
-    append_actor_lod_loft(builder, body, sides, color);
-    auto windows = builder;
-    windows.flags = vehicle_material_with(windows.flags, vehicle_material_glass);
-    const bool kei_truck = style == VehicleVisualStyle::KeiTruck;
-    const bool truck = style == VehicleVisualStyle::Truck || kei_truck;
-    const bool van = style == VehicleVisualStyle::Van;
-    const bool kei = style == VehicleVisualStyle::Kei;
-    const double rear = truck ? l - (kei_truck ? 1.20 : 1.86) :
-        -l * (style == VehicleVisualStyle::Sedan ? .68 : kei ? .86 : .79);
-    const double rear_roof = truck ? rear + .08 :
-        -l * (style == VehicleVisualStyle::Sedan ? .40 : kei ? .80 : .62);
-    const double front_roof = truck || van ? l - .35 : kei ? l * .69 : .38;
-    const double front = truck || van ? l - .08 : kei ? l * .83 : l * .58;
-    const double top = kei_truck ? 1.83 : truck ? 2.14 : van ? 2.02 : .81 + dimensions.cabin_height;
-    const std::array<product::Section, 4> cabin{{
-        {rear,.735,.80,w*.75,.56}, {rear_roof,.76,top,w*.80,.56},
-        {front_roof,.76,top-.035,w*.80,.56}, {front,.735,.81,w*.75,.56}}};
-    append_actor_lod_loft(windows, cabin, sides, glass, &roof);
-    if (truck) {
-        const std::array<product::Section, 2> cargo{{
-            {-l+.10,.82,kei_truck ? 1.03 : 2.67,w,.22},
-            {rear-.03,.82,kei_truck ? 1.03 : 2.67,w,.22}}};
-        append_actor_lod_loft(builder, cargo, 4, roof);
-    }
-    // Four capped polygonal cylinders retain round wheel silhouettes.
-    for (double axle : {-dimensions.length*.30, dimensions.length*.30}) {
-        for (double side : {-1.0, 1.0}) {
-            auto wheel = builder;
-            wheel.flags = vehicle_material_with(wheel.flags, vehicle_material_rubber);
-            const unsigned segments = lod == 1U ? 12U : 4U;
-            const double radius = actor.freight ? .37 : .31;
-            const auto point = [&](unsigned index, double depth) {
-                const double angle = 6.283185307179586 * index / segments + .7853981633974483;
-                return product::Point{axle + radius*std::cos(angle),
-                    radius + radius*std::sin(angle), side*(w*.97+depth)};
-            };
-            for (unsigned i = 0; i < segments; ++i) {
-                const auto j = (i+1)%segments;
-                auto a=point(i,-.10), b=point(j,-.10), c=point(j,.10), d=point(i,.10);
-                if (side > 0) wheel.quad(a,b,c,d,tyre);
-                else wheel.quad(d,c,b,a,tyre);
-                for (double depth : {-.10,.10}) {
-                    const product::Point center{axle,radius,side*(w*.97+depth)};
-                    auto p=point(i,depth), q=point(j,depth);
-                    if (side*depth < 0) wheel.triangle(center,q,p,tyre);
-                    else wheel.triangle(center,p,q,tyre);
+    } else if (palette == 3U) {
+        // A phone held above the bent wrist, with a separate pale screen.
+        // Both casing and screen are closed thin solids: the pedestrian
+        // compact LOD contract deliberately disallows open floating inlays.
+        const auto solid=[&](double x,double y,double z,double hx,double hy,double hz,
+                             product::Color tint) {
+            for(unsigned axis=0;axis<3U;++axis)for(double side:{-1.0,1.0}) {
+                const unsigned a=(axis+1U)%3U,c=(axis+2U)%3U;
+                const product::Point center{x,y,z},half{hx,hy,hz};
+                const auto first=static_cast<std::uint32_t>(builder.mesh.vertices.size());
+                product::Point normal{};normal[axis]=side;
+                for(const auto uv:std::array<std::array<double,2>,4>{{{-1,-1},{1,-1},{1,1},{-1,1}}}) {
+                    auto p=center;p[axis]+=side*half[axis];p[a]+=uv[0]*half[a];p[c]+=uv[1]*half[c];
+                    builder.vertex(p,normal,tint);
                 }
+                if(side>0)builder.mesh.indices.insert(builder.mesh.indices.end(),
+                    {first,first+1U,first+2U,first,first+2U,first+3U});
+                else builder.mesh.indices.insert(builder.mesh.indices.end(),
+                    {first,first+2U,first+1U,first,first+3U,first+2U});
             }
+        };
+        solid(.322,1.36,.130,.006,.060,.036,{.025F,.031F,.038F,alpha});
+        solid(.329,1.361,.130,.001,.047,.028,{.30F,.43F,.48F,alpha});
+    } else if (palette == 4U) {
+        // Open sun/rain umbrella: ribs and a shallow faceted canopy preserve
+        // the recognisable silhouette at normal street-camera distances.
+        product::person_volume(builder,{.22,1.78,.25},{.011,.40,.011},
+            {.39F,.42F,.43F,alpha},{0,1,0},sides,3);
+        const unsigned segments=lod==0U?12U:8U;
+        for(unsigned i=0;i<segments;++i) {
+            const auto a=i*2.0*std::numbers::pi/segments;
+            const auto c=(i+1U)*2.0*std::numbers::pi/segments;
+            const product::Point center{.22,2.20,.25};
+            const product::Point underside{.22,2.175,.25};
+            const product::Point p{.22+.59*std::cos(a),2.00,.25+.59*std::sin(a)};
+            const product::Point q{.22+.59*std::cos(c),2.00,.25+.59*std::sin(c)};
+            const product::Color canopy{.36F,.40F,.47F,alpha};
+            builder.triangle(center,q,p,canopy);builder.triangle(underside,p,q,canopy);
         }
-    }
-    for (double end : {-1.0,1.0}) for (double side : {-1.0,1.0}) {
-        auto lamp = builder;
-        lamp.code = road_activity_lamp_visual_code;
-        const product::Color tint = end > 0 ? product::Color{1,.91F,.66F,color[3]} :
-            product::Color{.95F,.05F,.025F,color[3]};
-        const double center = end*(l+.02);
-        const std::array<product::Section,2> lens{{
-            {center-.015,.43,.54,.12}, {center+.015,.43,.54,.12}}};
-        lamp.x -= std::sin(lamp.heading)*side*w*.56;
-        lamp.z += std::cos(lamp.heading)*side*w*.56;
-        append_actor_lod_loft(lamp,lens,3,tint);
+    } else {
+        // White translucent-looking shopping sack stays opaque for the
+        // actor interpolation path. Thin handle loops join it to the hand.
+        product::person_volume(builder,{.06,.60,.30},{.15,.21,.075},
+            {.78F,.77F,.69F,alpha},{0,1,0},sides,4);
+        for(double side:{-.075,.075})
+            product::person_volume(builder,{.06+side,.805,.30},{.012,.081,.012},
+                {.76F,.75F,.67F,alpha},{0,1,0},4U,3U);
     }
 }
 
@@ -904,505 +852,51 @@ void append_actor(RoadRenderMesh& mesh, const ActorCandidate& actor,
     ActivityTerrain& terrain, std::uint32_t lod = 0U) {
     const auto& sample = actor.pose.sample;
     const auto& segment = *actor.pose.segment;
-    const auto road_half_width = profile_width(segment.profile) * 0.5;
-    const auto lane_offset = profile_lane_offset(segment.profile);
+    const auto road_half_width = (actor.road_width>0?actor.road_width:profile_width(segment.profile)) * 0.5;
+    const auto lane_offset = actor_lane_offset(actor);
     auto color = actor.color;
     color[3] = static_cast<float>(std::clamp(actor.alpha, 0.0, 1.0));
     if (actor.pedestrian) {
-        const auto pedestrian_offset = std::max(road_half_width - 0.95, lane_offset + 1.5);
-        const auto side = ((actor.stable_id >> 7U) & 1U) == 0U ? -1.0 : 1.0;
-        const auto x = sample.point.x - sample.tangent.y * pedestrian_offset * side;
-        const auto z = sample.point.y + sample.tangent.x * pedestrian_offset * side;
-        const auto elevation = visual_elevation(segment, sample, terrain) + 0.14;
+        const auto pedestrian_offset = actor_pedestrian_offset(actor);
+        const auto x = sample.point.x - sample.tangent.y * pedestrian_offset;
+        const auto z = sample.point.y + sample.tangent.x * pedestrian_offset;
+        const auto elevation = visual_elevation(segment, sample, terrain) + actor.sidewalk_height;
         const auto heading = std::atan2(sample.tangent.y, sample.tangent.x);
-        const auto original_side = actor.pose.reverse ? -side : side;
+        const auto original_offset = actor.pose.reverse ? -pedestrian_offset : pedestrian_offset;
         const auto road_lateral = static_cast<float>(std::clamp(
-            original_side * pedestrian_offset / road_half_width, -1.25, 1.25));
+            original_offset / road_half_width, -1.25, 1.25));
         const auto lighting_profile = road_visual_profile_code(segment.profile);
         const auto lighting_metadata = road_lighting_metadata(actor);
         product::Builder person{mesh,x,elevation,z,heading,road_activity_actor_visual_code,
             lighting_profile,lighting_metadata,road_lateral,static_cast<float>(actor.pose.segment_distance)};
         if (lod == 0U)
-            product::append_pedestrian(person,actor.travelled_metres,actor.stable_id,color);
+            product::append_pedestrian(person,actor.travelled_metres,actor.stable_id,color,true,
+                static_cast<unsigned>(splitmix64(actor.stable_id)%6U));
         else append_pedestrian_lod(person,actor,color,lod);
         append_pedestrian_identity(person,actor,lod);
         return;
     }
 
-    const auto normal_x = -sample.tangent.y;
-    const auto normal_z = sample.tangent.x;
-    const auto lateral = lane_offset;
-    const auto x = sample.point.x + normal_x * lateral;
-    const auto z = sample.point.y + normal_z * lateral;
+    const auto x = sample.point.x - sample.tangent.y * lane_offset;
+    const auto z = sample.point.y + sample.tangent.x * lane_offset;
     const auto heading = std::atan2(sample.tangent.y, sample.tangent.x);
     const auto elevation = visual_elevation(segment, sample, terrain);
     const auto style = vehicle_style(actor);
-    const auto dimensions = vehicle_dimensions(actor);
-    const auto vehicle_length = dimensions.length;
-    const auto vehicle_width = dimensions.width;
     const auto lighting_profile = road_visual_profile_code(segment.profile);
-    const auto lighting_metadata = road_lighting_metadata(actor);
     const auto road_lateral = static_cast<float>((actor.pose.reverse ?
         -lane_offset : lane_offset) / road_half_width);
-    if (lod != 0U) {
-        product::Builder body{mesh,x,elevation,z,heading,road_activity_actor_visual_code,
-            lighting_profile|(1U<<8U)|vehicle_material_paint,lighting_metadata,road_lateral,
-            static_cast<float>(actor.pose.segment_distance)};
-        append_vehicle_lod(body,actor,color,lod);
-        return;
-    }
-    const auto append_vehicle_part = [&](double longitudinal, double side,
-        double base_y, double length, double width, double height,
-        const std::array<float, 4>& part_color,
-        std::uint32_t material = vehicle_material_paint,bool sculpted=true) {
-        append_prism(mesh,
-            x + sample.tangent.x * longitudinal + normal_x * side,
-            z + sample.tangent.y * longitudinal + normal_z * side,
-            base_y, heading, length, width, height, part_color,
-            road_activity_actor_visual_code, lighting_profile | (1U << 8U) | material, lighting_metadata,
-            road_lateral, static_cast<float>(actor.pose.segment_distance), sculpted);
-    };
-    const std::array<float, 4> tyre{0.035F, 0.042F, 0.046F, color[3]};
-    const std::array<float, 4> glass{0.035F, 0.105F, 0.145F, color[3]};
-    const std::array<float, 4> bumper{0.22F, 0.24F, 0.25F, color[3]};
-    auto roof = color;
-    roof[0] *= 0.76F; roof[1] *= 0.80F; roof[2] *= 0.86F;
-    if (!actor.freight) {
-        product::Builder body{mesh,x,elevation,z,heading,road_activity_actor_visual_code,
-            lighting_profile|(1U<<8U)|vehicle_material_paint,lighting_metadata,road_lateral,
-            static_cast<float>(actor.pose.segment_distance)};
-        const double l=vehicle_length*.5,w=vehicle_width*.5;
-        const std::array<product::Section,8> lower{{
-            {-l,.28,.64,w*.84},{-l+.14,.22,.75,w*.96},
-            {-l*.68,.22,.80,w},{-l*.32,.22,.82,w},
-            {l*.25,.22,.81,w},{l*.65,.22,.76,w*.99},
-            {l-.12,.26,.64,w*.94},{l,.31,.55,w*.83}}};
-        // Cut actual wheel clearance into the body, rather than overlaying
-        // tyres on a solid rounded box. Dense longitudinal rings preserve
-        // the arch silhouette at ground-camera distance.
-        std::vector<product::Section> wheel_clearance;
-        for(unsigned i=0;i<=108;++i) {
-            const double px=std::lerp(-l,l,i/108.0);
-            std::size_t ring=0;
-            while(ring+2<lower.size() && px>lower[ring+1].x) ++ring;
-            const auto& a=lower[ring];const auto& b=lower[ring+1];
-            const double t=std::clamp((px-a.x)/(b.x-a.x),0.0,1.0);
-            auto bottom=std::lerp(a.bottom,b.bottom,t);
-            for(const double axle : {-vehicle_length*.30,vehicle_length*.30}) {
-                const double d=std::abs(px-axle),r=.365;
-                if(d<r) bottom=std::max(bottom,.30+std::sqrt(r*r-d*d));
-            }
-            wheel_clearance.push_back({px,bottom,std::lerp(a.top,b.top,t),
-                std::lerp(a.half_width,b.half_width,t)});
-        }
-        product::loft(body,wheel_clearance,color);
-        // Sloped A/C pillars and one continuous curved roof; no black boxes
-        // protrude beyond the painted shell.
-        const bool kei=style==VehicleVisualStyle::Kei;
-        const double rear=style==VehicleVisualStyle::Sedan ? -l*.68 : kei ? -l*.90 : -l*.79;
-        const double rear_roof=style==VehicleVisualStyle::Sedan ? -l*.40 : kei ? -l*.83 : -l*.62;
-        const double roof_y=.81+dimensions.cabin_height;
-        std::array<product::Section,6> cabin{{
-            {rear,.735,.765,w*.68},{rear_roof,.76,roof_y-.035,w*.78},
-            {kei ? -l*.35 : -.22,.76,roof_y,w*.80},
-            {kei ? l*.65 : .38,.76,roof_y-.035,w*.77},
-            {l*(kei ? .78 : .55),.75,.81,w*.77},
-            {l*(kei ? .81 : .58),.735,.765,w*.68}}};
-        for(auto& section:cabin) section.curvature=.56;
-        product::loft(body,cabin,roof);
-        auto windows=body; windows.flags=vehicle_material_with(windows.flags,vehicle_material_glass);
-        // Follow the same cross-section facets as the shell. A planar pane
-        // intersects a rounded roof and becomes paint-coloured at its centre.
-        const auto windscreen=[&](const product::Section& from,const product::Section& to) {
-            const auto point=[&](double t,double angle) {
-                const double a=angle*3.141592653589793/16.0;
-                const auto shape=[&](double v) { return std::copysign(std::pow(std::abs(v),std::lerp(from.curvature,to.curvature,t)),v); };
-                const auto bottom=std::lerp(from.bottom,to.bottom,t);
-                const auto top=std::lerp(from.top,to.top,t);
-                return product::Point{std::lerp(from.x,to.x,t),
-                    (top+bottom)*.5+(top-bottom)*.5*shape(std::sin(a))+.008,
-                    std::lerp(from.half_width,to.half_width,t)*shape(std::cos(a))};
-            };
-            for(unsigned a=4;a<12;++a)
-                windows.quad(point(.08,a),point(.92,a),point(.92,a+1),point(.08,a+1),glass);
-            auto seal=body;seal.flags=vehicle_material_with(seal.flags,vehicle_material_plastic);
-            const auto raised=[&](double t,double a) {auto p=point(t,a);p[1]+=.012;return p;};
-            const auto seal_quad=[&](product::Point p,product::Point q,product::Point r,product::Point s) {
-                const double up=(q[2]-p[2])*(r[0]-p[0])-(q[0]-p[0])*(r[2]-p[2]);
-                if(up>=0) seal.quad(p,q,r,s,tyre);else seal.quad(s,r,q,p,tyre);
-            };
-            for(unsigned a=4;a<12;++a) for(const double edge:{.08,.92}) {
-                const double outside=edge<.5?.045:.955;
-                seal_quad(raised(edge,a),raised(outside,a),raised(outside,a+1),raised(edge,a+1));
-            }
-            for(const double a:{4.,12.}) {
-                const double outside=a<8?3.82:12.18;
-                seal_quad(raised(.08,a),raised(.92,a),raised(.92,outside),raised(.08,outside));
-            }
-        };
-        windscreen(cabin[3],cabin[4]);
-        windscreen(cabin[0],cabin[1]);
-        for(const double side : {-1.,1.}) {
-            // Project the side glazing onto each authored cabin facet. The
-            // old planar quadrilaterals intersected the curved C/B pillars.
-            const auto side_window=[&](double back,double front) {
-                const auto sample=[&](double px,double angle) {
-                    std::size_t ring=0;
-                    while(ring+2<cabin.size() && px>cabin[ring+1].x) ++ring;
-                    const auto& a=cabin[ring];const auto& b=cabin[ring+1];
-                    const double t=std::clamp((px-a.x)/(b.x-a.x),0.0,1.0);
-                    const auto shape=[&](double v){return std::copysign(std::pow(std::abs(v),std::lerp(a.curvature,b.curvature,t)),v);};
-                    const double bottom=std::lerp(a.bottom,b.bottom,t),top=std::lerp(a.top,b.top,t);
-                    return product::Point{px,(top+bottom)*.5+(top-bottom)*.5*shape(std::sin(angle)),
-                        side*(std::lerp(a.half_width,b.half_width,t)*shape(std::cos(angle))+.009)};
-                };
-                std::vector<double> rings{back};
-                for(const auto& section:cabin) if(section.x>back && section.x<front) rings.push_back(section.x);
-                rings.push_back(front);
-                auto seal=body;seal.flags=vehicle_material_with(seal.flags,vehicle_material_plastic);
-                const auto raised=[&](double px,double theta){auto p=sample(px,theta);p[2]+=side*.014;return p;};
-                const auto seal_quad=[&](product::Point p,product::Point q,product::Point r,product::Point s) {
-                    const double outward=(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
-                    if(outward*side>=0) seal.quad(p,q,r,s,tyre);else seal.quad(s,r,q,p,tyre);
-                };
-                constexpr double low=-3.141592653589793/16,high=3.141592653589793/4;
-                for(std::size_t r=1;r<rings.size();++r) for(const double edge:{low,high}) {
-                    const double outside=edge<0?edge-.045:edge+.045;
-                    seal_quad(raised(rings[r-1],edge),raised(rings[r],edge),raised(rings[r],outside),raised(rings[r-1],outside));
-                }
-                for(const double edge:{back,front}) {
-                    const double outside=edge==back?edge-.024:edge+.024;
-                    for(int j=-1;j<4;++j) {
-                        const double a=j*3.141592653589793/16,b=(j+1)*3.141592653589793/16;
-                        seal_quad(raised(edge,a),raised(outside,a),raised(outside,b),raised(edge,b));
-                    }
-                }
-                for(std::size_t r=1;r<rings.size();++r) for(int j=-1;j<4;++j) {
-                    const double a=j*3.141592653589793/16,b=(j+1)*3.141592653589793/16;
-                    const auto p=sample(rings[r-1],a),q=sample(rings[r],a);
-                    const auto s=sample(rings[r],b),t=sample(rings[r-1],b);
-                    const auto normal=[&](double px,double theta) {
-                        const auto left=sample(px-.001,theta),right=sample(px+.001,theta);
-                        const auto down=sample(px,theta-.001),up=sample(px,theta+.001);
-                        product::Point u{},v{};
-                        for(unsigned k=0;k<3;++k){u[k]=right[k]-left[k];v[k]=up[k]-down[k];}
-                        return product::unit({side*(u[1]*v[2]-u[2]*v[1]),
-                            side*(u[2]*v[0]-u[0]*v[2]),side*(u[0]*v[1]-u[1]*v[0])});
-                    };
-                    const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
-                    windows.vertex(p,normal(rings[r-1],a),glass);
-                    windows.vertex(q,normal(rings[r],a),glass);
-                    windows.vertex(s,normal(rings[r],b),glass);
-                    windows.vertex(t,normal(rings[r-1],b),glass);
-                    if(side>0) mesh.indices.insert(mesh.indices.end(),{base,base+1,base+2,base,base+2,base+3});
-                    else mesh.indices.insert(mesh.indices.end(),{base+3,base+2,base,base+2,base+1,base});
-                }
-            };
-            side_window(rear_roof+.10,-.15);
-            side_window(-.065,cabin[3].x-.04);
-            product::vehicle_mirror(body,.49,.953,side*w,color);
-            for(const double door : {-.64,.44})
-                append_vehicle_part(door,side*w*1.006,elevation+.74,.15,.018,.035,bumper,vehicle_material_metal);
-            body.wheel(-vehicle_length*.30,side*w,.30,.19,actor.travelled_metres,0,color[3]);
-            body.wheel(vehicle_length*.30,side*w,.30,.19,actor.travelled_metres,actor.steering,color[3]);
-            auto trim=body; trim.flags=vehicle_material_with(trim.flags,vehicle_material_plastic);
-            for(const double axle : {-vehicle_length*.30,vehicle_length*.30}) {
-                for(unsigned j=0;j<16;++j) {
-                    const double a=j*3.141592653589793/16,b=(j+1)*3.141592653589793/16;
-                    const auto point=[&](double r,double theta){return product::Point{
-                        axle+r*std::cos(theta),.30+r*std::sin(theta),side*(w+.008)};};
-                    const auto p=point(.364,a),q=point(.385,a),s=point(.385,b),t=point(.364,b);
-                    if(side>0) trim.quad(p,q,s,t,tyre);else trim.quad(t,s,q,p,tyre);
-                    auto outer_a=point(.401,a),outer_b=point(.401,b);
-                    outer_a[2]-=side*.040;outer_b[2]-=side*.040;
-                    if(side>0) body.quad(q,outer_a,outer_b,s,color);else body.quad(s,outer_b,outer_a,q,color);
-                }
-            }
-            // Rocker sill and door shut lines are physical trim, not painted
-            // stripes baked into the body colour.
-            append_vehicle_part(0,side*w*.99,elevation+.225,vehicle_length*.38,.035,.055,tyre,vehicle_material_plastic);
-            append_vehicle_part(-.105,side*w*1.005,elevation+.32,.006,.008,.45,tyre,vehicle_material_plastic);
-        }
-        append_vehicle_part(l+.018,0,elevation+.34,.045,vehicle_width*.47,.16,tyre,vehicle_material_plastic);
-        for(unsigned grille=0;grille<4;++grille)
-            append_vehicle_part(l+.045,0,elevation+.352+grille*.035,.012,vehicle_width*.43,.009,bumper,vehicle_material_metal);
-        append_vehicle_part(l+.055,0,elevation+.295,.016,.34,.10,bumper,vehicle_material_metal);
-        append_vehicle_part(-l-.005,0,elevation+.40,.016,.34,.10,bumper,vehicle_material_metal);
-        for(const double side : {-1.,1.}) {
-            // Rounded recessed lamp apertures: eight-corner chamfered bezels
-            // surround the existing luminous lenses without new material IDs.
-            auto housing=body;housing.flags=vehicle_material_with(housing.flags,vehicle_material_plastic);
-            constexpr std::array<std::array<double,2>,8> outline{{
-                {{-.80,-1}},{{.80,-1}},{{1,-.60}},{{1,.60}},
-                {{.80,1}},{{-.80,1}},{{-1,.60}},{{-1,-.60}}}};
-            for(const double end:{-1.,1.}) {
-                const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
-                for(unsigned ring=0;ring<2;++ring) for(const auto& p:outline) {
-                    const double size=ring?.84:1;
-                    housing.vertex({end*(l+(ring?.063:-.010)),.485+p[1]*.075*size,side*w*.56+p[0]*.170*size},
-                        {end,p[1]*.35,p[0]*.35},tyre);
-                }
-                for(unsigned i=0;i<8;++i) {
-                    const auto a=base+i,b=base+(i+1)%8;
-                    if(end>0) mesh.indices.insert(mesh.indices.end(),{a+8,b+8,a,b+8,b,a});
-                    else mesh.indices.insert(mesh.indices.end(),{a,b,b+8,a,b+8,a+8});
-                }
-            }
-        }
-    } else if (style == VehicleVisualStyle::KeiTruck) {
-        // A narrow cab-over kei truck with an open low bed. The silhouette is
-        // readable from above without a high box body or per-actor assets.
-        const double l=vehicle_length*.5,w=vehicle_width*.5;
-        const std::array<float,4> bed{.70F,.72F,.70F,color[3]};
-        append_vehicle_part(.98,0,elevation+.25,1.40,vehicle_width,.57,color);
-        append_vehicle_part(1.02,0,elevation+.82,1.29,vehicle_width*.91,.97,color);
-        // Keep the windscreen in front of the rounded cab shell. Its old
-        // centre was inside the cab, so the paint hid most of the glass.
-        append_vehicle_part(1.671,0,elevation+1.12,.018,vehicle_width*.73,.48,
-            tyre,vehicle_material_plastic,false);
-        append_vehicle_part(1.683,0,elevation+1.145,.010,vehicle_width*.69,.43,
-            glass,vehicle_material_glass,false);
-        append_vehicle_part(-.80,0,elevation+.40,1.78,vehicle_width*.94,.19,bed,
-            vehicle_material_metal,false);
-        for(double side:{-1.,1.}) {
-            // Thin tall prisms trigger append_prism's wheel shortcut. Explicit
-            // flat sashes preserve the side-window silhouette and glass.
-            append_vehicle_part(1.02,side*w*.918,elevation+1.13,.79,.018,.47,
-                tyre,vehicle_material_plastic,false);
-            append_vehicle_part(1.02,side*(w*.918+.012),elevation+1.155,.73,.010,.42,
-                glass,vehicle_material_glass,false);
-            append_vehicle_part(-.80,side*w*.95,elevation+.59,1.78,.065,.28,
-                color,vehicle_material_paint,false);
-            append_vehicle_part(1.15,side*w*.99,elevation+.72,.018,.025,.95,
-                bumper,vehicle_material_plastic);
-            append_vehicle_part(1.10,side*w*1.01,elevation+1.04,.18,.035,.045,
-                bumper,vehicle_material_plastic);
-            append_vehicle_part(.17,side*(w+.07),elevation+.51,.13,.13,.27,
-                bumper,vehicle_material_metal);
-        }
-        append_vehicle_part(-l+.035,0,elevation+.55,.065,vehicle_width,.38,
-            color,vehicle_material_paint,false);
-        append_vehicle_part(-l-.025,0,elevation+.42,.055,vehicle_width*.83,.12,
-            bumper,vehicle_material_plastic);
-        append_vehicle_part(l+.015,0,elevation+.41,.065,vehicle_width*.86,.17,
-            bumper,vehicle_material_plastic);
-        for(double axle:{-1.04,1.02}) for(double side:{-1.,1.}) {
-            product::Builder wheel{mesh,x,elevation,z,heading,road_activity_actor_visual_code,
-                lighting_profile|(1U<<8U)|vehicle_material_rubber,lighting_metadata,
-                road_lateral,static_cast<float>(actor.pose.segment_distance)};
-            wheel.wheel(axle,side*w,.29,.16,actor.travelled_metres,
-                axle>0?actor.steering:0,color[3]);
-        }
-    } else if (style == VehicleVisualStyle::Truck || style == VehicleVisualStyle::Van) {
-        // Commercial bodies share the production actor materials and wheels,
-        // but have their own cab-over proportions and real panel construction.
-        const bool truck=style==VehicleVisualStyle::Truck;
-        const double l=vehicle_length*.5,w=vehicle_width*.5;
-        const double radius=truck?.38:.33;
-        const double rear_axle=truck?-2.05:-1.62,front_axle=truck?1.82:1.62;
-        product::Builder body{mesh,x,elevation,z,heading,road_activity_actor_visual_code,
-            lighting_profile|(1U<<8U)|vehicle_material_paint,lighting_metadata,road_lateral,
-            static_cast<float>(actor.pose.segment_distance)};
-        auto trim=body; trim.flags=vehicle_material_with(trim.flags,vehicle_material_plastic);
-        auto windows=body; windows.flags=vehicle_material_with(windows.flags,vehicle_material_glass);
-        const std::array<float,4> metal{.52F,.55F,.57F,color[3]}, cargo{.69F,.71F,.70F,color[3]};
-        // A densely sampled sill cuts through the wheel arches. Wheels are
-        // never attached to the outside of an uninterrupted solid side wall.
-        std::vector<product::Section> sections;
-        const double rear=truck?1.01:-l+.04,front=l-.035;
-        for(unsigned ring=0;ring<=76;++ring) {
-            const double px=std::lerp(rear,front,ring/76.0);
-            double bottom=.27;
-            for(const double axle:{rear_axle,front_axle}) {
-                const double d=std::abs(px-axle),r=radius+.075;
-                if(d<r) bottom=std::max(bottom,radius+std::sqrt(r*r-d*d));
-            }
-            const double nose=std::clamp((px-(l-.64))/.60,0.0,1.0);
-            const double back=std::clamp((rear+.14-px)/.14,0.0,1.0);
-            sections.push_back({px,bottom,(truck?2.12:2.04)-nose*.60-back*.055,
-                w*(.97-.07*nose-.035*back),.15});
-        }
-        product::loft(body,sections,color);
-        // Broad windscreen follows the sloping nose, with visible pillars,
-        // gasket and two resting wipers. Positive X is always the cab front.
-        const double screen_back=l-.64, screen_front=l-.115;
-        const double screen_top=truck?2.12:2.04,screen_bottom=screen_top-.525;
-        const auto pane=[&](product::Builder& p,double inset,double lift,
-                            const std::array<float,4>& tint) {
-            p.quad({screen_back+inset,screen_top+lift,-w*.76},
-                {screen_back+inset,screen_top+lift,w*.76},
-                {screen_front-inset,screen_bottom+lift,w*.76},
-                {screen_front-inset,screen_bottom+lift,-w*.76},tint);
-        };
-        pane(trim,0,.024,tyre);pane(windows,.025,.036,glass);
-        for(const double side:{-1.,1.}) {
-            const double pane_x=truck?1.16:.51,pane_end=l-.67;
-            const double pane_lateral=side*(w*.972+.008);
-            const auto panel=[&](product::Builder& p,double x0,double x1,double y0,double y1,
-                                double offset,const std::array<float,4>& tint) {
-                const product::Point a{x0,y0,pane_lateral+side*offset},b{x1,y0,pane_lateral+side*offset},
-                    c{x1,y1,pane_lateral+side*offset},d{x0,y1,pane_lateral+side*offset};
-                if(side>0)p.quad(a,b,c,d,tint);else p.quad(d,c,b,a,tint);
-            };
-            panel(trim,pane_x-.025,pane_end+.025,1.18,1.91,0,tyre);
-            panel(windows,pane_x,pane_end,1.23,1.86,.012,glass);
-            if(!truck) {
-                // Rear cargo glazing and sliding door runners identify a
-                // Japanese one-box delivery van from either side.
-                panel(trim,-2.22,.38,1.19,1.89,0,tyre);
-                panel(windows,-2.16,-.88,1.25,1.83,.012,glass);
-                panel(windows,-.80,.30,1.25,1.83,.012,glass);
-                append_vehicle_part(-.57,side*w*.987,elevation+1.08,2.65,.023,.038,metal,vehicle_material_metal);
-                for(double seam:{-2.28,-.84,.43})
-                    append_vehicle_part(seam,side*w*.985,elevation+.76,.012,.016,1.13,tyre,vehicle_material_plastic);
-                append_vehicle_part(-.69,side*w*.996,elevation+1.03,.20,.032,.043,bumper,vehicle_material_plastic);
-            }
-            append_vehicle_part(pane_x-.045,side*w*.985,elevation+.74,.012,.018,1.20,tyre,vehicle_material_plastic);
-            append_vehicle_part(pane_x+.13,side*w*.996,elevation+1.075,.20,.035,.045,bumper,vehicle_material_plastic);
-            product::vehicle_mirror(body,l-.68,1.40,side*(w+.10),color);
-            body.wheel(rear_axle,side*w,radius,truck?.26:.20,actor.travelled_metres,0,color[3]);
-            body.wheel(front_axle,side*w,radius,truck?.24:.20,actor.travelled_metres,actor.steering,color[3]);
-            for(double axle:{rear_axle,front_axle}) for(unsigned j=0;j<20;++j) {
-                const double a=j*3.141592653589793/20,b=(j+1)*3.141592653589793/20;
-                const auto p=[&](double r,double theta){return product::Point{axle+r*std::cos(theta),
-                    radius+r*std::sin(theta),side*w*.99};};
-                if(side>0)trim.quad(p(radius+.07,a),p(radius+.10,a),p(radius+.10,b),p(radius+.07,b),tyre);
-                else trim.quad(p(radius+.07,b),p(radius+.10,b),p(radius+.10,a),p(radius+.07,a),tyre);
-            }
-            append_vehicle_part(truck?1.2:0,side*w*.98,elevation+.26,truck?.48:1.9,.14,.10,bumper,vehicle_material_plastic);
-            append_vehicle_part(l-.11,side*w*.43,elevation+1.455,.23,.026,.017,tyre,vehicle_material_plastic);
-        }
-        if(truck) {
-            append_vehicle_part(-.15,0,elevation+.37,5.9,1.50,.20,tyre,vehicle_material_metal);
-            // Flat aluminium box with corner extrusions, roof seams, rear
-            // split doors, hinge leaves and locking bars; deliberately no
-            // inflated bevel on the whole cargo compartment.
-            append_vehicle_part(-1.14,0,elevation+.82,3.72,vehicle_width,1.85,cargo,vehicle_material_metal,false);
-            append_vehicle_part(-1.14,0,elevation+2.67,3.80,vehicle_width+.03,.07,metal,vehicle_material_metal);
-            for(double side:{-1.,1.}) {
-                for(double edge:{-2.99,.71})
-                    append_vehicle_part(edge,side*w,elevation+.82,.055,.055,1.91,metal,vehicle_material_metal);
-                for(unsigned rib=0;rib<18;++rib)
-                    append_vehicle_part(-2.88+rib*.20,side*(w+.008),elevation+.92,.024,.022,1.61,metal,vehicle_material_metal);
-                for(double y:{.83,2.59})
-                    append_vehicle_part(-1.14,side*(w+.018),elevation+y,3.70,.040,.060,metal,vehicle_material_metal);
-                append_vehicle_part(-1.1,side*w,elevation+.52,1.76,.09,.12,metal,vehicle_material_metal);
-                append_vehicle_part(-2.15,side*w,elevation+.06,.44,.10,.25,tyre,vehicle_material_rubber);
-                append_vehicle_part(-.24,side*.48,elevation+.41,.82,.45,.29,bumper,vehicle_material_metal);
-                append_vehicle_part(-3.015,side*.48,elevation+.96,.035,.032,1.50,metal,vehicle_material_metal);
-                for(double y:{1.03,1.67,2.35})
-                    append_vehicle_part(-3.026,side*.99,elevation+y,.04,.16,.085,metal,vehicle_material_metal);
-            }
-            append_vehicle_part(-3.018,0,elevation+.85,.04,.016,1.80,tyre,vehicle_material_plastic);
-        } else {
-            append_vehicle_part(-l-.012,0,elevation+1.25,.024,1.37,.53,glass,vehicle_material_glass);
-            append_vehicle_part(-l-.028,0,elevation+1.07,.027,.24,.055,bumper,vehicle_material_plastic);
-            append_vehicle_part(-l-.025,0,elevation+.68,.021,.015,1.23,tyre,vehicle_material_plastic);
-            for(double side:{-1.,1.})
-                append_vehicle_part(-.15,side*w*.965,elevation+1.91,4.48,.026,.028,metal,vehicle_material_metal);
-        }
-        for(double end:{-1.,1.}) {
-            append_vehicle_part(end*l,0,elevation+.42,.13,vehicle_width*.91,.17,bumper,vehicle_material_plastic);
-            append_vehicle_part(end*(l+.072),0,elevation+.49,.018,.33,.165,cargo,vehicle_material_metal);
-        }
-        append_vehicle_part(l+.032,0,elevation+.89,.05,vehicle_width*.57,.30,tyre,vehicle_material_plastic);
-        for(unsigned rib=0;rib<4;++rib)
-            append_vehicle_part(l+.059,0,elevation+.92+rib*.057,.018,vehicle_width*.54,.014,metal,vehicle_material_metal);
-        for(double side:{-1.,1.})
-            append_vehicle_part(l+.02,side*vehicle_width*.28,elevation+.76,.08,.42,.24,tyre,vehicle_material_plastic);
-    } else {
-        const auto body_height = dimensions.body_height;
-        const auto cabin_center = style == VehicleVisualStyle::Hatchback ? -0.10 :
-            style == VehicleVisualStyle::Kei ? -0.08 :
-            style == VehicleVisualStyle::Wagon ? -0.14 : -0.16;
-        const auto cabin_height = dimensions.cabin_height;
-        append_vehicle_part(0.0, 0.0, elevation + 0.26, vehicle_length,
-            vehicle_width, body_height, color);
-        append_vehicle_part(cabin_center, 0.0, elevation + 0.26 + body_height,
-            dimensions.cabin_length, vehicle_width *
-                (style == VehicleVisualStyle::Kei ? 0.80 : 0.84), cabin_height, roof);
-        // Explicit glazing makes front/back and cabin volume legible instead
-        // of reading as two paint-coloured cuboids stacked together.
-        const auto window_y = elevation + 0.26 + body_height + cabin_height * 0.18;
-        append_vehicle_part(cabin_center + dimensions.cabin_length * .5 - .015, 0.0, window_y, 0.055,
-            vehicle_width * 0.67, cabin_height * 0.58, glass, vehicle_material_glass);
-        append_vehicle_part(cabin_center - dimensions.cabin_length * .5 + .015, 0.0, window_y, 0.055,
-            vehicle_width * 0.67, cabin_height * 0.58, glass, vehicle_material_glass);
-        for (const auto window_side : {-1.0, 1.0})
-            append_vehicle_part(cabin_center, window_side * vehicle_width * 0.425,
-                window_y, dimensions.cabin_length * 0.68, 0.045,
-                cabin_height * 0.58, glass, vehicle_material_glass);
-        const auto axle = vehicle_length * 0.30;
-        for (const auto axle_position : {-axle, axle}) {
-            for (const auto wheel_side : {-1.0, 1.0})
-                append_vehicle_part(axle_position, wheel_side * vehicle_width * 0.49,
-                    elevation + 0.09, 0.58, 0.18, 0.46, tyre,vehicle_material_rubber);
-        }
-        append_vehicle_part(vehicle_length * 0.5 - 0.06, 0.0,
-            elevation + 0.28, 0.10, vehicle_width * 0.88, 0.18, bumper,vehicle_material_plastic);
-    }
-    // Lamps are tiny emissive geometry rather than point lights. They remain
-    // cheap, survive the close-to-flow cross-fade, and make direction readable
-    // at night without introducing hundreds of shadow-casting lights.
-    const bool kei_truck_lamps = style == VehicleVisualStyle::KeiTruck;
-    const auto lamp_y = elevation + (actor.freight ? 0.82 : 0.48);
-    const auto lamp_lateral = vehicle_width * (kei_truck_lamps ? .32 : .28);
-    for (const auto side : {-1.0, 1.0}) {
-        const auto lamp_x_offset = normal_x * lamp_lateral * side;
-        const auto lamp_z_offset = normal_z * lamp_lateral * side;
-        const auto lamp_end=kei_truck_lamps ? vehicle_length*.5+.02 :
-            actor.freight ? vehicle_length*.49 : vehicle_length*.5+.044;
-        const auto front_x = x + sample.tangent.x * lamp_end + lamp_x_offset;
-        const auto front_z = z + sample.tangent.y * lamp_end + lamp_z_offset;
-        const auto rear_x = x - sample.tangent.x * lamp_end + lamp_x_offset;
-        const auto rear_z = z - sample.tangent.y * lamp_end + lamp_z_offset;
-        const std::array<float, 4> headlamp{1.00F, 0.91F, 0.66F, color[3]};
-        const std::array<float, 4> tail_lamp{0.95F, 0.05F, 0.025F, color[3]};
-        if(!actor.freight) {
-            // Convex chamfered lens inside the housing. Preserve lamp semantic
-            // and colour; this changes surface shape only, not its brightness.
-            for(const double end:{-1.,1.}) {
-                const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
-                const auto& tint=end>0?headlamp:tail_lamp;
-                constexpr std::array<std::array<double,2>,8> outline{{
-                    {{-.78,-1}},{{.78,-1}},{{1,-.55}},{{1,.55}},
-                    {{.78,1}},{{-.78,1}},{{-1,.55}},{{-1,-.55}}}};
-                const auto emit=[&](double px,double py,double pz) {
-                    RoadRenderVertex v{};
-                    v.position[0]=static_cast<float>(x+px*std::cos(heading)-pz*std::sin(heading));
-                    v.position[1]=static_cast<float>(elevation+py);
-                    v.position[2]=static_cast<float>(z+px*std::sin(heading)+pz*std::cos(heading));
-                    std::copy(tint.begin(),tint.end(),v.color);
-                    mesh.vertices.push_back(v);mesh.structural_values.push_back(road_activity_lamp_visual_code);
-                };
-                for(unsigned ring=0;ring<2;++ring) for(const auto& p:outline) {
-                    const double scale=ring?.86:1;
-                    emit(end*(vehicle_length*.5+(ring?.058:.039)),.485+p[1]*.054*scale,
-                        side*lamp_lateral+p[0]*.135*scale);
-                }
-                emit(end*(vehicle_length*.5+.060),.485,side*lamp_lateral);
-                const auto tri=[&](unsigned a,unsigned b,unsigned c) {
-                    if(end>0) mesh.indices.insert(mesh.indices.end(),{base+c,base+b,base+a});
-                    else mesh.indices.insert(mesh.indices.end(),{base+a,base+b,base+c});
-                };
-                for(unsigned i=0;i<8;++i) {const unsigned next=(i+1)%8;
-                    tri(i,next,next+8);tri(i,next+8,i+8);tri(16,i+8,next+8);}
-            }
-            continue;
-        }
-        append_prism(mesh, front_x, front_z,
-            kei_truck_lamps ? elevation+.62 : lamp_y, heading,
-            kei_truck_lamps ? .028 : .12,
-            kei_truck_lamps ? .15 : .20,
-            kei_truck_lamps ? .10 : .13,
-            headlamp, road_activity_lamp_visual_code);
-        append_prism(mesh, rear_x, rear_z,
-            kei_truck_lamps ? elevation+.55 : lamp_y, heading,
-            kei_truck_lamps ? .028 : .12,
-            kei_truck_lamps ? .15 : .20,
-            kei_truck_lamps ? .10 : .13,
-            tail_lamp, road_activity_lamp_visual_code);
-    }
+    product::Builder body{mesh,x,elevation,z,heading,road_activity_actor_visual_code,
+        lighting_profile|(1U<<8U)|vehicle_material_paint,road_lighting_metadata(actor),
+        road_lateral,static_cast<float>(actor.pose.segment_distance)};
+    if (style == VehicleVisualStyle::Sedan)
+        product::liftback::append(body,color,actor.travelled_metres,actor.steering,lod);
+    else if (style == VehicleVisualStyle::Kei || style == VehicleVisualStyle::Hatchback ||
+        style == VehicleVisualStyle::Wagon)
+        product::passenger_fleet::append(body,static_cast<std::uint8_t>(style),color,
+            actor.travelled_metres,actor.steering,lod);
+    else
+        product::commercial_fleet::append(body,static_cast<std::uint8_t>(style),color,
+            actor.travelled_metres,actor.steering,lod);
 }
 
 bool append_flow_ribbon(RoadRenderMesh& mesh, const transport::RoadNetworkSource& source,
@@ -1556,6 +1050,13 @@ RoadRenderMesh build_representative_road_activity(
     const auto build_started = std::chrono::steady_clock::now();
     ActivityTerrain height_sampler{terrain, config.cache_centerlines};
     ActivitySource activity_source{source, config.cache_centerlines};
+    if(config.road_layouts)for(const auto& layout:*config.road_layouts) {
+        if(layout.total_width<2.0 || !std::isfinite(layout.total_width) ||
+           !std::isfinite(layout.forward_lane_offset) || !std::isfinite(layout.reverse_lane_offset) ||
+           !std::isfinite(layout.minimum_walk_offset) || !std::isfinite(layout.maximum_walk_offset) ||
+           !std::isfinite(layout.sidewalk_height))continue;
+        activity_source.layouts[layout.segment]=&layout;
+    }
     auto* route_cache = cache != nullptr && config.cache_centerlines ? cache->state_.get() : nullptr;
     if (route_cache != nullptr) {
         // O(1), including replacement/rollback: saved version counters alone
@@ -1791,17 +1292,32 @@ RoadRenderMesh build_representative_road_activity(
                 const auto direction_sample = static_cast<double>((stable_id >> 16U) & 0xffffU) / 65535.0;
                 const bool proposed_reverse = direction_sample < reverse_share;
                 const auto phase_fraction = static_cast<double>(stable_id & 0xffffffU) / 16777215.0;
-                const auto speed = 4.5 + 9.5 *
-                    (1.0 - std::clamp(traffic.combined_vc, 0.0, 1.0));
+                // Stable driver variation breaks the identical-speed parade
+                // while aggregate congestion still controls the whole flow.
+                const double driving_pace=.86+.14*static_cast<double>(
+                    (splitmix64(stable_id^0x445249564552ULL)>>8U)&255U)/255.0;
+                auto speed = (4.5 + 9.5 *
+                    (1.0 - std::clamp(traffic.combined_vc, 0.0, 1.0)))*driving_pace;
                 // Direction is part of an actor's persistent identity.  A new
                 // directional flow ratio affects newly observed actors, not
                 // cars already on screen.
                 const bool reverse = direction_for(stable_id, proposed_reverse);
                 const auto route = route_for(*segment, reverse, stable_id,
                     config.maximum_route_legs);
+                for(std::size_t leg=0;leg<route.count;++leg) {
+                    const auto* layout=activity_source.layout(route.legs[leg].segment);
+                    if(layout && std::isfinite(layout->maximum_speed_kmh) && layout->maximum_speed_kmh>0)
+                        speed=std::min(speed,layout->maximum_speed_kmh/3.6);
+                }
                 RoutePose pose{};
                 const auto phase = route.length *
                     phase_fraction;
+                double previous_metres=phase;
+                if(route_cache) {
+                    const auto previous=route_cache->actor_motion.find(stable_id);
+                    if(previous!=route_cache->actor_motion.end())previous_metres=previous->second.travelled_metres;
+                    else previous_metres=visual_time_seconds*speed+phase;
+                }
                 const auto motion = motion_for(stable_id, reverse, phase, speed);
                 if (!sample_route(activity_source, route, motion.travelled_metres, pose) ||
                     !within_bounds(pose.sample.point, render_bounds)) continue;
@@ -1811,16 +1327,18 @@ RoadRenderMesh build_representative_road_activity(
                 if (alpha < 0.01) continue;
                 const auto color_index = static_cast<std::size_t>(splitmix64(stable_id) %
                     vehicle_colors.size());
-                const bool freight = ((splitmix64(stable_id ^ 0x46524549474854ULL) >> 8U) & 7U) == 0U;
+                const bool freight = splitmix64(stable_id ^ 0x46524549474854ULL) % 5U == 0U;
                 const auto family = splitmix64(stable_id ^ 0x4341525354594C45ULL) % 20U;
                 const auto commercial = splitmix64(stable_id ^ 0x545255434BULL) % 10U;
                 const auto style = static_cast<std::uint8_t>(freight ?
                     commercial < 5U ? VehicleVisualStyle::Van :
                     commercial < 9U ? VehicleVisualStyle::KeiTruck : VehicleVisualStyle::Truck :
-                    family < 7U ? VehicleVisualStyle::Kei :
-                    family < 12U ? VehicleVisualStyle::Hatchback :
+                    family < 5U ? VehicleVisualStyle::Kei :
+                    family < 11U ? VehicleVisualStyle::Hatchback :
                     family < 16U ? VehicleVisualStyle::Sedan : VehicleVisualStyle::Wagon);
-                const auto paint = freight && (style == static_cast<std::uint8_t>(VehicleVisualStyle::Van) ||
+                const auto paint = style == static_cast<std::uint8_t>(VehicleVisualStyle::Sedan) ?
+                    liftback_paint_for_id(stable_id).color :
+                    freight && (style == static_cast<std::uint8_t>(VehicleVisualStyle::Van) ||
                     style == static_cast<std::uint8_t>(VehicleVisualStyle::KeiTruck)) ?
                     vehicle_colors[static_cast<std::size_t>(splitmix64(stable_id) & 1U)] :
                     vehicle_colors[color_index];
@@ -1829,13 +1347,18 @@ RoadRenderMesh build_representative_road_activity(
                 auto& candidate=vehicle_candidates.back();
                 candidate.travelled_metres=motion.travelled_metres;
                 candidate.origin_reverse=reverse;
+                candidate.destination_segment=route.count>0U ? route.legs[route.count-1U].segment : segment_id;
+                candidate.speed_metres_per_second=speed;
+                candidate.previous_travelled_metres=previous_metres;
+                candidate.phase_metres=phase;
+                apply_actor_road_layout(candidate,activity_source);
                 if (output_instances == nullptr) {
                     RoutePose ahead{}, behind{};
                     if(sample_route(activity_source,route,candidate.travelled_metres+.75,ahead) &&
                        sample_route(activity_source,route,candidate.travelled_metres-.75,behind)) {
                         const auto& a=ahead.sample.tangent; const auto& b=behind.sample.tangent;
                         const auto curvature=std::atan2(b.x*a.y-b.y*a.x,b.x*a.x+b.y*a.y)/1.5;
-                        candidate.steering=std::clamp(std::atan(curvature*vehicle_dimensions(candidate).length*.6),-.48,.48);
+                        candidate.steering=std::clamp(std::atan(curvature*vehicle_dimensions(candidate).wheelbase),-.48,.48);
                     }
                 }
                 if (route.count > 1U) ++metrics.multi_segment_trip_count;
@@ -1863,11 +1386,94 @@ RoadRenderMesh build_representative_road_activity(
                     splitmix64(stable_id ^ 0x5045445052494FULL), segment_id, pose, alpha,
                     true, false, 0U, pedestrian_colors[color_index]});
                 pedestrian_candidates.back().travelled_metres=motion.travelled_metres;
+                pedestrian_candidates.back().destination_segment=route.count>0U ? route.legs[route.count-1U].segment : segment_id;
+                pedestrian_candidates.back().speed_metres_per_second=walking_speed;
+                apply_actor_road_layout(pedestrian_candidates.back(),activity_source);
                 if (route.count > 1U) ++metrics.multi_segment_trip_count;
             }
         }
     }
 
+    if(config.crossing_controls && !config.crossing_controls->empty()) {
+        struct CrossingArrival {
+            std::size_t actor=0U,control=0U;
+            bool reverse=false;
+            double stop_distance=0.0,remaining=0.0;
+            AnalyticalRoute route{};
+        };
+        std::vector<CrossingArrival> arrivals;
+        for(std::size_t index=0;index<vehicle_candidates.size();++index) {
+            const auto& actor=vehicle_candidates[index];
+            const auto* origin=source.find_segment(actor.origin_segment);
+            if(!origin)continue;
+            const auto route=route_for(*origin,actor.origin_reverse,actor.stable_id,config.maximum_route_legs);
+            if(route.length<=0.0)continue;
+            CrossingArrival selected{};selected.actor=index;selected.remaining=125.0;selected.route=route;
+            bool found=false;
+            double leg_start=0.0;
+            for(std::size_t leg=0;leg<route.count;++leg) {
+                for(std::size_t control=0;control<config.crossing_controls->size();++control) {
+                    const auto& gate=(*config.crossing_controls)[control];
+                    if(!gate.blocked || gate.segment!=route.legs[leg].segment ||
+                       !std::isfinite(gate.station_metres) || !std::isfinite(gate.protected_half_length) ||
+                       gate.protected_half_length<0.0 || gate.station_metres<0.0 ||
+                       gate.station_metres>route.legs[leg].length)continue;
+                    const auto margin=gate.protected_half_length+vehicle_dimensions(actor).length*.5+.6;
+                    const auto local=route.legs[leg].reverse?
+                        route.legs[leg].length-gate.station_metres-margin:gate.station_metres-margin;
+                    // At a split/node the stop line may lie on the preceding
+                    // route leg. Only a line before this route's own origin is
+                    // already passed; sample_route resolves upstream legs.
+                    if(leg_start+local<0.0 || local>route.legs[leg].length)continue;
+                    double stop=leg_start+local+std::floor(actor.previous_travelled_metres/route.length)*route.length;
+                    if(stop<actor.previous_travelled_metres-1.e-5)stop+=route.length;
+                    const auto remaining=stop-actor.previous_travelled_metres;
+                    if(remaining<selected.remaining) {
+                        selected.control=control;selected.reverse=route.legs[leg].reverse;
+                        selected.stop_distance=stop;selected.remaining=remaining;found=true;
+                    }
+                }
+                leg_start+=route.legs[leg].length;
+            }
+            if(found)arrivals.push_back(std::move(selected));
+        }
+        std::sort(arrivals.begin(),arrivals.end(),[&](const auto& a,const auto& b) {
+            if(a.control!=b.control)return a.control<b.control;
+            if(a.reverse!=b.reverse)return a.reverse<b.reverse;
+            if(a.remaining!=b.remaining)return a.remaining<b.remaining;
+            return vehicle_candidates[a.actor].stable_id<vehicle_candidates[b.actor].stable_id;
+        });
+        std::size_t previous_control=std::numeric_limits<std::size_t>::max();
+        bool previous_reverse=false;
+        double queue_back=0.0;
+        for(const auto& arrival:arrivals) {
+            auto& actor=vehicle_candidates[arrival.actor];
+            if(arrival.control!=previous_control || arrival.reverse!=previous_reverse)queue_back=0.0;
+            previous_control=arrival.control;previous_reverse=arrival.reverse;
+            const auto target=arrival.stop_distance-queue_back;
+            // Cars already inside the crossing clear it; approaching cars
+            // never reverse to populate a queue. Their accepted motion stays
+            // at the stop position, so opening resumes without a catch-up jump.
+            const auto accepted=std::min(actor.travelled_metres,
+                std::max(actor.previous_travelled_metres,target));
+            if(actor.travelled_metres>=target-1.e-7) {
+                actor.travelled_metres=accepted;
+                actor.speed_metres_per_second=0.0;
+                sample_route(activity_source,arrival.route,accepted,actor.pose);
+                apply_actor_road_layout(actor,activity_source);
+                if(route_cache) {
+                    const auto motion=route_cache->actor_motion.find(actor.stable_id);
+                    if(motion!=route_cache->actor_motion.end() &&
+                       visual_time_seconds>=motion->second.visual_time_seconds) {
+                        motion->second.travelled_metres=accepted;
+                        motion->second.distance_offset=accepted-visual_time_seconds*
+                            motion->second.speed_metres_per_second-actor.phase_metres;
+                    }
+                }
+            }
+            queue_back+=vehicle_dimensions(actor).length+2.5;
+        }
+    }
     metrics.candidate_vehicle_count = vehicle_candidates.size();
     metrics.candidate_pedestrian_count = pedestrian_candidates.size();
     const auto candidates_finished = std::chrono::steady_clock::now();
@@ -1957,6 +1563,8 @@ RoadRenderMesh build_representative_road_activity(
     vehicle_candidates = std::move(separated_vehicles);
     if (pedestrian_candidates.size() > config.maximum_pedestrians)
         pedestrian_candidates.resize(config.maximum_pedestrians);
+    if(config.driveway_accesses && !config.driveway_accesses->empty())
+        follow_driveway_sidewalks(pedestrian_candidates,activity_source,*config.driveway_accesses);
     const auto separation_finished = std::chrono::steady_clock::now();
     metrics.separation_ms = std::chrono::duration<double, std::milli>(
         separation_finished - candidates_finished).count();
@@ -2026,7 +1634,7 @@ RoadRenderMesh build_representative_road_activity(
                                 const auto& b = behind.sample.tangent;
                                 const auto curvature = std::atan2(b.x*a.y-b.y*a.x,b.x*a.x+b.y*a.y)/1.5;
                                 template_actor.steering = std::clamp(std::atan(curvature *
-                                    vehicle_dimensions(template_actor).length*.6),-.48,.48);
+                                    vehicle_dimensions(template_actor).wheelbase),-.48,.48);
                             }
                         }
                     }
@@ -2052,15 +1660,13 @@ RoadRenderMesh build_representative_road_activity(
             }
             const auto& sample = actor.pose.sample;
             const auto& segment = *actor.pose.segment;
-            const auto road_half_width = profile_width(segment.profile) * 0.5;
-            const auto lane_offset = profile_lane_offset(segment.profile);
-            const auto side = ((actor.stable_id >> 7U) & 1U) == 0U ? -1.0 : 1.0;
+            const auto lane_offset = actor_lane_offset(actor);
             const auto lateral = actor.pedestrian ?
-                std::max(road_half_width - 0.95, lane_offset + 1.5) * side : lane_offset;
+                actor_pedestrian_offset(actor) : lane_offset;
             const auto x = sample.point.x - sample.tangent.y * lateral;
             const auto z = sample.point.y + sample.tangent.x * lateral;
             const auto elevation = visual_elevation(segment, sample, height_sampler) +
-                (actor.pedestrian ? 0.14 : 0.0);
+                (actor.pedestrian ? actor.sidewalk_height : 0.0);
             const auto yaw = std::atan2(sample.tangent.y, sample.tangent.x);
             auto& group = output_instances->groups[found->second];
             if (generated_template) {
@@ -2105,6 +1711,10 @@ RoadRenderMesh build_representative_road_activity(
             }
             RoadActorInstance instance;
             instance.stable_id = actor.stable_id;
+            instance.origin_segment = actor.origin_segment;
+            instance.current_segment = actor.pose.segment->id;
+            instance.destination_segment = actor.destination_segment;
+            instance.speed_kmh = static_cast<float>(actor.speed_metres_per_second * 3.6);
             instance.position = {static_cast<float>(x), static_cast<float>(elevation),
                 static_cast<float>(z)};
             instance.yaw = static_cast<float>(yaw);
@@ -2331,9 +1941,15 @@ RoadRenderMesh build_representative_road_activity(
 }
 
 RoadRenderMesh build_parked_road_vehicle_visual(std::uint8_t style,double x,double z,
-    double elevation,double heading,const std::array<float,4>& color) {
+    double elevation,double heading,const std::array<float,4>& color,std::uint32_t lod) {
     RoadRenderMesh mesh;
     if(!std::isfinite(x)||!std::isfinite(z)||!std::isfinite(elevation)||!std::isfinite(heading))return mesh;
+    if(style==7U) {
+        product::Builder body{mesh,x,elevation,z,heading,road_activity_actor_visual_code,
+            (1U<<8U)|vehicle_material_paint};
+        product::patrol::append(body,color,0,0,std::min(lod,2U));
+        return mesh;
+    }
     transport::RoadSourceSegment segment{};
     segment.id=1; segment.from_node=1; segment.to_node=2;
     segment.geometry={{-12,0},{12,0}};
@@ -2347,13 +1963,32 @@ RoadRenderMesh build_parked_road_vehicle_visual(std::uint8_t style,double x,doub
     actor.pose.sample.tangent={tx,tz}; actor.pose.segment_distance=12;
     actor.pose.segment_length=24; actor.travelled_metres=1.25;
     ActivityTerrain terrain{nullptr,false};
-    append_actor(mesh,actor,terrain);
+    append_actor(mesh,actor,terrain,std::min(lod,2U));
     for(auto& vertex:mesh.vertices)vertex.position[1]+=static_cast<float>(elevation-surface_offset);
     return mesh;
 }
 
+std::array<double,2> road_vehicle_visual_footprint(std::uint8_t style) {
+    // Measure the production meshes once, including mirrors and bumpers.
+    // Both private and public parking reserve these real full-size extents.
+    static const auto footprints=[] {
+        std::array<std::array<double,2>,8> values{};
+        for(std::uint8_t vehicle=0;vehicle<values.size();++vehicle) {
+            const auto mesh=build_parked_road_vehicle_visual(vehicle,0,0,0,0);
+            for(const auto& vertex:mesh.vertices) {
+                values[vehicle][0]=std::max(values[vehicle][0],2.0*std::abs(vertex.position[2]));
+                values[vehicle][1]=std::max(values[vehicle][1],2.0*std::abs(vertex.position[0]));
+            }
+        }
+        return values;
+    }();
+    return footprints[std::min<std::uint8_t>(style,7U)];
+}
+
 RoadRenderMesh build_road_vehicle_style_specimen(std::uint8_t style) {
-    return build_parked_road_vehicle_visual(style,0,0,0,0,{.22F,.48F,.72F,1.0F});
+    return build_parked_road_vehicle_visual(style,0,0,0,0,
+        style==1U || style==7U ? liftback_paints[0].color :
+            std::array<float,4>{.22F,.48F,.72F,1.0F});
 }
 
 } // namespace metroplex::graphics

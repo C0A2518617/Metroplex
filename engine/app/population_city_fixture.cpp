@@ -1,10 +1,13 @@
 #include "engine/app/population_city_fixture.h"
+#include "engine/transport/road_corridor.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/forest_lod.h"
 #include "engine/graphics/opaque_hedge.h"
 #include "engine/graphics/parcel_ground_plan.h"
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/road_activity.h"
+#include "engine/graphics/liftback_palette.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/hachiyo_region.h"
@@ -5013,6 +5016,26 @@ void append_buildable_lot_ground(LandscapeWriter& writer, const CityParcelBluepr
     }
 }
 
+// Reuse traffic geometry in older city forecourts as well as New200K lots.
+// A bay that cannot hold a real car remains empty; never shrink a vehicle.
+bool append_forecourt_vehicle(LandscapeWriter& writer,double x,double z,double y,
+    double bay_rotation,double bay_width,double bay_depth,std::uint64_t identity) {
+    for(const std::uint8_t style:std::array<std::uint8_t,2>{1U,0U}) {
+        const auto extent=graphics::road_vehicle_visual_footprint(style);
+        if(extent[0]+.12>bay_width || extent[1]+.12>bay_depth)continue;
+        auto car=graphics::build_parked_road_vehicle_visual(style,x,z,y,bay_rotation+pi*.5,
+            graphics::liftback_paint_for_id(identity).color,1U);
+        if(!writer.can_add(car.vertices.size(),car.indices.size()))return false;
+        const auto base=static_cast<std::uint32_t>(writer.mesh.vertices.size());
+        writer.mesh.vertices.insert(writer.mesh.vertices.end(),car.vertices.begin(),car.vertices.end());
+        for(const auto index:car.indices)writer.mesh.indices.push_back(base+index);
+        writer.mesh.structural_values.insert(writer.mesh.structural_values.end(),
+            car.structural_values.begin(),car.structural_values.end());
+        return true;
+    }
+    return false;
+}
+
 void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parcel,
                        const PopulationCityConfig& config,
                        const terrain::TerrainHeightfield* terrain,
@@ -5153,18 +5176,42 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
         return true;
     };
     const auto parked_car_local = [&](double cx, double cz, const std::array<float,4>& color) {
-        // One bounded 1.7 x 3.7 m car: tyres, glass cabin and lamps make this
-        // occupied parking rather than another unexplained colored cuboid.
-        constexpr std::array<float,4> rubber{{.045F,.05F,.055F,1.0F}};
-        constexpr std::array<float,4> glass{{.13F,.22F,.27F,1.0F}};
-        box_local(cx, cz, 1.60, .43, 3.55, color, .25);
-        box_local(cx, cz-.08, 1.37, .56, 1.85, glass, .68);
-        box_local(cx, cz-.08, 1.44, .08, 1.91, color, 1.24);
-        for (double side : {-1.0,1.0}) {
-            for (double axle : {-1.06,1.06})
-                box_local(cx + side*.76, cz+axle, .16, .43, .48, rubber, .07);
-            box_local(cx+side*.52,cz+1.79,.30,.14,.04,white,.47);
-            box_local(cx+side*.52,cz-1.79,.27,.13,.04,container,.48);
+        // Public parking shares the traffic liftback, including its authored
+        // glazing, lamps, wheel arches and materials. Its medium mesh retains
+        // that design at a bounded cost for the static landscape. Use a full-
+        // size kei only where the actual parcel cannot contain the liftback.
+        // The vehicle front is +X and the bay opens along the parcel's +Z.
+        const auto point=local_point(cx,cz);
+        const auto paint_id=random ^ mix(static_cast<std::uint64_t>(std::llround(cx*100.0))) ^
+            mix(static_cast<std::uint64_t>(std::llround(cz*100.0)) ^ 0x4241595AULL);
+        for(const auto style:std::array<std::uint8_t,2>{1U,0U}) {
+            auto car=graphics::build_parked_road_vehicle_visual(style,point[0],point[1],0,
+                rotation+pi*.5,style==1U?graphics::liftback_paint_for_id(paint_id).color:color,
+                style==1U?1U:0U);
+            if(car.vertices.empty())continue;
+            double half_width=0,half_depth=0,lowest=std::numeric_limits<double>::infinity();
+            for(const auto& vertex:car.vertices) {
+                const double dx=vertex.position[0]-point[0],dz=vertex.position[2]-point[1];
+                half_width=std::max(half_width,std::abs(dx*co+dz*si));
+                half_depth=std::max(half_depth,std::abs(-dx*si+dz*co));
+                lowest=std::min(lowest,static_cast<double>(vertex.position[1]));
+            }
+            if(std::abs(cx)+half_width>width*.5-.08 ||
+                std::abs(cz)+half_depth>depth*.5-.12)continue;
+            if(parcel.pedestrian_access && footprints_overlap(*parcel.pedestrian_access,
+                {point[0],point[1],half_width*2,half_depth*2,rotation}))continue;
+            if(!writer.can_add(car.vertices.size(),car.indices.size()))return;
+            const auto base=static_cast<std::uint32_t>(writer.mesh.vertices.size());
+            for(auto vertex:car.vertices) {
+                // Preserve physical size and packed normals. Only raise tyre
+                // contact to the lot's asphalt surface.
+                vertex.position[1]+=static_cast<float>(y+.006-lowest);
+                writer.mesh.vertices.push_back(vertex);
+            }
+            for(const auto index:car.indices)writer.mesh.indices.push_back(base+index);
+            writer.mesh.structural_values.insert(writer.mesh.structural_values.end(),
+                car.structural_values.begin(),car.structural_values.end());
+            return;
         }
     };
     const bool rail_residual =
@@ -5915,6 +5962,34 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
         quad_local(-width * 0.44, 0.0, width * 0.04, depth * 0.90, hedge, 0.08);
         break;
     case OpenSpaceType::ParkingLot:
+        if (config.enable_new200k) {
+            // A shallow street-access lot has one row of full-size bays. Two
+            // scaled-down rows would imply an aisle cars cannot actually use.
+            quad_local(0,0,width,depth,asphalt,0,
+                textured_ground(graphics::parcel_life_ground_asphalt_texture));
+            const unsigned bays=static_cast<unsigned>(std::clamp(std::floor((width-.4)/2.5),0.0,8.0));
+            if(bays==0U || depth<3.9)break;
+            const double span=bays*2.5, bay_depth=std::min(5.0,depth-.5);
+            const double back=-depth*.5+.18;
+            constexpr std::array<float,4> pearl{{.78F,.80F,.81F,1.0F}};
+            constexpr std::array<float,4> silver{{.54F,.57F,.60F,1.0F}};
+            for(unsigned bay=0;bay<=bays;++bay)
+                quad_local(-span*.5+bay*2.5,back+bay_depth*.5,.10,bay_depth,white,.018);
+            for(unsigned bay=0;bay<bays;++bay) {
+                const double cx=-span*.5+(bay+.5)*2.5;
+                for(double side:{-.64,.64})box_local(cx+side,back+.60,.48,.10,.16,concrete,.02);
+                if(mix(random+bay)%3U!=0)parked_car_local(cx,back+bay_depth*.5,
+                    (mix(random+bay)&1U)?pearl:silver);
+            }
+            box_local(0,back,width-.12,.22,.16,concrete,.02);
+            // Keep the post behind the wheel stops at the side boundary. A
+            // sign at the front of a single bay obstructs the vehicle entry.
+            const auto label=local_point(-width*.5+.24,-depth*.5+.20);
+            if(writer.can_add(64U,180U))
+                graphics::append_japanese_road_sign(writer.mesh,graphics::JapaneseRoadSign::Parking,
+                    {label[0],label[1]},y,{-si,co},.82);
+            break;
+        }
         if (width>=5.0 && depth>=5.0 && writer.can_add(20,78)) {
             const double px=-width*.40,pz=depth*.43;
             box_local(px,pz,.10,1.9,.10,yard_fence,.06);
@@ -5948,15 +6023,12 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 std::min(width, depth) * 0.060, 1.75,
                 mix(random ^ 0x5041524b494e4754ULL), 0.055);
             if (parcel.district == CityDistrict::StationFront && width >= 12.0 && depth >= 12.0) {
-                // Occupied taxi bays on the existing road-fronting parking
-                // parcel, never on the station's pedestrian square. These are
-                // parked visual props, not invented transport services.
+                // Occupied station bays reuse the complete traffic models;
+                // the retired box car's roof blocks and side stripes would
+                // intersect their differently shaped panels.
                 for (unsigned bay : {1U, short_bays-1U}) {
                     const double car_x=-width*.25+width*.50*(bay+.5)/short_bays;
                     parked_car_local(car_x,0,{.09F,.17F,.16F,1.0F});
-                    box_local(car_x,-.08,.42,.15,.25,white,1.34);
-                    for (double side : {-1.0,1.0})
-                        box_local(car_x+side*.805,0,.025,.12,2.35,white,.56);
                 }
             } else if (width >= 8.0 && depth >= 5.0)
                 parked_car_local(width * .20, 0, (random & 1U) == 0U ? water : white);
@@ -6364,7 +6436,8 @@ void append_population_city_rail_corridor(
     // cheaper than parcel-sized quads this guarantees that the authored rail
     // silhouette has no seam at a block boundary.
     const auto append_strip = [&](double half_width, double lateral_offset,
-                                  double y_offset, const std::array<float, 4>& color) {
+                                  double y_offset, const std::array<float, 4>& color,
+                                  std::uint32_t material = 0U) {
         std::vector<std::uint32_t> left;
         std::vector<std::uint32_t> right;
         left.reserve(sample_count + 1U);
@@ -6379,9 +6452,9 @@ void append_population_city_rail_corridor(
             const double centre_z = centreline(x) + normal_z * lateral_offset;
             const double y = height_at(x) + y_offset;
             left.push_back(writer.vertex(static_cast<float>(centre_x - normal_x * half_width),
-                static_cast<float>(y), static_cast<float>(centre_z - normal_z * half_width), color));
+                static_cast<float>(y), static_cast<float>(centre_z - normal_z * half_width), color, material));
             right.push_back(writer.vertex(static_cast<float>(centre_x + normal_x * half_width),
-                static_cast<float>(y), static_cast<float>(centre_z + normal_z * half_width), color));
+                static_cast<float>(y), static_cast<float>(centre_z + normal_z * half_width), color, material));
         }
         for (std::size_t index = 0U; index < sample_count; ++index) {
             if (blueprint.config.enable_new200k) {
@@ -6403,8 +6476,11 @@ void append_population_city_rail_corridor(
     // reached 11.4 m from the centre on each side and visually quadrupled the
     // railway corridor.
     if (!include_track_visuals) {
-        if (!append_strip(0.80, -3.20, 0.070, reserve) ||
-            !append_strip(0.80, 3.20, 0.070, reserve)) return;
+        const auto material=blueprint.config.enable_new200k ?
+            graphics::parcel_life_ground_material_marker|graphics::parcel_life_ground_gravel_01_texture : 0U;
+        const auto& shoulder=blueprint.config.enable_new200k ? ballast : reserve;
+        if (!append_strip(0.80, -3.20, 0.070, shoulder, material) ||
+            !append_strip(0.80, 3.20, 0.070, shoulder, material)) return;
     } else if (!append_strip(rail_corridor_width * 0.5, 0.0, 0.035, ballast)) {
         return;
     }
@@ -6518,6 +6594,21 @@ void append_population_city_rail_corridor(
                     (rail_corridor_width * 0.5 + 0.05);
                 const double fence_x = mid + normal_x * lateral;
                 const double fence_z = centreline(mid) + normal_z * lateral;
+                // This persistent landscape dressing also crosses the river;
+                // it must stop at the banks just like the live rail perimeter.
+                const auto submerged = [&](double x, double z) {
+                    if (terrain == nullptr) return blueprint.config.enable_new200k &&
+                        terrain::new200k_height(x,z) < 0.0;
+                    const auto surface = terrain->sample_landscape_surface(x,z);
+                    const bool water = surface.authored.available ? surface.authored.water :
+                        terrain::terrain_has_standing_water(terrain->config().fixture);
+                    const double level = surface.authored.available ? surface.authored.water_surface :
+                        terrain->config().water_level;
+                    return water && surface.height < level;
+                };
+                if (submerged(fence_x,fence_z) ||
+                    submerged(fence_x-tangent_x*visible_length*.5,fence_z-tangent_z*visible_length*.5) ||
+                    submerged(fence_x+tangent_x*visible_length*.5,fence_z+tangent_z*visible_length*.5)) continue;
                 bool complete = writer.box_rotated(fence_x, y,
                     fence_z, visible_length, graphics::rail_perimeter_fence_base_height, 0.24, angle,
                     fence_base_color);
@@ -6748,9 +6839,59 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                         }
                     }
                 } else append_open_space(writer, parcel, blueprint.config, terrain);
+                if(parcel.open_space==OpenSpaceType::ParkingLot) {
+                    // A saved parking footprint ends at the building setback.
+                    // Reserve and pave its real connection to the road edge,
+                    // then use the same entry to lower the sidewalk and curb.
+                    const auto& f=parcel.formation.footprint;
+                    const auto* road=blueprint.roads.find_segment(parcel.formation.road_id);
+                    const auto pose=road_frontage_pose(blueprint.roads,parcel.formation.road_id,
+                        f.center_x,f.center_z);
+                    if(road && pose) {
+                        const double edge_distance=std::sqrt(pose->distance_squared)-
+                            road_corridor_half_width(road->profile);
+                        const double length=edge_distance-f.depth*.5;
+                        if(length>0 && length<5.0) {
+                            const double fx=pose->front_x,fz=pose->front_z;
+                            const double rx=fz,rz=-fx;
+                            const double width=f.width-.02;
+                            const building::ParcelFootprint apron{
+                                f.center_x+fx*(f.depth*.5+length*.5),
+                                f.center_z+fz*(f.depth*.5+length*.5),width,length+.02,pose->rotation};
+                            result.public_ground_footprints.push_back(apron);
+                            const double outer_x=f.center_x+fx*edge_distance;
+                            const double outer_z=f.center_z+fz*edge_distance;
+                            result.driveway_accesses.push_back({road->id,{outer_x,outer_z},
+                                f.depth<10.5 ? width : std::min(4.6,width)});
+                            if(writer.can_add(4,6)) {
+                                const auto base=static_cast<std::uint32_t>(writer.mesh.vertices.size());
+                                for(const auto corner:std::array<std::array<double,2>,4>{{
+                                    {-1,0},{1,0},{1,1},{-1,1}}}) {
+                                    const double t=corner[1];
+                                    const double d=f.depth*.5-.01+t*(length+.02);
+                                    const double px=f.center_x+fx*d+rx*corner[0]*width*.5;
+                                    const double pz=f.center_z+fz*d+rz*corner[0]*width*.5;
+                                    const double road_height=graphics::road_surface_render_offset+
+                                        graphics::road_driveway_sidewalk_height;
+                                    // landscape_height already includes a 4 cm
+                                    // separation; the road uses raw terrain.
+                                    const double height=.075+t*(road_height-.04-.075);
+                                    (void)writer.vertex(static_cast<float>(px),
+                                        static_cast<float>(landscape_height(terrain,px,pz)+height),
+                                        static_cast<float>(pz),{.18F,.19F,.20F,1},
+                                        graphics::parcel_life_ground_material_marker|
+                                            graphics::parcel_life_ground_asphalt_texture);
+                                }
+                                writer.triangle(base,base+1,base+2);
+                                writer.triangle(base,base+2,base+3);
+                            }
+                        }
+                    }
+                }
                 ++result.metrics.elements_by_type[static_cast<std::size_t>(parcel.open_space)];
             }
         }
+        #include "engine/app/new200k_railside_ground.inl"
         const auto station=central_station_layout_for(blueprint.config);
         const auto tree=[&](double x,double z,std::uint64_t random) {
             const double radius=2.2+unit(random>>11)*1.8;
@@ -6802,6 +6943,18 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
         }
         append_population_city_rail_corridor(writer, blueprint, terrain, city_width,
             include_rail_visuals, &result.metrics);
+        for(const auto& crossing:population_city_rail_crossings(blueprint,terrain)) {
+            const double tx=std::cos(crossing.heading_radians),tz=std::sin(crossing.heading_radians);
+            for(double side:{-1.0,1.0}) {
+                // Left-hand approach shoulder; signs face approaching drivers
+                // and stand behind the warning lights, outside the car lane.
+                const double x=crossing.x+side*(-tz*12.0+tx*4.7);
+                const double z=crossing.z+side*(tx*12.0+tz*4.7);
+                if(writer.can_add(64U,180U))
+                    graphics::append_japanese_road_sign(writer.mesh,graphics::JapaneseRoadSign::RailCrossing,
+                        {x,z},landscape_height(terrain,x,z)+.10,{-tz*side,tx*side});
+            }
+        }
         result.metrics.vertex_count=result.mesh.vertices.size();
         result.metrics.index_count=result.mesh.indices.size();
         result.metrics.truncated=writer.truncated;
@@ -10567,10 +10720,6 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                         0.25F, 0.34F, 0.20F, 1.0F}};
                     constexpr std::array<float, 4U> hedge_color{{
                         0.14F, 0.25F, 0.12F, 1.0F}};
-                    constexpr std::array<float, 4U> car_color{{
-                        0.72F, 0.74F, 0.70F, 1.0F}};
-                    constexpr std::array<float, 4U> car_glass{{
-                        0.12F, 0.18F, 0.20F, 1.0F}};
                     const auto append_surface = [&](const ResidentialMicroblockRect& rect,
                                                      const std::array<float, 4U>& color,
                                                      std::uint32_t material) {
@@ -10625,16 +10774,17 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                             writer.cylinder(tree_x, tree_y + 1.48, tree_z,
                                 0.62, 1.05, hedge_color, 8U);
                     } else if (complete) {
-                        const auto car_x = selected_plan.pad.center_x;
-                        const auto car_z = selected_plan.pad.center_z;
+                        const auto& pad=selected_plan.pad;
+                        const bool along_x=selected_plan.lane_axis_x;
+                        const double bay_depth=(along_x?pad.width:pad.depth)*.80;
+                        const double bay_width=(along_x?pad.depth:pad.width)-.18;
+                        // Leave clearance to the hedge crossing the far end.
+                        const auto car_x = pad.center_x-(along_x?pad.width*.06*selected_plan.inward_sign:0.0);
+                        const auto car_z = pad.center_z-(along_x?0.0:pad.depth*.06*selected_plan.inward_sign);
                         const auto car_y = landscape_height(terrain, car_x, car_z) + 0.050;
-                        const double car_width = selected_plan.lane_axis_x ? 3.15 : 1.55;
-                        const double car_depth = selected_plan.lane_axis_x ? 1.55 : 3.15;
-                        complete = writer.box(car_x, car_y, car_z,
-                            car_width, 0.45, car_depth, car_color) &&
-                            writer.box(car_x, car_y + 0.45, car_z,
-                                car_width * 0.52, 0.38, car_depth * 0.50,
-                                car_glass);
+                        (void)append_forecourt_vehicle(writer,car_x,car_z,car_y,
+                            along_x?-pi*.5:0.0,bay_width,bay_depth,block_random);
+                        complete=!writer.truncated;
                     }
                     if (complete) {
                         ++result.metrics.residential_microblock_templates;
@@ -10762,10 +10912,6 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                     0.22F, 0.31F, 0.18F, 1.0F}};
                 constexpr std::array<float, 4U> faded_line{{
                     0.70F, 0.69F, 0.61F, 1.0F}};
-                constexpr std::array<float, 4U> vehicle_white{{
-                    0.72F, 0.72F, 0.68F, 1.0F}};
-                constexpr std::array<float, 4U> vehicle_blue{{
-                    0.12F, 0.27F, 0.40F, 1.0F}};
                 constexpr std::array<float, 4U> dark_glass{{
                     0.09F, 0.13F, 0.15F, 1.0F}};
                 constexpr std::array<float, 4U> trunk{{
@@ -10820,16 +10966,9 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                             tangent_x * local_x;
                         const double vehicle_z = forecourt.center_z +
                             tangent_z * local_x;
-                        writer.box_rotated(vehicle_x, forecourt_y + 0.205,
-                            vehicle_z, 1.62, 0.48,
-                            std::min(4.0, forecourt.depth * 0.60),
-                            forecourt.rotation,
-                            (vehicle_random & 1U) == 0U ?
-                                vehicle_white : vehicle_blue);
-                        writer.box_rotated(vehicle_x, forecourt_y + 0.665,
-                            vehicle_z, 1.38, 0.55,
-                            std::min(1.72, forecourt.depth * 0.28),
-                            forecourt.rotation, dark_glass);
+                        append_forecourt_vehicle(writer,vehicle_x,vehicle_z,forecourt_y+.205,
+                            forecourt.rotation,forecourt.width/bay_count,forecourt.depth*.82,
+                            vehicle_random);
                     }
                 } else {
                     const double planting_width = forecourt.width * 0.42;
@@ -10926,10 +11065,6 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                         0.72F, 0.70F, 0.61F, 1.0F}};
                     constexpr std::array<float, 4U> planted_edge{{
                         0.15F, 0.28F, 0.12F, 1.0F}};
-                    constexpr std::array<float, 4U> vehicle_white{{
-                        0.72F, 0.72F, 0.68F, 1.0F}};
-                    constexpr std::array<float, 4U> vehicle_blue{{
-                        0.12F, 0.28F, 0.42F, 1.0F}};
                     constexpr std::array<float, 4U> dark_glass{{
                         0.10F, 0.14F, 0.16F, 1.0F}};
                     constexpr std::array<float, 4U> pavilion_wall{{
@@ -11054,23 +11189,13 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                             const double position = -long_span * 0.5 +
                                 long_span * (static_cast<double>(bay) + 0.5) /
                                     static_cast<double>(bay_count);
-                            const auto& body = (vehicle_random & 1U) == 0U ?
-                                vehicle_white : vehicle_blue;
                             const double vehicle_x = vertical_gap ? court_x :
                                 court_x + position;
                             const double vehicle_z = vertical_gap ?
                                 court_z + position : court_z;
-                            const double vehicle_width = vertical_gap ?
-                                std::min(4.15, court_width * 0.62) : 1.68;
-                            const double vehicle_depth = vertical_gap ? 1.68 :
-                                std::min(4.15, court_depth * 0.62);
-                            writer.box(vehicle_x, y + 0.195, vehicle_z,
-                                vehicle_width, 0.48, vehicle_depth, body);
-                            writer.box(vehicle_x, y + 0.655, vehicle_z,
-                                vertical_gap ? vehicle_width * 0.48 : 1.42,
-                                0.58,
-                                vertical_gap ? 1.40 : vehicle_depth * 0.48,
-                                dark_glass);
+                            append_forecourt_vehicle(writer,vehicle_x,vehicle_z,y+.195,
+                                vertical_gap ? -pi*.5 : 0.0,long_span/bay_count,
+                                (vertical_gap?court_width:court_depth)*.84,vehicle_random);
                         }
                     } else {
                         // A non-parking residual must remain readable even when

@@ -89,10 +89,12 @@ describe("unified two-row bottom bar", () => {
     expect(app).toContain("independent of the computer clock");
   });
 
-  it("moves photo controls into Camera and removes Cab from visible HUD navigation", () => {
-    expect(bottom).toContain('id="cameraMenu" hidden');
+  it("provides overview, direct city center and ProCamera without a camera submenu", () => {
+    expect(bottom).not.toContain('id="cameraMenu"');
+    expect(bottom).toContain('id="cameraBtn" aria-label="中心へ"');
     expect(bottom).toContain('id="photoModeBtn"');
-    expect(bottom).toContain('id="hiResBtn"');
+    expect(bottom).toContain('aria-label="ProCamera"');
+    expect(bottom).not.toContain('id="hiResBtn"');
     expect(bottom).toContain('id="trainCabButton" hidden');
     expect(css).toContain("#trainCabButton { display:none !important; }");
   });

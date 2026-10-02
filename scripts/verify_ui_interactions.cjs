@@ -65,48 +65,58 @@ async function closeModal(page) {
   assert.equal(await page.locator('#modalLayer.open').count(), 0);
 }
 
-async function openCameraMenu(page) {
-  await page.locator('#cameraBtn').click();
-  assert.equal(await page.locator('#cameraMenu:not([hidden])').count(), 1);
-  assert.equal(await page.locator('#cameraBtn').getAttribute('aria-expanded'), 'true');
-}
-
 async function testCameraAndOverview(page) {
-  assert.equal(await page.locator('#cameraMenu[hidden]').count(), 1);
-  assert.equal(await page.locator('#cameraMenu > #photoModeBtn').count(), 1);
-  assert.equal(await page.locator('#cameraMenu > #hiResBtn').count(), 1);
-
+  assert.equal(await page.locator('#cameraMenu').count(),0);
+  assert.equal(await page.locator('#hiResBtn').count(),0);
   await clearMessages(page);
   await page.locator('#mapBtn').click();
-  assert((await messages(page)).some(message =>
-    message.type === 'control' && message.name === 'Overview'));
-  await emit(page, { overviewActive:true });
-  assert.equal(await page.locator('#mapBtn.active').count(), 1);
-  assert.equal(await page.locator('#overview.active').count(), 1);
-  await emit(page, { overviewActive:false });
-
-  await openCameraMenu(page);
+  assert((await messages(page)).some(m=>m.type==='control'&&m.name==='Overview'));
+  await emit(page,{overviewActive:true});
+  assert.equal(await page.locator('#mapBtn.active').count(),1);
+  await emit(page,{overviewActive:false});
   await clearMessages(page);
-  await page.locator('#cityCenterBtn').click();
-  assert((await messages(page)).some(message =>
-    message.type === 'control' && message.name === 'CityCenter'));
-  assert.equal(await page.locator('#cameraMenu[hidden]').count(), 1);
-
-  await openCameraMenu(page);
-  await clearMessages(page);
+  await page.locator('#cameraBtn').click();
+  assert((await messages(page)).some(m=>m.type==='control'&&m.name==='CityCenter'));
   await page.locator('#photoModeBtn').click();
-  assert((await messages(page)).some(message =>
-    message.type === 'photoMode' && message.enabled === true));
-  await emit(page, { photoMode:true });
-  assert.equal(await page.locator('#photoModeBtn[aria-pressed="true"]').count(), 1);
-
-  await openCameraMenu(page);
-  await clearMessages(page);
-  await page.locator('#hiResBtn').click();
-  assert((await messages(page)).some(message =>
-    message.type === 'control' && message.name === 'HighResolution'));
-  await emit(page, { highResolution:true });
-  assert.equal(await page.locator('#hiResBtn[aria-pressed="true"]').count(), 1);
+  assert((await messages(page)).some(m=>m.type==='photoMode'&&m.enabled));
+  await emit(page,{photoMode:false});
+  assert.equal(await page.locator('#photoSettingsPanel').isVisible(),true,'an older snapshot must not close a newly opened ProCamera panel');
+  await emit(page,{photoMode:true,photoMinutes:480,photoTimeRunning:true});
+  assert.equal(await page.locator('#photoSettingsPanel').isVisible(),true);
+  await page.locator('#proWeather').selectOption('Rain');
+  assert((await messages(page)).some(m=>m.type==='photoWeather'&&m.weather==='Rain'));
+  await page.locator('[data-pro-time="1080"]').click();
+  assert((await messages(page)).some(m=>m.type==='photoTime'&&m.minutes===1080&&!m.running));
+  await page.locator('#pro-tab-camera').click();
+  await page.locator('#proFov').fill('68');
+  assert((await messages(page)).some(m=>m.type==='photoCamera'&&m.key==='fov'&&m.value===68));
+  await page.locator('#photoAutofocus').uncheck();
+  await page.locator('#photoDepth').fill('345');
+  assert((await messages(page)).some(m=>m.type==='photoSettings'&&!m.autofocus&&m.depth===345));
+  // An incoming older snapshot must not replace an in-progress edit.
+  await emit(page,{photoDepth:250});
+  assert.equal(await page.locator('#photoDepth').inputValue(),'345');
+  await page.locator('#pro-tab-color').click();
+  for(const [key,value] of [['colorContrast','1.25'],['colorSaturation','0.4'],['colorTemperature','0.5'],['colorVignette','0.5'],['colorGrain','0.35']]) {
+    await page.locator(`#pro-${key}`).fill(value);
+    assert((await messages(page)).some(m=>m.type==='visualTuning'&&m.key===key&&m.value===Number(value)));
+  }
+  await page.locator('#pro-tab-other').click();
+  await page.locator('#proGrid').selectOption('thirds');
+  assert.equal(await page.locator('#proCompositionGrid').isVisible(),true);
+  await page.locator('#proHighResolution').check();
+  assert((await messages(page)).some(m=>m.type==='photoDetail'&&m.enabled));
+  await page.locator('#pro-tab-other').focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('#pro-tab-environment').getAttribute('aria-selected'),'true');
+  await page.locator('#photoPanelClose').click();
+  assert.equal(await page.locator('#photoSettingsPanel').isVisible(),false);
+  await page.locator('#photoModeBtn').click();
+  assert.equal(await page.locator('#photoSettingsPanel').isVisible(),true);
+  await page.locator('#proExit').click();
+  assert((await messages(page)).some(m=>m.type==='photoMode'&&!m.enabled));
+  assert.equal(await page.locator('#proCompositionGrid').isVisible(),false);
+  await emit(page,{photoMode:false,highResolution:false});
 }
 
 async function testConstructionCategories(page) {

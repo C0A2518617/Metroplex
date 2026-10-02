@@ -228,6 +228,9 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "photoFocus") return "type u v";
     if (type == "photoSettings") return "type autofocus depth range blur grade";
     if (type == "photoTime") return "type minutes running";
+    if (type == "photoWeather") return "type weather";
+    if (type == "photoCamera") return "type key value";
+    if (type == "photoDetail") return "type enabled";
     if (type == "zoningDepth") return "type depth";
     if (type == "railTrackConfig") return "type tracks elevation height";
     if (type == "roadElevation") return "type height";
@@ -358,6 +361,9 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         if (type == "photoFocus") return "u v";
         if (type == "photoSettings") return "autofocus depth range blur grade";
         if (type == "photoTime") return "minutes running";
+        if (type == "photoWeather") return "weather";
+        if (type == "photoCamera") return "key value";
+        if (type == "photoDetail") return "enabled";
         if (type == "railTrackConfig") return {};
         if (type == "terrainTool") return "mode";
         if (type == "terrainSettings") return "radius strength falloff";
@@ -465,6 +471,13 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "photoSettings") valid = bool_is("autofocus") && number_is("depth",1.0,100000.0) &&
         number_is("range",1.0,2000.0) && number_is("blur",0.0,2.0) && number_is("grade",0.0,1.0);
     else if (type == "photoTime") valid = number_is("minutes",0.0,1439.0,true) && bool_is("running");
+    else if (type == "photoWeather") valid = string_is("weather", {"Clear", "Rain"});
+    else if (type == "photoDetail") valid = bool_is("enabled");
+    else if (type == "photoCamera") valid =
+        (string_is("key", {"fov"}) && number_is("value",30.0,80.0)) ||
+        (string_is("key", {"yaw"}) && number_is("value",0.0,360.0)) ||
+        (string_is("key", {"pitch"}) && number_is("value",0.0,90.0)) ||
+        (string_is("key", {"height"}) && number_is("value",2.0,250000.0));
     else if (type == "zoningDepth") valid = number_is("depth", 1.0, 12.0, true);
     else if (type == "railTrackConfig") {
         // Height-only edits retain the gesture and track count. Empty commands

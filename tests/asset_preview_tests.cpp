@@ -852,7 +852,7 @@ int main() {
         if (narrow_house) {
             const auto& doc = builtin.document;
             const bool terrace = doc.name == "Roof Terrace House";
-            CHECK(doc.growable.theme == "japan" && doc.materials.size() == (terrace?12U:9U));
+            CHECK(doc.growable.theme == "japan" && doc.materials.size() == (terrace?17U:14U));
             CHECK(metroplex::assets::validate(doc,&error));
             CHECK(doc.materials[0].name == "Roof" && doc.materials[5].name == "Glass" &&
                 doc.materials[5].emission == 1.0F);
@@ -877,7 +877,11 @@ int main() {
             const auto added_objects=wall_panels+cladding_panels+11U+2U*entrances+front_windows-(two_tone?2U:0U);
             const auto added_instances=wall_panels+cladding_panels+4U+5U*entrances+
                 3U*(front_windows+side_windows)-(two_tone?3U:0U);
-            CHECK(doc.objects.size() >= 24U && doc.objects.size()-added_objects <= (terrace?128U:64U));
+            const auto domestic_objects=static_cast<std::size_t>(std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
+                return o.name.starts_with("Domestic ");
+            }));
+            CHECK(domestic_objects>=30U && domestic_objects<=80U);
+            CHECK(doc.objects.size() >= 24U && doc.objects.size()-added_objects-domestic_objects <= (terrace?128U:64U));
             CHECK(terrace ? doc.mesh_path.empty() : doc.mesh_path.starts_with("models/houses/"));
             const auto has = [&](std::string_view part) {
                 return std::any_of(doc.objects.begin(), doc.objects.end(),
@@ -887,6 +891,17 @@ int main() {
                 has("Rear kitchen window") && has("Rain downpipes") && has("Condenser grille"));
             CHECK(has("House side boundary wall") && has("House front garden wall") &&
                 has("House boundary coping"));
+            CHECK(has("Domestic red letterbox") && has("Domestic camera intercom") &&
+                has("Domestic wall water heater") && has("Domestic water heater service pipe") &&
+                has("Domestic street corner rainwater pipe") && has("Domestic parted linen curtain"));
+            const auto pot_count=std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
+                return o.name=="Domestic terracotta pot";
+            });
+            CHECK(pot_count==3U);
+            for(const auto& o:doc.objects)if(o.name.starts_with("Domestic ")) {
+                CHECK(std::abs(o.position[0])+o.dimensions[0]*.5F<=doc.growable.footprint_width*.5F+.025F);
+                CHECK(std::abs(o.position[2])+o.dimensions[2]*.5F<=doc.growable.footprint_depth*.5F+.025F);
+            }
             if(doc.name=="Maple Detached") {
                 CHECK(doc.mesh_path=="models/houses/maple_roof.obj");
                 CHECK(has("Residential eave fascia") && has("Residential eave soffit") && has("Foundation drip edge"));
@@ -937,15 +952,28 @@ int main() {
             CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,detail_house,&error,detail_limits));
             CHECK(compact_house.vertices.size()+detail_house.vertices.size()==house_mesh.vertices.size());
             CHECK(compact_house.indices.size()+detail_house.indices.size()==house_mesh.indices.size());
+            // Domestic furnishings must not consume the permanent body
+            // allocation of every lot. Streaming them out preserves exactly
+            // the same authored windows and roof as a home without furniture.
+            auto house_without_life=doc;
+            std::erase_if(house_without_life.objects,[](const auto& object) {
+                return object.name.starts_with("Domestic ");
+            });
+            RoadRenderMesh permanent_house;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,
+                house_without_life,permanent_house,&error,compact_limits));
+            CHECK(permanent_house.vertices.size()==compact_house.vertices.size());
+            CHECK(permanent_house.indices==compact_house.indices);
+            CHECK(detail_house.vertices.size()>domestic_objects*12U);
             // Conservative 100K regression: even if all 1,597 baseline
             // buildings were the worst +140-vertex house, landscape still
             // fits the unchanged 5M city allocation. Not a replacement for
             // the live fixture capture, which also tests placement/truncation.
             static_assert(4'110'186U+1'597U*140U+581'713U<5'000'000U);
-            CHECK(house_mesh.indices.size()/3U < 2200U+12U*added_instances);
+            CHECK(house_mesh.indices.size()/3U < 2200U+12U*added_instances+64U*domestic_objects);
             std::size_t instances = 0U;
             for (const auto& o : doc.objects) instances += o.array_count[0]*o.array_count[1]*o.array_count[2];
-            CHECK(instances <= 160U+added_instances);
+            CHECK(instances <= 160U+added_instances+domestic_objects);
             CHECK(has("Residential end fascia") && has("Residential eave soffit") &&
                 has("Entrance raised threshold") && has("Entrance reveal jambs"));
             const float wall_front=(doc.growable.footprint_depth-1.20F)*.5F-.25F;
@@ -1076,9 +1104,31 @@ int main() {
         const auto identity_materials=static_cast<std::size_t>(std::count_if(builtin.document.materials.begin(),builtin.document.materials.end(),
             [](const auto& m){return m.name=="Architectural office identity";}));
         CHECK(identity_materials<=1U);
+        // Service fittings add one neutral enamel/grille pair and, only when
+        // necessary, a portrait version of the property's existing tenant sign.
+        // Count exact names rather than loosening the authored material budget.
+        std::size_t service_enamel=0,service_grille=0,service_sleeve=0;
+        for(const auto& service_material:builtin.document.materials) {
+            const bool enamel=service_material.name=="Service equipment enamel";
+            const bool grille=service_material.name=="Service equipment grille";
+            if(enamel || grille) {
+                if(enamel)++service_enamel;else ++service_grille;
+                CHECK(service_material.texture.empty() && service_material.emission==0.F &&
+                    service_material.roughness>=.70F && service_material.reflectivity<=.15F);
+                CHECK(builtin.document.growable.density!=metroplex::assets::GrowableBuildingDensity::Low &&
+                    builtin.document.growable.use!=metroplex::assets::GrowableBuildingUse::Industrial);
+            } else if(service_material.name=="Street sleeve business sign") {
+                ++service_sleeve;
+                CHECK(service_material.texture=="sign_vertical_tenant" && service_material.emission<=.10F);
+                CHECK(builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Commercial);
+            }
+        }
+        CHECK(service_enamel<=1U && service_grille==service_enamel && service_sleeve<=service_enamel);
+        const auto street_service_materials=service_enamel+service_grille+service_sleeve;
         CHECK(builtin.document.materials.size()==
             (balcony_resident || tenant_frontage ? 11U : signed_business ? 9U : 8U)+
-            reference_materials+storefront_materials+sidewall_materials+expression_materials+identity_materials);
+            reference_materials+storefront_materials+sidewall_materials+expression_materials+identity_materials+
+            street_service_materials);
         const auto sidewall_material=std::find_if(builtin.document.materials.begin(),
             builtin.document.materials.end(),[](const auto& material) {
                 return material.name=="Sidewall service render";
@@ -2664,7 +2714,7 @@ int main() {
         parcelGroundEnd!=std::string::npos ?
         shader.substr(parcelGroundBegin,parcelGroundEnd-parcelGroundBegin) :
         std::string{};
-    CHECK(rendererSource.find("std::array<std::filesystem::path, 22> paths")!=
+    CHECK(rendererSource.find("std::array<std::filesystem::path, 23> paths")!=
             std::string::npos &&
         rendererSource.find("texture_root / \"asphalt_fine_japan_02.png\"")!=
             std::string::npos &&
@@ -2711,7 +2761,7 @@ int main() {
         shader.find("const float3 interiorChroma")!=std::string::npos &&
         shader.find("windowCurtainTransmission(input.roadCoordinates, roomHash)")!=
             std::string::npos);
-    CHECK(rendererSource.find("std::array<std::filesystem::path, 22> paths")!=
+    CHECK(rendererSource.find("std::array<std::filesystem::path, 23> paths")!=
             std::string::npos &&
         rendererSource.find("texture_root / \"foliage_broadleaf_spray_02.png\", texture_root / \"bark_zelkova_01.png\"")!=
             std::string::npos &&
@@ -2743,13 +2793,19 @@ int main() {
         shader.find("vegetationLeafRepresentativeColor()*(")!=
             std::string::npos);
     const auto depthBegin=shader.find("void foliageDepthPS(PixelInput input)");
-    const auto colorBegin=shader.find("float4 mainPS(PixelInput input) : SV_TARGET");
+    const auto colorBegin=shader.find("float4 shadeSurface(PixelInput input)");
+    const auto opaqueEntry=shader.find("float4 mainPS(PixelInput input) : SV_TARGET");
+    const auto transparentEntry=shader.find("float4 transparentOverlayPS(PixelInput input) : SV_TARGET");
     constexpr std::string_view sharedLeafClip=
         "clip(leafSprayMask(input.roadCoordinates))";
-    CHECK(depthBegin!=std::string::npos && colorBegin!=std::string::npos &&
+    CHECK(depthBegin!=std::string::npos && colorBegin!=std::string::npos && depthBegin<colorBegin &&
+        opaqueEntry!=std::string::npos && colorBegin<opaqueEntry &&
         shader.substr(depthBegin,colorBegin-depthBegin).find(sharedLeafClip)!=std::string::npos &&
-        shader.find(sharedLeafClip,colorBegin)!=std::string::npos &&
-        shader.find("float3(leafUv,vegetationLeafSlice())",colorBegin)!=std::string::npos);
+        shader.substr(colorBegin,opaqueEntry-colorBegin).find(sharedLeafClip)!=std::string::npos &&
+        shader.substr(colorBegin,opaqueEntry-colorBegin).find("float3(leafUv,vegetationLeafSlice())")!=std::string::npos);
+    CHECK(transparentEntry!=std::string::npos && opaqueEntry<transparentEntry &&
+        shader.substr(opaqueEntry,shader.find('}',opaqueEntry)-opaqueEntry).find("shadeSurface(input)")!=std::string::npos &&
+        shader.substr(transparentEntry,shader.find('}',transparentEntry)-transparentEntry).find("shadeSurface(input)")!=std::string::npos);
     const auto shadowPassBegin = rendererSource.find(
         "if (draw_local_roads && road_shadow_pipeline_state_)");
     const auto shadowPassEnd = rendererSource.find(
@@ -2799,6 +2855,7 @@ int main() {
     CHECK(qualityUpload.find("quality_kind==L\"station\"")!=std::string::npos &&
         qualityUpload.find("quality_kind==L\"train-car\"")!=std::string::npos &&
         qualityUpload.find("quality_kind==L\"road-vehicle\"")!=std::string::npos &&
+        qualityUpload.find("quality_kind==L\"vehicle-style\"")!=std::string::npos &&
         qualityUpload.find("quality_kind==L\"pedestrian\"")!=std::string::npos &&
         qualityUpload.find("quality_kind==L\"tree\"")==std::string::npos &&
         qualityUpload.find("renderer.set_rail_mesh(authored_building_mesh)")!=std::string::npos &&

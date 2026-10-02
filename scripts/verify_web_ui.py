@@ -218,7 +218,7 @@ def main() -> int:
                       'class="bottom-primary"', 'class="bottom-overview-tools"',
                       'class="tools construction-tools"',
                       'class="tools management-tools"', 'class="bottom-secondary"',
-                      'id="cameraBtn"', 'id="cameraMenu" hidden',
+                      'id="cameraBtn"', 'id="photoModeBtn" aria-label="ProCamera"',
                       'id="demandBlock"', 'class="speed compact-speed"',
                       'id="cityName" role="textbox"', 'data-chart="pop"',
                       'data-chart="money"', 'data-chart="net"',
@@ -410,9 +410,9 @@ def main() -> int:
                   re.search(r'#overview\s*\{[^}]*\burl\(', legacy_css, re.DOTALL) is None,
                   "city overview has regressed to a presentation-only image")
     check.require(all(token in html for token in (
-                      'id="cityCenterBtn"', 'data-ui-icon="CityCenter"', '都市中心へ戻る')) and
+                      'id="cameraBtn"', 'data-ui-icon="CityCenter"', '中心へ')) and
                   all(token in runtime for token in (
-                      "#cityCenterBtn", "name: 'CityCenter'")) and
+                      "#cameraBtn", "name: 'CityCenter'")) and
                   all(token in native_app for token in (
                       'if (name == "CityCenter") return CityCenter;',
                       'if (control == CityCenter)', 'terrain_heightfield.suggested_start()',

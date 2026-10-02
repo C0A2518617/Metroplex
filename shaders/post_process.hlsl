@@ -62,7 +62,8 @@ cbuffer PostProcessConstants : register(b0) {
     float4 atmosphereEye; // absolute camera eye XYZ, independent of view span
     float4 sceneClearColor; // background RGB before transparent scene overlays
     float4 visualTuning0; // bloom, cloud coverage, screen water reflection, cloud depth
-    float4 visualTuning1; // water wave detail, effective post quality, reserved
+    float4 visualTuning1; // water wave detail, effective post quality, contrast, saturation
+    float4 visualTuning2; // color temperature, vignette, film grain, reserved
 };
 
 bool cinemaEnabled() { return atmosphericWeatherPacked >= 4.0f; }
@@ -141,7 +142,7 @@ float3 atmosphericSky(float3 ray) {
     const float horizonDetail=smoothstep(.025f,.16f,elevation);
     const float visibleShape=lerp(cloudNoise(p*.48f+5.3f),cloudShape,horizonDetail);
     float coverage = saturate(smoothstep(.49f,.69f,visibleShape) * openSky *
-        smoothstep(.001f,.050f,elevation) * .70f * visualTuning0.y);
+        smoothstep(.001f,.050f,elevation) * .86f * visualTuning0.y);
     float3 cloudColor = lerp(float3(0.07f,0.085f,0.14f),
         float3(0.73f,0.77f,0.80f), daylight);
     cloudColor = lerp(cloudColor, lerp(float3(0.80f,0.39f,0.26f),
@@ -178,7 +179,7 @@ float3 atmosphericSky(float3 ray) {
             const float erosion=cloudVolume(uv*2.71f+float3(-4.2f,1.7f,9.1f));
             const float detailFade=1.0f-smoothstep(6000.0f,28000.0f,
                 distanceToLayer);
-            const float weatherGate=smoothstep(.53f,.68f,weather);
+            const float weatherGate=smoothstep(.49f,.64f,weather);
             const float verticalProfile=smoothstep(0.0f,.16f,layerPosition)*
                 (1.0f-smoothstep(.58f,1.0f,layerPosition));
             float density=saturate((lerp(weather,body,detailFade)-.48f)*3.7f-
@@ -203,6 +204,15 @@ float3 atmosphericSky(float3 ray) {
         color=lerp(analyticColor,color*transmittance+scattering,volumeBlend);
         coverage=lerp(analyticCoverage,1.0f-transmittance,volumeBlend);
     } else color=analyticColor;
+    // A thin, stretched upper deck adds autumn cirrus above the lower cumulus.
+    // It uses two bounded analytic samples, without another volume march.
+    const float2 highUv=ray.xz/max(.18f,elevation+.18f);
+    const float streak=cloudNoise(float2(highUv.x*.72f+highUv.y*.21f,
+        highUv.y*6.1f-highUv.x*.92f)+float2(41.7f,-13.2f));
+    const float upperGate=cloudNoise(highUv*.46f+91.0f);
+    const float cirrus=smoothstep(.57f,.77f,streak)*smoothstep(.45f,.70f,upperGate)*
+        smoothstep(.16f,.40f,elevation)*.21f*visualTuning0.y;
+    color=lerp(color,cloudColor*1.05f,cirrus);
     color += atmosphere_celestial_radiance(ray,skySunDirection.xyz,daylight,
         nightFactor,coverage);
     float3 rainySky = lerp(float3(0.03f,0.05f,0.072f),
@@ -296,7 +306,7 @@ float4 ssaoPS(FullscreenOutput input) : SV_TARGET {
         }
         occlusion+=horizon;
     }
-    return float4(saturate(1-occlusion*(aoStrength*1.65/float(directionCount))*surface.w),min(60000,p.z),n.xy);
+    return float4(saturate(1-occlusion*(aoStrength*1.85/float(directionCount))*surface.w),min(60000,p.z),n.xy);
 }
 float resolvedAmbientOcclusion(float2 uv,float depth) {
     if(depth>=.999999f||aoStrength<=0) return 1;
@@ -330,7 +340,7 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
     // contact without allocating a full-resolution broad AO pass.
     float microFade=1-smoothstep(180,800,p.z);
     if(microFade<=0) return broad;
-    float radius=.60;
+    float radius=.75;
     float projected=cinematicCamera.w>=2 ? radius/cameraWorldHeight :
         radius/max(p.z,.25)/(2*tanHalfFov);
     projected=min(projected,inverseFullResolution.y*9);
@@ -342,7 +352,7 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
     float contact=0;
     [loop] for(uint i=0;i<tapCount;++i)
         contact+=aoSample(uv+directions[i*8U/tapCount]*projected/float2(aspectRatio,1),p,n,radius);
-    return broad*(1-min(.45f,contact*aoStrength*(.18f*8.0f/float(tapCount))*microFade*surface.w));
+    return broad*(1-min(.50f,contact*aoStrength*(.22f*8.0f/float(tapCount))*microFade*surface.w));
 }
 
 float3 applyAmbientOcclusion(float2 uv,float depth,float3 color) {
@@ -1197,6 +1207,16 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
             floor(cinematicCamera.z*24.0f))*43758.5453f)-.5f;
         color+=grain*.003f*(.3f+sqrt(saturate(luminance)));
     }
+    // User-controlled photographic grade. Neutral defaults preserve the existing image.
+    const float gradeLuminance = dot(color,float3(.2126f,.7152f,.0722f));
+    color = lerp(gradeLuminance.xxx,color,visualTuning1.w);
+    color = (color-.18f)*visualTuning1.z+.18f;
+    color *= float3(1.0f+visualTuning2.x*.12f,1.0f,1.0f-visualTuning2.x*.12f);
+    const float2 gradeFrame = (input.uv-.5f)*float2(1.0f,.8f);
+    color *= 1.0f-visualTuning2.y*.65f*smoothstep(.06f,.38f,dot(gradeFrame,gradeFrame));
+    const float gradeGrain = frac(sin(dot(floor(input.position.xy),float2(12.9898f,78.233f))+
+        floor(cinematicCamera.z*24.0f))*43758.5453f)-.5f;
+    color = saturate(color+gradeGrain*visualTuning2.z*.045f);
     // lighting above operate before display encoding; encode exactly once.
     return float4(linear_to_display(color.r), linear_to_display(color.g),
         linear_to_display(color.b), 1.0f);

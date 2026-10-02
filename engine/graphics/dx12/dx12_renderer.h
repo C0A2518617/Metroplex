@@ -986,9 +986,11 @@ private:
     std::uint64_t disaster_water_revision_ = 1;
     std::unique_ptr<Dx12Buffer> rail_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> rail_index_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> rail_glass_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> rail_traffic_buffers_[frame_count];
     std::uint64_t rail_buffer_revisions_[frame_count]{};
     RoadRenderMesh pending_rail_;
+    std::vector<std::uint32_t> rail_glass_indices_;
     std::uint64_t rail_revision_ = 1;
     bool initial_rail_upload_timing_logged_ = false;
     std::unique_ptr<Dx12Buffer> rail_train_vertex_buffers_[frame_count];

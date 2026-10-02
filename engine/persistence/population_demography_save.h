@@ -41,10 +41,15 @@ void write_population_demography(Writer& writer, const simulation::PopulationDem
     writer.u64(static_cast<std::uint64_t>(state.carries.size()));
     for (const auto& carry : state.carries)
         for (const auto fraction : carry.fractions) writer.f64(fraction);
+    for (const auto& carry : state.carries) {
+        writer.boolean(carry.ages_initialized);
+        for (const auto count : carry.ages) writer.u64(count);
+    }
 }
 
 template<class Reader>
-bool read_population_demography(Reader& reader, simulation::PopulationDemographyPersistentState& state) {
+bool read_population_demography(Reader& reader, simulation::PopulationDemographyPersistentState& state,
+    std::uint32_t version = 2U) {
     simulation::PopulationDemographyPersistentState next{};
     if (!reader.boolean(next.config.enabled) || !reader.u32(next.config.ticks_per_month) ||
         !reader.f64(next.config.births_per_working_age_resident) || !reader.f64(next.config.child_death_rate) ||
@@ -53,12 +58,17 @@ bool read_population_demography(Reader& reader, simulation::PopulationDemography
         !read_population_month_flow(reader, next.current) || !reader.boolean(next.has_completed_month) ||
         !read_population_month_flow(reader, next.completed)) return false;
     std::uint64_t count = 0U;
-    if (!reader.u64(count) || count > 10'000'000U || count > reader.remaining() / 32U) return false;
+    const auto bytes_per_carry = version >= 2U ? 841U : 32U;
+    if (!reader.u64(count) || count > 10'000'000U || count > reader.remaining() / bytes_per_carry) return false;
     reader.template reserve_records<simulation::PopulationDemographyCarry>(count);
     for (std::uint64_t index = 0U; index < count; ++index) {
         simulation::PopulationDemographyCarry carry{};
         for (auto& fraction : carry.fractions) if (!reader.f64(fraction)) return false;
         next.carries.push_back(carry);
+    }
+    if (version >= 2U) for (auto& carry : next.carries) {
+        if (!reader.boolean(carry.ages_initialized)) return false;
+        for (auto& age_count : carry.ages) if (!reader.u64(age_count)) return false;
     }
     state = std::move(next);
     return true;

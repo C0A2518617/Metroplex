@@ -820,7 +820,7 @@ bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexc
         L"[data-mp-item-id=\"prop.RecyclingBins\"]",
         L"[data-mp-item-id=\"prop.FlowerBed\"]",
         L"[data-mp-item-id=\"prop.Remove\"]",
-        L"#hiResBtn",
+        L"#proHighResolution",
         L"[data-mp-prop-mode=\"Row\"]",
         L"[data-mp-prop-mode=\"Single\"]",
         L"[data-mp-prop-rotate]",
@@ -927,7 +927,9 @@ bool WebView2Host::exercise_photo_controls_for_test(std::uint32_t stage) noexcep
         LR"((()=>{const p=document.getElementById('photoSettingsPanel');if(!p||p.hidden||p.getBoundingClientRect().width<200)return;const set=(id,v)=>{const e=document.getElementById(id);if(e.type==='checkbox')e.checked=v;else e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));};set('photoAutofocus',false);set('photoDepth',345);set('photoRange',72);set('photoBlur',0.65);set('photoGrade',0.4);set('photoHour',5);set('photoMinute',37);set('photoTimeRunning',false);})())",
         LR"((()=>{const a=document.getElementById('photoAutofocus');a.checked=true;a.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('frame').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:innerWidth*.25,clientY:innerHeight*.7}));})())",
         LR"((()=>{document.getElementById('photoSettingsPanel').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:40,clientY:150}));})())",
-        LR"((()=>{const e=document.getElementById('photoTimeRunning');e.checked=true;e.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('photoPanelClose').click();})())"
+        LR"((()=>{const e=document.getElementById('photoTimeRunning');e.checked=true;e.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('photoPanelClose').click();})())",
+        LR"((()=>{document.getElementById('photoModeBtn').click();const set=(id,v,event='input')=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event(event,{bubbles:true}));};set('proWeather','Rain','change');set('proFov',68);set('proYaw',135);set('proPitch',50);set('pro-colorContrast',1.25);set('pro-colorSaturation',.4);set('pro-colorTemperature',.5);set('pro-colorVignette',.5);set('pro-colorGrain',.35);})())",
+        LR"((()=>{const e=document.getElementById('proWeather');e.value='Clear';e.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('proExit').click();})())"
     };
     if (stage >= std::size(scripts)) return false;
     return SUCCEEDED(impl_->webview->ExecuteScript(scripts[stage],nullptr));
