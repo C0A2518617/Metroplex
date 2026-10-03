@@ -1,0 +1,18 @@
+{
+  "source": "reference_man_180cm.blend",
+  "output": "reference_man_180cm_optimized.blend",
+  "preview": "reference_man_180cm_optimized.png",
+  "before": {
+    "objects": 236,
+    "vertices": 1290016,
+    "triangles": 2465148
+  },
+  "after": {
+    "objects": 26,
+    "vertices": 88572,
+    "triangles": 161418
+  },
+  "triangle_reduction_percent": 93.5,
+  "height_m": 1.8,
+  "rigged": false
+}

@@ -4,16 +4,21 @@ PopulationCityConfig new200k_city_config() {
     auto config = population_city_config_for_target(200'000U);
     config.seed = 0x4E45573230304BULL;
     // Extent/index metadata only. No block coordinates author a road or lot.
-    config.blocks_x = config.blocks_z = 40U;
-    config.maximum_frontage = 28.0;
+    config.blocks_x = 160U;
+    config.blocks_z = 80U;
+    config.maximum_frontage = 52.0;
     config.enable_new200k = true;
     return config;
 }
 
 PopulationCityBlueprint make_new200k_blueprint(PopulationCityConfig config) {
-    if(config.blocks_x!=40||config.blocks_z!=40||config.block_spacing!=32.0||config.chunk_count!=9||
-        config.minimum_frontage>5.4||config.maximum_frontage<24.0)
-        throw std::invalid_argument("New200K requires its 1280 m extent, nine chunks and authored frontage range");
+    if(config.blocks_x!=160||config.blocks_z!=80||config.block_spacing!=32.0||config.chunk_count!=9||
+        config.minimum_frontage>5.4||config.maximum_frontage<52.0)
+        throw std::invalid_argument("New200K requires its 5120 x 2560 m extent, nine chunks and authored frontage range");
+    const auto region_config = config;
+    // The original centre is authored in metres; expansion does not enlarge
+    // its houses, stations, river crossings, or narrow streets.
+    config.blocks_x = config.blocks_z = 40U;
     using Point = transport::RoadGeometryPoint;
     struct Stroke { Point a, b; transport::RoadProfile profile; std::vector<double> cuts{0.0,1.0}; };
     std::vector<Stroke> strokes;
@@ -79,6 +84,9 @@ PopulationCityBlueprint make_new200k_blueprint(PopulationCityConfig config) {
 
     #include "engine/app/new200k_dense_streets.inl"
     #include "engine/app/new200k_dense_infill.inl"
+    // Reserve suburb entrances before the centre accepts neighbouring homes.
+    path({{1230,420},{1360,400}},collector);
+    path({{1230,875},{1360,960}},collector);
 
     // Short inherited access lanes end inside a block. They share a real
     // junction with the public street and receive the same frontage pass as
@@ -336,6 +344,7 @@ PopulationCityBlueprint make_new200k_blueprint(PopulationCityConfig config) {
         parcel.future_capacity_weight=parcel.initial_capacity_weight*1.15;
         ++station_towers;
     }
+    #include "engine/app/new200k_residential_expansion.inl"
     result.metrics=measure_population_city_blueprint(result);
     return result;
 }

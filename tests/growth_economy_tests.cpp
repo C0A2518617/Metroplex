@@ -398,6 +398,97 @@ void housing_shape_mismatch_fails_closed_regression() {
     CHECK(world.total_population() == 0U);
 }
 
+void physical_housing_supply_regression() {
+    using namespace metroplex;
+    world::ChunkWorld world({300U, 1U, 0x4457454C4C494E47ULL});
+    land_use::ResidentialHousingConfig housing_config{};
+    housing_config.update_period = 1U;
+    housing_config.development_rate = 0.0;
+    land_use::ResidentialHousingSystem housing(world, housing_config);
+    const auto households = world.chunks()[0].aggregate().households;
+    CHECK(households > 1U);
+    CHECK(housing.set_residential_capacity(0U, 1U));
+    CHECK(housing.chunks()[0].residential_capacity == 1U);
+    CHECK(housing.chunks()[0].occupied_units == 1U);
+    CHECK(housing.chunks()[0].potential_housing_demand >= static_cast<double>(households));
+    CHECK(housing.receiving_capacity_people()[0] == 0U);
+    economy::AggregateEconomy economy(world);
+    (void)economy.tick(0U, economy::EconomyMode::AllHotReference);
+    (void)housing.update(0U, economy, {});
+    housing.sync_after_migration();
+    CHECK(housing.chunks()[0].residential_capacity == 1U);
+    CHECK(housing.chunks()[0].potential_housing_demand > 1.0);
+    CHECK(housing.validate_invariants());
+    CHECK(housing.set_residential_capacity(0U, 0U));
+    CHECK(housing.chunks()[0].residential_capacity == 0U);
+    CHECK(housing.chunks()[0].occupied_units == 0U);
+    CHECK(housing.chunks()[0].vacant_units == 0U);
+    CHECK(housing.chunks()[0].potential_housing_demand >= static_cast<double>(households));
+    CHECK(world.total_population() == 300U);
+    CHECK(housing.validate_invariants());
+
+    building::ParcelBuildingConfig config{};
+    config.minimum_area = 40.0; config.minimum_frontage = 4.0;
+    config.update_period = 1U; config.pressure_smoothing = 1.0;
+    config.construction_duration_low = 1U;
+    std::array<building::ParcelFormationInput, 1U> formation{};
+    formation[0].use_explicit_candidates = true;
+    building::ParcelFormationInput::Candidate candidate{};
+    candidate.footprint = {0.0, 0.0, 8.0, 10.0, 0.0};
+    candidate.road_id = 1U; candidate.land_use = building::BuildingUse::Residential;
+    candidate.road_access = candidate.terrain_suitability = 1.0;
+    formation[0].candidates.push_back(candidate);
+    std::array<building::ParcelDevelopmentInput, 1U> input{};
+    input[0].starter_bootstrap = true;
+    input[0].utility_service = {1.0, 1.0, 1.0, 1.0, 1.0};
+    input[0].utility_capacity = 1.0;
+    building::ParcelBuildingSystem buildings(1U, config);
+    CHECK(buildings.rebuild_dirty(formation) == 1U);
+    (void)buildings.tick(0U, input);
+    CHECK(buildings.buildings().size() == 1U);
+    if (buildings.buildings().empty()) return;
+    CHECK(buildings.buildings()[0].residential_capacity == 1.0);
+    (void)buildings.tick(1U, input);
+    auto legacy = buildings.capture_persistent_state();
+    legacy.buildings[0].residential_capacity = 17.0;
+    legacy.metrics.state_hash = 0U;
+    building::ParcelBuildingSystem loaded(0U, config);
+    CHECK(loaded.restore_persistent_state(legacy));
+    CHECK(loaded.buildings()[0].residential_capacity == 17.0);
+    // A saved capacity is authoritative until a physical redevelopment occurs.
+    legacy.buildings[0].lifecycle = building::BuildingLifecycleState::RedevelopmentCandidate;
+    legacy.has_update_tick = false;
+    CHECK(loaded.restore_persistent_state(legacy));
+    input[0].land_value = input[0].accessibility = input[0].rail_accessibility = 1.0;
+    input[0].demand[0] = 1.0;
+    (void)loaded.tick(2U, input);
+    CHECK(loaded.buildings()[0].floor_count >= 4U);
+    CHECK(loaded.buildings()[0].residential_capacity == static_cast<double>(
+        building::physical_residential_dwelling_units(candidate.footprint,
+            loaded.buildings()[0].floor_count)));
+    // Existing mixed buildings recalculate their real dwelling supply when
+    // residential tenants turn over, using the same footprint rule.
+    legacy = buildings.capture_persistent_state();
+    legacy.parcels[0].land_use = building::BuildingUse::Mixed;
+    legacy.buildings[0].land_use = building::BuildingUse::Mixed;
+    legacy.buildings[0].use_shares = {.65, .35, 0.0, 0.0, 0.0};
+    legacy.buildings[0].residential_capacity = 17.0;
+    legacy.buildings[0].floor_count = 2U;
+    legacy.buildings[0].development_level = building::DevelopmentDensity::Low;
+    legacy.buildings[0].lifecycle = building::BuildingLifecycleState::Active;
+    legacy.buildings[0].last_tenant_conversion_tick = 1U;
+    // Isolate occupied mixed-tenant turnover from construction/redevelopment
+    // and saved cadence. The action below must execute a tenant update.
+    legacy.has_update_tick = false;
+    legacy.metrics.state_hash = 0U;
+    CHECK(loaded.restore_persistent_state(legacy));
+    (void)loaded.tick(2U, input);
+    CHECK(loaded.buildings()[0].last_tenant_conversion_tick == 2U);
+    CHECK(loaded.buildings()[0].floor_count == 2U);
+    CHECK(loaded.buildings()[0].residential_capacity == 1.0);
+    CHECK(loaded.validate_invariants());
+}
+
 void ordinary_building_to_migration_regression() {
     using namespace metroplex;
     // Product defaults: no injected residents, no fixed market demand, and the
@@ -439,7 +530,7 @@ void ordinary_building_to_migration_regression() {
     land_use::ResidentialHousingSystem housing_market(world, housing_config);
     const auto completed_units = land_use::completed_housing_dwelling_units(
         completed, housing_config.residents_per_unit);
-    // ParcelBuildingSystem publishes dwelling units (floor area / 45 m2), the
+    // ParcelBuildingSystem publishes physical dwelling units, the
     // same unit consumed by ResidentialHousingSystem. Converting here again
     // would erase two thirds of the homes before occupied-household clamping.
     CHECK(completed_units == completed);
@@ -1837,6 +1928,7 @@ int main() {
     standard_city_time_migration_regression();
     ordinary_starter_growth_regression();
     housing_shape_mismatch_fails_closed_regression();
+    physical_housing_supply_regression();
     ordinary_building_to_migration_regression();
     shinkyo_settlement_unit_regression();
     mixed_committed_market_unit_regression();

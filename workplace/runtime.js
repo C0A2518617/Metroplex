@@ -1870,6 +1870,13 @@ window.enrichCityArticle = (source, locale) => {
     // uses the harmless primary-button protocol value.
     const activeButton = worldPointer?.id === event.pointerId ? worldPointer.button : 0;
     pendingWorldPointerMove = { button:activeButton, ...coordinates(event) };
+    // Drag movement controls the world camera and construction previews. Send
+    // it immediately: a WebView animation-frame callback can add another
+    // compositor frame of latency while the 3D scene is busy.
+    if (worldPointer?.id === event.pointerId) {
+      flushWorldPointerMove();
+      return;
+    }
     if (!worldPointerMoveFrame)
       worldPointerMoveFrame = requestAnimationFrame(flushWorldPointerMove);
   });

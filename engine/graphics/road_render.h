@@ -296,6 +296,17 @@ struct RoadJunctionApproach {
     bool priority = false;
     bool stop_control = false;
     bool pedestrian_crossing = false;
+    // Traffic and furniture consume the same sampled cutback and anchors.
+    // Distances are measured outward from this endpoint along the road.
+    bool supports_crosswalk = false;
+    double stop_distance_from_node = 0.0;
+    double crosswalk_distance_from_node = 0.0;
+    double total_width = 0.0;
+    transport::RoadGeometryPoint outward_direction{};
+    transport::RoadGeometryPoint stop_line_center{};
+    transport::RoadGeometryPoint crosswalk_center{};
+    transport::RoadGeometryPoint crosswalk_first{};
+    transport::RoadGeometryPoint crosswalk_second{};
     RoadSegmentEndpointCutback cutback{};
 };
 
@@ -349,7 +360,8 @@ using RoadCorridorRuntimeMap =
     const transport::RoadSourceNode& node,
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadCorridorRuntimeMap* corridor_bindings = nullptr,
-    CorridorRenderLod lod = CorridorRenderLod::Near);
+    CorridorRenderLod lod = CorridorRenderLod::Near,
+    bool traffic_control_only = false);
 
 class RoadNodeRenderCache {
 public:

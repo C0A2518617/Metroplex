@@ -1,4 +1,5 @@
 #include "vehicle_material.h"
+#include "junction_signal_phase.h"
 #include "parcel_material.h"
 #include "vegetation_lod.h"
 #include "information_view.hlsli"
@@ -400,27 +401,56 @@ struct ActorInterpolationInput {
 
 struct CompactActorInstanceInput {
     float3 position : INSTANCE_POSITION;
-    float yaw : INSTANCE_YAW;
+    uint yawBasis : INSTANCE_YAW;
     float3 previousPosition : INSTANCE_PREVIOUS_POSITION;
-    float previousYaw : INSTANCE_PREVIOUS_YAW;
+    uint previousYawBasis : INSTANCE_PREVIOUS_YAW;
     float4 tint : INSTANCE_TINT;
     uint2 stableId : INSTANCE_ID;
     uint templateKey : INSTANCE_TEMPLATE;
+    uint gaitSines : INSTANCE_GAIT;
 };
+
+float2 unpack_unit_pair(uint packed) {
+    return float2(packed&65535U,packed>>16U)*(2.0f/65535.0f)-1.0f;
+}
 
 PixelInput actorInstancedVS(VertexInput input, CompactActorInstanceInput instance) {
     const float interpolation=saturate(asfloat(clipPad));
+    // The authored gait samples are evaluated once per actor on the CPU.
+    // Linear interpolation remains continuous across the phase wrap and
+    // avoids transcendental operations for each colour and shadow vertex.
+    if(instance.templateKey>=228U && instance.gaitSines!=0U && input.traffic==50U) {
+        const float2 gait=unpack_unit_pair(instance.gaitSines);
+        const float stride=lerp(gait.x,gait.y,interpolation);
+        const float leg=input.roadCoordinates.x;
+        const float arm=input.roadCoordinates.y;
+        input.position.x += 0.27f*stride*leg-0.12f*stride*arm;
+        input.position.y += 0.10f*max(0.0f,stride*sign(leg))*abs(leg);
+        input.position.y += input.position.y>1.0f ? 0.018f*stride*stride : 0.0f;
+    }
     const float3 translation=lerp(instance.previousPosition,instance.position,interpolation);
-    const float delta=atan2(sin(instance.yaw-instance.previousYaw),cos(instance.yaw-instance.previousYaw));
-    const float yaw=instance.previousYaw+delta*interpolation;
-    const float sine=sin(yaw), cosine=cos(yaw);
+    const float2 previousBasis=unpack_unit_pair(instance.previousYawBasis);
+    const float2 currentBasis=unpack_unit_pair(instance.yawBasis);
+    float2 basis;
+    if(dot(previousBasis,currentBasis)<-0.95f) {
+        // Near a half-turn, ordinary normalized lerp passes through zero.
+        const float turnCross=previousBasis.x*currentBasis.y-previousBasis.y*currentBasis.x;
+        const float2 midpoint=(turnCross<0.0f ? -1.0f : 1.0f)*
+            float2(-previousBasis.y,previousBasis.x);
+        basis=interpolation<0.5f ? lerp(previousBasis,midpoint,interpolation*2.0f) :
+            lerp(midpoint,currentBasis,(interpolation-0.5f)*2.0f);
+    } else {
+        basis=lerp(previousBasis,currentBasis,interpolation);
+    }
+    basis*=rsqrt(max(dot(basis,basis),1.0e-8f));
+    const float cosine=basis.x, sine=basis.y;
     const float2 local=input.position.xz;
     input.position.xz=float2(local.x*cosine-local.y*sine,
         local.x*sine+local.y*cosine)+translation.xz;
     input.position.y+=translation.y;
     // Match road_actor_templates_per_lod: seven cars x four wheel phases,
     // followed by six pedestrian palettes x eight poses, in each LOD page.
-    if((instance.templateKey%76U)<28U && input.traffic==50U &&
+    if(instance.templateKey<228U && (instance.templateKey%76U)<28U && input.traffic==50U &&
         vehicle_material_from(input.roadFlags)==vehicle_material_paint)
         input.vertexColor.rgb*=instance.tint.rgb;
     input.vertexColor.a*=instance.tint.a;
@@ -501,7 +531,32 @@ float dashMask(float distanceAlongRoad, float dashLength, float gapLength) {
 }
 
 
+bool junctionSignalLamp(PixelInput input) {
+    return (input.assetMaterial & 0xffff0000U) == junction_signal_material_marker &&
+        (input.roadFlags & (1U << 30U)) != 0U;
+}
+
+bool junctionSignalActive(PixelInput input) {
+    // CPU controller: junction_traffic_control.h. No render mesh updates are
+    // required when an aspect changes. The existing light CBV reserves this
+    // clock in waterTuning.z, independent of time-of-day and water animation.
+    const float phase = fmod(waterTuning.z + input.roadCoordinates.x, junction_signal_cycle_seconds);
+    const uint kind = input.assetMaterial & 255U;
+    if (kind >= 3U) {
+        const bool walk = junction_signal_pedestrian_entry(phase);
+        return kind == 4U ? walk : !walk;
+    }
+    const bool priority = (input.assetMaterial & junction_signal_priority_bit) != 0U;
+    return kind == junction_signal_vehicle_stage(phase, priority);
+}
+
 float3 roadMaterial(PixelInput input) {
+    if (junctionSignalLamp(input)) {
+        if (!junctionSignalActive(input)) return float3(.018f,.025f,.025f);
+        const uint kind = input.assetMaterial & 255U;
+        return kind == 2U || kind == 4U ? float3(.025f,.86f,.28f) :
+            kind == 1U ? float3(.98f,.49f,.03f) : float3(.94f,.055f,.025f);
+    }
     const uint profile = input.roadProfile;
     float3 asphalt = profile == 1 ? float3(0.18f, 0.19f, 0.20f) :
         (profile == 2 ? float3(0.16f, 0.17f, 0.18f) :
@@ -1099,8 +1154,24 @@ void clipSmallOptionalProp(PixelInput input, float2 viewOriginXZ) {
     clip(visibility - threshold);
 }
 
+bool authoredPedestrian(PixelInput input) {
+    return input.traffic == 50U && input.assetMaterial == 0x4e504346U;
+}
+
+void clipAuthoredPedestrianFade(PixelInput input) {
+    if (input.color.a >= .999f) return;
+    // Screen-space coverage preserves the guard-band fade while keeping this
+    // fully opaque mesh out of the expensive blended replay. The same cutout
+    // applies to its shadow; no translucent caster survives at alpha zero.
+    const float2 pixel=floor(input.position.xy);
+    const float threshold=frac(52.9829189f*frac(dot(pixel,
+        float2(.06711056f,.00583715f))));
+    clip(saturate(input.color.a)-threshold-.0001f);
+}
+
 bool trueOverlayTransparency(PixelInput input) {
-    return input.color.a < .999f || input.assetMaterial == 0x534d4b45U ||
+    return (input.color.a < .999f && !authoredPedestrian(input)) ||
+        input.assetMaterial == 0x534d4b45U ||
         is_vehicle_clear_glazing(input.traffic,input.roadFlags);
 }
 
@@ -1152,6 +1223,7 @@ void opaqueOverlayDepthPS(PixelInput input) {
     // smoke and guard-band fades. Only physical opaque surfaces may enter the
     // sun depth map; otherwise a faded quad becomes a rectangular caster.
     clip(trueOverlayTransparency(input) ? -1.0f : 1.0f);
+    if (authoredPedestrian(input)) clipAuthoredPedestrianFade(input);
     foliageDepthPS(input);
 }
 // Integrate a periodic facade opening over the actual pixel footprint. Far
@@ -2568,8 +2640,9 @@ float4 shadeSurface(PixelInput input) {
             const float cinematicDaylightBlend = smoothstep(0.08f, 0.72f, daylight);
             lit = lerp(lit, cinematicRoad, cinematicDaylightBlend);
         }
-        const bool signalLamp = (input.roadFlags & (1U << 30U)) != 0U &&
-            (elementType == 6U || elementType == 7U || elementType == 10U);
+        const bool signalLamp = junctionSignalLamp(input) ? junctionSignalActive(input) :
+            ((input.roadFlags & (1U << 30U)) != 0U &&
+            (elementType == 6U || elementType == 7U || elementType == 10U));
         const bool streetLamp = (input.roadFlags & (1U << 29U)) != 0U;
         if (signalLamp) lit = max(lit, roadMaterial(input) * (0.72f + nightFactor * 0.55f));
         if (streetLamp) lit += float3(1.0f, 0.72f, 0.32f) * nightFactor * 2.40f;
@@ -2829,7 +2902,10 @@ float4 authoredOpaquePS(PixelInput input) : SV_TARGET {
 
 float4 opaqueOverlayPS(PixelInput input) : SV_TARGET {
     clip(trueOverlayTransparency(input) ? -1.0f : 1.0f);
-    return mainPS(input);
+    if (authoredPedestrian(input)) clipAuthoredPedestrianFade(input);
+    float4 result=mainPS(input);
+    if (authoredPedestrian(input)) result.a=1.0f;
+    return result;
 }
 
 float4 transparentOverlayPS(PixelInput input) : SV_TARGET {

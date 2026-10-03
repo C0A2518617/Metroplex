@@ -1,0 +1,1 @@
+Opened refined scene, reduced redundant subdivision, started MCP, and saved.

@@ -15,6 +15,8 @@ namespace metroplex::terrain { class TerrainHeightfield; }
 
 namespace metroplex::graphics {
 
+struct AuthoredPedestrianSet;
+
 inline constexpr std::uint8_t road_activity_actor_visual_code = 50U;
 inline constexpr std::uint8_t road_activity_flow_visual_code = 51U;
 inline constexpr std::uint8_t road_activity_lamp_visual_code = 52U;
@@ -78,6 +80,13 @@ struct RoadActivityConfig {
     // Bounded geometry/route reuse; false retains the reference path for A/B tests.
     bool cache_centerlines = true;
     bool compact_instances = false;
+    // Retain individual trips across camera and demand refreshes. The far
+    // transport assignment remains aggregate; local trips obey lane queues,
+    // intersection signals and marked pedestrian crossings.
+    bool persistent_local_traffic = false;
+    // Optional New200K visual experiment. Simulation and ordinary cities keep
+    // their existing pedestrian templates when this is empty.
+    std::shared_ptr<const AuthoredPedestrianSet> authored_pedestrians;
     // The guard-bounds centre can move kilometres toward the horizon in a
     // shallow view. Keep nearby actors detailed using the camera's ground
     // position as a second LOD reference, without changing their simulation.
@@ -96,6 +105,10 @@ struct RoadActivityConfig {
     // finite count explicitly; GPU/index/memory limits remain authoritative.
     std::size_t maximum_vehicles = std::numeric_limits<std::size_t>::max();
     std::size_t maximum_pedestrians = std::numeric_limits<std::size_t>::max();
+    // High-detail authored pedestrians are a presentation budget. Overflow
+    // uses the next cheaper LOD, so the simulated crowd remains intact.
+    std::size_t maximum_authored_near_pedestrians = std::numeric_limits<std::size_t>::max();
+    std::size_t maximum_authored_mid_pedestrians = std::numeric_limits<std::size_t>::max();
     std::size_t maximum_flow_ribbons = std::numeric_limits<std::size_t>::max();
     std::size_t maximum_origin_segments = std::numeric_limits<std::size_t>::max();
     std::size_t maximum_route_legs = 8U;
@@ -142,6 +155,13 @@ struct RoadActivityMetrics {
     // footprints would occupy the same road space. The aggregate transport
     // simulation remains unchanged.
     std::size_t collision_rejected_vehicle_count = 0U;
+    std::size_t resident_local_actor_count = 0U;
+    std::size_t physical_local_actor_count = 0U;
+    std::size_t coarse_local_actor_count = 0U;
+    std::size_t waiting_vehicle_count = 0U;
+    std::size_t waiting_pedestrian_count = 0U;
+    std::size_t crossing_pedestrian_count = 0U;
+    std::size_t suppressed_visible_spawn_count = 0U;
     std::size_t multi_segment_trip_count = 0U;
     // Representatives currently following a rounded connector through a road
     // node. This is presentation-only, but guards against the old behaviour
@@ -150,6 +170,7 @@ struct RoadActivityMetrics {
     std::size_t flow_ribbon_count = 0U;
     std::uint64_t actor_identity_signature = 0U;
     std::array<std::size_t, 3U> instance_lod_counts{};
+    std::array<std::size_t, 3U> authored_pedestrian_lod_counts{};
     std::size_t baked_budget_rejected_actor_count = 0U;
     std::size_t baked_distance_culled_actor_count = 0U;
 };
@@ -167,6 +188,8 @@ struct RoadActorInstance {
     std::array<float, 3> previous_position{};
     float previous_yaw = 0.0F;
     std::array<float, 4> tint{1, 1, 1, 1};
+    // Low 16 bits: previous gait phase; high 16 bits: current gait phase.
+    std::uint32_t gait_phases = 0U;
 };
 
 struct RoadActorInstanceGroup {
@@ -208,8 +231,9 @@ struct RoadActorInstanceScene {
         std::max(1.0, slant_distance);
     const double tuning_scale = std::clamp(config.detail_pixel_threshold / .25, .4, 8.0) /
         std::clamp(config.detail_radius, .5, 2.0);
-    const double near_pixels = (pedestrian ? 34.0 : 48.0) * tuning_scale;
-    const double mid_pixels = (pedestrian ? 12.0 : 16.0) * tuning_scale;
+    const bool authored_pedestrian = pedestrian && static_cast<bool>(config.authored_pedestrians);
+    const double near_pixels = (authored_pedestrian ? 96.0 : pedestrian ? 34.0 : 48.0) * tuning_scale;
+    const double mid_pixels = (authored_pedestrian ? 24.0 : pedestrian ? 12.0 : 16.0) * tuning_scale;
     return projected_pixels >= near_pixels ? 0U :
         projected_pixels >= mid_pixels ? 1U : 2U;
 }
@@ -217,11 +241,14 @@ struct RoadActorInstanceScene {
 inline constexpr std::uint32_t road_actor_vehicle_templates_per_lod = 7U * 4U;
 inline constexpr std::uint32_t road_actor_templates_per_lod =
     road_actor_vehicle_templates_per_lod + 6U * 8U;
-inline constexpr std::uint32_t road_actor_template_count = 3U * road_actor_templates_per_lod;
+inline constexpr std::uint32_t road_actor_authored_pedestrian_base =
+    3U * road_actor_templates_per_lod;
+inline constexpr std::uint32_t road_actor_template_count =
+    road_actor_authored_pedestrian_base + 3U;
 
 [[nodiscard]] inline constexpr bool road_actor_instance_template_is_vehicle(
     std::uint32_t template_key) noexcept {
-    return template_key < road_actor_template_count &&
+    return template_key < road_actor_authored_pedestrian_base &&
         template_key % road_actor_templates_per_lod < road_actor_vehicle_templates_per_lod;
 }
 
@@ -229,6 +256,7 @@ class RoadActivityCache {
 public:
     RoadActivityCache();
     ~RoadActivityCache();
+    void reset(); // called only by its owning serial worker on a world load
     RoadActivityCache(const RoadActivityCache&) = delete;
     RoadActivityCache& operator=(const RoadActivityCache&) = delete;
 private:

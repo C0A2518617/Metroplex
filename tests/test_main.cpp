@@ -9951,8 +9951,8 @@ void residential_housing_tests() {
     CHECK(housing.chunks()[0].max_developable_capacity >= housing.chunks()[0].residential_capacity);
     CHECK(!housing.set_residential_capacity(99, 1));
 
-    // Bulk publication must preserve the legacy per-chunk results, including
-    // occupancy floors, maximum-capacity clamps and migration receiving limits.
+    // Bulk and individual publication preserve identical physical supply,
+    // unmet household demand and migration receiving limits.
     ResidentialHousingSystem sequential_housing(world, housing_config);
     ResidentialHousingSystem bulk_housing(world, housing_config);
     std::vector<std::uint64_t> capacities(world.chunks().size());

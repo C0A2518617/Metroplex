@@ -30,6 +30,7 @@ function(metroplex_add_shader_targets)
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E foliageDepthPS
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/foliage_depth_ps.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/junction_signal_phase.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
@@ -63,6 +64,7 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
                 -Fo "${SHADER_OUTPUT_DIR}/road_actor_instanced_vs.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/junction_signal_phase.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/parcel_material.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
@@ -93,6 +95,7 @@ function(metroplex_add_shader_targets)
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E bloomDownsamplePS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" -Fo "${SHADER_OUTPUT_DIR}/bloom_downsample_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E toneMapPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" -Fo "${SHADER_OUTPUT_DIR}/tone_map_ps.cso"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_process.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/display_transfer.h" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/junction_signal_phase.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_material_field.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/parcel_material.h"

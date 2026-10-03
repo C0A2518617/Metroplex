@@ -1,0 +1,20 @@
+{
+  "near": {
+    "file": "near.mnp",
+    "vertices": 26601,
+    "triangles": 44985,
+    "bytes": 1816684
+  },
+  "mid": {
+    "file": "mid.mnp",
+    "vertices": 2070,
+    "triangles": 3811,
+    "bytes": 145108
+  },
+  "far": {
+    "file": "far.mnp",
+    "vertices": 711,
+    "triangles": 1151,
+    "bytes": 47956
+  }
+}

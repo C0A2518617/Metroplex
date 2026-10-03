@@ -1,4 +1,5 @@
 #include "engine/graphics/async_road_activity.h"
+#include "engine/graphics/authored_pedestrian.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "shaders/vehicle_material.h"
 #include <chrono>
@@ -12,6 +13,7 @@
 #include <map>
 #include <bit>
 #include <limits>
+#include <string_view>
 
 using namespace metroplex;
 namespace {
@@ -953,8 +955,11 @@ void crossing_controls_and_narrow_road_layouts() {
     require(cars>0 && people>0,"narrow corridor must remain inhabited");
 }
 
-int main() {
+int main(int argc, char** argv) {
     try {
+        const bool gait_only=argc>1 &&
+            std::string_view(argv[1])=="--authored-gait-only";
+        if(!gait_only) {
         japanese_left_hand_vehicle_lanes();
         crossing_controls_and_narrow_road_layouts();
         japanese_vehicle_silhouettes();
@@ -964,6 +969,7 @@ int main() {
         terrain_sampling_parity(terrain::terrain_generator_blueprint_version);
         terrain_sampling_parity(terrain::terrain_generator_hachiyo_version);
         large_scene_cache_reuse();
+        }
         transport::RoadNetworkSource source;
         require(source.add_node({61U, {0.0, 0.0}, {}}), "node");
         require(source.add_node({62U, {60.0, 0.0}, {}}), "node");
@@ -1025,6 +1031,52 @@ int main() {
                 std::all_of(near_camera.groups.begin(),near_camera.groups.end(),
                     [](const auto& group){return group.template_key/graphics::road_actor_templates_per_lod==0U;}),
                 "shallow perspective guard bounds demoted nearby actor templates");
+        }
+        {
+            auto gait_config=config;
+            gait_config.compact_instances=true;
+            gait_config.minimum_pedestrians_per_origin=3;
+            auto authored=std::make_shared<graphics::AuthoredPedestrianSet>();
+            auto mesh=std::make_shared<graphics::RoadRenderMesh>();
+            authored->lods.fill(mesh);
+            gait_config.authored_pedestrians=authored;
+            graphics::AsyncRoadActivity gait_worker;
+            require(gait_worker.prepare(source,terrain,bounds,gait_config),
+                "authored gait worker initial scene");
+            gait_worker.request(statistics,100);
+            const auto first=drain(gait_worker);
+            require(first.has_value(),"initial authored gait publication missing");
+            std::map<std::uint64_t,std::uint16_t> gait_phases;
+            for(const auto& group:first->instances.groups) {
+                if(group.template_key<graphics::road_actor_authored_pedestrian_base)continue;
+                for(const auto& actor:group.instances) {
+                    const auto current=static_cast<std::uint16_t>(actor.gait_phases>>16U);
+                    require(static_cast<std::uint16_t>(actor.gait_phases)==current,
+                        "new pedestrian gait starts from unrelated phase");
+                    gait_phases.emplace(actor.stable_id,current);
+                }
+            }
+            require(!gait_phases.empty(),"authored gait publication has no pedestrians");
+            gait_worker.request(statistics,101);
+            const auto second=drain(gait_worker);
+            require(second.has_value(),"next authored gait publication missing");
+            bool advanced_gait=false;
+            for(const auto& group:second->instances.groups) {
+                if(group.template_key<graphics::road_actor_authored_pedestrian_base)continue;
+                for(const auto& actor:group.instances) {
+                    const auto previous=gait_phases.find(actor.stable_id);
+                    if(previous==gait_phases.end())continue;
+                    require(static_cast<std::uint16_t>(actor.gait_phases)==previous->second,
+                        "pedestrian gait did not interpolate from last published phase");
+                    advanced_gait|=static_cast<std::uint16_t>(actor.gait_phases>>16U)!=
+                        previous->second;
+                }
+            }
+            require(advanced_gait,"authored gait phase did not advance");
+        }
+        if(gait_only) {
+            std::cout<<"authored gait continuity passed\n";
+            return 0;
         }
         graphics::AsyncRoadActivity worker;
         require(worker.prepare(source, terrain, bounds, config), "initial scene");

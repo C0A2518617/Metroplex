@@ -77,6 +77,10 @@ public:
     void initialize(HWND window, std::uint32_t width, std::uint32_t height);
     void shutdown() noexcept;
     void render_frame();
+    // Wait before polling input so GPU backpressure cannot age camera/tool input.
+    // render_frame still checks the fence for callers that do not use this path.
+    void prepare_input_frame();
+    void mark_input_sample() noexcept { input_sample_time_ = std::chrono::steady_clock::now(); }
     [[nodiscard]] bool verify_resource_pool_accounting() const noexcept;
 
     struct FrameCaptureResult {
@@ -257,6 +261,7 @@ public:
     void set_road_actor_instances(RoadActorInstanceScene&& scene,
         double interpolation_seconds = 0.05);
     void advance_road_actor_interpolation(double visual_seconds) noexcept;
+    void set_junction_signal_time_seconds(double visual_seconds) noexcept;
     [[nodiscard]] std::uint64_t road_actor_publications() const noexcept {
         return road_actor_publications_;
     }
@@ -484,6 +489,8 @@ public:
         std::size_t pending_upload_bytes = 0;
         std::size_t in_flight_upload_bytes = 0;
         double wait_for_frame_ms = 0.0;
+        double input_frame_wait_ms = 0.0;
+        double input_to_submit_ms = 0.0;
         double terrain_install_ms = 0.0;
         double water_install_ms = 0.0;
         double resource_creation_ms = 0.0;
@@ -710,6 +717,8 @@ private:
     std::unique_ptr<Dx12Buffer> index_buffer_;
     std::unique_ptr<Dx12Buffer> traffic_buffer_;
     std::array<double, 6> cpu_phase_ms_{};
+    double pending_input_frame_wait_ms_ = 0.0;
+    std::chrono::steady_clock::time_point input_sample_time_{};
     struct GpuRoadPage {
         std::vector<std::array<float, 3>> lamp_positions;
         std::unique_ptr<Dx12Buffer> vertices;
@@ -1019,10 +1028,10 @@ private:
         std::unique_ptr<Dx12Buffer> vertex_staging[frame_count], index_staging[frame_count], traffic_staging[frame_count];
     } road_actors_;
     struct GpuRoadActorInstance {
-        float position[3]; float yaw;
-        float previous_position[3]; float previous_yaw;
+        float position[3]; std::uint32_t yaw_basis;
+        float previous_position[3]; std::uint32_t previous_yaw_basis;
         float tint[4];
-        std::uint32_t stable_id[2]; std::uint32_t template_key; std::uint32_t padding;
+        std::uint32_t stable_id[2]; std::uint32_t template_key; std::uint32_t gait_sines;
     };
     static_assert(sizeof(GpuRoadActorInstance) == 64U);
     struct RoadActorInstanceTemplate {
@@ -1048,6 +1057,7 @@ private:
     std::uint64_t road_actor_instance_revision_ = 1U;
     float road_actor_instance_interpolation_ = 1.0F;
     double road_actor_instance_interpolation_seconds_ = 0.05;
+    float junction_signal_time_seconds_ = 0.0F;
     std::uint64_t road_actor_publications_ = 0U;
     std::uint64_t road_actor_interpolation_eligible_ = 0U;
     RoadRenderMesh pending_props_;

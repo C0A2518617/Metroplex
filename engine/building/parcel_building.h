@@ -49,6 +49,12 @@ struct ParcelFootprint {
     double rotation = 0.0;
 };
 
+// Whole physical dwellings used by new growth, redevelopment, mixed tenants,
+// and authored settlements. Compact low-rise homes house one household.
+[[nodiscard]] std::uint64_t physical_residential_dwelling_units(
+    const ParcelFootprint& footprint, std::uint16_t floors,
+    double residential_share = 1.0) noexcept;
+
 // Authoritative ground-occupancy geometry shared by parcel formation and
 // gameplay infrastructure tools. Edge-touching rectangular footprints are
 // legal; a corridor contact includes its boundary because roads and rails
@@ -113,7 +119,7 @@ struct BuildingEntity {
     std::uint16_t floor_count = 1;
     double floor_area = 0.0;
     std::array<double, BuildingUseCount> use_shares{1.0, 0.0, 0.0, 0.0, 0.0};
-    // Dwelling units (normally derived from residential floor area / 45 m2),
+    // Whole physical dwelling units (compact detached homes have one unit),
     // not resident/person capacity. Employment capacities are job slots.
     double residential_capacity = 0.0;
     double commercial_capacity = 0.0;

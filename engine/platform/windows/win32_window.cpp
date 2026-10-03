@@ -255,6 +255,24 @@ void Win32Window::sync_hover_position(std::int32_t x, std::int32_t y) noexcept {
     mouse_x_ = x;
     mouse_y_ = y;
 }
+void Win32Window::sync_world_pointer_position(std::int32_t x, std::int32_t y) noexcept {
+    if (!input_enabled_) return;
+    // WebView movement callbacks may trail the physical pointer. Accumulate
+    // the remaining absolute displacement after processing them; a later
+    // callback plus this correction still sums to the latest net movement.
+    const auto dx = x - mouse_x_, dy = y - mouse_y_;
+    if (right_dragging_) {
+        drag_delta_x_ += dx;
+        drag_delta_y_ += dy;
+        right_moved_ = right_moved_ || dx != 0 || dy != 0;
+    }
+    if (middle_dragging_) {
+        middle_drag_delta_x_ += dx;
+        middle_drag_delta_y_ += dy;
+    }
+    mouse_x_ = x;
+    mouse_y_ = y;
+}
 void Win32Window::inject_mouse_button(std::uint8_t button, bool pressed,
     std::int32_t x, std::int32_t y) {
     if (!input_enabled_) return;

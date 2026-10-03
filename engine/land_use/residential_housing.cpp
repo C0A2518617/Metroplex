@@ -131,10 +131,13 @@ std::uint64_t ResidentialHousingSystem::calculate_max_capacity(
 
 void ResidentialHousingSystem::refresh_chunk(std::size_t chunk_index) noexcept {
     auto& state = states_[chunk_index];
-    state.occupied_units = world_.chunks()[chunk_index].aggregate().households;
-    if (state.residential_capacity < state.occupied_units) {
-        state.residential_capacity = state.occupied_units;
-    }
+    const auto households = world_.chunks()[chunk_index].aggregate().households;
+    // Existing households remain population/demand even when homes are lost.
+    // Count only occupied physical units; never invent dwellings to absorb an
+    // age-driven increase in household demand or a demolished building.
+    state.occupied_units = std::min(households, state.residential_capacity);
+    state.potential_housing_demand = std::max(state.potential_housing_demand,
+        static_cast<double>(households));
     state.vacant_units = state.residential_capacity > state.occupied_units ?
         state.residential_capacity - state.occupied_units : 0;
     state.developed_fraction = state.max_developable_capacity > 0 ?
@@ -200,8 +203,8 @@ bool ResidentialHousingSystem::set_residential_capacities(std::span<const std::u
 void ResidentialHousingSystem::assign_residential_capacity(
     std::size_t chunk_index, std::uint64_t capacity) noexcept {
     auto& state = states_[chunk_index];
-    state.residential_capacity = std::min(capacity, state.max_developable_capacity);
-    state.residential_capacity = std::max(state.residential_capacity, state.occupied_units);
+    state.residential_capacity = capacity;
+    state.max_developable_capacity = std::max(state.max_developable_capacity, capacity);
     refresh_chunk(chunk_index);
 }
 

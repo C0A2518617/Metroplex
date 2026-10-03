@@ -49,6 +49,7 @@ public:
     // transparent WebView can withhold pointermove until it is activated, so
     // the app also samples the OS cursor while no button gesture is active.
     void sync_hover_position(std::int32_t x, std::int32_t y) noexcept;
+    void sync_world_pointer_position(std::int32_t x, std::int32_t y) noexcept;
     void inject_mouse_button(std::uint8_t button, bool pressed,
         std::int32_t x, std::int32_t y);
     void inject_mouse_cancel(std::uint8_t button, std::int32_t x, std::int32_t y) noexcept;

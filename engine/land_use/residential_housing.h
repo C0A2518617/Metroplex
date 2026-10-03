@@ -85,6 +85,7 @@ struct HousingConstructionBatch {
 
 struct HousingChunkState {
     std::uint64_t residential_capacity = 0;
+    // Occupied physical units; excess household need remains in potential demand.
     std::uint64_t occupied_units = 0;
     std::uint64_t vacant_units = 0;
     std::uint64_t max_developable_capacity = 0;
@@ -119,6 +120,7 @@ struct HousingTickMetrics {
     bool updated = false;
     std::uint64_t chunks_processed = 0;
     std::uint64_t capacity_growth = 0;
+    // Occupied physical units; excess household need remains in potential demand.
     std::uint64_t occupied_units = 0;
     std::uint64_t vacant_units = 0;
     std::uint64_t housing_blocked_population = 0;

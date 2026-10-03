@@ -2904,6 +2904,20 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     const auto states = runtime.states();
     const auto poses = runtime.poses();
     if (states.size() != poses.size()) return mesh;
+    // Formation poses are expensive to resolve. A consist cannot reach the
+    // visible rectangle when its reference pose is farther away than its full
+    // length plus a generous curve/vehicle margin.
+    const double train_reach = static_cast<double>(rail::default_rail_car_count) *
+        19.35 + 32.0;
+    const RoadRenderBounds expanded_train_bounds = render_bounds ? RoadRenderBounds{
+        render_bounds->minimum_x - train_reach,
+        render_bounds->minimum_y - train_reach,
+        render_bounds->maximum_x + train_reach,
+        render_bounds->maximum_y + train_reach} : RoadRenderBounds{};
+    const auto train_may_be_visible = [&](const rail::RailVehiclePose& pose) {
+        return render_bounds == nullptr ||
+            point_in_bounds(pose.x, pose.z, &expanded_train_bounds);
+    };
     // The runtime overlay used to grow all three arrays incrementally for every
     // detailed car, then discard them after the upload.  At metropolitan frame
     // rates that repeatedly copied tens of thousands of already-authored
@@ -2915,7 +2929,8 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     for (std::size_t vehicle = 0U; vehicle < poses.size(); ++vehicle) {
         const auto& pose = poses[vehicle];
         const auto status = states[vehicle].status;
-        if (!pose.valid || (status != rail::RailVehicleStatus::Running &&
+        if (!pose.valid || !train_may_be_visible(pose) ||
+            (status != rail::RailVehicleStatus::Running &&
                 status != rail::RailVehicleStatus::Dwelling &&
                 status != rail::RailVehicleStatus::SignalHeld) ||
             (pose.service_id == hidden_service &&
@@ -2949,7 +2964,8 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     for (std::size_t vehicle = 0U; vehicle < poses.size(); ++vehicle) {
         const auto& pose = poses[vehicle];
         const auto status = states[vehicle].status;
-        if (!pose.valid || (status != rail::RailVehicleStatus::Running &&
+        if (!pose.valid || !train_may_be_visible(pose) ||
+            (status != rail::RailVehicleStatus::Running &&
                 status != rail::RailVehicleStatus::Dwelling &&
                 status != rail::RailVehicleStatus::SignalHeld)) continue;
         if (pose.service_id == hidden_service &&

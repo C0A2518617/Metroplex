@@ -6,6 +6,8 @@
 #include "engine/graphics/commercial_fleet_geometry.h"
 #include "engine/graphics/patrol_geometry.h"
 #include "engine/graphics/pedestrian_geometry.h"
+#include "engine/graphics/authored_pedestrian.h"
+#include "engine/graphics/junction_traffic_control.h"
 
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_geometry.h"
@@ -433,19 +435,33 @@ bool sample_turn_connector(ActivitySource& source,
 
     progress = std::clamp(progress, 0.0, 1.0);
     const auto inverse = 1.0 - progress;
+    const bool uturn=incoming.segment==outgoing.segment && incoming.reverse!=outgoing.reverse;
+    auto start_point=start.sample.point;
+    auto finish_point=finish.sample.point;
+    const auto* start_layout=source.layout(start.segment->id);
+    const auto* finish_layout=source.layout(finish.segment->id);
+    const auto lane=[&](const auto& pose,const auto* layout) {
+        return layout?(pose.reverse?layout->reverse_lane_offset:layout->forward_lane_offset):
+            profile_lane_offset(pose.segment->profile);
+    };
+    if(uturn) {
+        const auto a=lane(start,start_layout),b=lane(finish,finish_layout);
+        start_point.x-=start.sample.tangent.y*a;start_point.y+=start.sample.tangent.x*a;
+        finish_point.x-=finish.sample.tangent.y*b;finish_point.y+=finish.sample.tangent.x*b;
+    }
     const auto control = node->position;
     const transport::RoadGeometryPoint curve_point{
-        inverse * inverse * start.sample.point.x +
+        inverse * inverse * start_point.x +
             2.0 * inverse * progress * control.x +
-            progress * progress * finish.sample.point.x,
-        inverse * inverse * start.sample.point.y +
+            progress * progress * finish_point.x,
+        inverse * inverse * start_point.y +
             2.0 * inverse * progress * control.y +
-            progress * progress * finish.sample.point.y};
+            progress * progress * finish_point.y};
     transport::RoadGeometryPoint curve_tangent{
-        2.0 * inverse * (control.x - start.sample.point.x) +
-            2.0 * progress * (finish.sample.point.x - control.x),
-        2.0 * inverse * (control.y - start.sample.point.y) +
-            2.0 * progress * (finish.sample.point.y - control.y)};
+        2.0 * inverse * (control.x - start_point.x) +
+            2.0 * progress * (finish_point.x - control.x),
+        2.0 * inverse * (control.y - start_point.y) +
+            2.0 * progress * (finish_point.y - control.y)};
     const auto tangent_length = std::hypot(curve_tangent.x, curve_tangent.y);
     if (tangent_length <= 1.0e-9) return false;
     curve_tangent.x /= tangent_length;
@@ -454,17 +470,12 @@ bool sample_turn_connector(ActivitySource& source,
     output = progress < 0.5 ? start : finish;
     output.sample.point = curve_point;
     output.sample.tangent = curve_tangent;
-    const auto* start_layout=source.layout(start.segment->id);
-    const auto* finish_layout=source.layout(finish.segment->id);
-    if(start_layout || finish_layout) {
-        const auto lane=[&](const auto& pose,const auto* layout) {
-            return layout?(pose.reverse?layout->reverse_lane_offset:layout->forward_lane_offset):
-                profile_lane_offset(pose.segment->profile);
-        };
-        output.lane_offset_override=std::lerp(lane(start,start_layout),lane(finish,finish_layout),progress);
+    if(start_layout || finish_layout || uturn) {
+        output.lane_offset_override=uturn?0.:
+            std::lerp(lane(start,start_layout),lane(finish,finish_layout),progress);
         output.width_override=std::lerp(source.width(*start.segment),source.width(*finish.segment),progress);
     }
-    output.turning = std::abs(start.sample.tangent.x * finish.sample.tangent.y -
+    output.turning = uturn || std::abs(start.sample.tangent.x * finish.sample.tangent.y -
         start.sample.tangent.y * finish.sample.tangent.x) > 0.025;
     return true;
 }
@@ -546,6 +557,32 @@ struct ActorCandidate {
     double road_width = 0.0;
     double layout_lane_offset = std::numeric_limits<double>::quiet_NaN();
     double layout_pedestrian_offset = std::numeric_limits<double>::quiet_NaN();
+    bool crossing = false;
+    transport::RoadSourceNodeId crossing_node = 0U;
+    transport::RoadSegmentId crossing_segment = 0U;
+};
+
+struct LocalSidewalkPath;
+struct LocalCrosswalkService {
+    double walk_until = -1.0;
+    double vehicle_until = -1.0;
+};
+struct LocalTrafficActor {
+    ActorCandidate actor;
+    AnalyticalRoute route;
+    double desired_speed = 0.0;
+    double speed = 0.0;
+    double last_seen = 0.0;
+    double stopped_since = -1.0;
+    double route_offset = 0.0;
+    std::shared_ptr<const LocalSidewalkPath> cached_sidewalk;
+    std::uint64_t cached_sidewalk_source = 0U;
+    transport::RoadSegmentId cached_incoming = 0U, cached_outgoing = 0U;
+    transport::RoadSourceNodeId cached_node = 0U;
+    double cached_radius = 0.0;
+    bool physical_active = false;
+    double stationary_seconds = 0.0;
+    bool yield_retreat = false;
 };
 
 void apply_actor_road_layout(ActorCandidate& actor,const ActivitySource& source) {
@@ -994,6 +1031,13 @@ struct RoadActivityCache::State {
     std::unordered_map<std::uint64_t, ActorMotion> actor_motion;
     std::deque<std::uint64_t> actor_motion_order;
     std::unordered_map<std::uint32_t, std::shared_ptr<const RoadRenderMesh>> actor_templates;
+    std::unordered_map<std::uint64_t, LocalTrafficActor> local_actors;
+    std::unordered_map<transport::RoadSourceNodeId, RoadJunctionTrafficControl> local_junctions;
+    std::unordered_map<transport::RoadSourceNodeId,
+        std::unordered_map<transport::RoadSegmentId,LocalCrosswalkService>> local_crosswalk_services;
+    double local_time = std::numeric_limits<double>::quiet_NaN();
+    RoadRenderBounds local_previous_bounds{};
+    bool local_has_bounds = false;
     // FIFO bounds residency across arbitrary camera travel; eviction affects
     // only recomputation, never actor identity, route choice or simulation.
     static constexpr std::size_t maximum_routes = 16'384U;
@@ -1004,6 +1048,9 @@ struct RoadActivityCache::State {
 
 RoadActivityCache::RoadActivityCache() : state_(std::make_unique<State>()) {}
 RoadActivityCache::~RoadActivityCache() = default;
+void RoadActivityCache::reset() { state_=std::make_unique<State>(); }
+
+#include "engine/graphics/local_road_traffic.inl"
 
 RoadActivityVisibility road_activity_visibility_for_camera(double world_height) noexcept {
     return {inverse_smooth_range(world_height, road_activity_individual_fade_start_height,
@@ -1068,6 +1115,15 @@ RoadRenderMesh build_representative_road_activity(
             route_cache->actor_motion.clear();
             route_cache->actor_motion_order.clear();
             route_cache->actor_templates.clear();
+            route_cache->local_junctions.clear();
+            route_cache->local_crosswalk_services.clear();
+            // Road edits refresh paths and junction controls. Intact trips
+            // retain their identity and accumulated distance through the edit.
+            std::erase_if(route_cache->local_actors,[&](const auto& item) {
+                for(std::size_t leg=0;leg<item.second.route.count;++leg)
+                    if(!source.find_segment(item.second.route.legs[leg].segment))return true;
+                return false;
+            });
             route_cache->geometry = {};
             // Accommodate one active route per possible representative in this
             // scene, within fixed memory ceilings. The old 16K FIFO continually
@@ -1265,6 +1321,15 @@ RoadRenderMesh build_representative_road_activity(
 
     std::vector<ActorCandidate> vehicle_candidates;
     std::vector<ActorCandidate> pedestrian_candidates;
+    RoadRenderBounds local_seed_bounds{};
+    const RoadRenderBounds* candidate_bounds=render_bounds;
+    if(config.persistent_local_traffic && valid_bounds(render_bounds)) {
+        local_seed_bounds={render_bounds->minimum_x-config.origin_query_margin,
+            render_bounds->minimum_y-config.origin_query_margin,
+            render_bounds->maximum_x+config.origin_query_margin,
+            render_bounds->maximum_y+config.origin_query_margin};
+        candidate_bounds=&local_seed_bounds;
+    }
     vehicle_candidates.reserve(origin_ids.size() * 6U);
     pedestrian_candidates.reserve(origin_ids.size() * 3U);
     if (config.individual_visibility > 0.001) {
@@ -1320,10 +1385,10 @@ RoadRenderMesh build_representative_road_activity(
                 }
                 const auto motion = motion_for(stable_id, reverse, phase, speed);
                 if (!sample_route(activity_source, route, motion.travelled_metres, pose) ||
-                    !within_bounds(pose.sample.point, render_bounds)) continue;
-                const auto alpha = config.individual_visibility * pose.endpoint_alpha *
-                    boundary_alpha(pose.sample.point, render_bounds,
-                        config.boundary_fade_distance);
+                    !within_bounds(pose.sample.point, candidate_bounds)) continue;
+                const auto alpha = config.individual_visibility * (config.persistent_local_traffic?1.:
+                    pose.endpoint_alpha*boundary_alpha(pose.sample.point, render_bounds,
+                        config.boundary_fade_distance));
                 if (alpha < 0.01) continue;
                 const auto color_index = static_cast<std::size_t>(splitmix64(stable_id) %
                     vehicle_colors.size());
@@ -1373,12 +1438,18 @@ RoadRenderMesh build_representative_road_activity(
                 const auto walking_speed = 1.25 + static_cast<double>((stable_id >> 20U) & 7U) * 0.04;
                 const auto phase = route.length *
                     (static_cast<double>(stable_id & 0xffffffU) / 16777215.0);
+                double previous_metres=visual_time_seconds*walking_speed+phase;
+                if(route_cache) {
+                    const auto previous=route_cache->actor_motion.find(stable_id);
+                    if(previous!=route_cache->actor_motion.end())
+                        previous_metres=previous->second.travelled_metres;
+                }
                 const auto motion = motion_for(stable_id, false, phase, walking_speed);
                 if (!sample_route(activity_source, route, motion.travelled_metres, pose) ||
-                    !within_bounds(pose.sample.point, render_bounds)) continue;
-                const auto alpha = config.individual_visibility * pose.endpoint_alpha *
-                    boundary_alpha(pose.sample.point, render_bounds,
-                        config.boundary_fade_distance);
+                    !within_bounds(pose.sample.point, candidate_bounds)) continue;
+                const auto alpha = config.individual_visibility * (config.persistent_local_traffic?1.:
+                    pose.endpoint_alpha*boundary_alpha(pose.sample.point, render_bounds,
+                        config.boundary_fade_distance));
                 if (alpha < 0.01) continue;
                 const auto color_index = static_cast<std::size_t>(splitmix64(stable_id) %
                     pedestrian_colors.size());
@@ -1386,6 +1457,7 @@ RoadRenderMesh build_representative_road_activity(
                     splitmix64(stable_id ^ 0x5045445052494FULL), segment_id, pose, alpha,
                     true, false, 0U, pedestrian_colors[color_index]});
                 pedestrian_candidates.back().travelled_metres=motion.travelled_metres;
+                pedestrian_candidates.back().previous_travelled_metres=previous_metres;
                 pedestrian_candidates.back().destination_segment=route.count>0U ? route.legs[route.count-1U].segment : segment_id;
                 pedestrian_candidates.back().speed_metres_per_second=walking_speed;
                 apply_actor_road_layout(pedestrian_candidates.back(),activity_source);
@@ -1394,7 +1466,12 @@ RoadRenderMesh build_representative_road_activity(
         }
     }
 
-    if(config.crossing_controls && !config.crossing_controls->empty()) {
+    if(config.persistent_local_traffic && route_cache)
+        update_local_traffic(*route_cache,activity_source,height_sampler,config,render_bounds,
+            visual_time_seconds,vehicle_candidates,pedestrian_candidates,metrics,route_for);
+
+    if(config.crossing_controls && !config.crossing_controls->empty() &&
+       !config.persistent_local_traffic) {
         struct CrossingArrival {
             std::size_t actor=0U,control=0U;
             bool reverse=false;
@@ -1546,7 +1623,7 @@ RoadRenderMesh build_representative_road_activity(
                 }
             }
         });
-        if (collision) {
+        if (collision && !config.persistent_local_traffic) {
             ++metrics.collision_rejected_vehicle_count;
             continue;
         }
@@ -1598,22 +1675,53 @@ RoadRenderMesh build_representative_road_activity(
         output_instances->actor_count = actor_count;
         std::unordered_map<std::uint32_t, std::size_t> group_by_key;
         group_by_key.reserve(road_actor_template_count);
+        std::vector<std::size_t> instance_order;
+        instance_order.reserve(actor_count);
+        for (std::size_t index = 0; index < actor_count; ++index)
+            instance_order.push_back(index);
+        if (config.authored_pedestrians) {
+            // Allocate the detailed representation to the nearest people.
+            // Route priority remains intact for candidate selection above.
+            std::sort(instance_order.begin() + vehicle_candidates.size(),
+                instance_order.end(), [&](std::size_t left, std::size_t right) {
+                    const auto a = camera_distance(actor_at(left));
+                    const auto b = camera_distance(actor_at(right));
+                    return a != b ? a < b : actor_at(left).stable_id < actor_at(right).stable_id;
+                });
+        }
+        std::size_t authored_near_count = 0U;
+        std::size_t authored_mid_count = 0U;
         for (std::size_t index = 0; index < actor_count; ++index) {
-            const auto& actor = actor_at(index);
+            const auto& actor = actor_at(instance_order[index]);
             const auto phase = actor.pedestrian ?
                 static_cast<std::uint32_t>(std::floor(actor.travelled_metres * 2.0)) & 7U :
                 static_cast<std::uint32_t>(std::floor(actor.travelled_metres * 1.25)) & 3U;
             const auto palette = actor.pedestrian ? static_cast<std::uint32_t>(
                 splitmix64(actor.stable_id) % 6U) : 0U;
             const auto semantic_key = actor.pedestrian ?
-                road_actor_vehicle_templates_per_lod + palette * 8U + phase :
+                road_actor_vehicle_templates_per_lod +
+                    (config.authored_pedestrians ? 0U : palette * 8U + phase) :
                 static_cast<std::uint32_t>(actor.vehicle_style) * 4U + phase;
-            const auto lod = actor_lod(actor);
+            auto lod = actor_lod(actor);
+            if (config.authored_pedestrians && actor.pedestrian) {
+                if (lod == 0U && authored_near_count >=
+                    config.maximum_authored_near_pedestrians) lod = 1U;
+                if (lod == 1U && authored_mid_count >=
+                    config.maximum_authored_mid_pedestrians) lod = 2U;
+                if (lod == 0U) ++authored_near_count;
+                else if (lod == 1U) ++authored_mid_count;
+            }
             ++metrics.instance_lod_counts[lod];
-            const auto key = semantic_key + lod * road_actor_templates_per_lod;
+            if (config.authored_pedestrians && actor.pedestrian)
+                ++metrics.authored_pedestrian_lod_counts[lod];
+            const auto key = config.authored_pedestrians && actor.pedestrian ?
+                road_actor_authored_pedestrian_base + lod :
+                semantic_key + lod * road_actor_templates_per_lod;
             auto [found, inserted] = group_by_key.try_emplace(key,
                 output_instances->groups.size());
             bool generated_template = false;
+            const bool authored_template = actor.pedestrian &&
+                static_cast<bool>(config.authored_pedestrians);
             std::shared_ptr<RoadRenderMesh> mutable_template;
             if (inserted) {
                 const auto create_template = [&] {
@@ -1639,7 +1747,10 @@ RoadRenderMesh build_representative_road_activity(
                         }
                     }
                     mutable_template = std::make_shared<RoadRenderMesh>();
-                    append_actor(*mutable_template, template_actor, height_sampler, lod);
+                    if (authored_template)
+                        *mutable_template = *config.authored_pedestrians->lods[lod];
+                    else
+                        append_actor(*mutable_template, template_actor, height_sampler, lod);
                     generated_template = true;
                 };
                 RoadActorInstanceGroup group;
@@ -1670,6 +1781,7 @@ RoadRenderMesh build_representative_road_activity(
             const auto yaw = std::atan2(sample.tangent.y, sample.tangent.x);
             auto& group = output_instances->groups[found->second];
             if (generated_template) {
+                if (!authored_template) {
                 const auto cosine = std::cos(yaw), sine = std::sin(yaw);
                 std::size_t vertex_index = 0U;
                 for (auto& vertex : mutable_template->vertices) {
@@ -1706,6 +1818,7 @@ RoadRenderMesh build_representative_road_activity(
                         static_cast<float>(vertex.color[3] / actor.alpha) : 1.0F;
                     ++vertex_index;
                 }
+                }
                 if (route_cache != nullptr)
                     route_cache->actor_templates[key] = group.geometry;
             }
@@ -1726,7 +1839,25 @@ RoadRenderMesh build_representative_road_activity(
             if (actor.pedestrian)
                 instance.tint[0] = instance.tint[1] = instance.tint[2] = 1.0F;
             instance.tint[3] = static_cast<float>(actor.alpha);
+            if (authored_template) {
+                const auto quantize_phase = [](double metres) {
+                    const double cycle = metres / product::pedestrian_stride;
+                    const double fraction = cycle - std::floor(cycle);
+                    return static_cast<std::uint32_t>(std::lround(fraction * 65535.0));
+                };
+                instance.gait_phases = quantize_phase(actor.previous_travelled_metres) |
+                    (quantize_phase(actor.travelled_metres) << 16U);
+            }
             group.instances.push_back(instance);
+        }
+        if (config.authored_pedestrians &&
+            !group_by_key.contains(road_actor_authored_pedestrian_base + 2U)) {
+            // The far silhouette also serves as the near NPC's shadow proxy.
+            // Keep its GPU geometry resident even when this view has no far NPC.
+            RoadActorInstanceGroup proxy;
+            proxy.template_key = road_actor_authored_pedestrian_base + 2U;
+            proxy.geometry = config.authored_pedestrians->lods[2U];
+            output_instances->groups.push_back(std::move(proxy));
         }
     }
     // Opt-in staging probe for the intermittent packed-normal invariant.

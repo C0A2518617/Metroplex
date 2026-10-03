@@ -188,7 +188,12 @@ struct MegaregionCityCenter {
 [[nodiscard]] PopulationCityConfig hachiyo_city_config();
 [[nodiscard]] std::span<const MegaregionCityCenter> hachiyo_city_centers();
 [[nodiscard]] std::uint32_t population_city_region_columns(const PopulationCityConfig& config);
+// New200K uses physical dwelling counts; other regional fixtures retain their
+// existing aggregate population capacities.
+[[nodiscard]] std::uint64_t new200k_dwelling_units(const CityParcelBlueprint& parcel) noexcept;
+inline constexpr double new200k_residents_per_dwelling = 3.0;
 struct CityInitialOccupancy {
+    std::uint64_t dwelling_units=0U;
     std::uint64_t capacity=0U;
     std::uint64_t occupied=0U;
 };

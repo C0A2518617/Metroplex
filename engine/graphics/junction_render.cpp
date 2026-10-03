@@ -1,5 +1,6 @@
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/road_art_contract.h"
+#include "engine/graphics/junction_traffic_control.h"
 
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_corridor.h"
@@ -672,25 +673,32 @@ void append_junction_prop_box(RoadRenderMesh& mesh, double center_x, double base
 
 void append_signal_lens(RoadRenderMesh& mesh, transport::RoadGeometryPoint center,
     double height, transport::RoadGeometryPoint facing, double radius,
-    std::uint32_t profile, corridor::CorridorElementType aspect) {
+    std::uint32_t profile, corridor::CorridorElementType aspect,
+    transport::RoadSourceNodeId node, bool priority, std::uint32_t lamp_kind) {
     constexpr unsigned sides=20;
     constexpr double tau=6.283185307179586;
     const transport::RoadGeometryPoint right{-facing.y,facing.x};
-    const auto vertex=[&](double x,double y,double z,corridor::CorridorElementType element) {
+    const auto vertex=[&](double x,double y,double z,corridor::CorridorElementType element,
+        bool lens = false) {
         RoadRenderVertex v{{static_cast<float>(x),static_cast<float>(y),static_cast<float>(z)},
             {.20F,.22F,.22F,1.F}};
         v.road_profile=profile;
         v.road_flags=RoadRenderJunction|RoadRenderCorridorBand|RoadRenderTrafficSignal|
             (static_cast<std::uint32_t>(element)<<road_render_element_shift)|
             (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete)<<road_render_surface_shift);
+        if (lens) {
+            v.asset_material = junction_signal_material_marker | lamp_kind |
+                (priority ? junction_signal_priority_bit : 0U);
+            v.road_coordinates[0] = static_cast<float>(junction_signal_offset(node));
+        }
         mesh.vertices.push_back(v);mesh.structural_values.push_back(0);
     };
     const auto start=static_cast<std::uint32_t>(mesh.vertices.size());
-    vertex(center.x,height,center.y,aspect);
+    vertex(center.x,height,center.y,aspect,true);
     for(unsigned i=0;i<sides;++i) {
         const double angle=tau*i/sides;
         vertex(center.x+right.x*std::cos(angle)*radius,height+std::sin(angle)*radius,
-            center.y+right.y*std::cos(angle)*radius,aspect);
+            center.y+right.y*std::cos(angle)*radius,aspect,true);
     }
     for(unsigned i=0;i<sides;++i) {
         mesh.indices.insert(mesh.indices.end(),{start,start+1+(i+1)%sides,start+1+i});
@@ -905,7 +913,8 @@ void assign_junction_control(std::vector<ApproachWork>& approaches, RoadJunction
 
 RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSource& source,
     const transport::RoadSourceNode& node, const terrain::TerrainHeightfield* terrain,
-    const RoadCorridorRuntimeMap* corridor_bindings, CorridorRenderLod lod) {
+    const RoadCorridorRuntimeMap* corridor_bindings, CorridorRenderLod lod,
+    bool traffic_control_only) {
     const CityDetailTuningScope tuning_scope;
     RoadJunctionGeometry result{};
     result.node_id = node.id;
@@ -1041,8 +1050,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         }
     }
 
-    const auto carriageway_exclusions = local_carriageways(
-        source, node, approaches, corridor_bindings, terrain, widest_width, cutbacks);
+    const auto carriageway_exclusions = traffic_control_only ?
+        std::vector<RoadCarriagewayExclusion>{} : local_carriageways(
+            source, node, approaches, corridor_bindings, terrain, widest_width, cutbacks);
     result.footprint.reserve(approaches.size() * 2U);
     for (std::size_t index = 0U; index < approaches.size(); ++index) {
         auto& work = approaches[index];
@@ -1061,6 +1071,21 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         work.output.cutback.counter_clockwise_edge = add_scaled(center, normal,
             work.output.counter_clockwise_extent);
         const auto marking_layout = approach_marking_layout(work);
+        const auto anchors = approach_presentation_anchors(work, marking_layout);
+        const auto crossing_depth = marking_layout.supports_crosswalk ?
+            marking_layout.crosswalk_depth : 0.0;
+        work.output.supports_crosswalk = marking_layout.supports_crosswalk;
+        work.output.total_width = work.runtime->total_width;
+        work.output.outward_direction = tangent;
+        work.output.stop_distance_from_node = cutbacks[index] + crossing_depth +
+            marking_layout.marking_gap + marking_layout.stop_depth * 0.5;
+        work.output.crosswalk_distance_from_node = cutbacks[index] + crossing_depth * 0.5;
+        work.output.stop_line_center = anchors.stop_line_center;
+        work.output.crosswalk_center = anchors.crosswalk_center;
+        work.output.crosswalk_first = add_scaled(anchors.crosswalk_center,
+            normal, marking_layout.crossing_minimum);
+        work.output.crosswalk_second = add_scaled(anchors.crosswalk_center,
+            normal, marking_layout.crossing_maximum);
         if (work.output.pedestrian_crossing && marking_layout.supports_crosswalk) {
             work.output.cutback.marking_clearance = marking_layout.crosswalk_depth + 0.04;
         }
@@ -1100,6 +1125,17 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         }
         result.approaches.push_back(work.output);
     }
+
+    for (std::uint32_t inbound = 0U; inbound < result.lane_endpoints.size(); ++inbound) {
+        if (!result.lane_endpoints[inbound].inbound) continue;
+        for (std::uint32_t outbound = 0U; outbound < result.lane_endpoints.size(); ++outbound) {
+            if (!result.lane_endpoints[outbound].outbound ||
+                result.lane_endpoints[inbound].segment_id ==
+                    result.lane_endpoints[outbound].segment_id) continue;
+            result.movements.push_back({inbound, outbound});
+        }
+    }
+    if (traffic_control_only) return result;
 
     // A two-segment bend is not a traffic junction, but its swept ribbons
     // still need a proper join. Add the bounded intersections of the outer
@@ -1658,12 +1694,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     approach.normal, scale * 0.55, scale * 0.16, scale * 0.34,
                     profile_code, RoadRenderTrafficSignal,
                     corridor::CorridorElementType::ParkingLane);
-                // Until the simulation owns a phase controller, present one
-                // coherent deterministic phase rather than lighting red,
-                // amber and green at the same time. The phase follows the
-                // junction's selected through axis, so a rotated cross or a
-                // five-arm junction still grants green to one opposing pair;
-                // the pedestrian aspect below uses the inverse phase.
+                // The static semantic palette retains a readable fallback;
+                // lens metadata uses the same clock and phase as traffic.
                 const bool vehicle_go = approach.output.priority;
                 const auto unlit = corridor::CorridorElementType::Separator;
                 const std::array signal_elements{
@@ -1677,7 +1709,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                         approach.direction, -scale * 0.18);
                     append_signal_lens(result.mesh,face,base_height+pole_height-scale*.33,
                         {-approach.direction.x,-approach.direction.y},scale*.095,
-                        profile_code,signal_elements[lamp]);
+                        profile_code,signal_elements[lamp],node.id,
+                        approach.output.priority,static_cast<std::uint32_t>(lamp));
                 }
                 ++result.mesh.traffic_signal_count;
                 if (approach.output.pedestrian_crossing && layout.supports_crosswalk) {
@@ -1696,15 +1729,24 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                         corridor::CorridorElementType::BikeLane : unlit;
                     const auto pedestrian_green = vehicle_go ? unlit :
                         corridor::CorridorElementType::Platform;
+                    std::uint32_t pedestrian_lamp_kind = 3U;
                     for (const auto [height, element] :
                         std::array<std::pair<double, corridor::CorridorElementType>, 2U>{
                             std::pair{base_height + scale * 2.01, pedestrian_red},
                             std::pair{base_height + scale * 1.68, pedestrian_green}}) {
                         const auto face = add_scaled(pedestrian_head,
                             inward, scale * 0.13);
+                        const auto first_vertex = result.mesh.vertices.size();
                         append_junction_prop_box(result.mesh, face.x, height, face.y,
                             approach.direction, scale * 0.085, scale * 0.045,
                             scale * 0.18, profile_code, RoadRenderTrafficSignal, element);
+                        for (auto vertex = first_vertex; vertex < result.mesh.vertices.size(); ++vertex) {
+                            result.mesh.vertices[vertex].asset_material =
+                                junction_signal_material_marker | pedestrian_lamp_kind;
+                            result.mesh.vertices[vertex].road_coordinates[0] =
+                                static_cast<float>(junction_signal_offset(node.id));
+                        }
+                        ++pedestrian_lamp_kind;
                     }
                     ++result.mesh.pedestrian_signal_count;
                 }
@@ -1734,14 +1776,6 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     corridor::CorridorElementType::ParkingLane);
                 ++result.mesh.bollard_count;
             }
-        }
-    }
-    for (std::uint32_t inbound = 0U; inbound < result.lane_endpoints.size(); ++inbound) {
-        if (!result.lane_endpoints[inbound].inbound) continue;
-        for (std::uint32_t outbound = 0U; outbound < result.lane_endpoints.size(); ++outbound) {
-            if (!result.lane_endpoints[outbound].outbound ||
-                result.lane_endpoints[inbound].segment_id == result.lane_endpoints[outbound].segment_id) continue;
-            result.movements.push_back({inbound, outbound});
         }
     }
     clip_road_pedestrian_surfaces(result.mesh, carriageway_exclusions);

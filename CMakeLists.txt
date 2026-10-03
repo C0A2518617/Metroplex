@@ -70,9 +70,11 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/rhi/rhi.cpp
     engine/graphics/corridor_render.cpp
     engine/graphics/junction_render.cpp
+    engine/graphics/junction_traffic_control.cpp
     engine/graphics/road_render.cpp
     engine/graphics/product_camera.cpp
     engine/graphics/road_activity.cpp
+    engine/graphics/authored_pedestrian.cpp
     engine/graphics/async_road_activity.cpp
     engine/transport/async_road_network.cpp
     engine/graphics/async_terrain_vegetation.cpp
@@ -525,6 +527,10 @@ add_executable(metroplex_async_transport_tests tests/async_transport_tests.cpp)
 target_link_libraries(metroplex_async_transport_tests PRIVATE metroplex_engine)
 add_executable(metroplex_async_road_activity_tests tests/async_road_activity_tests.cpp)
 target_link_libraries(metroplex_async_road_activity_tests PRIVATE metroplex_engine)
+add_executable(metroplex_local_road_traffic_tests tests/local_road_traffic_tests.cpp)
+target_link_libraries(metroplex_local_road_traffic_tests PRIVATE metroplex_engine)
+add_executable(metroplex_junction_traffic_control_tests tests/junction_traffic_control_tests.cpp)
+target_link_libraries(metroplex_junction_traffic_control_tests PRIVATE metroplex_engine)
 add_executable(metroplex_async_terrain_vegetation_tests tests/async_terrain_vegetation_tests.cpp)
 target_link_libraries(metroplex_async_terrain_vegetation_tests PRIVATE metroplex_engine)
 add_executable(metroplex_async_zoning_overlay_tests tests/async_zoning_overlay_tests.cpp)
@@ -940,6 +946,8 @@ if(BUILD_TESTING)
     endforeach()
     set_tests_properties(metroplex_hachiyo_shoreline_continuity_tests PROPERTIES TIMEOUT 180)
     add_test(NAME metroplex_async_road_activity_tests COMMAND metroplex_async_road_activity_tests)
+    add_test(NAME metroplex_local_road_traffic_tests COMMAND metroplex_local_road_traffic_tests)
+    add_test(NAME metroplex_junction_traffic_control_tests COMMAND metroplex_junction_traffic_control_tests)
     add_test(NAME metroplex_async_terrain_vegetation_tests COMMAND metroplex_async_terrain_vegetation_tests)
     add_test(NAME metroplex_async_zoning_overlay_tests COMMAND metroplex_async_zoning_overlay_tests)
     set_tests_properties(metroplex_async_zoning_overlay_tests PROPERTIES TIMEOUT 60 LABELS "graphics;async;regression")

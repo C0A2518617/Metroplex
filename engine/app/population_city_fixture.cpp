@@ -149,8 +149,9 @@ std::array<std::uint32_t, 4U> approved_rail_crossing_columns(
     // Four deliberate crossings sit between the three station catchments.
     // Keeping them on vertical streets makes the rail boundary legible and
     // prevents a crossing knot from growing around a station platform.
-    return {scaled_line(config.blocks_x, 0.08), scaled_line(config.blocks_x, 0.34),
-        scaled_line(config.blocks_x, 0.66), scaled_line(config.blocks_x, 0.92)};
+    const auto columns = config.enable_new200k ? 40U : config.blocks_x;
+    return {scaled_line(columns, 0.08), scaled_line(columns, 0.34),
+        scaled_line(columns, 0.66), scaled_line(columns, 0.92)};
 }
 
 bool approved_rail_crossing_column(const PopulationCityConfig& config,
@@ -643,7 +644,7 @@ double rail_corridor_z_at(const PopulationCityConfig& config, double city_width,
                           double city_depth, double x) noexcept {
     (void)city_width;
     (void)x;
-    return city_depth * 0.5 + config.block_spacing * 0.375;
+    return (config.enable_new200k ? terrain::new200k_core_extent : city_depth) * 0.5 + config.block_spacing * 0.375;
 }
 
 // Continue the same regional railway beyond both city boundaries.
@@ -659,7 +660,7 @@ graphics::CentralStationSpatialLayout central_station_layout_for(
         config.block_spacing;
     const double city_depth = static_cast<double>(config.blocks_z) *
         config.block_spacing;
-    const double station_x = city_width * 0.50;
+    const double station_x = (config.enable_new200k ? terrain::new200k_core_extent : city_width) * 0.50;
     const double station_z = rail_corridor_z_at(
         config, city_width, city_depth, station_x);
     const double tangent_sample = std::max(0.5,
@@ -709,7 +710,7 @@ StationForecourtHardscapePlan station_forecourt_hardscape_plan(
         config.block_spacing;
     const double city_depth = static_cast<double>(config.blocks_z) *
         config.block_spacing;
-    const double station_x = city_width * 0.50;
+    const double station_x = (config.enable_new200k ? terrain::new200k_core_extent : city_width) * 0.50;
     const double station_z = rail_corridor_z_at(
         config, city_width, city_depth, station_x);
     double direction_x = station_x - forecourt.center_x;
@@ -1052,6 +1053,13 @@ std::vector<CityCivicSite> reserve_city_civic_sites(PopulationCityBlueprint& blu
     return sites;
 }
 
+std::uint64_t new200k_dwelling_units(const CityParcelBlueprint& parcel) noexcept {
+    if (!parcel.buildable || parcel.civic_site ||
+        parcel.formation.land_use != building::BuildingUse::Residential) return 0U;
+    return building::physical_residential_dwelling_units(
+        parcel.formation.footprint, parcel.planned_floor_count);
+}
+
 CitySettlement make_city_settlement(const PopulationCityBlueprint& blueprint) {
     CitySettlement result;
     result.parcels.resize(blueprint.parcels.size());
@@ -1083,6 +1091,35 @@ CitySettlement make_city_settlement(const PopulationCityBlueprint& blueprint) {
         entry.occupied=static_cast<std::uint64_t>(std::floor(entry.capacity*occupancy));
         if (residential) result.residents+=entry.occupied;
         else result.jobs+=entry.occupied;
+    }
+    if (blueprint.config.enable_new200k) {
+        std::uint64_t units = 0U;
+        for (std::size_t i = 0; i < blueprint.parcels.size(); ++i) {
+            auto& entry = result.parcels[i];
+            entry.dwelling_units = new200k_dwelling_units(blueprint.parcels[i]);
+            if (entry.dwelling_units == 0U) continue;
+            units += entry.dwelling_units;
+            entry.capacity = entry.dwelling_units * 3U;
+        }
+        const auto resident_capacity = units * 3U;
+        if (resident_capacity < blueprint.config.target_population)
+            throw std::runtime_error("New200K physical dwellings cannot house target population");
+        // Occupy whole households, with at most one partial final household.
+        // Prefix allocation preserves the exact population without giving a
+        // tiny detached house the capacity of an apartment block.
+        const auto target_households = (blueprint.config.target_population + 2U) / 3U;
+        std::uint64_t prefix_units = 0U, occupied_units = 0U;
+        result.residents = 0U;
+        for (std::size_t i = 0; i < blueprint.parcels.size(); ++i) {
+            auto& entry = result.parcels[i];
+            if (entry.dwelling_units == 0U) continue;
+            prefix_units += entry.dwelling_units;
+            const auto next_units = target_households * prefix_units / units;
+            entry.occupied = std::min((next_units - occupied_units) * 3U,
+                blueprint.config.target_population - result.residents);
+            occupied_units = next_units;
+            result.residents += entry.occupied;
+        }
     }
     if (blueprint.config.enable_megaregion) {
         // This scenario requests actual initial residents, not nominal capacity.
@@ -3651,7 +3688,7 @@ rail::RailPersistentState make_population_city_rail_fixture(
     constexpr std::array<double,9> hachiyo_rail_fractions{{.085,.11,.18,.34,.50,.66,.82,.87,.895}};
     const auto node_count=blueprint.config.enable_megaregion ? hachiyo_rail_fractions.size() : x_fractions.size();
     for (std::size_t index = 0U; index < node_count; ++index) {
-        const double x = city_width * (blueprint.config.enable_megaregion ? hachiyo_rail_fractions[index] : x_fractions[index]);
+        const double x = (blueprint.config.enable_new200k ? terrain::new200k_core_extent : city_width) * (blueprint.config.enable_megaregion ? hachiyo_rail_fractions[index] : x_fractions[index]);
         // Simulation, stations, train motion, and the low-cost landscape rail
         // all share this exact centreline. A second offset spline produced a
         // doubled/ghost track through the station district.

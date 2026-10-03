@@ -1,0 +1,10 @@
+{
+  "source": "reference_man_180cm_optimized.blend",
+  "output": "reference_man_180cm_lod1.blend",
+  "preview": "reference_man_180cm_lod1.png",
+  "before_triangles": 161418,
+  "after_triangles": 82947,
+  "reduction_from_original_percent": 96.6,
+  "mesh_objects": 26,
+  "rigged": false
+}

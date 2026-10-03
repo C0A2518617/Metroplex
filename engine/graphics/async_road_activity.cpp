@@ -51,7 +51,7 @@ struct AsyncRoadActivity::State {
         std::vector<transport::RoadSegmentTrafficStats> statistics;
         RoadRenderBounds bounds;
         RoadActivityConfig config;
-        std::uint64_t epoch, tick;
+        std::uint64_t epoch, tick, cache_generation;
         Clock::time_point requested;
     };
     struct Output {
@@ -69,11 +69,16 @@ struct AsyncRoadActivity::State {
     std::unique_ptr<Input> queued;
     std::future<Output> running;
     RoadActivityCache cache; // accessed only by this serial worker
+    std::uint64_t cache_generation = 1U, worker_cache_generation = 0U;
     AsyncRoadActivityMetrics metrics;
     std::optional<Clock::time_point> published_requested;
     std::uint64_t published_topology_hash = 0U, published_actor_identity_signature = 0U;
     std::size_t published_vertex_count = 0U;
-    struct PublishedTransform { std::array<float, 3> position; float yaw; };
+    struct PublishedTransform {
+        std::array<float, 3> position;
+        float yaw;
+        std::uint16_t gait_phase;
+    };
     std::unordered_map<std::uint64_t, PublishedTransform> published_actor_transforms;
     // Destruction joins before cache/futures/snapshots are destroyed.
     jobs::JobSystem worker{1};
@@ -88,6 +93,7 @@ bool AsyncRoadActivity::needs_request() const noexcept { return state_->needs_re
 void AsyncRoadActivity::invalidate() {
     auto& state = *state_;
     ++state.epoch;
+    ++state.cache_generation;
     state.queued.reset();
     state.scene.reset();
     state.source_stamp = 0;
@@ -116,10 +122,14 @@ bool AsyncRoadActivity::prepare(const transport::RoadNetworkSource& source,
             ++state.epoch;
             state.queued.reset();
             state.metrics.queued = 0;
-            state.published_requested.reset();
-            state.published_topology_hash = state.published_actor_identity_signature = 0U;
-            state.published_vertex_count = 0U;
-            state.published_actor_transforms.clear();
+            if(!config.persistent_local_traffic || !state.config.persistent_local_traffic) {
+                state.published_requested.reset();
+                state.published_topology_hash = state.published_actor_identity_signature = 0U;
+                state.published_vertex_count = 0U;
+                state.published_actor_transforms.clear();
+            }
+            if(config.persistent_local_traffic!=state.config.persistent_local_traffic)
+                ++state.cache_generation;
         }
         if (scene_changed) {
             auto scene = std::make_shared<State::Scene>(source, terrain);
@@ -145,7 +155,8 @@ void AsyncRoadActivity::request(std::vector<transport::RoadSegmentTrafficStats> 
     if (!state.scene) throw std::logic_error("road activity request without prepared scene");
     if (state.queued) ++state.metrics.coalesced;
     state.queued = std::make_unique<State::Input>(State::Input{
-        state.scene, std::move(statistics), state.bounds, state.config, state.epoch, tick, Clock::now()});
+        state.scene, std::move(statistics), state.bounds, state.config, state.epoch, tick,
+        state.cache_generation,Clock::now()});
     state.metrics.queued = 1;
     state.needs_request = false;
     launch();
@@ -158,6 +169,9 @@ void AsyncRoadActivity::launch() {
         [&state, input = std::move(state.queued)] {
             const auto started = Clock::now();
             RoadActivityResult result;
+            if(state.worker_cache_generation!=input->cache_generation) {
+                state.cache.reset();state.worker_cache_generation=input->cache_generation;
+            }
             result.tick = input->tick;
             result.mesh = build_representative_road_activity(input->scene->roads,
                 input->statistics, static_cast<double>(input->tick) * 0.05,
@@ -212,16 +226,25 @@ std::optional<RoadActivityResult> AsyncRoadActivity::poll() {
         next_transforms.reserve(output.result.instances.actor_count);
         for (auto& group : output.result.instances.groups) {
             for (auto& actor : group.instances) {
+                const auto current_gait_phase = static_cast<std::uint16_t>(
+                    actor.gait_phases >> 16U);
                 const auto previous = state.published_actor_transforms.find(actor.stable_id);
                 if (previous != state.published_actor_transforms.end()) {
                     actor.previous_position = previous->second.position;
                     actor.previous_yaw = previous->second.yaw;
+                    actor.gait_phases = static_cast<std::uint32_t>(
+                        previous->second.gait_phase) |
+                        (static_cast<std::uint32_t>(current_gait_phase) << 16U);
                 } else {
                     actor.previous_position = actor.position;
                     actor.previous_yaw = actor.yaw;
+                    actor.gait_phases = static_cast<std::uint32_t>(
+                        current_gait_phase) |
+                        (static_cast<std::uint32_t>(current_gait_phase) << 16U);
                 }
                 next_transforms.emplace(actor.stable_id,
-                    State::PublishedTransform{actor.position, actor.yaw});
+                    State::PublishedTransform{actor.position, actor.yaw,
+                        current_gait_phase});
             }
         }
         state.published_actor_transforms = std::move(next_transforms);

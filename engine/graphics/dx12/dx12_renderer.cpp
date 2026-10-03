@@ -1,5 +1,6 @@
 #include "shaders/parcel_material.h"
 #include "shaders/vehicle_material.h"
+#include "shaders/junction_signal_phase.h"
 #include <atomic>
 #include <bit>
 #include "engine/graphics/dx12/dx12_renderer.h"
@@ -38,6 +39,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace metroplex::graphics::dx12 {
@@ -1055,12 +1057,13 @@ void Dx12Renderer::create_graphics_pipeline() {
         {"ASSET_MATERIAL",0,DXGI_FORMAT_R32_UINT,0,44,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
         {"TRAFFIC",0,DXGI_FORMAT_R8_UINT,1,0,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
         {"INSTANCE_POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,2,0,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1},
-        {"INSTANCE_YAW",0,DXGI_FORMAT_R32_FLOAT,2,12,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1},
+        {"INSTANCE_YAW",0,DXGI_FORMAT_R32_UINT,2,12,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1},
         {"INSTANCE_PREVIOUS_POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,2,16,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1},
-        {"INSTANCE_PREVIOUS_YAW",0,DXGI_FORMAT_R32_FLOAT,2,28,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1},
+        {"INSTANCE_PREVIOUS_YAW",0,DXGI_FORMAT_R32_UINT,2,28,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1},
         {"INSTANCE_TINT",0,DXGI_FORMAT_R32G32B32A32_FLOAT,2,32,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1},
         {"INSTANCE_ID",0,DXGI_FORMAT_R32G32_UINT,2,48,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1},
-        {"INSTANCE_TEMPLATE",0,DXGI_FORMAT_R32_UINT,2,56,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1}
+        {"INSTANCE_TEMPLATE",0,DXGI_FORMAT_R32_UINT,2,56,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1},
+        {"INSTANCE_GAIT",0,DXGI_FORMAT_R32_UINT,2,60,D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA,1}
     };
     auto actor_instance_description=actor_description;
     actor_instance_description.InputLayout={actor_instance_elements,static_cast<UINT>(std::size(actor_instance_elements))};
@@ -4341,6 +4344,24 @@ void Dx12Renderer::set_road_actor_mesh(RoadRenderMesh&& mesh, std::uint64_t topo
 void Dx12Renderer::set_road_actor_instances(RoadActorInstanceScene&& scene,
     double interpolation_seconds) {
     if (!initialized_) return;
+    // This work is proportional to actors, rather than to every vertex in
+    // every colour and shadow pass. Keep both pairs in the 64-byte instance.
+    const auto quantize_unit=[](double value) -> std::uint32_t {
+        return static_cast<std::uint32_t>(std::lround(
+            (std::clamp(value,-1.0,1.0)+1.0)*32767.5));
+    };
+    const auto pack_yaw=[&](float yaw) -> std::uint32_t {
+        return quantize_unit(std::cos(static_cast<double>(yaw))) |
+            (quantize_unit(std::sin(static_cast<double>(yaw)))<<16U);
+    };
+    const auto pack_gait=[&](std::uint32_t phases) -> std::uint32_t {
+        if (phases==0U) return 0U;
+        constexpr double turns_to_radians=6.2831853071795864769/65535.0;
+        const double previous=static_cast<double>(phases&65535U)*turns_to_radians;
+        const double current=static_cast<double>(phases>>16U)*turns_to_radians;
+        return quantize_unit(std::sin(previous)) |
+            (quantize_unit(std::sin(current))<<16U);
+    };
     for (auto& entry:road_actor_instance_templates_) entry.pending_instances.clear();
     for (auto& group:scene.groups) {
         if (group.template_key>=road_actor_instance_templates_.size()) continue;
@@ -4358,13 +4379,14 @@ void Dx12Renderer::set_road_actor_instances(RoadActorInstanceScene&& scene,
         for (const auto& source:group.instances) {
             GpuRoadActorInstance instance{};
             std::copy(source.position.begin(),source.position.end(),instance.position);
-            instance.yaw=source.yaw;
+            instance.yaw_basis=pack_yaw(source.yaw);
             std::copy(source.previous_position.begin(),source.previous_position.end(),instance.previous_position);
-            instance.previous_yaw=source.previous_yaw;
+            instance.previous_yaw_basis=pack_yaw(source.previous_yaw);
             std::copy(source.tint.begin(),source.tint.end(),instance.tint);
             instance.stable_id[0]=static_cast<std::uint32_t>(source.stable_id);
             instance.stable_id[1]=static_cast<std::uint32_t>(source.stable_id>>32U);
             instance.template_key=group.template_key;
+            instance.gait_sines=pack_gait(source.gait_phases);
             destination.pending_instances.push_back(instance);
         }
     }
@@ -5311,6 +5333,21 @@ Dx12Renderer::FrameCaptureResult Dx12Renderer::finish_frame_capture(
     return result;
 }
 
+void Dx12Renderer::prepare_input_frame() {
+    if (!initialized_ || extent_.width == 0 || extent_.height == 0) return;
+    const auto started = std::chrono::steady_clock::now();
+    wait_for_frame(frame_index_);
+    pending_input_frame_wait_ms_ = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - started).count();
+}
+
+void Dx12Renderer::set_junction_signal_time_seconds(double visual_seconds) noexcept {
+    if (!std::isfinite(visual_seconds)) visual_seconds = 0.0;
+    auto phase = std::fmod(visual_seconds, junction_signal_cycle_seconds);
+    if (phase < 0.0) phase += junction_signal_cycle_seconds;
+    junction_signal_time_seconds_ = static_cast<float>(phase);
+}
+
 void Dx12Renderer::render_frame() {
     if (!initialized_ || extent_.width == 0 || extent_.height == 0) return;
     const auto rendered_frame_serial = ++frame_serial_;
@@ -5323,7 +5360,9 @@ void Dx12Renderer::render_frame() {
     };
     const auto wait_started = std::chrono::steady_clock::now();
     wait_for_frame(frame_index_);
-    frame_metrics_.wait_for_frame_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wait_started).count();
+    frame_metrics_.input_frame_wait_ms = std::exchange(pending_input_frame_wait_ms_, 0.0);
+    frame_metrics_.wait_for_frame_ms = frame_metrics_.input_frame_wait_ms +
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wait_started).count();
     const auto resource_pool_reclaim_started = std::chrono::steady_clock::now();
     collect_retired_default_buffers();
     for (auto& staging : in_flight_default_staging_[frame_index_]) {
@@ -6016,14 +6055,21 @@ void Dx12Renderer::render_frame() {
     }
     const auto scratch_capacity = actor_population * actor_frusta.size();
     if (visible.capacity() < scratch_capacity) visible.reserve(std::bit_ceil(scratch_capacity));
-    for(auto& actor_template:road_actor_instance_templates_) {
+    for(std::size_t template_key=0U;template_key<road_actor_instance_templates_.size();
+        ++template_key) {
+        auto& actor_template=road_actor_instance_templates_[template_key];
         const float radius=actor_template.bounds_radius;
+        const bool authored_crowd_shadow =
+            template_key <= road_actor_authored_pedestrian_base;
         for(std::size_t pass=0U;pass<actor_frusta.size();++pass) {
             const auto first = visible.size();
             actor_template.instance_offsets[frame_index_][pass] = first * sizeof(GpuRoadActorInstance);
-            // Far actors retain their colour proxy but spend no cascade space.
+            // The authored crowd uses its near mesh only as a shadow caster.
+            // Mid/far silhouettes still render in colour but do not allocate
+            // shadow streams or repeat their vertex work in every cascade.
             if (pass == 0U || (shadow_enabled && pass <= active_cascades &&
-                stable_visual_detail_band_ <= VisualDetailBand::Near)) {
+                stable_visual_detail_band_ <= VisualDetailBand::Near &&
+                authored_crowd_shadow)) {
                 for(const auto& instance:actor_template.pending_instances) {
                     MeshVisibilityRange bounds{};
                     for(std::size_t axis=0U;axis<3U;++axis) {
@@ -6119,6 +6165,7 @@ void Dx12Renderer::render_frame() {
     light_constants[88] = visual_tuning_.get(VisualTuningId::WaterWaveDetail);
     light_constants[89] = visual_tuning_.get(VisualTuningId::SmallPropFadeDistance) *
         gpu_budget.detail_scale;
+    light_constants[90] = junction_signal_time_seconds_;
     light_constants[92] = visual_tuning_.get(VisualTuningId::NightResidentialDensity);
     light_constants[93] = visual_tuning_.get(VisualTuningId::NightCommercialDensity);
     light_constants[94] = visual_tuning_.get(VisualTuningId::NightIndustrialDensity);
@@ -6729,21 +6776,35 @@ void Dx12Renderer::render_frame() {
                 command_list_->SetGraphicsRoot32BitConstant(3U,
                     std::bit_cast<UINT>(road_actor_instance_interpolation_),5U);
                 command_list_->SetPipelineState(road_actor_instance_shadow_pipeline_state_.Get());
-                for(auto& actor_template:road_actor_instance_templates_) {
+                const auto& far_pedestrian = road_actor_instance_templates_[
+                    road_actor_authored_pedestrian_base+2U];
+                for(std::size_t template_key=0U;
+                    template_key<road_actor_instance_templates_.size();++template_key) {
+                    auto& actor_template=road_actor_instance_templates_[template_key];
                     auto* instances = road_actor_instance_arenas_[frame_index_].get();
                     const auto count = actor_template.visible_counts[frame_index_][cascade+1U];
-                    if (!instances || !actor_template.packed_geometry || count == 0U || actor_template.index_count == 0U) continue;
-                    const auto geometry_address = actor_template.packed_geometry->native_resource()->GetGPUVirtualAddress();
+                    // Keep the near pedestrian's instance positions, but use
+                    // its much smaller distant silhouette for shadow geometry.
+                    // The near mesh remains a fallback until the distant LOD
+                    // has been uploaded by a visible instance.
+                    const auto& shadow_geometry =
+                        template_key == road_actor_authored_pedestrian_base &&
+                        far_pedestrian.packed_geometry && far_pedestrian.index_count != 0U ?
+                        far_pedestrian : actor_template;
+                    if (!instances || !shadow_geometry.packed_geometry || count == 0U ||
+                        shadow_geometry.index_count == 0U) continue;
+                    const auto geometry_address =
+                        shadow_geometry.packed_geometry->native_resource()->GetGPUVirtualAddress();
                     const D3D12_VERTEX_BUFFER_VIEW views[]{
-                        {geometry_address + actor_template.vertex_offset,
-                            actor_template.vertex_count * static_cast<UINT>(sizeof(RoadRenderVertex)), sizeof(RoadRenderVertex)},
-                        {geometry_address + actor_template.traffic_offset, actor_template.vertex_count, sizeof(std::uint8_t)},
+                        {geometry_address + shadow_geometry.vertex_offset,
+                            shadow_geometry.vertex_count * static_cast<UINT>(sizeof(RoadRenderVertex)), sizeof(RoadRenderVertex)},
+                        {geometry_address + shadow_geometry.traffic_offset, shadow_geometry.vertex_count, sizeof(std::uint8_t)},
                         {instances->native_resource()->GetGPUVirtualAddress() + actor_template.instance_offsets[frame_index_][cascade+1U],
                             count * static_cast<UINT>(sizeof(GpuRoadActorInstance)), sizeof(GpuRoadActorInstance)}};
-                    const D3D12_INDEX_BUFFER_VIEW indices{geometry_address + actor_template.index_offset,
-                        actor_template.index_count * static_cast<UINT>(sizeof(std::uint32_t)), DXGI_FORMAT_R32_UINT};
+                    const D3D12_INDEX_BUFFER_VIEW indices{geometry_address + shadow_geometry.index_offset,
+                        shadow_geometry.index_count * static_cast<UINT>(sizeof(std::uint32_t)), DXGI_FORMAT_R32_UINT};
                     command_list_->IASetVertexBuffers(0U,3U,views);command_list_->IASetIndexBuffer(&indices);
-                    command_list_->DrawIndexedInstanced(actor_template.index_count,
+                    command_list_->DrawIndexedInstanced(shadow_geometry.index_count,
                         actor_template.visible_counts[frame_index_][cascade+1U],0U,0,0U);
                 }
                 command_list_->SetGraphicsRoot32BitConstant(3U,0U,5U);
@@ -7122,7 +7183,14 @@ void Dx12Renderer::render_frame() {
             auto* pipeline=transparent ? road_actor_instance_transparent_pipeline_state_.Get() :
                 road_actor_instance_pipeline_state_.Get();
             command_list_->SetPipelineState(pipeline);
-            for(auto& actor_template:road_actor_instance_templates_) {
+            for(std::size_t template_key=0U;
+                template_key<road_actor_instance_templates_.size();++template_key) {
+                // Exported authored pedestrians are opaque (alpha is always 1).
+                // Their transparent pass discarded every pixel but still ran
+                // the full vertex animation and rasterization workload.
+                if (transparent && template_key >= road_actor_authored_pedestrian_base)
+                    continue;
+                auto& actor_template=road_actor_instance_templates_[template_key];
                 auto* instances = road_actor_instance_arenas_[frame_index_].get();
                 const auto count = actor_template.visible_counts[frame_index_][0U];
                 if (!instances || !actor_template.packed_geometry || count == 0U || actor_template.index_count == 0U) continue;
@@ -8037,6 +8105,9 @@ void Dx12Renderer::render_frame() {
         std::chrono::steady_clock::now() - command_list_close_started).count();
     ID3D12CommandList* lists[] = {command_list_.Get()};
     const auto execute_started = std::chrono::steady_clock::now();
+    frame_metrics_.input_to_submit_ms = input_sample_time_ == std::chrono::steady_clock::time_point{} ?
+        0.0 : std::chrono::duration<double, std::milli>(execute_started - input_sample_time_).count();
+    input_sample_time_ = {};
     command_queue_->ExecuteCommandLists(1, lists);
     frame_metrics_.execute_command_lists_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - execute_started).count();

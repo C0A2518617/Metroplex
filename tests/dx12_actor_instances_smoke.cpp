@@ -13,6 +13,33 @@
 #include <utility>
 
 namespace {
+void check_physical_pointer_sampling(metroplex::platform::windows::Win32Window& window) {
+    std::int32_t dx = 0, dy = 0;
+    window.inject_mouse_button(2U, true, 100, 100);
+    window.inject_mouse_move(110, 102);
+    window.sync_world_pointer_position(120, 104);
+    (void)window.consume_right_drag(dx, dy);
+    if (dx != 20 || dy != 4) throw std::runtime_error("physical pointer lost world drag movement");
+    // A delayed WebView callback must not move the camera backwards once the
+    // current OS pointer is sampled again in the same input cycle.
+    window.inject_mouse_move(115, 103);
+    window.sync_world_pointer_position(120, 104);
+    (void)window.consume_right_drag(dx, dy);
+    if (dx != 0 || dy != 0) throw std::runtime_error("delayed pointer callback doubled world drag");
+    window.inject_mouse_button(2U, false, 120, 104);
+    if (window.consume_right_click()) throw std::runtime_error("world drag manufactured a right click");
+    window.inject_mouse_button(1U, true, 10, 20);
+    window.inject_mouse_move(15, 24);
+    window.sync_world_pointer_position(22, 29);
+    (void)window.consume_middle_drag(dx, dy);
+    if (dx != 12 || dy != 9) throw std::runtime_error("physical pointer lost middle drag movement");
+    window.inject_mouse_button(1U, false, 22, 29);
+    window.set_input_enabled(false);
+    window.sync_world_pointer_position(80, 90);
+    if (window.mouse_x() != 22 || window.mouse_y() != 29)
+        throw std::runtime_error("disabled input accepted a physical pointer");
+    window.set_input_enabled(true);
+}
 void capture_production_car_pair(const std::filesystem::path& directory) {
     using namespace metroplex;
     std::filesystem::create_directories(directory);
@@ -110,6 +137,11 @@ int main(int argc,char** argv) {
     platform::windows::Win32Window window;
     if(!window.create(L"Metroplex compact actor smoke",320U,240U)) return 2;
     try {
+        check_physical_pointer_sampling(window);
+        if (argc > 1 && std::string_view(argv[1]) == "--pointer-only") {
+            std::cout << "physical pointer sampling passed\n";
+            return 0;
+        }
         graphics::dx12::Dx12Renderer renderer;
         renderer.initialize(window.native_handle(),window.width(),window.height());
         renderer.set_vsync(false);
@@ -173,8 +205,12 @@ int main(int argc,char** argv) {
         const auto verify=[&](std::size_t expected_visible,std::size_t max_creations) {
             renderer.begin_resource_uploads();renderer.render_frame();
             const auto& frame=renderer.frame_metrics();
+            // Authored pedestrian slots are opaque and no longer replay in
+            // the blended pass; the other compact templates still do.
+            const auto expected_draws = 2U*graphics::road_actor_authored_pedestrian_base +
+                (graphics::road_actor_template_count - graphics::road_actor_authored_pedestrian_base);
             if(frame.compact_actor_visible!=expected_visible||frame.compact_actor_culled!=graphics::road_actor_template_count||
-                frame.compact_actor_draws!=(2U*graphics::road_actor_template_count)||frame.resource_creations>max_creations||
+                frame.compact_actor_draws!=expected_draws||frame.resource_creations>max_creations||
                 frame.compact_actor_geometry_resources!=2U||frame.compact_actor_instance_resources!=2U) {
                 std::cerr<<"packed actor population/allocation regression: visible="<<frame.compact_actor_visible
                     <<" culled="<<frame.compact_actor_culled<<" draws="<<frame.compact_actor_draws

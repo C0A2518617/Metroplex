@@ -100,6 +100,22 @@ double rectangular_orientation_delta(double left, double right) noexcept {
 }
 } // namespace
 
+std::uint64_t physical_residential_dwelling_units(const ParcelFootprint& footprint,
+    std::uint16_t floors, double residential_share) noexcept {
+    if (!std::isfinite(footprint.width) || !std::isfinite(footprint.depth) ||
+        footprint.width <= 0.0 || footprint.depth <= 0.0 || floors == 0U ||
+        !std::isfinite(residential_share) || residential_share <= 0.0) return 0U;
+    residential_share = std::min(1.0, residential_share);
+    if (floors <= 3U && footprint.width <= 10.5 && footprint.depth <= 13.1) return 1U;
+    const double raw_units = floors <= 3U ?
+        std::floor(footprint.width / 5.5 * residential_share) :
+        std::max(1.0, std::floor(footprint.width * footprint.depth * .72 *
+            residential_share / 65.0)) * floors;
+    if (raw_units >= static_cast<double>(std::numeric_limits<std::uint64_t>::max()))
+        return std::numeric_limits<std::uint64_t>::max();
+    return std::max<std::uint64_t>(1U, static_cast<std::uint64_t>(raw_units));
+}
+
 bool parcel_footprints_overlap(const ParcelFootprint& left,
     const ParcelFootprint& right) noexcept {
     const auto left_x = std::array{std::cos(left.rotation), std::sin(left.rotation)};
@@ -796,7 +812,8 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     building.use_shares = {};
     if (use == BuildingUse::Mixed) building.use_shares = mixed_tenant_shares(input);
     else building.use_shares[static_cast<std::size_t>(use)] = 1.0;
-    building.residential_capacity = building.floor_area * building.use_shares[0] / 45.0;
+    building.residential_capacity = static_cast<double>(physical_residential_dwelling_units(
+        parcel.footprint, building.floor_count, building.use_shares[0]));
     building.commercial_capacity = building.floor_area * building.use_shares[1] / 32.0;
     building.industrial_capacity = building.floor_area * building.use_shares[2] / 55.0;
     building.office_capacity = building.floor_area * building.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 38.0;
@@ -869,7 +886,8 @@ bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
     building.floor_area = parcel->area * 0.55 * static_cast<double>(building.floor_count);
     if (building.land_use == BuildingUse::Mixed)
         building.use_shares = mixed_tenant_shares(input);
-    building.residential_capacity = building.floor_area * building.use_shares[0] / 45.0;
+    building.residential_capacity = static_cast<double>(physical_residential_dwelling_units(
+        parcel->footprint, building.floor_count, building.use_shares[0]));
     building.commercial_capacity = building.floor_area * building.use_shares[1] / 32.0;
     building.industrial_capacity = building.floor_area * building.use_shares[2] / 55.0;
     building.office_capacity = building.floor_area *
@@ -939,7 +957,10 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
             building.use_shares[office] = std::max(0.0, 1.0 -
                 building.use_shares[0] - building.use_shares[1] -
                 building.use_shares[2] - building.use_shares[3]);
-            building.residential_capacity = building.floor_area * building.use_shares[0] / 45.0;
+            const auto* residential_parcel = std::as_const(*this).find(building.parcel);
+            building.residential_capacity = residential_parcel ?
+                static_cast<double>(physical_residential_dwelling_units(
+                    residential_parcel->footprint, building.floor_count, building.use_shares[0])) : 0.0;
             building.commercial_capacity = building.floor_area * building.use_shares[1] / 32.0;
             building.industrial_capacity = building.floor_area * building.use_shares[2] / 55.0;
             building.office_capacity = building.floor_area * building.use_shares[office] / 38.0;

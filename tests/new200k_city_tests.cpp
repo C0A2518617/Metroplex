@@ -30,7 +30,53 @@ int main() {
     auto invalid=config;invalid.chunk_count=0;
     try { (void)app::make_population_city_blueprint(invalid);return 14; }
     catch(const std::invalid_argument&) {}
+    if (config.blocks_x * config.block_spacing != terrain::new200k_extent ||
+        config.blocks_z * config.block_spacing != terrain::new200k_depth) return 33;
     const auto city=app::make_population_city_blueprint(config);
+    const auto settlement=app::make_city_settlement(city);
+    std::uint64_t dwellings=0U, residents=0U;
+    std::size_t detached=0U, expansion_flats=0U;
+    for (std::size_t i=0;i<city.parcels.size();++i) {
+        const auto& parcel=city.parcels[i];
+        const auto& entry=settlement.parcels[i];
+        if (!parcel.buildable || parcel.formation.land_use!=building::BuildingUse::Residential) continue;
+        if (entry.dwelling_units!=app::new200k_dwelling_units(parcel) ||
+            entry.capacity!=entry.dwelling_units*3U || entry.occupied>entry.capacity) return 34;
+        const auto& f=parcel.formation.footprint;
+        if (parcel.planned_floor_count<=3U && f.width<=10.5 && f.depth<=13.1) {
+            if (entry.dwelling_units!=1U || entry.occupied>3U) return 35;
+            ++detached;
+        }
+        if (f.center_x>1280.0 && parcel.planned_floor_count>=4U) ++expansion_flats;
+        dwellings+=entry.dwelling_units; residents+=entry.occupied;
+    }
+    if (residents!=200'000U || settlement.residents!=residents ||
+        dwellings*3U<residents || detached<4500U || expansion_flats<1000U) {
+        std::cerr<<"Physical housing/population mismatch: dwellings="<<dwellings
+            <<" residents="<<residents<<" detached="<<detached<<" expansion="<<expansion_flats<<'\n';return 36;
+    }
+    // The demographic household estimate differs from population/3. Every
+    // actual region must have enough physical homes for its initial families.
+    world::ChunkWorld initial_world({0U, config.chunk_count, config.seed});
+    std::vector<std::uint64_t> region_residents(config.chunk_count), region_dwellings(config.chunk_count);
+    for (std::size_t i=0;i<city.parcels.size();++i) {
+        const auto& parcel=city.parcels[i];
+        if (!parcel.buildable || parcel.formation.land_use!=building::BuildingUse::Residential) continue;
+        region_residents[parcel.chunk_index]+=settlement.parcels[i].occupied;
+        region_dwellings[parcel.chunk_index]+=settlement.parcels[i].dwelling_units;
+    }
+    std::uint64_t demographic_households=0U;
+    for (std::size_t i=0;i<region_residents.size();++i) {
+        initial_world.set_chunk_population(initial_world.chunks()[i].coord(),region_residents[i]);
+        const auto households=initial_world.chunks()[i].aggregate().households;
+        demographic_households+=households;
+        if (households>region_dwellings[i]) {
+            std::cerr<<"Initial physical homes do not meet demographic household demand in region "<<i<<'\n';return 37;
+        }
+    }
+    std::cout<<"Initial demographic households="<<demographic_households<<'\n';
+    std::cout<<"Physical housing: dwellings="<<dwellings<<" residents="<<residents
+        <<" detached="<<detached<<" expansion flats="<<expansion_flats<<'\n';
     std::cout<<"Generated New200K: buildings="<<city.metrics.buildable_parcels
         <<" roads="<<city.roads.segments().size()<<" nodes="<<city.roads.nodes().size()<<'\n';
     std::string error;
@@ -119,7 +165,7 @@ int main() {
     std::size_t low_houses=0,compact_houses=0;
     double occupied_area=0;
     std::array<std::size_t,64> coverage{};
-    std::array<std::vector<std::size_t>,1600> house_cells;
+    std::vector<std::vector<std::size_t>> house_cells(config.blocks_x * config.blocks_z);
     for(std::size_t i=0;i<city.parcels.size();++i) {
         const auto& p=city.parcels[i];if(!p.buildable)continue;
         const auto& f=p.formation.footprint;occupied_area+=f.width*f.depth;
@@ -131,13 +177,13 @@ int main() {
         }
         const int cx=static_cast<int>(f.center_x/32),cz=static_cast<int>(f.center_z/32);
         auto enlarged=f;enlarged.width+=.4;enlarged.depth+=.4;
-        for(int z=std::max(0,cz-2);z<=std::min(39,cz+2);++z)
-            for(int column=std::max(0,cx-2);column<=std::min(39,cx+2);++column)
-                for(const auto other:house_cells[static_cast<std::size_t>(z*40+column)])
+        for(int z=std::max(0,cz-2);z<=std::min(static_cast<int>(config.blocks_z)-1,cz+2);++z)
+            for(int column=std::max(0,cx-2);column<=std::min(static_cast<int>(config.blocks_x)-1,cx+2);++column)
+                for(const auto other:house_cells[static_cast<std::size_t>(z*config.blocks_x+column)])
                     if(building::parcel_footprints_overlap(enlarged,city.parcels[other].formation.footprint)) {
                         std::cerr<<"Dense houses touch or lack 20 cm clearance\n";return 22;
                     }
-        house_cells[static_cast<std::size_t>(cz*40+cx)].push_back(i);
+        house_cells[static_cast<std::size_t>(cz*config.blocks_x+cx)].push_back(i);
     }
     // Density must reach the residential interiors, not only a station cluster.
     std::size_t populated_east_tiles=0;
@@ -186,6 +232,9 @@ int main() {
         namespace pg=graphics::parcel_ground;
         app::PopulationCityBlueprint edge_city;
         edge_city.config=config;
+        // This witness covers the original station district, not the entire
+        // expanded region; keep its deliberately bounded geometry budget.
+        edge_city.config.blocks_x=edge_city.config.blocks_z=40U;
         if(!edge_city.roads.add_node({1U,{780,671},{}}) ||
             !edge_city.roads.add_node({2U,{900,683},{}}) ||
             !edge_city.roads.add_segment({1U,1U,2U,transport::RoadProfile::Local}))return 29;
