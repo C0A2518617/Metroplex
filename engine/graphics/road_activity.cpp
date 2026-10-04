@@ -1439,82 +1439,93 @@ RoadRenderMesh build_representative_road_activity(
     };
     std::sort(vehicle_candidates.begin(), vehicle_candidates.end(), priority_order);
     std::sort(pedestrian_candidates.begin(), pedestrian_candidates.end(), priority_order);
-    std::vector<ActorCandidate> separated_vehicles;
-    std::vector<VehicleFootprint> occupied_vehicle_space;
-    std::vector<std::size_t> last_collision_test;
-    std::size_t collision_generation = 0U;
-    // Exact broad phase for unlimited presentation actors. Priority order and
-    // the oriented-box narrow phase remain unchanged, but distant vehicles no
-    // longer make separation quadratic in the visible population.
-    constexpr double separation_cell_size = 8.0;
-    constexpr auto no_occupant = std::numeric_limits<std::size_t>::max();
-    struct CellOccupant { std::size_t vehicle, next; };
-    // One contiguous entry stream replaces a separately allocated vector for
-    // each spatial cell. The same footprints and exact narrow phase decide
-    // acceptance; only broad-phase storage and traversal order change.
-    std::unordered_map<std::uint64_t, std::size_t> occupied_cells;
-    std::vector<CellOccupant> cell_occupants;
-    occupied_cells.reserve(vehicle_candidates.size() * 2U);
-    cell_occupants.reserve(vehicle_candidates.size() * 4U);
-    const auto footprint_cells = [&](const VehicleFootprint& footprint, auto&& visit) {
-        const auto extent_x = footprint.half_length * std::abs(footprint.axis_x) +
-            footprint.half_width * std::abs(footprint.axis_z);
-        const auto extent_z = footprint.half_length * std::abs(footprint.axis_z) +
-            footprint.half_width * std::abs(footprint.axis_x);
-        const auto minimum_x = static_cast<std::int32_t>(std::floor(
-            (footprint.x - extent_x) / separation_cell_size));
-        const auto maximum_x = static_cast<std::int32_t>(std::floor(
-            (footprint.x + extent_x) / separation_cell_size));
-        const auto minimum_z = static_cast<std::int32_t>(std::floor(
-            (footprint.z - extent_z) / separation_cell_size));
-        const auto maximum_z = static_cast<std::int32_t>(std::floor(
-            (footprint.z + extent_z) / separation_cell_size));
-        for (auto z = minimum_z; z <= maximum_z; ++z)
-            for (auto x = minimum_x; x <= maximum_x; ++x)
-                visit((static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32U) |
-                    static_cast<std::uint32_t>(z));
-    };
-    separated_vehicles.reserve(std::min(config.maximum_vehicles,
-        vehicle_candidates.size()));
-    occupied_vehicle_space.reserve(separated_vehicles.capacity());
-    last_collision_test.reserve(separated_vehicles.capacity());
-    for (const auto& candidate : vehicle_candidates) {
-        if (separated_vehicles.size() >= config.maximum_vehicles) break;
-        ++collision_generation;
-        const auto footprint = vehicle_footprint(candidate, height_sampler, true);
-        bool collision = false;
-        footprint_cells(footprint, [&](std::uint64_t cell) {
-            if (collision) return;
-            const auto found = occupied_cells.find(cell);
-            if (found == occupied_cells.end()) return;
-            for (auto entry = found->second; entry != no_occupant;
-                entry = cell_occupants[entry].next) {
-                const auto occupied = cell_occupants[entry].vehicle;
-                // Adjacent cells frequently contain the same long vehicle.
-                // Its pure overlap predicate only needs evaluating once.
-                if (last_collision_test[occupied] == collision_generation) continue;
-                last_collision_test[occupied] = collision_generation;
-                if (overlaps(footprint, occupied_vehicle_space[occupied])) {
-                    collision = true;
-                    break;
+    if (config.persistent_local_traffic) {
+        // This presentation pass never rejects a persistent trip, even when
+        // no route cache is present, so its collision grid cannot change the
+        // result. Cached local traffic owns its physical safety pass above.
+        // Keep the same sorted prefix and terrain-cache sampling sequence.
+        const auto count = std::min(config.maximum_vehicles, vehicle_candidates.size());
+        for (std::size_t index = 0U; index < count; ++index)
+            static_cast<void>(vehicle_footprint(vehicle_candidates[index], height_sampler, true));
+        vehicle_candidates.resize(count);
+    } else {
+        std::vector<ActorCandidate> separated_vehicles;
+        std::vector<VehicleFootprint> occupied_vehicle_space;
+        std::vector<std::size_t> last_collision_test;
+        std::size_t collision_generation = 0U;
+        // Exact broad phase for unlimited presentation actors. Priority order and
+        // the oriented-box narrow phase remain unchanged, but distant vehicles no
+        // longer make separation quadratic in the visible population.
+        constexpr double separation_cell_size = 8.0;
+        constexpr auto no_occupant = std::numeric_limits<std::size_t>::max();
+        struct CellOccupant { std::size_t vehicle, next; };
+        // One contiguous entry stream replaces a separately allocated vector for
+        // each spatial cell. The same footprints and exact narrow phase decide
+        // acceptance; only broad-phase storage and traversal order change.
+        std::unordered_map<std::uint64_t, std::size_t> occupied_cells;
+        std::vector<CellOccupant> cell_occupants;
+        occupied_cells.reserve(vehicle_candidates.size() * 2U);
+        cell_occupants.reserve(vehicle_candidates.size() * 4U);
+        const auto footprint_cells = [&](const VehicleFootprint& footprint, auto&& visit) {
+            const auto extent_x = footprint.half_length * std::abs(footprint.axis_x) +
+                footprint.half_width * std::abs(footprint.axis_z);
+            const auto extent_z = footprint.half_length * std::abs(footprint.axis_z) +
+                footprint.half_width * std::abs(footprint.axis_x);
+            const auto minimum_x = static_cast<std::int32_t>(std::floor(
+                (footprint.x - extent_x) / separation_cell_size));
+            const auto maximum_x = static_cast<std::int32_t>(std::floor(
+                (footprint.x + extent_x) / separation_cell_size));
+            const auto minimum_z = static_cast<std::int32_t>(std::floor(
+                (footprint.z - extent_z) / separation_cell_size));
+            const auto maximum_z = static_cast<std::int32_t>(std::floor(
+                (footprint.z + extent_z) / separation_cell_size));
+            for (auto z = minimum_z; z <= maximum_z; ++z)
+                for (auto x = minimum_x; x <= maximum_x; ++x)
+                    visit((static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32U) |
+                        static_cast<std::uint32_t>(z));
+        };
+        separated_vehicles.reserve(std::min(config.maximum_vehicles,
+            vehicle_candidates.size()));
+        occupied_vehicle_space.reserve(separated_vehicles.capacity());
+        last_collision_test.reserve(separated_vehicles.capacity());
+        for (const auto& candidate : vehicle_candidates) {
+            if (separated_vehicles.size() >= config.maximum_vehicles) break;
+            ++collision_generation;
+            const auto footprint = vehicle_footprint(candidate, height_sampler, true);
+            bool collision = false;
+            footprint_cells(footprint, [&](std::uint64_t cell) {
+                if (collision) return;
+                const auto found = occupied_cells.find(cell);
+                if (found == occupied_cells.end()) return;
+                for (auto entry = found->second; entry != no_occupant;
+                    entry = cell_occupants[entry].next) {
+                    const auto occupied = cell_occupants[entry].vehicle;
+                    // Adjacent cells frequently contain the same long vehicle.
+                    // Its pure overlap predicate only needs evaluating once.
+                    if (last_collision_test[occupied] == collision_generation) continue;
+                    last_collision_test[occupied] = collision_generation;
+                    if (overlaps(footprint, occupied_vehicle_space[occupied])) {
+                        collision = true;
+                        break;
+                    }
                 }
+            });
+            if (collision && !config.persistent_local_traffic) {
+                ++metrics.collision_rejected_vehicle_count;
+                continue;
             }
-        });
-        if (collision && !config.persistent_local_traffic) {
-            ++metrics.collision_rejected_vehicle_count;
-            continue;
+            separated_vehicles.push_back(candidate);
+            occupied_vehicle_space.push_back(footprint);
+            last_collision_test.push_back(0U);
+            const auto occupied_index = occupied_vehicle_space.size() - 1U;
+            footprint_cells(footprint, [&](std::uint64_t cell) {
+                auto [head, inserted] = occupied_cells.try_emplace(cell, no_occupant);
+                cell_occupants.push_back({occupied_index, head->second});
+                head->second = cell_occupants.size() - 1U;
+            });
         }
-        separated_vehicles.push_back(candidate);
-        occupied_vehicle_space.push_back(footprint);
-        last_collision_test.push_back(0U);
-        const auto occupied_index = occupied_vehicle_space.size() - 1U;
-        footprint_cells(footprint, [&](std::uint64_t cell) {
-            auto [head, inserted] = occupied_cells.try_emplace(cell, no_occupant);
-            cell_occupants.push_back({occupied_index, head->second});
-            head->second = cell_occupants.size() - 1U;
-        });
+        vehicle_candidates = std::move(separated_vehicles);
     }
-    vehicle_candidates = std::move(separated_vehicles);
     if (pedestrian_candidates.size() > config.maximum_pedestrians)
         pedestrian_candidates.resize(config.maximum_pedestrians);
     if(config.driveway_accesses && !config.driveway_accesses->empty())

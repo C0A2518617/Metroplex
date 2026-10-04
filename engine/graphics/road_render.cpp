@@ -1004,13 +1004,21 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
             ((v.road_flags >> road_render_element_shift) & 255U) ==
                 static_cast<unsigned>(corridor::CorridorElementType::Sidewalk);
     };
-    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
-        if (walking(mesh.vertices[mesh.indices[i]]) && walking(mesh.vertices[mesh.indices[i + 1]]) &&
-            walking(mesh.vertices[mesh.indices[i + 2]]))
-            walking_triangles.push_back({mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]});
-    for (const auto& vertex : mesh.vertices)
-        if ((vertex.road_flags & RoadRenderTrafficSignal) != 0U)
-            signal_positions.push_back({vertex.position[0], vertex.position[1], vertex.position[2]});
+    bool support_geometry_ready = false;
+    const auto prepare_support_geometry = [&] {
+        if (support_geometry_ready) return;
+        // Straight continuations and rejected corners need no support search.
+        // Snapshot once at the first eligible corner; this phase has not yet
+        // appended any geometry, so every pair sees the same original mesh.
+        for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+            if (walking(mesh.vertices[mesh.indices[i]]) && walking(mesh.vertices[mesh.indices[i + 1]]) &&
+                walking(mesh.vertices[mesh.indices[i + 2]]))
+                walking_triangles.push_back({mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]});
+        for (const auto& vertex : mesh.vertices)
+            if ((vertex.road_flags & RoadRenderTrafficSignal) != 0U)
+                signal_positions.push_back({vertex.position[0], vertex.position[1], vertex.position[2]});
+        support_geometry_ready = true;
+    };
     // A bend needs a supported corner, not a diagonal shortcut across the
     // carriageway. Only use existing raised walking surfaces; no pole may be
     // invented over a private lot, road mouth, or a mesh-free far-LOD node.
@@ -1044,6 +1052,7 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
             const transport::RoadGeometryPoint corner{a.position.x + da.x * along, a.position.y + da.y * along};
             if (std::hypot(corner.x - a.position.x, corner.y - a.position.y) > 80.0 ||
                 std::hypot(corner.x - b.position.x, corner.y - b.position.y) > 80.0) continue;
+            prepare_support_geometry();
             std::optional<transport::RoadGeometryPoint> supported;
             double base = 0.0;
             for (const double radius : {0.0, .25, .5, .75, 1.0, 1.5}) {
@@ -1055,9 +1064,11 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
                     if (!y) continue;
                     bool fits = true;
                     for (const auto& signal : signal_positions)
-                        if (signal[1] < *y + .3 && std::hypot(signal[0] - point.x, signal[2] - point.y) < 1.5)
+                        if (signal[1] < *y + .3 && std::hypot(signal[0] - point.x, signal[2] - point.y) < 1.5) {
                             fits = false;
-                    for (unsigned side=0;side<12;++side) {
+                            break;
+                        }
+                    for (unsigned side=0;side<12&&fits;++side) {
                         const double footprint_angle=static_cast<double>(side)*std::numbers::pi/6.0;
                         fits &= walking_height({point.x+.18*std::cos(footprint_angle),
                             point.y+.18*std::sin(footprint_angle)}).has_value();

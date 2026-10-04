@@ -4,6 +4,7 @@
 #include "shaders/vehicle_material.h"
 #include <chrono>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <thread>
@@ -963,8 +964,237 @@ void crossing_controls_and_narrow_road_layouts() {
     require(cars>0 && people>0,"narrow corridor must remain inhabited");
 }
 
+namespace {
+// Explicit fields avoid the padding bytes in RoadActorInstance. This is also
+// the canonical record used by the optional before/after snapshot comparison.
+std::array<std::uint64_t, 18U> instance_record(const graphics::RoadActorInstance& actor) {
+    const auto bits = [](float value) { return std::uint64_t{std::bit_cast<std::uint32_t>(value)}; };
+    return {actor.stable_id, actor.origin_segment, actor.current_segment, actor.destination_segment,
+        bits(actor.speed_kmh), bits(actor.position[0]), bits(actor.position[1]), bits(actor.position[2]),
+        bits(actor.yaw), bits(actor.previous_position[0]), bits(actor.previous_position[1]),
+        bits(actor.previous_position[2]), bits(actor.previous_yaw), bits(actor.tint[0]),
+        bits(actor.tint[1]), bits(actor.tint[2]), bits(actor.tint[3]), actor.gait_phases};
+}
+std::uint64_t persistent_priority(std::uint64_t id) {
+    auto value = (id ^ 0x5052494F52495459ULL) + 0x9E3779B97F4A7C15ULL;
+    value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL;
+    return value ^ (value >> 31U);
+}
+struct PersistentSnapshot {
+    std::ostream* output = nullptr;
+    std::uint64_t digest = 0xcbf29ce484222325ULL;
+    template<class T> void values(std::span<const T> values) {
+        const auto bytes = std::as_bytes(values);
+        for (const auto byte : bytes) {
+            digest ^= std::to_integer<unsigned char>(byte);
+            digest *= 0x100000001b3ULL;
+        }
+        if (output) output->write(reinterpret_cast<const char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+    }
+    template<class T> void value(const T& item) { values(std::span<const T>{&item, 1U}); }
+    void mesh(const graphics::RoadRenderMesh& mesh) {
+        value(mesh.vertices.size()); value(mesh.indices.size()); value(mesh.structural_values.size());
+        values(std::span<const graphics::RoadRenderVertex>{mesh.vertices});
+        values(std::span<const std::uint32_t>{mesh.indices});
+        values(std::span<const std::uint8_t>{mesh.structural_values});
+    }
+    void scene(const graphics::RoadActorInstanceScene& scene, const graphics::RoadRenderMesh& geometry,
+        const graphics::RoadActivityMetrics& metrics) {
+        value(scene.actor_count); value(scene.groups.size()); mesh(geometry);
+        for (const auto& group : scene.groups) {
+            value(group.template_key); value(group.instances.size());
+            require(group.geometry != nullptr, "persistent actor template missing");
+            mesh(*group.geometry);
+            for (const auto& actor : group.instances) value(instance_record(actor));
+        }
+        // Exclude only wall-clock timings, and never serialize struct padding.
+        const std::array counts{metrics.centerline_builds, metrics.centerline_cache_hits,
+            metrics.route_builds, metrics.route_cache_hits, metrics.resident_routes,
+            metrics.resident_centerlines, metrics.centerline_bytes, metrics.considered_segments,
+            metrics.represented_segments, metrics.vehicle_count, metrics.pedestrian_count,
+            metrics.candidate_vehicle_count, metrics.candidate_pedestrian_count,
+            metrics.collision_rejected_vehicle_count, metrics.resident_local_actor_count,
+            metrics.physical_local_actor_count, metrics.coarse_local_actor_count,
+            metrics.waiting_vehicle_count, metrics.waiting_pedestrian_count,
+            metrics.crossing_pedestrian_count, metrics.suppressed_visible_spawn_count,
+            metrics.multi_segment_trip_count, metrics.turning_vehicle_count,
+            metrics.flow_ribbon_count, metrics.baked_budget_rejected_actor_count,
+            metrics.baked_distance_culled_actor_count};
+        value(counts); value(metrics.actor_identity_signature);
+        value(metrics.instance_lod_counts); value(metrics.authored_pedestrian_lod_counts);
+    }
+};
+transport::RoadNetworkSource persistent_traffic_grid(std::uint32_t size) {
+    auto roads = transport::RoadNetworkSource::make_grid(size, size, 120,
+        transport::SyntheticNetworkProfile::Balanced, 1.0);
+    auto state = roads.capture_persistent_state();
+    for (auto& node : state.nodes) { node.position.x *= 120.; node.position.y *= 120.; }
+    for (auto& segment : state.segments)
+        for (auto& point : segment.geometry) { point.x *= 120.; point.y *= 120.; }
+    require(roads.restore_persistent_state(state), "persistent traffic grid scaling");
+    return roads;
+}
+void persistent_separation_prefix(std::ostream* snapshot_output = nullptr) {
+    PersistentSnapshot snapshot{snapshot_output};
+    for (const auto version : {terrain::terrain_generator_hachiyo_version,
+            terrain::terrain_generator_blueprint_version, terrain::terrain_generator_new200k_version}) {
+        // Cached local physics, disabled caching, and an absent cache all
+        // retain the same presentation-only priority-prefix contract.
+        for (const unsigned cache_mode : {0U, 1U, 2U}) {
+            const bool cached = cache_mode != 1U;
+            auto roads = persistent_traffic_grid(4U);
+            std::vector<transport::RoadSegmentTrafficStats> statistics;
+            for (const auto& segment : roads.segments())
+                statistics.push_back({segment.id, 1U, 120, 120, 240, .35, .35, .35});
+            terrain::TerrainConfig terrain_config;
+            terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+            terrain_config.generator_version = version;
+            terrain::TerrainHeightfield terrain(terrain_config);
+            graphics::RoadActivityConfig config;
+            config.compact_instances = true; config.persistent_local_traffic = true;
+            config.cache_centerlines = cached;
+            config.minimum_vehicles_per_origin = 4U; config.minimum_pedestrians_per_origin = 2U;
+            config.boundary_fade_distance = 0; config.origin_query_margin = 0;
+            config.flow_visibility = .5;
+            graphics::RoadRenderBounds bounds{-40, -40, 400, 400};
+            graphics::RoadActivityCache full_cache, limited_cache;
+            auto* full_cache_pointer = cache_mode == 2U ? nullptr : &full_cache;
+            auto* limited_cache_pointer = cache_mode == 2U ? nullptr : &limited_cache;
+            graphics::RoadActorInstanceScene full, limited;
+            graphics::RoadActivityMetrics full_metrics, limited_metrics;
+            constexpr std::array times{0., .1, .1, .2, .2, .3};
+            for (std::size_t step = 0U; step < times.size(); ++step) {
+                if (step == 3U) {
+                    auto& page = terrain.ensure_resident({0, 0});
+                    std::fill(page.heights.begin(), page.heights.end(), 9.F);
+                    page.edited = true; ++page.version; terrain.release({0, 0});
+                }
+                if (step == 4U) {
+                    require(roads.add_node({100'000U, {900, 900}, {}}), "persistent edit node");
+                    for (auto& statistic : statistics) statistic.combined_vc = .65;
+                    bounds.maximum_x += 8.;
+                }
+                const auto full_mesh = graphics::build_representative_road_activity(roads, statistics,
+                    times[step], &terrain, &bounds, config, &full_metrics, full_cache_pointer, &full);
+                const std::size_t limit = step % 2U == 0U ? 7U : 1U;
+                auto limited_config = config; limited_config.maximum_vehicles = limit;
+                const auto limited_mesh = graphics::build_representative_road_activity(roads, statistics,
+                    times[step], &terrain, &bounds, limited_config, &limited_metrics, limited_cache_pointer, &limited);
+                require(full_metrics.vehicle_count > 7U, "persistent prefix fixture lacks vehicles");
+                require(full_metrics.vehicle_count == full_metrics.candidate_vehicle_count &&
+                    limited_metrics.vehicle_count == limit &&
+                    full_metrics.collision_rejected_vehicle_count == 0U &&
+                    limited_metrics.collision_rejected_vehicle_count == 0U,
+                    "persistent presentation pass rejected an accepted trip");
+                require(full_metrics.pedestrian_count == limited_metrics.pedestrian_count &&
+                    full_metrics.resident_local_actor_count == limited_metrics.resident_local_actor_count,
+                    "vehicle presentation budget changed pedestrian or resident state");
+                std::map<std::uint64_t, std::array<std::uint64_t, 18U>> expected;
+                std::vector<std::uint64_t> vehicles;
+                for (const auto& group : full.groups) for (const auto& actor : group.instances) {
+                    expected.emplace(actor.stable_id, instance_record(actor));
+                    if (graphics::road_actor_instance_template_is_vehicle(group.template_key))
+                        vehicles.push_back(actor.stable_id);
+                }
+                std::sort(vehicles.begin(), vehicles.end(), [](auto a, auto b) {
+                    const auto pa = persistent_priority(a), pb = persistent_priority(b);
+                    return pa != pb ? pa < pb : a < b;
+                });
+                vehicles.resize(limit);
+                std::sort(vehicles.begin(), vehicles.end());
+                std::vector<std::uint64_t> actual;
+                for (const auto& group : limited.groups) {
+                    const auto reference = std::find_if(full.groups.begin(), full.groups.end(),
+                        [&](const auto& value) { return value.template_key == group.template_key; });
+                    require(reference != full.groups.end(), "persistent budget invented a template");
+                    // The first creator of a vehicle template can differ
+                    // across later finite-budget ticks. The cold prefix uses
+                    // exactly the same creator, so its mesh must match too.
+                    if (step == 0U) equal(*reference->geometry, *group.geometry);
+                    for (const auto& actor : group.instances) {
+                        require(instance_record(actor) == expected.at(actor.stable_id),
+                            "persistent budget changed actor fields");
+                        if (graphics::road_actor_instance_template_is_vehicle(group.template_key))
+                            actual.push_back(actor.stable_id);
+                    }
+                }
+                std::sort(actual.begin(), actual.end());
+                require(actual == vehicles, "persistent budget changed the sorted priority prefix");
+                snapshot.value(version); snapshot.value(cache_mode); snapshot.value(step);
+                snapshot.scene(full, full_mesh, full_metrics);
+                snapshot.scene(limited, limited_mesh, limited_metrics);
+            }
+            // Zero disables new vehicle admissions and emits no existing car;
+            // restoring unlimited presentation must not erase resident state.
+            config.maximum_vehicles = 0U;
+            const auto zero_mesh = graphics::build_representative_road_activity(roads, statistics,
+                times.back(), &terrain, &bounds, config, &full_metrics, full_cache_pointer, &full);
+            require(full_metrics.vehicle_count == 0U && full_metrics.collision_rejected_vehicle_count == 0U,
+                "zero persistent presentation budget emitted a vehicle");
+            snapshot.scene(full, zero_mesh, full_metrics);
+            config.maximum_vehicles = std::numeric_limits<std::size_t>::max();
+            const auto restored_mesh = graphics::build_representative_road_activity(roads, statistics,
+                times.back(), &terrain, &bounds, config, &full_metrics, full_cache_pointer, &full);
+            require(full_metrics.vehicle_count > 7U, "persistent budget erased accepted trips");
+            snapshot.scene(full, restored_mesh, full_metrics);
+        }
+    }
+    std::cout << "Persistent separation prefix snapshot=" << std::hex << snapshot.digest << std::dec << '\n';
+}
+void persistent_separation_benchmark() {
+    auto roads = persistent_traffic_grid(14U);
+    std::vector<transport::RoadSegmentTrafficStats> statistics;
+    for (const auto& segment : roads.segments())
+        statistics.push_back({segment.id, 1U, 120, 120, 240, .35, .35, .35});
+    terrain::TerrainConfig terrain_config;
+    terrain_config.generator_version = terrain::terrain_generator_new200k_version;
+    terrain::TerrainHeightfield terrain(terrain_config);
+    graphics::RoadActivityConfig config;
+    config.compact_instances = true; config.persistent_local_traffic = true;
+    config.minimum_vehicles_per_origin = 4U; config.minimum_pedestrians_per_origin = 2U;
+    config.minimum_visible_flow = 0.; config.boundary_fade_distance = 0.;
+    config.origin_query_margin = 0.;
+    const graphics::RoadRenderBounds bounds{-40, -40, 1600, 1600};
+    for (unsigned repetition = 0U; repetition < 5U; ++repetition) {
+        graphics::RoadActivityCache cache;
+        for (unsigned step = 0U; step < 21U; ++step) {
+            graphics::RoadActorInstanceScene scene;
+            graphics::RoadActivityMetrics metrics;
+            // Cold, then ten paused cache-warm builds, then ten 20 Hz updates.
+            const double time = step <= 10U ? 0. : static_cast<double>(step - 10U) * .05;
+            const auto mesh = graphics::build_representative_road_activity(roads, statistics,
+                time, &terrain, &bounds, config, &metrics, &cache, &scene);
+            require(metrics.vehicle_count == metrics.candidate_vehicle_count &&
+                metrics.collision_rejected_vehicle_count == 0U, "benchmark lost persistent vehicles");
+            std::cout << "persistent-benchmark repeat=" << repetition << " step=" << step
+                << " cars=" << metrics.vehicle_count << " people=" << metrics.pedestrian_count
+                << " identity=" << metrics.actor_identity_signature
+                << " candidate_ms=" << metrics.candidate_ms << " separation_ms=" << metrics.separation_ms
+                << " geometry_ms=" << metrics.geometry_ms << '\n';
+        }
+    }
+}
+} // namespace
+
 int main(int argc, char** argv) {
     try {
+        if (argc > 1 && std::string_view(argv[1]) == "--persistent-separation-only") {
+            std::ofstream snapshot;
+            if (argc > 2) {
+                snapshot.open(argv[2], std::ios::binary);
+                require(snapshot.good(), "cannot open persistent snapshot output");
+            }
+            persistent_separation_prefix(argc > 2 ? &snapshot : nullptr);
+            if (argc > 2) snapshot.close();
+            require(argc <= 2 || snapshot.good(), "cannot write persistent snapshot output");
+            return 0;
+        }
+        if (argc > 1 && std::string_view(argv[1]) == "--persistent-separation-benchmark") {
+            persistent_separation_benchmark();
+            return 0;
+        }
         // Isolate allocator/fill/copy integrity from all road and terrain code
         // when the staging probe finds bytes changing after their emission.
         if (argc > 1 && std::string_view(argv[1]) == "--buffer-integrity-only") {
