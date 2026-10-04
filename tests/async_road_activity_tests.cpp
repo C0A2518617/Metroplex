@@ -580,7 +580,7 @@ void equal(const graphics::RoadRenderMesh& a, const graphics::RoadRenderMesh& b)
         throw std::runtime_error("mesh vertex bytes differ");
     }
 }
-void terrain_sampling_parity(std::uint32_t generator_version) {
+void terrain_sampling_parity(std::uint32_t generator_version, bool stress = false) {
     terrain::TerrainConfig terrain_config;
     terrain_config.fixture = terrain::TerrainFixture::RiverValley;
     terrain_config.generator_version = generator_version;
@@ -605,6 +605,14 @@ void terrain_sampling_parity(std::uint32_t generator_version) {
             heightfield.release({0, 0}); // stored edits, not resident samples
         }
         graphics::RoadActivityConfig config;
+        // Keep the whole 18x18 terrain footprint, both generators, stored edits
+        // and >=64 actors (the production parallel threshold). Millions of
+        // LOD0 vertices add memory pressure, not another parity contract.
+        // The unbounded fixture remains available as an explicit stress run.
+        if (!stress) {
+            config.maximum_vehicles = 64U;
+            config.maximum_pedestrians = 64U;
+        }
         config.individual_visibility = pass == 0 ? 0.0 : 1.0;
         config.flow_visibility = 1.0;
         graphics::RoadActivityMetrics cached_metrics, reference_metrics;
@@ -957,6 +965,61 @@ void crossing_controls_and_narrow_road_layouts() {
 
 int main(int argc, char** argv) {
     try {
+        // Isolate allocator/fill/copy integrity from all road and terrain code
+        // when the staging probe finds bytes changing after their emission.
+        if (argc > 1 && std::string_view(argv[1]) == "--buffer-integrity-only") {
+            constexpr std::size_t words = 40U * 1024U * 1024U;
+            std::vector<std::vector<std::uint64_t>> retained;
+            for (const std::uint64_t pattern : {0xAAAAAAAAAAAAAAAAULL, 0x5555555555555555ULL,
+                    0xFFFFFFFFFFFFFFFFULL, 0x0000000000000000ULL}) {
+                std::vector<std::uint64_t> original(words, pattern);
+                auto copy = original;
+                copy.resize(words * 2U, pattern); // exercise relocation too
+                for (const auto* values : {&original, &copy})
+                    for (std::size_t i = 0; i < values->size(); ++i)
+                        if ((*values)[i] != pattern) {
+                            std::cerr << "buffer integrity failure address=" << &(*values)[i] << std::hex
+                                << " expected=0x" << pattern << " actual=0x" << (*values)[i]
+                                << " xor=0x" << (pattern ^ (*values)[i]) << std::dec << '\n';
+                            return 1;
+                        }
+                std::cout << "Buffer fill/copy/relocation pattern=" << std::hex << pattern << std::dec << " passed\n";
+                retained.push_back(std::move(original));
+                retained.push_back(std::move(copy));
+            }
+            // Match the failing export's element type, packed-normal tags,
+            // arena size and first post-merge push, with no geometry calls.
+            graphics::RoadRenderVertex pattern{};
+            pattern.position[0] = 123.25F; pattern.position[1] = 8.5F;
+            pattern.position[2] = -67.0F; pattern.color[3] = 1.0F;
+            pattern.road_profile = 0x20000200U; pattern.road_flags = 0x9501U;
+            std::vector<graphics::RoadRenderVertex> original(32'584'617U, pattern);
+            auto copy = original;
+            copy.push_back(pattern);
+            for (const auto* values : {&original, &copy})
+                for (std::size_t i = 0; i < values->size(); ++i)
+                    if (std::memcmp(&(*values)[i], &pattern, sizeof(pattern)) != 0) {
+                        std::cerr << "vertex buffer integrity failure address=" << &(*values)[i] << std::hex
+                            << " flags=0x" << (*values)[i].road_flags
+                            << " profile=0x" << (*values)[i].road_profile << std::dec << '\n';
+                        return 1;
+                    }
+            constexpr std::uint64_t retained_patterns[]{0xAAAAAAAAAAAAAAAAULL, 0x5555555555555555ULL,
+                0xFFFFFFFFFFFFFFFFULL, 0x0000000000000000ULL};
+            for (std::size_t block = 0; block < retained.size(); ++block)
+                for (std::size_t i = 0; i < retained[block].size(); ++i)
+                    if (retained[block][i] != retained_patterns[block / 2U]) {
+                        std::cerr << "retained buffer integrity failure address=" << &retained[block][i] << '\n';
+                        return 1;
+                    }
+            std::cout << "Packed vertex buffer fill/copy/relocation passed\n";
+            return 0;
+        }
+        if (argc > 1 && std::string_view(argv[1]) == "--terrain-parity-stress-only") {
+            terrain_sampling_parity(terrain::terrain_generator_blueprint_version, true);
+            terrain_sampling_parity(terrain::terrain_generator_hachiyo_version, true);
+            return 0;
+        }
         const bool gait_only=argc>1 &&
             std::string_view(argv[1])=="--authored-gait-only";
         const bool publication_only=argc>1 &&

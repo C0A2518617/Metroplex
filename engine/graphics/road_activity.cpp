@@ -1804,8 +1804,11 @@ RoadRenderMesh build_representative_road_activity(
                 ActivityTerrain samples{terrain,true};
                 for (auto index=begin;index<end;++index) {
                     const auto first=part.vertices.size();
+                    const auto allocation=part.vertices.data();
                     append_actor(part,actor_at(index),samples);
                     validate_geometry(part,first,"actor-generated",index);
+                    if (diagnose_geometry && allocation!=part.vertices.data())
+                        validate_geometry(part,0U,"worker-reallocated",index);
                 }
                 validate_geometry(part,0U,"worker-completed",begin);
                 return part;

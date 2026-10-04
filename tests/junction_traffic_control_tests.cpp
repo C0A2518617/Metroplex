@@ -1,4 +1,5 @@
 #include "engine/graphics/junction_traffic_control.h"
+#include "engine/graphics/road_wire_animation.h"
 
 #include <algorithm>
 #include <cmath>
@@ -86,6 +87,83 @@ int main() {
         priority_count += approach.priority ? 1U : 0U;
     }
     CHECK(priority_count == 2U);
+    const auto check_inbound_stop_bars = [&](const auto& junction) {
+        unsigned vertices = 0U;
+        for (const auto& vertex : junction.mesh.vertices) {
+            if ((vertex.road_flags & graphics::RoadRenderStopLine) == 0U) continue;
+            const auto owner = std::min_element(junction.approaches.begin(), junction.approaches.end(),
+                [&](const auto& a, const auto& b) {
+                    return std::hypot(vertex.position[0] - a.stop_line_center.x, vertex.position[2] - a.stop_line_center.y) <
+                        std::hypot(vertex.position[0] - b.stop_line_center.x, vertex.position[2] - b.stop_line_center.y);
+                });
+            const double dx = vertex.position[0] - owner->stop_line_center.x;
+            const double dz = vertex.position[2] - owner->stop_line_center.y;
+            // Left-hand inbound traffic occupies the right half when looking
+            // OUT of the junction, irrespective of stored segment direction.
+            const double lateral = -owner->outward_direction.y * dx + owner->outward_direction.x * dz;
+            if (lateral > .01 || lateral < -3.26) return false;
+            ++vertices;
+        }
+        return vertices == 16U;
+    };
+    CHECK(check_inbound_stop_bars(geometry));
+    auto reversed_state = source.capture_persistent_state();
+    for (auto& segment : reversed_state.segments) {
+        std::swap(segment.from_node, segment.to_node);
+        std::reverse(segment.geometry.begin(), segment.geometry.end());
+    }
+    transport::RoadNetworkSource reversed;
+    CHECK(reversed.restore_persistent_state(reversed_state));
+    CHECK(check_inbound_stop_bars(graphics::build_road_junction_geometry(reversed, *reversed.find_node(1U))));
+    // T-junction power must follow the streets through a supported walking
+    // corner, rather than choosing a shorter diagonal across traffic.
+    {
+        std::array<graphics::RoadUtilityPoleAnchor, 3> poles{{
+            {7, {-20, 4}, {0, 1}, 9.2, 1},
+            {7, {20, 4}, {0, 1}, 9.2, 1},
+            {7, {4, 20}, {1, 0}, 9.2, 1}}};
+        for (auto& pole : poles) {
+            pole.road_corridor.push_back({{{-25,-5},{25,-5},{25,5},{-25,5}}});
+            pole.road_corridor.push_back({{{-5,0},{5,0},{5,25},{-5,25}}});
+        }
+        graphics::RoadRenderMesh no_corner;
+        graphics::append_road_junction_wires(no_corner, poles);
+        CHECK(no_corner.utility_wire_span_count == 1U);
+        CHECK(no_corner.utility_pole_count == 0U);
+        graphics::RoadRenderMesh supported;
+        const auto walk_flags = graphics::RoadRenderJunction | graphics::RoadRenderCorridorBand |
+            (static_cast<unsigned>(corridor::CorridorElementType::Sidewalk) << graphics::road_render_element_shift);
+        for (const auto point : std::array<transport::RoadGeometryPoint, 4>{{{3.5,3.5},{5.5,3.5},{5.5,5.5},{3.5,5.5}}}) {
+            graphics::RoadRenderVertex v{};
+            v.position[0] = static_cast<float>(point.x); v.position[1] = .14F;
+            v.position[2] = static_cast<float>(point.y); v.road_flags = walk_flags;
+            supported.vertices.push_back(v); supported.structural_values.push_back(0U);
+        }
+        supported.indices = {0,1,2,0,2,3};
+        auto obstructed = supported;
+        for (const auto& vertex : supported.vertices) {
+            auto signal_base = vertex;
+            signal_base.road_flags = graphics::RoadRenderTrafficSignal;
+            obstructed.vertices.push_back(signal_base); obstructed.structural_values.push_back(0U);
+        }
+        graphics::append_road_junction_wires(obstructed, poles);
+        CHECK(obstructed.utility_pole_count == 0U);
+        CHECK(obstructed.utility_wire_span_count == 1U);
+        graphics::append_road_junction_wires(supported, poles);
+        CHECK(supported.utility_wire_span_count == 3U);
+        CHECK(supported.utility_pole_count == 1U);
+        unsigned lower_endpoints = 0U;
+        for (const auto& vertex : supported.vertices) {
+            if (vertex.asset_material != graphics::road_wire_animation_marker ||
+                std::abs(vertex.position[0] + 20.F) > .05F ||
+                std::abs(std::abs(vertex.position[2] - 4.F) - .36F) > .04F) continue;
+            CHECK(vertex.position[1] >= 7.33F && vertex.position[1] <= 7.41F);
+            ++lower_endpoints;
+        }
+        CHECK(lower_endpoints >= 8U);
+        for (auto index : supported.indices) CHECK(index < supported.vertices.size());
+        CHECK(supported.vertices.size() == supported.structural_values.size());
+    }
     unsigned lenses = 0;
     for (const auto& vertex : geometry.mesh.vertices) {
         if ((vertex.asset_material & 0xffff0000U) != graphics::junction_signal_material_marker) continue;

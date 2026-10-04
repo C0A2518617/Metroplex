@@ -992,10 +992,92 @@ bool road_utility_span_is_clear(const RoadUtilityPoleAnchor& first,
 }
 
 void append_road_junction_wires(RoadRenderMesh& mesh,
-    std::span<const RoadUtilityPoleAnchor> anchors) {
-    if (anchors.size() < 2U) return;
-    // A small deterministic spanning tree joins supported anchors, without
-    // drawing every possible pair over a multi-arm junction.
+    std::span<const RoadUtilityPoleAnchor> endpoints) {
+    if (endpoints.size() < 2U) return;
+    std::vector<RoadUtilityPoleAnchor> anchors(endpoints.begin(), endpoints.end());
+    std::vector<double> support_bases(endpoints.size(), 0.0);
+    std::vector<std::array<std::uint32_t, 3>> walking_triangles;
+    std::vector<std::array<float, 3>> signal_positions;
+    const auto walking = [](const RoadRenderVertex& v) {
+        return (v.road_flags & RoadRenderCorridorBand) != 0U &&
+            (v.road_flags & (RoadRenderCurbFace | RoadRenderCurbRamp | RoadRenderTactilePaving)) == 0U &&
+            ((v.road_flags >> road_render_element_shift) & 255U) ==
+                static_cast<unsigned>(corridor::CorridorElementType::Sidewalk);
+    };
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+        if (walking(mesh.vertices[mesh.indices[i]]) && walking(mesh.vertices[mesh.indices[i + 1]]) &&
+            walking(mesh.vertices[mesh.indices[i + 2]]))
+            walking_triangles.push_back({mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]});
+    for (const auto& vertex : mesh.vertices)
+        if ((vertex.road_flags & RoadRenderTrafficSignal) != 0U)
+            signal_positions.push_back({vertex.position[0], vertex.position[1], vertex.position[2]});
+    // A bend needs a supported corner, not a diagonal shortcut across the
+    // carriageway. Only use existing raised walking surfaces; no pole may be
+    // invented over a private lot, road mouth, or a mesh-free far-LOD node.
+    const auto walking_height = [&](transport::RoadGeometryPoint point) -> std::optional<double> {
+        for (const auto& triangle : walking_triangles) {
+            const auto& a = mesh.vertices[triangle[0]];
+            const auto& b = mesh.vertices[triangle[1]];
+            const auto& c = mesh.vertices[triangle[2]];
+            const double ax = b.position[0] - a.position[0], az = b.position[2] - a.position[2];
+            const double bx = c.position[0] - a.position[0], bz = c.position[2] - a.position[2];
+            const double determinant = ax * bz - az * bx;
+            if (std::abs(determinant) < 1e-8) continue;
+            const double px = point.x - a.position[0], pz = point.y - a.position[2];
+            const double u = (px * bz - pz * bx) / determinant;
+            const double v = (ax * pz - az * px) / determinant;
+            if (u >= -1e-7 && v >= -1e-7 && u + v <= 1.0 + 1e-7)
+                return a.position[1] + u * (b.position[1] - a.position[1]) +
+                    v * (c.position[1] - a.position[1]);
+        }
+        return std::nullopt;
+    };
+    for (std::size_t i = 0; i < endpoints.size(); ++i)
+        for (std::size_t j = i + 1; j < endpoints.size(); ++j) {
+            const auto& a = endpoints[i]; const auto& b = endpoints[j];
+            if (a.node_id != b.node_id || std::abs(a.height - b.height) > 6.0) continue;
+            const transport::RoadGeometryPoint da{-a.normal.y, a.normal.x}, db{-b.normal.y, b.normal.x};
+            const double denominator = da.x * db.y - da.y * db.x;
+            if (std::abs(denominator) < .2) continue;
+            const double dx = b.position.x - a.position.x, dz = b.position.y - a.position.y;
+            const double along = (dx * db.y - dz * db.x) / denominator;
+            const transport::RoadGeometryPoint corner{a.position.x + da.x * along, a.position.y + da.y * along};
+            if (std::hypot(corner.x - a.position.x, corner.y - a.position.y) > 80.0 ||
+                std::hypot(corner.x - b.position.x, corner.y - b.position.y) > 80.0) continue;
+            std::optional<transport::RoadGeometryPoint> supported;
+            double base = 0.0;
+            for (const double radius : {0.0, .25, .5, .75, 1.0, 1.5}) {
+                for (unsigned direction = 0; direction < 8U && !supported; ++direction) {
+                    const double angle = direction * .7853981633974483;
+                    const transport::RoadGeometryPoint point{corner.x + radius * std::cos(angle),
+                        corner.y + radius * std::sin(angle)};
+                    const auto y = walking_height(point);
+                    if (!y) continue;
+                    bool fits = true;
+                    for (const auto& signal : signal_positions)
+                        if (signal[1] < *y + .3 && std::hypot(signal[0] - point.x, signal[2] - point.y) < 1.5)
+                            fits = false;
+                    for (const auto offset : std::array<transport::RoadGeometryPoint, 4>{{{.18,0},{-.18,0},{0,.18},{0,-.18}}})
+                        fits &= walking_height({point.x + offset.x, point.y + offset.y}).has_value();
+                    if (fits) { supported = point; base = *y; }
+                }
+                if (supported) break;
+            }
+            if (!supported || (a.height + b.height) * .5 - base < 4.0) continue;
+            if (std::any_of(anchors.begin(), anchors.end(), [&](const auto& old) {
+                return old.node_id == a.node_id && std::hypot(old.position.x - supported->x,
+                    old.position.y - supported->y) < 1.0;
+            })) continue;
+            auto support = a;
+            support.position = *supported;
+            support.height = (a.height + b.height) * .5;
+            support.road_corridor.insert(support.road_corridor.end(), b.road_corridor.begin(), b.road_corridor.end());
+            anchors.push_back(std::move(support));
+            support_bases.push_back(base);
+        }
+    // Connect along either endpoint's road axis, with a small allowance for
+    // the rounded sidewalk's offset. The road-strip test still protects lots.
+    std::vector<std::pair<std::size_t, std::size_t>> spans;
     std::vector<bool> joined(anchors.size(), false);
     joined.front() = true;
     for (std::size_t edge = 1; edge < anchors.size(); ++edge) {
@@ -1007,6 +1089,12 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
                     std::abs(anchors[i].height - anchors[j].height) > 6.0) continue;
                 const double length = std::hypot(anchors[i].position.x - anchors[j].position.x,
                     anchors[i].position.y - anchors[j].position.y);
+                if (length < .5) continue;
+                const double dx = (anchors[j].position.x - anchors[i].position.x) / length;
+                const double dz = (anchors[j].position.y - anchors[i].position.y) / length;
+                const double across_first = std::abs(dx * anchors[i].normal.x + dz * anchors[i].normal.y);
+                const double across_last = std::abs(dx * anchors[j].normal.x + dz * anchors[j].normal.y);
+                if (std::min(across_first, across_last) > .12) continue;
                 if (length < nearest && road_utility_span_is_clear(anchors[i], anchors[j])) {
                     nearest = length; a = i; b = j;
                 }
@@ -1020,14 +1108,64 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
             continue;
         }
         joined[b] = true;
-        if (nearest < 0.5) continue;
+        spans.emplace_back(a, b);
+    }
+    // Auxiliary corner poles are useful only when they join real endpoints.
+    // Prune dead branches before emitting either their poles or their cables.
+    bool pruned;
+    do {
+        pruned = false;
+        std::vector<unsigned> degree(anchors.size(), 0U);
+        for (const auto [a, b] : spans) { ++degree[a]; ++degree[b]; }
+        const auto old_size = spans.size();
+        std::erase_if(spans, [&](const auto& edge) {
+            return (edge.first >= endpoints.size() && degree[edge.first] <= 1U) ||
+                (edge.second >= endpoints.size() && degree[edge.second] <= 1U);
+        });
+        pruned = spans.size() != old_size;
+    } while (pruned);
+    std::vector<bool> used(anchors.size(), false);
+    for (const auto [a, b] : spans) { used[a] = true; used[b] = true; }
+    for (std::size_t i = endpoints.size(); i < anchors.size(); ++i) if (used[i]) {
+        const auto& pole = anchors[i];
+        const auto first_vertex = mesh.vertices.size();
+        append_vertical_cylinder(mesh, pole.position.x, support_bases[i], pole.position.y,
+            pole.scale * .16, pole.height - support_bases[i] + pole.scale * .42, 1U,
+            RoadRenderRoadsideProp, corridor::CorridorElementType::Separator, 10U);
+        append_oriented_box(mesh, pole.position.x, pole.height - pole.scale * .25, pole.position.y,
+            pole.normal.x, pole.normal.y, pole.scale * .86, pole.scale * .06, pole.scale * .12,
+            1U, RoadRenderRoadsideProp, corridor::CorridorElementType::Separator);
+        append_oriented_box(mesh, pole.position.x, pole.height - pole.scale * 1.85, pole.position.y,
+            pole.normal.x, pole.normal.y, pole.scale * .54, pole.scale * .055, pole.scale * .10,
+            1U, RoadRenderRoadsideProp, corridor::CorridorElementType::Separator);
+        for (auto v = first_vertex; v < mesh.vertices.size(); ++v) {
+            mesh.vertices[v].color[0] = .49F; mesh.vertices[v].color[1] = .52F;
+            mesh.vertices[v].color[2] = .51F; mesh.vertices[v].color[3] = 1.0F;
+        }
+        for (const double offset : {-0.68, 0.0, 0.68}) {
+            const auto insulator_begin = mesh.vertices.size();
+            append_vertical_cylinder(mesh, pole.position.x + pole.normal.x * offset * pole.scale,
+                pole.height - pole.scale * .22, pole.position.y + pole.normal.y * offset * pole.scale,
+                pole.scale * .085, pole.scale * .25, 1U, RoadRenderRoadsideProp,
+                corridor::CorridorElementType::Separator, 6U);
+            for (auto v = insulator_begin; v < mesh.vertices.size(); ++v) {
+                mesh.vertices[v].color[0] = .71F; mesh.vertices[v].color[1] = .74F;
+                mesh.vertices[v].color[2] = .69F; mesh.vertices[v].color[3] = 1.0F;
+            }
+        }
+        ++mesh.utility_pole_count;
+    }
+    for (const auto [a, b] : spans) {
+        const double nearest = std::hypot(anchors[a].position.x - anchors[b].position.x,
+            anchors[a].position.y - anchors[b].position.y);
         ++mesh.utility_wire_span_count;
         const auto& first = anchors[a]; const auto& last = anchors[b];
         const double scale = std::min(first.scale, last.scale);
         const double normal_sign = first.normal.x*last.normal.x + first.normal.y*last.normal.y < 0 ? -1.0 : 1.0;
         for (double offset : {-0.68, 0.0, 0.68, -0.36, 0.36}) {
             const bool communication = std::abs(offset) == .36;
-            const double drop = communication ? scale * 1.4 : 0.0;
+            // Match the segment pole's lower crossarm and conductors exactly.
+            const double drop = communication ? scale * 1.8 : 0.0;
             const transport::RoadGeometryPoint start{first.position.x + first.normal.x*offset*first.scale,
                 first.position.y + first.normal.y*offset*first.scale};
             const transport::RoadGeometryPoint end{last.position.x + last.normal.x*offset*last.scale*normal_sign,

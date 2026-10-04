@@ -9,6 +9,7 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 - チュートリアル `TutorialCourse::FirstCity` が教える鉄道は各駅停車 1 系統。快速・運賃戦略・複雑な運行はこのコースの対象外（`engine/game/game_session.h`）。
 - Asset Builder の glTF / GLB / FBX はメタデータ契約のみ。プレビュー import は OBJ。Workshop 公開は未実装（`engine/assets/asset_builder.cpp`）。
 - 道路上の車・歩行者はリンク流量の表示サンプル（上限 車両 320 / 歩行者 192）。個別エージェントではない（`engine/graphics/road_activity.h`）。
+- カメラ範囲なし・個体数上限なしの大量LOD0道路活動メッシュで、packed normalの必須フラグ欠落を断続的に検出する。原因は未確定。`scripts/stress_road_activity.bat` が同じ生成条件と段階別診断を残す。通常回帰の個体数を絞ったことを、この破損の修正とは扱わない。
 - バス・路面電車・空港・港の建設ツールは無い。`TravelMode` 列挙と `ConnectionMode::Port/Airport` は製品トレイに出ない。
 - `RegionalSystem` / `LogisticsSystem` / `utilities::UtilitySystem` は製品 tick に入らない（`engine/app/main.cpp`）。複数自治体の同時運営は現行プレイではない。
 - 高倍率シミュレーションは指定倍率より実効が落ちることがある。x100 を仕様として保証しない。
@@ -29,6 +30,7 @@ Metroplex `0.1.0`。コードまたは出荷契約で今も正しいものだけ
 - Tutorial covers one local rail service only.
 - glTF/GLB/FBX are metadata-only; OBJ is the importer; no Workshop.
 - Road cars/peds are presentation samples, not agents.
+- Unbounded, no-camera LOD0 road activity stress runs intermittently detect a missing packed-normal flag. The cause remains unresolved; `scripts/stress_road_activity.bat` retains the large fixture and staging diagnostics. Reducing ordinary regression size does not establish a corruption fix.
 - No bus/tram/port/airport build tools. Regional/logistics/radius-utility systems are not ticked in the product loop.
 - High sim-speed multipliers are not guaranteed.
 - External release gates: min-spec soak, 150% DPI, first-play. CTest does not replace them.
