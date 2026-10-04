@@ -90,22 +90,117 @@ float3 skyRay(float2 uv) {
     return normalize(q.xyz / q.w - p.xyz / p.w);
 }
 
-float cloudVolume(float3 p) {
-    float layer=floor(p.y), f=frac(p.y);
-    f=f*f*f*(f*(f*6.0f-15.0f)+10.0f);
-    const float2 drift=float2(51.7f,29.3f);
-    const float low=lerp(cloudNoise(p.xz+layer*drift),
-        cloudNoise(p.xz+(layer+1)*drift),f);
-    // One rotated octave breaks the repeated cotton-ball silhouette while the
-    // low octave still owns the large, readable cloud masses.
-    const float2 detailP=float2(p.x*0.82f-p.z*0.57f,
-        p.x*0.57f+p.z*0.82f)*2.31f+13.4f;
-    const float detail=lerp(cloudNoise(detailP+layer*drift.yx),
-        cloudNoise(detailP+(layer+1)*drift.yx),f);
-    return low*.76f+detail*.24f;
+// A continuous world-space density field: cell bounds only partition empty
+// space. The ray never drops a cloud because a projected candidate cell changed.
+float cloudNoise3(float3 p) {
+    float y=floor(p.y), f=frac(p.y);
+    f=f*f*(3.0f-2.0f*f);
+    return lerp(cloudNoise(p.xz+float2(37.1f,19.7f)*y),
+        cloudNoise(p.xz+float2(37.1f,19.7f)*(y+1.0f)),f);
+}
+float cumulusDensity(float3 p,float2 wind,float amount,float wet,float distanceToEye) {
+    const float cellSize=7200.0f;
+    float2 field=p.xz+wind;
+    int2 cell=int2(floor(field/cellSize));
+    float seed=cloudCorner(cell+int2(37,91));
+    float gate=smoothstep(seed-.07f,seed+.07f,min(.88f,amount*.65f+wet*.22f));
+    if(gate<.001f || p.y<1100.0f || p.y>4400.0f) return 0.0f;
+    float2 local=field-(float2(cell)+.5f)*cellSize;
+    float2 offset=float2(cloudCorner(cell+13),cloudCorner(cell-29))-.5f;
+    local-=offset*650.0f;
+    float height=1050.0f+seed*950.0f;
+    float3 q=float3(local.x,p.y-1500.0f,local.y);
+    float envelope=1.0f-length(q/float3(1950.0f,height,1600.0f));
+    float3 tower=q-float3(offset.x*1100.0f,650.0f+seed*550.0f,offset.y*900.0f);
+    envelope=max(envelope,1.0f-length(tower/float3(1250.0f,height*.72f,1100.0f)));
+    if(envelope<-.48f) return 0.0f;
+    // Kilometre bodies, 500 m billows and 150 m wisps coexist. Noise modifies
+    // density and silhouettes, not just the colour of an opaque sphere shell.
+    float billow=cloudNoise3(float3(field.x,p.y,field.y)/530.0f);
+    float erosion=cloudNoise3(float3(field.x,p.y,field.y)/165.0f+19.3f);
+    float detailFade=1.0f-smoothstep(9000.0f,30000.0f,distanceToEye);
+    float density=saturate((envelope+(billow-.5f)*.95f-
+        (1.0f-erosion)*.23f*detailFade)*3.3f);
+    // A soft condensation band keeps a common base without a polygon cut face.
+    density*=smoothstep(1100.0f,1360.0f,p.y)*
+        (1.0f-smoothstep(3950.0f,4400.0f,p.y));
+    return density*gate;
+}
+// Conservative empty-space distance for the two noisy density envelopes. The
+// 1.48 expansion contains the maximum billow displacement, so skipped intervals
+// cannot contain wisps. Cell-edge clamping also covers neighbouring clusters.
+float cumulusEmptyDistance(float3 p,float2 wind,float amount,float wet) {
+    const float cellSize=7200.0f;
+    float2 field=p.xz+wind;
+    int2 cell=int2(floor(field/cellSize));
+    float2 local=field-(float2(cell)+.5f)*cellSize;
+    float boundary=min(3600.0f-abs(local.x),3600.0f-abs(local.y));
+    float seed=cloudCorner(cell+int2(37,91));
+    float gate=smoothstep(seed-.07f,seed+.07f,min(.88f,amount*.65f+wet*.22f));
+    if(gate<.001f) return max(0.0f,boundary);
+    float2 offset=float2(cloudCorner(cell+13),cloudCorner(cell-29))-.5f;
+    local-=offset*650.0f;
+    float height=1050.0f+seed*950.0f;
+    float3 q=float3(local.x,p.y-1500.0f,local.y);
+    float d=(length(q/float3(1950.0f,height,1600.0f))-1.48f)*min(height,1600.0f);
+    float3 tower=q-float3(offset.x*1100.0f,650.0f+seed*550.0f,offset.y*900.0f);
+    d=min(d,(length(tower/float3(1250.0f,height*.72f,1100.0f))-1.48f)*
+        min(height*.72f,1100.0f));
+    return max(0.0f,min(d,boundary));
+}
+float4 cumulusClusters(float3 eye,float3 ray,float3 sun,float seconds,
+    float amount,float wet,float depth,float3 litColor,float3 skyColor) {
+    if(ray.y<=.012f || amount<=.001f || eye.y>=4400.0f) return 0.0f.xxxx;
+    float begin=max(0.0f,(1100.0f-eye.y)/ray.y);
+    float end=min(40000.0f,(4400.0f-eye.y)/ray.y);
+    if(begin>=end) return 0.0f.xxxx;
+    const uint tier=postQualityTier();
+    const uint count=tier==0U?256U:tier==1U?208U:160U;
+    const float detailStep=tier==0U?75.0f:tier==1U?95.0f:125.0f;
+    float2 wind=float2(1.3f,.4f)*seconds;
+    float travel=begin;
+    float transmittance=1.0f;
+    float3 scattering=0.0f;
+    [loop] for(uint i=0U;i<count;++i) {
+        if(travel>=end) break;
+        float emptyDistance=cumulusEmptyDistance(eye+ray*travel,wind,amount,wet);
+        if(emptyDistance>detailStep) {
+            travel+=max(detailStep,min(1500.0f,emptyDistance*.9f));
+            continue;
+        }
+        // Fixed physical spacing inside clouds avoids undersampling a 150 m
+        // erosion octave even on shallow horizon rays. No screen-space jitter.
+        float stepSize=min(detailStep,end-travel);
+        float distanceToEye=travel+stepSize*.5f;
+        travel+=stepSize;
+        float3 p=eye+ray*distanceToEye;
+        float density=cumulusDensity(p,wind,amount,wet,distanceToEye);
+        if(density<.002f) continue;
+        // Two increasingly spaced light probes approximate optical depth through
+        // neighbouring billows. Every cluster shares the scene's physical sun.
+        float shadow=cumulusDensity(p+sun*280.0f,wind,amount,wet,distanceToEye)*.95f+
+            cumulusDensity(p+sun*850.0f,wind,amount,wet,distanceToEye)*1.45f;
+        float sunAccess=exp(-shadow);
+        float altitude=saturate((p.y-1100.0f)/2600.0f);
+        float light=saturate(sunAccess*.90f+altitude*.13f);
+        float3 tint=lerp(litColor*float3(.46f,.57f,.73f),
+            litColor*float3(1.15f,1.10f,1.02f),light);
+        float forward=pow(saturate(dot(ray,sun)),6.0f);
+        tint+=litColor*forward*sunAccess*.16f;
+        tint=lerp(litColor,tint,saturate(depth));
+        float haze=1.0f-exp(-distanceToEye*.000025f);
+        tint=lerp(tint,skyColor,haze*.72f);
+        density*=1.0f-smoothstep(28000.0f,40000.0f,distanceToEye);
+        float alpha=1.0f-exp(-density*stepSize*.0060f);
+        scattering+=tint*alpha*transmittance;
+        transmittance*=1.0f-alpha;
+        if(transmittance<.025f) break;
+    }
+    float alpha=1.0f-transmittance;
+    return float4(scattering/max(.001f,alpha),alpha);
 }
 
-float3 atmosphericSky(float3 ray) {
+float3 atmosphericSky(float3 ray,bool visibleSky) {
     float elevation = max(0.0f, ray.y);
     float twilight = smoothstep(.002f,.12f,daylight) *
         (1.0f-smoothstep(.45f,.90f,daylight));
@@ -120,61 +215,12 @@ float3 atmosphericSky(float3 ray) {
     const float analyticCoverage=coverage;
     const float3 analyticColor=lerp(color,cloudColor*lerp(1.0f,cloud.y,
         saturate(visualTuning0.w)),analyticCoverage);
-    if (cinemaEnabled() && ray.y > .075f && postTier < 2U &&
-        atmosphereEye.y<1100.0f &&
-        visualTuning0.y > .001f) {
-        // Integrate a shallow cumulus deck. A low-frequency weather mask owns
-        // coverage, leaving large blue openings; the vertical profile gives a
-        // darker, flatter base and translucent, sunlit upper edges. Near the
-        // horizon the projected 430 m deck collapses to a few screen rows;
-        // use the broad analytic cloud field there instead of fixed-height
-        // samples that form horizontal stripes.
-        float transmittance=1.0f;
-        float3 scattering=0.0f;
-        float3 eye=atmosphereEye.xyz;
-        float2 wind=float2(1.3f,.4f)*cinematicCamera.z;
-        const float layerJitter=(cloudNoise(ray.xz*31.7f+
-            float2(elevation*47.3f,19.1f))-.5f)*.8f;
-        const uint layerCount=postTier==0U?12U:8U;
-        [loop] for (uint layer=0;layer<layerCount; ++layer) {
-            const float layerPosition=(float(layer)+.5f+layerJitter)/float(layerCount);
-            float altitude=1150.0f+layerPosition*430.0f;
-            float distanceToLayer=(altitude-eye.y)/max(ray.y,.025f);
-            float3 p=eye+ray*max(0.0f,distanceToLayer);
-            float3 uv=float3((p.x+wind.x)/860.0f,layerPosition*1.35f,
-                (p.z+wind.y)/860.0f);
-            const float weather=cloudVolume(uv*.22f+float3(21.3f,.4f,-8.7f));
-            const float body=cloudVolume(uv);
-            const float erosion=cloudVolume(uv*2.71f+float3(-4.2f,1.7f,9.1f));
-            const float detailFade=1.0f-smoothstep(6000.0f,28000.0f,
-                distanceToLayer);
-            const float wet=weatherWetness();
-            const float weatherGate=smoothstep(.49f-wet*.22f,.64f-wet*.19f,weather);
-            const float verticalProfile=smoothstep(0.0f,.16f,layerPosition)*
-                (1.0f-smoothstep(.58f,1.0f,layerPosition));
-            float density=saturate((lerp(weather,body,detailFade)-.48f+wet*.08f)*3.7f-
-                (erosion-.5f)*.48f*detailFade)*
-                weatherGate*verticalProfile;
-            density*=visualTuning0.y *
-                max(.1f, 1.0f + (visualTuning0.w - 1.0f) * .5f) *
-                smoothstep(.001f,.045f,ray.y)*
-                (distanceToLayer>0.0f?1.0f:0.0f);
-            float towardSun=cloudVolume(uv+skySunDirection.xyz*.38f);
-            const float sunAccess=saturate(1.0f-(towardSun-.43f)*2.5f);
-            const float lighting=.34f+.48f*sunAccess+.18f*layerPosition;
-            float extinction=1.0f-exp(-density*.115f*
-                (24.0f/float(layerCount))/max(ray.y,.12f));
-            const float softEdge=saturate(density*2.6f);
-            scattering+=cloudColor*lerp(1.05f,lighting,
-                softEdge * saturate(visualTuning0.w)) *
-                extinction*transmittance;
-            transmittance*=1.0f-extinction;
-            if (transmittance<.025f) break;
-        }
-        const float volumeBlend=smoothstep(.075f,.25f,elevation);
-        color=lerp(analyticColor,color*transmittance+scattering,volumeBlend);
-        coverage=lerp(analyticCoverage,1.0f-transmittance,volumeBlend);
-    } else color=analyticColor;
+    // The former shallow 430 m deck disappeared into a flat texture below
+    // 14 degrees. Keep that analytic layer faint, with a separate distant bank,
+    // and place kilometre-high cumulus clusters in front at all quality tiers.
+    const float bank=smoothstep(.012f,.045f,elevation)*
+        (1.0f-smoothstep(.075f,.20f,elevation));
+    color=lerp(color,analyticColor,lerp(.035f,.11f,bank));
     // A thin, stretched upper deck adds autumn cirrus above the lower cumulus.
     // It uses two bounded analytic samples, without another volume march.
     if (postTier<3U && ray.y>.12f && atmosphereEye.y<5000.0f) {
@@ -188,6 +234,16 @@ float3 atmosphericSky(float3 ray) {
             smoothstep(.12f,.40f,elevation)*.18f*visualTuning0.y*(1.0f-weatherWetness()*.8f);
         color=lerp(color,cloudColor*1.05f,cirrus);
     }
+    // Surface aerial perspective needs an air colour, not a second visible
+    // cloud ray. Constant call-site flags let DXC remove the volume integrator
+    // entirely from the terrain/building fog path.
+    if(visibleSky) {
+        const float4 clusters=cumulusClusters(atmosphereEye.xyz,ray,skySunDirection.xyz,
+            cinematicCamera.z,visualTuning0.y,weatherWetness(),visualTuning0.w,
+            cloudColor,color);
+        color=lerp(color,clusters.rgb,clusters.a);
+        coverage=saturate(analyticCoverage*lerp(.035f,.11f,bank)+clusters.a);
+    } else coverage=analyticCoverage*lerp(.035f,.11f,bank);
     color += atmosphere_celestial_radiance(ray,skySunDirection.xyz,daylight,
         nightFactor,coverage);
     float3 rainySky = lerp(float3(0.03f,0.05f,0.072f),
@@ -911,7 +967,7 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
     if (sceneDepthValue >= 0.999999f) {
         const float4 scene = hdrScene.SampleLevel(linearClamp,input.uv,0);
         const float coverage = saturate(scene.a);
-        const float3 sky = atmosphericSky(skyRay(input.uv));
+        const float3 sky = atmosphericSky(skyRay(input.uv),true);
         // No-depth-write smoke/flames must survive sky replacement. The HDR
         // alpha channel starts at zero and tracks source-over coverage here;
         // opaque material alpha/reflection metadata is unchanged elsewhere.
@@ -949,7 +1005,7 @@ float3 litScene(FullscreenOutput input,float localOcclusionEnabled) {
         const float3 opticalDepth=air.molecular*float3(.66f,1.0f,1.55f)+air.aerosol;
         const float3 transmission=exp(-opticalDepth);
         const float facingSun=pow(saturate(dot(viewRay,skySunDirection.xyz)),8.0f);
-        const float3 horizonAir=atmosphericSky(normalize(float3(viewRay.x,.035f,viewRay.z)));
+        const float3 horizonAir=atmosphericSky(normalize(float3(viewRay.x,.035f,viewRay.z)),false);
         const float3 molecularAir=lerp(float3(.12f,.22f,.36f),horizonAir,.32f);
         const float3 aerosolAir=lerp(float3(.30f,.335f,.35f),
             float3(.46f,.365f,.25f),facingSun*.40f*daylight);

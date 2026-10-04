@@ -216,7 +216,14 @@ std::optional<RoadActivityResult> AsyncRoadActivity::poll() {
     // paused scene can recover from an expired build.
     const bool timestamp_current = output.result.tick >= state.metrics.published_tick;
     const bool view_current = overlaps(output.bounds, state.bounds);
-    const bool valid = same_epoch && timestamp_current && view_current && age_ms <= 250.0;
+    // A busy worker can consistently exceed the freshness budget. Dropping
+    // every advancing pose in that case freezes the display indefinitely even
+    // though simulation and the serial actor cache keep advancing. A newer
+    // pose of this same world/view is always progress over the displayed one.
+    const bool advances_display = !state.published_requested ||
+        output.result.tick > state.metrics.published_tick;
+    const bool valid = same_epoch && timestamp_current && view_current &&
+        (age_ms <= 250.0 || advances_display);
     if (same_epoch && age_ms > 250.0) {
         ++state.metrics.expired;
         state.needs_request = !state.queued;

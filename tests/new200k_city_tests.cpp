@@ -6,6 +6,7 @@
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/parcel_ground_plan.h"
+#include "engine/corridor/corridor_registry.h"
 #include <cmath>
 #include <iostream>
 #include <queue>
@@ -33,6 +34,50 @@ int main() {
     if (config.blocks_x * config.block_spacing != terrain::new200k_extent ||
         config.blocks_z * config.block_spacing != terrain::new200k_depth) return 33;
     const auto city=app::make_population_city_blueprint(config);
+    // The reported bend at (705, 631) changes from a raised Local sidewalk
+    // to a flush Japanese one-lane shoulder. Both walking corners must stay
+    // between the clipped mouths; otherwise a rounded boundary doubles back
+    // into the adjacent segment and leaves pointed/overlapping pavement.
+    graphics::RoadCorridorRuntimeMap bend_bindings;
+    bend_bindings[429U] = &corridor::built_in_runtime_corridor(
+        corridor::BuiltInCorridorPreset::JapaneseOneLane);
+    for (const auto lod : {graphics::CorridorRenderLod::Near,
+        graphics::CorridorRenderLod::Medium, graphics::CorridorRenderLod::Far}) {
+        const auto bend = graphics::build_road_junction_geometry(city.roads,
+            *city.roads.find_node(411U), nullptr, &bend_bindings, lod);
+        if (bend.approaches.size() != 2U || bend.sidewalk_corner_patches != 2U) return 40;
+        std::size_t walking_vertices = 0U;
+        for (const auto index : bend.mesh.indices) {
+            const auto& vertex = bend.mesh.vertices[index];
+            const auto element = (vertex.road_flags >> graphics::road_render_element_shift) & 255U;
+            if (element != static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) &&
+                element != graphics::road_render_pedestrian_shoulder_element) continue;
+            ++walking_vertices;
+            for (const auto& approach : bend.approaches) {
+                const auto along = (vertex.position[0] - approach.cutback.center.x) *
+                    approach.outward_direction.x +
+                    (vertex.position[2] - approach.cutback.center.y) * approach.outward_direction.y;
+                if (along > .002) {
+                    std::cerr << "Mixed-width bend walking surface folds past its mouth\n";
+                    return 41;
+                }
+            }
+        }
+        if (walking_vertices == 0U) return 42;
+    }
+    // Reported New200K T at (1184, 587.6): a 0.6 m residual terminal
+    // previously emitted a fourth crossing and a semicircular sidewalk cap.
+    const auto* residual = city.roads.find_segment(406U);
+    const auto* residual_junction = city.roads.find_node(327U);
+    if (!residual || !residual_junction ||
+        !graphics::road_is_embedded_dead_end(city.roads, *residual) ||
+        !graphics::build_road_segment_mesh(city.roads, *residual).indices.empty() ||
+        graphics::build_road_junction_geometry(city.roads, *residual_junction).approaches.size() != 3U)
+        return 38;
+    // A real 31.7 m dead end in the same neighbourhood remains visible.
+    if (graphics::road_is_embedded_dead_end(city.roads, *city.roads.find_segment(409U)) ||
+        graphics::build_road_segment_mesh(city.roads, *city.roads.find_segment(409U)).indices.empty())
+        return 39;
     const auto settlement=app::make_city_settlement(city);
     std::uint64_t dwellings=0U, residents=0U;
     std::size_t detached=0U, expansion_flats=0U;
@@ -142,6 +187,31 @@ int main() {
         const auto junction=graphics::build_road_junction_geometry(city.roads,node,&ground);
         for(const auto index:junction.mesh.indices)
             if(index>=junction.mesh.vertices.size())return 13;
+    }
+    // Playable startup binds this arm to a 4.2 m shared street with flush pedestrian margins.
+    // Both corner sidewalks must survive and taper into that narrower mouth.
+    const graphics::RoadCorridorRuntimeMap narrow_bend_bindings{{457U,
+        &corridor::built_in_runtime_corridor(corridor::BuiltInCorridorPreset::JapaneseOneLane)}};
+    for (const auto lod : {graphics::CorridorRenderLod::Near, graphics::CorridorRenderLod::Far}) {
+        const auto bend = graphics::build_road_junction_geometry(city.roads,
+            *city.roads.find_node(152U), &ground, &narrow_bend_bindings, lod);
+        if (bend.sidewalk_corner_patches != 2U) return 40;
+        double sidewalk_area = 0.0, outer_sidewalk_area = 0.0;
+        for (std::size_t i=0; i+2<bend.mesh.indices.size(); i+=3) {
+            const auto& a=bend.mesh.vertices[bend.mesh.indices[i]];
+            const auto& b=bend.mesh.vertices[bend.mesh.indices[i+1]];
+            const auto& c=bend.mesh.vertices[bend.mesh.indices[i+2]];
+            if (((a.road_flags >> graphics::road_render_element_shift)&255U)!=
+                    static_cast<unsigned>(corridor::CorridorElementType::Sidewalk) ||
+                (a.road_flags & graphics::RoadRenderCurbFace)) continue;
+            const double area = std::abs((b.position[0]-a.position[0])*(c.position[2]-a.position[2])-
+                (b.position[2]-a.position[2])*(c.position[0]-a.position[0]))*.5;
+            sidewalk_area += area;
+            const double x=(a.position[0]+b.position[0]+c.position[0])/3.0;
+            const double z=(a.position[2]+b.position[2]+c.position[2])/3.0;
+            if (-10.0*(z-692.0)-25.0*(x-1230.0)<0.0) outer_sidewalk_area += area;
+        }
+        if (sidewalk_area < 1.0 || outer_sidewalk_area < .5) return 41;
     }
     const double x=terrain::new200k_river_x(410);
     const auto water=terrain::classify_water_sample(ground,x,410,ground.sample_generated_height(x,410),0,0,0);

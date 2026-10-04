@@ -49,8 +49,8 @@ inline std::vector<std::uint32_t> build_terrain_material_field(
                 surface.river_bank_distance<36.0))) {
             const auto type=surface.water_kind==terrain::TerrainWaterKind::Ocean ? terrain::WaterBodyType::Ocean :
                 surface.water_kind==terrain::TerrainWaterKind::Lake ? terrain::WaterBodyType::Lake : terrain::WaterBodyType::River;
-            const float width=type==terrain::WaterBodyType::River?22.F:terrain::terrain_shore_width(heightfield.config().fixture,type);
-            const float proximity=std::max(static_cast<float>(std::max(0.0,surface.river_bank_distance))/width,
+            const float water_width=type==terrain::WaterBodyType::River?22.F:terrain::terrain_shore_width(heightfield.config().fixture,type);
+            const float proximity=std::max(static_cast<float>(std::max(0.0,surface.river_bank_distance))/water_width,
                 terrain::terrain_shore_elevation_proximity(h,static_cast<float>(surface.water_surface),type));
             visual=terrain::pack_terrain_visual(true,type,proximity,curvature);
         }

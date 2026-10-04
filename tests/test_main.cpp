@@ -4993,6 +4993,8 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(bend_geometry.approaches.size() == 2U);
     CHECK(!bend_geometry.mesh.indices.empty());
     CHECK(bend_geometry.sidewalk_corner_patches == 2U);
+    // A right angle needs its rounded outer boundary, not a single bevel.
+    CHECK(bend_geometry.footprint.size() > 12U);
     CHECK(bend_geometry.stop_lines == 0U);
     CHECK(bend_geometry.crosswalk_stripes == 0U);
     const auto local_extent = transport::road_corridor_type(RoadProfile::Local).left_extent;
@@ -5017,6 +5019,8 @@ void corridor_phase_three_junction_mesh_tests() {
         shallow_join, *shallow_join.find_node(1U));
     CHECK(shallow_geometry.used_bounded_fallback);
     CHECK(!shallow_geometry.mesh.indices.empty());
+    CHECK(std::all_of(shallow_geometry.approaches.begin(), shallow_geometry.approaches.end(),
+        [](const auto& approach) { return approach.cutback.distance > 0.0; }));
     const auto local_maximum_extent = std::max(
         transport::road_corridor_type(RoadProfile::Local).left_extent,
         transport::road_corridor_type(RoadProfile::Local).right_extent);
@@ -5039,8 +5043,9 @@ void corridor_phase_three_junction_mesh_tests() {
         machi_bindings.emplace(id, &built_in_runtime_corridor(BuiltInCorridorPreset::Japanese2Lane));
     const auto machi_geometry = graphics::build_road_junction_geometry(
         overlapping_mouths, *overlapping_mouths.find_node(1U), nullptr, &machi_bindings);
-    CHECK(machi_geometry.approaches.size() == 3U); // no destructive save cleanup
-    CHECK(machi_geometry.used_convex_hull_fallback);
+    CHECK(overlapping_mouths.node_degree(1U) == 3U); // no destructive save cleanup
+    CHECK(graphics::road_is_embedded_dead_end(overlapping_mouths, *overlapping_mouths.find_segment(2U)));
+    CHECK(machi_geometry.approaches.size() == 2U);
     const auto covered_by_asphalt = [](const graphics::RoadRenderMesh& mesh, double x, double z) {
         const auto side = [](const auto& a, const auto& b, double px, double pz) {
             return (b.position[0] - a.position[0]) * (pz - a.position[2]) -
@@ -5050,17 +5055,46 @@ void corridor_phase_three_junction_mesh_tests() {
             const auto& a = mesh.vertices[mesh.indices[i]];
             const auto& b = mesh.vertices[mesh.indices[i + 1]];
             const auto& c = mesh.vertices[mesh.indices[i + 2]];
-            if (!(a.road_flags & graphics::RoadRenderJunction) ||
+            if (!(a.road_flags & graphics::RoadRenderCorridorBand) ||
+                ((a.road_flags >> graphics::road_render_element_shift) & 0xFFU) !=
+                    static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) ||
                 (a.road_flags & graphics::RoadRenderLaneMarking)) continue;
             const auto ab = side(a, b, x, z), bc = side(b, c, x, z), ca = side(c, a, x, z);
-            if (ab >= -1e-5 && bc >= -1e-5 && ca >= -1e-5 &&
-                side(a, b, c.position[0], c.position[2]) > 1e-5) return true;
+            if (((ab >= -1e-5 && bc >= -1e-5 && ca >= -1e-5) ||
+                 (ab <= 1e-5 && bc <= 1e-5 && ca <= 1e-5)) &&
+                std::abs(side(a, b, c.position[0], c.position[2])) > 1e-5) return true;
         }
         return false;
     };
-    for (double distance : {2.0, 5.0, 10.0, 15.0})
+    // Exercise the production node-cache cutbacks: the junction and clipped
+    // through sweeps must cover their shared seam as well as the old samples.
+    graphics::RoadNodeRenderCache machi_nodes;
+    const std::array machi_runtime_bindings{
+        RoadSegmentCorridorBinding{1U, machi_bindings.at(1U)},
+        RoadSegmentCorridorBinding{2U, machi_bindings.at(2U)},
+        RoadSegmentCorridorBinding{3U, machi_bindings.at(3U)}};
+    machi_nodes.set_corridor_bindings(machi_runtime_bindings);
+    machi_nodes.mark_all_dirty(overlapping_mouths);
+    (void)machi_nodes.rebuild(overlapping_mouths);
+    std::vector<graphics::RoadRenderMesh> machi_sweeps;
+    for (const auto id : {1U, 3U}) {
+        const auto* cutbacks = machi_nodes.find_segment_cutbacks(id);
+        CHECK(cutbacks != nullptr && cutbacks->from.has_value());
+        machi_sweeps.push_back(graphics::build_road_segment_mesh(overlapping_mouths,
+            *overlapping_mouths.find_segment(id), nullptr, nullptr, machi_bindings.at(id),
+            graphics::CorridorRenderLod::Near, cutbacks));
+    }
+    CHECK(graphics::build_road_segment_mesh(overlapping_mouths,
+        *overlapping_mouths.find_segment(2U)).indices.empty());
+    const auto* machi_cutbacks = machi_nodes.find_segment_cutbacks(3U);
+    const double machi_seam = machi_cutbacks && machi_cutbacks->from ? machi_cutbacks->from->distance : 0.0;
+    CHECK(machi_seam > 0.0);
+    for (double distance : {machi_seam * 0.5, machi_seam, machi_seam + 0.01, 2.0, 5.0, 10.0, 15.0})
         for (double lateral : {-2.0, 0.0, 2.0})
-            CHECK(covered_by_asphalt(machi_geometry.mesh, machi_node.x + lateral, machi_node.y - distance));
+            CHECK(covered_by_asphalt(machi_geometry.mesh, machi_node.x + lateral, machi_node.y - distance) ||
+                std::any_of(machi_sweeps.begin(), machi_sweeps.end(), [&](const auto& mesh) {
+                    return covered_by_asphalt(mesh, machi_node.x + lateral, machi_node.y - distance);
+                }));
 
     RoadNetworkSource incremental_straight;
     CHECK(place_straight_road(incremental_straight, {0.0, 0.0}, {20.0, 0.0}).success);
@@ -6688,6 +6722,181 @@ void road_earthwork_render_tests() {
 }
 
 void road_construction_quality_tests() {
+    {
+        // Irregular junctions must keep the walk connected at every mouth,
+        // independent of angle, short links, width changes, and render LOD.
+        using namespace metroplex;
+        const auto walk_contains=[](const graphics::RoadRenderMesh& mesh,double x,double z,bool collapsed=false) {
+            for(std::size_t i=0;i+2<mesh.indices.size();i+=3) {
+                const auto& a=mesh.vertices[mesh.indices[i]];
+                const auto element=(a.road_flags>>graphics::road_render_element_shift)&255U;
+                if((element!=static_cast<unsigned>(corridor::CorridorElementType::Sidewalk) &&
+                    element!=graphics::road_render_pedestrian_shoulder_element &&
+                    !(collapsed&&element==static_cast<unsigned>(corridor::CorridorElementType::VehicleLane))) ||
+                    (a.road_flags&graphics::RoadRenderCurbFace))continue;
+                const auto& b=mesh.vertices[mesh.indices[i+1]];
+                const auto& c=mesh.vertices[mesh.indices[i+2]];
+                const auto cross=[x,z](const auto& p,const auto& q) {
+                    return (q.position[0]-p.position[0])*(z-p.position[2])-
+                        (q.position[2]-p.position[2])*(x-p.position[0]);};
+                const auto ab=cross(a,b),bc=cross(b,c),ca=cross(c,a);
+                const auto area=(b.position[0]-a.position[0])*(c.position[2]-a.position[2])-
+                    (b.position[2]-a.position[2])*(c.position[0]-a.position[0]);
+                if(std::abs(area)>1e-7 && ((ab>=-1e-5&&bc>=-1e-5&&ca>=-1e-5)||
+                    (ab<=1e-5&&bc<=1e-5&&ca<=1e-5)))return true;
+            }
+            return false;
+        };
+        std::size_t checked_mouths=0,checked_boundary_edges=0;
+        for(const auto base_preset:{corridor::BuiltInCorridorPreset::LocalStreet,
+                corridor::BuiltInCorridorPreset::JapaneseOneLane})
+        for(const double degrees:{15.,30.,45.,60.,90.,120.,150.,165.})
+        for(const double length:{4.,12.,40.})
+        for(const auto preset:{corridor::BuiltInCorridorPreset::LocalStreet,
+                corridor::BuiltInCorridorPreset::Japanese2Lane,
+                corridor::BuiltInCorridorPreset::JapaneseOneLane})
+        for(const bool tee:{false,true})
+        for(const auto lod:{graphics::CorridorRenderLod::Near,graphics::CorridorRenderLod::Far}) {
+            transport::RoadNetworkSource roads;
+            CHECK(roads.add_node({1,{0,0},{}}));
+            CHECK(roads.add_node({2,{40,0},{}}));
+            const double angle=degrees*std::numbers::pi/180.;
+            CHECK(roads.add_node({3,{length*std::cos(angle),length*std::sin(angle)},{}}));
+            CHECK(roads.add_segment({1,1,2,transport::RoadProfile::Local}));
+            CHECK(roads.add_segment({2,1,3,transport::RoadProfile::Local}));
+            if(tee) {
+                CHECK(roads.add_node({4,{-40,0},{}}));
+                CHECK(roads.add_segment({3,1,4,transport::RoadProfile::Local}));
+            }
+            const auto& local=corridor::built_in_runtime_corridor(base_preset);
+            const auto& changed=corridor::built_in_runtime_corridor(preset);
+            graphics::RoadCorridorRuntimeMap bindings{{1,&local},{2,&changed},{3,&local}};
+            const auto junction=graphics::build_road_junction_geometry(roads,*roads.find_node(1),nullptr,&bindings,lod);
+            if(base_preset==corridor::BuiltInCorridorPreset::JapaneseOneLane &&
+                preset==corridor::BuiltInCorridorPreset::JapaneseOneLane) {
+                std::size_t shoulder_vertices=0;
+                for(const auto index:junction.mesh.indices) {
+                    const auto& vertex=junction.mesh.vertices[index];
+                    const auto element=(vertex.road_flags>>graphics::road_render_element_shift)&255U;
+                    CHECK((vertex.road_flags&graphics::RoadRenderCurbFace)==0U);
+                    CHECK((vertex.road_flags&graphics::RoadRenderCurbRamp)==0U);
+                    if(element==graphics::road_render_pedestrian_shoulder_element) {
+                        ++shoulder_vertices;
+                        CHECK(std::abs(vertex.position[1]-(graphics::road_surface_render_offset+
+                            graphics::road_shoulder_render_offset))<1e-5);
+                        CHECK(((vertex.road_flags>>graphics::road_render_surface_shift)&127U)==
+                            static_cast<unsigned>(corridor::CorridorSurface::Concrete));
+                    }
+                }
+                CHECK(shoulder_vertices>0);
+            }
+            for(const auto& arm:junction.approaches) {
+                const auto& runtime=*bindings.at(arm.segment_id);
+                for(const auto& band:runtime.bands) {
+                    if(band.type!=corridor::CorridorElementType::Sidewalk &&
+                        !(band.type==corridor::CorridorElementType::Shoulder &&
+                          (band.allowed_modes&corridor::mode_mask(corridor::CorridorMode::Pedestrian))!=0U))continue;
+                    const auto lateral=(band.minimum_offset+band.maximum_offset)*.5;
+                    const auto d=arm.outward_direction;
+                    const double x=arm.cutback.center.x-d.y*lateral-d.x*.025;
+                    const double z=arm.cutback.center.y+d.x*lateral-d.y*.025;
+                    bool vehicle_space=false;
+                    for(const auto& exclusion:arm.cutback.carriageway_exclusions) {
+                        bool inside=true;
+                        for(std::size_t i=0;i<exclusion.size();++i) {
+                            const auto a=exclusion[i],b=exclusion[(i+1)%exclusion.size()];
+                            inside&=(b.x-a.x)*(z-a.y)-(b.y-a.y)*(x-a.x)>=-1e-7;
+                        }
+                        vehicle_space|=inside;
+                    }
+                    // Where another arm occupies the sample, a crossing is
+                    // required; a raised sidewalk there would block traffic.
+                    if(vehicle_space)continue;
+                    ++checked_mouths;
+                    const bool covered=walk_contains(junction.mesh,x,z);
+                    if(!covered)std::cerr<<"walk seam angle="<<degrees<<" length="<<length
+                        <<" preset="<<static_cast<int>(preset)<<" tee="<<tee
+                        <<" lod="<<static_cast<int>(lod)<<" arm="<<arm.segment_id
+                        <<" lateral="<<lateral<<'\n';
+                    CHECK(covered);
+                }
+            }
+            if(!tee && base_preset==corridor::BuiltInCorridorPreset::LocalStreet &&
+                preset==corridor::BuiltInCorridorPreset::LocalStreet &&
+                !junction.used_convex_hull_fallback && !junction.approaches.empty()) {
+                std::vector<graphics::RoadRenderMesh> clipped_walks;
+                for(const auto& arm:junction.approaches) {
+                    graphics::RoadSegmentCutbacks cutbacks;
+                    cutbacks.from=arm.cutback;
+                    clipped_walks.push_back(graphics::build_road_segment_mesh(roads,
+                        *roads.find_segment(arm.segment_id),nullptr,nullptr,bindings.at(arm.segment_id),
+                        lod,&cutbacks));
+                }
+                for(std::size_t i=0;i<junction.footprint.size();++i) {
+                    const auto a=junction.footprint[i],b=junction.footprint[(i+1)%junction.footprint.size()];
+                    const double dx=b.x-a.x,dz=b.y-a.y,edge_length=std::hypot(dx,dz);
+                    if(edge_length<.05)continue;
+                    bool mouth=false;
+                    for(const auto& arm:junction.approaches) {
+                        const auto d=arm.outward_direction,c=arm.cutback.center;
+                        mouth|=std::abs((a.x-c.x)*d.x+(a.y-c.y)*d.y)<1e-6&&
+                            std::abs((b.x-c.x)*d.x+(b.y-c.y)*d.y)<1e-6;
+                    }
+                    if(mouth)continue;
+                    const double x=(a.x+b.x)*.5-dz/edge_length*.18;
+                    const double z=(a.y+b.y)*.5+dx/edge_length*.18;
+                    bool vehicle_space=false;
+                    for(const auto& exclusion:junction.approaches.front().cutback.carriageway_exclusions) {
+                        bool inside=true;
+                        for(std::size_t k=0;k<exclusion.size();++k) {
+                            const auto p=exclusion[k],q=exclusion[(k+1)%exclusion.size()];
+                            inside&=(q.x-p.x)*(z-p.y)-(q.y-p.y)*(x-p.x)>=-1e-7;
+                        }
+                        vehicle_space|=inside;
+                    }
+                    if(!vehicle_space) {
+                        ++checked_boundary_edges;
+                        // A bounded short-arm miter can put this boundary
+                        // sample on the adjacent sweep's side of the mouth.
+                        // Check the actual clipped render union, never an
+                        // uncut road that could conceal a junction hole.
+                        const bool continuous=walk_contains(junction.mesh,x,z)||
+                            std::any_of(clipped_walks.begin(),clipped_walks.end(),[&](const auto& mesh) {
+                                // Far corridor LOD intentionally merges the
+                                // walking band into one paved silhouette.
+                                return walk_contains(mesh,x,z,lod==graphics::CorridorRenderLod::Far);
+                            });
+                        if(!continuous)std::cerr<<"walk boundary angle="<<degrees<<" length="<<length
+                            <<" lod="<<static_cast<int>(lod)<<" edge="<<i<<'\n';
+                        CHECK(continuous);
+                    }
+                }
+            }
+        }
+        // Emergency-only shoulders must never become pedestrian corners,
+        // even with a concrete surface matching the shared-street margin.
+        {
+            transport::RoadNetworkSource roads;
+            CHECK(roads.add_node({1,{0,0},{}}));
+            CHECK(roads.add_node({2,{40,0},{}}));
+            CHECK(roads.add_node({3,{0,40},{}}));
+            CHECK(roads.add_segment({1,1,2,transport::RoadProfile::Local}));
+            CHECK(roads.add_segment({2,1,3,transport::RoadProfile::Local}));
+            auto runtime=corridor::built_in_runtime_corridor(corridor::BuiltInCorridorPreset::Highway);
+            for(auto& band:runtime.bands)
+                if(band.type==corridor::CorridorElementType::Shoulder)
+                    band.surface=corridor::CorridorSurface::Concrete;
+            graphics::RoadCorridorRuntimeMap bindings{{1,&runtime},{2,&runtime}};
+            const auto junction=graphics::build_road_junction_geometry(roads,*roads.find_node(1),nullptr,&bindings);
+            CHECK(junction.sidewalk_corner_patches==0);
+            const auto sweep=graphics::build_road_segment_mesh(roads,*roads.find_segment(1),nullptr,nullptr,&runtime);
+            for(const auto* mesh:{&junction.mesh,&sweep})for(const auto& vertex:mesh->vertices)
+                CHECK(((vertex.road_flags>>graphics::road_render_element_shift)&255U)!=
+                    graphics::road_render_pedestrian_shoulder_element);
+        }
+        CHECK(checked_mouths>500);
+        CHECK(checked_boundary_edges>100);
+    }
     {
         // Exact short connector at Machi node 99: the outer miter is rejected
         // but the inner one fits. Mixing those shapes used to erase its walk.
@@ -16218,6 +16427,12 @@ void shipping_demo_save_tests() {
 }
 
 int main(int argc,char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--junction-render-only") {
+        corridor_phase_three_junction_mesh_tests();
+        road_construction_quality_tests();
+        std::cout << "junction render regressions: " << failures << " failure(s)\n";
+        return failures == 0 ? 0 : 1;
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--streetscape-only") {
         representative_road_activity_tests(); ui_icon_system_tests();
         road_render_and_interactive_edit_tests(); road_construction_quality_tests();

@@ -30,7 +30,7 @@ void plates() {
     // that faces the observer correctly while every digit is mirrored.
     for(unsigned style=0;style<7;++style)for(unsigned lod=0;lod<2;++lod)
         for(double heading:{0.,.73,2.21}) {
-            const auto mesh=graphics::build_parked_road_vehicle_visual(style,0,0,0,heading,{.4F,.4F,.4F,1},lod);
+            const auto mesh=graphics::build_parked_road_vehicle_visual(static_cast<std::uint8_t>(style),0,0,0,heading,{.4F,.4F,.4F,1},lod);
             std::array<unsigned,2> count{};
             for(std::size_t i=0;i+3<mesh.vertices.size();) {
                 const auto& a=mesh.vertices[i];

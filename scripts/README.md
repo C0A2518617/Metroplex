@@ -68,6 +68,16 @@ scripts\capture_city_new200k.bat -SkipBuild
 
 `-PlanOnly` は撮影条件を表示するだけでビルド・撮影・レビューを行わない。`-SkipBuild` は既にビルド済みの場合のみ。指定出力先は `out/visual_review/` 内の新しいフォルダとし、既存フォルダを上書きしない。撮影中に実行ファイルが変わった場合も中断して混在を防ぐ。
 
+カーブ・T字・レ字道路と雲の確認には、2026-10-04の報告画像のHUD座標を使う別レシピも用意している。道路5視点と同一方向の空（朝・昼・夕）の計8枚を撮影する。撮影中の交通は停止するため、横断待ちやロックの解消は交通シミュレーションの回帰テストで別途確認する。
+
+```bat
+scripts\capture_city_new200k.bat -RecipePath scripts/capture_city_new200k_junctions.recipe.json
+```
+
+鋭角合流（HUD `653 / 40 / 630`, Yaw `228°`, Pitch `27°`）と一車線路側帯、混幅カーブの追加確認には `scripts/capture_city_new200k_acute_roads.recipe.json` を同じ `-RecipePath` オプションで指定する。4視点をまとめて撮影する。
+
+通常起動からの道路LOD切替と車・歩行者の更新継続は、`build.bat build` 後に `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/probe_new200k_runtime.ps1 -CaptureScene -OutputRoot out/visual_review/new200k-runtime-check` で検査する。隔離プロファイルで60秒実行し、FarからNearへの復帰と終盤の更新回数・時刻の増加を検証する。固定撮影モードは使用せず、PNG画像・5秒ごとのCSV・判定JSONを保存する。出力先は空のディレクトリを指定する。
+
 ## Visual24の条件
 
 新しい固定入力レシピ。200K、seed 200000、flat terrain、120準備フレーム、overview/station/residential/industrial/rail/hero/street/rooftopsの8視点を13:30・18:15・21:00で撮る。既存の200K撮影スクリプトがPNG変換、実行ファイル・シェーダーのハッシュ、セーブ検査を行う。全24枚の一覧は `visual24-manifest.json`、各時間帯の詳細は `capture-manifest.json`。撮影時は事前に `dev.bat build` を実行する。

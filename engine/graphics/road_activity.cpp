@@ -1,4 +1,5 @@
 #include "engine/graphics/road_activity.h"
+#include "engine/graphics/local_traffic_geometry.h"
 #include "engine/graphics/product_geometry.h"
 #include "engine/graphics/liftback_geometry.h"
 #include "engine/graphics/liftback_palette.h"
@@ -36,6 +37,10 @@ namespace metroplex::graphics {
 static_assert(road_actor_citizen_appearance_count == product::citizen_appearance_count);
 static_assert(road_actor_citizen_gait_phase_count == product::citizen_gait_phase_count);
 namespace {
+
+using detail::VehicleFootprint;
+using detail::overlaps;
+using detail::crosswalk_obstacle_blocks;
 
 constexpr double surface_offset = 0.095;
 constexpr std::size_t maximum_supported_route_legs = 16U;
@@ -265,12 +270,19 @@ struct ActivitySource {
     ActivityGeometry scratch;
     std::size_t builds = 0U, hits = 0U;
     std::unordered_map<transport::RoadSegmentId,const RoadActivityRoadLayout*> layouts;
+    RoadCorridorRuntimeMap corridor_bindings;
     const RoadActivityRoadLayout* layout(transport::RoadSegmentId id) const {
         const auto found=layouts.find(id);return found==layouts.end()?nullptr:found->second;
     }
     double width(const transport::RoadSourceSegment& segment) const {
         const auto* value=layout(segment.id);
         return value!=nullptr?value->total_width:profile_width(segment.profile);
+    }
+    bool permits(const transport::RoadSourceSegment& segment,bool reverse) const {
+        if(reverse && segment.directionality!=transport::RoadDirectionality::TwoWay)return false;
+        const auto* value=layout(segment.id);
+        return !value || !value->corridor_runtime || transport::road_corridor_direction(*value->corridor_runtime,
+            reverse?corridor::CorridorDirection::Backward:corridor::CorridorDirection::Forward).routable();
     }
     auto find_node(transport::RoadSourceNodeId id) const { return source.find_node(id); }
     auto find_segment(transport::RoadSegmentId id) const { return source.find_segment(id); }
@@ -319,6 +331,7 @@ struct AnalyticalRoute {
 
 bool append_route_leg(AnalyticalRoute& route, ActivitySource& source,
     const transport::RoadSourceSegment& segment, bool reverse) {
+    if(road_is_embedded_dead_end(source.source,segment) || !source.permits(segment,reverse))return false;
     const auto* from = source.find_node(segment.from_node);
     const auto* to = source.find_node(segment.to_node);
     if (from == nullptr || to == nullptr || route.count >= route.legs.size()) return false;
@@ -353,10 +366,9 @@ AnalyticalRoute build_route(ActivitySource& source,
         for (const auto id : node->connected_segments) {
             if (id == previous_segment) continue;
             const auto* segment = source.find_segment(id);
-            if (segment == nullptr) continue;
-            if (segment->from_node == current_node) candidates.push_back({segment, false});
-            else if (segment->to_node == current_node &&
-                segment->directionality == transport::RoadDirectionality::TwoWay)
+            if (segment == nullptr || road_is_embedded_dead_end(source.source,*segment)) continue;
+            if (segment->from_node == current_node && source.permits(*segment,false)) candidates.push_back({segment, false});
+            else if (segment->to_node == current_node && source.permits(*segment,true))
                 candidates.push_back({segment, true});
         }
         std::sort(candidates.begin(), candidates.end(), [](const auto& left, const auto& right) {
@@ -471,6 +483,12 @@ bool sample_turn_connector(ActivitySource& source,
     curve_tangent.y /= tangent_length;
 
     output = progress < 0.5 ? start : finish;
+    // Lane progress must advance through every connector. Reusing endpoint
+    // stations collapses following vehicles onto one position in the queue;
+    // junction reservations independently retain the complete vehicle body.
+    const auto station=progress<.5?incoming.length-radius+2.*radius*progress:
+        2.*radius*progress-radius;
+    output.segment_distance=output.reverse?output.segment_length-station:station;
     output.sample.point = curve_point;
     output.sample.tangent = curve_tangent;
     if(start_layout || finish_layout || uturn) {
@@ -577,6 +595,7 @@ struct LocalTrafficActor {
     double speed = 0.0;
     double last_seen = 0.0;
     double stopped_since = -1.0;
+    transport::RoadSourceNodeId stopped_node = 0U;
     double route_offset = 0.0;
     std::shared_ptr<const LocalSidewalkPath> cached_sidewalk;
     std::uint64_t cached_sidewalk_source = 0U;
@@ -720,16 +739,6 @@ std::uint32_t road_lighting_metadata(const ActorCandidate& actor) noexcept {
         encode_half_metres(1.0);
 }
 
-struct VehicleFootprint {
-    double x = 0.0;
-    double z = 0.0;
-    double elevation = 0.0;
-    double axis_x = 1.0;
-    double axis_z = 0.0;
-    double half_length = 0.0;
-    double half_width = 0.0;
-};
-
 VehicleFootprint vehicle_footprint(const ActorCandidate& actor,
     ActivityTerrain& terrain, bool padded) {
     const auto& sample = actor.pose.sample;
@@ -749,31 +758,6 @@ VehicleFootprint vehicle_footprint(const ActorCandidate& actor,
         dimensions.width * 0.5 + (padded ? 0.12 : 0.0)};
 }
 
-bool overlaps(const VehicleFootprint& left, const VehicleFootprint& right) noexcept {
-    // Roads that cross on separate decks may overlap in XZ without sharing
-    // road space.
-    if (std::abs(left.elevation - right.elevation) > 2.8) return false;
-    const auto dx = right.x - left.x;
-    const auto dz = right.z - left.z;
-    const auto left_normal_x = -left.axis_z;
-    const auto left_normal_z = left.axis_x;
-    const auto right_normal_x = -right.axis_z;
-    const auto right_normal_z = right.axis_x;
-    const auto separated = [&](double axis_x, double axis_z) noexcept {
-        const auto centre_distance = std::abs(dx * axis_x + dz * axis_z);
-        const auto left_radius = left.half_length *
-            std::abs(left.axis_x * axis_x + left.axis_z * axis_z) +
-            left.half_width * std::abs(left_normal_x * axis_x + left_normal_z * axis_z);
-        const auto right_radius = right.half_length *
-            std::abs(right.axis_x * axis_x + right.axis_z * axis_z) +
-            right.half_width * std::abs(right_normal_x * axis_x + right_normal_z * axis_z);
-        return centre_distance >= left_radius + right_radius;
-    };
-    return !separated(left.axis_x, left.axis_z) &&
-        !separated(left_normal_x, left_normal_z) &&
-        !separated(right.axis_x, right.axis_z) &&
-        !separated(right_normal_x, right_normal_z);
-}
 
 void append_actor(RoadRenderMesh& mesh, const ActorCandidate& actor,
     ActivityTerrain& terrain, std::uint32_t lod = 0U) {
@@ -920,6 +904,7 @@ struct RoadActivityCache::State {
     std::unordered_map<std::uint32_t, std::shared_ptr<const RoadRenderMesh>> actor_templates;
     std::unordered_map<std::uint64_t, LocalTrafficActor> local_actors;
     std::unordered_map<transport::RoadSourceNodeId, RoadJunctionTrafficControl> local_junctions;
+    std::shared_ptr<const std::vector<RoadActivityRoadLayout>> junction_layouts;
     std::unordered_map<transport::RoadSourceNodeId,
         std::unordered_map<transport::RoadSegmentId,LocalCrosswalkService>> local_crosswalk_services;
     double local_time = std::numeric_limits<double>::quiet_NaN();
@@ -990,9 +975,16 @@ RoadRenderMesh build_representative_road_activity(
            !std::isfinite(layout.minimum_walk_offset) || !std::isfinite(layout.maximum_walk_offset) ||
            !std::isfinite(layout.sidewalk_height))continue;
         activity_source.layouts[layout.segment]=&layout;
+        if(layout.corridor_runtime)activity_source.corridor_bindings[layout.segment]=layout.corridor_runtime.get();
     }
     auto* route_cache = cache != nullptr && config.cache_centerlines ? cache->state_.get() : nullptr;
     if (route_cache != nullptr) {
+        if(route_cache->junction_layouts!=config.road_layouts) {
+            route_cache->local_junctions.clear();
+            route_cache->local_crosswalk_services.clear();
+            route_cache->junction_layouts=config.road_layouts;
+            for(auto& [id,resident]:route_cache->local_actors) {static_cast<void>(id);resident.cached_sidewalk.reset();}
+        }
         // O(1), including replacement/rollback: saved version counters alone
         // cannot distinguish restored worlds with reused road IDs.
         const auto source_stamp = source.change_stamp();

@@ -1,0 +1,14 @@
+{
+  "recipe": "new200k-runtime-road-detail-v1",
+  "seed": 200000,
+  "prepare_frames": 12,
+  "width": 1920,
+  "height": 1080,
+  "vertical_fov_degrees": 42,
+  "camera_coordinates": "HUD eye XYZ in metres; yaw/pitch in degrees, pitch measured from vertical. Rounded source values.",
+  "context": "Reported road disappearance and mixed-width bend at node 411. Static geometry reference only; use probe_new200k_runtime.ps1 for normal Far-to-Near and actor publication checks.",
+  "shots": [
+    {"id":"01-reported-street", "view":"street", "hour":8.083333333333334, "group":"roads", "source_image":"codex-clipboard-b3ea85c2-4282-4245-b743-449cf5af8cf7.png", "camera":{"x":714,"y":31,"z":578,"yaw_degrees":91,"pitch_degrees":42,"view_height":65}},
+    {"id":"02-mixed-width-node411", "view":"street", "hour":8.166666666666666, "group":"roads", "source_image":"codex-clipboard-c5410b38-42b8-4dcd-b49d-7d277c76e310.png", "camera":{"x":698,"y":8,"z":629,"yaw_degrees":65,"pitch_degrees":39,"view_height":30}}
+  ]
+}

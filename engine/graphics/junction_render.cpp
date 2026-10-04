@@ -53,6 +53,8 @@ struct ApproachWork {
     double cutback_limit = 0.0;
     double clockwise_sidewalk_width = 0.0;
     double counter_clockwise_sidewalk_width = 0.0;
+    double clockwise_walk_height = 0.0;
+    double counter_clockwise_walk_height = 0.0;
     double endpoint_elevation = 0.0;
 };
 
@@ -160,6 +162,38 @@ std::vector<transport::RoadGeometryPoint> rounded_boundary(
     return points;
 }
 
+// Derive the walking band's inner edge from its outer edge. Independently
+// rounding two offset lines can choose different bevels/trim lengths, making
+// a narrow concave band fold or vanish at irregular joins.
+std::vector<transport::RoadGeometryPoint> inset_sidewalk_boundary(
+    std::span<const transport::RoadGeometryPoint> outer, double start_width, double end_width,
+    transport::RoadGeometryPoint start, transport::RoadGeometryPoint end) {
+    if (outer.size() < 2U) return {};
+    std::vector<double> distances(outer.size(), 0.0);
+    for (std::size_t i=1; i<outer.size(); ++i)
+        distances[i]=distances[i-1]+std::sqrt(distance_squared(outer[i-1],outer[i]));
+    if (distances.back() <= junction_epsilon) return {};
+    std::vector<transport::RoadGeometryPoint> inner;
+    inner.reserve(outer.size());
+    inner.push_back(start);
+    for (std::size_t i=1; i+1<outer.size(); ++i) {
+        const auto incoming=subtract(outer[i],outer[i-1]);
+        const auto outgoing=subtract(outer[i+1],outer[i]);
+        const auto a=std::hypot(incoming.x,incoming.y), b=std::hypot(outgoing.x,outgoing.y);
+        if (a<=junction_epsilon || b<=junction_epsilon) return {};
+        const transport::RoadGeometryPoint n1{-incoming.y/a,incoming.x/a};
+        const transport::RoadGeometryPoint n2{-outgoing.y/b,outgoing.x/b};
+        const auto denominator=1.0+n1.x*n2.x+n1.y*n2.y;
+        const auto width=std::lerp(start_width,end_width,distances[i]/distances.back());
+        // Bounded offset miters keep a near reversal from producing a needle.
+        const auto scale=width/std::max(denominator,0.5);
+        inner.push_back({outer[i].x+(n1.x+n2.x)*scale,
+            outer[i].y+(n1.y+n2.y)*scale});
+    }
+    inner.push_back(end);
+    return inner;
+}
+
 const corridor::RuntimeCorridorType* runtime_for(
     const transport::RoadSourceSegment& segment, const RoadCorridorRuntimeMap* bindings) noexcept {
     if (bindings != nullptr) {
@@ -172,16 +206,30 @@ const corridor::RuntimeCorridorType* runtime_for(
     return &transport::road_corridor_type(segment.profile);
 }
 
-double outer_sidewalk_width(const corridor::RuntimeCorridorType& runtime, bool authored_minimum) noexcept {
+const corridor::RuntimeCorridorBand* outer_walking_band(
+    const corridor::RuntimeCorridorType& runtime, bool authored_minimum) noexcept {
     const auto boundary = authored_minimum ? -runtime.left_extent : runtime.right_extent;
     for (const auto& band : runtime.bands) {
-        if (band.type != corridor::CorridorElementType::Sidewalk) continue;
+        if (band.type != corridor::CorridorElementType::Sidewalk &&
+            !(band.type == corridor::CorridorElementType::Shoulder &&
+              (band.allowed_modes & corridor::mode_mask(corridor::CorridorMode::Pedestrian)))) continue;
         const auto edge = authored_minimum ? band.minimum_offset : band.maximum_offset;
         if (std::abs(edge - boundary) <= junction_epsilon) {
-            return std::max(0.0, band.maximum_offset - band.minimum_offset);
+            return &band;
         }
     }
-    return 0.0;
+    return nullptr;
+}
+
+double outer_sidewalk_width(const corridor::RuntimeCorridorType& runtime, bool authored_minimum) noexcept {
+    const auto* band=outer_walking_band(runtime,authored_minimum);
+    return band?std::max(0.0,band->maximum_offset-band->minimum_offset):0.0;
+}
+
+double outer_walk_height(const corridor::RuntimeCorridorType& runtime, bool authored_minimum) noexcept {
+    const auto* band=outer_walking_band(runtime,authored_minimum);
+    return !band?0.0:band->type==corridor::CorridorElementType::Sidewalk?
+        road_sidewalk_render_height(runtime.total_width):road_shoulder_render_offset;
 }
 
 std::vector<transport::RoadGeometryPoint> outward_centerline(
@@ -347,8 +395,17 @@ double visual_miter_limit(const ApproachWork& first, const ApproachWork& second)
     // A mathematically exact miter becomes a long knife shape when two road
     // segments differ by only a shallow angle. Keep 90-degree corners intact,
     // but fall back to a compact bevel before the join exceeds its road width.
-    return std::min(std::max(first.cutback_limit, second.cutback_limit),
+    // The intersection helper measures from the clipped mouth, not the node.
+    // Include that cutback or even an ordinary right-angle outer curb exceeds
+    // the limit (two half-widths) and is incorrectly replaced by a diagonal.
+    const auto local_limit = std::min(std::max(first.cutback_limit, second.cutback_limit),
         maximum_extent * 1.75);
+    // A connector shorter than one corridor width is shared with the next
+    // junction. Keep its compact bevel: expanding its miter would move the
+    // walking band away from the only strip outside that neighbour's lanes.
+    if (std::min(first.length, second.length) <
+        std::max(first.runtime->total_width, second.runtime->total_width)) return local_limit;
+    return std::max(first.output.cutback.distance, second.output.cutback.distance) + local_limit;
 }
 
 double orientation(transport::RoadGeometryPoint a, transport::RoadGeometryPoint b,
@@ -911,6 +968,38 @@ void assign_junction_control(std::vector<ApproachWork>& approaches, RoadJunction
 
 } // namespace
 
+bool road_is_embedded_dead_end(const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& segment) {
+    const auto* from = source.find_node(segment.from_node);
+    const auto* to = source.find_node(segment.to_node);
+    if (!from || !to || segment.grade == transport::RoadGrade::GradeSeparated ||
+        segment.elevation_mode == transport::RoadElevationMode::Fixed) return false;
+    const auto* junction = from->connected_segments.size() >= 3U && to->connected_segments.size() == 1U ? from :
+        to->connected_segments.size() >= 3U && from->connected_segments.size() == 1U ? to : nullptr;
+    if (!junction) return false;
+    const auto length = transport::polyline_length(
+        transport::segment_centerline(segment, from->position, to->position));
+    double radius = std::numeric_limits<double>::max();
+    std::size_t neighbours = 0;
+    for (const auto id : junction->connected_segments) {
+        if (id == segment.id) continue;
+        const auto* other = source.find_segment(id);
+        if (!other || other->grade != segment.grade || other->elevation_mode != segment.elevation_mode)
+            return false;
+        // Classification must agree in rendering and traffic even when the
+        // caller has only source data. Custom visual corridor widths do not
+        // change whether a source edge is traversable.
+        const auto* runtime = runtime_for(*other, nullptr);
+        // Use the inscribed carriageway radius, not the sidewalk or rounded
+        // cap extent. This leaves genuine short access roads/courts visible.
+        radius = std::min({radius,
+            runtime->left_extent - outer_sidewalk_width(*runtime, true),
+            runtime->right_extent - outer_sidewalk_width(*runtime, false)});
+        ++neighbours;
+    }
+    return neighbours >= 2U && radius > junction_epsilon && length < radius * 0.5;
+}
+
 RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSource& source,
     const transport::RoadSourceNode& node, const terrain::TerrainHeightfield* terrain,
     const RoadCorridorRuntimeMap* corridor_bindings, CorridorRenderLod lod,
@@ -928,6 +1017,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         const auto* segment = source.find_segment(segment_id);
         if (segment == nullptr ||
             (segment->from_node != node.id && segment->to_node != node.id)) continue;
+        if (road_is_embedded_dead_end(source, *segment)) continue;
         const bool at_from = segment->from_node == node.id;
         const auto* runtime = runtime_for(*segment, corridor_bindings);
         if (runtime == nullptr || runtime->total_width <= junction_epsilon) continue;
@@ -945,6 +1035,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         work.output.counter_clockwise_extent = at_from ? runtime->right_extent : runtime->left_extent;
         work.clockwise_sidewalk_width = outer_sidewalk_width(*runtime, at_from);
         work.counter_clockwise_sidewalk_width = outer_sidewalk_width(*runtime, !at_from);
+        work.clockwise_walk_height = outer_walk_height(*runtime, at_from);
+        work.counter_clockwise_walk_height = outer_walk_height(*runtime, !at_from);
         work.endpoint_elevation = segment_endpoint_elevation(*segment, at_from,
             {node.position.x, node.position.y}, terrain);
         const auto width_limit = std::clamp(runtime->total_width * 2.0,
@@ -1016,6 +1108,14 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                 std::isfinite(candidate_second) && candidate_second >= 0.0) {
                 first_distance = candidate_first;
                 second_distance = candidate_second;
+            } else if (approaches.size() == 2U &&
+                std::isfinite(candidate_first) && std::isfinite(candidate_second)) {
+                // On a width-changing bend the same boundary intersection can
+                // lie behind one node ray and ahead of the other. The forward
+                // side still needs its own cutback: discarding both distances
+                // makes the rounded walking band double back past its mouth.
+                first_distance = std::max(0.0, candidate_first);
+                second_distance = std::max(0.0, candidate_second);
             }
         }
         cutbacks[index] = std::max(cutbacks[index], std::clamp(first_distance, 0.0, first.cutback_limit));
@@ -1040,10 +1140,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         const auto meaningful_delta = metre_scale ? 0.20 : 0.02;
         const auto bend_angle = std::abs(pi - separation);
         if (bend_angle <= pi / 6.0 && extent_delta <= meaningful_delta) {
-            // Equal-width shallow continuations already overlap at their
-            // common centre node. Keep the join local instead of cutting both
-            // roads back by several widths to satisfy an unstable miter.
-            std::fill(cutbacks.begin(), cutbacks.end(), 0.0);
+            // Keep the finite inner-corner cutbacks: forcing these to zero
+            // overlaps both swept sidewalks at every shallow curve vertex.
+            // The bounded calculation above already limits unstable miters.
             result.used_bounded_fallback = bend_angle > junction_epsilon;
         } else if (bend_angle <= 0.12 && extent_delta > meaningful_delta) {
             const auto total_taper = std::clamp(extent_delta * 4.0,
@@ -1055,6 +1154,20 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             result.width_transition = true;
         }
     }
+
+    // Reserve a short ramp when a raised sidewalk meets a flush walking
+    // shoulder; coincident miter points cannot carry two different heights.
+    std::vector<bool> needs_walk_ramp(approaches.size(),false);
+    for(std::size_t i=0;i<approaches.size();++i) {
+        const auto next=(i+1)%approaches.size();
+        if(approaches[i].counter_clockwise_sidewalk_width>junction_epsilon &&
+            approaches[next].clockwise_sidewalk_width>junction_epsilon &&
+            std::abs(approaches[i].counter_clockwise_walk_height-
+                approaches[next].clockwise_walk_height)>.01)
+            needs_walk_ramp[i]=needs_walk_ramp[next]=true;
+    }
+    for(std::size_t i=0;i<approaches.size();++i)if(needs_walk_ramp[i])
+        cutbacks[i]=std::min(approaches[i].cutback_limit,cutbacks[i]+road_driveway_transition_length);
 
     const auto carriageway_exclusions = traffic_control_only ?
         std::vector<RoadCarriagewayExclusion>{} : local_carriageways(
@@ -1349,7 +1462,10 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         const auto next = (index + 1U) % approaches.size();
         const auto& first = approaches[index];
         const auto& second = approaches[next];
-        if (first.counter_clockwise_sidewalk_width <= junction_epsilon ||
+        // A raised sidewalk must taper into the verge of a narrow/shared
+        // street. Requiring both mouths to have sidewalks drops the entire
+        // corner band and leaves the wider street's curb abruptly cut off.
+        if (first.counter_clockwise_sidewalk_width <= junction_epsilon &&
             second.clockwise_sidewalk_width <= junction_epsilon) continue;
         const auto first_inner_extent = std::max(0.0,
             first.output.counter_clockwise_extent - first.counter_clockwise_sidewalk_width);
@@ -1369,35 +1485,71 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         };
         auto outer_boundary = boundary(first.output.cutback.counter_clockwise_edge,
             second.output.cutback.clockwise_edge);
-        auto inner_boundary = boundary(first_inner, second_inner);
-        if ((outer_boundary.size() == 2U) != (inner_boundary.size() == 2U)) {
-            // A bevel and a miter cannot be mixed: their boundaries cross on
-            // acute/short joins and pedestrian clipping removes the whole band.
-            outer_boundary = {first.output.cutback.counter_clockwise_edge,
-                second.output.cutback.clockwise_edge};
-            inner_boundary = {first_inner, second_inner};
-        }
+        outer_boundary.erase(std::unique(outer_boundary.begin(),outer_boundary.end(),
+            [](const auto& a,const auto& b) {
+                return distance_squared(a,b)<=junction_epsilon*junction_epsilon;
+            }),outer_boundary.end());
+        auto inner_boundary = inset_sidewalk_boundary(outer_boundary,
+            first.counter_clockwise_sidewalk_width,second.clockwise_sidewalk_width,
+            first_inner,second_inner);
+        const bool paired_strip=!inner_boundary.empty();
+        // At an exact inside corner the outer edge is one point. The walking
+        // area is its fan to the two mouth edges, not a zero-area ribbon.
+        if (!paired_strip) inner_boundary=boundary(first_inner,second_inner);
         std::vector<transport::RoadGeometryPoint> patch = outer_boundary;
         patch.insert(patch.end(), inner_boundary.rbegin(), inner_boundary.rend());
-        patch.erase(std::unique(patch.begin(), patch.end(), [](const auto& left, const auto& right) {
+        if (!paired_strip) patch.erase(std::unique(patch.begin(), patch.end(), [](const auto& left, const auto& right) {
             return distance_squared(left, right) <= junction_epsilon * junction_epsilon;
         }), patch.end());
-        if (patch.size() > 1U && distance_squared(patch.front(), patch.back()) <=
+        if (!paired_strip && patch.size() > 1U && distance_squared(patch.front(), patch.back()) <=
             junction_epsilon * junction_epsilon) patch.pop_back();
-        if (patch.size() < 3U || std::abs(polygon_area(patch)) <= junction_epsilon) continue;
+        if (patch.size() < 3U || (!paired_strip &&
+            std::abs(polygon_area(patch)) <= junction_epsilon)) continue;
         bool patch_hull = false;
-        auto patch_indices = triangulate(patch, patch_hull);
+        std::vector<std::uint32_t> patch_indices;
+        if (paired_strip) {
+            // Tessellate corresponding edges directly: a convex-hull fallback
+            // must never fill the hollow of a curved sidewalk band.
+            const auto count=static_cast<std::uint32_t>(outer_boundary.size());
+            const auto triangle=[&](std::uint32_t a,std::uint32_t b,std::uint32_t c) {
+                const auto area=orientation(patch[a],patch[b],patch[c]);
+                if (std::abs(area)<=junction_epsilon) return;
+                if (area<0.0) std::swap(b,c);
+                patch_indices.insert(patch_indices.end(),{a,b,c});
+            };
+            for (std::uint32_t i=0;i+1<count;++i) {
+                triangle(i,i+1,2*count-1-i);
+                triangle(i+1,2*count-2-i,2*count-1-i);
+            }
+        } else patch_indices=triangulate(patch,patch_hull);
         if (patch_indices.empty()) continue;
         result.used_convex_hull_fallback = result.used_convex_hull_fallback || patch_hull;
         const auto base = static_cast<std::uint32_t>(result.mesh.vertices.size());
+        const auto first_height=first.counter_clockwise_walk_height;
+        const auto second_height=second.clockwise_walk_height;
+        const bool flush_walk=std::max(first_height,second_height)<=road_shoulder_render_offset+junction_epsilon;
+        std::vector<double> walk_stations(outer_boundary.size(),0.0);
+        for(std::size_t i=1;i<outer_boundary.size();++i)
+            walk_stations[i]=walk_stations[i-1]+std::sqrt(distance_squared(outer_boundary[i-1],outer_boundary[i]));
+        const auto walk_height=[&](transport::RoadGeometryPoint point) {
+            if(paired_strip && walk_stations.back()>junction_epsilon) {
+                for(std::size_t i=0;i<outer_boundary.size();++i)
+                    if(distance_squared(point,outer_boundary[i])<junction_epsilon ||
+                        distance_squared(point,inner_boundary[i])<junction_epsilon)
+                        return std::lerp(first_height,second_height,walk_stations[i]/walk_stations.back());
+            }
+            const auto a=std::sqrt(distance_squared(point,first_inner));
+            const auto b=std::sqrt(distance_squared(point,second_inner));
+            return std::lerp(first_height,second_height,a+b>junction_epsilon?a/(a+b):.5);
+        };
         const auto flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand) |
-            (static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) << road_render_element_shift) |
-            (static_cast<std::uint32_t>(corridor::CorridorSurface::Paving) << road_render_surface_shift);
-        const auto patch_sidewalk_height = road_sidewalk_render_height(
-            std::max(first.runtime->total_width, second.runtime->total_width));
+            ((flush_walk?road_render_pedestrian_shoulder_element:
+                static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk)) << road_render_element_shift) |
+            (static_cast<std::uint32_t>(flush_walk?corridor::CorridorSurface::Concrete:
+                corridor::CorridorSurface::Paving) << road_render_surface_shift);
         for (const auto point : patch) {
             const auto height = junction_surface_height(terrain, junction_deck_elevation,
-                point, road_surface_render_offset + patch_sidewalk_height);
+                point, road_surface_render_offset + walk_height(point));
             RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(height),
                 static_cast<float>(point.y)}, {0.43F, 0.44F, 0.42F, 1.0F}};
             vertex.road_profile = profile_code;
@@ -1409,7 +1561,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         // The road-facing edge of a corner patch is a real curb, not a dark
         // line painted on a coplanar sidewalk.  The crossing ramps generated
         // below occupy the mouth edges and therefore remain open.
-        if (patch_sidewalk_height >= road_sidewalk_render_height(3.0) - junction_epsilon) {
+        if (!flush_walk) {
             const auto curb_flags = static_cast<std::uint32_t>(RoadRenderJunction |
                 RoadRenderCorridorBand | RoadRenderCurbFace) |
                 (static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) <<
@@ -1419,9 +1571,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             const auto curb_base = static_cast<std::uint32_t>(result.mesh.vertices.size());
             for (const auto point : inner_boundary) {
                 const auto road_height = junction_surface_height(terrain, junction_deck_elevation,
-                    point, road_surface_render_offset + 0.004);
+                    point, road_surface_render_offset);
                 const auto top_height = junction_surface_height(terrain, junction_deck_elevation,
-                    point, road_surface_render_offset + patch_sidewalk_height);
+                    point, road_surface_render_offset + walk_height(point));
                 for (const auto height : {road_height, top_height}) {
                     RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(height),
                         static_cast<float>(point.y)}, {0.34F, 0.35F, 0.34F, 1.0F}};
@@ -1438,6 +1590,49 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             }
         }
         ++result.sidewalk_corner_patches;
+    }
+
+    // Anchor the walking surface to each actual clipped mouth. On acute or
+    // unequal-width joins the corner boundary can turn immediately sideways;
+    // its offset alone cannot cover the full incoming sidewalk cross-section.
+    // A short apron preserves that boundary condition. The same carriageway
+    // clipping below removes parts occupied by another arm, so these never
+    // form a raised barrier across a live lane.
+    for(const auto& approach:approaches) {
+        for(const bool clockwise:{false,true}) {
+            const double width=clockwise?approach.clockwise_sidewalk_width:
+                approach.counter_clockwise_sidewalk_width;
+            if(width<=junction_epsilon)continue;
+            const double extent=clockwise?-approach.output.clockwise_extent:
+                approach.output.counter_clockwise_extent;
+            const double inner=extent+(clockwise?width:-width);
+            const double walk_height=clockwise?approach.clockwise_walk_height:
+                approach.counter_clockwise_walk_height;
+            const bool flush_walk=walk_height<=road_shoulder_render_offset+junction_epsilon;
+            const double depth=std::min(std::max(width*.5,.08),
+                std::max(approach.output.cutback.distance,.08));
+            const auto center=approach.output.cutback.center;
+            const auto inside=add_scaled(center,approach.direction,-depth);
+            std::array<transport::RoadGeometryPoint,4> points{
+                add_scaled(center,approach.normal,extent),add_scaled(inside,approach.normal,extent),
+                add_scaled(inside,approach.normal,inner),add_scaled(center,approach.normal,inner)};
+            if(polygon_area(points)<0.0)std::reverse(points.begin(),points.end());
+            const auto base=static_cast<std::uint32_t>(result.mesh.vertices.size());
+            const auto flags=static_cast<std::uint32_t>(RoadRenderJunction|RoadRenderCorridorBand)|
+                ((flush_walk?road_render_pedestrian_shoulder_element:
+                    static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk))<<road_render_element_shift)|
+                (static_cast<std::uint32_t>(flush_walk?corridor::CorridorSurface::Concrete:
+                    corridor::CorridorSurface::Paving)<<road_render_surface_shift);
+            for(const auto point:points) {
+                const auto height=junction_surface_height(terrain,junction_deck_elevation,point,
+                    road_surface_render_offset+walk_height);
+                RoadRenderVertex vertex{{static_cast<float>(point.x),static_cast<float>(height),
+                    static_cast<float>(point.y)},{.43F,.44F,.42F,1.F}};
+                vertex.road_flags=flags;vertex.road_profile=profile_code;
+                result.mesh.vertices.push_back(vertex);result.mesh.structural_values.push_back(0U);
+            }
+            result.mesh.indices.insert(result.mesh.indices.end(),{base,base+1U,base+2U,base,base+2U,base+3U});
+        }
     }
 
     // Presentation-only approach markings. They do not create lane movements
@@ -1529,7 +1724,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                             std::min(approach.clockwise_sidewalk_width * .5, scale * .35));
                     const auto ground_y = junction_surface_height(terrain, junction_deck_elevation,
                         sign_position, road_surface_render_offset +
-                            road_sidewalk_render_height(runtime.total_width));
+                            approach.clockwise_walk_height);
                     append_japanese_road_sign(result.mesh,
                         stop_sign ? JapaneseRoadSign::Stop : JapaneseRoadSign::Crosswalk,
                         sign_position, ground_y, approach.direction, scale, profile_code);
@@ -1621,7 +1816,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                 if (ramp_width <= junction_epsilon) return;
                 const auto outer_lateral = inner_lateral + outward_sign * ramp_width;
                 const auto center = anchors.crosswalk_center;
-                const auto sidewalk_height = road_sidewalk_render_height(approach.runtime->total_width);
+                const auto sidewalk_height = inner_lateral<0.0?approach.clockwise_walk_height:
+                    approach.counter_clockwise_walk_height;
+                if(sidewalk_height<=road_shoulder_render_offset+junction_epsilon)return;
                 append_pedestrian_quad(result.mesh, {
                     add_scaled(add_scaled(center, approach.direction, -ramp_depth * 0.5),
                         approach.normal, inner_lateral),
@@ -1676,7 +1873,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                 const auto base_height = junction_surface_height(terrain, junction_deck_elevation,
                     pole_point, road_surface_render_offset) +
                     (sidewalk_width > junction_epsilon ?
-                        road_sidewalk_render_height(approach.runtime->total_width) : 0.0);
+                        approach.counter_clockwise_walk_height : 0.0);
                 const auto pole_height = scale * 4.8;
                 const auto pole_width = scale * 0.11;
                 append_junction_prop_box(result.mesh, pole_point.x, base_height, pole_point.y,
@@ -1766,7 +1963,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     approach.direction, along), approach.normal, lateral);
                 const auto base_height = junction_surface_height(terrain, junction_deck_elevation,
                     point, road_surface_render_offset) +
-                    road_sidewalk_render_height(approach.runtime->total_width);
+                    (lateral<0.0?approach.clockwise_walk_height:approach.counter_clockwise_walk_height);
                 append_junction_prop_box(result.mesh, point.x, base_height, point.y,
                     approach.direction, scale * 0.09, scale * 0.09, scale * 0.82,
                     profile_code, RoadRenderRoadsideProp,

@@ -681,8 +681,15 @@ float3 roadMaterial(PixelInput input) {
         float3 bandColor = surfaceType == 1U ? float3(0.29f, 0.30f, 0.30f) :
             (surfaceType == 2U ? float3(0.43f, 0.44f, 0.42f) :
             (surfaceType == 3U ? float3(0.30f, 0.27f, 0.24f) : asphalt));
-        if (elementType == 1U) { // Sidewalk
-            const float2 pavingUv = input.worldPosition.xz / float2(.30f,.60f);
+        // Japanese one-lane pedestrian margins are Concrete shoulders. Honour
+        // the encoded surface instead of repainting every shoulder as asphalt.
+        const bool concreteShoulder = (elementType == 4U || elementType == 22U) && surfaceType == 1U;
+        const bool pavedShoulder = (elementType == 4U || elementType == 22U) && surfaceType == 2U;
+        if (elementType == 1U || concreteShoulder || pavedShoulder) {
+            // Narrow cast-concrete margins use road-aligned 60 cm covers, so
+            // their joints follow bends and meet the existing gutter covers.
+            const float2 pavingUv = concreteShoulder ? float2(lateral,longitudinal/.60f) :
+                input.worldPosition.xz / float2(.30f,.60f);
             const float2 pavingCell = abs(frac(pavingUv) - 0.5f);
             const float pavingAA = max(fwidth(pavingUv.x), fwidth(pavingUv.y));
             const float pavingJoint = lerp(1.0f - smoothstep(.46f-pavingAA,.49f+pavingAA,
@@ -693,8 +700,11 @@ float3 roadMaterial(PixelInput input) {
             const float pavingMacro=water_hash01(input.worldPosition.xz,
                 roadSeed^0x50415645U,11.0f)*.64f+
                 water_hash01(input.worldPosition.xz,roadSeed^0x4c4f5431U,31.0f)*.36f;
-            bandColor = lerp(float3(0.30f, 0.31f, 0.30f), float3(0.355f, 0.36f, 0.34f),
-                0.35f + pavingJoint * 0.65f);
+            const float3 jointColor = concreteShoulder ? float3(.32f,.33f,.315f) :
+                float3(.30f,.31f,.30f);
+            const float3 slabColor = concreteShoulder ? float3(.42f,.43f,.405f) :
+                float3(.355f,.36f,.34f);
+            bandColor = lerp(jointColor,slabColor,.35f+pavingJoint*.65f);
             bandColor*=1.0f+(pavingMacro-.5f)*.13f*pavingMacroFade;
             // One slab shares its weathering value; joints stay millimetres
             // wide and converge to their area average below pixel size.
@@ -718,7 +728,7 @@ float3 roadMaterial(PixelInput input) {
             bandColor = float3(0.30f, 0.305f, 0.295f) + concreteVariation * 0.045f * detailFade;
         }
         else if (elementType == 3U) bandColor = float3(0.16f, 0.17f, 0.17f); // Separator
-        else if (elementType == 4U) {
+        else if (elementType == 4U && surfaceType == 0U) {
             bandColor = asphalt * (0.76f + asphaltPatch * 0.08f * detailFade); // Shoulder
             if (roadTextureSliceCount >= 3U && detailFade > 0.0f) {
                 const float3 dirtTexture = roadTextures.Sample(roadTextureSampler,

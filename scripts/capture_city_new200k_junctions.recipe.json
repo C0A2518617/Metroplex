@@ -1,0 +1,20 @@
+{
+  "recipe": "new200k-junctions-and-clouds-v1",
+  "seed": 200000,
+  "prepare_frames": 12,
+  "width": 1920,
+  "height": 1080,
+  "vertical_fov_degrees": 42,
+  "camera_coordinates": "HUD eye XYZ in metres; yaw/pitch in degrees, pitch measured from vertical. Source HUD values are rounded.",
+  "context": "Fixed views of the reported New200K curved/T junction surfaces and sky. Traffic is frozen during capture; use simulation regression tests to validate crossing and deadlock behavior.",
+  "shots": [
+    {"id":"01-bend", "view":"street", "hour":8.166666666666666, "group":"roads", "source_image":"codex-clipboard-4a2b13a4-6ecf-498b-b667-31876eca97a8.png", "camera":{"x":1249,"y":32,"z":619,"yaw_degrees":275,"pitch_degrees":31,"view_height":65}},
+    {"id":"02-crossing", "view":"street", "hour":8.35, "group":"roads", "source_image":"codex-clipboard-de92db38-3f8a-4f3c-9fb0-9897a32aede8.png", "camera":{"x":1183,"y":8,"z":601,"yaw_degrees":0,"pitch_degrees":70,"view_height":22}},
+    {"id":"03-t-junction", "view":"street", "hour":8.416666666666666, "group":"roads", "source_image":"codex-clipboard-ae3e580e-ddf8-4a52-a311-a89ae7dda651.png", "camera":{"x":1183,"y":15,"z":572,"yaw_degrees":0,"pitch_degrees":40,"view_height":40}},
+    {"id":"04-acute-bend", "view":"street", "hour":8.466666666666667, "group":"roads", "source_image":"codex-clipboard-c9df4548-95ae-4ba4-a8f7-ee0db8bae4cd.png", "camera":{"x":1241,"y":30,"z":631,"yaw_degrees":229,"pitch_degrees":38,"view_height":65}},
+    {"id":"05-junction-queue", "view":"street", "hour":8.483333333333333, "group":"roads", "source_image":"codex-clipboard-2e5670ca-ea5b-4521-bf22-fbfd146b4e6d.png", "camera":{"x":1193,"y":21,"z":693,"yaw_degrees":258,"pitch_degrees":57,"view_height":50}},
+    {"id":"06-clouds-morning", "view":"rooftops", "hour":8.966666666666667, "group":"sky", "source_image":"codex-clipboard-c9dc0f96-e7a1-49fb-a6bd-5dfba3fcaedb.png", "camera":{"x":1549,"y":113,"z":659,"yaw_degrees":260,"pitch_degrees":84,"view_height":220}},
+    {"id":"07-clouds-noon", "view":"rooftops", "hour":13.5, "group":"sky", "source_image":"", "camera":{"x":1549,"y":113,"z":659,"yaw_degrees":260,"pitch_degrees":84,"view_height":220}},
+    {"id":"08-clouds-evening", "view":"rooftops", "hour":18.25, "group":"sky", "source_image":"", "camera":{"x":1549,"y":113,"z":659,"yaw_degrees":260,"pitch_degrees":84,"view_height":220}}
+  ]
+}

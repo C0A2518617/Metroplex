@@ -10,11 +10,14 @@ struct LocalJunctionVisit {
     double boundary = 0.0;
     double radius = 0.0;
     std::size_t leg = 0U;
+    double admission_stop = 0.;
+    double exit_clear = 0.;
+    transport::RoadSourceNodeId admission_node = 0;
 };
 bool local_visit_turns(const LocalJunctionVisit& visit) {
     return visit.incoming && visit.outgoing &&
         visit.incoming->outward_direction.x*visit.outgoing->outward_direction.x+
-        visit.incoming->outward_direction.y*visit.outgoing->outward_direction.y>-.85;
+        visit.incoming->outward_direction.y*visit.outgoing->outward_direction.y>-.995;
 }
 
 template<class State>
@@ -24,10 +27,10 @@ const RoadJunctionTrafficControl* local_junction(State& state, ActivitySource& s
         return &found->second;
     const auto* node = source.find_node(id);
     if (!node) return nullptr;
-    auto control=build_road_junction_traffic_control(source.source,*node);
+    auto control=build_road_junction_traffic_control(source.source,*node,&source.corridor_bindings);
     if(control.approaches.empty() && node->connected_segments.size()==1U) {
         const auto* road=source.find_segment(node->connected_segments.front());
-        if(road) {
+        if(road && !road_is_embedded_dead_end(source.source,*road)) {
             const bool at_from=road->from_node==id;
             const auto* other=source.find_node(at_from?road->to_node:road->from_node);
             if(other) {
@@ -93,6 +96,45 @@ LocalJunctionVisit local_next_junction(State& state, ActivitySource& source,
         return visit;
     }
     return {};
+}
+
+// Keep every intersected node, rather than allowing a previous visit to hide
+// the next stop line on a short connecting road. Overlapping stop-to-clear
+// intervals form one reservation chain, entered from its first stop line.
+template<class State>
+std::vector<LocalJunctionVisit> local_vehicle_junctions(State& state,ActivitySource& source,
+    const LocalTrafficActor& resident) {
+    std::vector<LocalJunctionVisit> result;result.reserve(8U);
+    const auto& route=resident.route;const auto& actor=resident.actor;
+    if(!route.count || route.length<=0.)return result;
+    const auto cycle=std::floor(std::max(0.,actor.travelled_metres-resident.route_offset)/route.length)*route.length;
+    const auto half=vehicle_dimensions(actor).length*.5+.6;
+    for(int previous=route.closed?-1:0;previous<=0;++previous) {
+        double boundary=resident.route_offset+cycle+previous*route.length;
+        for(std::size_t i=0;i<route.count;++i) {
+            const auto& leg=route.legs[i];boundary+=leg.length;
+            const auto next=(i+1U)%route.count;
+            if(next==0U && !route.closed)continue;
+            const auto* road=source.find_segment(leg.segment);if(!road)continue;
+            const auto* junction=local_junction(state,source,leg.reverse?road->from_node:road->to_node);
+            if(!junction || junction->approaches.empty())continue;
+            const auto* incoming=find_junction_traffic_approach(*junction,leg.segment,leg.reverse);
+            const auto* outgoing=find_junction_traffic_approach(*junction,route.legs[next].segment,!route.legs[next].reverse);
+            if(!incoming || !outgoing)continue;
+            if(junction->approaches.size()==2U && incoming->outward_direction.x*outgoing->outward_direction.x+
+               incoming->outward_direction.y*outgoing->outward_direction.y<-.995)continue;
+            const auto stop=boundary-incoming->stop_distance_from_node-half;
+            const auto clear=boundary+outgoing->crosswalk_distance_from_node+half;
+            if(clear<actor.travelled_metres-1. || stop>actor.travelled_metres+100.)continue;
+            LocalJunctionVisit visit{junction,incoming,outgoing,boundary,0.,i,stop,clear,junction->node_id};
+            if(!result.empty() && stop<result.back().exit_clear+.5) {
+                visit.admission_stop=result.back().admission_stop;
+                visit.admission_node=result.back().admission_node;
+            }
+            result.push_back(visit);
+        }
+    }
+    return result;
 }
 
 struct LocalSidewalkPath {
@@ -236,7 +278,10 @@ bool local_sample_actor(State& state, ActivitySource& source, LocalTrafficActor&
         actor.pose.sample.point={std::lerp(a.x,b.x,t),std::lerp(a.y,b.y,t)};
         actor.pose.sample.tangent={(b.x-a.x)/length,(b.y-a.y)/length};
         actor.layout_pedestrian_offset=0.;
-        const bool crossing=path.crossing_edges[index-1U];
+        // A person standing on the far curb has finished this crossing even
+        // when the next perimeter edge is waiting for its own admission.
+        // Keeping that completed reservation creates a cyclic car/walker wait.
+        const bool crossing=path.crossing_edges[index-1U] && detail::crosswalk_progress_is_inside(distance,length);
         actor.sidewalk_height=crossing?.02:actor.sidewalk_height;
         actor.crossing=crossing;actor.crossing_node=visit.junction->node_id;
         actor.crossing_segment=path.crossing_roads[index-1U];
@@ -316,15 +361,8 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
         LocalTrafficActor newcomer{candidate,route,candidate.speed_metres_per_second,
             candidate.speed_metres_per_second,time};
         if(!candidate.pedestrian) {
-            const auto visit=local_next_junction(state,source,newcomer);
-            if(visit.junction) {
-                const auto stop=visit.boundary-visit.incoming->stop_distance_from_node-
-                    vehicle_dimensions(candidate).length*.5-.6;
-                // Admit an initial trip into its lane queue, never into an
-                // intersection already claimed by a crossing trajectory.
-                if(candidate.travelled_metres>stop &&
-                   candidate.travelled_metres<visit.boundary+visit.radius+vehicle_dimensions(candidate).length*.5)
-                    return;
+            for(const auto& visit:local_vehicle_junctions(state,source,newcomer)) {
+                if(candidate.travelled_metres>visit.admission_stop && candidate.travelled_metres<visit.exit_clear)return;
             }
             add_spawn(vehicle_footprint(candidate,terrain,true),candidate.stable_id);
         }
@@ -390,13 +428,17 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
     while(remaining>1.e-8) {
         const auto dt=std::min(.05,remaining);step_time+=dt;remaining-=dt;
         struct Occupant { std::uint64_t id; transport::RoadGeometryPoint direction; bool turn; bool pedestrian; double progress=0.;
-            transport::RoadSegmentId entry=0U,exit=0U; };
+            transport::RoadSegmentId entry=0U,exit=0U; double speed=0.; };
         std::unordered_map<transport::RoadSourceNodeId,std::vector<Occupant>> junction_occupants;
         std::unordered_set<transport::RoadSourceNodeId> approaching_priority;
+        struct Waiter {LocalTrafficActor* actor=nullptr;LocalJunctionVisit visit;};
+        std::unordered_map<transport::RoadSourceNodeId,Waiter> oldest_waiter;
         std::unordered_map<transport::RoadSourceNodeId,std::unordered_set<transport::RoadSegmentId>> approaching_crosswalks;
         std::unordered_map<transport::RoadSourceNodeId,std::unordered_set<transport::RoadSegmentId>> queued_crosswalks;
         std::unordered_map<std::uint64_t,std::vector<LocalTrafficActor*>> lanes;
+        std::unordered_map<std::uint64_t,VehicleFootprint> crossing_obstacles;
         std::vector<LocalJunctionVisit> visits;visits.reserve(ordered.size());
+        std::vector<std::vector<LocalJunctionVisit>> vehicle_visits;vehicle_visits.reserve(ordered.size());
         for(auto* resident:ordered) {
             auto& actor=resident->actor;
             // Extend an open trip while still on its final road. Its endpoint
@@ -414,22 +456,30 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                 }
             }
             local_sample_actor(state,source,*resident);
-            visits.push_back(local_next_junction(state,source,*resident));
-            const auto& visit=visits.back();
+            visits.push_back(actor.pedestrian?local_next_junction(state,source,*resident):LocalJunctionVisit{});
+            vehicle_visits.push_back(actor.pedestrian?std::vector<LocalJunctionVisit>{}:local_vehicle_junctions(state,source,*resident));
+            const auto& pedestrian_visit=visits.back();
             if(actor.pedestrian) {
-                if(actor.crossing && visit.junction)
-                    junction_occupants[visit.junction->node_id].push_back({actor.stable_id,{},false,true,0.,
+                if(actor.crossing && pedestrian_visit.junction)
+                    junction_occupants[pedestrian_visit.junction->node_id].push_back({actor.stable_id,{},false,true,0.,
                         actor.crossing_segment,actor.crossing_segment});
             } else {
                 const auto lane=(actor.pose.segment->id<<1U)|static_cast<std::uint64_t>(actor.pose.reverse);
                 lanes[lane].push_back(resident);
-                if(visit.junction && actor.travelled_metres>visit.boundary-
-                    visit.incoming->stop_distance_from_node-vehicle_dimensions(actor).length*.5-.6 &&
-                   actor.travelled_metres<visit.boundary+visit.outgoing->crosswalk_distance_from_node+
-                       vehicle_dimensions(actor).length*.5+.6)
+                auto obstacle=vehicle_footprint(actor,terrain,false);
+                // Reserve a short forward sweep for moving bodies, but do not
+                // turn an entire junction into an obstacle for a stopped car.
+                const auto sweep=resident->speed*.75;
+                obstacle.x+=obstacle.axis_x*sweep*.5;
+                obstacle.z+=obstacle.axis_z*sweep*.5;
+                obstacle.half_length+=sweep*.5+.35;
+                obstacle.half_width+=.25;
+                crossing_obstacles.emplace(actor.stable_id,obstacle);
+                for(const auto& visit:vehicle_visits.back()) {
+                if(actor.travelled_metres>visit.admission_stop && actor.travelled_metres<visit.exit_clear)
                     junction_occupants[visit.junction->node_id].push_back({actor.stable_id,
                         visit.incoming->outward_direction,local_visit_turns(visit),false,
-                        actor.travelled_metres-visit.boundary,visit.incoming->segment_id,visit.outgoing->segment_id});
+                        actor.travelled_metres-visit.boundary,visit.incoming->segment_id,visit.outgoing->segment_id,resident->speed});
                 if(visit.junction && visit.incoming->priority && resident->speed>.3 &&
                    visit.boundary-actor.travelled_metres<std::max(12.,resident->speed*3.) &&
                    junction_vehicle_can_enter(*visit.junction,*visit.incoming,step_time))
@@ -445,7 +495,8 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                    visit.boundary-actor.travelled_metres<visit.incoming->stop_distance_from_node+16.) {
                     queued_crosswalks[visit.junction->node_id].insert(visit.incoming->segment_id);
                     queued_crosswalks[visit.junction->node_id].insert(visit.outgoing->segment_id);
-                }
+                }                }
+
             }
         }
         for(auto& [node,services]:state.local_crosswalk_services)for(auto& [road,service]:services) {
@@ -467,10 +518,33 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                     (vehicle_dimensions(front->actor).length+vehicle_dimensions(back->actor).length)*.5-2.0);
             }
         }
+        for(std::size_t i=0;i<ordered.size();++i) {
+            auto* resident=ordered[i];const auto& actor=resident->actor;
+            for(const auto& visit:vehicle_visits[i]) {
+            if(actor.pedestrian || !visit.junction || visit.junction->control==RoadJunctionControl::SignalizedPresentation ||
+               resident->stationary_seconds<=8.)continue;
+            const auto stop=visit.admission_stop;
+            if(std::abs(actor.travelled_metres-stop)>=.15)continue;
+            const auto& exit_leg=resident->route.legs[(visit.leg+1U)%resident->route.count];
+            const auto lane=(exit_leg.segment<<1U)|static_cast<std::uint64_t>(exit_leg.reverse);
+            bool room=true;
+            if(const auto exit=lanes.find(lane);exit!=lanes.end())for(const auto* ahead:exit->second) {
+                if(ahead==resident)continue;
+                const auto station=ahead->actor.pose.reverse?ahead->actor.pose.segment_length-ahead->actor.pose.segment_distance:
+                    ahead->actor.pose.segment_distance;
+                if(station-vehicle_dimensions(ahead->actor).length*.5<visit.outgoing->crosswalk_distance_from_node+
+                   vehicle_dimensions(actor).length+1.2)room=false;
+            }
+            if(!room)continue; // A full destination cannot consume the fair turn.
+            auto& waiter=oldest_waiter[visit.junction->node_id];
+            if(!waiter.actor || resident->stationary_seconds>waiter.actor->stationary_seconds ||
+               (resident->stationary_seconds==waiter.actor->stationary_seconds && actor.stable_id<waiter.actor->actor.stable_id))waiter={resident,visit};
+            }
+        }
         std::vector<ActorCandidate> old_actors;old_actors.reserve(ordered.size());
         for(const auto* resident:ordered)old_actors.push_back(resident->actor);
         for(std::size_t index=0;index<ordered.size();++index) {
-            auto& resident=*ordered[index];auto& actor=resident.actor;const auto& visit=visits[index];
+            auto& resident=*ordered[index];auto& actor=resident.actor;const auto& pedestrian_visit=visits[index];
             double allowed=std::numeric_limits<double>::infinity(),desired=resident.desired_speed;
             bool retreat=false;
             double retreat_distance=0.;
@@ -500,9 +574,10 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                 if(const auto gap=gaps.find(actor.stable_id);gap!=gaps.end()) {
                     allowed=std::min(allowed,gap->second);desired=std::min(desired,std::sqrt(2.*3.0*allowed));
                 }
-                if(visit.junction) {
-                    const auto stop=visit.boundary-visit.incoming->stop_distance_from_node-
-                        vehicle_dimensions(actor).length*.5-.6;
+                std::vector<LocalJunctionVisit> claims;
+                bool route_replanned=false;
+                for(const auto& visit:vehicle_visits[index]) {
+                    const auto stop=visit.admission_stop;
                     if(actor.travelled_metres<=stop+1.e-6) {
                         bool admit=junction_vehicle_can_enter(*visit.junction,*visit.incoming,step_time);
                         if(visit.junction->control!=RoadJunctionControl::SignalizedPresentation) {
@@ -512,7 +587,19 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                                    service->second.walk_until>=0.)admit=false;
                             }
                         }
-                        if(!visit.incoming->priority && approaching_priority.contains(visit.junction->node_id))
+                        const auto waiting=oldest_waiter.find(visit.junction->node_id);
+                        const bool has_waiter=waiting!=oldest_waiter.end();
+                        const bool own_turn=has_waiter && waiting->second.actor->actor.stable_id==actor.stable_id;
+                        // Stop lines, not moving cars inside the junction, grant
+                        // an overdue approach one turn. Continuous major-road
+                        // flow must not starve a minor road indefinitely.
+                        if(has_waiter && !own_turn) {
+                            const auto& waiting_visit=waiting->second.visit;
+                            const auto cross=std::abs(waiting_visit.incoming->outward_direction.x*visit.incoming->outward_direction.y-
+                                waiting_visit.incoming->outward_direction.y*visit.incoming->outward_direction.x);
+                            if(local_visit_turns(waiting_visit) || local_visit_turns(visit) || cross>.2)admit=false;
+                        }
+                        if(!own_turn && !visit.incoming->priority && approaching_priority.contains(visit.junction->node_id))
                             admit=false;
                         auto& occupants=junction_occupants[visit.junction->node_id];
                         const auto outgoing=(visit.leg+1U)%resident.route.count;
@@ -575,11 +662,12 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                                    std::abs(after.elevation-before.elevation)>.02 ||
                                    heading_dot<std::cos(std::numbers::pi/180.))continue;
                                 resident.route_offset=revised_offset;
-                                resident.route=revised;resident.stationary_seconds=0.;
+                                resident.route=revised;resident.stationary_seconds=0.;route_replanned=true;
                                 actor.destination_segment=revised.legs[revised.count-1U].segment;
                                 allowed=0.;admit=false;break;
                             }
                         }
+                        if(route_replanned)break;
                         for(const auto& other:occupants) {
                             if(other.id==actor.stable_id)continue;
                             const auto cross=std::abs(other.direction.x*visit.incoming->outward_direction.y-
@@ -590,14 +678,16 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                         }
                         if(visit.junction->control==RoadJunctionControl::Priority && visit.incoming->stop_control) {
                             if(stop-actor.travelled_metres<.1 && resident.speed<.1) {
-                                if(resident.stopped_since<0.)resident.stopped_since=step_time;
-                            } else resident.stopped_since=-1.;
-                            if(resident.stopped_since<0. || step_time-resident.stopped_since<.7)admit=false;
+                                if(resident.stopped_node!=visit.admission_node || resident.stopped_since<0.) {
+                                    resident.stopped_node=visit.admission_node;resident.stopped_since=step_time;
+                                }
+                            } else if(resident.stopped_node==visit.admission_node)resident.stopped_since=-1.;
+                            if(resident.stopped_node!=visit.admission_node || resident.stopped_since<0. ||
+                               step_time-resident.stopped_since<.7)admit=false;
                         }
                         if(!admit)allowed=std::min(allowed,std::max(0.,stop-actor.travelled_metres));
                         else if(stop-actor.travelled_metres<desired*dt+1.)
-                            occupants.push_back({actor.stable_id,visit.incoming->outward_direction,local_visit_turns(visit),false,
-                                actor.travelled_metres-visit.boundary,visit.incoming->segment_id,visit.outgoing->segment_id});
+                            claims.push_back(visit);
                     } else {
                         // A trip already in the junction clears first. Cold
                         // distant handoff can expose two claimed trajectories;
@@ -619,16 +709,22 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                         }
                     }
                 }
+                // Publish only reservations whose entry can really be crossed;
+                // a denied downstream node cannot leave a phantom upstream claim.
+                for(const auto& claim:claims)if(allowed>std::max(0.,claim.admission_stop-actor.travelled_metres)+1.e-6)
+                    junction_occupants[claim.junction->node_id].push_back({actor.stable_id,claim.incoming->outward_direction,
+                        local_visit_turns(claim),false,actor.travelled_metres-claim.boundary,
+                        claim.incoming->segment_id,claim.outgoing->segment_id,resident.speed});
                 desired=std::min(desired,std::sqrt(2.*4.0*allowed));
                 resident.speed=std::clamp(desired,resident.speed-5.*dt,resident.speed+1.8*dt);
             } else {
-                if(visit.junction) {
-                    const auto& path=cached_local_sidewalk_path(state,source,resident,visit);
-                    const auto entrance=visit.boundary-visit.radius;
+                if(pedestrian_visit.junction) {
+                    const auto& path=cached_local_sidewalk_path(state,source,resident,pedestrian_visit);
+                    const auto entrance=pedestrian_visit.boundary-pedestrian_visit.radius;
                     if(path.points.empty() && actor.travelled_metres<=entrance+.01)
                         allowed=std::max(0.,entrance-actor.travelled_metres);
                     if(path.length>0. && !path.points.empty()) {
-                        const auto scale=2.*visit.radius/path.length;
+                        const auto scale=2.*pedestrian_visit.radius/path.length;
                         const auto progress=(actor.travelled_metres-entrance)/scale;
                         double arc=0.;
                         for(std::size_t edge=0;edge<path.crossing_edges.size();++edge) {
@@ -636,21 +732,21 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                                 path.points[edge+1U].y-path.points[edge].y);
                             if(!path.crossing_edges[edge] || progress>arc+length) {arc+=length;continue;}
                             if(progress>arc+1.e-6)break; // already admitted: finish crossing
-                            bool admit=junction_pedestrian_can_enter(*visit.junction,step_time);
+                            bool admit=junction_pedestrian_can_enter(*pedestrian_visit.junction,step_time);
                             const auto road=path.crossing_roads[edge];
                             const auto distance=std::max(0.,(arc-progress)*scale);
                             if(distance<.1 && resident.speed<.1) {
                                 if(resident.stopped_since<0.)resident.stopped_since=step_time;
                             } else resident.stopped_since=-1.;
                             const bool waited=resident.stopped_since>=0. && step_time-resident.stopped_since>=8.;
-                            if(visit.junction->control!=RoadJunctionControl::SignalizedPresentation &&
-                               approaching_crosswalks[visit.junction->node_id].contains(road) && !waited)admit=false;
-                            if(visit.junction->control!=RoadJunctionControl::SignalizedPresentation && distance<.15 &&
-                               queued_crosswalks[visit.junction->node_id].contains(road)) {
-                                auto& service=state.local_crosswalk_services[visit.junction->node_id][road];
+                            if(pedestrian_visit.junction->control!=RoadJunctionControl::SignalizedPresentation &&
+                               approaching_crosswalks[pedestrian_visit.junction->node_id].contains(road) && !waited)admit=false;
+                            if(pedestrian_visit.junction->control!=RoadJunctionControl::SignalizedPresentation && distance<.15 &&
+                               queued_crosswalks[pedestrian_visit.junction->node_id].contains(road)) {
+                                auto& service=state.local_crosswalk_services[pedestrian_visit.junction->node_id][road];
                                 if(service.walk_until>=0. && step_time>=service.walk_until) {
                                     bool draining=false;
-                                    for(const auto& other:junction_occupants[visit.junction->node_id])
+                                    for(const auto& other:junction_occupants[pedestrian_visit.junction->node_id])
                                         if(other.pedestrian && other.entry==road)draining=true;
                                     if(!draining) {service.walk_until=-1.;service.vehicle_until=step_time+6.;}
                                     admit=false;
@@ -659,16 +755,33 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                                     else {service.walk_until=step_time+2.;admit=true;}
                                 } else admit=true;
                             }
-                            for(const auto& other:junction_occupants[visit.junction->node_id])
-                                if(!other.pedestrian && (other.entry==road || other.exit==road))admit=false;
+                            const auto& a=path.points[edge];const auto& b=path.points[edge+1U];
+                            const auto crossing_elevation=visual_elevation(*actor.pose.segment,actor.pose.sample,terrain);
+                            const VehicleFootprint crossing{(a.x+b.x)*.5,(a.y+b.y)*.5,crossing_elevation,
+                                (b.x-a.x)/length,(b.y-a.y)/length,length*.5,.4};
+                            for(const auto& other:junction_occupants[pedestrian_visit.junction->node_id]) {
+                                if(other.pedestrian)continue;
+                                const auto obstacle=crossing_obstacles.find(other.id);
+                                if(obstacle==crossing_obstacles.end())continue;
+                                const bool shares_road=other.entry==road || other.exit==road;
+                                bool crossing_ahead=false;
+                                if(shares_road)for(const auto& approach:pedestrian_visit.junction->approaches) {
+                                    if(approach.segment_id!=road)continue;
+                                    const auto crossing_station=(other.exit==road?1.:-1.)*approach.crosswalk_distance_from_node;
+                                    crossing_ahead=other.progress<crossing_station+obstacle->second.half_length;
+                                    break;
+                                }
+                                if(crosswalk_obstacle_blocks(crossing,obstacle->second,
+                                    shares_road,other.speed,crossing_ahead))admit=false;
+                            }
                             if(!admit)allowed=std::min(allowed,distance);
                             else if(distance<desired*dt+.1)
-                                junction_occupants[visit.junction->node_id].push_back({actor.stable_id,{},false,true,0.,road,road});
+                                junction_occupants[pedestrian_visit.junction->node_id].push_back({actor.stable_id,{},false,true,0.,road,road});
                             break;
                         }
                         // Parameter distance is rescaled to the perimeter's
                         // true arc length, keeping feet at walking speed.
-                        if(actor.travelled_metres>=entrance && actor.travelled_metres<visit.boundary+visit.radius)
+                        if(actor.travelled_metres>=entrance && actor.travelled_metres<pedestrian_visit.boundary+pedestrian_visit.radius)
                             desired*=scale;
                     }
                 }
@@ -711,7 +824,8 @@ void update_local_traffic(State& state, ActivitySource& source, ActivityTerrain&
                 for(const auto other:found->second) {
                     if(other==index || !overlaps(p,footprints[other]))continue;
                     const auto old=vehicle_footprint(old_actors[index],terrain,false);
-                    if(!overlaps(old,vehicle_footprint(old_actors[other],terrain,false))) {blocked=true;break;}
+                    if(!overlaps(old,vehicle_footprint(old_actors[other],terrain,false))) {
+                        blocked=true;break;}
                 }
             }
             if(blocked) {

@@ -115,6 +115,7 @@ public:
     void reset_road_lod(CorridorRenderLod lod) noexcept;
     void invalidate_staged_road_lod_traffic(CorridorRenderLod lod) noexcept;
     void cancel_staged_road_lods() noexcept;
+    void release_other_staged_road_lods(CorridorRenderLod keep) noexcept;
     // Budgeted replacement keeps the old complete layout drawable until every
     // desired page is ready. Zero preserves synchronous callers. False retries
     // next frame; no pointers into the caller's CPU pages are retained.
@@ -760,7 +761,16 @@ private:
     bool initial_road_pages_timing_logged_ = false;
     std::array<std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash>, 3U>
         staged_road_pages_{};
+    struct PackedRoadArena {
+        std::unique_ptr<Dx12Buffer> vertices, indices, traffic;
+    };
+    std::array<PackedRoadArena, 3U> staged_road_arenas_{};
+    bool stage_packed_road_lod(CorridorRenderLod lod,
+        std::span<const RoadRenderPage* const> pages, std::size_t upload_budget_bytes,
+        std::size_t* uploaded_bytes, bool* capacity_rejected);
+    void release_staged_road_lod(std::size_t index) noexcept;
     std::array<bool, 3U> staged_road_lod_has_allocated_{};
+    std::array<bool, 3U> staged_road_lod_ready_{};
     CorridorRenderLod active_road_lod_ = CorridorRenderLod::Near;
     struct GpuTerrainPage {
         bool contains_edited_terrain = false;

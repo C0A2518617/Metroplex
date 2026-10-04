@@ -856,9 +856,10 @@ void clip_road_pedestrian_surfaces(RoadRenderMesh& mesh,
     for (std::size_t triangle = 0U; triangle + 2U < mesh.indices.size(); triangle += 3U) {
         const auto first_index = mesh.indices[triangle];
         const auto flags = mesh.vertices[first_index].road_flags;
+        const auto element=(flags >> road_render_element_shift) & 0xffU;
         const bool pedestrian_surface = (flags & RoadRenderCorridorBand) != 0U &&
-            ((flags >> road_render_element_shift) & 0xffU) ==
-                static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) &&
+            (element == static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) ||
+             element == road_render_pedestrian_shoulder_element) &&
             (flags & (RoadRenderRoadsideProp | RoadRenderStreetLight |
                 RoadRenderTrafficSignal | RoadRenderPedestrianFence)) == 0U;
         bool changed = false;
@@ -1070,6 +1071,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     const auto* from = source.find_node(segment.from_node);
     const auto* to = source.find_node(segment.to_node);
     if (!from || !to) return mesh;
+    if (road_is_embedded_dead_end(source, segment)) return mesh;
     auto points = transport::segment_centerline(segment, from->position, to->position);
     if (points.size() < 2) return mesh;
     const auto color = traffic ? road_traffic_color(traffic->combined_vc) : road_traffic_color(0.0);
@@ -1325,7 +1327,16 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             } else driveway_tangents.clear();
         }
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        const auto flags = corridor_band_flags(band);
+        auto flags = corridor_band_flags(band);
+        if(band.element_type==corridor::CorridorElementType::Shoulder &&
+            band.role==CorridorRenderBandRole::Element &&
+            std::any_of(runtime.bands.begin(),runtime.bands.end(),[&](const auto& authored) {
+                return authored.type==corridor::CorridorElementType::Shoulder &&
+                    std::abs(authored.minimum_offset-band.minimum_offset)<epsilon &&
+                    std::abs(authored.maximum_offset-band.maximum_offset)<epsilon &&
+                    (authored.allowed_modes&corridor::mode_mask(corridor::CorridorMode::Pedestrian));
+            })) flags=(flags&~(0xffU<<road_render_element_shift))|
+                (road_render_pedestrian_shoulder_element<<road_render_element_shift);
         const auto append = [&](std::size_t point_index, double offset) {
             const auto& previous = band_points[point_index == 0U ? 0U : point_index - 1U];
             const auto& next = band_points[

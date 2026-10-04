@@ -74,6 +74,9 @@ struct RoadActivityRoadLayout {
     double maximum_walk_offset = 0.0;
     double sidewalk_height = 0.0;
     double maximum_speed_kmh = 0.0;
+    // Immutable ownership keeps the worker's junction anchors identical to
+    // the renderer even when a custom corridor is edited on the UI thread.
+    std::shared_ptr<const corridor::RuntimeCorridorType> corridor_runtime;
 };
 
 struct RoadActivityConfig {

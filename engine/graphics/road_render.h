@@ -93,6 +93,9 @@ inline constexpr std::uint32_t road_render_colored_furniture_element = 14U;
 inline constexpr std::uint32_t road_render_covered_gutter_element = 15U;
 inline constexpr std::uint32_t road_render_manhole_element = 16U;
 inline constexpr std::uint32_t road_render_asphalt_repair_element = 17U;
+// Values 18-21 belong to sign/decal art (road_art_contract.h).
+// A flush walking shoulder needs pedestrian clipping without raising a curb.
+inline constexpr std::uint32_t road_render_pedestrian_shoulder_element = 22U;
 
 // Road/Terrain height contract:
 // - simulation/elevation profiles own the logical centreline height;
@@ -354,6 +357,11 @@ struct RoadNodeRenderMetrics {
 
 using RoadCorridorRuntimeMap =
     std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*>;
+
+// A sub-width terminal wholly inside a junction is part of its shared floor,
+// not a separate cul-de-sac mouth. Source topology remains intact for saves.
+[[nodiscard]] bool road_is_embedded_dead_end(const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& segment);
 
 [[nodiscard]] RoadJunctionGeometry build_road_junction_geometry(
     const transport::RoadNetworkSource& source,

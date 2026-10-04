@@ -5843,11 +5843,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (road_activity_layout_stamp != road_source.change_stamp() ||
                 road_activity_layout_hash != binding_hash) {
                 auto layouts = std::make_shared<std::vector<graphics::RoadActivityRoadLayout>>();
+                std::unordered_map<const corridor::RuntimeCorridorType*,
+                    std::shared_ptr<const corridor::RuntimeCorridorType>> activity_corridors;
                 for (const auto& binding : corridor_runtime.bindings()) {
                     if (!binding.runtime) continue;
                     const auto& runtime = *binding.runtime;
                     graphics::RoadActivityRoadLayout layout;
                     layout.segment = binding.segment_id;
+                    auto& snapshot = activity_corridors[&runtime];
+                    if (!snapshot) snapshot = std::make_shared<const corridor::RuntimeCorridorType>(runtime);
+                    layout.corridor_runtime = snapshot;
                     layout.total_width = runtime.total_width;
                     layout.minimum_walk_offset = -runtime.left_extent + .3;
                     layout.maximum_walk_offset = runtime.right_extent - .3;
@@ -7039,6 +7044,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             });
         };
         const auto refresh_road_lod_prewarm = [&](graphics::CorridorRenderLod desired_lod) {
+            road_lod_suppressed_signatures[road_lod_index(desired_lod)]=0U;
             const auto signature = road_lod_content_signature();
             if (signature != road_lod_signature) {
                 road_lod_signature = signature;
@@ -15338,7 +15344,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (perf_ui_soak) {
             std::filesystem::create_directories(perf_capture_path.parent_path());
             soak_telemetry.open(perf_capture_path.string() + ".telemetry.csv");
-            soak_telemetry << "seconds,tick,speed,population,working_set,private_bytes,local_vram,autosaves,save_failures,last_save_ms,save_capture_ms,save_write_ms,save_in_flight,save_requests,web_ready,screen\n";
+            soak_telemetry << "seconds,tick,speed,population,working_set,private_bytes,local_vram,autosaves,save_failures,last_save_ms,save_capture_ms,save_write_ms,save_in_flight,save_requests,web_ready,screen,road_actor_publications,road_actor_completed,road_actor_tick,road_lod_active\n";
             if (perf_building_lifecycle_test) {
                 building_lifecycle_probe.events.open(perf_capture_path.string() + ".building-lifecycle.csv");
                 if (!building_lifecycle_probe.events)
@@ -19025,7 +19031,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #else
                         << ",0"
 #endif
-                        << ',' << static_cast<unsigned>(player_ui.screen) << '\n';
+                        << ',' << static_cast<unsigned>(player_ui.screen)
+                        << ',' << renderer.road_actor_publications()
+                        << ',' << road_activity_worker.metrics().completed
+                        << ',' << road_activity_worker.metrics().published_tick
+                        << ',' << static_cast<unsigned>(active_road_lod) << '\n';
                     soak_telemetry.flush(); soak_next_sample = elapsed + 5;
                 }
             }
@@ -29843,7 +29853,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 static_cast<unsigned>(staging_road_lod),
                                 road_lod_capacity_rejections[target_index],
                                 renderer.prewarm_capacity_rejections());
-                            if (road_lod_capacity_rejections[target_index] >= rejection_limit) {
+                            if (staging_road_lod == upload_desired_road_lod) {
+                                // Required camera detail is not speculative prewarm.
+                                // Preserve its completed chunks, evict other hidden
+                                // LODs, and retry as transient GPU pressure subsides.
+                                renderer.release_other_staged_road_lods(staging_road_lod);
+                                for(std::size_t i=0;i<ready_road_lod_gpu.size();++i)
+                                    if(i!=target_index)ready_road_lod_gpu[i]=false;
+                                road_lod_retry_after_frame[target_index]=renderer.frame_serial()+120U;
+                                road_lod_capacity_rejections[target_index]=0U;
+                            } else if (road_lod_capacity_rejections[target_index] >= rejection_limit) {
                                 road_lod_suppressed_signatures[target_index] = road_lod_signature;
                                 retire_road_cpu_cache(target);
                                 road_lod_capacity_rejections[target_index] = 0U;
@@ -30703,7 +30722,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         perf_ready_scene_frame.value_or(0U) + 30U : perf_warmup_frames + 30U) &&
                     arguments.find(L"--perf-scene-capture") != std::wstring::npos) {
                     perf_scene_capture_requested = renderer.request_frame_capture(
-                        perf_capture_path.string() + ".scene.bmp");
+                        perf_capture_path.string() +
+                        (arguments.find(L"--perf-scene-png") != std::wstring::npos ? ".scene.png" : ".scene.bmp"));
                 }
                 if (terrain_transition_probe_state &&
                     terrain_transition_capture_index <

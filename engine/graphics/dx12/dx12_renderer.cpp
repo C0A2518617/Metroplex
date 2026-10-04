@@ -2112,6 +2112,7 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
     }
     road_pages_.clear();
     for (auto& staged : staged_road_pages_) staged.clear();
+    for (auto& arena : staged_road_arenas_) arena = {};
     active_road_lod_ = CorridorRenderLod::Near;
     terrain_pages_.clear();
     water_pages_.clear();
@@ -2377,12 +2378,150 @@ void Dx12Renderer::begin_prewarm_frame() {
             frame_metrics_.resource_creations;
 }
 
+bool Dx12Renderer::stage_packed_road_lod(CorridorRenderLod lod,
+    std::span<const RoadRenderPage* const> pages, std::size_t upload_budget_bytes,
+    std::size_t* uploaded_bytes, bool* capacity_rejected) {
+    begin_prewarm_frame();
+    const auto index=road_lod_index(lod);
+    auto& staged=staged_road_pages_[index];
+    auto& arena=staged_road_arenas_[index];
+    std::size_t vertices=0,indices=0,traffic=0;
+    bool same_layout=staged.size()==pages.size();
+    for(const auto* page:pages) {
+        const auto found=staged.find(page->id);
+        same_layout=same_layout&&found!=staged.end()&&found->second.packed&&
+            found->second.packed_vertex_offset==vertices&&
+            found->second.packed_index_offset==indices&&
+            found->second.packed_traffic_offset==traffic&&
+            found->second.packed_vertex_bytes==page->mesh.vertices.size()*sizeof(RoadRenderVertex)&&
+            found->second.index_count==page->mesh.indices.size()&&
+            found->second.packed_traffic_bytes==page->traffic_values.size();
+        vertices+=page->mesh.vertices.size()*sizeof(RoadRenderVertex);
+        indices+=page->mesh.indices.size()*sizeof(std::uint32_t);
+        traffic+=page->traffic_values.size();
+    }
+    if(!same_layout) {
+        release_staged_road_lod(index);
+        std::size_t vertex_offset=0,index_offset=0,traffic_offset=0;
+        for(const auto* page:pages) {
+            auto& gpu=staged[page->id];
+            gpu.packed=true;
+            gpu.packed_vertex_offset=vertex_offset;
+            gpu.packed_index_offset=index_offset;
+            gpu.packed_traffic_offset=traffic_offset;
+            gpu.packed_vertex_bytes=static_cast<std::uint32_t>(page->mesh.vertices.size()*sizeof(RoadRenderVertex));
+            gpu.packed_traffic_bytes=static_cast<std::uint32_t>(page->traffic_values.size());
+            gpu.index_count=static_cast<std::uint32_t>(page->mesh.indices.size());
+            vertex_offset+=gpu.packed_vertex_bytes;
+            index_offset+=page->mesh.indices.size()*sizeof(std::uint32_t);
+            traffic_offset+=gpu.packed_traffic_bytes;
+        }
+    }
+    std::size_t tracked=0,untracked=0;
+    const auto reject=[&]() {
+        if(capacity_rejected)*capacity_rejected=true;
+        ++prewarm_capacity_rejections_;
+    };
+    if(!checked_sum({frame_metrics_.live_default_bytes,frame_metrics_.retired_default_bytes,
+        frame_metrics_.pooled_default_bytes,frame_metrics_.pooled_upload_bytes,
+        frame_metrics_.pending_upload_bytes,frame_metrics_.in_flight_upload_bytes},tracked)||
+        !staged_untracked_default_bytes(untracked)||!checked_add(tracked,untracked,tracked)) {
+        reject();return false;
+    }
+    const auto allocate=[&](std::unique_ptr<Dx12Buffer>& buffer,std::size_t bytes) {
+        if(buffer)return true;
+        const auto creations=prewarm_external_resource_creations_this_frame_+
+            prewarm_default_allocations_this_frame_+prewarm_upload_creations_this_frame_;
+        if(creations>=staged_resource_creation_limit)return false;
+        std::size_t capacity=0,projected=0;
+        if(!checked_aligned_capacity(bytes,false,capacity)||
+            !checked_sum({tracked,prewarm_reserved_bytes_this_frame_,capacity},projected)||
+            projected>prewarm_memory_limit_) {reject();return false;}
+        replace_default_buffer(buffer,capacity,capacity);
+        prewarm_reserved_bytes_this_frame_+=capacity;
+        ++prewarm_default_allocations_this_frame_;
+        return true;
+    };
+    if(!allocate(arena.vertices,vertices)||!allocate(arena.indices,indices)||
+        !allocate(arena.traffic,traffic))return false;
+    std::size_t uploaded=0;
+    bool blocked=false,complete=true;
+    const auto upload=[&](Dx12Buffer& buffer,std::span<const std::byte> bytes,
+        std::size_t offset,std::size_t& progress) {
+        if(blocked||progress==bytes.size()||uploaded==upload_budget_bytes)return;
+        const auto count=std::min(bytes.size()-progress,upload_budget_bytes-uploaded);
+        std::size_t capacity=0,projected=0;
+        if(!checked_upload_capacity(count,capacity)||
+            !checked_sum({tracked,prewarm_reserved_bytes_this_frame_,capacity},projected)||
+            projected>prewarm_memory_limit_) {reject();blocked=true;return;}
+        const bool creates=std::none_of(reusable_upload_buffers_.begin(),reusable_upload_buffers_.end(),
+            [capacity](const auto& item){return item->size_bytes()>=capacity;});
+        if(creates&&(prewarm_default_allocations_this_frame_+prewarm_upload_creations_this_frame_>=
+            staged_road_creation_limit||prewarm_external_resource_creations_this_frame_+
+            prewarm_default_allocations_this_frame_+prewarm_upload_creations_this_frame_>=
+            staged_resource_creation_limit)) {blocked=true;return;}
+        queue_default_upload(buffer,bytes.subspan(progress,count),offset+progress,true);
+        if(creates)++prewarm_upload_creations_this_frame_;
+        prewarm_reserved_bytes_this_frame_+=capacity;
+        progress+=count;uploaded+=count;frame_metrics_.last_upload_bytes+=count;
+    };
+    for(const auto* page:pages) {
+        auto& gpu=staged.at(page->id);
+        const auto vertex_bytes=std::as_bytes(std::span(page->mesh.vertices));
+        const auto index_bytes=std::as_bytes(std::span(page->mesh.indices));
+        const auto traffic_bytes=std::as_bytes(std::span(page->traffic_values));
+        if(gpu.staging_geometry_revision!=page->geometry_revision) {
+            gpu.geometry_revision=0;
+            gpu.staging_geometry_revision=page->geometry_revision;
+            gpu.staged_vertex_bytes=gpu.staged_index_bytes=0;
+            gpu.lamp_positions=collect_lamp_positions(page->mesh);
+            gpu.visibility_bounds=mesh_vertex_bounds(page->mesh.vertices);
+        }
+        if(gpu.staging_traffic_revision!=page->traffic_revision) {
+            gpu.traffic_revision=0;
+            gpu.staging_traffic_revision=page->traffic_revision;
+            gpu.staged_traffic_bytes=0;
+        }
+        upload(*arena.vertices,vertex_bytes,gpu.packed_vertex_offset,gpu.staged_vertex_bytes);
+        upload(*arena.indices,index_bytes,gpu.packed_index_offset,gpu.staged_index_bytes);
+        upload(*arena.traffic,traffic_bytes,gpu.packed_traffic_offset,gpu.staged_traffic_bytes);
+        if(gpu.staged_vertex_bytes==vertex_bytes.size()&&gpu.staged_index_bytes==index_bytes.size())
+            gpu.geometry_revision=page->geometry_revision;
+        if(gpu.staged_vertex_bytes==vertex_bytes.size()&&
+            gpu.staged_index_bytes==index_bytes.size()&&gpu.staged_traffic_bytes==traffic_bytes.size()) {
+            gpu.traffic_revision=page->traffic_revision;
+            gpu.bounds=page->bounds;
+            gpu.used_bytes=vertex_bytes.size()+index_bytes.size()+traffic_bytes.size();
+        } else complete=false;
+    }
+    if(uploaded_bytes)*uploaded_bytes=uploaded;
+    staged_road_lod_has_allocated_[index]=true;
+    staged_road_lod_ready_[index]=complete;
+    return complete;
+}
+
 bool Dx12Renderer::stage_road_lod(CorridorRenderLod lod,
     std::span<const RoadRenderPage* const> pages, std::size_t upload_budget_bytes,
     std::size_t* uploaded_bytes, bool* capacity_rejected) {
     if (uploaded_bytes != nullptr) *uploaded_bytes = 0U;
     if (capacity_rejected != nullptr) *capacity_rejected = false;
+    staged_road_lod_ready_[road_lod_index(lod)] = false;
     if (!initialized_ || upload_budget_bytes == 0U || pages.empty()) return false;
+    // Initial road uploads already use packed arenas. Camera LOD transitions
+    // must use the same representation: thousands of tiny committed buffers
+    // otherwise consume hundreds of MiB of allocation granularity alone.
+    std::size_t packed_vertices=0,packed_indices=0,packed_traffic=0;
+    bool pack=true;
+    for(const auto* page:pages) {
+        if(!page) { pack=false; break; }
+        pack=pack&&checked_add(packed_vertices,page->mesh.vertices.size(),packed_vertices)&&
+            checked_add(packed_indices,page->mesh.indices.size(),packed_indices)&&
+            checked_add(packed_traffic,page->traffic_values.size(),packed_traffic);
+    }
+    constexpr std::size_t maximum_packed_bytes=UINT_MAX-4095U;
+    if(pack&&packed_vertices<=maximum_packed_bytes/sizeof(RoadRenderVertex)&&
+        packed_indices<=maximum_packed_bytes/sizeof(std::uint32_t)&&packed_traffic<=maximum_packed_bytes)
+        return stage_packed_road_lod(lod,pages,upload_budget_bytes,uploaded_bytes,capacity_rejected);
     begin_prewarm_frame();
     const auto lod_index = road_lod_index(lod);
     auto& staged = staged_road_pages_[lod_index];
@@ -2585,10 +2724,12 @@ bool Dx12Renderer::stage_road_lod(CorridorRenderLod lod,
             found->second.staged_traffic_bytes != page->traffic_values.size()) return false;
     }
     staged_road_lod_has_allocated_[lod_index] = true;
+    staged_road_lod_ready_[lod_index] = true;
     return true;
 }
 
 void Dx12Renderer::invalidate_staged_road_lod_traffic(CorridorRenderLod lod) noexcept {
+    staged_road_lod_ready_[road_lod_index(lod)] = false;
     for (auto& [id, page] : staged_road_pages_[road_lod_index(lod)]) {
         (void)id;
         page.traffic_revision = 0U;
@@ -2598,16 +2739,12 @@ void Dx12Renderer::invalidate_staged_road_lod_traffic(CorridorRenderLod lod) noe
 }
 
 bool Dx12Renderer::activate_staged_road_lod(CorridorRenderLod lod) {
-    auto& staged = staged_road_pages_[road_lod_index(lod)];
-    if (staged.empty()) return false;
-    if (lod == active_road_lod_) {
-        // The application and renderer can briefly disagree about the active
-        // LOD when a camera mode changes between CPU prewarm and GPU
-        // activation.  The freshly staged pages are authoritative, so replace
-        // the active set in place instead of rejecting the transition and
-        // forcing the application to terminate.
-        for (auto& [id, page] : road_pages_) {
-            (void)id;
+    const auto index=road_lod_index(lod);
+    auto& staged=staged_road_pages_[index];
+    if(staged.empty()||!staged_road_lod_ready_[index])return false;
+    const auto previous_index=road_lod_index(active_road_lod_);
+    if(previous_index==index) {
+        for(auto& [id,page]:road_pages_) {
             retire_default_buffer(page.vertices);
             retire_default_buffer(page.indices);
             retire_default_buffer(page.traffic);
@@ -2616,38 +2753,22 @@ bool Dx12Renderer::activate_staged_road_lod(CorridorRenderLod lod) {
         retire_default_buffer(packed_road_vertices_);
         retire_default_buffer(packed_road_indices_);
         retire_default_buffer(packed_road_traffic_);
-        road_pages_.swap(staged);
-        return true;
-    }
-    auto& previous = staged_road_pages_[road_lod_index(active_road_lod_)];
-    for (auto& [id, page] : previous) {
-        (void)id;
-        retire_default_buffer(page.vertices);
-        retire_default_buffer(page.indices);
-        retire_default_buffer(page.traffic);
-    }
-    previous.clear();
-    const bool previous_was_packed = std::any_of(road_pages_.begin(), road_pages_.end(),
-        [](const auto& entry) { return entry.second.packed; });
-    retire_default_buffer(packed_road_vertices_);
-    retire_default_buffer(packed_road_indices_);
-    retire_default_buffer(packed_road_traffic_);
-    if (previous_was_packed) {
-        // Packed page metadata cannot outlive its arena. The old initial LOD
-        // will be staged normally if it is requested again.
-        for (auto& [id, page] : road_pages_) {
-            (void)id;
-            retire_default_buffer(page.vertices);
-            retire_default_buffer(page.indices);
-            retire_default_buffer(page.traffic);
-        }
-        road_pages_.clear();
-        road_pages_.swap(staged);
     } else {
-        road_pages_.swap(staged);
-        previous.swap(staged);
+        release_staged_road_lod(previous_index);
+        staged_road_pages_[previous_index].swap(road_pages_);
+        auto& previous=staged_road_arenas_[previous_index];
+        previous.vertices=std::move(packed_road_vertices_);
+        previous.indices=std::move(packed_road_indices_);
+        previous.traffic=std::move(packed_road_traffic_);
+        staged_road_lod_ready_[previous_index]=!staged_road_pages_[previous_index].empty();
     }
-    active_road_lod_ = lod;
+    road_pages_.swap(staged);
+    auto& arena=staged_road_arenas_[index];
+    packed_road_vertices_=std::move(arena.vertices);
+    packed_road_indices_=std::move(arena.indices);
+    packed_road_traffic_=std::move(arena.traffic);
+    active_road_lod_=lod;
+    staged_road_lod_ready_[index]=false;
     return true;
 }
 
@@ -2666,16 +2787,34 @@ void Dx12Renderer::reset_road_lod(CorridorRenderLod lod) noexcept {
     active_road_lod_ = lod;
 }
 
-void Dx12Renderer::cancel_staged_road_lods() noexcept {
-    for (auto& staged : staged_road_pages_) {
-        for (auto& [id, page] : staged) {
-            (void)id;
-            retire_default_buffer(page.vertices);
-            retire_default_buffer(page.indices);
-            retire_default_buffer(page.traffic);
-        }
-        staged.clear();
+void Dx12Renderer::release_staged_road_lod(std::size_t index) noexcept {
+    for(auto& [id,page]:staged_road_pages_[index]) {
+        retire_default_buffer(page.vertices);
+        retire_default_buffer(page.indices);
+        retire_default_buffer(page.traffic);
     }
+    staged_road_pages_[index].clear();
+    auto& arena=staged_road_arenas_[index];
+    retire_default_buffer(arena.vertices);
+    retire_default_buffer(arena.indices);
+    retire_default_buffer(arena.traffic);
+    staged_road_lod_has_allocated_[index]=false;
+    staged_road_lod_ready_[index]=false;
+}
+
+void Dx12Renderer::cancel_staged_road_lods() noexcept {
+    for(std::size_t i=0;i<staged_road_pages_.size();++i)release_staged_road_lod(i);
+}
+
+void Dx12Renderer::release_other_staged_road_lods(CorridorRenderLod keep) noexcept {
+    for(std::size_t i=0;i<staged_road_pages_.size();++i)
+        if(i!=road_lod_index(keep))release_staged_road_lod(i);
+    // Only completed reusable buffers are freed; in-flight resources retain
+    // their fence retirement. Refresh the dynamic budget after that release.
+    reusable_default_buffers_.clear();
+    reusable_upload_buffers_.clear();
+    update_resource_pool_metrics();
+    prewarm_budget_query_frame_=std::numeric_limits<std::uint64_t>::max();
 }
 
 bool Dx12Renderer::staged_untracked_default_bytes(std::size_t& bytes) const noexcept {
@@ -2686,6 +2825,8 @@ bool Dx12Renderer::staged_untracked_default_bytes(std::size_t& bytes) const noex
             !seen.insert(buffer->native_resource()).second) return true;
         return checked_add(bytes, static_cast<std::size_t>(buffer->size_bytes()), bytes);
     };
+    for(const auto& arena:staged_road_arenas_)
+        if(!add(arena.vertices)||!add(arena.indices)||!add(arena.traffic))return false;
     for (const auto& pages : staged_road_pages_) {
         for (const auto& [id, page] : pages) {
             (void)id;
@@ -4344,6 +4485,9 @@ void Dx12Renderer::set_road_actor_mesh(RoadRenderMesh&& mesh, std::uint64_t topo
 void Dx12Renderer::set_road_actor_instances(RoadActorInstanceScene&& scene,
     double interpolation_seconds) {
     if (!initialized_) return;
+    // Compact actors publish instance packets rather than an expanded mesh.
+    // Include that normal-play path in the publication counter as well.
+    if (scene.actor_count != 0U) ++road_actor_publications_;
     // This work is proportional to actors, rather than to every vertex in
     // every colour and shadow pass. Keep both pairs in the 64-byte instance.
     const auto quantize_unit=[](double value) -> std::uint32_t {
@@ -8227,7 +8371,9 @@ void Dx12Renderer::shutdown() noexcept {
     packed_road_indices_.reset();
     packed_road_traffic_.reset();
     for (auto& staged : staged_road_pages_) staged.clear();
+    for (auto& arena : staged_road_arenas_) arena = {};
     staged_road_lod_has_allocated_.fill(false);
+    staged_road_lod_ready_.fill(false);
     active_road_lod_ = CorridorRenderLod::Near;
     terrain_pages_.clear();
     staged_terrain_pages_.clear();

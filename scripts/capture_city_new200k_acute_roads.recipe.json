@@ -1,0 +1,16 @@
+{
+  "recipe": "new200k-acute-roads-v1",
+  "seed": 200000,
+  "prepare_frames": 12,
+  "width": 1920,
+  "height": 1080,
+  "vertical_fov_degrees": 42,
+  "camera_coordinates": "HUD eye XYZ in metres; yaw/pitch in degrees, pitch measured from vertical. Source HUD values are rounded.",
+  "context": "Reported acute merge at HUD (653,40,630), narrow pedestrian shoulders and irregular sidewalk continuity. Traffic is frozen during capture; verify flow with simulation regressions.",
+  "shots": [
+    {"id":"01-acute-merge", "view":"street", "hour":8.483333333333333, "group":"roads", "source_image":"codex-clipboard-fba15c0a-a7e7-4092-b0fa-052507350f15.png", "camera":{"x":653,"y":40,"z":630,"yaw_degrees":228,"pitch_degrees":27,"view_height":85}},
+    {"id":"02-mixed-width-bend", "view":"street", "hour":8.166666666666666, "group":"roads", "source_image":"codex-clipboard-4a2b13a4-6ecf-498b-b667-31876eca97a8.png", "camera":{"x":1249,"y":32,"z":619,"yaw_degrees":275,"pitch_degrees":31,"view_height":65}},
+    {"id":"03-acute-bend", "view":"street", "hour":8.466666666666667, "group":"roads", "source_image":"codex-clipboard-c9df4548-95ae-4ba4-a8f7-ee0db8bae4cd.png", "camera":{"x":1241,"y":30,"z":631,"yaw_degrees":229,"pitch_degrees":38,"view_height":65}},
+    {"id":"04-t-junction", "view":"street", "hour":8.416666666666666, "group":"roads", "source_image":"codex-clipboard-ae3e580e-ddf8-4a52-a311-a89ae7dda651.png", "camera":{"x":1183,"y":15,"z":572,"yaw_degrees":0,"pitch_degrees":40,"view_height":40}}
+  ]
+}

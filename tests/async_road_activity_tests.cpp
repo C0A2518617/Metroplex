@@ -959,7 +959,9 @@ int main(int argc, char** argv) {
     try {
         const bool gait_only=argc>1 &&
             std::string_view(argv[1])=="--authored-gait-only";
-        if(!gait_only) {
+        const bool publication_only=argc>1 &&
+            std::string_view(argv[1])=="--publication-only";
+        if(!gait_only && !publication_only) {
         japanese_left_hand_vehicle_lanes();
         crossing_controls_and_narrow_road_layouts();
         japanese_vehicle_silhouettes();
@@ -1292,6 +1294,50 @@ int main(int argc, char** argv) {
             "expired pose published or paused retry lost");
         worker.request(statistics, 151);
         require(drain(worker).has_value(), "same-tick expired request did not recover");
+        // Slow presentation must make progress rather than discard every
+        // completed pose forever. This also models a main-thread stall before
+        // poll, independently of machine-specific worker performance.
+        for(std::uint64_t tick=152;tick<=154;++tick) {
+            worker.request(statistics,tick);
+            std::this_thread::sleep_for(std::chrono::milliseconds{275});
+            auto delayed=drain(worker);
+            require(delayed && delayed->tick==tick && worker.metrics().published_tick==tick,
+                "repeated late advancing results froze actor publication");
+        }
+        worker.request(statistics,153);
+        std::this_thread::sleep_for(std::chrono::milliseconds{275});
+        require(!drain(worker) && worker.metrics().published_tick==154,
+            "late fallback published an older pose");
+        {
+            graphics::AsyncRoadActivity local_worker;
+            auto local_config=config;local_config.persistent_local_traffic=true;
+            local_config.compact_instances=true;local_config.minimum_vehicles_per_origin=2U;
+            local_config.minimum_pedestrians_per_origin=2U;
+            local_worker.prepare(source,terrain,bounds,local_config);
+            local_worker.request(statistics,0U);
+            std::this_thread::sleep_for(std::chrono::milliseconds{275});
+            auto prior=drain(local_worker);
+            require(prior && prior->activity.vehicle_count>0U && prior->activity.pedestrian_count>0U,
+                "persistent delayed fixture needs both cars and pedestrians");
+            bool cars_moved=false,pedestrians_moved=false;
+            for(const std::uint64_t tick:{0U,20U,40U,60U}) {
+                local_worker.request(statistics,tick);
+                if(tick)std::this_thread::sleep_for(std::chrono::milliseconds{275});
+                auto next=drain(local_worker);require(next.has_value(),"persistent pause/resume publication froze");
+                std::map<std::uint64_t,std::array<float,3>> positions;
+                for(const auto& group:prior->instances.groups)for(const auto& actor:group.instances)
+                    positions[actor.stable_id]=actor.position;
+                for(const auto& group:next->instances.groups)for(const auto& actor:group.instances) {
+                    const auto found=positions.find(actor.stable_id);if(found==positions.end())continue;
+                    const bool moved=found->second!=actor.position;
+                    if(!tick)require(!moved,"paused persistent actors moved");
+                    else if(graphics::road_actor_instance_template_is_vehicle(group.template_key))cars_moved|=moved;
+                    else pedestrians_moved|=moved;
+                }
+                prior=std::move(next);
+            }
+            require(cars_moved && pedestrians_moved,"delayed resume failed to move both actor kinds");
+        }
         // Destruction during pending work joins safely without borrowing source.
         { graphics::AsyncRoadActivity closing;
           closing.prepare(source, terrain, bounds, config);
