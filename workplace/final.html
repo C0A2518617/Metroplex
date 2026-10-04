@@ -329,10 +329,10 @@
 
     <div class="bottom-secondary">
       <button class="demand-bars" id="demandBlock" type="button" aria-label="需要グラフを開く" title="グラフの需要を直接開く">
-        <span class="demand-bar residential" aria-label="住宅需要"><i data-demand-fill="0" style="width:0%"></i></span>
-        <span class="demand-bar commercial" aria-label="商業需要"><i data-demand-fill="1" style="width:0%"></i></span>
-        <span class="demand-bar industrial" aria-label="工業需要"><i data-demand-fill="2" style="width:0%"></i></span>
-        <span class="demand-bar office" aria-label="オフィス需要"><i data-demand-fill="3" style="width:0%"></i></span>
+        <span class="demand-row" data-demand-row="0" aria-label="住宅需要 0%"><span class="demand-letter" aria-hidden="true">R</span><span class="demand-bar residential"><i data-demand-fill="0" style="width:0%"></i></span></span>
+        <span class="demand-row" data-demand-row="1" aria-label="商業需要 0%"><span class="demand-letter" aria-hidden="true">C</span><span class="demand-bar commercial"><i data-demand-fill="1" style="width:0%"></i></span></span>
+        <span class="demand-row" data-demand-row="2" aria-label="工業需要 0%"><span class="demand-letter" aria-hidden="true">I</span><span class="demand-bar industrial"><i data-demand-fill="2" style="width:0%"></i></span></span>
+        <span class="demand-row" data-demand-row="3" aria-label="オフィス需要 0%"><span class="demand-letter" aria-hidden="true">O</span><span class="demand-bar office"><i data-demand-fill="3" style="width:0%"></i></span></span>
         <span data-demand-value="0" hidden>0</span><span data-demand-value="1" hidden>0</span>
         <span data-demand-value="2" hidden>0</span><span data-demand-value="3" hidden>0</span>
       </button>
@@ -354,7 +354,7 @@
       <div class="city-name" id="cityName" role="textbox" tabindex="0" aria-label="街名" aria-multiline="false" spellcheck="false" title="クリックして改名">蘇我</div>
       <button class="metric" type="button" data-chart="pop" aria-label="人口グラフを開く"><span class="label">人口</span><strong class="value">0</strong><small id="populationDelta">±0</small></button>
       <div class="cash-metrics">
-        <button class="metric" type="button" data-chart="money" aria-label="資金グラフを開く"><span class="label">資金</span><strong class="value">$0</strong></button>
+        <button class="metric" id="serviceBudgetShortcut" type="button" data-chart="money" aria-label="公共サービス予算を開く"><span class="label">資金</span><strong class="value">$0</strong></button>
         <button class="metric metric-delta" type="button" data-chart="net" aria-label="収支グラフを開く"><span class="value">$0/月</span></button>
       </div>
       <button class="city-feed-ticker" id="cityFeedTicker" type="button" aria-label="都市フィードを開く">
@@ -456,7 +456,7 @@
           <button class="side-tab active" data-pane="bud-main">予算・方針</button>
           <button class="side-tab" data-pane="bud-month">今月の収支</button>
           <button class="side-tab" data-pane="bud-tax">税率</button>
-          <button class="side-tab" data-pane="bud-maint">維持費</button>
+          <button class="side-tab" data-pane="bud-maint">サービス予算</button>
           <button class="side-tab" data-pane="bud-citizen">利用料・給付</button>
           <button class="side-tab" data-pane="bud-debt">債務</button>
         </div>

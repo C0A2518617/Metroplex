@@ -318,7 +318,7 @@ inline void plate(Parts& p,const Palette& colors,Point center,bool rear,bool kei
         {x,center[1]+.070,.150},{x,center[1]-.070,.150}}};
     polygon(p.plastic,points,kei?Color{.83F,.67F,.16F,colors.paint[3]}:Color{.75F,.78F,.76F,colors.paint[3]},Point{rear?-1.:1.,0,0});
     append_japanese_plate_ink(p.plastic,[&](double u,double v) {
-        return Point{x+(rear?-.0015:.0015),center[1]+v,center[2]+(rear?u:-u)};
+        return Point{x+(rear?-.0015:.0015),center[1]+v,center[2]+(rear?-u:u)};
     },rear,colors.paint[3]);
 }
 inline void fascia(Parts& p,const Palette& colors,const Cab& c,std::uint8_t style,std::uint32_t lod) {

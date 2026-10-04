@@ -166,7 +166,8 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     rail::RailServiceId authored_service = 0U,
     double fixed_tick_interpolation = 1.0);
 
-// Cab view uses the extended form to omit the consist occupied by the camera.
+// Cab view omits the occupied consist; selection adds a tiny outline using
+// the already-resolved visible car poses, without another route/topology pass.
 // Keep the ordinary five-argument entry point stable for fixture and tool
 // consumers that do not need a hidden vehicle.
 [[nodiscard]] RoadRenderMesh build_rail_service_train_visuals(
@@ -176,7 +177,9 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     rail::RailServiceId authored_service,
     rail::RailServiceId hidden_service,
     std::uint32_t hidden_trainset,
-    double fixed_tick_interpolation = 1.0);
+    double fixed_tick_interpolation = 1.0,
+    rail::RailServiceId selected_service = 0U,
+    std::uint32_t selected_trainset = ~0U);
 
 // Construction-only preview. It deliberately does not touch RailNetwork;
 // the authoritative edge is still created by the click handler. A point

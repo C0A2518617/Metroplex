@@ -65,6 +65,14 @@ public:
     }
     [[nodiscard]] bool train_loaded() const noexcept { return train_loaded_; }
     [[nodiscard]] bool train_operating() const noexcept { return train_visible_; }
+    // Read-only access lets selection share the exact formation route poses.
+    [[nodiscard]] const rail::RailVehicleRuntime* train_vehicle_runtime() const noexcept {
+        return train_vehicle_runtime_.get();
+    }
+    [[nodiscard]] std::uint64_t train_binding_revision() const noexcept {
+        return train_binding_revision_;
+    }
+    bool remove_trainset(rail::RailNetwork&, std::uint32_t trainset_index);
     [[nodiscard]] std::span<const rail::RailVehiclePose> train_poses() const noexcept;
     // Same vehicle ordering as train_poses(); no presentation copy or clock.
     [[nodiscard]] std::span<const rail::RailVehicleState> train_states() const noexcept;
@@ -130,7 +138,9 @@ public:
         std::uint32_t hidden_trainset = ~0U,
         double fixed_tick_interpolation = 1.0,
         const terrain::TerrainHeightfield* terrain = nullptr,
-        const graphics::RoadRenderBounds* render_bounds = nullptr) const;
+        const graphics::RoadRenderBounds* render_bounds = nullptr,
+        rail::RailServiceId selected_service = 0U,
+        std::uint32_t selected_trainset = ~0U) const;
 
     // Compatibility composition used by focused non-renderer tests.  Runtime
     // rendering should call the two methods above independently.
@@ -164,6 +174,7 @@ private:
         const rail::StationDocumentRevision&, const assets::PublishedAssetCatalog*,
         const std::filesystem::path&) const;
 
+    std::uint64_t train_binding_revision_ = 0U;
     bool station_visible_ = false;
     bool train_visible_ = false;
     bool train_loaded_ = false;

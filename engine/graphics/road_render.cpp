@@ -1,4 +1,5 @@
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_wire_animation.h"
 #include "engine/graphics/road_art_contract.h"
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
@@ -1030,6 +1031,7 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
                 first.position.y + first.normal.y*offset*first.scale};
             const transport::RoadGeometryPoint end{last.position.x + last.normal.x*offset*last.scale*normal_sign,
                 last.position.y + last.normal.y*offset*last.scale*normal_sign};
+            const float phase = road_wire_span_phase(start, end, offset);
             auto previous = start;
             double previous_y = first.height - drop;
             for (unsigned step = 1; step <= 12; ++step) {
@@ -1049,6 +1051,8 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
                     vertex.road_flags = RoadRenderCorridorBand | RoadRenderRoadsideProp |
                         (road_render_colored_furniture_element << road_render_element_shift);
                 }
+                tag_road_wire_slab(mesh, first_vertex, static_cast<float>(step-1U)/12.F,
+                    static_cast<float>(step)/12.F, phase);
                 previous = point; previous_y = y;
             }
         }
@@ -2317,6 +2321,9 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                         const double drop = communication ? scale * 1.80 : 0.0;
                         transport::RoadGeometryPoint a{previous_pole->point.x+previous_pole->normal.x*wire*scale,
                             previous_pole->point.y+previous_pole->normal.y*wire*scale};
+                        const transport::RoadGeometryPoint end{position.x+normal.x*wire*scale,
+                            position.y+normal.y*wire*scale};
+                        const float phase=road_wire_span_phase(a,end,wire);
                         double ay=previous_pole->top-drop;
                         for (unsigned part=1;part<=subdivisions;++part) {
                             const double t=static_cast<double>(part)/subdivisions;
@@ -2329,6 +2336,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                             const double radius = scale * (communication ? .035 : .028);
                             append_structural_sloped_slab(mesh,a,b,ay,by,radius,radius*2,0U);
                             paint_hardware(first_vertex, .085F, .095F, .11F);
+                            tag_road_wire_slab(mesh,first_vertex,static_cast<float>(part-1U)/subdivisions,
+                                static_cast<float>(part)/subdivisions,phase);
                             a=b;ay=by;
                         }
                     }
@@ -2768,7 +2777,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     }
     if (road_lighting_metadata != 0U)
         for (auto& vertex : mesh.vertices)
-            vertex.asset_material = road_lighting_metadata;
+            if (vertex.asset_material != road_wire_animation_marker)
+                vertex.asset_material = road_lighting_metadata;
     presentation_metrics.geometry_vertices = mesh.vertices.size();
     presentation_metrics.geometry_indices = mesh.indices.size();
     return mesh;

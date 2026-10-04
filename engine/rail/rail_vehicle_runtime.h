@@ -86,6 +86,8 @@ enum class RailVehicleStatus : std::uint8_t {
 // value a renderer normally needs.
 struct RailVehicleState {
     RailServiceId service_id = 0U;
+    // Stable identity within a binding, possibly sparse after deletion. This
+    // is not an array offset or an index below the current trainset count.
     std::uint32_t trainset_index = 0U;
     std::size_t route_index = 0U;
     double metres_along_route_edge = 0.0;
@@ -139,6 +141,16 @@ struct RailVehiclePose {
     bool signal_held = false;
 };
 
+enum class RailVehicleStopStatus : std::uint8_t { Past, Current, Next, Future };
+
+// Relative, free-running estimates from this vehicle's physical route and
+// motion. No absolute timetable is invented; signals can make ETA unknown.
+struct RailVehicleStopEstimate {
+    RailStationId station_id = 0U;
+    RailVehicleStopStatus status = RailVehicleStopStatus::Future;
+    std::optional<double> eta_seconds;
+};
+
 struct RailVehicleTickResult {
     std::size_t running_vehicles = 0U;
     std::size_t dwelling_vehicles = 0U;
@@ -185,6 +197,12 @@ public:
         RailServiceId excluded_service_id = 0U);
 
     bool unbind_service(RailServiceId);
+    // Removes exactly the requested consist and preserves surviving identities
+    // and route positions. The existing service allocation/save format remains authority.
+    bool remove_trainset(RailNetwork&, RailServiceId, std::uint32_t trainset_index);
+    [[nodiscard]] std::uint64_t binding_revision() const noexcept { return binding_revision_; }
+    [[nodiscard]] std::vector<RailVehicleStopEstimate> station_timeline(
+        const RailNetwork&, std::size_t vehicle_index) const;
     void clear() noexcept;
 
     // Free-running round trip using exactly the same integration and stop geometry.
@@ -252,6 +270,7 @@ private:
     void update_pose(const RailNetwork&, const RoutePlan&, RailVehicleState&,
         RailVehiclePose&) const noexcept;
 
+    std::uint64_t binding_revision_ = 0U;
     RailVehicleRuntimeConfig config_{};
     std::vector<RoutePlan> plans_;
     std::vector<std::size_t> vehicle_plan_indices_;

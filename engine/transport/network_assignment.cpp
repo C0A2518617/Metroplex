@@ -1,5 +1,6 @@
 #include "engine/transport/network_assignment.h"
 #include "engine/jobs/job_system.h"
+#include "engine/transport/traffic_limits.h"
 
 #include <algorithm>
 #include <bit>
@@ -62,6 +63,8 @@ const TreeResult& dijkstra(
     std::fill(result.predecessor.begin(), result.predecessor.end(), invalid_edge);
     result.nodes_settled = 0U;
     result.edges_relaxed = 0U;
+    thread_local std::vector<std::uint8_t> settled;
+    settled.assign(network.nodes().size(), 0U);
     result.distance[origin] = 0.0;
     thread_local std::vector<QueueItem> queue;
     queue.clear();
@@ -74,18 +77,23 @@ const TreeResult& dijkstra(
         std::pop_heap(queue.begin(), queue.end(), std::greater<>{});
         const auto current = queue.back();
         queue.pop_back();
-        if (current.distance != result.distance[current.node]) continue;
+        if (current.distance != result.distance[current.node] || settled[current.node]) continue;
+        settled[current.node] = 1U;
         ++result.nodes_settled;
         if (current.node < target_nodes.size() && target_nodes[current.node] != 0) {
             if (remaining_targets > 0) --remaining_targets;
             if (remaining_targets == 0) break;
         }
         for (const auto edge_id : network.outgoing_edges(current.node)) {
+            if (edge_id >= network.edges().size()) continue;
             const auto& edge = network.edges()[edge_id];
+            if (edge.from != current.node || edge.to >= settled.size() || settled[edge.to]) continue;
             const auto cost = edge_costs.empty() ? edge.free_flow_cost : edge_costs[edge_id];
-            if (!edge.enabled || !std::isfinite(cost) || cost < 0.0) continue;
+            if (!edge.enabled || !std::isfinite(edge.capacity) || edge.capacity <= 0.0 ||
+                !std::isfinite(cost) || cost < 0.0 || cost > maximum_traffic_cost) continue;
             ++result.edges_relaxed;
             const auto candidate = current.distance + cost;
+            if (!std::isfinite(candidate)) continue;
             if (candidate < result.distance[edge.to] ||
                 (candidate == result.distance[edge.to] && edge_id < result.predecessor[edge.to])) {
                 result.distance[edge.to] = candidate;
@@ -149,9 +157,38 @@ double weighted_percentile(std::vector<std::pair<double, double>> samples, doubl
 
 } // namespace
 
+bool valid_assignment_inputs(const RoadNetwork& network,
+    const ChunkAccessMapping& mapping, std::span<const PassengerODFlow> passenger,
+    std::span<const FreightODFlow> freight) noexcept {
+    const auto valid_mode = [&](const auto& flows) {
+        double total = 0.0;
+        for (const auto& flow : flows) {
+            if (!std::isfinite(flow.quantity) || flow.quantity < 0.0 ||
+                flow.quantity > maximum_assignment_volume - total ||
+                flow.origin >= mapping.access_nodes.size() ||
+                flow.destination >= mapping.access_nodes.size()) return false;
+            total += flow.quantity;
+            const bool portals = flow.origin != flow.destination &&
+                flow.origin < mapping.access_portals.size() &&
+                flow.destination < mapping.access_portals.size() &&
+                !mapping.access_portals[flow.origin].empty() &&
+                !mapping.access_portals[flow.destination].empty();
+            for (const auto region : {flow.origin, flow.destination}) {
+                if (portals) {
+                    for (const auto node : mapping.access_portals[region])
+                        if (node >= network.nodes().size()) return false;
+                } else if (mapping.access_nodes[region] >= network.nodes().size()) return false;
+            }
+        }
+        return true;
+    };
+    return valid_mode(passenger) && valid_mode(freight);
+}
+
 AggregateNetworkAssignment::AggregateNetworkAssignment(NetworkAssignmentConfig config,
     std::shared_ptr<jobs::JobSystem> job_system)
     : config_(config), job_system_(std::move(job_system)) {
+    config_.threads = bounded_transport_workers(config_.threads);
     if (config_.threads > 1U && !job_system_)
         job_system_ = std::make_shared<jobs::JobSystem>(config_.threads);
 }
@@ -163,9 +200,11 @@ void AggregateNetworkAssignment::assign(
     std::span<const FreightODFlow> freight,
     std::span<const double> edge_costs) {
     const auto assignment_start = std::chrono::steady_clock::now();
-    if (edge_costs.size() != 0 && edge_costs.size() != network.edges().size()) {
+    if ((edge_costs.size() != 0 && edge_costs.size() != network.edges().size()) ||
+        !valid_assignment_inputs(network, mapping, passenger, freight)) {
         metrics_ = {};
         metrics_.stable = false;
+        route_hashes_.clear();
         return;
     }
     if (config_.enable_path_cache) {
@@ -560,7 +599,7 @@ void AggregateNetworkAssignment::assign(
         double weighted_ratio_volume = 0.0;
         for (const auto& edge : network.edges()) {
             if (!edge.enabled || edge.capacity <= 0.0) continue;
-            const auto ratio = edge.total_flow() / edge.capacity;
+            const auto ratio = bounded_volume_capacity(edge.total_flow(), edge.capacity);
             if (!std::isfinite(ratio) || ratio < 0.0) {
                 metrics_.stable = false;
                 continue;

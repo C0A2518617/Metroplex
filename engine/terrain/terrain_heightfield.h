@@ -99,14 +99,18 @@ struct TerrainPage {
     // Blueprint spline/land-cover query for each vertex. Edited/legacy pages
     // may leave these empty and renderers must use the canonical fallback.
     std::vector<float> authored_bank_distances;
+    // Optional render-only adjacent water datum, generated alongside the
+    // bank distance. Not serialized; older/edited pages fall back to sampling.
+    std::vector<float> authored_water_surfaces;
     std::vector<std::uint8_t> authored_land_covers;
-    // bit 0 available, bit 1 water, bits 2..5 TerrainLandform
+    // bit 0 available, bit 1 water, bits 2..5 TerrainLandform, bits 6..7 TerrainWaterKind
     std::vector<std::uint8_t> authored_flags;
 
     [[nodiscard]] bool validate() const noexcept;
     [[nodiscard]] std::size_t height_bytes() const noexcept {
         return heights.capacity() * sizeof(float) +
             authored_bank_distances.capacity() * sizeof(float) +
+            authored_water_surfaces.capacity() * sizeof(float) +
             authored_land_covers.capacity() + authored_flags.capacity();
     }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
@@ -222,13 +226,22 @@ public:
     // Immutable, bounded input for off-thread derived render-mesh work. Only
     // the requested source tile is resident in the snapshot. Edited halo
     // pages are retained as stored samples; unedited halo samples come from
-    // the shared canonical generator resources.
+    // the shared canonical generator resources. The requested halo is a
+    // minimum; shoreline and normal dependencies are always retained.
     [[nodiscard]] std::shared_ptr<const TerrainHeightfield> render_snapshot(
         TerrainPageCoord tile, std::uint32_t tile_size,
-        std::uint32_t edited_halo_pages = 1U) const;
+        std::uint32_t edited_halo_pages = 1U, std::uint32_t render_step = 0U) const;
     // Own resident/edited samples while sharing immutable generator resources.
     // For world-wide presentation jobs; refresh on content edits, not camera motion.
     [[nodiscard]] std::shared_ptr<const TerrainHeightfield> render_world_snapshot() const;
+    [[nodiscard]] std::int64_t render_normal_sample_step(std::uint32_t render_step) const noexcept;
+    [[nodiscard]] std::int64_t render_shore_sample_step() const noexcept;
+    [[nodiscard]] std::uint64_t render_dependency_halo_pages(std::uint32_t render_step = 0U) const noexcept;
+    // Work is bounded by the smaller of halo area and existing page entries.
+    // Results are sorted by coordinates, independent of map insertion order.
+    [[nodiscard]] std::vector<const TerrainPage*> render_edited_dependencies(
+        TerrainPageCoord tile, std::uint32_t tile_size, std::uint32_t render_step,
+        std::uint32_t minimum_halo_pages = 0U, std::size_t* examined_entries = nullptr) const;
     [[nodiscard]] std::uint64_t render_dependency_hash(TerrainPageCoord coord) const noexcept;
     [[nodiscard]] std::vector<TerrainPageCoord> missing_residency_pages(double world_x, double world_z,
         std::uint32_t radius_pages, std::size_t max_results = 0U) const;

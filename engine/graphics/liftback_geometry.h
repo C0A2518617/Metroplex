@@ -361,7 +361,7 @@ inline void append(Builder body,Color paint,double travel,double steering,unsign
         const std::array<Point,4> plate{{{2.364,.430,-.162},{2.364,.430,.162},
             {2.364,.590,.162},{2.364,.590,-.162}}};
         panel(trim,plate,{.74F,.753F,.740F,alpha},Point{1,0,0});
-        append_japanese_plate_ink(trim,[](double u,double v) {return Point{2.3655,.510+v,-u};},false,alpha);
+        append_japanese_plate_ink(trim,[](double u,double v) {return Point{2.3655,.510+v,u};},false,alpha);
     }
 
     // Rounded hatch / rear bumper with a recessed light band. The strip
@@ -379,7 +379,7 @@ inline void append(Builder body,Color paint,double travel,double steering,unsign
         const std::array<Point,4> rear_plate{{{-2.328,.428,-.165},{-2.328,.576,-.165},
             {-2.328,.576,.165},{-2.328,.428,.165}}};
         panel(trim,rear_plate,{.74F,.753F,.740F,alpha},Point{-1,0,0});
-        append_japanese_plate_ink(trim,[](double u,double v) {return Point{-2.3295,.502+v,u};},true,alpha);
+        append_japanese_plate_ink(trim,[](double u,double v) {return Point{-2.3295,.502+v,-u};},true,alpha);
         for(double side:{-1.,1.}) {
             std::array<Point,4> reflector{{{-2.30,.308,side*.51},{-2.27,.308,side*.636},
                 {-2.27,.326,side*.636},{-2.30,.326,side*.51}}};

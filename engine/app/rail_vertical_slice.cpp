@@ -1,4 +1,5 @@
 #include "engine/app/rail_vertical_slice.h"
+#include "engine/graphics/train_selection.h"
 #include "engine/graphics/asset_preview.h"
 
 #include <algorithm>
@@ -205,6 +206,7 @@ bool RailVerticalSliceRuntime::bind_train_runtime(const rail::RailNetwork& netwo
         error = std::string(rail::rail_vehicle_bind_status_message(result.status));
         return false;
     }
+    ++train_binding_revision_;
     train_vehicle_runtime_ = std::move(candidate);
     train_binding_error_.clear();
     return true;
@@ -520,6 +522,7 @@ bool RailVerticalSliceRuntime::generate_train(assets::AssetRevision dependency,
     train_runtime_ = std::move(runtime);
     dependency_ = dependency;
     train_loaded_ = true;
+    ++train_binding_revision_;
     train_vehicle_runtime_.reset();
     // A newly authored formation must replace any already submitted dynamic
     // overlay even when its presentation state remains hidden while it binds.
@@ -551,6 +554,7 @@ bool RailVerticalSliceRuntime::restore_generated_train(
     train_runtime_ = std::move(runtime);
     dependency_ = dependency;
     train_loaded_ = true;
+    ++train_binding_revision_;
     train_vehicle_runtime_.reset();
     invalidate_train_visual();
     pending_binding_signature_ = binding_signature(network);
@@ -605,6 +609,7 @@ bool RailVerticalSliceRuntime::load_train(const std::filesystem::path& artifact,
     train_runtime_ = std::move(runtime);
     dependency_ = train_document_.cars.front().asset;
     train_loaded_ = true;
+    ++train_binding_revision_;
     train_vehicle_runtime_.reset();
     invalidate_train_visual();
     pending_binding_signature_ = binding_signature(network);
@@ -628,6 +633,7 @@ void RailVerticalSliceRuntime::tick(const rail::RailNetwork& network) {
         pending_binding_signature_ = signature;
         binding_attempted_ = false;
         topology_rebind_attempted_ = false;
+        ++train_binding_revision_;
         train_vehicle_runtime_.reset();
     }
     if (train_vehicle_runtime_ == nullptr && !binding_attempted_) {
@@ -650,6 +656,7 @@ void RailVerticalSliceRuntime::tick(const rail::RailNetwork& network) {
     // subsequent service/depot edit changes the pending signature.
     if (result.invalid_vehicles != 0U && !topology_rebind_attempted_) {
         topology_rebind_attempted_ = true;
+        ++train_binding_revision_;
         train_vehicle_runtime_.reset();
         binding_attempted_ = true;
         std::string operation_error;
@@ -684,6 +691,7 @@ void RailVerticalSliceRuntime::clear_train() noexcept {
     train_loaded_ = false;
     train_document_ = {};
     train_runtime_ = {};
+    ++train_binding_revision_;
     train_vehicle_runtime_.reset();
     train_binding_error_.clear();
     pending_binding_signature_ = 0U;
@@ -691,6 +699,20 @@ void RailVerticalSliceRuntime::clear_train() noexcept {
     topology_rebind_attempted_ = false;
     status_ = "Train visual removed; artifact retained";
     invalidate_train_visual();
+}
+
+bool RailVerticalSliceRuntime::remove_trainset(rail::RailNetwork& network,
+    std::uint32_t trainset_index) {
+    if (!train_visible_ || train_vehicle_runtime_ == nullptr ||
+        !train_vehicle_runtime_->remove_trainset(network, train_runtime_.service_id, trainset_index))
+        return false;
+    ++train_binding_revision_;
+    // Allocation is already changed by the runtime. Acknowledge this signature
+    // so the authored renderer does not rebind/teleport every surviving train.
+    pending_binding_signature_ = binding_signature(network);
+    refresh_train_presentation(network);
+    invalidate_train_visual();
+    return true;
 }
 
 std::span<const rail::RailVehiclePose> RailVerticalSliceRuntime::train_poses() const noexcept {
@@ -786,7 +808,8 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
     rail::RailServiceId hidden_service,
     std::uint32_t hidden_trainset,
     double fixed_tick_interpolation, const terrain::TerrainHeightfield* terrain,
-    const graphics::RoadRenderBounds* render_bounds) const {
+    const graphics::RoadRenderBounds* render_bounds, rail::RailServiceId selected_service,
+    std::uint32_t selected_trainset) const {
     if (metrics != nullptr) *metrics = {};
     train_mesh = {};
     if (train_visible_) {
@@ -858,6 +881,14 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
             const auto vehicle_mesh = graphics::build_commuter_train_visual(
                 train_document_, car_placements);
             if (vehicle_mesh.vertices.empty() || !append_mesh(train_mesh, vehicle_mesh)) return false;
+            if (poses[index].service_id == selected_service && poses[index].trainset_index == selected_trainset) {
+                for (std::size_t car = 0U; car < car_placements.size(); ++car) {
+                    const auto& placement = car_placements[car];
+                    graphics::append_train_selection_outline(train_mesh, {placement.x, placement.z,
+                        placement.elevation + graphics::rail_train_contact_height, placement.heading_radians,
+                        train_document_.cars[car].length, 3.0, 4.15});
+                }
+            }
             if(!car_placements.empty()) {
                 const auto middle=car_placements.size()/2;
                 auto exchange_pose=poses[index];

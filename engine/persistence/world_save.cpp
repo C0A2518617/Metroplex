@@ -19,6 +19,10 @@
 namespace metroplex::persistence {
 namespace {
 
+// Same bytes as v12; v13 permits stable sparse train identities after deletion.
+// Older dense-index readers cannot restore those identities safely.
+constexpr std::uint32_t current_rail_section_version = 13U;
+
 class Writer {
 public:
     void u8(std::uint8_t value) { bytes.push_back(value); }
@@ -1961,6 +1965,58 @@ bool read_rail(Reader& r, WorldSaveState& state, std::uint32_t section_version) 
         if (state.has_generic_rail_vehicles &&
             !read_rail_vehicle_runtime(r, state.generic_rail_vehicles)) return false;
     }
+    if (section_version < 13U) {
+        const auto dense_legacy_ids = [](const rail::RailVehicleRuntimePersistentState& fleet) {
+            for (const auto& vehicle : fleet.vehicles) {
+                const auto binding = std::find_if(fleet.bindings.begin(), fleet.bindings.end(),
+                    [&](const auto& value) { return value.service_id == vehicle.service_id; });
+                if (binding == fleet.bindings.end() || vehicle.trainset_index >= binding->trainsets) return false;
+            }
+            return true;
+        };
+        // Do not silently relabel a sparse v13 payload as an older section.
+        if ((state.has_rail_vehicles && !dense_legacy_ids(state.rail_vehicles)) ||
+            (state.has_generic_rail_vehicles && !dense_legacy_ids(state.generic_rail_vehicles))) return false;
+    }
+    return true;
+}
+
+// Use the same validation for active fleet payloads before writing and after
+// reading. Disabled payload fields are intentionally ignored by the format.
+bool validate_rail_vehicle_payloads(const WorldSaveState& state,
+    const rail::RailNetwork& rail_validator, SaveError* error_out) {
+    std::string rail_error;
+    if (state.has_rail_vehicles) {
+        rail::RailVehicleRuntime vehicle_validator;
+        if (!vehicle_validator.restore_persistent_state(
+                rail_validator, state.rail_vehicles, &rail_error)) {
+            error(error_out, SaveErrorCode::InvalidReference,
+                "invalid rail vehicle save state");
+            return false;
+        }
+    }
+    if (state.has_generic_rail_vehicles) {
+        rail::RailVehicleRuntime vehicle_validator;
+        if (!vehicle_validator.restore_persistent_state(
+                rail_validator, state.generic_rail_vehicles, &rail_error)) {
+            error(error_out, SaveErrorCode::InvalidReference,
+                "invalid generic rail vehicle save state");
+            return false;
+        }
+    }
+    if (state.has_rail_vehicles && state.has_generic_rail_vehicles) {
+        std::unordered_set<rail::RailServiceId> managed_services;
+        managed_services.reserve(state.rail_vehicles.bindings.size());
+        for (const auto& binding : state.rail_vehicles.bindings)
+            managed_services.insert(binding.service_id);
+        for (const auto& binding : state.generic_rail_vehicles.bindings) {
+            if (managed_services.contains(binding.service_id)) {
+                error(error_out, SaveErrorCode::InvalidReference,
+                    "rail service is duplicated across managed and generic vehicle state");
+                return false;
+            }
+        }
+    }
     return true;
 }
 
@@ -2277,7 +2333,7 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::Disasters) return 4U;
     if (id == SaveSectionId::BuildingDevelopment) return 2U;
     if (id == SaveSectionId::Zoning) return 4U;
-    if (id == SaveSectionId::Rail) return 12U;
+    if (id == SaveSectionId::Rail) return current_rail_section_version;
     if (id == SaveSectionId::Chronology) return 9U;
     if (id == SaveSectionId::Demography) return 2U;
     if (id == SaveSectionId::Migration) return 2U;
@@ -2400,7 +2456,13 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::BuildingDevelopment: building_seen = true; ok = read_building_development(reader, state.building_development, entry.version); break;
         case SaveSectionId::ParcelBuildings: parcel_buildings_seen = true; ok = read_parcel_buildings(reader, state, entry.version); break;
         case SaveSectionId::UtilityFacilities: utility_facilities_seen = true; ok = read_utility_facilities(reader, state, entry.version); break;
-        case SaveSectionId::Rail: rail_seen = true; ok = read_rail(reader, state, entry.version); break;
+        case SaveSectionId::Rail:
+            rail_seen = true;
+            if (entry.version == 0U || entry.version > current_rail_section_version) {
+                error(error_out, SaveErrorCode::UnsupportedVersion, "unsupported rail section version");
+                return false;
+            }
+            ok = read_rail(reader, state, entry.version); break;
         case SaveSectionId::Chronology: chronology_seen = true; ok = read_chronology(reader, state, entry.version); break;
         case SaveSectionId::PlacedProps: props_seen = true; ok = read_props(reader, state); break;
         case SaveSectionId::PlacedAssets:
@@ -2460,37 +2522,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     rail::RailNetwork rail_validator;
     std::string rail_error;
     if (!rail_validator.restore_persistent_state(state.rail, &rail_error)) { error(error_out, SaveErrorCode::InvalidReference, "invalid rail save state"); return false; }
-    if (state.has_rail_vehicles) {
-        rail::RailVehicleRuntime vehicle_validator;
-        if (!vehicle_validator.restore_persistent_state(
-                rail_validator, state.rail_vehicles, &rail_error)) {
-            error(error_out, SaveErrorCode::InvalidReference,
-                "invalid rail vehicle save state");
-            return false;
-        }
-    }
-    if (state.has_generic_rail_vehicles) {
-        rail::RailVehicleRuntime vehicle_validator;
-        if (!vehicle_validator.restore_persistent_state(
-                rail_validator, state.generic_rail_vehicles, &rail_error)) {
-            error(error_out, SaveErrorCode::InvalidReference,
-                "invalid generic rail vehicle save state");
-            return false;
-        }
-    }
-    if (state.has_rail_vehicles && state.has_generic_rail_vehicles) {
-        std::unordered_set<rail::RailServiceId> managed_services;
-        managed_services.reserve(state.rail_vehicles.bindings.size());
-        for (const auto& binding : state.rail_vehicles.bindings)
-            managed_services.insert(binding.service_id);
-        for (const auto& binding : state.generic_rail_vehicles.bindings) {
-            if (managed_services.contains(binding.service_id)) {
-                error(error_out, SaveErrorCode::InvalidReference,
-                    "rail service is duplicated across managed and generic vehicle state");
-                return false;
-            }
-        }
-    }
+    if (!validate_rail_vehicle_payloads(state, rail_validator, error_out)) return false;
     if (!validate_utility_facilities(state, error_out)) return false;
     const auto& housing = state.housing;
     const auto chunk_count = state.world.chunks.size();
@@ -3004,6 +3036,14 @@ bool save_world(const std::filesystem::path& path, const WorldSaveState& state, 
     }
     if (!world::valid_props(state.placed_props)) {
         error(error_out, SaveErrorCode::InvalidRecord, "invalid placed props"); return false;
+    }
+    if (state.has_rail_vehicles || state.has_generic_rail_vehicles) {
+        rail::RailNetwork rail_validator;
+        if (!rail_validator.restore_persistent_state(state.rail)) {
+            error(error_out, SaveErrorCode::InvalidReference, "invalid rail save state");
+            return false;
+        }
+        if (!validate_rail_vehicle_payloads(state, rail_validator, error_out)) return false;
     }
     const auto total_start = std::chrono::steady_clock::now();
     if (report != nullptr) *report = {};

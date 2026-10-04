@@ -333,10 +333,10 @@ inline void append(Builder& destination,std::uint8_t style,Color paint,double tr
     face_rectangle(trim,m,false,-.205,.205,box?.528:.583,box?.663:.718,plate_color,.026,lod<2?4U:1U);
     if(lod<2) {
         append_japanese_plate_ink(trim,[&](double u,double v) {
-            return face_point(m,true,plate_offset-u,front_plate_y+v,.0345);
+            return face_point(m,true,plate_offset+u,front_plate_y+v,.0345);
         },false,alpha);
         append_japanese_plate_ink(trim,[&](double u,double v) {
-            return face_point(m,false,u,(box?.5955:.6505)+v,.0275);
+            return face_point(m,false,-u,(box?.5955:.6505)+v,.0275);
         },true,alpha);
     }
     face_rectangle(body,m,false,-.285,.285,box?.685:.746,box?.722:.782,paint,.022,lod<2?6U:1U);

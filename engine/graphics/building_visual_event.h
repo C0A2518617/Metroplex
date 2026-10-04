@@ -103,6 +103,11 @@ inline std::vector<SelectedBuildingVisualEvent> select_building_visual_events(
     struct Candidate { BuildingVisualEvent event; double distance; };
     std::vector<Candidate> candidates;
     candidates.reserve(std::min(events.size(), maximum_building_visual_events));
+    const bool bounded_heap = events.size() > maximum_building_visual_events;
+    const auto nearer = [](const Candidate& a, const Candidate& b) {
+        return a.distance != b.distance ? a.distance < b.distance :
+            a.event.building_id < b.event.building_id;
+    };
     for (auto event : events) {
         if (!std::isfinite(event.x) || !std::isfinite(event.y) || !std::isfinite(event.z) ||
             !std::isfinite(event.width) || !std::isfinite(event.depth) ||
@@ -118,12 +123,29 @@ inline std::vector<SelectedBuildingVisualEvent> select_building_visual_events(
         event.fire_intensity = std::max(1.0F / 32, std::round(
             std::clamp(event.fire_intensity, 0.0F, 1.0F) * 32) / 32);
         event.burn_amount = 0; // Scorching belongs to the actual building surface.
-        candidates.push_back({event, distance});
+        // Invalid optional template data must use the safe footprint fallback.
+        if (event.surface_source_count == 8)
+            for (const auto& source : event.surface_sources)
+                for (const float coordinate : source)
+                    if (!std::isfinite(coordinate)) event.surface_source_count = 0;
+        if (event.surface_source_count != 8) {
+            event.surface_source_count = 0;
+            // NaNs in unused optional data would defeat the renderer's
+            // equality cache and force an otherwise identical upload per frame.
+            event.surface_sources = {};
+        }
+        // Retain only the nearest 128 while scanning a large disaster. Heap
+        // storage and sort work no longer grow with the number of burning lots.
+        if (candidates.size() < maximum_building_visual_events) {
+            candidates.push_back({event, distance});
+            if (bounded_heap) std::push_heap(candidates.begin(), candidates.end(), nearer);
+        } else if (nearer({event, distance}, candidates.front())) {
+            std::pop_heap(candidates.begin(), candidates.end(), nearer);
+            candidates.back() = {event, distance};
+            std::push_heap(candidates.begin(), candidates.end(), nearer);
+        }
     }
-    std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
-        return a.distance != b.distance ? a.distance < b.distance : a.event.building_id < b.event.building_id;
-    });
-    if (candidates.size() > maximum_building_visual_events) candidates.resize(maximum_building_visual_events);
+    std::sort(candidates.begin(), candidates.end(), nearer);
     std::vector<SelectedBuildingVisualEvent> selected;
     selected.reserve(candidates.size());
     // Far-to-near emitter order for the alpha blended pass.
@@ -134,6 +156,11 @@ inline std::vector<SelectedBuildingVisualEvent> select_building_visual_events(
 
 inline RoadRenderMesh build_building_visual_event_mesh(std::span<const SelectedBuildingVisualEvent> events) {
     RoadRenderMesh mesh;
+    events = events.first(std::min(events.size(), maximum_building_visual_events));
+    std::size_t particles = 0;
+    for (const auto& selected : events) particles += selected.lod == 0 ? 88 : selected.lod == 1 ? 32 : 8;
+    mesh.vertices.reserve(particles * 4);
+    mesh.indices.reserve(particles * 6);
     for (const auto& selected : events) {
         const auto& e = selected.event;
         const auto seed = static_cast<std::uint32_t>(e.building_id ^ (e.building_id >> 32U)) * 2654435761U;
@@ -155,12 +182,15 @@ inline RoadRenderMesh build_building_visual_event_mesh(std::span<const SelectedB
         sources[7] = {e.x,e.y+e.height*.64F,e.z-e.depth*.505F};
         if(e.surface_source_count==8)
             sources=e.surface_sources;
+        const unsigned anchors=selected.lod==0 ? 6 : selected.lod==1 ? 4 : 2;
         const auto append = [&](std::uint32_t marker, unsigned particle,
             const std::array<float,3>& source, float radius) {
             const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
-            const auto particle_seed = hash(seed ^ (particle+1)*0x9e3779b9U ^ marker);
-            const float scatter = marker==building_fire_smoke_marker ? .30F :
-                marker==building_fire_flame_marker ? 0.0F : .10F;
+            // Key by the physical roof anchor, not the compressed LOD slot.
+            // Retained sources must not restart/reseed as the camera changes LOD.
+            const auto source_index = marker==building_fire_smoke_marker ? (particle%anchors)*6/anchors : particle;
+            const auto particle_seed = hash(seed ^ (source_index+1)*0x9e3779b9U ^ marker);
+            const float scatter = marker==building_fire_ember_marker ? .10F : 0.0F;
             const float dx = (float(particle_seed&255U)/255-.5F)*scale*scatter;
             const float dz = (float((particle_seed>>8U)&255U)/255-.5F)*scale*scatter;
             for (const auto corner : {std::array<float, 2>{-1,-1}, {1,-1}, {1,1}, {-1,1}}) {
@@ -170,13 +200,15 @@ inline RoadRenderMesh build_building_visual_event_mesh(std::span<const SelectedB
                 v.color[0] = radius; v.color[1] = e.fire_intensity; v.color[3] = 1;
                 if(marker==building_fire_smoke_marker) {
                     v.color[3]=e.height;
-                    const unsigned anchors=selected.lod==0 ? 6 : selected.lod==1 ? 4 : 2;
-                    // Every LOD retains an attached base and all three height
-                    // bands. Independent random ages alone leave empty gaps.
-                    v.color[2]=particle<anchors ? -1.0F : float((particle-anchors)/anchors);
+                    // One attached wisp and three staggered full-life puffs
+                    // per retained source at every LOD. They share trajectory,
+                    // lifetime and scale, making a coherent rising column.
+                    v.color[2]=particle<anchors ? -1.0F : 0.0F;
                 } else if(marker==building_fire_flame_marker)
                     v.color[2]=particle>=6 && particle<12 ? 1.0F : 0.0F;
                 v.road_profile = hash(particle_seed ^ 0xa511e9b3U) & 65535U;
+                if(marker==building_fire_smoke_marker && particle>=anchors)
+                    v.road_profile=(v.road_profile+((particle-anchors)/anchors)*65536U/3U)&65535U;
                 v.road_flags = particle_seed;
                 v.asset_material = marker;
                 mesh.vertices.push_back(v);
@@ -185,7 +217,8 @@ inline RoadRenderMesh build_building_visual_event_mesh(std::span<const SelectedB
         };
         const unsigned smoke_count = selected.lod == 0 ? 24 : selected.lod == 1 ? 16 : 8;
         for (unsigned p = 0; p < smoke_count; ++p)
-            append(building_fire_smoke_marker,p,sources[p%6],scale*(1.0F+random(p+71)*.45F)*(selected.lod==2 ? 1.35F : 1.0F));
+            append(building_fire_smoke_marker,p,sources[(p%anchors)*6/anchors],
+                scale*(.85F+random((p%anchors)*6/anchors+71)*.30F));
         if (selected.lod < 2)
             for (unsigned p = 0; p < 16; ++p)
                 append(building_fire_flame_marker,p,sources[p<12 ? p%6 : 6+p%2],

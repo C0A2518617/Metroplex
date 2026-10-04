@@ -5,7 +5,7 @@
 #include "engine/graphics/passenger_fleet_geometry.h"
 #include "engine/graphics/commercial_fleet_geometry.h"
 #include "engine/graphics/patrol_geometry.h"
-#include "engine/graphics/pedestrian_geometry.h"
+#include "engine/graphics/citizen_appearance.h"
 #include "engine/graphics/authored_pedestrian.h"
 #include "engine/graphics/junction_traffic_control.h"
 
@@ -32,6 +32,9 @@
 #include <vector>
 
 namespace metroplex::graphics {
+
+static_assert(road_actor_citizen_appearance_count == product::citizen_appearance_count);
+static_assert(road_actor_citizen_gait_phase_count == product::citizen_gait_phase_count);
 namespace {
 
 constexpr double surface_offset = 0.095;
@@ -772,119 +775,6 @@ bool overlaps(const VehicleFootprint& left, const VehicleFootprint& right) noexc
         !separated(right_normal_x, right_normal_z);
 }
 
-// Coarse templates are complete solids, never subsets of the near mesh's
-// triangles. Each loft ring is joined and both ends are capped so distance
-// transitions cannot expose holes in the body, cabin, wheels or people.
-void append_pedestrian_lod(product::Builder& builder, const ActorCandidate& actor,
-    product::Color clothes, std::uint32_t lod) {
-    const unsigned sides = lod == 1U ? 6U : 4U;
-    const product::Color trousers{.075F,.095F,.13F,clothes[3]};
-    constexpr std::array<product::Color,4> skins{{{.72F,.52F,.38F,1},{.48F,.30F,.20F,1},
-        {.82F,.65F,.50F,1},{.32F,.20F,.14F,1}}};
-    auto skin = skins[(actor.stable_id >> 2U) % skins.size()];
-    skin[3] = clothes[3];
-    const product::Color shoes{.028F,.032F,.037F,clothes[3]};
-    const auto limb = [&](product::Point a, product::Point b, double radius,
-        product::Color tint) {
-        product::Point center{}, axis{};
-        double squared_length = 0;
-        for (unsigned k = 0; k < 3; ++k) {
-            center[k] = (a[k] + b[k]) * .5;
-            axis[k] = b[k] - a[k];
-            squared_length += axis[k] * axis[k];
-        }
-        product::person_volume(builder, center,
-            {radius, std::sqrt(squared_length) * .5 + radius, radius},
-            tint, axis, sides, 3);
-    };
-    product::person_volume(builder, {0,1.05,0}, {.145,.32,.22},
-        clothes, {0,1,0}, sides, 3);
-    product::person_volume(builder, {0,1.53,0}, {.12,.19,.135},
-        skin, {0,1,0}, sides, lod == 1U ? 4U : 3U);
-    for (const bool right : {false, true}) {
-        const auto foot = product::walking_foot(actor.travelled_metres, right);
-        const double side = right ? 1.0 : -1.0;
-        limb({0,.80,side*.09}, {foot.x,.10+foot.lift,side*.09}, .075, trousers);
-        const auto activity=splitmix64(actor.stable_id)%6U;
-        const product::Point wrist=right && activity==3U ? product::Point{.31,1.30,.13} :
-            right && activity==4U ? product::Point{.22,1.41,.25} :
-            right && activity==5U ? product::Point{.06,.88,.30} :
-            product::Point{-foot.x*.55,.83,side*.25};
-        limb({0,1.25,side*.23}, wrist, .061, clothes);
-        if (lod == 1U)
-            product::person_volume(builder, {foot.x+.045,.07+foot.lift,side*.09},
-                {.14,.055,.07}, shoes, {0,1,0}, 4, 3);
-    }
-}
-
-void append_pedestrian_identity(product::Builder& builder, const ActorCandidate& actor,
-    std::uint32_t lod) {
-    if (lod == 2U) return;
-    const auto palette = splitmix64(actor.stable_id) % 6U;
-    const float alpha = static_cast<float>(std::clamp(actor.alpha,0.0,1.0));
-    const unsigned sides = lod == 0U ? 8U : 4U;
-    if (palette == 0U) {
-        // Office briefcase, carried low so it remains distinct from a bag.
-        product::person_volume(builder,{.025,.64,.31},{.16,.19,.055},
-            {.055F,.068F,.083F,alpha},{0,1,0},sides,3);
-    } else if (palette == 1U) {
-        // School backpack. Its depth is visible even from a shallow camera.
-        product::person_volume(builder,{-.175,1.12,0},{.105,.25,.17},
-            {.085F,.105F,.15F,alpha},{0,1,0},sides,3);
-    } else if (palette == 2U) {
-        // A modest brim gives the older civilian cohort a different profile.
-        product::person_volume(builder,{.025,1.725,0},{.13,.027,.145},
-            {.31F,.30F,.27F,alpha},{0,1,0},sides,3);
-    } else if (palette == 3U) {
-        // A phone held above the bent wrist, with a separate pale screen.
-        // Both casing and screen are closed thin solids: the pedestrian
-        // compact LOD contract deliberately disallows open floating inlays.
-        const auto solid=[&](double x,double y,double z,double hx,double hy,double hz,
-                             product::Color tint) {
-            for(unsigned axis=0;axis<3U;++axis)for(double side:{-1.0,1.0}) {
-                const unsigned a=(axis+1U)%3U,c=(axis+2U)%3U;
-                const product::Point center{x,y,z},half{hx,hy,hz};
-                const auto first=static_cast<std::uint32_t>(builder.mesh.vertices.size());
-                product::Point normal{};normal[axis]=side;
-                for(const auto uv:std::array<std::array<double,2>,4>{{{-1,-1},{1,-1},{1,1},{-1,1}}}) {
-                    auto p=center;p[axis]+=side*half[axis];p[a]+=uv[0]*half[a];p[c]+=uv[1]*half[c];
-                    builder.vertex(p,normal,tint);
-                }
-                if(side>0)builder.mesh.indices.insert(builder.mesh.indices.end(),
-                    {first,first+1U,first+2U,first,first+2U,first+3U});
-                else builder.mesh.indices.insert(builder.mesh.indices.end(),
-                    {first,first+2U,first+1U,first,first+3U,first+2U});
-            }
-        };
-        solid(.322,1.36,.130,.006,.060,.036,{.025F,.031F,.038F,alpha});
-        solid(.329,1.361,.130,.001,.047,.028,{.30F,.43F,.48F,alpha});
-    } else if (palette == 4U) {
-        // Open sun/rain umbrella: ribs and a shallow faceted canopy preserve
-        // the recognisable silhouette at normal street-camera distances.
-        product::person_volume(builder,{.22,1.78,.25},{.011,.40,.011},
-            {.39F,.42F,.43F,alpha},{0,1,0},sides,3);
-        const unsigned segments=lod==0U?12U:8U;
-        for(unsigned i=0;i<segments;++i) {
-            const auto a=i*2.0*std::numbers::pi/segments;
-            const auto c=(i+1U)*2.0*std::numbers::pi/segments;
-            const product::Point center{.22,2.20,.25};
-            const product::Point underside{.22,2.175,.25};
-            const product::Point p{.22+.59*std::cos(a),2.00,.25+.59*std::sin(a)};
-            const product::Point q{.22+.59*std::cos(c),2.00,.25+.59*std::sin(c)};
-            const product::Color canopy{.36F,.40F,.47F,alpha};
-            builder.triangle(center,q,p,canopy);builder.triangle(underside,p,q,canopy);
-        }
-    } else {
-        // White translucent-looking shopping sack stays opaque for the
-        // actor interpolation path. Thin handle loops join it to the hand.
-        product::person_volume(builder,{.06,.60,.30},{.15,.21,.075},
-            {.78F,.77F,.69F,alpha},{0,1,0},sides,4);
-        for(double side:{-.075,.075})
-            product::person_volume(builder,{.06+side,.805,.30},{.012,.081,.012},
-                {.76F,.75F,.67F,alpha},{0,1,0},4U,3U);
-    }
-}
-
 void append_actor(RoadRenderMesh& mesh, const ActorCandidate& actor,
     ActivityTerrain& terrain, std::uint32_t lod = 0U) {
     const auto& sample = actor.pose.sample;
@@ -906,11 +796,8 @@ void append_actor(RoadRenderMesh& mesh, const ActorCandidate& actor,
         const auto lighting_metadata = road_lighting_metadata(actor);
         product::Builder person{mesh,x,elevation,z,heading,road_activity_actor_visual_code,
             lighting_profile,lighting_metadata,road_lateral,static_cast<float>(actor.pose.segment_distance)};
-        if (lod == 0U)
-            product::append_pedestrian(person,actor.travelled_metres,actor.stable_id,color,true,
-                static_cast<unsigned>(splitmix64(actor.stable_id)%6U));
-        else append_pedestrian_lod(person,actor,color,lod);
-        append_pedestrian_identity(person,actor,lod);
+        product::append_citizen(person,actor.travelled_metres,
+            product::citizen_appearance_for_id(actor.stable_id),lod,color[3]);
         return;
     }
 
@@ -1314,10 +1201,7 @@ RoadRenderMesh build_representative_road_activity(
         {0.52F,0.55F,0.56F,1.0F}, {0.11F,0.12F,0.13F,1.0F},
         {0.18F,0.20F,0.22F,1.0F}, {0.62F,0.64F,0.63F,1.0F},
         {0.48F,0.12F,0.10F,1.0F}, {0.08F,0.20F,0.34F,1.0F}}};
-    constexpr std::array<std::array<float, 4>, 6U> pedestrian_colors{{
-        {0.15F,0.19F,0.25F,1.0F}, {0.16F,0.27F,0.42F,1.0F},
-        {0.54F,0.49F,0.39F,1.0F}, {0.29F,0.43F,0.30F,1.0F},
-        {0.54F,0.27F,0.26F,1.0F}, {0.65F,0.64F,0.60F,1.0F}}};
+
 
     std::vector<ActorCandidate> vehicle_candidates;
     std::vector<ActorCandidate> pedestrian_candidates;
@@ -1451,11 +1335,10 @@ RoadRenderMesh build_representative_road_activity(
                     pose.endpoint_alpha*boundary_alpha(pose.sample.point, render_bounds,
                         config.boundary_fade_distance));
                 if (alpha < 0.01) continue;
-                const auto color_index = static_cast<std::size_t>(splitmix64(stable_id) %
-                    pedestrian_colors.size());
+                const auto appearance = product::citizen_appearance_for_id(stable_id);
                 pedestrian_candidates.push_back({stable_id,
                     splitmix64(stable_id ^ 0x5045445052494FULL), segment_id, pose, alpha,
-                    true, false, 0U, pedestrian_colors[color_index]});
+                    true, false, 0U, product::citizen_palettes[appearance].clothes});
                 pedestrian_candidates.back().travelled_metres=motion.travelled_metres;
                 pedestrian_candidates.back().previous_travelled_metres=previous_metres;
                 pedestrian_candidates.back().destination_segment=route.count>0U ? route.legs[route.count-1U].segment : segment_id;
@@ -1693,16 +1576,14 @@ RoadRenderMesh build_representative_road_activity(
         std::size_t authored_mid_count = 0U;
         for (std::size_t index = 0; index < actor_count; ++index) {
             const auto& actor = actor_at(instance_order[index]);
-            const auto phase = actor.pedestrian ?
-                static_cast<std::uint32_t>(std::floor(actor.travelled_metres * 2.0)) & 7U :
+            auto lod = actor_lod(actor);
+            const auto phase = actor.pedestrian ? product::citizen_gait_phase(actor.travelled_metres,lod) :
                 static_cast<std::uint32_t>(std::floor(actor.travelled_metres * 1.25)) & 3U;
-            const auto palette = actor.pedestrian ? static_cast<std::uint32_t>(
-                splitmix64(actor.stable_id) % 6U) : 0U;
+            const auto appearance = actor.pedestrian ? product::citizen_appearance_for_id(actor.stable_id) : 0U;
             const auto semantic_key = actor.pedestrian ?
                 road_actor_vehicle_templates_per_lod +
-                    (config.authored_pedestrians ? 0U : palette * 8U + phase) :
+                    (config.authored_pedestrians ? 0U : appearance * product::citizen_gait_phase_count + phase) :
                 static_cast<std::uint32_t>(actor.vehicle_style) * 4U + phase;
-            auto lod = actor_lod(actor);
             if (config.authored_pedestrians && actor.pedestrian) {
                 if (lod == 0U && authored_near_count >=
                     config.maximum_authored_near_pedestrians) lod = 1U;
@@ -1726,6 +1607,11 @@ RoadRenderMesh build_representative_road_activity(
             if (inserted) {
                 const auto create_template = [&] {
                     auto template_actor = actor;
+                    // A shared pose is canonical for its key, never whichever
+                    // actor happened to populate the cache first. Fewer phases
+                    // at distance keep the realized citizen cache to 140 meshes.
+                    if (actor.pedestrian) template_actor.travelled_metres =
+                        product::citizen_gait_metres(phase,lod);
                     // Compact transforms have no steering field. Only the
                     // first actor creating a shared wheel/gait template uses
                     // this curvature, so do not sample two extra route poses
@@ -1749,6 +1635,25 @@ RoadRenderMesh build_representative_road_activity(
                     mutable_template = std::make_shared<RoadRenderMesh>();
                     if (authored_template)
                         *mutable_template = *config.authored_pedestrians->lods[lod];
+                    else if (actor.pedestrian) {
+                        // Build a shared citizen directly in its own frame.
+                        // World float coordinates and packed world normals
+                        // lose precision when translated/rotated back at a
+                        // distant first actor. Keep the existing road-light
+                        // metadata, with fade supplied only by the instance.
+                        const auto& segment=*actor.pose.segment;
+                        const auto road_half_width=(actor.road_width>0?
+                            actor.road_width:profile_width(segment.profile))*.5;
+                        const auto offset=actor_pedestrian_offset(actor);
+                        const auto original_offset=actor.pose.reverse?-offset:offset;
+                        product::Builder person{*mutable_template,0,0,0,0,
+                            road_activity_actor_visual_code,road_visual_profile_code(segment.profile),
+                            road_lighting_metadata(actor),static_cast<float>(std::clamp(
+                                original_offset/road_half_width,-1.25,1.25)),
+                            static_cast<float>(actor.pose.segment_distance)};
+                        product::append_citizen(person,template_actor.travelled_metres,
+                            appearance,lod);
+                    }
                     else
                         append_actor(*mutable_template, template_actor, height_sampler, lod);
                     generated_template = true;
@@ -1781,7 +1686,7 @@ RoadRenderMesh build_representative_road_activity(
             const auto yaw = std::atan2(sample.tangent.y, sample.tangent.x);
             auto& group = output_instances->groups[found->second];
             if (generated_template) {
-                if (!authored_template) {
+                if (!authored_template && !actor.pedestrian) {
                 const auto cosine = std::cos(yaw), sine = std::sin(yaw);
                 std::size_t vertex_index = 0U;
                 for (auto& vertex : mutable_template->vertices) {
@@ -1834,7 +1739,7 @@ RoadRenderMesh build_representative_road_activity(
             instance.previous_position = instance.position;
             instance.previous_yaw = instance.yaw;
             instance.tint = actor.color;
-            // Pedestrian templates are already keyed by clothing palette;
+            // Pedestrian templates are already keyed by complete appearance;
             // preserve authored skin, hair and accessory colours.
             if (actor.pedestrian)
                 instance.tint[0] = instance.tint[1] = instance.tint[2] = 1.0F;
@@ -2068,6 +1973,15 @@ RoadRenderMesh build_representative_road_activity(
     metrics.centerline_bytes = geometry.bytes;
     if (output_metrics != nullptr) *output_metrics = metrics;
     validate_geometry(mesh,0U,"build-completed",0U);
+    return mesh;
+}
+
+RoadRenderMesh build_road_citizen_style_specimen(std::uint32_t appearance,
+    std::uint32_t lod, double metres) {
+    RoadRenderMesh mesh;
+    if (appearance >= product::citizen_appearance_count || !std::isfinite(metres)) return mesh;
+    product::Builder person{mesh,0,0,0,0,road_activity_actor_visual_code};
+    product::append_citizen(person,metres,appearance,std::min(lod,2U));
     return mesh;
 }
 

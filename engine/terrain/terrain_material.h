@@ -107,6 +107,12 @@ void unpack_terrain_visual(std::uint8_t packed, bool& near_water, WaterBodyType&
 [[nodiscard]] bool unpack_terrain_visual_land_cover(std::uint8_t packed,
     TerrainLandCover& land_cover) noexcept;
 
+// Shared CPU/render packing contract. Width is horizontal metres; elevation
+// eligibility is relative to the actual adjacent water body, including lakes.
+[[nodiscard]] float terrain_shore_width(TerrainFixture fixture, WaterBodyType type) noexcept;
+[[nodiscard]] float terrain_shore_elevation_proximity(float height, float water_level,
+    WaterBodyType type) noexcept;
+
 [[nodiscard]] float terrain_hash01(float world_x, float world_z, std::uint64_t seed, float scale) noexcept;
 [[nodiscard]] float terrain_slope_degrees(float normal_x, float normal_y, float normal_z) noexcept;
 [[nodiscard]] float terrain_material_lod(float camera_world_height) noexcept;

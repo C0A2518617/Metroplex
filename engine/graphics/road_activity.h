@@ -2,6 +2,7 @@
 
 #include "engine/graphics/road_render.h"
 #include "engine/transport/road_network_source.h"
+#include "shaders/road_actor_layout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -238,20 +239,6 @@ struct RoadActorInstanceScene {
         projected_pixels >= mid_pixels ? 1U : 2U;
 }
 
-inline constexpr std::uint32_t road_actor_vehicle_templates_per_lod = 7U * 4U;
-inline constexpr std::uint32_t road_actor_templates_per_lod =
-    road_actor_vehicle_templates_per_lod + 6U * 8U;
-inline constexpr std::uint32_t road_actor_authored_pedestrian_base =
-    3U * road_actor_templates_per_lod;
-inline constexpr std::uint32_t road_actor_template_count =
-    road_actor_authored_pedestrian_base + 3U;
-
-[[nodiscard]] inline constexpr bool road_actor_instance_template_is_vehicle(
-    std::uint32_t template_key) noexcept {
-    return template_key < road_actor_authored_pedestrian_base &&
-        template_key % road_actor_templates_per_lod < road_actor_vehicle_templates_per_lod;
-}
-
 class RoadActivityCache {
 public:
     RoadActivityCache();
@@ -287,6 +274,10 @@ private:
     RoadActorInstanceScene* output_instances = nullptr);
 
 [[nodiscard]] RoadRenderMesh build_road_vehicle_style_specimen(std::uint8_t style);
+
+// The same ten procedural appearances used by normal moving road citizens.
+[[nodiscard]] RoadRenderMesh build_road_citizen_style_specimen(std::uint32_t appearance,
+    std::uint32_t lod = 0U, double metres = 0.0);
 
 // Full-size {width, length} including mirrors/bumpers, measured from the near
 // production mesh. Styles 0..6 are traffic; 7 is the police-facility patrol car.

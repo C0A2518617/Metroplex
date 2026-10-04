@@ -110,6 +110,10 @@ struct RailVehicleRuntime::RoutePlan {
     std::vector<RailStationId> source_stops;
     std::vector<RailServiceStop> source_stop_points;
     std::vector<std::uint8_t> source_stopping_pattern;
+    std::vector<double> stop_route_metres;
+    std::vector<double> segment_start_metres;
+    std::vector<double> segment_start_seconds;
+    std::vector<double> stop_route_seconds;
 };
 
 RailVehicleRuntime::StationAnchor RailVehicleRuntime::station_anchor_at(
@@ -264,14 +268,19 @@ bool RailVehicleRuntime::restore_persistent_state(const RailNetwork& network,
             persistent.vehicles.end(), [&](const RailVehicleState& source) {
                 const auto source_index = static_cast<std::size_t>(
                     &source - persistent.vehicles.data());
-                return used[source_index] == 0U &&
-                    source.service_id == destination.service_id &&
-                    source.trainset_index == destination.trainset_index;
+                return used[source_index] == 0U && source.service_id == destination.service_id;
             });
         if (found == persistent.vehicles.end())
             return fail_restore("saved rail vehicle identity is missing or duplicated");
         const auto source_index = static_cast<std::size_t>(
             found - persistent.vehicles.begin());
+        if (found->trainset_index >= config_.maximum_trainsets_per_service)
+            return fail_restore("saved rail vehicle identity is out of range");
+        for (std::size_t prior = 0U; prior < persistent.vehicles.size(); ++prior) {
+            if (used[prior] != 0U && persistent.vehicles[prior].service_id == found->service_id &&
+                persistent.vehicles[prior].trainset_index == found->trainset_index)
+                return fail_restore("saved rail vehicle identity is duplicated");
+        }
         used[source_index] = 1U;
         const auto plan_index = candidate.vehicle_plan_indices_[index];
         if (plan_index >= candidate.plans_.size() ||
@@ -311,6 +320,7 @@ bool RailVehicleRuntime::restore_persistent_state(const RailNetwork& network,
             candidate.plans_[candidate.vehicle_plan_indices_[index]],
             candidate.states_[index], candidate.poses_[index]);
     }
+    ++binding_revision_;
     plans_ = std::move(candidate.plans_);
     vehicle_plan_indices_ = std::move(candidate.vehicle_plan_indices_);
     states_ = std::move(candidate.states_);
@@ -608,10 +618,14 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
     // centre take the legal centre -> platform -> centre detour, rather than
     // losing the intermediate platform because the endpoints happen to be
     // the same node.
+    candidate.stop_route_metres.assign(candidate.source_stops.size(), 0.0);
+    double expanded_metres = 0.0;
     std::size_t next_stop = 1U;
     const auto visit_node = [&](RailNodeId node_id) {
         while (next_stop < candidate.source_stop_points.size() &&
-            candidate.source_stop_points[next_stop].stop_node_id == node_id) ++next_stop;
+            candidate.source_stop_points[next_stop].stop_node_id == node_id) {
+            candidate.stop_route_metres[next_stop++] = expanded_metres;
+        }
     };
     bool too_many_segments = false;
     const auto append_segment = [&](RailEdgeId edge_id, RailNodeId start_node_id,
@@ -632,6 +646,7 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
             starts_at_edge_from, legacy_station_access,
             station_anchor_at(network, start_node_id, edge->id),
             station_anchor_at(network, end_node_id, edge->id)});
+        expanded_metres += edge->length;
         current_node = end_node_id;
         visit_node(current_node);
         return true;
@@ -686,8 +701,25 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
         return result;
     }
 
-    for (const auto& segment : candidate.segments)
+    double route_seconds = 0.0;
+    for (const auto& segment : candidate.segments) {
+        candidate.segment_start_metres.push_back(candidate.total_length_metres);
+        candidate.segment_start_seconds.push_back(route_seconds);
         candidate.total_length_metres += segment.length;
+        route_seconds += segment.length / std::min(segment.maximum_speed_metres_per_second,
+            limited_speed_mps(candidate.motion.maximum_speed_kmh));
+    }
+    std::size_t timing_segment = 0U;
+    for (const double metres : candidate.stop_route_metres) {
+        while (timing_segment + 1U < candidate.segments.size() &&
+            candidate.segment_start_metres[timing_segment + 1U] < metres)
+            ++timing_segment;
+        const auto& segment = candidate.segments[timing_segment];
+        candidate.stop_route_seconds.push_back(candidate.segment_start_seconds[timing_segment] +
+            (metres - candidate.segment_start_metres[timing_segment]) /
+            std::min(segment.maximum_speed_metres_per_second,
+                limited_speed_mps(candidate.motion.maximum_speed_kmh)));
+    }
     if (!finite_positive(candidate.total_length_metres)) {
         result.status = RailVehicleBindStatus::InvalidRouteGeometry;
         return result;
@@ -725,6 +757,7 @@ RailVehicleBindResult RailVehicleRuntime::bind_service(const RailNetwork& networ
     if (existing != plans_.end()) erase_plan(static_cast<std::size_t>(existing - plans_.begin()));
 
     const auto plan_index = plans_.size();
+    ++binding_revision_;
     plans_.push_back(std::move(candidate));
     for (std::uint32_t trainset_index = 0U; trainset_index < plans_.back().trainsets;
         ++trainset_index) {
@@ -804,7 +837,104 @@ bool RailVehicleRuntime::unbind_service(RailServiceId service_id) {
     return true;
 }
 
+bool RailVehicleRuntime::remove_trainset(RailNetwork& network,
+    RailServiceId service_id, std::uint32_t trainset_index) {
+    const auto* service = find_service(network, service_id);
+    const auto found = std::find_if(states_.begin(), states_.end(), [&](const auto& state) {
+        return state.service_id == service_id && state.trainset_index == trainset_index;
+    });
+    if (service == nullptr || found == states_.end() || service->assigned_trainsets == 0U)
+        return false;
+    const auto index = static_cast<std::size_t>(found - states_.begin());
+    const auto plan_index = vehicle_plan_indices_[index];
+    if (plan_index >= plans_.size() || plans_[plan_index].trainsets != service->assigned_trainsets ||
+        !plan_matches_service(network, plans_[plan_index], *service)) return false;
+    const auto remaining = service->assigned_trainsets - 1U;
+    if (!network.assign_trainsets(service_id, remaining)) return false;
+    if (remaining == 0U) {
+        (void)network.set_service_state(service_id, RailOperatingState::Suspended);
+        erase_plan(plan_index);
+        return true;
+    }
+    ++binding_revision_;
+    --plans_[plan_index].trainsets;
+    const auto erase_index = [index](auto& values) {
+        values.erase(values.begin() + static_cast<std::ptrdiff_t>(index));
+    };
+    erase_index(states_); erase_index(poses_); erase_index(vehicle_plan_indices_);
+    erase_index(movement_authorities_); erase_index(reversal_permissions_);
+    // Keep sparse identities: legacy double-track poses use the ID parity to
+    // select their physical running track. Renumbering changes real positions.
+    // Rail v13 reuses the saved u32 identity; no additional fields are needed.
+    compute_movement_authorities();
+    for (std::size_t i = 0U; i < states_.size(); ++i) {
+        states_[i].movement_authority_metres = movement_authorities_[i];
+        update_pose(network, plans_[vehicle_plan_indices_[i]], states_[i], poses_[i]);
+    }
+    return true;
+}
+
+std::vector<RailVehicleStopEstimate> RailVehicleRuntime::station_timeline(
+    const RailNetwork& network, std::size_t vehicle_index) const {
+    std::vector<RailVehicleStopEstimate> result;
+    if (vehicle_index >= states_.size() || vehicle_index >= poses_.size() ||
+        !poses_[vehicle_index].valid) return result;
+    const auto& state = states_[vehicle_index];
+    const auto& pose = poses_[vehicle_index];
+    const auto& plan = plans_[vehicle_plan_indices_[vehicle_index]];
+    const auto* service = find_service(network, state.service_id);
+    if (service == nullptr || service->state != RailOperatingState::Active ||
+        state.route_index >= plan.segments.size() ||
+        service->route_edges != plan.source_route_edges) return result;
+    const auto& segment = plan.segments[state.route_index];
+    const double cap = std::min(limited_speed_mps(plan.motion.maximum_speed_kmh),
+        segment.maximum_speed_metres_per_second);
+    const double current_metres = plan.segment_start_metres[state.route_index] +
+        state.metres_along_route_edge;
+    const double current_seconds = plan.segment_start_seconds[state.route_index] +
+        state.metres_along_route_edge / cap;
+    double elapsed = std::max(0.0, state.dwell_remaining_seconds);
+    double previous_seconds = current_seconds;
+    double initial_speed = std::clamp(state.speed_metres_per_second, 0.0, cap);
+    bool next = true;
+    result.reserve(plan.source_stops.size());
+    for (std::size_t ordinal = 0U; ordinal < plan.source_stops.size(); ++ordinal) {
+        const auto i = state.travelling_forward ? ordinal : plan.source_stops.size() - 1U - ordinal;
+        if (plan.source_stopping_pattern[i] == 0U) continue;
+        RailVehicleStopEstimate row{};
+        row.station_id = plan.source_stops[i];
+        if (pose.dwelling && row.station_id == state.dwelling_station_id) {
+            row.status = RailVehicleStopStatus::Current;
+            row.eta_seconds = 0.0;
+        } else if ((state.travelling_forward && plan.stop_route_metres[i] < current_metres - position_epsilon) ||
+            (!state.travelling_forward && plan.stop_route_metres[i] > current_metres + position_epsilon) ||
+            (std::abs(plan.stop_route_metres[i] - current_metres) <= position_epsilon &&
+                row.station_id != pose.next_station_id)) {
+            row.status = RailVehicleStopStatus::Past;
+        } else {
+            row.status = next ? RailVehicleStopStatus::Next : RailVehicleStopStatus::Future;
+            next = false;
+            // Route speed limits give the cruise component. Acceleration and
+            // braking add the lost time relative to cruise, then known dwell.
+            // This is deliberately an ETA approximation, not a second runtime
+            // simulation or an absolute clock tied to the solar display.
+            const double cruise = std::abs(plan.stop_route_seconds[i] - previous_seconds);
+            const double acceleration = (cap - initial_speed) * (cap - initial_speed) /
+                (2.0 * plan.motion.acceleration_metres_per_second_squared * cap);
+            const double braking = cap / (2.0 * plan.motion.deceleration_metres_per_second_squared);
+            elapsed += cruise + acceleration + braking;
+            if (!pose.signal_held && std::isfinite(elapsed)) row.eta_seconds = elapsed;
+            elapsed += config_.station_dwell_seconds;
+            previous_seconds = plan.stop_route_seconds[i];
+            initial_speed = 0.0;
+        }
+        result.push_back(row);
+    }
+    return result;
+}
+
 void RailVehicleRuntime::clear() noexcept {
+    ++binding_revision_;
     plans_.clear();
     vehicle_plan_indices_.clear();
     states_.clear();
@@ -814,6 +944,7 @@ void RailVehicleRuntime::clear() noexcept {
 }
 
 void RailVehicleRuntime::erase_plan(std::size_t index) {
+    ++binding_revision_;
     std::size_t destination = 0U;
     for (std::size_t source = 0U; source < vehicle_plan_indices_.size(); ++source) {
         const auto source_plan_index = vehicle_plan_indices_[source];
@@ -840,11 +971,14 @@ void RailVehicleRuntime::reset_plan_vehicles(const RailNetwork& network,
     const auto& plan = plans_[plan_index];
     double total_length = 0.0;
     for (const auto& segment : plan.segments) total_length += segment.length;
+    std::uint32_t ordinal = 0U;
     for (std::size_t vehicle_index = 0U; vehicle_index < states_.size(); ++vehicle_index) {
         if (vehicle_index >= vehicle_plan_indices_.size() ||
             vehicle_plan_indices_[vehicle_index] != plan_index) continue;
         const auto elapsed = states_[vehicle_index].fixed_ticks_elapsed;
-        const auto trainset_index = states_[vehicle_index].trainset_index;
+        // Binding/topology rebuilds deliberately create a new dense fleet.
+        // A deletion never calls this path, so its surviving IDs stay stable.
+        const auto trainset_index = ordinal++;
         RailVehicleState state{};
         state.service_id = plan.service_id;
         state.trainset_index = trainset_index;
@@ -1600,6 +1734,7 @@ RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
         const auto rebuilt = make_plan(network, plans_[plan_index].service_id,
             plans_[plan_index].motion, plans_[plan_index].trainsets, replacement);
         if (!rebuilt.success()) continue;
+        ++binding_revision_;
         plans_[plan_index] = std::move(replacement);
         reset_plan_vehicles(network, plan_index);
     }

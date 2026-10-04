@@ -14,13 +14,13 @@ cbuffer SceneLightConstants : register(b3) {
     float4 decalTuning; // decal distance/intensity, vegetation LOD scale, terrain macro colour
     float4 disasterShake; // epicentre x/z, radius metres, event strength
     float4 disasterTuning; // phase radians, building sway gain, terrain relief, night windows
-    float4 waterTuning; // wave normal detail, small roadside prop fade distance
+    float4 waterTuning; // wave detail, small prop fade distance, signal seconds, visual seconds
     float4 nightDensity0; // residential, commercial, industrial, office
     float4 nightDensity1; // mixed use, near/far emission density, night ambient scale
     float4 disasterWaveGeometry; // centre x/z, front radius, front width
     float4 disasterWaveEffects; // strength, phase, explosion centre x/z
     float4 disasterExplosion; // radius, strength, phase, reserved
-    float4 vegetationTuning; // per-tree colour variation, far terrain blend
+    float4 vegetationTuning; // tree colour, far blend, environment quality 0..3, cloud coverage
 };
 
 float disasterWaveCrest(float2 worldXZ) {

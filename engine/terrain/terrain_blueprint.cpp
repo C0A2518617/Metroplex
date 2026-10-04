@@ -1263,6 +1263,8 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
             const double shore_t = smoothstep(0.0, nearby_lake->shoreline_width,
                 shore_distance);
             result.river_bank_distance = shore_distance;
+            // Retain the adjacent body kind on dry banks for material selection.
+            result.water_kind = TerrainWaterKind::Lake;
             result.water_surface = nearby_lake->water_surface;
             result.moisture = std::max(result.moisture, 0.92 - shore_t * 0.34);
             result.landform = TerrainLandform::Floodplain;
@@ -1495,6 +1497,8 @@ TerrainBlueprintSample TerrainBlueprint::sample_preview(double world_x, double w
                 (2.0 + bank_noise * 0.35) * smoothstep(0.0, beach_width, shore_distance);
             height = std::lerp(beach, height, smoothstep(beach_width, width, shore_distance));
             result.river_bank_distance = shore_distance;
+            // Retain the adjacent body kind on dry banks for material selection.
+            result.water_kind = TerrainWaterKind::Lake;
             result.water_surface = nearby_lake->water_surface;
             result.landform = TerrainLandform::Floodplain;
             result.land_cover = shore_distance < beach_width ? TerrainLandCover::Wetland : TerrainLandCover::OpenLand;

@@ -19,6 +19,9 @@ inline void append_industrial_smoke(RoadRenderMesh& mesh,float x,float y,float z
             v.color[0]=v.color[1]=v.color[2]=.5F;v.color[3]=1;
             v.road_coordinates[0]=corner[0];v.road_coordinates[1]=corner[1];
             v.road_profile=(seed+p*65536U/std::max(1U,count))&65535U;
+            // All puffs from this outlet share a stable velocity/curl seed;
+            // stratified ages keep a low-activity stack continuously attached.
+            v.road_flags=seed*2654435761U;
             v.asset_material=industrial_smoke_marker;
             mesh.vertices.push_back(v);
         }

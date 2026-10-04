@@ -80,6 +80,15 @@ int main() {
     CHECK(target && std::abs(target->x-50)<.001 && std::abs(target->z-100)<.001);
     CHECK(!metroplex::ui::road_focus_target(roads,1234567));
     using metroplex::ui::validate_web_message;
+    for (const auto* action : {"clear", "delete", "cabView"})
+        CHECK(validate_web_message(std::string{"{\"type\":\"trainSelection\",\"action\":\""} + action +
+            "\",\"selectionToken\":\"train-12\"}").accepted);
+    CHECK(!validate_web_message(R"({"type":"trainSelection","action":"delete"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"trainSelection","action":"delete","selectionToken":""})").accepted);
+    CHECK(!validate_web_message(R"({"type":"trainSelection","action":"delete","selectionToken":12})").accepted);
+    CHECK(!validate_web_message(R"({"type":"trainSelection","action":"replace","selectionToken":"train-12"})").accepted);
+    CHECK(!validate_web_message(R"({"type":"trainSelection","action":"delete","selectionToken":"train-12","serviceId":1})").accepted);
+
     // A meltdown identifies a real generator; its radius and kind are native authority.
     CHECK(validate_web_message(R"({"type":"utilityFacility","kind":"NuclearPowerPlant"})").accepted);
     CHECK(validate_web_message(R"({"type":"disaster","action":"meltdown","generatorId":1,"severity":0.01})").accepted);

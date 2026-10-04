@@ -524,22 +524,23 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         smoothstep(12.0f, 33.0f, slope_deg) * .48f);
     soil_f = min(soil_f, 1.0f - rock_f);
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
-    const bool height_shore_allowed = input.shoreDistance < 0 &&
-        (fixture == 3 || fixture == 4 || fixture == 5 || fixture == 6);
-    const float height_shore = height_shore_allowed ?
-        (1.0f - smoothstep(0.05f, max(0.5f, shore_width), max(0.0f, altitude))) : 0.0f;
-    // Coarse overview vertices interpolate the packed 3-bit proximity over a
-    // large footprint. Narrow only the material response at distance; water
-    // classification below keeps using the unmodified packed value.
-    // Keep the same material boundary at every zoom. World-space deposits
-    // break up parallel shoreline stripes, never the actual water geometry.
-    const float shore_patch = cinemaNoise(input.worldPosition.xz / 27.0f + 31.0f);
-    const float shore_grain = cinemaNoise(input.worldPosition.xz / 5.3f - 9.0f);
-    const float material_shore = input.shoreDistance >= 0 ?
-        1.0f-smoothstep(1.0f, 5.0f+shore_patch*12.0f+shore_grain*2.0f,input.shoreDistance) :
-        smoothstep(0.10f + shore_patch * 0.22f,0.60f + shore_grain * 0.08f, shore_packed);
-    const float material_height_shore = height_shore * (1.0f - lod);
-    float shore_f = saturate(max(material_height_shore, material_shore) * (1.0f - rock_f * 0.65f));
+    // Proximity includes height above the actual local water surface, including
+    // elevated lakes. Low global altitude alone must never create sand. Keep
+    // the same world-space deposit field at every terrain LOD and edit.
+    const float shore_patch=terrain_hash01(input.worldPosition.xz,seed^0x53484f52U,36.0f);
+    const float shore_grain=terrain_hash01(input.worldPosition.xz,seed^0x42454143U,9.0f);
+    const float shore_fraction=.66f+.24f*shore_patch+.10f*shore_grain;
+    const float shore_distance=input.shoreDistance>=0 ?
+        max(input.shoreDistance/max(1.0f,water_type==3U?22.0f:shore_width),1.0f-shore_packed) :
+        1.0f-shore_packed;
+    const float shore_slope=1.0f-smoothstep(water_type==3U?10.0f:12.0f,
+        water_type==3U?25.0f:28.0f,slope_deg);
+    float shore_f=water_type!=0U ?
+        (1.0f-smoothstep(.03f,shore_fraction,shore_distance))*shore_slope : 0.0f;
+    const float shore_apron=water_type!=0U ? .30f*
+        (1.0f-smoothstep(.10f,1.0f,shore_distance))*shore_slope*
+        (1.0f-shore_f)*(1.0f-rock_f) : 0.0f;
+    soil_f=min(1.0f-rock_f,soil_f+shore_apron);
     // Steep outer bends and scarps expose soil/rock; low, concave banks can
     // keep the deposited silt. The water edge stays damp in both cases.
     if (water_type == 3U) {
@@ -1038,7 +1039,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 -normalize(cameraRow2.xyz);
             lit=cinemaWater(input.worldPosition.xz,overviewView,
                 sun,sunColor,daylight,nightFactor,clipMaxZ,input.waterDepth,
-                waterTuning.x);
+                waterTuning.x,weatherWetness(),vegetationTuning.w,
+                uint(vegetationTuning.z),water_type);
         }
         if (national_lod < .001f && (fixture == 5U || fixture == 6U))
             lit = max(lit, float3(0.035f, 0.085f, 0.155f));

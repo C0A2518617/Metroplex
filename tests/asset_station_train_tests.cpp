@@ -534,15 +534,19 @@ int main() {
         const auto local=graphics::build_parked_road_vehicle_visual(style,0,0,0,0);
         const auto moved=graphics::build_parked_road_vehicle_visual(style,17,-9,2,std::numbers::pi*.5);
         CHECK(local.vertices.size()==moved.vertices.size() && local.indices==moved.indices);
-        std::array<std::size_t,6> materials{};
+        std::array<std::size_t,(graphics::vehicle_material_satin_metal >> 10U) + 1U> materials{};
         for(std::size_t i=0;i<local.vertices.size();++i) {
             const auto& p=local.vertices[i];const auto& q=moved.vertices[i];
             CHECK(std::abs(q.position[0]-(17-p.position[2]))<.0001F);
             CHECK(std::abs(q.position[2]-(-9+p.position[0]))<.0001F);
             CHECK(std::abs(q.position[1]-(2+p.position[1]))<.0001F);
             if(local.structural_values[i]==graphics::road_activity_actor_visual_code) {
-                const auto material=graphics::vehicle_material_from(p.road_flags)>>10U;
-                CHECK(material<materials.size());++materials[material];
+                const auto flags = graphics::vehicle_material_from(p.road_flags);
+                CHECK(flags == graphics::vehicle_material_paint || flags == graphics::vehicle_material_glass ||
+                    flags == graphics::vehicle_material_rubber || flags == graphics::vehicle_material_plastic ||
+                    flags == graphics::vehicle_material_metal || flags == graphics::vehicle_material_satin_metal);
+                const auto material = flags >> 10U;
+                CHECK(material < materials.size()); ++materials[material];
             }
         }
         // A box truck has cab glazing and mirrors, while the van also has
@@ -1961,6 +1965,15 @@ int main() {
         dynamicTrainMetrics.additional_uploads == 1U);
     CHECK(dynamicTrainMesh.vertices.size() == dynamicTrainMetrics.vertices &&
         dynamicTrainMesh.indices.size() == dynamicTrainMetrics.indices);
+    graphics::RoadRenderMesh selectedTrainMesh;
+    const auto selectedTrainPose = verticalSlice.train_poses().front();
+    CHECK(verticalSlice.build_train_visuals(selectedTrainMesh, network, nullptr,
+        0U, ~0U, 1.0, nullptr, nullptr, selectedTrainPose.service_id, selectedTrainPose.trainset_index));
+    CHECK(selectedTrainMesh.vertices.size() == dynamicTrainMesh.vertices.size() +
+        verticalSlice.train_document().cars.size() * 288U);
+    CHECK(selectedTrainMesh.indices.size() == dynamicTrainMesh.indices.size() +
+        verticalSlice.train_document().cars.size() * 432U);
+
     // The placed stations above are authored at their saved elevation; use
     // the same unbound graph to exercise surface-render alignment instead.
     graphics::RoadRenderMesh unalignedSurfaceTrainMesh;
@@ -2042,6 +2055,33 @@ int main() {
         restoredGeneratedTrain.train_poses().front().valid ==
             restoredTrainPose.valid &&
         restoredGeneratedTrain.train_poses().front().x == restoredTrainPose.x);
+    {
+        rail::RailNetwork deletionNetwork;
+        CHECK(deletionNetwork.restore_persistent_state(network.capture_persistent_state(), &error));
+        CHECK(deletionNetwork.assign_trainsets(1U, 2U));
+        app::RailVerticalSliceRuntime deletionSlice;
+        CHECK(deletionSlice.restore_generated_train(publishedRef, 1U, deletionNetwork, &error));
+        for (std::uint32_t tick = 0U; tick < 20U; ++tick) deletionSlice.tick(deletionNetwork);
+        CHECK(deletionSlice.train_states().size() == 2U);
+        const auto survivor = deletionSlice.train_states()[1];
+        const auto survivorPose = deletionSlice.train_poses()[1];
+        const auto bindingRevision = deletionSlice.train_binding_revision();
+        CHECK(!deletionSlice.remove_trainset(deletionNetwork, 99U));
+        CHECK(deletionSlice.train_binding_revision() == bindingRevision);
+        CHECK(deletionSlice.remove_trainset(deletionNetwork, 0U));
+        CHECK(deletionSlice.train_binding_revision() != bindingRevision && deletionSlice.train_states().size() == 1U);
+        CHECK(deletionSlice.train_states()[0].fixed_ticks_elapsed == survivor.fixed_ticks_elapsed &&
+            deletionSlice.train_states()[0].trainset_index == survivor.trainset_index &&
+            deletionSlice.train_poses()[0].x == survivorPose.x && deletionSlice.train_poses()[0].z == survivorPose.z);
+        deletionSlice.tick(deletionNetwork);
+        CHECK(deletionSlice.train_states()[0].fixed_ticks_elapsed == survivor.fixed_ticks_elapsed + 1U);
+        CHECK(deletionSlice.train_states()[0].trainset_index == survivor.trainset_index);
+        CHECK(deletionSlice.remove_trainset(deletionNetwork, survivor.trainset_index));
+        CHECK(!deletionSlice.train_visible() && deletionSlice.train_poses().empty());
+        deletionSlice.tick(deletionNetwork);
+        CHECK(!deletionSlice.train_visible() && deletionSlice.train_poses().empty());
+        CHECK(!deletionSlice.remove_trainset(deletionNetwork, 0U));
+    }
     const auto preservedRevision = reloadedVerticalSlice.revision();
     CHECK(!reloadedVerticalSlice.generate_train({publishedRef.id, 999U}, 1,
         network, published, verticalTrainPath, &error));

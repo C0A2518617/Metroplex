@@ -117,17 +117,22 @@ struct TerrainRenderSampleMemo {
         const terrain::HydrologySnapshot* hydrology_snapshot,
         const terrain::WaterGeographySnapshot* water_snapshot, std::uint32_t render_step)
         : heightfield(source), hydrology(hydrology_snapshot), water(water_snapshot),
-          enabled(render_step <= 2U), shoreline_search_radius(render_step <= 2U ? 4 : 0) {}
+          enabled(render_step <= 2U || terrain::terrain_generator_is_blueprint(source.config().generator_version) ||
+              source.config().generator_version==terrain::terrain_generator_new200k_version) {
+        const auto preset=terrain::terrain_material_preset(source.config().fixture);
+        shoreline_width=std::max({preset.ocean_shore_width,preset.lake_shore_width,22.F});
+        shoreline_sample_step = source.render_shore_sample_step();
+    }
 
     const terrain::TerrainHeightfield& heightfield;
     const terrain::HydrologySnapshot* hydrology = nullptr;
     const terrain::WaterGeographySnapshot* water = nullptr;
     bool enabled = false;
-    // Four one-metre rings make detailed banks readable. At coarser LODs the
-    // vertices are already 4-8 m apart, so probing 81 canonical Blueprint
-    // samples per vertex is invisible at that scale and can cost hundreds of
-    // milliseconds while streamed tiles are assembled.
-    int shoreline_search_radius = 0;
+    // A bounded directional stencil spans physical beach width at every resident LOD.
+    // The former four-source-sample search vanished at step 4/8 and turned
+    // into a different material when a page changed mesh density.
+    float shoreline_width = 22.F;
+    std::int64_t shoreline_sample_step = 1;
     std::unordered_map<TerrainGridSample, float, TerrainGridSampleHash> heights;
     std::unordered_map<TerrainGridSample, terrain::WaterClassification, TerrainGridSampleHash> water_samples;
 
@@ -156,10 +161,13 @@ terrain::TerrainAuthoredSurfaceSample authored_source_sample(
     const auto index = static_cast<std::size_t>(sample_z) * source.resolution + sample_x;
     if (index < source.authored_flags.size() &&
         index < source.authored_bank_distances.size() &&
-        index < source.authored_land_covers.size()) {
+        index < source.authored_land_covers.size() &&
+        index < source.authored_water_surfaces.size()) {
         terrain::TerrainAuthoredSurfaceSample result{};
         result.available = (source.authored_flags[index] & 1U) != 0U;
         result.water = (source.authored_flags[index] & 2U) != 0U;
+        result.water_kind=static_cast<terrain::TerrainWaterKind>(source.authored_flags[index] >> 6U);
+        result.water_surface=source.authored_water_surfaces[index];
         result.landform = static_cast<terrain::TerrainLandform>(
             (source.authored_flags[index] >> 2U) & 0x0FU);
         result.land_cover = static_cast<terrain::TerrainLandCover>(source.authored_land_covers[index]);
@@ -187,43 +195,77 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
     const auto w = memo.height(gx - 1, gz);
     const auto e = memo.height(gx + 1, gz);
     const float curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 1.5F + 0.5F, 0.0F, 1.0F);
-    if (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version)) {
-        const auto bank = authored_source_sample(source, sample_x, sample_z, memo);
-        if (bank.available && !bank.water && bank.landform == terrain::TerrainLandform::Floodplain &&
-            bank.river_bank_distance >= 0.0 && bank.river_bank_distance < 36.0) {
-            // Dry alluvium is never encoded as the fully wet (blue) terrain
-            // class. Its gravel fades naturally into grass across the slope.
-            return terrain::pack_terrain_visual(true, terrain::WaterBodyType::River,
-                static_cast<float>(0.30 + 0.70 * bank.river_bank_distance / 36.0), curvature);
+    const auto authored=authored_source_sample(source,sample_x,sample_z,memo);
+    const double spacing=memo.heightfield.config().sample_spacing;
+    if (authored.available &&
+        (terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version) ||
+        memo.heightfield.config().generator_version==terrain::terrain_generator_new200k_version)) {
+        const auto type=authored.water_kind==terrain::TerrainWaterKind::Lake ? terrain::WaterBodyType::Lake :
+            authored.water_kind==terrain::TerrainWaterKind::Ocean ? terrain::WaterBodyType::Ocean : terrain::WaterBodyType::River;
+        if(authored.water || authored.river_bank_distance<36.0) {
+            const float width=type==terrain::WaterBodyType::River ? 22.F :
+                terrain::terrain_shore_width(memo.heightfield.config().fixture,type);
+            const float proximity=std::max(static_cast<float>(std::max(0.0,authored.river_bank_distance))/width,
+                terrain::terrain_shore_elevation_proximity(height,static_cast<float>(authored.water_surface),type));
+            return terrain::pack_terrain_visual(true,type,proximity,curvature);
         }
+        return terrain::pack_terrain_visual_land_cover(authored.land_cover,curvature);
     }
-    const int search_radius = memo.shoreline_search_radius;
-    int water_distance = search_radius + 1;
-    terrain::WaterBodyType water_type = terrain::WaterBodyType::Lake;
-    for (int radius = 0; radius <= search_radius; ++radius) {
-        for (int dz = -radius; dz <= radius; ++dz) {
-            for (int dx = -radius; dx <= radius; ++dx) {
-                if (std::max(std::abs(dx), std::abs(dz)) != radius) continue;
-                const auto classified = memo.classified_water(gx + dx, gz + dz);
-                if (!classified.water) continue;
-                water_distance = radius;
-                water_type = classified.type;
-                dz = radius;
-                break;
+    if(!authored.available && !terrain::terrain_has_standing_water(memo.heightfield.config().fixture))
+        return terrain::pack_terrain_visual(false,terrain::WaterBodyType::Lake,1.F,curvature);
+    const auto here=memo.classified_water(gx,gz);
+    if (here.water) return terrain::pack_terrain_visual(true,here.type,0.F,curvature);
+
+    float nearest_proximity=1.F;
+    auto water_type=terrain::WaterBodyType::Lake;
+    // Authored interiors well outside their banks need no neighborhood search.
+    // Legacy standing water is bounded by its configured surface elevation.
+    const bool search=authored.available ? std::abs(authored.river_bank_distance)<memo.shoreline_width*1.5 :
+        height<=memo.heightfield.config().water_level+4.0;
+    const auto probe=[&](std::int64_t ox,std::int64_t oz) {
+        const auto minimum = static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::min()) * stride;
+        const auto maximum = (static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max()) + 1) * stride;
+        if (gx + ox < minimum || gx + ox >= maximum || gz + oz < minimum || gz + oz >= maximum) return;
+        const auto classified=memo.classified_water(gx+ox,gz+oz);
+        if(!classified.water)return;
+        const float width=terrain::terrain_shore_width(memo.heightfield.config().fixture,classified.type);
+        const float distance=static_cast<float>(std::hypot(static_cast<double>(ox),static_cast<double>(oz))*spacing);
+        // Interpolate the dry/wet height pair to the surface rather than using
+        // the wet sample centre; this avoids source-grid-sized dry gaps.
+        const float wet_height=memo.height(gx+ox,gz+oz);
+        const float crossing=std::clamp((height-classified.surface_level)/
+            std::max(.001F,height-wet_height),0.F,1.F);
+        const float proximity=std::max(distance*crossing/width,
+            terrain::terrain_shore_elevation_proximity(height,classified.surface_level,classified.type));
+        if(proximity<nearest_proximity) { nearest_proximity=proximity;water_type=classified.type; }
+    };
+    if(search) {
+        // Predict the shoreline on the local height gradient, then verify a
+        // real water sample just beyond it. This is a classification probe,
+        // not a height-only beach: an inland lowland never passes unchecked.
+        const double dx=(e-w)/(2*spacing),dz=(s-n)/(2*spacing),slope=std::hypot(dx,dz);
+        const double altitude=std::max(0.0,static_cast<double>(height)-memo.heightfield.config().water_level);
+        if(slope>.001 && std::isfinite(slope)) {
+            const double distance=altitude/slope;
+            if(distance<memo.shoreline_width) {
+                const double reach=std::min(
+                    std::min(static_cast<double>(memo.shoreline_width),distance+2*spacing)/spacing,
+                    static_cast<double>(4*memo.shoreline_sample_step));
+                probe(static_cast<std::int64_t>(std::llround(-dx/slope*reach)),
+                    static_cast<std::int64_t>(std::llround(-dz/slope*reach)));
             }
         }
-        if (water_distance <= search_radius) break;
+        // Flat coves need a bounded fallback; four axial probes retain the
+        // nearby water requirement without a full per-vertex 9x9 search.
+        if(nearest_proximity>=1.F && (slope<.001 || altitude/slope<memo.shoreline_width))
+            for(const auto offset:std::array<std::array<int,2>,4>{{{{-1,0}},{{1,0}},{{0,-1}},{{0,1}}}})
+                probe(offset[0]*4*memo.shoreline_sample_step,offset[1]*4*memo.shoreline_sample_step);
     }
-    const bool near_water = water_distance <= search_radius;
-    const float proximity = near_water ? static_cast<float>(water_distance) /
-        static_cast<float>(std::max(1, search_radius)) : 1.0F;
-    if (!near_water) {
-        const auto authored = authored_source_sample(source, sample_x, sample_z, memo);
-        if (authored.available && !authored.water) {
-            return terrain::pack_terrain_visual_land_cover(authored.land_cover, curvature);
-        }
-    }
-    return terrain::pack_terrain_visual(near_water, water_type, proximity, curvature);
+    if(nearest_proximity<1.F)
+        return terrain::pack_terrain_visual(true,water_type,nearest_proximity,curvature);
+    if(authored.available && !authored.water)
+        return terrain::pack_terrain_visual_land_cover(authored.land_cover,curvature);
+    return terrain::pack_terrain_visual(false,water_type,1.F,curvature);
 }
 
 std::uint32_t terrain_source_step(const terrain::TerrainPage& source, double extent,
@@ -286,14 +328,8 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
     // scales must describe the broad landform rather than one authored terrace
     // riser. Sample the authoritative (including edited) heightfield over a
     // physical macro span, using the same presentation bank grading as vertices.
-    const bool hachiyo=terrain::terrain_generator_is_hachiyo(memo.heightfield.config().generator_version);
-    const bool continuous_normals = hachiyo || terrain::terrain_generator_is_blueprint(memo.heightfield.config().generator_version);
-    const double macro_normal_metres = continuous_normals ? 8.0 :
-        step >= 8U ? 96.0 : (step >= 4U ? 32.0 : 0.0);
-    const auto normal_step = macro_normal_metres > 0.0 ? std::max<std::int64_t>(
-        continuous_normals ? 1 : static_cast<std::int64_t>(step), static_cast<std::int64_t>(
-            std::llround(macro_normal_metres / std::max(1.0e-6, spacing)))) :
-        static_cast<std::int64_t>(step);
+    const bool hachiyo = terrain::terrain_generator_is_hachiyo(memo.heightfield.config().generator_version);
+    const auto normal_step = memo.heightfield.render_normal_sample_step(step);
     const float inv_span = static_cast<float>(1.0 / std::max(1.0e-6,
         2.0 * spacing * static_cast<double>(normal_step)));
     for (std::uint32_t z = 0; z < render_resolution; ++z) {
@@ -627,9 +663,14 @@ std::vector<TerrainRenderPageCache::LayoutTarget> TerrainRenderPageCache::collec
     for (const auto tile : candidates) {
         bool complete = true;
         for (std::uint32_t dz = 0U; dz < tile_size && complete; ++dz)
-            for (std::uint32_t dx = 0U; dx < tile_size; ++dx)
-                if (heightfield.find_page({tile.x + static_cast<std::int32_t>(dx),
-                        tile.z + static_cast<std::int32_t>(dz)}) == nullptr) { complete = false; break; }
+            for (std::uint32_t dx = 0U; dx < tile_size; ++dx) {
+                const auto x = static_cast<std::int64_t>(tile.x) + dx;
+                const auto z = static_cast<std::int64_t>(tile.z) + dz;
+                if (x > std::numeric_limits<std::int32_t>::max() ||
+                    z > std::numeric_limits<std::int32_t>::max() ||
+                    heightfield.find_page({static_cast<std::int32_t>(x),
+                        static_cast<std::int32_t>(z)}) == nullptr) { complete = false; break; }
+            }
         if (complete) ordered.push_back(tile);
     }
     std::sort(ordered.begin(), ordered.end(), [](const auto left, const auto right) {
@@ -647,18 +688,22 @@ std::vector<TerrainRenderPageCache::LayoutTarget> TerrainRenderPageCache::collec
         const auto visual = local_water_content(heightfield, tile, tile_size, hydrology, water);
         RoadRenderBounds bounds{static_cast<double>(tile.x) * extent,
             static_cast<double>(tile.z) * extent,
-            static_cast<double>(tile.x + static_cast<std::int32_t>(tile_size)) * extent,
-            static_cast<double>(tile.z + static_cast<std::int32_t>(tile_size)) * extent};
+            (static_cast<double>(tile.x) + tile_size) * extent,
+            (static_cast<double>(tile.z) + tile_size) * extent};
         geometry = mix_u64(geometry, terrain_cutout_hash(cutouts, bounds));
-        for (std::int32_t dz = -1; dz <= static_cast<std::int32_t>(tile_size); ++dz) {
-            for (std::int32_t dx = -1; dx <= static_cast<std::int32_t>(tile_size); ++dx) {
-                const terrain::TerrainPageCoord coord{tile.x + dx, tile.z + dz};
+        for (std::uint32_t dz = 0U; dz < tile_size; ++dz) {
+            for (std::uint32_t dx = 0U; dx < tile_size; ++dx) {
+                const terrain::TerrainPageCoord coord{
+                    static_cast<std::int32_t>(static_cast<std::int64_t>(tile.x) + dx),
+                    static_cast<std::int32_t>(static_cast<std::int64_t>(tile.z) + dz)};
                 const auto* source = heightfield.find_page(coord);
-                const bool inside = dx >= 0 && dz >= 0 &&
-                    dx < static_cast<std::int32_t>(tile_size) && dz < static_cast<std::int32_t>(tile_size);
-                if (inside) geometry = mix_u64(geometry, source == nullptr ? 0U : source->version);
-                geometry = mix_u64(geometry, heightfield.render_dependency_hash(coord));
+                geometry = mix_u64(geometry, source == nullptr ? 0U : source->version);
             }
+        }
+        for (const auto* edited : heightfield.render_edited_dependencies(tile, tile_size, render_step)) {
+            geometry = mix_u64(geometry, static_cast<std::uint32_t>(edited->coord.x));
+            geometry = mix_u64(geometry, static_cast<std::uint32_t>(edited->coord.z));
+            geometry = mix_u64(geometry, edited->version);
         }
         result.push_back({tile, bounds, mix_u64(geometry, visual), geometry, visual});
     }

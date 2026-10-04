@@ -78,6 +78,29 @@ export interface RailState {
   };
 }
 
+// Presentation of one authoritative runtime vehicle. Selection tokens change
+// across selection, actions and world replacement; indices alone are not IDs.
+export interface SelectedTrainState {
+  selectionToken: string;
+  serviceId: number;
+  trainsetIndex: number;
+  lineName: string;
+  vehicleName: string;
+  serviceType: string;
+  speedKmh: number;
+  dwelling: boolean;
+  signalHeld: boolean;
+  canDelete: boolean;
+  canCabView: boolean;
+  cabViewActive: boolean;
+  stops: Array<{
+    stationId: number;
+    name: string;
+    status: "past" | "current" | "next" | "future";
+    etaSeconds: number | null;
+  }>;
+}
+
 export interface ConstructionState {
   anarchy?: boolean;
   active?: boolean;
@@ -200,6 +223,7 @@ export interface PlayerSnapshot {
   };
   waste?: { generated?: number; capacity?: number; serviceRatio?: number };
   rail?: RailState;
+  selectedTrain?: SelectedTrainState | null;
   construction?: ConstructionState;
   unlocks?: UnlockState;
   difficulty?: "Easy" | "Normal" | "Hard" | string;

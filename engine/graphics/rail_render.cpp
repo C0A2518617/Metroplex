@@ -1,4 +1,5 @@
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/train_selection.h"
 #include "engine/graphics/product_geometry.h"
 #include "engine/transport/road_corridor.h"
 #include "engine/ui/font.h"
@@ -2889,7 +2890,8 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     const rail::RailVehicleRuntime& runtime, const terrain::TerrainHeightfield* terrain,
     const RoadRenderBounds* render_bounds, rail::RailServiceId authored_service,
     rail::RailServiceId hidden_service, std::uint32_t hidden_trainset,
-    double fixed_tick_interpolation) {
+    double fixed_tick_interpolation, rail::RailServiceId selected_service,
+    std::uint32_t selected_trainset) {
     RoadRenderMesh mesh;
     const double interpolation = std::clamp(fixed_tick_interpolation, 0.0, 1.0);
     const auto smooth_fixed_tick_pose = [interpolation, &runtime](rail::RailVehiclePose& rendered,
@@ -3035,6 +3037,10 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                 }
             }
             append_train_names(mesh,display,car_length,last,first);
+            if (pose.service_id == selected_service && pose.trainset_index == selected_trainset)
+                append_train_selection_outline(mesh, {car_pose->x, car_pose->z,
+                    car_pose->elevation + rail_train_contact_height, car_pose->heading_radians,
+                    car_length, 3.0, 4.15});
             if(car_index==visual_car_count/2)
                 append_rail_platform_exchange(mesh,network,states[vehicle],*car_pose,
                     car_length,visual_dwell_seconds);

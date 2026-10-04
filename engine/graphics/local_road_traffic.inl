@@ -49,7 +49,7 @@ const RoadJunctionTrafficControl* local_junction(State& state, ActivitySource& s
 
 template<class State>
 LocalJunctionVisit local_next_junction(State& state, ActivitySource& source,
-    const LocalTrafficActor& actor) {
+    const LocalTrafficActor& actor, bool include_seam = true) {
     const auto& route = actor.route;
     if (!route.count || route.length <= 0.0) return {};
     const auto distance = actor.actor.travelled_metres - actor.route_offset;
@@ -83,10 +83,12 @@ LocalJunctionVisit local_next_junction(State& state, ActivitySource& source,
         start=boundary;
     }
     // A closed loop's seam is one physical junction as well.
-    if (route.closed && local<24.0) {
+    if (include_seam && route.closed && local<24.0) {
         auto seam=actor;
         seam.actor.travelled_metres=actor.route_offset+cycle+route.length-1.e-5;
-        auto visit=local_next_junction(state,source,seam);
+        // A short closed pedestrian route may have no qualifying junction.
+        // Inspect its seam only once; the seam itself can also be below 24m.
+        auto visit=local_next_junction(state,source,seam,false);
         if (visit.junction) visit.boundary-=route.length;
         return visit;
     }

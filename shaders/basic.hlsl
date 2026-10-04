@@ -1,4 +1,5 @@
 #include "vehicle_material.h"
+#include "road_actor_layout.h"
 #include "junction_signal_phase.h"
 #include "parcel_material.h"
 #include "vegetation_lod.h"
@@ -215,6 +216,8 @@ bool trace_water_reflection(float3 origin, float3 direction, out float3 reflecti
     return false;
 }
 
+#include "combustion_effects.h"
+
 bool buildingFireParticle(uint material) {
     return material >= 0x46495210U && material <= 0x46495212U;
 }
@@ -239,80 +242,109 @@ float fireNoise(float2 p) {
 
 PixelInput main(VertexInput input) {
     PixelInput output;
+    // Only explicitly tagged hanging conductors move. Poles, attachments and
+    // span endpoints remain fixed; UVs store span t and a stable span phase.
+    // Static sun-shadow pages retain their last sampled cable position. The
+    // at-most 4 cm phase difference is a bounded approximation; never invalidate the city
+    // shadow cache or rebuild wire meshes to chase this ambient animation.
+    if (input.assetMaterial == 0x57495245U && input.roadProfile != 0U &&
+        ((input.roadFlags >> 8U) & 255U) == 14U && vegetationTuning.z >= 1.0f) {
+        const float t=saturate(input.roadCoordinates.x);
+        const float envelope=16.0f*t*t*(1.0f-t)*(1.0f-t);
+        const float distanceToFocus=length(input.position.xz-cameraOriginXZ);
+        const float fade=(1.0f-smoothstep(80.0f,240.0f,distanceToFocus))*
+            (1.0f-smoothstep(350.0f,850.0f,cameraWorldHeight));
+        const float phase=input.roadCoordinates.y;
+        const float sway=(sin(waterTuning.w*.48f+phase)+
+            .28f*sin(waterTuning.w*.81f+phase*1.31f))*.012f;
+        input.position.xz+=float2(.93478f,.35522f)*sway*envelope*fade*
+            (1.0f+weatherWetness()*.25f);
+    }
     const bool smoke=input.assetMaterial==0x534d4b45U;
     float smokeOpacity=0;
     const bool fire = buildingFireParticle(input.assetMaterial);
     float fireOpacity = 0;
+    float smokeAge = 0;
+    // The same prevailing breeze shapes all nearby sources; the seeded curl
+    // adds billows without sending adjacent puffs in unrelated directions.
+    const float3 wind = float3(.94f,0,.34f);
     if (fire) {
         const float phase = float(input.roadProfile & 65535U) / 65536.0f;
         const float scale = input.vertexColor.r;
         const float intensity = input.vertexColor.g;
+        const float sourceDistance=length(input.position-
+            float3(cameraOriginXZ.x,0,cameraOriginXZ.y)-cameraEyeRelative);
         const float t = waterAnimationTime;
         const float3 right = normalize(cameraRow0.xyz), up = normalize(cameraRow1.xyz);
         const float2 uv = input.roadCoordinates;
         const float3 rnd = float3(input.roadFlags & 255U,
             (input.roadFlags >> 8U) & 255U,(input.roadFlags >> 16U) & 255U)/255.0f;
         if (input.assetMaterial == 0x46495210U) {
-            const float tier=input.vertexColor.b;
-            const bool attached=tier<0;
-            const float cycle=frac(t/(7.5f+rnd.x*3.5f)+phase);
-            const float age=attached ? 0 : (tier+cycle)/3.0f;
-            const float radius=scale*(attached ? 1.05f+rnd.z*.20f :
-                1.10f+age*(1.35f+rnd.z*.35f))*(.65f+intensity*.35f);
-            const float plumeHeight=clamp(input.vertexColor.a*2.8f,scale*7,scale*18);
-            const float3 curl=fireCurl(float3(age*4+rnd.x*13,rnd.y*11,t*.12f+rnd.z*17));
-            if(attached)
-                input.position+=scale*float3(curl.x*.10f,0,curl.z*.10f);
-            else
-                input.position+=float3(scale*(age*(1.0f+rnd.x*2)+curl.x*age*.50f),
-                    age*plumeHeight*(.85f+rnd.y*.25f),
-                    scale*(age*(rnd.z*1.6f-0.5f)+curl.z*age*.50f));
-            // Bottom anchored billboards: even the largest newborn puff
-            // starts at the roof, instead of shading the facade and street
-            // with its lower half. UV noise supplies rotation/billow variety.
-            input.position+=right*uv.x*radius+up*(uv.y+1)*radius*(.95f+rnd.z*.20f);
-            const float lifeFade=attached ? .70f :
-                smoothstep(0,.10f,cycle)*(1-smoothstep(.85f,1,cycle))*
-                (1-smoothstep(.58f,1,age))*(1-age*.42f);
-            fireOpacity=lifeFade*(.26f+intensity*.44f)*(.90f+rnd.x*.20f);
+            const bool attached=input.vertexColor.b<0;
+            const float age=attached ? 0 : combustion_age(t,phase,8.5f+rnd.x*2.5f);
+            smokeAge=age;
+            const float growth=attached ? .60f : combustion_smoke_growth(age);
+            const float radius=scale*growth*(.68f+intensity*.32f);
+            const float plumeHeight=clamp(input.vertexColor.a*2.3f,scale*6,scale*15);
+            const float rise=combustion_smoke_rise(age);
+            const float3 curl=fireCurl(float3(age*5+rnd.x*7,rnd.y*9,t*.18f+rnd.z*5));
+            input.position+=wind*scale*(rise*2.6f)+float3(0,rise*plumeHeight,0)+
+                float3(curl.x,0,curl.z)*scale*age*.38f;
+            // The attached layer starts exactly at the authored roof/outlet.
+            // New moving puffs rise slowly until their smooth birth completes.
+            const float halfHeight=attached ? combustion_attached_half_height(radius,plumeHeight) :
+                radius*(.98f+rnd.z*.16f);
+            input.position+=right*uv.x*radius+up*(uv.y+1)*halfHeight;
+            const float life=attached ? .24f : combustion_smoke_life(age)*(1-age*.35f);
+            fireOpacity=life*(.24f+intensity*.34f);
         } else if (input.assetMaterial == 0x46495211U) {
-            const float pulse = .78f + .15f*sin(t*(5+rnd.x*5)+phase*39) +
-                .12f*sin(t*13+phase*71);
-            const float radius = scale*(.45f+intensity*.55f)*pulse;
+            const float pulse = .84f + .10f*sin(t*(4+rnd.x*3)+phase*39) +
+                .06f*sin(t*11+phase*71);
+            const float radius = scale*(.42f+intensity*.58f)*pulse;
             const bool baseFire=input.vertexColor.b>.5f;
-            const float height = radius*(baseFire ? .70f+rnd.z*.20f : 1.55f+rnd.z*.85f);
-            // Bottom anchored to its source: flicker changes height, not the
-            // position of an entire detached candle-shaped sprite.
+            const float height = radius*(baseFire ? .74f+rnd.z*.20f : 1.8f+rnd.z*.8f);
             const float v = uv.y*.5f+.5f;
-            input.position += float3(sin(t*3+phase*17)*radius*v*.35f,0,
-                cos(t*4+phase*23)*radius*v*.25f);
+            // Zero displacement at the source. Sway/advection grows upward,
+            // preserving the attached white-hot foot as tongues roll above it.
+            input.position += (wind*.22f+float3(sin(t*2.6f+phase*17)*.19f,0,
+                cos(t*2.2f+phase*23)*.13f))*radius*v*v;
             const float3 verticalRight = normalize(float3(right.x,0,right.z));
             input.position += verticalRight*uv.x*radius + float3(0,v*height,0);
-            fireOpacity = (.58f+intensity*.30f)*(.82f+rnd.y*.18f);
+            fireOpacity = (.54f+intensity*.36f)*(.88f+rnd.y*.12f);
         } else {
-            const float life = .75f+rnd.x*1.25f;
-            const float age = frac(t/life + phase);
+            const float life = .85f+rnd.x*1.35f;
+            const float age = combustion_age(t,phase,life);
             const float elapsed = age*life;
             const float3 curl = fireCurl(float3(age*4+rnd.x*21,rnd.y*17,age*3+rnd.z*19));
-            const float3 velocity = float3((rnd.x-.45f)*2.0f,1.8f+rnd.y*2.7f,(rnd.z-.5f)*2.0f);
-            input.position += scale*(velocity*elapsed + float3(.2f*elapsed*elapsed,
-                -.9f*elapsed*elapsed,0) + curl*age*.42f);
-            const float radius = clamp(scale*(.008f+rnd.z*.013f),.018f,.085f);
+            const float3 velocity = float3((rnd.x-.45f)*1.4f,2.2f+rnd.y*2.2f,(rnd.z-.5f)*1.4f);
+            input.position += scale*(velocity*elapsed + wind*.22f*elapsed*elapsed +
+                float3(0,-.55f*elapsed*elapsed,0) + curl*age*.30f);
+            const float radius = clamp(scale*(.007f+rnd.z*.010f),.014f,.065f);
             input.position += right*uv.x*radius + up*uv.y*radius*(1+rnd.y*.7f);
-            fireOpacity = smoothstep(0,.06f,age)*(1-smoothstep(.35f,1,age))*intensity;
+            fireOpacity = smoothstep(0,.06f,age)*(1-smoothstep(.28f,1,age))*intensity*
+                combustion_distance_fade(sourceDistance,180.0f)*saturate(vegetationTuning.z);
         }
+        // The event's existing quantized intensity also fades ignition and
+        // extinction, avoiding a half-opaque flame at the smallest nonzero bin.
+        fireOpacity*=combustion_smooth(0,.20f,intensity)*combustion_distance_fade(sourceDistance,
+            input.assetMaterial==0x46495211U ? 1200.0f : 5000.0f);
     }
     if(smoke) {
-        const float age=frac(waterAnimationTime/5.0f+float(input.roadProfile&65535U)/65536.0f);
-        const float radius=.16f+age*.95f;
-        // Keep newborn particles at the outlet until they become visible.
-        // A linear rise plus a long birth fade left a detached plume above it.
-        const float rise=age*age;
-        input.position+=float3(rise*2.0f+sin(age*8.0f+input.roadProfile)*rise*.18f,
-            rise*5.0f,rise*.7f);
+        const float sourceDistance=length(input.position-
+            float3(cameraOriginXZ.x,0,cameraOriginXZ.y)-cameraEyeRelative);
+        const float3 rnd=float3(input.roadFlags&255U,(input.roadFlags>>8U)&255U,
+            (input.roadFlags>>16U)&255U)/255.0f;
+        const float age=combustion_age(waterAnimationTime,
+            float(input.roadProfile&65535U)/65536.0f,5.5f+rnd.x);
+        smokeAge=age;
+        const float rise=combustion_industrial_rise(age);
+        const float radius=combustion_industrial_radius(age);
+        const float3 curl=fireCurl(float3(age*4+rnd.x*5,rnd.y*7,waterAnimationTime*.18f));
+        input.position+=wind*rise*2.7f+float3(curl.x*age*.18f,rise*5.0f,curl.z*age*.18f);
         input.position+=normalize(cameraRow0.xyz)*input.roadCoordinates.x*radius+
             normalize(cameraRow1.xyz)*input.roadCoordinates.y*radius;
-        smokeOpacity=smoothstep(0,.035f,age)*(1-smoothstep(.45f,1,age))*.32f;
+        smokeOpacity=combustion_smoke_life(age)*(.28f-age*.08f)*
+            combustion_distance_fade(sourceDistance,950.0f);
     }
     if (input.traffic == 254U && input.roadProfile == 0U &&
         (input.assetMaterial & (1U << 27U)) != 0U &&
@@ -375,10 +407,12 @@ PixelInput main(VertexInput input) {
     output.cameraRelativePosition = relative;
     output.vegetationData = uint2(0U, 0U);
     if (fire) {
+        if (input.assetMaterial == 0x46495210U) output.materialTint.b=smokeAge;
         output.color.a = fireOpacity;
         if (clipPad != 0x534d4bU) output.position = float4(0,0,-1,1);
     }
     if(smoke) {
+        output.materialTint.b=smokeAge;
         output.color.a=smokeOpacity;
         // No smoke in opaque/depth/shadow passes. The renderer replays only
         // these exact triangle spans after solids using no depth writes.
@@ -419,7 +453,8 @@ PixelInput actorInstancedVS(VertexInput input, CompactActorInstanceInput instanc
     // The authored gait samples are evaluated once per actor on the CPU.
     // Linear interpolation remains continuous across the phase wrap and
     // avoids transcendental operations for each colour and shadow vertex.
-    if(instance.templateKey>=228U && instance.gaitSines!=0U && input.traffic==50U) {
+    if(road_actor_instance_template_is_authored_pedestrian(instance.templateKey) &&
+        instance.gaitSines!=0U && input.traffic==50U) {
         const float2 gait=unpack_unit_pair(instance.gaitSines);
         const float stride=lerp(gait.x,gait.y,interpolation);
         const float leg=input.roadCoordinates.x;
@@ -448,9 +483,8 @@ PixelInput actorInstancedVS(VertexInput input, CompactActorInstanceInput instanc
     input.position.xz=float2(local.x*cosine-local.y*sine,
         local.x*sine+local.y*cosine)+translation.xz;
     input.position.y+=translation.y;
-    // Match road_actor_templates_per_lod: seven cars x four wheel phases,
-    // followed by six pedestrian palettes x eight poses, in each LOD page.
-    if(instance.templateKey<228U && (instance.templateKey%76U)<28U && input.traffic==50U &&
+    // CPU grouping and GPU material/gait dispatch use the same template layout.
+    if(road_actor_instance_template_is_vehicle(instance.templateKey) && input.traffic==50U &&
         vehicle_material_from(input.roadFlags)==vehicle_material_paint)
         input.vertexColor.rgb*=instance.tint.rgb;
     input.vertexColor.a*=instance.tint.a;
@@ -558,14 +592,12 @@ float3 roadMaterial(PixelInput input) {
             kind == 1U ? float3(.98f,.49f,.03f) : float3(.94f,.055f,.025f);
     }
     const uint profile = input.roadProfile;
-    float3 asphalt = profile == 1 ? float3(0.18f, 0.19f, 0.20f) :
-        (profile == 2 ? float3(0.16f, 0.17f, 0.18f) :
-        (profile == 3 ? float3(0.20f, 0.20f, 0.19f) : float3(0.12f, 0.13f, 0.15f)));
+    // RoadProfile controls width and markings, not the asphalt material.
+    // Use the same paved surface on corridors and mixed-class junctions.
+    float3 asphalt = float3(0.18f, 0.19f, 0.20f);
     const float lateral = input.roadCoordinates.x;
     const float longitudinal = input.roadCoordinates.y;
     const bool junction = (input.roadFlags & 1U) != 0U;
-    if (junction) asphalt = lerp(float3(0.205f, 0.210f, 0.210f),
-        input.materialTint.rgb, saturate(input.materialTint.a));
     const float roadFootprint=max(length(ddx(input.worldPosition.xz)),
         length(ddy(input.worldPosition.xz)));
     // Photographic road decals belong only to the near material band. World
@@ -1133,6 +1165,9 @@ void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
 }
 
 void clipSmallOptionalProp(PixelInput input, float2 viewOriginXZ) {
+    // Effect flags contain random seeds, not roadside material bits. Without
+    // this dispatch guard some entire plumes acquire the 380-640 m prop fade.
+    if (buildingFireParticle(input.assetMaterial) || input.assetMaterial==0x534d4b45U) return;
     // City dressing uses the dedicated bit31+bit6 pair. Bit31 alone is the
     // existing authored-material identity shared by whole buildings, and
     // must never drive a small-prop fade. Roadside furniture already has its
@@ -1334,66 +1369,120 @@ float3 pvBuildingMaterial(PixelInput input) {
     return lit;
 }
 
+float particleDetail(PixelInput input) {
+    const float footprint=max(length(ddx(input.roadCoordinates)),length(ddy(input.roadCoordinates)));
+    return combustion_detail(vegetationTuning.z,
+        length(input.cameraRelativePosition-cameraEyeRelative),footprint);
+}
+
+float2 particleBillows(float2 uv,float2 flow,float detail) {
+    const float coarse=fireNoise(uv*2.15f+flow);
+    float fine=.5f;
+    [branch] if(detail>.001f)
+        fine=lerp(.5f,fireNoise(uv*5.4f+flow*1.37f+
+            float2(coarse-.5f,.5f-coarse)*.8f),detail);
+    return float2(coarse,fine);
+}
+
+float4 shadePlume(PixelInput input,bool industrial) {
+    const float2 uv=input.roadCoordinates;
+    const float3 rnd=float3(input.roadFlags&255U,(input.roadFlags>>8U)&255U,
+        (input.roadFlags>>16U)&255U)/255.0f;
+    const float age=input.materialTint.b;
+    const float detail=particleDetail(input)*(industrial ? saturate(vegetationTuning.z-2) : 1);
+    // Slowly rolling noise follows the common flow while each seeded outlet
+    // retains its own shape. Two value-noise evaluations maximum, one on Low
+    // or unresolved/far particles. Industrial uses a second octave only on
+    // Cinematic; there are no texture or shadow-map samples.
+    const float2 flow=float2(rnd.x*11+age*.8f,
+        rnd.z*17-waterAnimationTime*(industrial ? .19f : .14f));
+    const float2 plumeUv=uv+float2(uv.y*.16f,0);
+    float2 billow;
+    [branch] if(industrial) {
+        // Retain the existing integer-hash noise cost on ordinary industrial
+        // smoke; moving to the flame's sine hash would change that budget.
+        billow=float2(water_hash01(plumeUv*2.15f+flow,37U,1.0f),.5f);
+        [branch] if(detail>.001f)
+            billow.y=lerp(.5f,water_hash01(plumeUv*5.4f+flow*1.37f+
+                float2(billow.x-.5f,.5f-billow.x)*.8f,37U,1.0f),detail);
+    } else billow=particleBillows(plumeUv,flow,detail);
+    const float2 shape=uv*float2(.96f,1.02f);
+    const float boundary=1-dot(shape,shape)+(billow.x-.5f)*.60f+(billow.y-.5f)*.24f;
+    const float edge=smoothstep(0,.62f,boundary);
+    const float density=edge*(.22f+.78f*smoothstep(.16f,.80f,billow.x*.72f+billow.y*.28f));
+    const float alpha=1-exp2(-density*input.color.a*2.3f);
+    clip(alpha-.002f);
+    const float3 toEye=normalize(cameraEyeRelative-input.cameraRelativePosition);
+    const float3 normal=normalize(normalize(cameraRow0.xyz)*uv.x*.65f+
+        normalize(cameraRow1.xyz)*uv.y*.65f+toEye*sqrt(saturate(1-dot(uv,uv))+.05f));
+    const float wrapped=saturate(dot(normal,normalize(sunDirection))*.55f+.45f);
+    const float rim=pow(saturate(dot(-toEye,normalize(sunDirection))),4)*(1-density);
+    const float entrainment=smoothstep(.10f,.90f,age);
+    const float3 albedo=industrial ? float3(.42f,.445f,.46f) :
+        lerp(float3(.075f,.072f,.068f),float3(.24f,.25f,.26f),entrainment);
+    // Dense soot darkens its own centre; diffuse sky and sunward rims give the
+    // plume volume. Ambient stays restrained at night rather than self-lit gray.
+    float3 light=sceneAmbientColor()*(.60f+.20f*uv.y)+
+        sunColor*daylight*(.24f+wrapped*.80f+rim*.24f)*(1-density*.42f);
+    float3 color=albedo*light;
+    if(!industrial) {
+        // Analytic near-source firelight only, decaying with plume age. Actual
+        // receiver warmth uses the existing HDR bloom/night-spill facilities.
+        const float warmth=(1-entrainment)*exp2(-age*6)*input.materialTint.g;
+        color+=float3(.16f,.033f,.004f)*warmth*(1-saturate(uv.y)*.65f);
+    }
+    return float4(color,alpha);
+}
+
 float4 shadeSurface(PixelInput input) {
     clipSmallOptionalProp(input, cameraOriginXZ);
     if (buildingFireParticle(input.assetMaterial)) {
         const float2 uv = input.roadCoordinates;
-        const float phase = float(input.roadProfile & 65535U) / 65536.0f;
-        const float t = waterAnimationTime;
-        const float3 rnd = float3(input.roadFlags & 255U,
-            (input.roadFlags >> 8U) & 255U,(input.roadFlags >> 16U) & 255U)/255.0f;
-        const float2 flow = float2(rnd.x*17,-t*(.45f+rnd.y*.3f)+rnd.z*19);
-        const float grain = fireNoise(uv*2.1f+flow)*.75f + fireNoise(uv*4.7f+flow*1.7f)*.25f;
-        if (input.assetMaterial == 0x46495210U) {
-            const float edge = 1-smoothstep(.38f,1.0f,length(uv)+(grain-.5f)*.42f);
-            const float density = smoothstep(.12f,.82f,grain);
-            const float alpha = input.color.a*edge*(.25f+density*.75f);
-            clip(alpha-.002f);
-            // Varied gray soot with soft internal billows, not a stack of
-            // uniformly black disks. The plume expands and thins as it rises.
-            const float lighting = saturate(.68f-grain*.45f+uv.y*.10f);
-            const float3 soot = lerp(float3(.018f,.022f,.027f),float3(.18f,.185f,.19f),
-                daylight*lighting*(.65f+rnd.z*.35f)) +
-                daylight*(1-edge)*float3(.10f,.105f,.11f);
-            return float4(soot,alpha);
-        }
+        if(input.assetMaterial==0x46495210U) return shadePlume(input,false);
         if (input.assetMaterial == 0x46495211U) {
-            const float v = uv.y*.5f+.5f;
-            const float bend = sin(v*5-t*(3+rnd.x*2)+phase*13)*(.06f+v*.17f);
-            const float lateral = abs(uv.x+bend);
-            // Broad, connected base with a small number of coarse tongues.
-            // Covering the roof reads as a burning building, unlike separate
-            // narrow campfire sprites sitting on otherwise untouched tiles.
+            const float phase=float(input.roadProfile&65535U)/65536.0f;
+            const float3 rnd=float3(input.roadFlags&255U,(input.roadFlags>>8U)&255U,
+                (input.roadFlags>>16U)&255U)/255.0f;
+            const float t=waterAnimationTime;
+            const float v=uv.y*.5f+.5f;
+            const float detail=particleDetail(input);
+            const float2 flow=float2(rnd.x*17,rnd.z*19-t*(1.15f+rnd.y*.45f));
+            const float2 billow=particleBillows(float2(uv.x,v*1.35f),flow,detail);
+            float filament=.5f;
+            // Cinematic alone resolves finer tip filaments, and only when a
+            // near flame covers enough pixels. High keeps the old two octaves.
+            [branch] if(vegetationTuning.z>2.5f && detail>.001f)
+                filament=lerp(.5f,fireNoise(float2(uv.x*10,v*13)+flow*1.7f),detail);
             const bool baseFire=input.materialTint.b>.5f;
-            const float width = baseFire ? .98f*(1-v*.22f) : .96f*(1-v*.56f);
-            const float tongue = .5f+.5f*sin(uv.x*(7+rnd.y*3)+t*(2+rnd.z)+phase*29);
-            const float density = 1-lateral/max(.12f,width)-v*(baseFire ? .35f : .65f)+
-                (grain-.45f)*(baseFire ? .40f : .80f) + tongue*v*.28f;
-            const float alpha = input.color.a*smoothstep(-.07f,.25f,density)*
-                smoothstep(0,.025f,v)*(1-smoothstep(.65f+.13f*tongue,1,v));
+            const float curl=(billow.x-.5f)*(.10f+v*.62f)+
+                sin(v*6-t*2.7f+phase*13)*v*.13f;
+            const float width=lerp(baseFire ? .98f : .84f,.12f,v);
+            const float lateral=abs(uv.x+curl);
+            const float density=1-lateral/max(.12f,width)-v*.42f+
+                (billow.x-.5f)*(.24f+v*.95f)+(billow.y-.5f)*v*.55f+
+                (filament-.5f)*v*.20f;
+            const float erosion=smoothstep(-.12f,.25f,density);
+            const float tip=1-smoothstep(.70f+billow.x*.15f,1,v);
+            const float alpha=input.color.a*erosion*smoothstep(0,.012f,v)*tip;
             clip(alpha-.002f);
-            const float hot = pow(saturate(density*(1-v*.55f)),baseFire ? 3.0f : 2.2f);
-            // Orange-red edges retain warmth against blue sky; only a small
-            // hot core reaches yellow-white, keeping bloom out of the rim.
-            float3 emission = lerp(float3(2.0f,.38f,.010f),float3(3.8f,1.5f,.075f),saturate(hot*2.0f));
-            emission = lerp(emission,float3(5.2f,3.7f,1.7f),smoothstep(.62f,.98f,hot));
+            // A continuous pale core with translucent orange edge fragments.
+            // Only the core carries strong HDR energy; an opaque red cone
+            // cannot reproduce the hot white/yellow centre of the reference.
+            const float hot=smoothstep(.12f,.88f,density)*
+                (1-.78f*smoothstep(.16f,.93f,v));
+            float3 emission=lerp(float3(1.45f,.14f,.003f),float3(4.8f,1.75f,.09f),
+                smoothstep(.04f,.48f,hot));
+            emission=lerp(emission,float3(7.2f,5.5f,2.8f),smoothstep(.36f,.90f,hot));
             return float4(emission,alpha);
         }
-        const float alpha = input.color.a*(1-smoothstep(.05f,1,length(uv)));
+        // Embers need only their analytic soft shape, not the two unused
+        // fire-noise octaves formerly evaluated before this branch.
+        const float alpha = input.color.a*(1-smoothstep(.05f,1,dot(uv,uv)));
         clip(alpha-.002f);
         return float4(5.5f,1.45f,.12f,alpha);
     }
     if(leafSpray(input)) clip(leafSprayMask(input.roadCoordinates));
-    if(input.assetMaterial==0x534d4b45U) {
-        const float2 uv=input.roadCoordinates;
-        const float grain=water_hash01(uv*7.0f+float(input.roadProfile&255U),37U,1.0f);
-        const float edge=1-smoothstep(.30f,.97f,length(uv)+grain*.18f);
-        const float alpha=input.color.a*edge*(.55f+.45f*grain);
-        clip(alpha-.002f);
-        // Neutral scattering lit by the same daylight, never emissive puffs.
-        const float3 color=lerp(float3(.025f,.031f,.045f),float3(.42f,.45f,.46f),daylight);
-        return float4(color,alpha);
-    }
+    if(input.assetMaterial==0x534d4b45U) return shadePlume(input,true);
     if ((clipEnabled & 1U) != 0U &&
         input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
         input.worldPosition.z >= clipMinZ && input.worldPosition.z <= clipMaxZ) discard;
@@ -1595,7 +1684,9 @@ float4 shadeSurface(PixelInput input) {
         // The post pass handles visible geometry for both water LODs. This
         // material supplies the stable depth/sky fallback exactly once.
         lit=cinemaWater(xz,-viewDirection,sun,sunColor,daylight,
-            nightFactor,waterAnimationTime,input.roadCoordinates.x,waterTuning.x);
+            nightFactor,waterAnimationTime,input.roadCoordinates.x,waterTuning.x,
+            weatherWetness(),vegetationTuning.w,uint(vegetationTuning.z),
+            input.traffic==20U?1U:input.traffic==23U?3U:2U);
         const float waveCrest = disasterWaveCrest(xz);
         lit = lerp(lit * (1.0f - waveCrest * 0.20f),
             float3(0.64f, 0.79f, 0.84f), saturate(waveCrest * 0.72f));

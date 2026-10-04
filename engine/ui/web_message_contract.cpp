@@ -259,6 +259,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
         "appearanceName appearanceWeight appearanceTexture appearanceReflectivity appearanceRoughness "
         "appearanceEmission appearanceTextureScale appearanceAlphaMode appearanceAlphaCutoff "
         "appearanceDoubleSided appearanceR appearanceG appearanceB";
+    if (type == "trainSelection") return "type action selectionToken";
     if (type == "railService") return "type action serviceId name fare stopIndex serviceType red green blue";
     if (type == "loadSave" || type == "deleteSave") return "type id";
     if (type == "focusRoad") return "type segmentId";
@@ -326,6 +327,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         }
     }
     const auto required = [&]() -> std::string_view {
+        if (type == "trainSelection") return "action selectionToken";
         if (type == "renameBuilding") return "id name";
         if (type == "newGameDifficulty" || type == "newGamePreset" || type == "speed") return "value";
         if (type == "zoneStyle") return "density";
@@ -502,6 +504,12 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "tutorialFinance") valid = string_is("action", {"closed", "debt", "maintenance", "tax", "citizen"});
     else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});
     else if (type == "assetBuilder") valid = string_is("action", {"addAppearance", "addBox", "addCylinder", "addPlane", "clearStationPreset", "clearTrainPreset", "close", "deleteAppearance", "deleteObject", "duplicateAppearance", "duplicateObject", "generateStation", "generateTrain", "load", "loadProject", "loadStationPreset", "loadTrainPreset", "new", "open", "place", "preview", "publish", "save", "saveAs", "select", "selectAppearance", "selectAppearanceSlot", "selectObject", "setAppearance"});
+    else if (type == "trainSelection") {
+        const auto* token = find_field(fields, "selectionToken");
+        valid = string_is("action", {"clear", "delete", "cabView"}) &&
+            token != nullptr && token->kind == ValueKind::String &&
+            !token->string_value.empty() && token->string_value.size() <= 64U;
+    }
     else if (type == "railService") {
         valid = string_is("action", {"addType", "deleteLine", "deleteType", "rename", "renameLine", "renameType", "select", "setColor", "setFare", "start", "suspend", "toggle", "toggleStop", "trainsetsDown", "trainsetsUp"}) &&
             number_is("serviceId", 1.0, 4'294'967'295.0, true);

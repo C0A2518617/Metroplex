@@ -1,4 +1,5 @@
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/terrain_material.h"
 #include "engine/terrain/new200k_region.h"
 #include "engine/terrain/terrain_blueprint.h"
 #include "engine/terrain/hachiyo_region.h"
@@ -378,12 +379,15 @@ bool TerrainPage::validate() const noexcept {
         heights.size() != static_cast<std::size_t>(resolution) * resolution) return false;
     const auto count = heights.size();
     if ((!authored_bank_distances.empty() && authored_bank_distances.size() != count) ||
+        (!authored_water_surfaces.empty() && authored_water_surfaces.size() != count) ||
         (!authored_land_covers.empty() && authored_land_covers.size() != count) ||
         (!authored_flags.empty() && authored_flags.size() != count)) return false;
     return std::all_of(heights.begin(), heights.end(), [](float value) {
         return std::isfinite(value) && std::abs(value) <= maximum_safe_height;
     }) && std::all_of(authored_bank_distances.begin(), authored_bank_distances.end(),
-        [](float value) { return std::isfinite(value); });
+        [](float value) { return std::isfinite(value); }) &&
+        std::all_of(authored_water_surfaces.begin(), authored_water_surfaces.end(),
+            [](float value) { return std::isfinite(value); });
 }
 
 std::uint64_t TerrainPage::state_hash() const noexcept {
@@ -462,7 +466,13 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
         if (!saved.edited || !saved.validate() || saved.resolution != config_.resolution ||
             std::abs(saved.sample_spacing - config_.sample_spacing) > 1.0e-12) return fail("invalid edited terrain page");
         auto& page = ensure_resident(saved.coord);
-        page = saved;
+        // Only saved height/edit authority replaces the freshly generated
+        // page. Reconstruct all derived bank/body metadata after load instead
+        // of discarding it with the serialization-only page's empty vectors.
+        page.heights = saved.heights;
+        page.version = saved.version;
+        page.dirty = saved.dirty;
+        page.edited = saved.edited;
         release(saved.coord);
     }
     publish_pages();
@@ -984,6 +994,7 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
     if (blueprint_ != nullptr || terrain_fixture_is_japan(config_.fixture) ||
         config_.generator_version == terrain_generator_new200k_version) {
         page.authored_bank_distances.resize(count);
+        page.authored_water_surfaces.resize(count);
         page.authored_land_covers.resize(count);
         page.authored_flags.resize(count);
     }
@@ -1002,10 +1013,12 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
                     static_cast<double>(sample_z) * config_.sample_spacing);
                 page.authored_bank_distances[index] = static_cast<float>(
                     authored.available ? authored.river_bank_distance : 0.0);
+                page.authored_water_surfaces[index] = static_cast<float>(authored.water_surface);
                 page.authored_land_covers[index] = static_cast<std::uint8_t>(authored.land_cover);
                 page.authored_flags[index] = static_cast<std::uint8_t>(
                     (authored.available ? 1U : 0U) | (authored.water ? 2U : 0U) |
-                    (static_cast<std::uint8_t>(authored.landform) << 2U));
+                    (static_cast<std::uint8_t>(authored.landform) << 2U) |
+                    (static_cast<std::uint8_t>(authored.water_kind) << 6U));
             }
         }
     }
@@ -1018,34 +1031,29 @@ TerrainPage TerrainHeightfield::generate_page_copy(TerrainPageCoord coord) const
 }
 
 std::shared_ptr<const TerrainHeightfield> TerrainHeightfield::render_snapshot(
-    TerrainPageCoord tile, std::uint32_t tile_size, std::uint32_t edited_halo_pages) const {
+    TerrainPageCoord tile, std::uint32_t tile_size, std::uint32_t edited_halo_pages,
+    std::uint32_t render_step) const {
     if (tile_size == 0U || tile_size > 4U || edited_halo_pages > 4U)
         throw std::invalid_argument("invalid terrain render snapshot request");
     auto snapshot = std::make_shared<TerrainHeightfield>(config_);
-    const auto inside_target = [&](TerrainPageCoord coord) {
-        return coord.x >= tile.x && coord.z >= tile.z &&
-            static_cast<std::int64_t>(coord.x) < static_cast<std::int64_t>(tile.x) + tile_size &&
-            static_cast<std::int64_t>(coord.z) < static_cast<std::int64_t>(tile.z) + tile_size;
-    };
-    for (std::int64_t z = static_cast<std::int64_t>(tile.z) - edited_halo_pages;
-        z < static_cast<std::int64_t>(tile.z) + tile_size + edited_halo_pages; ++z) {
-        for (std::int64_t x = static_cast<std::int64_t>(tile.x) - edited_halo_pages;
-            x < static_cast<std::int64_t>(tile.x) + tile_size + edited_halo_pages; ++x) {
-            if (x < std::numeric_limits<std::int32_t>::min() || x > std::numeric_limits<std::int32_t>::max() ||
-                z < std::numeric_limits<std::int32_t>::min() || z > std::numeric_limits<std::int32_t>::max()) continue;
+    // Only the requested tile is dense. Even a tiny-spacing physical halo
+    // must never enumerate millions of absent page coordinates.
+    for (std::uint32_t dz = 0; dz < tile_size; ++dz) {
+        for (std::uint32_t dx = 0; dx < tile_size; ++dx) {
+            const auto x = static_cast<std::int64_t>(tile.x) + dx;
+            const auto z = static_cast<std::int64_t>(tile.z) + dz;
+            if (x > std::numeric_limits<std::int32_t>::max() ||
+                z > std::numeric_limits<std::int32_t>::max())
+                throw std::invalid_argument("terrain render snapshot target is out of range");
             const TerrainPageCoord coord{static_cast<std::int32_t>(x), static_cast<std::int32_t>(z)};
-            const TerrainPage* source = find_page(coord);
-            if (!inside_target(coord) && source == nullptr) {
-                if (const auto stored = stored_pages_.find(coord); stored != stored_pages_.end())
-                    source = &stored->second;
-            }
-            if (inside_target(coord)) {
-                if (source == nullptr) throw std::invalid_argument("terrain render snapshot target is not resident");
-                snapshot->pages_.emplace(coord, *source);
-            } else if (source != nullptr && source->edited) {
-                snapshot->stored_pages_.emplace(coord, *source);
-            }
+            const auto* source = find_page(coord);
+            if (source == nullptr) throw std::invalid_argument("terrain render snapshot target is not resident");
+            snapshot->pages_.emplace(coord, *source);
         }
+    }
+    for (const auto* source : render_edited_dependencies(tile, tile_size, render_step, edited_halo_pages)) {
+        if (!snapshot->pages_.contains(source->coord))
+            snapshot->stored_pages_.emplace(source->coord, *source);
     }
     snapshot->publish_pages();
     return snapshot;
@@ -1056,6 +1064,86 @@ std::shared_ptr<const TerrainHeightfield> TerrainHeightfield::render_world_snaps
     // The implicit copy's page_views_ still points into the source map.
     snapshot->publish_pages(false);
     return snapshot;
+}
+
+std::int64_t TerrainHeightfield::render_normal_sample_step(std::uint32_t render_step) const noexcept {
+    const auto step = render_step == 0U ? (config_.resolution >= 33U ? 2U : 1U) : render_step;
+    const bool continuous = terrain_generator_is_hachiyo(config_.generator_version) ||
+        terrain_generator_is_blueprint(config_.generator_version);
+    const double metres = continuous ? 8.0 : step >= 8U ? 96.0 : step >= 4U ? 32.0 : 0.0;
+    return metres > 0.0 ? std::max<std::int64_t>(continuous ? 1 : step,
+        static_cast<std::int64_t>(std::llround(metres / std::max(1.0e-6, config_.sample_spacing)))) : step;
+}
+
+std::int64_t TerrainHeightfield::render_shore_sample_step() const noexcept {
+    const auto preset = terrain_material_preset(config_.fixture);
+    const double width = std::max({preset.ocean_shore_width, preset.lake_shore_width, 22.F});
+    // This exceeds the entire addressable source grid. Saturation prevents
+    // out-of-range float-to-integer conversions for tiny valid spacings;
+    // probes outside that grid are skipped by the renderer.
+    constexpr std::int64_t maximum_step = std::int64_t{1} << 48U;
+    return static_cast<std::int64_t>(std::clamp(std::ceil(width /
+        (4.0 * config_.sample_spacing)), 1.0, static_cast<double>(maximum_step)));
+}
+
+std::uint64_t TerrainHeightfield::render_dependency_halo_pages(std::uint32_t render_step) const noexcept {
+    auto reach = std::max<std::int64_t>(1, render_normal_sample_step(render_step));
+    const bool unauthored_dry = config_.generator_version <= terrain_generator_current_version &&
+        !terrain_has_standing_water(config_.fixture);
+    if (!unauthored_dry) reach = std::max(reach, 4 * render_shore_sample_step());
+    // Source-grid arithmetic covers exact positive-boundary probes without
+    // dividing by a potentially subnormal physical page extent.
+    const auto pages = static_cast<std::uint64_t>(reach) / (config_.resolution - 1U) + 1U;
+    // A larger radius cannot add an addressable page. Sparse traversal below
+    // makes this conservative full-domain bound cheap even for tiny spacing.
+    return std::min(pages, std::uint64_t{1} << 32U);
+}
+
+std::vector<const TerrainPage*> TerrainHeightfield::render_edited_dependencies(
+    TerrainPageCoord tile, std::uint32_t tile_size, std::uint32_t render_step,
+    std::uint32_t minimum_halo_pages, std::size_t* examined_entries) const {
+    if (examined_entries != nullptr) *examined_entries = 0U;
+    const auto halo = static_cast<std::int64_t>(std::max<std::uint64_t>(
+        minimum_halo_pages, render_dependency_halo_pages(render_step)));
+    const auto low_x = std::max(static_cast<std::int64_t>(tile.x) - halo,
+        static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::min()));
+    const auto low_z = std::max(static_cast<std::int64_t>(tile.z) - halo,
+        static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::min()));
+    const auto high_x = std::min(static_cast<std::int64_t>(tile.x) + tile_size + halo,
+        static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max()) + 1);
+    const auto high_z = std::min(static_cast<std::int64_t>(tile.z) + tile_size + halo,
+        static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max()) + 1);
+    const auto width = static_cast<std::uint64_t>(high_x - low_x);
+    const auto height = static_cast<std::uint64_t>(high_z - low_z);
+    const auto entries = pages_.size() + stored_pages_.size();
+    std::vector<const TerrainPage*> result;
+    // Division avoids overflow when a halo spans all 2^32 coordinates.
+    if (height != 0U && width <= entries / height) {
+        for (auto z = low_z; z < high_z; ++z) for (auto x = low_x; x < high_x; ++x) {
+            if (examined_entries != nullptr) ++*examined_entries;
+            const TerrainPageCoord coord{static_cast<std::int32_t>(x), static_cast<std::int32_t>(z)};
+            const TerrainPage* page = find_page(coord);
+            if (page == nullptr) {
+                if (const auto found = stored_pages_.find(coord); found != stored_pages_.end())
+                    page = &found->second;
+            }
+            if (page != nullptr && page->edited) result.push_back(page);
+        }
+    } else {
+        const auto append = [&](const auto& pages) {
+            for (const auto& [coord, page] : pages) {
+                if (examined_entries != nullptr) ++*examined_entries;
+                if (page.edited && coord.x >= low_x && coord.x < high_x &&
+                    coord.z >= low_z && coord.z < high_z) result.push_back(&page);
+            }
+        };
+        append(pages_);
+        append(stored_pages_);
+    }
+    std::sort(result.begin(), result.end(), [](const auto* a, const auto* b) {
+        return a->coord.z != b->coord.z ? a->coord.z < b->coord.z : a->coord.x < b->coord.x;
+    });
+    return result;
 }
 
 std::uint64_t TerrainHeightfield::render_dependency_hash(TerrainPageCoord coord) const noexcept {

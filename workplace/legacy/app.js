@@ -4228,6 +4228,30 @@ function openStatsChart(key) {
   setStatsSubs(key);
   drawChart(key);
 }
+function openServiceBudget() {
+  // Reuse toolbar navigation so native screen/tool ownership and local modal
+  // state change together, including when a different construction tray is open.
+  document.querySelector('.tool[data-tool="budget"]')?.click();
+  const tab = document.querySelector('[data-nav="budget"] [data-pane="bud-maint"]');
+  tab?.click();
+  tab?.focus({ preventScroll:true });
+  const content = document.querySelector('[data-win="budget"] .win-right');
+  if (content) content.scrollTop = 0;
+}
+function updateDemandHudLabels() {
+  const names = [uiString('住宅', 'Residential'), uiString('商業', 'Commercial'),
+    uiString('工業', 'Industrial'), uiString('オフィス', 'Office')];
+  const labels = names.map((name, index) => {
+    const value = document.querySelector(`[data-demand-value="${index}"]`)?.textContent || '0';
+    const label = `${name} ${value}%`;
+    const row = document.querySelector(`[data-demand-row="${index}"]`);
+    row?.setAttribute('aria-label', label);
+    row?.setAttribute('title', label);
+    return label;
+  });
+  const button = document.getElementById('demandBlock');
+  button?.setAttribute('aria-label', `${labels.join(', ')}. ${uiString('月次需要グラフを開く', 'Open monthly demand graphs')}`);
+}
 function updateUnifiedHudTooltips() {
   const english = (window.MetroplexI18n?.locale || 'ja').toLowerCase().startsWith('en');
   const demand = document.getElementById('demandBlock');
@@ -4235,7 +4259,7 @@ function updateUnifiedHudTooltips() {
     demand.title = english ?
       'Current development pressure by use. Click to open monthly demand history in Graphs.' :
       '用途別の現在の開発圧力です。クリックするとグラフの月次需要履歴を直接開きます。';
-    demand.setAttribute('aria-label', english ? 'Open monthly demand graphs' : '月次需要グラフを開く');
+    updateDemandHudLabels();
   }
   const population = document.querySelector('.metric[data-chart="pop"]');
   if (population) {
@@ -4247,9 +4271,9 @@ function updateUnifiedHudTooltips() {
   const cash = document.querySelector('.metric[data-chart="money"]');
   if (cash) {
     cash.title = english ?
-      'Current cash balance. Click to open monthly cash history.' :
-      '現在の手元資金残高です。クリックすると月次の資金推移を開きます。';
-    cash.setAttribute('aria-label', english ? 'Open monthly cash graph' : '月次資金グラフを開く');
+      'Current cash balance. Click to open Service Budgets in Finances.' :
+      '現在の手元資金残高です。クリックすると財政の公共サービス予算を開きます。';
+    cash.setAttribute('aria-label', english ? 'Open Service Budgets' : '公共サービス予算を開く');
   }
   const balance = document.querySelector('.metric[data-chart="net"]');
   if (balance) {
@@ -4270,7 +4294,7 @@ function updateUnifiedHudTooltips() {
 updateUnifiedHudTooltips();
 document.addEventListener('metroplex:localechange', updateUnifiedHudTooltips);
 document.querySelectorAll('.metric[data-chart]').forEach(el => {
-  el.onclick = () => openStatsChart(el.dataset.chart);
+  el.onclick = el.id === 'serviceBudgetShortcut' ? openServiceBudget : () => openStatsChart(el.dataset.chart);
 });
 
 const demandData = Object.fromEntries([
@@ -4332,6 +4356,7 @@ window.applyDemandSnapshot = snapshot => {
     const value = document.querySelector(`[data-demand-value="${index}"]`);
     if (value) value.textContent = String(current);
   });
+  updateDemandHudLabels();
   const active = document.querySelector('[data-nav="demand"] .side-tab.active')?.dataset.demand;
   if (active) renderDemand(active);
 };

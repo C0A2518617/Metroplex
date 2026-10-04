@@ -230,7 +230,7 @@ int main() {
 
     // The async vertical slice receives only the requested resident source
     // tile and returns CPU mesh data without mutating the published cache.
-    auto render_snapshot = field.render_snapshot({0, 0}, 4U, 1U);
+    auto render_snapshot = field.render_snapshot({0, 0}, 4U, 1U, 4U);
     metroplex::graphics::TerrainRenderAsyncWorker render_worker(2U);
     metroplex::graphics::TerrainRenderAsyncRequest async_request{};
     async_request.request_id = 17U;
@@ -253,7 +253,7 @@ int main() {
     stale_async.tile = {0, 0};
     stale_async.render_step = 4U;
     stale_async.tile_size = 4U;
-    stale_async.terrain = field.render_snapshot({0, 0}, 4U, 1U);
+    stale_async.terrain = field.render_snapshot({0, 0}, 4U, 1U, 4U);
     CHECK(!render_worker.submit(std::move(stale_async)));
 
     // Queued requests have caller-owned ids. A same-target submit is rejected
@@ -266,7 +266,7 @@ int main() {
         blocker.tile = {0, 0};
         blocker.render_step = 1U;
         blocker.tile_size = 4U;
-        blocker.terrain = field.render_snapshot({0, 0}, 4U, 1U);
+        blocker.terrain = field.render_snapshot({0, 0}, 4U, 1U, 1U);
         CHECK(duplicate_worker.submit(std::move(blocker)));
         metroplex::graphics::TerrainRenderAsyncRequest queued_a{};
         queued_a.request_id = 31U;
@@ -274,7 +274,7 @@ int main() {
         queued_a.tile = {0, 0};
         queued_a.render_step = 4U;
         queued_a.tile_size = 4U;
-        queued_a.terrain = field.render_snapshot({0, 0}, 4U, 1U);
+        queued_a.terrain = field.render_snapshot({0, 0}, 4U, 1U, 4U);
         CHECK(duplicate_worker.submit(std::move(queued_a)));
         metroplex::graphics::TerrainRenderAsyncRequest queued_b{};
         queued_b.request_id = 32U;
@@ -282,7 +282,7 @@ int main() {
         queued_b.tile = {0, 0};
         queued_b.render_step = 4U;
         queued_b.tile_size = 4U;
-        queued_b.terrain = field.render_snapshot({0, 0}, 4U, 1U);
+        queued_b.terrain = field.render_snapshot({0, 0}, 4U, 1U, 4U);
         CHECK(!duplicate_worker.submit(std::move(queued_b)));
         duplicate_worker.cancel_before_epoch(2U);
     }
@@ -332,7 +332,7 @@ int main() {
         const TerrainRenderPageCache::AsyncTicket& ticket,
         const metroplex::terrain::HydrologySnapshot* hydrology = nullptr,
         std::span<const TerrainRenderCutout> cutouts = {}) {
-        const auto snapshot = source.render_snapshot(ticket.id, ticket.tile_size, 1U);
+        const auto snapshot = source.render_snapshot(ticket.id, ticket.tile_size, 1U, ticket.render_step);
         TerrainRenderPageCache builder;
         (void)builder.synchronize(
             *snapshot, hydrology, ticket.render_step, ticket.tile_size, 0U, nullptr, cutouts);
@@ -340,6 +340,124 @@ int main() {
         if (built == nullptr) throw std::runtime_error("async test builder produced no page");
         return *built;
     };
+    // Small source pages can put a real shoreline probe several pages away.
+    // Snapshot ownership and target signatures must cover the same edited
+    // samples, including a probe exactly on the positive outer page boundary.
+    TerrainConfig coast_config = config;
+    coast_config.fixture = TerrainFixture::Coastal;
+    TerrainHeightfield coast_field(coast_config);
+    CHECK(field.render_dependency_halo_pages() == 1U); // Rolling has no shore search.
+    const auto coast_halo = static_cast<std::int32_t>(coast_field.render_dependency_halo_pages());
+    CHECK(coast_halo == 7);
+    for (std::int32_t z = -coast_halo; z <= coast_halo; ++z) {
+        for (std::int32_t x = -coast_halo; x <= coast_halo; ++x) {
+            auto& page = coast_field.ensure_resident({x, z});
+            std::fill(page.heights.begin(), page.heights.end(), 0.5F);
+            page.edited = true;
+            ++page.version;
+            if (x != 0 || z != 0) CHECK(coast_field.release({x, z}));
+        }
+    }
+    auto& far_water = coast_field.ensure_resident({coast_halo, 0});
+    std::fill(far_water.heights.begin(), far_water.heights.end(), -1.F);
+    ++far_water.version;
+    CHECK(coast_field.release({coast_halo, 0}));
+    const auto coast_snapshot = coast_field.render_snapshot({0, 0}, 1U, 1U);
+    CHECK(coast_snapshot->resident_pages().size() == 1U);
+    CHECK(coast_snapshot->sample_render_height(28.0, 1.0) == -1.F);
+    TerrainRenderPageCache coast_live;
+    (void)coast_live.synchronize(coast_field, nullptr, 1U, 1U, 0U);
+    TerrainRenderPageCache coast_async;
+    auto coast_tickets = coast_async.plan_async(coast_field, nullptr, 1U, 1U, 1U, nullptr, {}, 1U);
+    CHECK(coast_tickets.size() == 1U);
+    const auto wet_ticket = coast_tickets.front();
+    auto wet_page = build_ticket_page(coast_field, wet_ticket);
+    CHECK(wet_page.geometry_version == wet_ticket.geometry_version);
+    CHECK(same_page(wet_page, *find_page(coast_live, {0, 0})));
+    const auto wet_values = wet_page.visual_values;
+    CHECK(coast_async.accept_async(wet_ticket, wet_page));
+    auto& raised_bank = coast_field.ensure_resident({coast_halo, 0});
+    std::fill(raised_bank.heights.begin(), raised_bank.heights.end(), 0.5F);
+    ++raised_bank.version;
+    CHECK(coast_field.release({coast_halo, 0}));
+    coast_field.notify_render_content_changed();
+    coast_tickets = coast_async.plan_async(coast_field, nullptr, 1U, 1U, 1U, nullptr, {}, 1U);
+    CHECK(coast_tickets.size() == 1U);
+    CHECK(coast_tickets.front().geometry_version != wet_ticket.geometry_version);
+    CHECK(!coast_async.accept_async(wet_ticket, std::move(wet_page)));
+    auto dry_page = build_ticket_page(coast_field, coast_tickets.front());
+    CHECK(dry_page.visual_values != wet_values);
+    CHECK(coast_async.accept_async(coast_tickets.front(), std::move(dry_page)));
+
+    // Unedited coarse terrain uses a 96 m macro normal stencil. A boundary
+    // vertex at x=32 reads x=128 from stored page (4,0), even on dry Rolling.
+    TerrainConfig normal_config = config;
+    normal_config.resolution = 33U;
+    TerrainHeightfield normal_field(normal_config);
+    (void)normal_field.ensure_resident({0, 0});
+    auto& normal_east = normal_field.ensure_resident({4, 0});
+    std::fill(normal_east.heights.begin(), normal_east.heights.end(), 120.F);
+    normal_east.edited = true;
+    ++normal_east.version;
+    CHECK(normal_field.release({4, 0}));
+    CHECK(normal_field.render_dependency_halo_pages(1U) == 1U);
+    CHECK(normal_field.render_dependency_halo_pages(8U) == 4U);
+    TerrainRenderPageCache normal_live;
+    (void)normal_live.synchronize(normal_field, nullptr, 8U, 1U, 0U);
+    TerrainRenderPageCache normal_async;
+    auto normal_tickets = normal_async.plan_async(normal_field, nullptr, 8U, 1U, 1U, nullptr, {}, 1U);
+    CHECK(normal_tickets.size() == 1U);
+    const auto normal_ticket = normal_tickets.front();
+    auto normal_page = build_ticket_page(normal_field, normal_ticket);
+    CHECK(same_page(normal_page, *find_page(normal_live, {0, 0})));
+    CHECK(normal_async.accept_async(normal_ticket, normal_page));
+    auto& lowered_east = normal_field.ensure_resident({4, 0});
+    std::fill(lowered_east.heights.begin(), lowered_east.heights.end(), -120.F);
+    ++lowered_east.version;
+    CHECK(normal_field.release({4, 0}));
+    normal_field.notify_render_content_changed();
+    normal_tickets = normal_async.plan_async(normal_field, nullptr, 8U, 1U, 1U, nullptr, {}, 1U);
+    CHECK(normal_tickets.size() == 1U);
+    CHECK(normal_tickets.front().geometry_version != normal_ticket.geometry_version);
+    const auto before_normal = normal_page.mesh.vertices[4].normal[0];
+    CHECK(!normal_async.accept_async(normal_ticket, std::move(normal_page)));
+    auto lowered_page = build_ticket_page(normal_field, normal_tickets.front());
+    CHECK(std::abs(lowered_page.mesh.vertices[4].normal[0] - before_normal) > 0.1F);
+    (void)normal_live.synchronize(normal_field, nullptr, 8U, 1U, 0U);
+    CHECK(same_page(lowered_page, *find_page(normal_live, {0, 0})));
+    CHECK(normal_async.accept_async(normal_tickets.front(), std::move(lowered_page)));
+
+    // A valid tiny spacing spans millions of halo pages. Work depends on
+    // present entries, not physical halo area, including near int32 edges.
+    for (const double tiny_spacing : {1.0e-7, 1.0e-100}) {
+        TerrainConfig tiny_config = coast_config;
+        tiny_config.sample_spacing = tiny_spacing;
+        TerrainHeightfield tiny_field(tiny_config);
+        (void)tiny_field.ensure_resident({0, 0});
+        auto& tiny_edit = tiny_field.ensure_resident({1'000'000, 0});
+        tiny_edit.edited = true;
+        tiny_edit.heights[1] += 1.F;
+        ++tiny_edit.version;
+        CHECK(tiny_field.release({1'000'000, 0}));
+        CHECK(tiny_field.render_dependency_halo_pages(8U) > 1'000'000U);
+        std::size_t examined_entries = 0U;
+        const auto tiny_dependencies = tiny_field.render_edited_dependencies(
+            {0, 0}, 1U, 8U, 0U, &examined_entries);
+        CHECK(examined_entries == 2U && tiny_dependencies.size() == 1U);
+        const auto edge_dependencies = tiny_field.render_edited_dependencies(
+            {std::numeric_limits<std::int32_t>::max(), 0}, 1U, 8U, 0U, &examined_entries);
+        CHECK(examined_entries <= 2U && edge_dependencies.size() <= 1U);
+        const auto tiny_snapshot = tiny_field.render_snapshot({0, 0}, 1U, 1U, 8U);
+        CHECK(tiny_snapshot->resident_pages().size() == 1U);
+        CHECK(tiny_snapshot->render_dependency_hash({1'000'000, 0}) ==
+            tiny_field.render_dependency_hash({1'000'000, 0}));
+        TerrainRenderPageCache tiny_async;
+        const auto tiny_tickets = tiny_async.plan_async(tiny_field, nullptr, 8U, 1U, 1U, nullptr, {}, 1U);
+        CHECK(tiny_tickets.size() == 1U);
+        CHECK(tiny_async.accept_async(tiny_tickets.front(), build_ticket_page(tiny_field, tiny_tickets.front())));
+        CHECK(pages_are_finite(tiny_async));
+    }
+
     TerrainHeightfield async_field(config);
     for (std::int32_t z = 0; z < 4; ++z)
         for (std::int32_t x = 0; x < 4; ++x) (void)async_field.ensure_resident({x, z});
@@ -375,6 +493,7 @@ int main() {
     CHECK(pending.size() == 1U);
     const auto retained_ticket = pending.front();
     auto retained_page = build_ticket_page(async_field, retained_ticket);
+    CHECK(retained_page.geometry_version == retained_ticket.geometry_version);
     (void)async_field.ensure_resident({100, 100});
     (void)async_cache.plan_async(async_field, nullptr, 1U, 1U, 1U, nullptr, {}, 32U);
     CHECK(async_cache.accept_async(retained_ticket, std::move(retained_page)));

@@ -7,6 +7,8 @@ namespace metroplex::graphics::product {
 // Small, opaque two-line Japanese registration lettering. Project each ink
 // cell onto the caller's actual fascia so curved bumpers cannot bury it.
 // The fictional registration is intentionally independent of transport IDs.
+// Surface u increases toward the outside observer's screen right: +Z at
+// the positive-X bumper, -Z at the negative-X bumper in the road camera.
 template<class Surface>
 inline void append_japanese_plate_ink(Builder b, const Surface& surface,
     bool rear, float alpha = 1.0F, double size = 1.0) {
@@ -24,7 +26,7 @@ inline void append_japanese_plate_ink(Builder b, const Surface& surface,
         const Point normal{rear?-1.0:1.0,0,0};
         for(const auto& p:{a,c,d,e})b.vertex(p,normal,ink);
         b.mesh.indices.insert(b.mesh.indices.end(),
-            {first,first+1U,first+2U,first,first+2U,first+3U});
+            {first,first+2U,first+1U,first,first+3U,first+2U});
     };
     const auto glyph = [&](double x, double y, std::span<const unsigned> rows,
                            unsigned columns, double pitch) {

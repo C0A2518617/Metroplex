@@ -9,6 +9,7 @@
   // source phrase beside its translation lets legacy UI handlers recover the
   // semantic value even after the visible label has changed.
   const english = new Map(Object.entries({
+    '公共サービス予算を開く':'Open Service Budgets',
     '当月を含む':'Include current month',
     '確定月の履歴はまだありません。「当月を含む」で途中値を表示できます。':'No completed month is recorded yet. Select Include current month to show provisional values.',
     '確定月のみ':'Completed months only',

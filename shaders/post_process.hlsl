@@ -64,6 +64,7 @@ cbuffer PostProcessConstants : register(b0) {
     float4 visualTuning0; // bloom, cloud coverage, screen water reflection, cloud depth
     float4 visualTuning1; // water wave detail, effective post quality, contrast, saturation
     float4 visualTuning2; // color temperature, vignette, film grain, reserved
+    float4 smartColorFilter; // RGB gain and saturation, continuous solar/calendar grade
 };
 
 bool cinemaEnabled() { return atmosphericWeatherPacked >= 4.0f; }
@@ -89,22 +90,6 @@ float3 skyRay(float2 uv) {
     return normalize(q.xyz / q.w - p.xyz / p.w);
 }
 
-float cloudCorner(int2 p) {
-    uint h=asuint(p.x)*0x9e3779b9U ^ asuint(p.y)*0x85ebca6bU;
-    h^=h>>16U; h*=0x7feb352dU; h^=h>>15U; h*=0x846ca68bU; h^=h>>16U;
-    return float(h & 0x00ffffffU)/16777215.0f;
-}
-float cloudNoise(float2 p) {
-    float2 i = floor(p), f = frac(p);
-    // Quintic interpolation removes the inflated, round shoulders produced by
-    // cubic value noise without introducing any frame-dependent sampling.
-    f = f * f * f * (f * (f * 6.0f - 15.0f) + 10.0f);
-    int2 cell=int2(i);
-    float4 n=float4(cloudCorner(cell),cloudCorner(cell+int2(1,0)),
-        cloudCorner(cell+int2(0,1)),cloudCorner(cell+int2(1,1)));
-    return lerp(lerp(n.x, n.y, f.x), lerp(n.z, n.w, f.x), f.y);
-}
-
 float cloudVolume(float3 p) {
     float layer=floor(p.y), f=frac(p.y);
     f=f*f*f*(f*(f*6.0f-15.0f)+10.0f);
@@ -127,32 +112,16 @@ float3 atmosphericSky(float3 ray) {
     float morning = 1.0f - smoothstep(0.45f,0.55f,skySunDirection.w);
     float3 color = atmosphere_sky_base(ray,skySunDirection.xyz,daylight,
         twilight,morning);
-    // Broad weather cells leave deliberate blue corridors between cloud
-    // groups. Perspective compression fades their fine edges near the horizon
-    // instead of tiling rows of ever-smaller puffs.
-    float2 p = ray.xz / max(0.12f, elevation + 0.12f) * 1.15f;
-    const float cloudMacro=cloudNoise(p*.29f+float2(18.7f,-6.4f));
-    const float cloudShape=cloudNoise(p)*.58f+
-        cloudNoise(float2(p.x*.73f-p.y*.68f,p.x*.68f+p.y*.73f)*1.91f+7.1f)*.29f+
-        cloudNoise(p*4.17f-3.7f)*.13f;
-    const float openSky=smoothstep(.48f,.66f,cloudMacro);
-    // At a grazing view the cloud deck spans a narrow strip of pixels. Keep
-    // the broad weather cells there, while suppressing fine perspective
-    // detail instead of erasing the entire cloud layer near the horizon.
-    const float horizonDetail=smoothstep(.025f,.16f,elevation);
-    const float visibleShape=lerp(cloudNoise(p*.48f+5.3f),cloudShape,horizonDetail);
-    float coverage = saturate(smoothstep(.49f,.69f,visibleShape) * openSky *
-        smoothstep(.001f,.050f,elevation) * .86f * visualTuning0.y);
-    float3 cloudColor = lerp(float3(0.07f,0.085f,0.14f),
-        float3(0.73f,0.77f,0.80f), daylight);
-    cloudColor = lerp(cloudColor, lerp(float3(0.80f,0.39f,0.26f),
-        float3(0.54f,0.39f,0.43f),morning), twilight * 0.72f);
-    cloudColor *= max(.5f, 1.0f + (visualTuning0.w - 1.0f) *
-        (.38f * visibleShape - .22f));
+    const uint postTier=postQualityTier();
+    const float4 cloud=cinemaCloudLayer(ray,atmosphereEye.xyz,skySunDirection.xyz,
+        cinematicCamera.z,visualTuning0.y,weatherWetness(),3U-postTier);
+    float coverage=cloud.x;
+    float3 cloudColor=cinemaCloudColor(daylight,twilight,morning);
     const float analyticCoverage=coverage;
-    const float3 analyticColor=lerp(color,cloudColor,analyticCoverage);
-    const uint postTier = postQualityTier();
-    if (cinemaEnabled() && ray.y > .055f && postTier < 3U &&
+    const float3 analyticColor=lerp(color,cloudColor*lerp(1.0f,cloud.y,
+        saturate(visualTuning0.w)),analyticCoverage);
+    if (cinemaEnabled() && ray.y > .075f && postTier < 2U &&
+        atmosphereEye.y<1100.0f &&
         visualTuning0.y > .001f) {
         // Integrate a shallow cumulus deck. A low-frequency weather mask owns
         // coverage, leaving large blue openings; the vertical profile gives a
@@ -166,7 +135,7 @@ float3 atmosphericSky(float3 ray) {
         float2 wind=float2(1.3f,.4f)*cinematicCamera.z;
         const float layerJitter=(cloudNoise(ray.xz*31.7f+
             float2(elevation*47.3f,19.1f))-.5f)*.8f;
-        const uint layerCount = postTier == 0U ? 24U : postTier == 1U ? 14U : 8U;
+        const uint layerCount=postTier==0U?12U:8U;
         [loop] for (uint layer=0;layer<layerCount; ++layer) {
             const float layerPosition=(float(layer)+.5f+layerJitter)/float(layerCount);
             float altitude=1150.0f+layerPosition*430.0f;
@@ -179,10 +148,11 @@ float3 atmosphericSky(float3 ray) {
             const float erosion=cloudVolume(uv*2.71f+float3(-4.2f,1.7f,9.1f));
             const float detailFade=1.0f-smoothstep(6000.0f,28000.0f,
                 distanceToLayer);
-            const float weatherGate=smoothstep(.49f,.64f,weather);
+            const float wet=weatherWetness();
+            const float weatherGate=smoothstep(.49f-wet*.22f,.64f-wet*.19f,weather);
             const float verticalProfile=smoothstep(0.0f,.16f,layerPosition)*
                 (1.0f-smoothstep(.58f,1.0f,layerPosition));
-            float density=saturate((lerp(weather,body,detailFade)-.48f)*3.7f-
+            float density=saturate((lerp(weather,body,detailFade)-.48f+wet*.08f)*3.7f-
                 (erosion-.5f)*.48f*detailFade)*
                 weatherGate*verticalProfile;
             density*=visualTuning0.y *
@@ -199,25 +169,30 @@ float3 atmosphericSky(float3 ray) {
                 softEdge * saturate(visualTuning0.w)) *
                 extinction*transmittance;
             transmittance*=1.0f-extinction;
+            if (transmittance<.025f) break;
         }
-        const float volumeBlend=smoothstep(.055f,.22f,elevation);
+        const float volumeBlend=smoothstep(.075f,.25f,elevation);
         color=lerp(analyticColor,color*transmittance+scattering,volumeBlend);
         coverage=lerp(analyticCoverage,1.0f-transmittance,volumeBlend);
     } else color=analyticColor;
     // A thin, stretched upper deck adds autumn cirrus above the lower cumulus.
     // It uses two bounded analytic samples, without another volume march.
-    const float2 highUv=ray.xz/max(.18f,elevation+.18f);
-    const float streak=cloudNoise(float2(highUv.x*.72f+highUv.y*.21f,
-        highUv.y*6.1f-highUv.x*.92f)+float2(41.7f,-13.2f));
-    const float upperGate=cloudNoise(highUv*.46f+91.0f);
-    const float cirrus=smoothstep(.57f,.77f,streak)*smoothstep(.45f,.70f,upperGate)*
-        smoothstep(.16f,.40f,elevation)*.21f*visualTuning0.y;
-    color=lerp(color,cloudColor*1.05f,cirrus);
+    if (postTier<3U && ray.y>.12f && atmosphereEye.y<5000.0f) {
+        const float2 highUv=(atmosphereEye.xz+ray.xz*
+            max(0.0f,6200.0f-atmosphereEye.y)/max(.12f,ray.y)+
+            float2(3.2f,.7f)*cinematicCamera.z)/6200.0f;
+        const float streak=cloudNoise(float2(highUv.x*.72f+highUv.y*.21f,
+            highUv.y*6.1f-highUv.x*.92f)+float2(41.7f,-13.2f));
+        const float upperGate=cloudNoise(highUv*.46f+91.0f);
+        const float cirrus=smoothstep(.57f,.77f,streak)*smoothstep(.45f,.70f,upperGate)*
+            smoothstep(.12f,.40f,elevation)*.18f*visualTuning0.y*(1.0f-weatherWetness()*.8f);
+        color=lerp(color,cloudColor*1.05f,cirrus);
+    }
     color += atmosphere_celestial_radiance(ray,skySunDirection.xyz,daylight,
         nightFactor,coverage);
     float3 rainySky = lerp(float3(0.03f,0.05f,0.072f),
         float3(0.245f,0.285f,0.315f), daylight);
-    return lerp(color, rainySky, weatherWetness() * 0.68f);
+    return lerp(color,rainySky,weatherWetness()*.45f);
 }
 
 float atmosphericStrengthValue() { return fmod(atmosphericWeatherPacked, 2.0f); }
@@ -576,7 +551,9 @@ float localLampOcclusionVisibility(float maximumOcclusion,float continuousSuppor
 // same visible hills, trees and buildings. The material shader remains the
 // stable sky/bed fallback for off-screen or occluded rays.
 float3 waterScreenReflection(float2 uv,float3 p,float3 baseColor) {
-    if (visualTuning0.z <= .001f || postQualityTier() >= 3U)
+    // The receiver fade below is exactly zero beyond 420 m. Reject before
+    // marching so large distant lakes/oceans use only their analytic fallback.
+    if (visualTuning0.z <= .001f || postQualityTier() >= 3U || p.z>=420.0f)
         return baseColor;
     const uint postTier=postQualityTier();
     const uint marchCount=postTier==0U?44U:postTier==1U?30U:18U;
@@ -670,12 +647,13 @@ float3 waterScreenReflection(float2 uv,float3 p,float3 baseColor) {
             const float confidence=smoothstep(.002f,.07f,border)*
                 (1.0f-smoothstep(1200.0f,3000.0f,high))*
                 contactConfidence*receiverFade;
+            if (confidence<=.001f) return baseColor;
             // Reintroduce a small wave distortion only when sampling the
             // accepted radiance. Validate the shifted texel so it cannot jump
             // across a silhouette or back onto water.
             const float2 worldXZ=world.xz/max(world.w,1.e-6f)+cinematicCamera.xy;
             const float3 waveNormal=cinemaWaterNormal(worldXZ,cinematicCamera.z,
-                visualTuning1.x);
+                visualTuning1.x,3U-postTier,.45f);
             const float3 waveShift=reflect(incoming,waveNormal)-reflectedWorld;
             const float2 maxShift=inverseFullResolution*1.25f;
             const float2 shiftedUv=contactUv+clamp(float2(
@@ -812,12 +790,16 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
                 (1-smoothstep(160.0f,220.0f,p.z));
         }
     }
-    if (!cinemaEnabled()) return color;
+    const bool nearWindowSpill=nightFactor>.001f && p.z<180.0f && postTier<3U;
+    if (!cinemaEnabled() && !nearWindowSpill) return color;
     // Screen-space diffuse colour bleed, not full GI. Nearby visible surfaces
     // only; distance/hemisphere rejection prevents distant roofs bleeding in.
     float3 bounce=0.0f;
-    const uint bounceSampleCount=postTier==0U?16U:postTier==1U?10U:
-        postTier==2U?5U:0U;
+    // Standard night spill borrows this pass and final opaque depth: two
+    // samples on Medium, four on High, none on Low. Cost depends on visible
+    // near pixels, never on the number of lit windows or buildings.
+    const uint bounceSampleCount=cinemaEnabled() ? (postTier==0U?16U:postTier==1U?10U:
+        postTier==2U?5U:0U) : (postTier==1U?4U:postTier==2U?2U:0U);
     [loop] for (uint j=0;j<bounceSampleCount;++j) {
         const uint sampleIndex=j*16U/max(1U,bounceSampleCount);
         float angle=(float(sampleIndex%8U)+.5f+float(sampleIndex/8U)*.5f)*.78539816f;
@@ -844,16 +826,24 @@ float3 cinemaScreenLighting(float2 uv,float depth,float3 color,float localOcclus
             if(blocker<.999999f && linearViewDepth(blocker)<q.z-max(.06f,distance*.025f))
                 weight=0.0f;
         }
-        float3 source=hdrScene.SampleLevel(linearClamp,qUv,0).rgb;
+        float4 sourceSample=hdrScene.SampleLevel(linearClamp,qUv,0);
+        if (sourceSample.a>=2.0f) continue; // water/sun reflections are not room lights
+        float3 source=sourceSample.rgb;
         // Bright visible windows/signs contribute at night without lifting
         // every unlit surface. Receiver tint is a bounded radiance proxy,
         // not a new albedo G-buffer or off-screen point-light system.
-        float luminous=smoothstep(.35f,1.15f,max(source.r,max(source.g,source.b)));
-        bounce+=min(source,4.0f)*weight*(.5f+luminous*nightFactor*4.0f);
+        float luminous=smoothstep(.40f,1.10f,max(source.r,max(source.g,source.b)));
+        if (cinemaEnabled())
+            bounce+=min(source,4.0f)*weight*(.5f+luminous*nightFactor*4.0f);
+        else
+            bounce+=min(source,2.0f)*weight*luminous*nightFactor*2.0f*
+                (1.0f-smoothstep(70.0f,180.0f,p.z));
     }
     // Keep mean bounce energy stable when the budget changes sample count.
-    color+=min(bounce*(.035f*16.0f/float(max(1U,bounceSampleCount))),.24f)*
+    color+=min(bounce*(.035f*16.0f/float(max(1U,bounceSampleCount))),
+        cinemaEnabled()?.24f:.055f)*
         saturate(color*3.0f+.16f);
+    if (!cinemaEnabled()) return color;
     // Alpha >1 is written ONLY by opted-in opaque glass / wet road materials.
     float reflectivity=saturate(hdrScene.SampleLevel(linearClamp,uv,0).a-1.0f);
     if (reflectivity<=.02f || postTier>=3U) return color;
@@ -1169,22 +1159,13 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
         float2 frame=(input.uv-.5f)*float2(1,.75f);
         color*=1.0f-.14f*smoothstep(.08f,.4f,dot(frame,frame));
     }
-    // Restrained split-tone grading makes the time of day coherent while
-    // retaining authored road, zoning and transit colors.
-    const float3 shadowTint = lerp(float3(0.955f, 0.975f, 1.045f),
-        float3(0.975f, 0.995f, 1.025f), daylight);
-    const float3 highlightTint = lerp(float3(1.035f, 0.995f, 0.925f),
-        float3(1.018f, 1.008f, 0.982f), daylight);
-    color *= lerp(shadowTint, highlightTint, smoothstep(0.10f, 0.78f, luminance));
-    // A restrained dusk-only grade ties warm glazing to violet ambient shade.
-    // Daylight, deep night and diagnostic material views retain their palette.
-    const float duskGrade = smoothstep(0.12f, 0.40f, daylight) *
-        (1.0f - smoothstep(0.70f, 0.98f, daylight)) *
-        saturate(atmosphericStrength * 5.0f) *
-        smoothstep(0.5f,0.6f,skySunDirection.w);
-    const float3 duskTint = lerp(float3(1.045f,0.90f,1.075f),
-        float3(1.055f,0.985f,0.945f), smoothstep(0.08f,0.65f,luminance));
-    color *= lerp(1.0f.xxx, duskTint, duskGrade);
+    // One environment grade replaces the former overlapping day/dusk tints.
+    // Its CPU coefficients stay within a few percent and are neutral in data
+    // views. Fade the automatic grade when the explicit Photo grade is used.
+    const float smartStrength=1.0f-saturate(photoGradeStrength)*.75f;
+    const float smartLuma=dot(color,float3(.2126f,.7152f,.0722f));
+    color=lerp(smartLuma.xxx,color,lerp(1.0f,smartColorFilter.w,smartStrength));
+    color*=lerp(1.0f.xxx,smartColorFilter.rgb,smartStrength);
     // Rain reduces saturation and highlight contrast without adding full-screen
     // streaks, so no precipitation can appear through station or building roofs.
     const float rainLuminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));

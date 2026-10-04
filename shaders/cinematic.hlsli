@@ -186,9 +186,9 @@ float3 cinemaMeadow(float2 worldXZ, float dryness) {
     float fine=cinemaNoise(worldXZ/.37f);
     return grass*(.97f+medium*.06f)*(1+(fine-.5f)*.12f*(1-smoothstep(.18f,1.2f,footprint)));
 }
-// Quintic gradient noise: unlike value-noise slopes, lattice corners do not
-// all turn into flat mirrors. Used for the nonperiodic capillary spectrum.
-float waterGradientNoise(float2 p) {
+// Value and exact analytic derivatives of quintic gradient noise. One lattice
+// evaluation replaces four finite-difference evaluations per wave band.
+float3 waterGradientNoiseDerivative(float2 p) {
     float2 cell=floor(p), f=frac(p);
     float2 u=f*f*f*(f*(f*6.0f-15.0f)+10.0f);
     float4 angles=frac(sin(float4(dot(cell,float2(127.1f,311.7f)),
@@ -197,42 +197,103 @@ float waterGradientNoise(float2 p) {
         dot(cell+1,float2(127.1f,311.7f))))*43758.5453f)*6.2831853f;
     float4 gx=cos(angles), gz=sin(angles);
     float4 v=gx*float4(f.x,f.x-1,f.x,f.x-1)+gz*float4(f.y,f.y,f.y-1,f.y-1);
-    return lerp(lerp(v.x,v.y,u.x),lerp(v.z,v.w,u.x),u.y);
+    const float2 du=30.0f*f*f*(f-1.0f)*(f-1.0f);
+    const float a=lerp(v.x,v.y,u.x), b=lerp(v.z,v.w,u.x);
+    const float dx=lerp(lerp(gx.x,gx.y,u.x),lerp(gx.z,gx.w,u.x),u.y)+
+        du.x*lerp(v.y-v.x,v.w-v.z,u.y);
+    const float dz=lerp(lerp(gz.x,gz.y,u.x),lerp(gz.z,gz.w,u.x),u.y)+du.y*(b-a);
+    return float3(lerp(a,b,u.y),dx,dz);
 }
-float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail) {
+float waterGradientNoise(float2 p) { return waterGradientNoiseDerivative(p).x; }
+
+float3 cinemaWaterNormal(float2 xz,float seconds,float waveDetail,uint quality,float openWater) {
     float2 slope=0;
+    const float worldFootprint=max(length(ddx(xz)),length(ddy(xz)));
     // Broad swells remain resolved after capillary ripples fall below a pixel.
     // Without these bands distant water becomes a perfectly flat solar stripe.
     [unroll] for (int band=0;band<2;++band) {
         const float frequency=band==0 ? .013f : .037f;
         const float2 q=xz*frequency+float2(.009f,-.006f)*seconds+float(band)*17.3f;
-        const float attenuation=1-smoothstep(.25f,.95f,
-            max(length(ddx(q)),length(ddy(q))));
-        const float e=.04f;
-        const float2 g=float2(waterGradientNoise(q+float2(e,0))-waterGradientNoise(q-float2(e,0)),
-            waterGradientNoise(q+float2(0,e))-waterGradientNoise(q-float2(0,e)))/(2*e);
-        slope+=g*(band==0 ? .020f : .012f)*attenuation;
+        const float attenuation=1-smoothstep(.25f,.95f,worldFootprint*frequency);
+        [branch] if (attenuation>.001f) {
+            const float2 g=waterGradientNoiseDerivative(q).yz;
+            slope+=g*(band==0 ? .025f : .014f)*attenuation*lerp(.30f,1.0f,openWater);
+        }
     }
     // Independently advected and rotated bands, spanning ripples to broad
     // wind waves. There is no pair of fixed crossing sine waves / repeat grid.
     float2 q=xz*.52f+float2(.041f,-.067f)*seconds;
     float amplitude=.034f;
-    [unroll] for(int octave=0;octave<4;++octave) {
-        float footprint=max(length(ddx(q)),length(ddy(q)));
+    float footprint=worldFootprint*.52f;
+    const uint octaveCount=quality==0U?1U:quality==1U?2U:quality==2U?3U:4U;
+    [loop] for(uint octave=0;octave<octaveCount;++octave) {
         float attenuation=1-smoothstep(.20f,.85f,footprint);
-        const float e=.035f;
-        float2 g=float2(waterGradientNoise(q+float2(e,0))-waterGradientNoise(q-float2(e,0)),
-            waterGradientNoise(q+float2(0,e))-waterGradientNoise(q-float2(0,e)))/(2*e);
+        // Once a band is subpixel all subsequent bands are smaller still.
+        if (attenuation<=.001f) break;
+        float2 g=waterGradientNoiseDerivative(q).yz;
         // Rotate gradients back from each octave's domain to world XZ.
         float a=float(octave)*.721f, c=cos(a), s=sin(a);
         slope+=float2(c*g.x+s*g.y,-s*g.x+c*g.y)*amplitude*attenuation;
         q=float2(.751f*q.x-.660f*q.y,.660f*q.x+.751f*q.y)*2.137f+
             float2(19.17f,-7.83f)+float2(-.031f,.019f)*seconds;
         amplitude*=.66f;
+        footprint*=2.137f;
     }
     return normalize(float3(-slope.x*waveDetail,1,-slope.y*waveDetail));
 }
-float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night) {
+// World-space cloud field shared by visible sky and reflected water. A small
+// number of analytic samples gives Low a moving deck too, with no ray march.
+float cloudCorner(int2 p) {
+    uint h=asuint(p.x)*0x9e3779b9U ^ asuint(p.y)*0x85ebca6bU;
+    h^=h>>16U; h*=0x7feb352dU; h^=h>>15U; h*=0x846ca68bU; h^=h>>16U;
+    return float(h & 0x00ffffffU)/16777215.0f;
+}
+float cloudNoise(float2 p) {
+    float2 i=floor(p), f=frac(p);
+    f=f*f*f*(f*(f*6.0f-15.0f)+10.0f);
+    int2 cell=int2(i);
+    float4 n=float4(cloudCorner(cell),cloudCorner(cell+int2(1,0)),
+        cloudCorner(cell+int2(0,1)),cloudCorner(cell+int2(1,1)));
+    return lerp(lerp(n.x,n.y,f.x),lerp(n.z,n.w,f.x),f.y);
+}
+float3 cinemaCloudColor(float day,float twilight,float morning) {
+    float3 color=lerp(float3(.040f,.052f,.083f),float3(.79f,.82f,.85f),day);
+    return lerp(color,lerp(float3(.86f,.45f,.30f),float3(.67f,.48f,.43f),morning),
+        twilight*.65f);
+}
+float4 cinemaCloudLayer(float3 ray,float3 eye,float3 sun,float seconds,
+    float amount,float wet,uint quality) {
+    const float altitude=1365.0f;
+    const float visibility=smoothstep(-.015f,.095f,ray.y)*
+        (1.0f-smoothstep(1100.0f,1500.0f,eye.y));
+    if (visibility<=.001f || amount<=.001f) return 0.0f.xxxx;
+    const float travel=max(0.0f,altitude-eye.y)/max(.035f,ray.y);
+    const float2 p=(eye.xz+ray.xz*travel+float2(1.3f,.4f)*seconds)/860.0f;
+    const float macro=cloudNoise(p*.22f+float2(21.3f,-8.7f));
+    const float body=cloudNoise(p);
+    float shape=body;
+    if (quality>0U) {
+        const float detail=cloudNoise(float2(p.x*.82f-p.y*.57f,p.x*.57f+p.y*.82f)*2.31f+13.4f);
+        shape=body*.76f+detail*.24f;
+    }
+    const float cover=saturate(amount*.52f+wet*.35f);
+    const float gate=smoothstep(lerp(.58f,.24f,cover),lerp(.77f,.43f,cover),macro);
+    const float threshold=lerp(.62f,.35f,cover);
+    const float mass=smoothstep(threshold-.08f,threshold+.17f,shape);
+    const float coverage=saturate(gate*mass*amount*visibility*lerp(.88f,1.08f,wet));
+    // One shifted sample supplies a lit rim and shaded body at High. Lower
+    // tiers retain a broad lobe/base contrast using the same density field.
+    float sunAccess=.60f+.30f*shape;
+    if (quality>=2U) {
+        const float towardSun=cloudNoise(p+sun.xz*.28f);
+        sunAccess=saturate(.66f+(body-towardSun)*2.8f);
+    }
+    const float shade=lerp(.98f,.54f+.39f*sunAccess,mass)*lerp(1.0f,.84f,wet);
+    return float4(coverage,shade,(1.0f-mass)*sunAccess,macro);
+}
+
+float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night,float2 xz,
+    float seconds,float wet,float cloudAmount,uint quality) {
     // Match the post-process sky's horizon and celestial bodies. This bounded
     // cloud estimate is stable for both resident and overview water meshes.
     const float twilight=smoothstep(.002f,.12f,day)*
@@ -244,34 +305,37 @@ float3 cinemaWaterSky(float3 ray,float3 sun,float day,float night) {
     azimuth-=azimuth>1.5f ? 6.2831853f : 0.0f;
     const float morning=1.0f-smoothstep(-2.761f,-2.133f,azimuth);
     float3 sky=atmosphere_sky_base(ray,sun,day,twilight,morning);
-    const float elevation=max(0.0f,ray.y);
-    const float2 cloudUv=ray.xz/max(.12f,elevation+.12f)*1.15f;
-    const float cloud=cinemaNoise(cloudUv*.29f+float2(18.7f,-6.4f));
-    const float coverage=smoothstep(.55f,.73f,cloud)*
-        smoothstep(.001f,.050f,elevation)*.48f;
-    float3 cloudColor=lerp(float3(.07f,.085f,.14f),
-        float3(.73f,.77f,.80f),day);
-    cloudColor=lerp(cloudColor,lerp(float3(.80f,.39f,.26f),
-        float3(.54f,.39f,.43f),morning),twilight*.72f);
-    sky=lerp(sky,cloudColor,coverage);
-    return sky+atmosphere_celestial_radiance(ray,sun,day,night,coverage);
+    const float4 cloud=cinemaCloudLayer(ray,float3(xz.x,0,xz.y),sun,seconds,
+        cloudAmount,wet,min(quality,1U));
+    sky=lerp(sky,cinemaCloudColor(day,twilight,morning)*cloud.y,cloud.x);
+    sky+=atmosphere_celestial_radiance(ray,sun,day,night,cloud.x);
+    return lerp(sky,lerp(float3(.025f,.040f,.061f),float3(.29f,.33f,.37f),day),wet*.45f);
 }
 // Shared physical-scale water shading across all LODs, raster only.
 float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
-    float day, float night, float seconds, float depth, float waveDetail) {
+    float day,float night,float seconds,float depth,float waveDetail,
+    float wet,float cloudAmount,uint quality,uint waterKind) {
     depth=depth<0 ? 4.0f : max(depth,0);
-    float3 n=cinemaWaterNormal(xz,seconds,waveDetail);
+    const float openWater=waterKind==1U?1.0f:waterKind==3U?0.0f:.45f;
+    float3 n=cinemaWaterNormal(xz,seconds,waveDetail*(1.0f+wet*.18f),quality,openWater);
     n=normalize(lerp(float3(0,1,0),n,smoothstep(.025f,1.2f,depth)));
     float nv=max(.025f,saturate(dot(n,view)));
     float fresnel=.0204f+.9796f*pow(1-nv,5);
     float3 reflectedDirection=reflect(-view,n);
-    const float3 reflected=cinemaWaterSky(reflectedDirection,sun,day,night);
-    float3 body=float3(.018f,.065f,.052f)*(.20f+day*.92f+night*.10f);
-    float grain=waterGradientNoise(xz*1.73f)*.06f+waterGradientNoise(xz*.17f)*.04f;
+    const float3 reflected=cinemaWaterSky(reflectedDirection,sun,day,night,xz,
+        seconds,wet,cloudAmount,quality);
+    const float deepBlend=1.0f-exp(-depth*.10f);
+    float3 body=lerp(float3(.014f,.070f,.065f),float3(.009f,.035f,.064f),
+        deepBlend*lerp(.28f,1.0f,openWater))*(.20f+day*.92f+night*.10f);
+    const float footprint=max(length(ddx(xz)),length(ddy(xz)));
+    float grain=0.0f;
+    [branch] if (quality>0U && footprint<1.5f && depth<4.0f)
+        grain=waterGradientNoise(xz*1.73f)*.06f+waterGradientNoise(xz*.17f)*.04f;
     // A submerged meadow/silt bed reads through the first metres of water.
     // The previous uniform tan bed looked like an opaque brown overlay.
     float3 bed=float3(.105f,.145f,.105f)*(1+grain)*(.16f+day*.80f+night*.06f);
-    float3 transmission=exp(-depth*float3(.90f,.39f,.24f));
+    float3 transmission=exp(-depth*lerp(float3(.90f,.39f,.24f),
+        float3(.72f,.25f,.14f),openWater));
     body=lerp(body,bed,transmission);
     const float suspendedLight=(1.0f-exp(-depth*1.1f))*exp(-depth*.48f);
     body+=float3(.004f,.035f,.028f)*suspendedLight*day;
@@ -280,8 +344,7 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     // appear only over the shallow bed and fade before their footprint aliases
     // at distant LODs; they do not change the physical shoreline geometry.
     const float shoal=1.0f-smoothstep(.35f,3.2f,depth);
-    const float footprint=max(length(ddx(xz)),length(ddy(xz)));
-    [branch] if (shoal>0.0f && footprint<1.8f && day>.02f) {
+    [branch] if (quality>0U && shoal>0.0f && footprint<1.8f && day>.02f) {
         const float2 causticUv=xz*.57f+float2(.017f,-.023f)*seconds;
         const float warp=waterGradientNoise(causticUv*.37f+17.0f)*.22f;
         const float filament=1.0f-smoothstep(.025f,.12f,
@@ -301,7 +364,16 @@ float3 cinemaWater(float2 xz, float3 view, float3 sun, float3 sunTint,
     float geometry=nv/(nv*(1-k)+k)*nl/(nl*(1-k)+k);
     float f=.0204f+.9796f*pow(1-saturate(dot(view,h)),5);
     float solar=min(3.0f,d*geometry*f/max(4*nv,.001f))*.85f;
-    return lerp(body,reflected,fresnel)+sunTint*solar*day;
+    // Very restrained foam only where actual shallow water meets a bank.
+    // It fades in metres and by footprint; it cannot paint a map-wide stripe.
+    float shoreFoam=0.0f;
+    [branch] if (quality>=2U && depth<.65f && footprint<.8f) {
+        const float wash=waterGradientNoise(xz*.46f+float2(.027f,-.018f)*seconds);
+        shoreFoam=(1.0f-smoothstep(.08f,.60f,depth))*smoothstep(.02f,.24f,wash)*
+            (1.0f-smoothstep(.25f,.80f,footprint))*lerp(.025f,.080f,openWater);
+    }
+    return lerp(body,reflected,fresnel)+sunTint*solar*day*(1.0f-wet*.68f)+
+        float3(.64f,.73f,.74f)*shoreFoam*(day+.05f*night);
 }
 float cinemaShadowRadius(Texture2D<float> shadowMap,float2 uv,float receiver,float texel) {
     float sum=0.0f, count=0.0f;

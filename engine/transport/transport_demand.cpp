@@ -1,3 +1,4 @@
+#include "engine/transport/traffic_limits.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/jobs/job_system.h"
 
@@ -61,14 +62,76 @@ void shortest_cost_tree(const RoadNetwork& network, RoadNodeId origin,
     }
 }
 
+bool valid_transport_state(std::span<const TransportChunkState> chunks,
+    std::span<const PassengerODFlow> flows, const TransportDemandMetrics& metrics) noexcept {
+    if (!std::isfinite(metrics.passenger_conservation_residual) || metrics.passenger_conservation_residual > 1.0e-5 ||
+        !std::isfinite(metrics.job_capacity_residual) || metrics.job_capacity_residual > 1.0e-5) return false;
+    for (const auto value : {metrics.average_commute_cost, metrics.average_free_flow_cost,
+        metrics.congestion_delay, metrics.passenger_conservation_residual, metrics.job_capacity_residual,
+        metrics.max_volume_capacity_ratio, metrics.average_network_volume_capacity_ratio,
+        metrics.average_job_accessibility, metrics.average_worker_accessibility, metrics.network_travel_cost,
+        metrics.total_freight_road_equivalent_volume, metrics.generation_ms, metrics.assignment_ms,
+        metrics.accessibility_ms})
+        if (!std::isfinite(value) || value < 0.0) return false;
+    if (metrics.average_job_accessibility > 1.0 || metrics.average_worker_accessibility > 1.0) return false;
+    for (const auto& state : chunks) {
+        if (!std::isfinite(state.net_commuter_flow) ||
+            state.road_constraint > TransportRoadConstraint::HighDemandConcentration ||
+            state.employment_constraint > TransportEmploymentConstraint::Congestion ||
+            state.labor_constraint > TransportLaborConstraint::Congestion) return false;
+        for (const auto value : {state.resident_workers, state.local_jobs, state.inbound_commuters, state.outbound_commuters,
+            state.average_commute_cost, state.average_free_flow_cost, state.congestion_delay, state.employment_accessibility,
+            state.commute_burden, state.congestion_exposure, state.unreachable_commute_demand, state.traffic_volume,
+            state.freight_road_equivalent_volume, state.combined_traffic_volume, state.volume_capacity_ratio}) {
+            if (!std::isfinite(value) || value < 0.0) return false;
+        }
+        if (!std::isfinite(state.worker_accessibility) || state.worker_accessibility < 0.0 || state.worker_accessibility > 1.0) return false;
+        if (state.employment_accessibility > 1.0 || state.commute_burden > 1.0 || state.congestion_exposure > 1.0) return false;
+    }
+    double total = 0.0;
+    for (const auto& flow : flows) {
+        if (flow.origin >= chunks.size() || flow.destination >= chunks.size() ||
+            flow.origin == flow.destination || flow.quantity > maximum_assignment_volume - total || !std::isfinite(flow.quantity) || flow.quantity <= 0.0 ||
+            !std::isfinite(flow.distance) || flow.distance < 0.0) return false;
+        total += flow.quantity;
+    }
+    return true;
+}
+
+bool valid_transport_config(const TransportDemandConfig& config) noexcept {
+    const auto within = [](double value, double low, double high) {
+        return std::isfinite(value) && value >= low && value <= high;
+    };
+    const auto& c = config.congestion;
+    const auto& m = config.mobility;
+    return config.update_period > 0U &&
+        within(config.accessibility_decay, 0.001, 8.0) &&
+        within(config.unreachable_cost, 1.0, maximum_traffic_cost) &&
+        within(config.accessibility_smoothing, 0.0, 1.0) &&
+        within(config.commute_burden_smoothing, 0.0, 1.0) &&
+        c.max_iterations > 0U && c.max_iterations <= maximum_congestion_iterations &&
+        c.threads > 0U && c.threads <= maximum_transport_workers &&
+        c.transport_interval_ticks > 0U && within(c.alpha, 0.0, 100.0) &&
+        within(c.beta, 0.1, 16.0) && within(c.cost_ceiling, 1.0, maximum_traffic_cost) &&
+        within(c.road_mode_share, 0.0, 1.0) && within(c.vehicle_occupancy, 0.1, 8.0) &&
+        within(c.freight_equivalent_factor, 0.0, 16.0) &&
+        std::isfinite(c.convergence_threshold) && c.convergence_threshold >= 0.0 &&
+        m.candidate_radius <= 64U && m.top_k_destinations > 0U &&
+        m.major_center_count <= 1024U && m.refresh_period > 0U && m.flow_interval_ticks > 0U &&
+        within(m.local_assignment_ratio, 0.0, 1.0) && within(m.distance_decay, 0.01, 8.0) &&
+        within(m.minimum_flow, 0.0, 1.0e6);
+}
+
 } // namespace
 
 AggregateTransportDemand::AggregateTransportDemand(std::size_t chunk_count, TransportDemandConfig config)
     : config_(config),
       job_system_(config.congestion.threads > 1U ?
-          std::make_shared<jobs::JobSystem>(config.congestion.threads) : nullptr),
+          std::make_shared<jobs::JobSystem>(bounded_transport_workers(config.congestion.threads)) : nullptr),
       congestion_assignment_(config.congestion, job_system_),
       chunks_(chunk_count) {
+    config_.congestion = congestion_assignment_.config();
+    config_.mobility = AggregateMobilityDemand(config.mobility).config();
     config_.update_period = std::max(1U, config_.update_period);
     config_.accessibility_decay = finite_clamp(config_.accessibility_decay, 0.001, 8.0, 0.12);
     config_.unreachable_cost = finite_clamp(config_.unreachable_cost, 1.0, 1.0e12, 1.0e6);
@@ -105,6 +168,12 @@ TransportDemandMetrics AggregateTransportDemand::tick(
         return metrics_;
     }
 
+    if (!valid_assignment_inputs(network, mapping, {}, freight)) {
+        metrics_ = previous_metrics;
+        metrics_.stable = false;
+        metrics_.updated = false;
+        return metrics_;
+    }
     if (async_enabled_) {
         metrics_ = previous_metrics;
         metrics_.updated = false;
@@ -119,20 +188,27 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     mobility_config.refresh_period = 1U;
     AggregateMobilityDemand demand(mobility_config,mapping.region_columns);
     if (!demand.generate(world, economy, tick_value)) return metrics_;
-    last_commute_od_.assign(demand.passenger_od().commuting.begin(), demand.passenger_od().commuting.end());
+    std::vector<PassengerODFlow> next_commute_od(demand.passenger_od().commuting.begin(), demand.passenger_od().commuting.end());
     double road_commuters = 0.0, diverted_commuters = 0.0;
-    for (auto& flow : last_commute_od_) {
+    for (auto& flow : next_commute_od) {
         const double original = flow.quantity;
-        if (flow.origin < rail_shares_.size()) flow.quantity *= 1.0 - std::clamp(rail_shares_[flow.origin], 0.0, 1.0);
+        if (flow.origin < rail_shares_.size()) flow.quantity *= 1.0 - finite_clamp(rail_shares_[flow.origin], 0.0, 1.0, 0.0);
         road_commuters += flow.quantity; diverted_commuters += original - flow.quantity;
     }
-    std::erase_if(last_commute_od_, [](const auto& flow) { return flow.quantity <= 0.0; });
+    std::erase_if(next_commute_od, [](const auto& flow) { return flow.quantity <= 0.0; });
     metrics_.generation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     metrics_.total_commute_demand = static_cast<std::uint64_t>(std::max(0.0, demand.metrics().commuter_volume - diverted_commuters));
-    metrics_.od_pair_count = last_commute_od_.size();
+    metrics_.od_pair_count = next_commute_od.size();
     metrics_.freight_od_pairs = freight.size();
     metrics_.candidate_pairs_evaluated = demand.metrics().candidate_pairs_evaluated;
 
+    if (!valid_assignment_inputs(network, mapping, next_commute_od, freight)) {
+        metrics_ = previous_metrics;
+        metrics_.stable = false;
+        metrics_.updated = false;
+        return metrics_;
+    }
+    last_commute_od_ = std::move(next_commute_od);
     const auto assignment_start = std::chrono::steady_clock::now();
     congestion_assignment_.assign(network, mapping, last_commute_od_, freight);
     const auto& assignment_metrics = congestion_assignment_.metrics();
@@ -408,7 +484,7 @@ TransportDemandMetrics AggregateTransportDemand::tick(
         chunks_[index].freight_road_equivalent_volume += std::max(0.0, edge.freight_road_equivalent_flow);
         chunks_[index].combined_traffic_volume += std::max(0.0, edge.passenger_road_equivalent_flow + edge.freight_road_equivalent_flow);
         chunks_[index].volume_capacity_ratio = std::max(chunks_[index].volume_capacity_ratio,
-            std::max(0.0, edge.passenger_road_equivalent_flow + edge.freight_road_equivalent_flow) / edge.capacity);
+            bounded_volume_capacity(edge.road_equivalent_flow(), edge.capacity));
     }
     metrics_.max_volume_capacity_ratio = 0.0;
     double job_access_weight = 0.0;
@@ -459,23 +535,7 @@ TransportDemandMetrics AggregateTransportDemand::tick(
 }
 
 bool AggregateTransportDemand::validate_invariants() const noexcept {
-    if (!std::isfinite(metrics_.passenger_conservation_residual) || metrics_.passenger_conservation_residual > 1.0e-5 ||
-        !std::isfinite(metrics_.job_capacity_residual) || metrics_.job_capacity_residual > 1.0e-5) return false;
-    for (const auto& state : chunks_) {
-        for (const auto value : {state.resident_workers, state.local_jobs, state.inbound_commuters, state.outbound_commuters,
-            state.average_commute_cost, state.average_free_flow_cost, state.congestion_delay, state.employment_accessibility,
-            state.commute_burden, state.congestion_exposure, state.unreachable_commute_demand, state.traffic_volume,
-            state.freight_road_equivalent_volume, state.combined_traffic_volume, state.volume_capacity_ratio}) {
-            if (!std::isfinite(value) || value < 0.0) return false;
-        }
-        if (!std::isfinite(state.worker_accessibility) || state.worker_accessibility < 0.0 || state.worker_accessibility > 1.0) return false;
-        if (state.employment_accessibility > 1.0 || state.commute_burden > 1.0 || state.congestion_exposure > 1.0) return false;
-    }
-    for (const auto& flow : last_commute_od_) {
-        if (flow.origin == flow.destination || !std::isfinite(flow.quantity) || flow.quantity <= 0.0 ||
-            !std::isfinite(flow.distance) || flow.distance < 0.0) return false;
-    }
-    return true;
+    return valid_transport_state(chunks_, last_commute_od_, metrics_);
 }
 
 TransportDemandPersistentState AggregateTransportDemand::capture_persistent_state() const {
@@ -491,28 +551,32 @@ bool AggregateTransportDemand::restore_persistent_state(const TransportDemandPer
         if (error != nullptr) *error = message;
         return false;
     };
-    for (const auto& flow : state.last_commute_od) {
-        if (flow.origin >= state.chunks.size() || flow.destination >= state.chunks.size() || flow.origin == flow.destination ||
-            !std::isfinite(flow.quantity) || flow.quantity <= 0.0) return fail("invalid transport OD flow");
-    }
+    if (!valid_transport_config(state.config)) return fail("invalid transport configuration");
+    if (!valid_transport_state(state.chunks, state.last_commute_od, state.metrics))
+        return fail("transport state invariant failure");
+    // Validate and allocate replacement data before invalidating a published
+    // solve or touching live authority. A rejected load leaves the city intact.
+    auto next_chunks = state.chunks;
+    auto next_od = state.last_commute_od;
+    auto next_jobs = state.config.congestion.threads > 1U ?
+        std::make_shared<jobs::JobSystem>(state.config.congestion.threads) : nullptr;
+    auto next_assignment = AggregateCongestionAssignment(state.config.congestion, next_jobs);
     invalidate_async();
     async_congestion_valid_ = false;
     config_ = state.config;
-    job_system_ = config_.congestion.threads > 1U ?
-        std::make_shared<jobs::JobSystem>(config_.congestion.threads) : nullptr;
-    congestion_assignment_ = AggregateCongestionAssignment(config_.congestion,
-        job_system_);
+    job_system_ = std::move(next_jobs);
+    congestion_assignment_ = std::move(next_assignment);
     accessibility_mapping_nodes_.clear();
     accessibility_trees_.clear();
     accessibility_tree_index_by_node_.clear();
     free_flow_cache_network_revision_ = 0U;
     free_flow_cache_cost_revision_ = 0U;
-    chunks_ = state.chunks;
-    last_commute_od_ = state.last_commute_od;
+    chunks_ = std::move(next_chunks);
+    last_commute_od_ = std::move(next_od);
     metrics_ = state.metrics;
     last_update_tick_ = state.last_update_tick;
     has_update_tick_ = state.has_update_tick;
-    return validate_invariants() ? true : fail("transport state invariant failure");
+    return true;
 }
 
 void AggregateTransportDemand::apply_economy_feedback(economy::AggregateEconomy& economy) const {
@@ -525,7 +589,7 @@ void AggregateTransportDemand::apply_economy_feedback(economy::AggregateEconomy&
     for (std::size_t index = 0; index < inputs.size(); ++index) {
         const auto worker_access = std::clamp(chunks_[index].worker_accessibility, 0.0, 1.0);
         const auto job_access = std::clamp(chunks_[index].employment_accessibility, 0.0, 1.0);
-        inputs[index].accessibility = std::clamp(0.65 * worker_access + 0.35 * job_access + (index < rail_shares_.size() ? rail_shares_[index] * 0.25 : 0.0), 0.0, 1.0);
+        inputs[index].accessibility = std::clamp(0.65 * worker_access + 0.35 * job_access + (index < rail_shares_.size() ? finite_clamp(rail_shares_[index], 0.0, 1.0, 0.0) * 0.25 : 0.0), 0.0, 1.0);
     }
     economy.set_firm_inputs(inputs);
 }

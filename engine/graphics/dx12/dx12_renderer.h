@@ -16,6 +16,7 @@
 #include "engine/graphics/vegetation_visibility.h"
 #include "engine/graphics/vegetation_render_data.h"
 #include "engine/graphics/weather_visual.h"
+#include "engine/graphics/smart_color_filter.h"
 #include "engine/graphics/building_visual_event.h"
 #include "engine/terrain/terrain_material.h"
 #include "engine/ui/player_ui_render.h"
@@ -335,6 +336,12 @@ public:
     void set_cinematic_lens(bool enabled) noexcept { cinematic_lens_ = enabled; }
     void set_time_of_day(float hour) noexcept {
         time_of_day_hours_ = std::isfinite(hour) ? hour : 8.0F;
+    }
+    void set_environment_year_phase(float phase) noexcept {
+        environment_year_phase_ = std::isfinite(phase) ? phase - std::floor(phase) : .25F;
+    }
+    void set_smart_color_filter(SmartColorFilterMode mode) noexcept {
+        smart_color_filter_mode_ = mode;
     }
     void set_animation_time(double seconds) noexcept {
         water_animation_time_ = std::isfinite(seconds) ? static_cast<float>(seconds) : 0.0F;
@@ -979,6 +986,8 @@ private:
     bool information_region_valid_ = false;
     std::uint8_t preview_pass_mask_ = 0;
     WeatherState weather_ = WeatherState::Clear;
+    float environment_year_phase_ = .25F;
+    SmartColorFilterMode smart_color_filter_mode_ = SmartColorFilterMode::Standard;
     float water_animation_time_ = 0.0F;
     float smoke_animation_time_ = 0.0F;
     std::unique_ptr<Dx12Buffer> water_vertex_buffers_[frame_count];

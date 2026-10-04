@@ -1,3 +1,4 @@
+#include "engine/transport/traffic_limits.h"
 #include "engine/transport/road_network.h"
 #include "engine/transport/road_corridor.h"
 #include "engine/transport/road_geometry.h"
@@ -336,7 +337,7 @@ RoadSegmentTrafficStats RoadNetwork::segment_statistics(RoadSegmentId segment_id
     for (const auto& edge : edges_) {
         if (edge.source_segment_id != segment_id) continue;
         const auto flow = edge.road_equivalent_flow();
-        const auto vc = edge.capacity > 0.0 ? flow / edge.capacity : 0.0;
+        const auto vc = bounded_volume_capacity(flow, edge.capacity);
         if (stats.routing_edge_count == 0U) {
             stats.direction_a_flow = flow;
             stats.direction_a_vc = vc;
@@ -370,7 +371,7 @@ std::vector<RoadSegmentTrafficStats> RoadNetwork::all_segment_statistics() const
             result.push_back({.segment_id = edge.source_segment_id});
         auto& stats = result.back();
         const auto flow = edge.road_equivalent_flow();
-        const auto vc = edge.capacity > 0.0 ? flow / edge.capacity : 0.0;
+        const auto vc = bounded_volume_capacity(flow, edge.capacity);
         if (stats.routing_edge_count == 0U) {
             stats.direction_a_flow = flow;
             stats.direction_a_vc = vc;
@@ -397,7 +398,7 @@ std::vector<RoadSegmentTrafficStats> RoadNetwork::all_segment_statistics() const
         if (inserted) result.push_back({.segment_id = edge.source_segment_id});
         auto& stats = result[iterator->second];
         const auto flow = edge.road_equivalent_flow();
-        const auto vc = edge.capacity > 0.0 ? flow / edge.capacity : 0.0;
+        const auto vc = bounded_volume_capacity(flow, edge.capacity);
         if (stats.routing_edge_count == 0U) {
             stats.direction_a_flow = flow;
             stats.direction_a_vc = vc;

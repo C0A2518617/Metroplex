@@ -1,3 +1,4 @@
+#include "engine/transport/traffic_limits.h"
 #include "engine/transport/goods_flow.h"
 
 // Keep this translation unit coupled to transport-demand ABI changes.
@@ -562,7 +563,7 @@ void AggregateGoodsFlow::refresh_transport_metrics(const AggregateTransportDeman
     for (const auto& edge : network.edges()) {
         if (!edge.enabled || !std::isfinite(edge.capacity) || edge.capacity <= 0.0) continue;
         metrics_.max_freight_vc_contribution = std::max(metrics_.max_freight_vc_contribution,
-            std::max(0.0, edge.freight_road_equivalent_flow) / edge.capacity);
+            bounded_volume_capacity(edge.freight_road_equivalent_flow, edge.capacity));
     }
 }
 

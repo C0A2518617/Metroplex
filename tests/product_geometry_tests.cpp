@@ -53,7 +53,7 @@ int main() {
         graphics::RoadRenderMesh ink;
         graphics::product::Builder plate{ink,0,0,0,0,50U,graphics::vehicle_material_plastic};
         graphics::product::append_japanese_plate_ink(plate,[&](double u,double v) {
-            return graphics::product::Point{rear?-.001:.001,v,rear?u:-u};
+            return graphics::product::Point{rear?-.001:.001,v,rear?-u:u};
         },rear);
         valid(ink);
         require(!ink.indices.empty(),"Japanese registration has visible lettering");

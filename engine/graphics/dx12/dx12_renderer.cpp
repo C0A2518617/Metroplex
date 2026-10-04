@@ -5968,6 +5968,8 @@ void Dx12Renderer::render_frame() {
     // viewport resolution without changing the six map coverage bands.
     const auto effective_tuning = effective_visual_tuning();
     const auto gpu_budget = gpu_budget_status();
+    const float environment_post_budget = std::min(gpu_budget.post_scale,
+        environment_post_scale(visual_quality_, cinematic_));
     stable_visual_detail_band_ = visual_detail_band_for_camera(extent_.height,
         camera_.distance, camera_.vertical_fov, camera_.world_height,
         camera_.projection == CameraProjection::Perspective,
@@ -6166,6 +6168,7 @@ void Dx12Renderer::render_frame() {
     light_constants[89] = visual_tuning_.get(VisualTuningId::SmallPropFadeDistance) *
         gpu_budget.detail_scale;
     light_constants[90] = junction_signal_time_seconds_;
+    light_constants[91] = water_animation_time_;
     light_constants[92] = visual_tuning_.get(VisualTuningId::NightResidentialDensity);
     light_constants[93] = visual_tuning_.get(VisualTuningId::NightCommercialDensity);
     light_constants[94] = visual_tuning_.get(VisualTuningId::NightIndustrialDensity);
@@ -6189,6 +6192,10 @@ void Dx12Renderer::render_frame() {
     light_constants[110] = disaster_explosion_[4];
     light_constants[112] = visual_tuning_.get(VisualTuningId::VegetationColorVariation);
     light_constants[113] = visual_tuning_.get(VisualTuningId::VegetationFarBlend);
+    // Reuse reserved CBV lanes; the scene root signature remains 64 DWORDs.
+    light_constants[114] = environment_post_budget >= .90F ? 3.0F :
+        environment_post_budget >= .70F ? 2.0F : environment_post_budget >= .50F ? 1.0F : 0.0F;
+    light_constants[115] = visual_tuning_.get(VisualTuningId::CloudCoverage);
     auto& light_buffer = light_constant_buffers_[frame_index_];
     if (!light_buffer) light_buffer = std::make_unique<Dx12Buffer>(device_.Get(),
         rhi::BufferDesc{512U, true}, std::span<const std::byte>{});
@@ -7721,7 +7728,7 @@ void Dx12Renderer::render_frame() {
         camera_.projection == previous_temporal_camera_.projection;
     const bool use_temporal_history = visual_quality_ == 2U && inverse_valid &&
         temporal_history_valid_ && camera_history_compatible;
-    std::array<float, 356U> post_constants{};
+    std::array<float, 360U> post_constants{};
     post_constants[0] = 1.0F / static_cast<float>(extent_.width);
     post_constants[1] = 1.0F / static_cast<float>(extent_.height);
     post_constants[2] = 1.0F / static_cast<float>(ao_width);
@@ -7807,12 +7814,16 @@ void Dx12Renderer::render_frame() {
     post_constants[346] = visual_tuning_.get(VisualTuningId::WaterReflection);
     post_constants[347] = visual_tuning_.get(VisualTuningId::CloudDepth);
     post_constants[348] = visual_tuning_.get(VisualTuningId::WaterWaveDetail);
-    post_constants[349] = gpu_budget.post_scale;
+    post_constants[349] = environment_post_budget;
     post_constants[350] = visual_tuning_.get(VisualTuningId::ColorContrast);
     post_constants[351] = visual_tuning_.get(VisualTuningId::ColorSaturation);
     post_constants[352] = visual_tuning_.get(VisualTuningId::ColorTemperature);
     post_constants[353] = visual_tuning_.get(VisualTuningId::ColorVignette);
     post_constants[354] = visual_tuning_.get(VisualTuningId::ColorGrain);
+    const auto smart_grade = smart_color_filter(time_of_day_hours_, environment_year_phase_,
+        information_view_strength_ < .001F ? smart_color_filter_mode_ : SmartColorFilterMode::Off);
+    std::copy(smart_grade.gain.begin(), smart_grade.gain.end(), post_constants.begin() + 356U);
+    post_constants[359] = smart_grade.saturation;
     // Real, persistent lamp positions survive the emitter leaving the screen.
     // Select only the near field; the post pass uses final opaque depth for
     // conservative screen-space contact occlusion on every visible material.

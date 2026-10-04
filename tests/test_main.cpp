@@ -11542,7 +11542,7 @@ void persistence_tests() {
     const auto rail_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });
-    CHECK(rail_section != save_report.sections.end() && rail_section->version == 12U);
+    CHECK(rail_section != save_report.sections.end() && rail_section->version == 13U);
     const auto utility_facility_section = std::find_if(save_report.sections.begin(),
         save_report.sections.end(), [](const auto& section) {
             return section.id == persistence::SaveSectionId::UtilityFacilities;
@@ -11877,6 +11877,128 @@ void persistence_tests() {
         rail_save_runtime.states().front().metres_along_route_edge) < 1.0e-9 &&
         std::abs(generic_loaded_runtime.states().front().dwell_remaining_seconds -
             rail_save_runtime.states().front().dwell_remaining_seconds) < 1.0e-9);
+    // Rail v13 keeps sparse survivor IDs in the existing u32 field. Exercise
+    // actual world-save bytes, plus a dense v12 fixture and downgrade rejection.
+    {
+        auto sparse_state = generic_rail_state;
+        rail::RailNetwork sparse_network;
+        CHECK(sparse_network.restore_persistent_state(sparse_state.rail));
+        CHECK(sparse_network.assign_depot(rail_save_service, rail_save_depot));
+        CHECK(sparse_network.assign_trainsets(rail_save_service, 2U));
+        rail::RailVehicleRuntime sparse_runtime;
+        CHECK(sparse_runtime.bind_service(sparse_network, rail_save_service, {10.0,80.0,1.0,1.4}).success());
+        const auto survivor_pose = sparse_runtime.poses()[1];
+        CHECK(sparse_runtime.remove_trainset(sparse_network, rail_save_service, 0U));
+        CHECK(sparse_runtime.states().front().trainset_index == 1U);
+        sparse_state.rail = sparse_network.capture_persistent_state();
+        sparse_state.generic_rail_vehicles = sparse_runtime.capture_persistent_state();
+        auto sparse_path = generic_rail_path;
+        sparse_path += ".sparse";
+        CHECK(persistence::save_world(sparse_path, sparse_state, nullptr, &error));
+        persistence::WorldSaveState sparse_loaded;
+        CHECK(persistence::load_world(sparse_path, sparse_loaded, nullptr, &error));
+        // Loading replaces the caller's old state, which may itself be invalid.
+        // Only the candidate decoded from the file is a validation target.
+        sparse_loaded.generic_rail_vehicles.vehicles.front().trainset_index = 64U;
+        CHECK(persistence::load_world(sparse_path, sparse_loaded, nullptr, &error));
+        CHECK(sparse_loaded.generic_rail_vehicles.vehicles.front().trainset_index == 1U);
+        rail::RailNetwork sparse_restored_network;
+        rail::RailVehicleRuntime sparse_restored_runtime;
+        CHECK(sparse_restored_network.restore_persistent_state(sparse_loaded.rail));
+        CHECK(sparse_restored_runtime.restore_persistent_state(sparse_restored_network,
+            sparse_loaded.generic_rail_vehicles));
+        CHECK(sparse_restored_runtime.states().front().trainset_index == 1U);
+        CHECK(std::abs(sparse_restored_runtime.poses().front().x - survivor_pose.x) < 1.0e-9 &&
+            std::abs(sparse_restored_runtime.poses().front().z - survivor_pose.z) < 1.0e-9);
+        (void)sparse_runtime.tick(sparse_network);
+        (void)sparse_restored_runtime.tick(sparse_restored_network);
+        CHECK(std::abs(sparse_restored_runtime.poses().front().x - sparse_runtime.poses().front().x) < 1.0e-9 &&
+            std::abs(sparse_restored_runtime.poses().front().z - sparse_runtime.poses().front().z) < 1.0e-9);
+        std::ifstream preserved_sparse_input(sparse_path,std::ios::binary);
+        const std::vector<char> preserved_sparse_bytes((std::istreambuf_iterator<char>(preserved_sparse_input)),{});
+        preserved_sparse_input.close();
+        auto malformed = sparse_state;
+        malformed.generic_rail_vehicles.vehicles.front().trainset_index =
+            rail::RailVehicleRuntimeConfig{}.maximum_trainsets_per_service;
+        CHECK(!persistence::save_world(sparse_path, malformed, nullptr, &error));
+        malformed = sparse_state;
+        malformed.generic_rail_vehicles.bindings.front().trainsets = 2U;
+        malformed.generic_rail_vehicles.vehicles.push_back(malformed.generic_rail_vehicles.vehicles.front());
+        CHECK(!persistence::save_world(sparse_path, malformed, nullptr, &error));
+        const auto read_bytes = [](const auto& file) {
+            std::ifstream input(file, std::ios::binary);
+            return std::vector<char>((std::istreambuf_iterator<char>(input)), {});
+        };
+        const auto read_integer = [](const auto& data, std::size_t offset, std::size_t size) {
+            std::uint64_t value = 0U;
+            for (std::size_t i = 0U; i < size; ++i)
+                value |= static_cast<std::uint64_t>(static_cast<unsigned char>(data[offset+i])) << (i*8U);
+            return value;
+        };
+        const auto put = [](auto& data, std::size_t offset, std::uint64_t value, std::size_t size) {
+            for (std::size_t i = 0U; i < size; ++i) data[offset+i] = static_cast<char>(value >> (i*8U));
+        };
+        const auto hash_range = [](const auto& data, std::size_t offset, std::size_t size) {
+            std::uint64_t hash = 1469598103934665603ULL;
+            for (std::size_t i = offset; i < offset+size; ++i) {
+                hash ^= static_cast<unsigned char>(data[i]); hash *= 1099511628211ULL;
+            }
+            return hash;
+        };
+        const auto rail_entry = [&](const auto& data) {
+            for (std::size_t i = 0U; i < read_integer(data,20U,4U); ++i) {
+                const auto entry = 40U+i*32U;
+                if (read_integer(data,entry,4U) == static_cast<std::uint32_t>(persistence::SaveSectionId::Rail)) return entry;
+            }
+            return std::size_t{0U};
+        };
+        const auto write_fixture = [&](auto& data) {
+            put(data,32U,0U,8U);
+            put(data,32U,hash_range(data,0U,data.size()),8U);
+            std::ofstream output(sparse_path,std::ios::binary|std::ios::trunc);
+            output.write(data.data(),static_cast<std::streamsize>(data.size()));
+        };
+        auto sparse_bytes = read_bytes(sparse_path);
+        CHECK(!sparse_bytes.empty() && sparse_bytes == preserved_sparse_bytes);
+        // Disabled payload fields are not serialized and must not cause a save
+        // rejection merely because stale presentation data remains in memory.
+        auto inactive = sparse_state;
+        inactive.has_generic_rail_vehicles = false;
+        inactive.generic_rail_vehicles.vehicles.front().trainset_index = 64U;
+        auto inactive_path = sparse_path; inactive_path += ".inactive";
+        CHECK(persistence::save_world(inactive_path,inactive,nullptr,&error));
+        persistence::WorldSaveState inactive_loaded;
+        CHECK(persistence::load_world(inactive_path,inactive_loaded,nullptr,&error));
+        CHECK(!inactive_loaded.has_generic_rail_vehicles && inactive_loaded.generic_rail_vehicles.vehicles.empty());
+        std::filesystem::remove(inactive_path);
+        const auto sparse_entry = rail_entry(sparse_bytes);
+        CHECK(sparse_entry != 0U && read_integer(sparse_bytes,sparse_entry+4U,4U) == 13U);
+        auto downgraded = sparse_bytes;
+        put(downgraded,sparse_entry+4U,12U,4U);
+        write_fixture(downgraded);
+        CHECK(!persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
+        auto future = sparse_bytes;
+        put(future,sparse_entry+4U,14U,4U);
+        write_fixture(future);
+        CHECK(!persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
+        CHECK(error.code == persistence::SaveErrorCode::UnsupportedVersion);
+        // The one generic vehicle is the final 95-byte record of the Rail payload.
+        auto bad_identity = sparse_bytes;
+        put(bad_identity,bad_identity.size()-95U+8U,64U,4U);
+        const auto rail_offset = static_cast<std::size_t>(read_integer(bad_identity,sparse_entry+8U,8U));
+        const auto rail_size = static_cast<std::size_t>(read_integer(bad_identity,sparse_entry+16U,8U));
+        put(bad_identity,sparse_entry+24U,hash_range(bad_identity,rail_offset,rail_size),8U);
+        write_fixture(bad_identity);
+        CHECK(!persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
+        auto dense_v12 = read_bytes(generic_rail_path);
+        const auto dense_entry = rail_entry(dense_v12);
+        CHECK(dense_entry != 0U);
+        put(dense_v12,dense_entry+4U,12U,4U);
+        write_fixture(dense_v12);
+        CHECK(persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
+        CHECK(sparse_loaded.generic_rail_vehicles.vehicles.front().trainset_index == 0U);
+        std::filesystem::remove(sparse_path);
+    }
     // v1/v2 state has no trailing station document record.  Its default
     // value restores as a generic station without altering rail topology.
     auto legacy_rail_state = loaded.rail;
@@ -12054,7 +12176,7 @@ void persistence_tests() {
         for (std::size_t i = old_history_counts[version-1]; i < ui::HistoryMetricCount; ++i)
             CHECK(old_loaded.history.samples.front().values[i] == -1.0);
     }
-    // Exercise the real Rail v3 migration by reducing a current v12 payload
+    // Exercise the real Rail v3 migration by reducing a current v13 payload
     // to the exact v3 byte layout.  Rail is the final section, so all newer
     // trailing fields can be removed without relocating another section.
     auto rail_v3_bytes = bytes;
@@ -12106,7 +12228,7 @@ void persistence_tests() {
         v3_read_u64(v3_rail_directory_entry + 8U));
     const auto rail_v11_size = static_cast<std::size_t>(
         v3_read_u64(v3_rail_directory_entry + 16U));
-    CHECK(v3_read_u32(v3_rail_directory_entry + 4U) == 12U &&
+    CHECK(v3_read_u32(v3_rail_directory_entry + 4U) == 13U &&
         v3_rail_payload_offset + rail_v11_size == rail_v3_bytes.size());
     const std::size_t rail_v8_runtime_tail_size = 1U + 8U +
         state.rail_vehicles.bindings.size() * 44U + 8U +

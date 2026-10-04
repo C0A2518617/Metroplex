@@ -44,9 +44,16 @@ inline std::vector<std::uint32_t> build_terrain_material_field(
         std::uint32_t visual=terrain::pack_terrain_visual_land_cover(surface.available && !surface.water ?
             surface.land_cover : terrain::TerrainLandCover::OpenLand,curvature);
         if (surface.available && (surface.water ||
-            (surface.landform==terrain::TerrainLandform::Floodplain && surface.river_bank_distance<36.0)))
-            visual=terrain::pack_terrain_visual(true,terrain::WaterBodyType::River,
-                surface.water ? 0.0F : static_cast<float>(std::clamp(.30+.70*surface.river_bank_distance/36.0,0.0,1.0)),curvature);
+            ((surface.landform==terrain::TerrainLandform::Floodplain ||
+                heightfield.config().generator_version==terrain::terrain_generator_new200k_version) &&
+                surface.river_bank_distance<36.0))) {
+            const auto type=surface.water_kind==terrain::TerrainWaterKind::Ocean ? terrain::WaterBodyType::Ocean :
+                surface.water_kind==terrain::TerrainWaterKind::Lake ? terrain::WaterBodyType::Lake : terrain::WaterBodyType::River;
+            const float width=type==terrain::WaterBodyType::River?22.F:terrain::terrain_shore_width(heightfield.config().fixture,type);
+            const float proximity=std::max(static_cast<float>(std::max(0.0,surface.river_bank_distance))/width,
+                terrain::terrain_shore_elevation_proximity(h,static_cast<float>(surface.water_surface),type));
+            visual=terrain::pack_terrain_visual(true,type,proximity,curvature);
+        }
         // The packed visual occupies eight bits. Keep authored validity in
         // bit 8 so a field that crosses its finite atlas cannot paint the
         // un-authored exterior with the fallback OpenLand classification.

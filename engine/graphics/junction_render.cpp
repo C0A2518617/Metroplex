@@ -923,6 +923,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     double widest_width = 0.0;
     transport::RoadSegmentId widest_segment = std::numeric_limits<transport::RoadSegmentId>::max();
     std::uint32_t profile_code = 1U;
+    auto floor_surface=corridor::CorridorSurface::Asphalt;
     for (const auto segment_id : node.connected_segments) {
         const auto* segment = source.find_segment(segment_id);
         if (segment == nullptr ||
@@ -954,6 +955,14 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             widest_width = runtime->total_width;
             widest_segment = segment_id;
             profile_code = runtime->visual_style.legacy_profile_code;
+            // The shared floor belongs to this approach's actual carriageway
+            // material. In particular, the built-in Arterial is Concrete;
+            // forcing Asphalt here created a dark patch at every junction.
+            floor_surface=runtime->visual_style.surface;
+            for(const auto& band:runtime->bands)
+                if(band.type==corridor::CorridorElementType::VehicleLane) {
+                    floor_surface=band.surface;break;
+                }
         }
         approaches.push_back(std::move(work));
     }
@@ -979,11 +988,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     });
     assign_junction_control(approaches, result.control);
 
-    // The former widest-road winner made a highway profile turn the complete
-    // node into a dark octagon.  Use a deterministic neutral road profile for
-    // the shared core; the shader also identifies the Junction semantic and
-    // blends it to the same asphalt family as every approach.
-    profile_code = 2U;
+    // Retain the approach profile for markings and furniture. Asphalt's
+    // material is selected by CorridorSurface, exactly as on the cutback road.
 
     std::vector<double> cutbacks(approaches.size(), 0.0);
     for (std::size_t index = 0U; index < approaches.size(); ++index) {
@@ -1194,31 +1200,27 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     if (result.footprint.size() < 3U) return result;
     auto triangles = triangulate(result.footprint, result.used_convex_hull_fallback);
     if (triangles.empty()) return result;
-    // One neutral junction-floor albedo prevents profile colors from being
-    // interpolated across the ear triangles as large dark wedges. Road class
-    // remains readable on each approach; only the shared asphalt core is
-    // intentionally uniform.
-    // Keep the shared carriageway close to the adjoining paved bands. The
-    // former near-black value made every valid junction footprint read as a
-    // debug polygon even though the topology and triangulation were correct.
-    constexpr std::array<float, 3> junction_asphalt{0.205F, 0.210F, 0.210F};
+    // The fallback color and surface tag describe the approach's material;
+    // the shaded path uses precisely the same surface dispatch as corridors.
+    const std::array<float,3> floor_color=floor_surface==corridor::CorridorSurface::Concrete ?
+        std::array<float,3>{.29F,.30F,.30F} : floor_surface==corridor::CorridorSurface::Paving ?
+        std::array<float,3>{.43F,.44F,.42F} : floor_surface==corridor::CorridorSurface::Ballast ?
+        std::array<float,3>{.30F,.27F,.24F} : std::array<float,3>{.18F,.19F,.20F};
     result.mesh.vertices.reserve(result.footprint.size() + triangles.size() / 3U);
     result.mesh.structural_values.reserve(result.mesh.vertices.capacity());
     for (const auto point : result.footprint) {
         const auto height = junction_surface_height(terrain, junction_deck_elevation,
             point, road_junction_render_offset);
-        // Treat the junction floor as the same asphalt vehicle surface as the
-        // adjoining sweep mesh.  The explicit semantic also gives the shader
-        // a stable material when a custom corridor has no legacy profile code;
-        // the neutral vertex colour is the safe fallback for debug pipelines.
+        // Carry the same VehicleLane/surface semantics as the owning sweep.
+        // Profile controls road furniture, never a substitute surface tint.
         RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(height),
-            static_cast<float>(point.y)}, {junction_asphalt[0], junction_asphalt[1],
-                junction_asphalt[2], 1.0F}};
+            static_cast<float>(point.y)}, {floor_color[0], floor_color[1],
+                floor_color[2], 1.0F}};
         vertex.road_profile = profile_code;
         vertex.road_flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand) |
             (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) <<
                 road_render_element_shift) |
-            (static_cast<std::uint32_t>(corridor::CorridorSurface::Asphalt) <<
+            (static_cast<std::uint32_t>(floor_surface) <<
                 road_render_surface_shift);
         result.mesh.vertices.push_back(vertex);
         result.mesh.structural_values.push_back(0U);
@@ -1251,7 +1253,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         vertex.road_flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand) |
             (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) <<
                 road_render_element_shift) |
-            (static_cast<std::uint32_t>(corridor::CorridorSurface::Asphalt) <<
+            (static_cast<std::uint32_t>(floor_surface) <<
                 road_render_surface_shift);
         const auto center_index = static_cast<std::uint32_t>(result.mesh.vertices.size());
         result.mesh.vertices.push_back(vertex);

@@ -48,6 +48,7 @@
 #include "engine/graphics/prewarm_budget.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/app/rail_vertical_slice.h"
+#include "engine/app/train_selection.h"
 #include "engine/app/render_benchmark_rail_fixture.h"
 #include "engine/app/population_city_fixture.h"
 #include "engine/app/level_crossing_detection.h"
@@ -5140,10 +5141,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             } else if (quality_kind==L"tree-prototype" && quality_index<4) {
                 specimen=graphics::build_terrain_tree_prototype(
                     static_cast<unsigned>(quality_index));
-            } else if (quality_kind==L"pedestrian-style" && quality_index<9) {
-                graphics::product::Builder person{specimen,0,0,0,0,50};
-                graphics::product::append_pedestrian(person,0.0,
-                    static_cast<std::uint64_t>(quality_index),{.20F,.34F,.48F,1},true);
+            } else if (quality_kind==L"pedestrian-style" && quality_index<10) {
+                specimen=graphics::build_road_citizen_style_specimen(
+                    static_cast<std::uint32_t>(quality_index));
             } else if (quality_kind==L"forest-lod" && quality_index<8) {
                 specimen=graphics::build_terrain_forest_lod_prototype(
                     quality_index<4 ? graphics::TerrainVegetationLod::MidCluster :
@@ -5400,7 +5400,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             asset_utility_gallery_layout.depth=maxz-minz;
             asset_utility_gallery_layout.maximum_height=maxy;
             if (quality_kind==L"road-vehicle" || quality_kind==L"pedestrian" ||
-                quality_kind==L"vehicle-style") {
+                quality_kind==L"pedestrian-style" || quality_kind==L"vehicle-style") {
                 // A model-quality comparison needs a quiet, known receiver for
                 // contact and cast shadows. Keep its bounds out of camera
                 // framing and append it only after measuring the actual actor.
@@ -6775,6 +6775,62 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             playable_city_capture_path = shot.path;
         };
         if (!city_capture_sequence.empty()) apply_city_capture_camera(city_capture_sequence.front());
+        app::TrainSelection train_selection;
+        std::uint64_t uploaded_train_selection_revision = 0U;
+        std::optional<app::TrainIdentity> train_cab_identity;
+        struct ResolvedSelectedTrain {
+            const rail::RailVehicleRuntime* runtime = nullptr;
+            std::size_t index = 0U;
+        };
+        const auto resolve_train_identity = [&](const app::TrainIdentity& identity)
+            -> std::optional<ResolvedSelectedTrain> {
+            const auto* runtime = identity.authored ? rail_vertical_slice.train_vehicle_runtime() :
+                &generic_rail_vehicle_runtime;
+            if (runtime == nullptr || runtime->binding_revision() != identity.binding_revision ||
+                (identity.authored && (!rail_vertical_slice.train_visible() ||
+                    rail_vertical_slice.train_binding_revision() != identity.authored_revision))) return {};
+            const auto service = std::find_if(rail_network.services().begin(), rail_network.services().end(),
+                [&](const auto& value) { return value.id == identity.service_id; });
+            if (service == rail_network.services().end() || service->state != rail::RailOperatingState::Active ||
+                service->assigned_trainsets == 0U) return {};
+            const auto poses = runtime->poses();
+            const auto i = identity.vehicle_index;
+            if (i < poses.size() && i < runtime->states().size()) {
+                const auto& pose = poses[i];
+                const auto status = runtime->states()[i].status;
+                if (pose.service_id == identity.service_id && pose.trainset_index == identity.trainset_index &&
+                    pose.valid && (status == rail::RailVehicleStatus::Running || status == rail::RailVehicleStatus::Dwelling ||
+                        status == rail::RailVehicleStatus::SignalHeld)) return ResolvedSelectedTrain{runtime, i};
+            }
+            return {};
+        };
+        const auto identity_for_train = [&](const rail::RailVehicleRuntime& runtime,
+            const rail::RailVehiclePose& pose, bool authored,
+            std::size_t vehicle_index = std::numeric_limits<std::size_t>::max()) {
+            if (vehicle_index == std::numeric_limits<std::size_t>::max()) {
+                const auto poses = runtime.poses();
+                const auto found = std::find_if(poses.begin(), poses.end(), [&](const auto& candidate) {
+                    return candidate.service_id == pose.service_id && candidate.trainset_index == pose.trainset_index;
+                });
+                vehicle_index = static_cast<std::size_t>(found - poses.begin());
+            }
+            return app::TrainIdentity{pose.service_id, pose.trainset_index, runtime.binding_revision(),
+                authored ? rail_vertical_slice.train_binding_revision() : 0U, authored, vehicle_index};
+        };
+        const auto visit_selected_train_boxes = [&](const ResolvedSelectedTrain& selected_train,
+            bool authored, double interpolation, const graphics::RoadRenderBounds* bounds,
+            auto&& visitor) {
+            graphics::RailTrainElevationResolver elevations(rail_network, &terrain_heightfield, bounds);
+            constexpr std::array<double, rail::default_rail_car_count> generic_lengths{19.35,19.35,19.35};
+            if (authored) {
+                std::vector<double> lengths;
+                lengths.reserve(rail_vertical_slice.train_document().cars.size());
+                for (const auto& car : rail_vertical_slice.train_document().cars) lengths.push_back(car.length);
+                app::visit_train_car_boxes(rail_network, *selected_train.runtime, selected_train.index,
+                    lengths, elevations, interpolation, bounds, visitor);
+            } else app::visit_train_car_boxes(rail_network, *selected_train.runtime, selected_train.index,
+                generic_lengths, elevations, interpolation, bounds, visitor);
+        };
         bool train_cab_view = false;
         graphics::RoadCamera train_cab_return_camera = camera;
         std::optional<rail::RailVehiclePose> train_cab_previous_pose;
@@ -6792,6 +6848,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return rail::default_rail_service_motion_spec.train_length_metres;
         };
         const auto select_cab_pose = [&]() -> std::optional<rail::RailVehiclePose> {
+            // Once entered, a cab follows one physical consist. A deleted or
+            // rebound train must end this view instead of jumping to another.
+            const auto identity = train_cab_view && train_cab_identity ? train_cab_identity :
+                train_selection.current();
+            if (identity) {
+                const auto train = resolve_train_identity(*identity);
+                return train ? std::optional{train->runtime->poses()[train->index]} : std::nullopt;
+            }
             const auto authored = rail_vertical_slice.train_poses();
             const auto generic = generic_rail_vehicle_runtime.poses();
             const auto find_pose = [](std::span<const rail::RailVehiclePose> poses,
@@ -8681,7 +8745,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 try {
                     const auto snapshot_started = std::chrono::steady_clock::now();
                     request.terrain = terrain_heightfield.render_snapshot(
-                        ticket.id, ticket.tile_size, 1U);
+                        ticket.id, ticket.tile_size, 1U, ticket.render_step);
                     terrain_render_async_diagnostics.snapshot_cpu_ms +=
                         std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - snapshot_started).count();
@@ -9949,7 +10013,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             simulation_speed_meter.reset();
             if (train_cab_view) camera = train_cab_return_camera;
             train_cab_view = false;
-            train_cab_previous_pose.reset();
+            train_cab_previous_pose.reset(); train_cab_identity.reset();
             train_cab_current_pose.reset();
             train_cab_speed_kmh = 0.0;
             if (city.world.has_chronology) {
@@ -10142,6 +10206,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 ui::UtilityNetworkKind::Sewage);
             recover_network_segments(power_network.lines(),
                 ui::UtilityNetworkKind::Power);
+            train_selection.clear();
             generic_rail_vehicle_runtime.clear();
             train_announcement_scheduler.clear();
             // Version 17 saves retain construction progress, building identity and the immutable
@@ -12010,6 +12075,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             notification_feed.expire(utility_tick);
         };
         const auto clear_player_views = [&] {
+            train_selection.clear();
             // UI changes also occur while expensive preview work is deferred.
             // Never leave another metric's resident colours active meanwhile.
             renderer.clear_information_regions();
@@ -12424,6 +12490,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             restore_empty(visual_finance, empty_finance);
             rail::RailNetwork empty_rail;
             restore_empty(rail_network, empty_rail);
+            train_selection.clear();
             generic_rail_vehicle_runtime.clear();
             train_announcement_scheduler.clear();
             // Parcel formation is rail-aware, so run it only after the prior
@@ -12459,7 +12526,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             reset_async_terrain_generation();
             if (train_cab_view) camera = train_cab_return_camera;
             train_cab_view = false;
-            train_cab_previous_pose.reset();
+            train_cab_previous_pose.reset(); train_cab_identity.reset();
             train_cab_current_pose.reset();
             train_cab_speed_kmh = 0.0;
             city_history.clear();
@@ -12876,7 +12943,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (train_cab_view) {
                     camera = train_cab_return_camera;
                     train_cab_view = false;
-                    train_cab_previous_pose.reset();
+                    train_cab_previous_pose.reset(); train_cab_identity.reset();
                     train_cab_current_pose.reset();
                     train_cab_speed_kmh = 0.0;
                     notification_feed.push("前面展望を終了しました", ui::NotificationSeverity::Info,
@@ -12892,6 +12959,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 train_cab_return_camera = camera;
                 train_cab_previous_pose = *pose;
                 train_cab_current_pose = *pose;
+                const auto* authored_runtime = rail_vertical_slice.train_vehicle_runtime();
+                const bool authored = authored_runtime != nullptr && rail_vertical_slice.train_visible() &&
+                    rail_vertical_slice.visible_train_service_id() == pose->service_id;
+                train_cab_identity = identity_for_train(authored ? *authored_runtime : generic_rail_vehicle_runtime,
+                    *pose, authored);
                 managed_rail_service = pose->service_id;
                 train_cab_view = true;
                 player_ui.overview_active = false;
@@ -16673,6 +16745,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     continue;
                 }
                 if (*type == "clearSelection") {
+                    train_selection.clear();
                     world_selection.clear();
                     player_ui.selected_entity.reset();
                     selected.reset();
@@ -17007,7 +17080,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     if(!found) { notification_feed.push("対象が変更されました。診断を更新してください",ui::NotificationSeverity::Info,utility_tick);continue; }
-                    if(train_cab_view){camera=train_cab_return_camera;train_cab_view=false;train_cab_previous_pose.reset();}
+                    if(train_cab_view){camera=train_cab_return_camera;train_cab_view=false;train_cab_previous_pose.reset(); train_cab_identity.reset();}
                     if(network<3)apply_ui_control(network==0?ui::UiControlId::DataPower:network==1?ui::UiControlId::DataWater:ui::UiControlId::DataSewage);
                     else apply_ui_control(ui::UiControlId::InspectTool);
                     camera.center_x=x;camera.center_y=z;camera.world_height=150;camera.pitch=1.05;
@@ -17981,6 +18054,49 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     continue;
                 }
+                if (*type == "trainSelection") {
+                    const auto token = web_json_string(message, "selectionToken").value_or("");
+                    if (!train_selection.accepts(token)) continue;
+                    const auto identity = *train_selection.current();
+                    const auto train = resolve_train_identity(identity);
+                    const auto action = web_json_string(message, "action").value_or("");
+                    if (action == "clear" || !train) {
+                        train_selection.clear();
+                        continue;
+                    }
+                    if (!game_active || player_ui.screen != ui::UiScreen::City || photo_mode ||
+                        player_ui.overview_active ||
+                        (player_ui.tool != ui::PlayerTool::Select && player_ui.tool != ui::PlayerTool::Inspect)) {
+                        train_selection.clear();
+                        continue;
+                    }
+                    if (action == "cabView") {
+                        if (!train_cab_view) apply_ui_control(ui::UiControlId::TrainCabView);
+                        train_selection.acknowledge();
+                    } else if (action == "delete") {
+                        const bool removed = identity.authored ?
+                            rail_vertical_slice.remove_trainset(rail_network, identity.trainset_index) :
+                            generic_rail_vehicle_runtime.remove_trainset(rail_network,
+                                identity.service_id, identity.trainset_index);
+                        if (removed) {
+                            if (train_cab_view && train_cab_identity && *train_cab_identity == identity) {
+                                camera = train_cab_return_camera;
+                                train_cab_view = false;
+                                train_cab_previous_pose.reset(); train_cab_identity.reset();
+                                train_cab_current_pose.reset(); train_cab_speed_kmh = 0.0;
+                            }
+                            train_selection.clear();
+                            rail_network.tick(utility_tick);
+                            refresh_rail_demand();
+                            cached_rail_service_visual_tick = std::numeric_limits<std::uint64_t>::max();
+                            notification_feed.push("Train deleted", ui::NotificationSeverity::Info, utility_tick);
+                        } else {
+                            train_selection.acknowledge();
+                            notification_feed.push("Train is no longer available", ui::NotificationSeverity::Warning, utility_tick);
+                        }
+                    }
+                    continue;
+                }
                 if (*type == "railService") {
                     const auto action = web_json_string(message, "action").value_or("");
                     const auto id_value = web_json_number(message, "serviceId").value_or(0.0);
@@ -18002,6 +18118,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     managed_rail_service = service_id;
                     if (action == "select") continue;
+                    if (train_selection.current() && train_selection.current()->service_id == service_id)
+                        train_selection.clear();
                     ui::ManagementResult edit{};
                     const auto commission_if_ready = [&](rail::RailServiceId id,
                         std::uint32_t minimum_trainsets = 1U) {
@@ -18302,7 +18420,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         notification_feed.push("This road no longer exists. Open the latest traffic report.",ui::NotificationSeverity::Info,utility_tick);
                         continue;
                     }
-                    if(train_cab_view){camera=train_cab_return_camera;train_cab_view=false;train_cab_previous_pose.reset();}
+                    if(train_cab_view){camera=train_cab_return_camera;train_cab_view=false;train_cab_previous_pose.reset(); train_cab_identity.reset();}
                     apply_ui_control(ui::UiControlId::DataTransportation);
                     player_ui.tool=ui::PlayerTool::Inspect;
                     world_selection.select({ui::SelectionKind::Road,id,0U});
@@ -21788,7 +21906,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key(VK_ESCAPE)) {
                     const auto previous_screen = player_ui.screen;
                     const bool closes_construction = previous_screen == ui::UiScreen::City &&
-                        (player_ui.context_panel_open || player_ui.tool != ui::PlayerTool::Select ||
+                        (train_selection.current().has_value() || player_ui.context_panel_open || player_ui.tool != ui::PlayerTool::Select ||
                             zoning_view || utility_facility_mode || civic_placement_mode ||
                             terrain_tool_mode != TerrainToolMode::None);
                     player_ui.cancel(); clear_player_views();
@@ -22849,6 +22967,84 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else player_ui.ui_capture = false;
                 } else if (world_click) {
                     player_ui.ui_capture = false;
+                }
+                if (world_click && !train_cab_view && !photo_mode && !player_ui.overview_active &&
+                    graphics::metro_bounds_valid(cached_rail_render_bounds) && player_ui.screen == ui::UiScreen::City &&
+                    (player_ui.tool == ui::PlayerTool::Select || player_ui.tool == ui::PlayerTool::Inspect) &&
+                    terrain_tool_mode == TerrainToolMode::None) {
+                    train_selection.clear();
+                    std::optional<app::TrainIdentity> winner;
+                    double nearest = camera.detail_far_clip_distance();
+                    const double ray_length_squared = cursor_ray_direction[0] * cursor_ray_direction[0] +
+                        cursor_ray_direction[1] * cursor_ray_direction[1] + cursor_ray_direction[2] * cursor_ray_direction[2];
+                    if (ray_length_squared > 1.0e-9) {
+                        const double ground_distance = ((cursor.x - cursor_ray_origin[0]) * cursor_ray_direction[0] +
+                            (cursor_surface_elevation - cursor_ray_origin[1]) * cursor_ray_direction[1] +
+                            (cursor.y - cursor_ray_origin[2]) * cursor_ray_direction[2]) / ray_length_squared;
+                        if (ground_distance > 0.0) nearest = std::min(nearest, ground_distance + 0.5);
+                    }
+                    const double interpolation = player_ui.speed == ui::SimulationSpeed::Paused ? 1.0 :
+                        std::clamp(simulation_accumulator / fixed_simulation_tick_seconds, 0.0, 1.0);
+                    std::unordered_set<rail::RailServiceId> selectable_services;
+                    for (const auto& service : rail_network.services())
+                        if (service.state == rail::RailOperatingState::Active && service.assigned_trainsets != 0U)
+                            selectable_services.insert(service.id);
+                    const auto pick_fleet = [&](const rail::RailVehicleRuntime& runtime, bool authored) {
+                        const auto poses = runtime.poses();
+                        for (std::size_t i = 0U; i < poses.size(); ++i) {
+                            if (!poses[i].valid || !selectable_services.contains(poses[i].service_id) ||
+                                i >= runtime.states().size()) continue;
+                            const auto status = runtime.states()[i].status;
+                            if (status != rail::RailVehicleStatus::Running && status != rail::RailVehicleStatus::Dwelling &&
+                                status != rail::RailVehicleStatus::SignalHeld) continue;
+                            const auto identity = identity_for_train(runtime, poses[i], authored, i);
+                            const double reach = train_visual_length(poses[i].service_id) + 8.0;
+                            if (!graphics::train_ray_may_reach_formation(poses[i].x, poses[i].z, reach,
+                                    cursor_ray_origin, cursor_ray_direction, nearest)) continue;
+                            visit_selected_train_boxes(ResolvedSelectedTrain{&runtime,i}, authored, interpolation, &cached_rail_render_bounds,
+                                [&](const app::TrainCarBox& box) {
+                                    if (const auto distance = app::intersect_train_box(box,
+                                            cursor_ray_origin, cursor_ray_direction, nearest)) {
+                                        if (*distance < nearest) { nearest = *distance; winner = identity; }
+                                    }
+                                });
+                        }
+                    };
+                    if (rail_vertical_slice.train_visible() && rail_vertical_slice.train_vehicle_runtime())
+                        pick_fleet(*rail_vertical_slice.train_vehicle_runtime(), true);
+                    pick_fleet(generic_rail_vehicle_runtime, false);
+                    if (winner) {
+                        // Select/Inspect never activate the road construction
+                        // snap path, but a nearer road deck still occludes trains.
+                        const auto road_hit = terrain::find_road_surface_ray(terrain_heightfield,
+                            road_source, cursor_ray_origin, cursor_ray_direction, 0.0,
+                            &terrain_road_dependencies);
+                        if (road_hit && road_hit->ray_distance < nearest) winner.reset();
+                    }
+                    if (winner) {
+                        // The existing building pick index prevents selecting a
+                        // train through a nearer facade without scanning the city.
+                        if (const auto* building = pick_building_from_ray(cursor_ray_origin, cursor_ray_direction)) {
+                            const auto footprint = occupied_building_footprint(*building);
+                            const double completed_height = std::max(2.8,
+                                static_cast<double>(std::max<std::uint16_t>(1U,building->floor_count)) * 3.2);
+                            const double height = building->lifecycle == building::BuildingLifecycleState::UnderConstruction ?
+                                std::max(2.5, completed_height * 0.45) : completed_height;
+                            const app::TrainCarBox obstacle{footprint.center_x, footprint.center_z,
+                                terrain_heightfield.sample_render_height(footprint.center_x, footprint.center_z),
+                                footprint.rotation, footprint.width, footprint.depth, height};
+                            if (app::intersect_train_box(obstacle, cursor_ray_origin, cursor_ray_direction, nearest)) winner.reset();
+                        }
+                    }
+                    if (winner) {
+                        train_selection.select(*winner);
+                        managed_rail_service = winner->service_id;
+                        world_selection.clear(); player_ui.selected_entity.reset();
+                        selected.reset(); road_cache.set_selected({});
+                        player_ui.context_panel_open = false;
+                        world_click = false;
+                        page_upload_required = true;
+                    }
                 }
                 if (world_click && (road_upgrade_mode || rail_upgrade_mode)) {
                     update_network_upgrade(cursor, true, cursor_road_segment);
@@ -25090,6 +25286,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         [](const rail::RailVehiclePose& pose) { return pose.valid && !pose.dwelling; });
                 }
                 if (train_cab_view) {
+                    if (train_cab_identity && !resolve_train_identity(*train_cab_identity)) {
+                        train_cab_previous_pose.reset();
+                        train_cab_current_pose.reset();
+                    }
                     const auto view = train_cab_previous_pose && train_cab_current_pose ?
                         graphics::build_rail_cab_view(*train_cab_previous_pose,
                             *train_cab_current_pose, rail_visual_interpolation,
@@ -25101,7 +25301,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else {
                         camera = train_cab_return_camera;
                         train_cab_view = false;
-                        train_cab_previous_pose.reset();
+                        train_cab_previous_pose.reset(); train_cab_identity.reset();
                         train_cab_current_pose.reset();
                         train_cab_speed_kmh = 0.0;
                         notification_feed.push("前面展望を終了しました · 実車を追跡できません",
@@ -25767,7 +25967,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // While running, train vertices are interpolated on every
                 // rendered frame; road traffic and crossing dressing remain
                 // cached at their lower authoritative update cadence.
+                if (train_selection.current() &&
+                    (!resolve_train_identity(*train_selection.current()) || player_ui.screen != ui::UiScreen::City ||
+                        photo_mode || player_ui.overview_active || (player_ui.tool != ui::PlayerTool::Select && player_ui.tool != ui::PlayerTool::Inspect)))
+                    train_selection.clear();
                 const bool rail_dynamic_train_visual_changed =
+                    uploaded_train_selection_revision != train_selection.revision() ||
                     rail_train_visual_revision_changed || rail_service_visual_tick_changed ||
                     (!road_activity_async_enabled && rail_activity_visual_changed) ||
                     level_crossing_visual_changed || rail_network_changed || rail_bounds_changed ||
@@ -25852,10 +26057,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         train_cab_current_pose->service_id : 0U;
                     const auto hidden_trainset = train_cab_view && train_cab_current_pose ?
                         train_cab_current_pose->trainset_index : ~0U;
+                    const auto selected_service = !train_cab_view && train_selection.current() ?
+                        train_selection.current()->service_id : 0U;
+                    const auto selected_trainset = !train_cab_view && train_selection.current() ?
+                        train_selection.current()->trainset_index : ~0U;
                     auto train_mesh = graphics::build_rail_service_train_visuals(
                         rail_network, generic_rail_vehicle_runtime,
                         &terrain_heightfield, &rail_render_bounds, authored_service,
-                        hidden_service, hidden_trainset, rail_visual_interpolation);
+                        hidden_service, hidden_trainset, rail_visual_interpolation,
+                        selected_service, selected_trainset);
                     frame_phases.train_generic_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now()-rail_train_mesh_build_started).count();
                     const auto train_authored_started = std::chrono::steady_clock::now();
@@ -25863,7 +26073,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     graphics::RoadRenderMesh asset_train_mesh;
                     if (!rail_vertical_slice.build_train_visuals(asset_train_mesh, rail_network,
                             &train_metrics, hidden_service, hidden_trainset,
-                            rail_visual_interpolation, &terrain_heightfield, &rail_render_bounds)) {
+                            rail_visual_interpolation, &terrain_heightfield, &rail_render_bounds,
+                            selected_service, selected_trainset)) {
                         core::log(core::LogLevel::Warning,
                             "Dynamic rail train mesh rejected; clearing the train overlay");
                         asset_train_mesh = {};
@@ -25875,6 +26086,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             "Dynamic rail train mesh exceeded the overlay vertex limit");
                         train_mesh = {};
                     }
+                    uploaded_train_selection_revision = train_selection.revision();
                     if ((!road_activity_async_enabled && rail_activity_visual_changed) ||
                         level_crossing_visual_changed || completed_road_activity.has_value() ||
                         road_activity_scene_changed ||
@@ -27835,6 +28047,54 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ",\"termYears\":" << bond.term_years << '}';
                     }
                     web_finance_json << "]}";
+                    std::ostringstream selected_train_json;
+                    const auto selected_train = train_selection.current() ?
+                        resolve_train_identity(*train_selection.current()) : std::nullopt;
+                    if (!selected_train) selected_train_json << "null";
+                    else {
+                        const auto& identity = *train_selection.current();
+                        const auto& pose = selected_train->runtime->poses()[selected_train->index];
+                        const auto service = std::find_if(rail_network.services().begin(), rail_network.services().end(),
+                            [&](const auto& value) { return value.id == identity.service_id; });
+                        // RailService::name is the shared line label: set_line_name
+                        // updates every service with this line_id. display_name is
+                        // the independent passenger-facing service type.
+                        const auto type_name = service->display_name.empty() ?
+                            (service->type == rail::RailServiceType::Rapid ? "Rapid" :
+                             service->type == rail::RailServiceType::Express ? "Express" :
+                             service->type == rail::RailServiceType::Freight ? "Freight" :
+                             service->type == rail::RailServiceType::Custom ? "Custom" : "Local") : service->display_name;
+                        selected_train_json << "{\"selectionToken\":\"" << train_selection.token()
+                            << "\",\"serviceId\":" << identity.service_id
+                            << ",\"trainsetIndex\":" << identity.trainset_index
+                            << ",\"lineName\":\"" << json_escape(service->name)
+                            << "\",\"vehicleName\":\"" << json_escape(identity.authored ?
+                                rail_vertical_slice.train_document().name : "Standard 3-car commuter")
+                            << "\",\"serviceType\":\"" << json_escape(type_name)
+                            << "\",\"speedKmh\":" << pose.speed_metres_per_second * 3.6
+                            << ",\"dwelling\":" << (pose.dwelling ? "true" : "false")
+                            << ",\"signalHeld\":" << (pose.signal_held ? "true" : "false")
+                            << ",\"canDelete\":true,\"canCabView\":" << (train_cab_view ? "false" : "true")
+                            << ",\"cabViewActive\":" << (train_cab_view ? "true" : "false") << ",\"stops\":[";
+                        bool comma = false;
+                        for (const auto& stop : selected_train->runtime->station_timeline(rail_network, selected_train->index)) {
+                            const auto station = std::find_if(rail_network.stations().begin(), rail_network.stations().end(),
+                                [&](const auto& value) { return value.id == stop.station_id; });
+                            if (station == rail_network.stations().end()) continue;
+                            if (comma) selected_train_json << ',';
+                            comma = true;
+                            const auto status = stop.status == rail::RailVehicleStopStatus::Past ? "past" :
+                                stop.status == rail::RailVehicleStopStatus::Current ? "current" :
+                                stop.status == rail::RailVehicleStopStatus::Next ? "next" : "future";
+                            selected_train_json << "{\"stationId\":" << stop.station_id
+                                << ",\"name\":\"" << json_escape(station->name) << "\",\"status\":\"" << status
+                                << "\",\"etaSeconds\":";
+                            if (stop.eta_seconds) selected_train_json << *stop.eta_seconds;
+                            else selected_train_json << "null";
+                            selected_train_json << '}';
+                        }
+                        selected_train_json << "]}";
+                    }
                     std::string cab_next_station_name;
                     if (train_cab_current_pose &&
                         train_cab_current_pose->next_station_id != 0U) {
@@ -28371,6 +28631,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"placementActive\":" << (web_rotatable_placement ? "true" : "false")
                         << ",\"placementDegrees\":" << normalized_degrees(web_placement_rotation)
                         << "}"
+                        << ",\"selectedTrain\":" << selected_train_json.str()
                         << ",\"cabView\":" << (train_cab_view ? "true" : "false")
                         << ",\"cabAvailable\":" << (select_cab_pose().has_value() ? "true" : "false")
                         << ",\"cabSpeedKmh\":" << train_cab_speed_kmh
@@ -29199,6 +29460,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 presentation.clock_minute = clock.minute;
                 presentation.day_phase = graphics::day_phase_name_ja(clock.phase);
                 renderer.set_time_of_day(clock.hour);
+                renderer.set_environment_year_phase((static_cast<float>(game_session.calendar().month - 1U) +
+                    static_cast<float>(game_session.month_progress())) / 12.0F);
                 const bool information_view_active =
                     ((player_ui.category == ui::BuildCategory::Data ||
                         player_ui.category == ui::BuildCategory::Utilities) &&
@@ -29571,7 +29834,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (!simulation_priority_mode && authored_building_upload_required) {
                     if (asset_utility_capture && quality_index>=0 &&
-                        (quality_kind==L"station" || quality_kind==L"rail-grade" || quality_kind==L"train-car" || quality_kind==L"road-vehicle" || quality_kind==L"pedestrian" || quality_kind==L"vehicle-style")) {
+                        (quality_kind==L"station" || quality_kind==L"rail-grade" || quality_kind==L"train-car" || quality_kind==L"road-vehicle" || quality_kind==L"pedestrian" || quality_kind==L"pedestrian-style" || quality_kind==L"vehicle-style")) {
                         // Rail's semantic surface bytes must pass through the
                         // rail uploader; the asset uploader forces traffic=254.
                         renderer.set_authored_building_mesh({});

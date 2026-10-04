@@ -81,6 +81,19 @@ TerrainMaterialPreset terrain_material_preset(TerrainFixture fixture) noexcept {
     return preset;
 }
 
+float terrain_shore_width(TerrainFixture fixture, WaterBodyType type) noexcept {
+    const auto preset=terrain_material_preset(fixture);
+    return type==WaterBodyType::Ocean ? preset.ocean_shore_width :
+        type==WaterBodyType::River ? preset.river_shore_width : preset.lake_shore_width;
+}
+
+float terrain_shore_elevation_proximity(float height, float water_level,
+    WaterBodyType type) noexcept {
+    if (!std::isfinite(height) || !std::isfinite(water_level)) return 1.F;
+    const float rise=type==WaterBodyType::Ocean?4.F:type==WaterBodyType::Lake?3.F:2.F;
+    return saturate((height-water_level-.35F)/(rise-.35F));
+}
+
 TerrainMaterialDebugMode parse_terrain_debug_mode(std::string_view name) noexcept {
     if (name == "material" || name == "base" || name == "base-material") return TerrainMaterialDebugMode::BaseMaterial;
     if (name == "height") return TerrainMaterialDebugMode::Height;
@@ -249,20 +262,26 @@ TerrainMaterialSample evaluate_terrain_material(const TerrainMaterialInput& inpu
     sample.soil = smoothstep(preset.soil_slope_start_deg, preset.soil_slope_full_deg, sample.slope_degrees) * (1.0F - sample.rock);
     const float highland = smoothstep(6.0F, 18.0F, sample.altitude);
     sample.rock = saturate(sample.rock + highland * preset.highland_rock * (0.75F + sample.lod * 0.35F));
-    const float shore_width = input.water_type == WaterBodyType::Ocean ? preset.ocean_shore_width :
-        input.water_type == WaterBodyType::River ? preset.river_shore_width : preset.lake_shore_width;
-    const bool height_shore_allowed = input.fixture == TerrainFixture::Coastal ||
-        input.fixture == TerrainFixture::RiverValley || terrain_fixture_is_japan(input.fixture);
-    const float height_shore = height_shore_allowed ?
-        (1.0F - smoothstep(0.05F, std::max(0.5F, shore_width), std::max(0.0F, sample.altitude))) : 0.0F;
-    const float packed_shore = input.near_water ? (1.0F - sample.water_proximity) : 0.0F;
-    // Overview vertices cover far more world space than resident vertices.
-    // Remap their quantized proximity toward the actual bank so the 3-bit
-    // signal does not become a sequence of kilometre-wide material bands.
-    const float overview_shore = smoothstep(0.62F, 0.90F, packed_shore);
-    const float material_shore = packed_shore + (overview_shore - packed_shore) * sample.lod;
-    const float material_height_shore = height_shore * (1.0F - sample.lod);
-    sample.shore = saturate(std::max(material_height_shore, material_shore) * (1.0F - sample.rock * 0.65F));
+    const bool river=input.water_type==WaterBodyType::River;
+    const float shore_patch=terrain_hash01(input.world_x,input.world_z,
+        input.seed^0x53484f52ULL,36.F);
+    const float shore_grain=terrain_hash01(input.world_x,input.world_z,
+        input.seed^0x42454143ULL,9.F);
+    const float width_fraction=.66F+.24F*shore_patch+.10F*shore_grain;
+    const float distance=std::max(sample.water_proximity,
+        terrain_shore_elevation_proximity(input.height,input.water_level,input.water_type));
+    const float gentle=1.F-smoothstep(river?10.F:12.F,river?25.F:28.F,sample.slope_degrees);
+    // Nearby low elevation alone does not imply a beach. Preserve the same
+    // world-space footprint at every LOD, and completely reject steep cliffs.
+    sample.shore=input.near_water ? (1.F-smoothstep(.03F,width_fraction,distance))*gentle : 0.F;
+    const float soil_apron=input.near_water ? .30F*(1.F-smoothstep(.1F,1.F,distance))*
+        gentle*(1.F-sample.shore)*(1.F-sample.rock) : 0.F;
+    sample.soil=std::min(1.F-sample.rock,sample.soil+soil_apron);
+    if(river) {
+        const float deposit=(1.F-smoothstep(7.F,28.F,sample.slope_degrees))*
+            (.68F+(.5F-sample.curvature)*.36F);
+        sample.shore*=saturate(.38F+deposit*.62F);
+    }
     sample.soil = sample.soil * (1.0F - sample.shore);
     sample.rock = sample.rock * (1.0F - sample.shore);
     sample.grass = saturate(1.0F - sample.soil - sample.rock - sample.shore);
@@ -270,7 +289,8 @@ TerrainMaterialSample evaluate_terrain_material(const TerrainMaterialInput& inpu
     float color[3]{};
     mix_rgb(color, preset.grass, preset.soil, sample.soil / std::max(1.0e-4F, sample.grass + sample.soil));
     mix_rgb(color, color, preset.rock, sample.rock);
-    mix_rgb(color, color, preset.shore, sample.shore);
+    const float alluvium[3]{.39F,.36F,.25F};
+    mix_rgb(color, color, river ? alluvium : preset.shore, sample.shore);
     const float wet = sample.shore * (input.water_type == WaterBodyType::River ? 0.65F : 0.45F);
     mix_rgb(color, color, preset.wet, wet);
     const float lowland = (1.0F - smoothstep(0.5F, 4.0F, sample.altitude)) * preset.lowland_darken;

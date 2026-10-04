@@ -59,7 +59,7 @@ describe("unified two-row bottom bar", () => {
     expect(css).toContain("@media (max-width:1280px)");
   });
 
-  it("shows demand as bars only, makes Office purple, and opens the demand graph directly", () => {
+  it("shows labeled demand bars, makes Office purple, and opens the demand graph directly", () => {
     expect(bottom).toContain('class="demand-bars"');
     expect(bottom).not.toContain("<span>住宅</span>");
     expect(bottom).not.toContain("<span>Commercial</span>");

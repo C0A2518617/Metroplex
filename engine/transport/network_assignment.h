@@ -78,6 +78,12 @@ struct NetworkAssignmentMetrics {
     bool stable = true;
 };
 
+// Check a complete request before mutating link flows. Malformed requests are
+// rejected as a whole, so a failed solve cannot partly replace a valid city.
+[[nodiscard]] bool valid_assignment_inputs(const RoadNetwork& network,
+    const ChunkAccessMapping& mapping, std::span<const PassengerODFlow> passenger,
+    std::span<const FreightODFlow> freight) noexcept;
+
 class AggregateNetworkAssignment {
 public:
     explicit AggregateNetworkAssignment(NetworkAssignmentConfig config = {},

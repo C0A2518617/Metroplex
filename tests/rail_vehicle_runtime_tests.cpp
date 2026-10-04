@@ -1,4 +1,5 @@
 #include "engine/rail/rail_vehicle_runtime.h"
+#include "engine/graphics/rail_render.h"
 #include "engine/rail/train_builder.h"
 #include "engine/terrain/terrain_heightfield.h"
 
@@ -124,6 +125,14 @@ int main() {
     auto terrain = make_flat_terrain();
     auto linear = make_linear_network(terrain);
     CHECK(linear.service != 0U);
+    {
+        auto labels = make_linear_network(terrain);
+        CHECK(labels.network.set_line_name(labels.service, "Coastal Line"));
+        CHECK(labels.network.set_service_display_name(labels.service, "Airport Rapid"));
+        CHECK(labels.network.services().front().name == "Coastal Line");
+        CHECK(labels.network.services().front().display_name == "Airport Rapid");
+    }
+
 
     RailVehicleRuntime runtime(runtime_config());
     const auto bound = runtime.bind_service(linear.network, linear.service, motion_spec());
@@ -137,6 +146,127 @@ int main() {
         runtime.config().station_dwell_seconds));
     CHECK(runtime.poses().front().valid && runtime.poses().front().dwelling &&
         runtime.poses().front().station_id == linear.first_station);
+    {
+        const auto ordinary_mesh = metroplex::graphics::build_rail_service_train_visuals(linear.network, runtime);
+        const auto selected_mesh = metroplex::graphics::build_rail_service_train_visuals(linear.network, runtime,
+            nullptr, nullptr, 0U, 0U, ~0U, 1.0, linear.service, 0U);
+        CHECK(selected_mesh.vertices.size() == ordinary_mesh.vertices.size() + 3U * 288U);
+        CHECK(selected_mesh.indices.size() == ordinary_mesh.indices.size() + 3U * 432U);
+        const auto hidden_mesh = metroplex::graphics::build_rail_service_train_visuals(linear.network, runtime,
+            nullptr, nullptr, 0U, linear.service, 0U, 1.0);
+        const auto selected_hidden_mesh = metroplex::graphics::build_rail_service_train_visuals(linear.network, runtime,
+            nullptr, nullptr, 0U, linear.service, 0U, 1.0, linear.service, 0U);
+        CHECK(selected_hidden_mesh.vertices.size() == hidden_mesh.vertices.size());
+    }
+
+    const auto initial_timeline = runtime.station_timeline(linear.network, 0U);
+    CHECK(initial_timeline.size() == 3U);
+    CHECK(initial_timeline[0].station_id == linear.first_station &&
+        initial_timeline[0].status == metroplex::rail::RailVehicleStopStatus::Current &&
+        initial_timeline[0].eta_seconds == 0.0);
+    CHECK(initial_timeline[1].station_id == linear.middle_station &&
+        initial_timeline[1].status == metroplex::rail::RailVehicleStopStatus::Next &&
+        initial_timeline[1].eta_seconds && *initial_timeline[1].eta_seconds > 0.0);
+    CHECK(initial_timeline[2].status == metroplex::rail::RailVehicleStopStatus::Future &&
+        initial_timeline[2].eta_seconds && *initial_timeline[2].eta_seconds > *initial_timeline[1].eta_seconds);
+    const auto reverse_timeline = runtime.station_timeline(linear.network, 1U);
+    CHECK(reverse_timeline.size() == 3U && reverse_timeline.front().station_id == linear.last_station &&
+        reverse_timeline.back().station_id == linear.first_station);
+    CHECK(runtime.station_timeline(linear.network, runtime.states().size()).empty());
+    {
+        auto held_state = runtime.capture_persistent_state();
+        held_state.vehicles[1].status = RailVehicleStatus::SignalHeld;
+        held_state.vehicles[1].speed_metres_per_second = 0.0;
+        RailVehicleRuntime held(runtime_config());
+        CHECK(held.restore_persistent_state(linear.network, held_state));
+        const auto held_timeline = held.station_timeline(linear.network, 1U);
+        CHECK(!held_timeline.empty());
+        for (const auto& stop : held_timeline) CHECK(!stop.eta_seconds);
+    }
+
+    {
+        RailVehicleRuntime departed(runtime_config());
+        CHECK(departed.bind_service(linear.network, linear.service, motion_spec()).success());
+        for (unsigned tick = 0U; tick < 20U && departed.poses()[0].dwelling; ++tick)
+            (void)departed.tick(linear.network);
+        CHECK(!departed.poses()[0].dwelling);
+        const auto timeline = departed.station_timeline(linear.network, 0U);
+        CHECK(timeline[0].status == metroplex::rail::RailVehicleStopStatus::Past);
+        CHECK(timeline[1].status == metroplex::rail::RailVehicleStopStatus::Next);
+    }
+    // Read-only ETA must not advance physical state or change the binding.
+    const auto timeline_revision = runtime.binding_revision();
+    const auto before_timeline = runtime.capture_persistent_state();
+    (void)runtime.station_timeline(linear.network, 0U);
+    CHECK(runtime.binding_revision() == timeline_revision &&
+        runtime.states()[0].fixed_ticks_elapsed == before_timeline.vehicles[0].fixed_ticks_elapsed);
+    {
+        auto deleting = make_linear_network(terrain);
+        RailVehicleRuntime fleet(runtime_config());
+        CHECK(fleet.bind_service(deleting.network, deleting.service, motion_spec()).success());
+        for (int tick = 0; tick < 20; ++tick) (void)fleet.tick(deleting.network);
+        const auto survivor = fleet.states()[1];
+        const auto survivor_pose = fleet.poses()[1];
+        const auto survivor_car = fleet.pose_at_formation_offset(deleting.network, 1U, 15.0);
+        const auto revision = fleet.binding_revision();
+        CHECK(!fleet.remove_trainset(deleting.network, deleting.service, 99U));
+        CHECK(fleet.binding_revision() == revision && fleet.states().size() == 2U);
+        CHECK(fleet.remove_trainset(deleting.network, deleting.service, 0U));
+        CHECK(fleet.binding_revision() != revision && fleet.states().size() == 1U);
+        CHECK(fleet.states()[0].trainset_index == survivor.trainset_index &&
+            fleet.states()[0].route_index == survivor.route_index &&
+            nearly_equal(fleet.states()[0].metres_along_route_edge, survivor.metres_along_route_edge) &&
+            fleet.states()[0].travelling_forward == survivor.travelling_forward &&
+            nearly_equal(fleet.poses()[0].x, survivor_pose.x) && nearly_equal(fleet.poses()[0].z, survivor_pose.z));
+        const auto surviving_car = fleet.pose_at_formation_offset(deleting.network, 0U, 15.0);
+        CHECK(survivor_car && surviving_car && nearly_equal(survivor_car->x, surviving_car->x) &&
+            nearly_equal(survivor_car->z, surviving_car->z));
+        CHECK(deleting.network.services().front().assigned_trainsets == 1U);
+        const auto saved = fleet.capture_persistent_state();
+        RailVehicleRuntime restored(runtime_config());
+        std::string restore_error;
+        CHECK(restored.restore_persistent_state(deleting.network, saved, &restore_error));
+        CHECK(restored.states()[0].trainset_index == survivor.trainset_index &&
+            nearly_equal(restored.poses()[0].x, survivor_pose.x) && nearly_equal(restored.poses()[0].z, survivor_pose.z));
+        const auto retained_revision = fleet.binding_revision();
+        CHECK(!fleet.synchronize_services(deleting.network, motion_spec()));
+        CHECK(fleet.binding_revision() == retained_revision);
+        (void)fleet.tick(deleting.network); (void)restored.tick(deleting.network);
+        CHECK(nearly_equal(fleet.poses()[0].z, survivor_pose.z));
+        CHECK(nearly_equal(fleet.poses()[0].x, restored.poses()[0].x) &&
+            nearly_equal(fleet.poses()[0].z, restored.poses()[0].z));
+        const auto next_car = fleet.pose_at_formation_offset(deleting.network, 0U, 15.0);
+        const auto restored_car = restored.pose_at_formation_offset(deleting.network, 0U, 15.0);
+        CHECK(next_car && restored_car && nearly_equal(next_car->x, restored_car->x) &&
+            nearly_equal(next_car->z, restored_car->z));
+        auto invalid = saved;
+        invalid.vehicles.front().trainset_index = runtime_config().maximum_trainsets_per_service;
+        CHECK(!restored.restore_persistent_state(deleting.network, invalid, &restore_error));
+        const std::array<std::uint8_t,3U> express_pattern{1U,0U,1U};
+        CHECK(deleting.network.set_service_pattern(deleting.service, express_pattern));
+        (void)fleet.tick(deleting.network);
+        CHECK(fleet.binding_revision() != retained_revision && fleet.states()[0].trainset_index == 0U);
+        CHECK(fleet.poses()[0].valid);
+        // A later explicit allocation rebind is allowed to create a fresh dense
+        // fleet. Its changed binding revision invalidates all old selections.
+        CHECK(deleting.network.assign_trainsets(deleting.service, 2U));
+        CHECK(!fleet.synchronize_services(deleting.network, motion_spec()));
+        CHECK(fleet.binding_revision() != retained_revision && fleet.states().size() == 2U);
+        CHECK(fleet.states()[0].trainset_index == 0U && fleet.states()[1].trainset_index == 1U);
+        auto duplicate = fleet.capture_persistent_state();
+        duplicate.vehicles[1].trainset_index = duplicate.vehicles[0].trainset_index;
+        CHECK(!restored.restore_persistent_state(deleting.network, duplicate, &restore_error));
+        CHECK(fleet.remove_trainset(deleting.network, deleting.service, 0U));
+        CHECK(!fleet.remove_trainset(deleting.network, deleting.service, 0U));
+        CHECK(fleet.remove_trainset(deleting.network, deleting.service, 1U));
+        CHECK(fleet.states().empty() && fleet.poses().empty() && fleet.bound_service_count() == 0U);
+        CHECK(deleting.network.services().front().assigned_trainsets == 0U &&
+            deleting.network.services().front().state == RailOperatingState::Suspended);
+        CHECK(!fleet.remove_trainset(deleting.network, deleting.service, 1U));
+        CHECK(!fleet.synchronize_services(deleting.network, motion_spec()));
+        CHECK(fleet.states().empty());
+    }
+
     CHECK(runtime.poses().front().next_station_id == linear.middle_station &&
         runtime.poses().front().distance_to_next_station_metres > 0.0 &&
         runtime.poses().front().speed_limit_kmh > 0.0 &&
