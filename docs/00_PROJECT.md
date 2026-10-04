@@ -13,9 +13,9 @@ Windows 11 / C++20 / DirectX 12 の都市建設シミュレーション。プレ
 | シミュレーション・セーブ・ツール・描画契約 | `engine/`、`tests/`、`CMakeLists.txt` |
 | プレイヤー UI の見た目・一時状態 | `workplace/`（C++ が金銭・人口・建設・セーブの権威） |
 | ランタイム資産の入力 | `assets_source/`。CMake が実行ファイル横の `assets/` へコピーする。`assets/` は生成物 |
-| ドキュメント | 本ファイルを含む `docs/00_PROJECT.md` … `docs/04_RELEASE.md`。サポート `docs/SUPPORT.md`。実績パック `docs/steam_achievements/`。連絡シート画像 `docs/model_catalog/images/` |
+| ドキュメント | 本ファイルを含む `docs/00_PROJECT.md` … `docs/04_RELEASE.md`。公開情報 `docs/05_STEAMWORKS.md`。サポート `docs/SUPPORT.md` / `docs/KNOWN_ISSUES.md`。実績パック `docs/steam_achievements/`。連絡シート画像 `docs/model_catalog/images/` |
 
-実装文書の正本は本ファイルを含む 5 ファイル。公開した製品約束は `05_STEAMWORKS.md`、未確認ゲートは `04_RELEASE.md` も合わせて確認する。プレイヤー向けは `docs/SUPPORT.md` / `docs/KNOWN_ISSUES.md`。依存は `THIRD_PARTY.md`。コードと食い違う古いメモや作業報告は保管しない。
+実装文書の正本は本ファイルを含む 5 ファイル。公開した製品約束は `05_STEAMWORKS.md`、未確認ゲートは `04_RELEASE.md` も合わせて確認する。プレイヤー向けは `docs/SUPPORT.md` / `docs/KNOWN_ISSUES.md`。開発手順は `docs/DEVELOPER_PLAYBOOK.md`。再利用する制作ガイドは `references/production_guides/`、完了済み作業の記録は `references/docs_archive/` に置く。参照資料は現行仕様の正本ではないため、コードや正本と食い違う場合はそちらを優先する。依存は `THIRD_PARTY.md`。
 
 ## リポジトリ（触る場所）
 

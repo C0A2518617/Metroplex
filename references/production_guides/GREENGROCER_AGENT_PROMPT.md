@@ -37,7 +37,7 @@
 - 正面以外も成立させる。側面・背面は実用的な外壁、通用口、必要な設備にまとめる。
 
 実装条件:
-- 最初にdocs/DEVELOPER_PLAYBOOK.mdと関連コードを読み、既存のAuthor/AssetDocument/材料・描画経路を調べる。
+- 最初に../../docs/DEVELOPER_PLAYBOOK.mdと関連コードを読み、既存のAuthor/AssetDocument/材料・描画経路を調べる。
 - 通常の内蔵カタログに反映し、インデックス8・UUID・保存互換性を維持する。既存オフィス28と百貨店33、他の建物は変更しない。
 - 新しい専用ヘッダーengine/assets/greengrocer.hを主体にし、カタログへの接続は必要最小限にする。既存の未コミット変更を保持する。
 - 材料は最終描画まで追う。共通の材質置換、外観プリセット、UV、発光やガラスの分類で意図が変わる可能性を考慮する。名前だけ付けて意図した質感が出たと判断しない。
@@ -70,12 +70,12 @@
 
 ### 試行1の観察
 
-- 既存モデルの正面: `../out/greengrocer-prompt-20260926/baseline/greengrocer-front.png`。
+- 既存モデルの正面: `../../out/greengrocer-prompt-20260926/baseline/greengrocer-front.png`。
   閉じた大きなガラス面の前に小さな陳列台が2台ある。側方カメラでは背景樹木が店を隠した。
-- 初稿: `../out/greengrocer-prompt-20260926/v1/`。
+- 初稿: `../../out/greengrocer-prompt-20260926/v1/`。
   正面カメラは既存モデルと同じ。斜め全景・近景は樹木を避けるため反対側へ振ったので、
   斜め画像は厳密な同条件比較ではない。
-- ビルド成功: `../out/dev-check/build-20260926T121815Z-6315e2b0.log`。
+- ビルド成功: `../../out/dev-check/build-20260926T121815Z-6315e2b0.log`。
 - **失敗**: コード上では中央通路を空けたが、実描画では青い扉・小庇・スロープなどが追加されて閉塞。
   自分が書いたヘッダーだけ確認しても、ゲームでの最終状態は保証できない。
 - **失敗**: 葉物が角柱、トマトやキャベツが缶状。商品名を付けたプリミティブと、商品として読める形は異なる。
@@ -109,8 +109,8 @@
 
 ### 試行2の観察と試行3への指示
 
-- 実描画: `../out/greengrocer-prompt-20260926/v2/`。6視点は試行1と同じ設定。
-- ビルド成功: `../out/dev-check/build-20260926T124759Z-f0322064.log`。
+- 実描画: `../../out/greengrocer-prompt-20260926/v2/`。6視点は試行1と同じ設定。
+- ビルド成功: `../../out/dev-check/build-20260926T124759Z-f0322064.log`。
 - 中央を塞ぐ汎用の扉が消え、陳列の間から奥の会計台まで見通せた。
 - 店名の縦横比と、品名・円価格を載せた支持付きの札は明確に改善した。
 - 葉物は角柱から重なる葉へ変わったが、同じテント状の形が整列する印象も残った。
@@ -146,23 +146,23 @@ Sphereを含む新資産を古い実行ファイルで読む前方互換性は�
 
 ### 最終画像の評価（試行3）
 
-実描画は `../out/greengrocer-prompt-20260926/v3/`。親が6視点すべてを開いて確認した。
-撮影時のrelease build成功ログは `../out/dev-check/build-20260926T132331Z-de265e51.log`。
+実描画は `../../out/greengrocer-prompt-20260926/v3/`。親が6視点すべてを開いて確認した。
+撮影時のrelease build成功ログは `../../out/dev-check/build-20260926T132331Z-de265e51.log`。
 
 最終確認:
 
-- `web-ui-release` 成功: `../out/dev-check/build-20260926T133842Z-e250dfe2.log`。
+- `web-ui-release` 成功: `../../out/dev-check/build-20260926T133842Z-e250dfe2.log`。
 - `metroplex_asset_preview_tests` 成功（1実行ファイルのみ）:
-  `../out/greengrocer-prompt-20260926/asset-preview-final.log`。
+  `../../out/greengrocer-prompt-20260926/asset-preview-final.log`。
 - 球の保存読込・外向き面・寸法、および八百屋の有限頂点・敷地内境界・高さを確認。
   途中で旧Kansaモデルの前提に失敗したため、内蔵8専用の契約へ更新し、他モデルの検証は保持した。
 - 八百屋のプレビューメッシュは **11,852頂点 / 14,544インデックス**。
   他の低層Kansa用の5,000頂点予算より重く、細部を持つ試作として扱う。大量配置時の最適化は未検証。
 - 最終ビルド後の実行ファイルSHA256は撮影時と一致。画像は最終モデルの実描画として有効。
 
-画像: [近景](../out/greengrocer-prompt-20260926/v3/greengrocer-street.png) /
-[全景](../out/greengrocer-prompt-20260926/v3/greengrocer-hero.png) /
-[夜景](../out/greengrocer-prompt-20260926/v3/greengrocer-night.png)。
+画像: [近景](../../out/greengrocer-prompt-20260926/v3/greengrocer-street.png) /
+[全景](../../out/greengrocer-prompt-20260926/v3/greengrocer-hero.png) /
+[夜景](../../out/greengrocer-prompt-20260926/v3/greengrocer-night.png)。
 
 |評価軸|試行3 / 5|画像上の根拠|
 |---|---:|---|
@@ -224,8 +224,8 @@ Sphereを含む新資産を古い実行ファイルで読む前方互換性は�
 
 ### 試行4の初回描画と追加修正
 
-初回画像: `../out/greengrocer-prompt-20260926/v4/`。
-ビルド成功: `../out/dev-check/build-20260926T145314Z-dd3683ee.log`。
+初回画像: `../../out/greengrocer-prompt-20260926/v4/`。
+ビルド成功: `../../out/dev-check/build-20260926T145314Z-dd3683ee.log`。
 
 - 低い箱→中段→高段の陳列、6種類の赤い価格札、縞の庇は画像に反映された。
 - しかし商品群の下地に使った緑・橙・茶の直方体が露出し、商品の山ではなく色付きの台に見えた。
@@ -239,7 +239,7 @@ Sphereを含む新資産を古い実行ファイルで読む前方互換性は�
 
 ### 追加修正後の形状と汎用テクスチャ
 
-形状の再撮影: `../out/greengrocer-prompt-20260927/v5/`。
+形状の再撮影: `../../out/greengrocer-prompt-20260927/v5/`。
 下地を縁下へ隠し、前箱の青果を重ね、葉物・人参の密度を上げた。紙袖の袋を前面に3束追加。
 屋根の立上りを0.70mから0.36m、庇の奥行を1.42mから0.82mへ変更し、高段も入口へ寄せた。
 近景の満杯感と段差は改善したが、斜め上の全景では高段の一部がまだ屋根・庇に隠れる。
@@ -255,7 +255,7 @@ Sphereを含む新資産を古い実行ファイルで読む前方互換性は�
 
 どちらも1254×1254の不透明RGB PNG。manifestにはproject-generatedで登録し、今回は八百屋だけへ適用。
 他建物の既存素材を一括置換していない。厳密な数理シームレスやPBR一式は保証していない。
-最初の貼付け画像 `../out/greengrocer-prompt-20260927/v5-materials/` では屋根の継ぎ目が消えた。
+最初の貼付け画像 `../../out/greengrocer-prompt-20260927/v5-materials/` では屋根の継ぎ目が消えた。
 新IDがシェーダーの建築素材分類から外れ、旧素材向けの強い平均化がかかっていたため、
 新しい2IDだけ分類とUV実寸を調整するよう子へ追加指示した。
 
@@ -271,13 +271,13 @@ Sphereを含む新資産を古い実行ファイルで読む前方互換性は�
 
 最終成果物:
 
-- 同じ6視点の実描画: `../out/greengrocer-prompt-20260927/final-02/`。
-- release build成功: `../out/dev-check/build-20260926T162323Z-a5548b50.log`。
-- 対象の描画テスト1実行ファイル成功: `../out/greengrocer-prompt-20260927/asset-preview-final-02.log`。
-- [近景](../out/greengrocer-prompt-20260927/final-02/greengrocer-street.png) /
-  [全景](../out/greengrocer-prompt-20260927/final-02/greengrocer-hero.png) /
-  [夜景](../out/greengrocer-prompt-20260927/final-02/greengrocer-night.png) /
-  [背面](../out/greengrocer-prompt-20260927/final-02/greengrocer-rear.png)。
+- 同じ6視点の実描画: `../../out/greengrocer-prompt-20260927/final-02/`。
+- release build成功: `../../out/dev-check/build-20260926T162323Z-a5548b50.log`。
+- 対象の描画テスト1実行ファイル成功: `../../out/greengrocer-prompt-20260927/asset-preview-final-02.log`。
+- [近景](../../out/greengrocer-prompt-20260927/final-02/greengrocer-street.png) /
+  [全景](../../out/greengrocer-prompt-20260927/final-02/greengrocer-hero.png) /
+  [夜景](../../out/greengrocer-prompt-20260927/final-02/greengrocer-night.png) /
+  [背面](../../out/greengrocer-prompt-20260927/final-02/greengrocer-rear.png)。
 
 - 近景・正面では3段の売場と6品種の札が続き、前版より商品が売場を占める割合が増えた。
 - 前箱の盛り上がり、紙袖袋、薄い縞庇、浅い屋根、新しい表面素材が実描画に反映された。
@@ -321,7 +321,7 @@ Use case: stylized-concept. Asset type: seamless square 1024px base-color textur
 ファイル：専用ヘッダーを主体とし、既存の未コミット変更や他の建物を保持する。
 
 【最初に調べること】
-docs/DEVELOPER_PLAYBOOK.md と対象コードを読む。
+../../docs/DEVELOPER_PLAYBOOK.md と対象コードを読む。
 既存カタログ → 形状生成 → 材料置換 → 外観プリセット → 最終メッシュ → 描画、の経路を追う。
 特に、モデル完成後に自動で追加される扉・庇・看板・地面・設備がないかを確認する。
 専用モデルと汎用装飾が重なる場合は、対象の確かな識別条件で二重追加を止める。他モデルの共通機能をまとめて消さない。
