@@ -1370,6 +1370,22 @@ int main() {
     CHECK(topologyService != 0U);
     CHECK(topologyNetwork.assign_depot(topologyService, topologyDepot));
     CHECK(topologyNetwork.assign_trainsets(topologyService, 1U));
+    // The depot's occupied count feeds the inspector's available trainsets.
+    const auto depot_assigned = [](const rail::RailNetwork& network, rail::RailDepotId id) {
+        const auto depots = network.depots();
+        const auto found = std::find_if(depots.begin(), depots.end(),
+            [id](const rail::RailDepot& depot) { return depot.id == id; });
+        return found == depots.end() ? ~0U : found->assigned_trainsets;
+    };
+    CHECK(depot_assigned(topologyNetwork, topologyDepot) == 1U);
+    {
+        auto moved = topologyNetwork;
+        const auto spareDepot = moved.add_depot(portsB[1].x, portsB[1].z, topologyTerrain);
+        CHECK(spareDepot != 0U && moved.assign_depot(topologyService, spareDepot));
+        CHECK(depot_assigned(moved, topologyDepot) == 0U && depot_assigned(moved, spareDepot) == 1U);
+        CHECK(moved.remove_depot(spareDepot));
+        CHECK(moved.validate_invariants());
+    }
     CHECK(topologyNetwork.set_service_state(topologyService, rail::RailOperatingState::Active));
     const auto topologyHash = topologyNetwork.state_hash();
     const auto topologyEdgeCount = topologyNetwork.edges().size();

@@ -1357,12 +1357,7 @@ bool RailNetwork::remove_station(RailStationId id) {
     services_.erase(std::remove_if(services_.begin(), services_.end(), [id](const RailService& service) {
         return std::find(service.stops.begin(), service.stops.end(), id) != service.stops.end();
     }), services_.end());
-    for (auto& depot : depots_) {
-        depot.assigned_trainsets = 0U;
-        for (const auto& service : services_)
-            if (service.depot_id == depot.id)
-                depot.assigned_trainsets += service.assigned_trainsets;
-    }
+    recount_depot_trainsets();
     stations_.erase(station);
     const auto node_used = [this](RailNodeId node_id) {
         return std::any_of(edges_.begin(), edges_.end(), [node_id](const RailEdge& edge) {
@@ -1480,12 +1475,7 @@ bool RailNetwork::remove_service(RailServiceId id) {
     services_.erase(std::remove_if(services_.begin(), services_.end(),
         [id](const RailService& service) { return service.id == id; }), services_.end());
     if (services_.size() == before) return false;
-    for (auto& depot : depots_) {
-        depot.assigned_trainsets = 0U;
-        for (const auto& service : services_)
-            if (service.depot_id == depot.id)
-                depot.assigned_trainsets += service.assigned_trainsets;
-    }
+    recount_depot_trainsets();
     recompute_hash();
     return true;
 }
@@ -1497,12 +1487,7 @@ std::size_t RailNetwork::remove_line(std::uint64_t line_id) {
         [line_id](const RailService& service) { return service.line_id == line_id; }), services_.end());
     const auto removed = before - services_.size();
     if (removed == 0U) return 0U;
-    for (auto& depot : depots_) {
-        depot.assigned_trainsets = 0U;
-        for (const auto& service : services_)
-            if (service.depot_id == depot.id)
-                depot.assigned_trainsets += service.assigned_trainsets;
-    }
+    recount_depot_trainsets();
     recompute_hash();
     return removed;
 }
@@ -1670,6 +1655,7 @@ bool RailNetwork::assign_depot(RailServiceId id, RailDepotId depot) {
     if (service == nullptr || target == nullptr || !target->enabled) return false;
     service->depot_id = depot;
     if (service->state == RailOperatingState::DepotUnavailable) service->state = RailOperatingState::Suspended;
+    recount_depot_trainsets();
     recompute_hash();
     return true;
 }
@@ -1684,6 +1670,7 @@ bool RailNetwork::assign_trainsets(RailServiceId id, std::uint32_t trainsets) {
     for (const auto& candidate : services_) if (candidate.depot_id == depot->id && candidate.id != id) other += candidate.assigned_trainsets;
     if (trainsets > depot->trainset_capacity || other > depot->trainset_capacity - trainsets) return false;
     service->assigned_trainsets = trainsets;
+    depot->assigned_trainsets = other + trainsets;
     recompute_hash();
     return true;
 }
@@ -2152,6 +2139,15 @@ void RailNetwork::recompute_connectivity() {
             if (edge.from == throat || edge.to == throat)
                 depot.connected_edges.push_back(edge.id);
         }
+    }
+}
+
+void RailNetwork::recount_depot_trainsets() noexcept {
+    for (auto& depot : depots_) {
+        depot.assigned_trainsets = 0U;
+        for (const auto& service : services_)
+            if (service.depot_id == depot.id)
+                depot.assigned_trainsets += service.assigned_trainsets;
     }
 }
 

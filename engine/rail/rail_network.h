@@ -734,6 +734,7 @@ private:
     // A depot can exist before its approach track. Its throat is backed by an
     // isolated surface node which later construction snaps to and reuses.
     void ensure_depot_topology();
+    void recount_depot_trainsets() noexcept;
     void recompute_hash() noexcept;
     void recompute_connectivity();
 
