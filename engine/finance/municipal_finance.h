@@ -302,6 +302,11 @@ public:
     bool refinance_bond(std::uint64_t bond_id, std::uint32_t term_years) noexcept;
     bool record_capital_expenditure(double amount, std::string_view label = {},
         bool restoration = false) noexcept;
+    // Undo/redo of a recorded edit. While the ledger still matches `from`, the
+    // `to` snapshot is restored exactly; otherwise only the edit's own cash
+    // (to - from) is refunded or charged so later ledger activity is kept.
+    bool replay_edit_cash(const MunicipalFinancePersistentState& from,
+        const MunicipalFinancePersistentState& to, std::string_view label);
     bool purchase_parcel(building::ParcelBuildingSystem& parcels,
         building::ParcelReference reference, double price_per_square_metre,
         std::uint64_t tick);

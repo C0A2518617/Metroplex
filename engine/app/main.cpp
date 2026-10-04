@@ -10949,7 +10949,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 utility_facility_placements, road_distribution, next_utility_node_id,
                 next_utility_record_id, next_utility_pipe_id};
         };
-        const auto restore_infrastructure_history = [&](const InfrastructureHistoryState& state) {
+        const auto restore_infrastructure_history = [&](const InfrastructureHistoryState& state,
+            const finance::MunicipalFinancePersistentState* finance_state = nullptr) {
             history_road_snapshot.clear();
             history_terrain_snapshot.clear();
             utility_coverage_cache_invalidated = true;
@@ -10964,7 +10965,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !water_network.restore_persistent_state(state.water, &restore_error) ||
                 !sewage_network.restore_persistent_state(state.sewage, &restore_error) ||
                 !power_network.restore_persistent_state(state.power, &restore_error) ||
-                !visual_finance.restore_persistent_state(state.finance, &restore_error) ||
+                !visual_finance.restore_persistent_state(
+                    finance_state ? *finance_state : state.finance, &restore_error) ||
                 !rail_network.restore_persistent_state(*state.rail, &restore_error) ||
                 (state.parcel_buildings && !parcel_buildings.restore_persistent_state(
                     *state.parcel_buildings, &restore_error))) {
@@ -11064,9 +11066,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (std::any_of(disasters.events().begin(), disasters.events().end(), [](const auto& event) {
                     return event.kind == simulation::DisasterKind::NuclearMeltdown; })) return false;
             if (infrastructure_undo.empty()) return false;
+            auto replayed_finance = visual_finance;
+            if (!replayed_finance.replay_edit_cash(infrastructure_undo.back().after.finance,
+                    infrastructure_undo.back().before.finance, "Undo construction")) return false;
+            const auto finance_state = replayed_finance.capture_persistent_state();
             auto record = std::move(infrastructure_undo.back());
             infrastructure_undo.pop_back();
-            if (!restore_infrastructure_history(record.before)) {
+            if (!restore_infrastructure_history(record.before, &finance_state)) {
                 infrastructure_undo.push_back(std::move(record));
                 return false;
             }
@@ -11077,9 +11083,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (std::any_of(disasters.events().begin(), disasters.events().end(), [](const auto& event) {
                     return event.kind == simulation::DisasterKind::NuclearMeltdown; })) return false;
             if (infrastructure_redo.empty()) return false;
+            auto replayed_finance = visual_finance;
+            if (!replayed_finance.replay_edit_cash(infrastructure_redo.back().before.finance,
+                    infrastructure_redo.back().after.finance, "Redo construction")) return false;
+            const auto finance_state = replayed_finance.capture_persistent_state();
             auto record = std::move(infrastructure_redo.back());
             infrastructure_redo.pop_back();
-            if (!restore_infrastructure_history(record.after)) {
+            if (!restore_infrastructure_history(record.after, &finance_state)) {
                 infrastructure_redo.push_back(std::move(record));
                 return false;
             }
@@ -13682,6 +13692,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             check(parcel_buildings.road_utility_access(101)==0 && parcel_buildings.road_utility_access(102)==0, "suspended contract still supplies roads");
             check(restore_infrastructure_history(before), "contract undo failed");
             check(parcel_buildings.road_utility_access(101)==7 && parcel_buildings.road_utility_access(102)==7, "contract undo lost derived access");
+            // Undo/redo move only the cash of the recorded edit. Ledger activity
+            // after the edit (policy, other spending, monthly postings) is kept.
+            {
+                constexpr double edit_cost = 1'000.0, later_spending = 250.0, later_tax = 0.15;
+                auto edit_before = capture_infrastructure_history();
+                check(record_construction_expense("history self-test", edit_cost), "history edit expense failed");
+                push_infrastructure_history(std::move(edit_before));
+                check(visual_finance.set_tax_rate(finance::RevenueCategory::ResidentialProperty, later_tax) &&
+                    visual_finance.record_capital_expenditure(later_spending, "later spending"),
+                    "later finance activity failed");
+                const auto cash_after_later = visual_finance.cash_balance();
+                check(undo_infrastructure(), "history undo failed");
+                check(std::abs(visual_finance.tax_rates()[0] - later_tax) < 1e-12,
+                    "infrastructure undo reverted a later tax policy");
+                check(std::abs(visual_finance.cash_balance() - (cash_after_later + edit_cost)) < 1e-6,
+                    "infrastructure undo did not refund only the edit cost");
+                check(redo_infrastructure(), "history redo failed");
+                check(std::abs(visual_finance.cash_balance() - cash_after_later) < 1e-6 &&
+                    std::abs(visual_finance.tax_rates()[0] - later_tax) < 1e-12,
+                    "infrastructure redo did not recharge only the edit cost");
+                check(undo_infrastructure(), "history cleanup undo failed");
+            }
             check(power_network.remove_line(power_trunk), "trunk removal failed");
             std::erase_if(utility_network_segments, [&](const auto& edge) { return edge.id==power_trunk; });
             (void)refresh_utility_coverage();

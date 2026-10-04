@@ -141,6 +141,43 @@ void frozen_construction_preserves_paid_repair_path() {
     CHECK(resumed.available_construction_cash() > 0.0);
 }
 
+void edit_replay_moves_only_the_edit_cash() {
+    using namespace metroplex;
+    finance::MunicipalFinanceSystem system(1U);
+    const auto edit_cost = system.cash_balance() * 0.10;
+    const auto later_spending = system.cash_balance() * 0.05;
+    const auto before = system.capture_persistent_state();
+    CHECK(system.record_capital_expenditure(edit_cost, "new road"));
+    const auto after = system.capture_persistent_state();
+
+    auto untouched = system;
+    CHECK(untouched.replay_edit_cash(after, before, "undo"));
+    CHECK(untouched.state_hash() == before.metrics.state_hash);
+    CHECK(near(untouched.cash_balance(), before.cash_balance));
+
+    CHECK(system.set_tax_rate(finance::RevenueCategory::ResidentialProperty, 0.15));
+    CHECK(system.record_capital_expenditure(later_spending, "later spending"));
+    const auto cash_after_later = system.cash_balance();
+    CHECK(system.replay_edit_cash(after, before, "undo"));
+    CHECK(near(system.tax_rates()[0], 0.15));
+    CHECK(near(system.cash_balance(), cash_after_later + edit_cost));
+    CHECK(near(system.pending_capital_expenditure(), later_spending));
+    CHECK(near(system.current_cash_flow().capital_expenditure, later_spending));
+    CHECK(system.validate_invariants());
+
+    auto broke = system;
+    CHECK(broke.record_capital_expenditure(broke.cash_balance() - edit_cost * 0.5, "spend down"));
+    const auto broke_cash = broke.cash_balance();
+    CHECK(!broke.replay_edit_cash(before, after, "redo"));
+    CHECK(near(broke.cash_balance(), broke_cash));
+
+    CHECK(system.replay_edit_cash(before, after, "redo"));
+    CHECK(near(system.tax_rates()[0], 0.15));
+    CHECK(near(system.cash_balance(), cash_after_later));
+    CHECK(near(system.pending_capital_expenditure(), later_spending + edit_cost));
+    CHECK(system.validate_invariants());
+}
+
 void residual_conservation_and_private_costs() {
     using namespace metroplex;
     world::ChunkWorld world({1'000U, 1U, 0x5E7C1CEU});
@@ -929,6 +966,7 @@ int main() {
     default_restructure_and_recovery();
     citizen_policy_preview_uses_current_people_and_real_costs();
     frozen_construction_preserves_paid_repair_path();
+    edit_replay_moves_only_the_edit_cash();
     residual_conservation_and_private_costs();
     bottled_water_cannot_replace_nonpotable_supply();
     private_services_follow_income_class_budgets();

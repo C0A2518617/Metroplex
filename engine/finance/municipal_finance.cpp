@@ -449,6 +449,21 @@ bool MunicipalFinanceSystem::record_capital_expenditure(double amount,
     return true;
 }
 
+bool MunicipalFinanceSystem::replay_edit_cash(const MunicipalFinancePersistentState& from,
+    const MunicipalFinancePersistentState& to, std::string_view label) {
+    if (metrics_.state_hash == from.metrics.state_hash) return restore_persistent_state(to);
+    const auto change = to.cash_balance - from.cash_balance;
+    if (!std::isfinite(change)) return false;
+    if (change < -1.0e-9) return record_capital_expenditure(-change, label);
+    if (change <= 1.0e-9) return true;
+    cash_balance_ = std::min(std::numeric_limits<double>::max() / 4.0, cash_balance_ + change);
+    pending_capital_expenditure_ = std::max(0.0, pending_capital_expenditure_ - change);
+    current_cash_flow_.capital_expenditure = std::max(0.0, current_cash_flow_.capital_expenditure - change);
+    record_cash_transaction(CashTransactionKind::Construction, label, change);
+    recompute_hash();
+    return true;
+}
+
 bool MunicipalFinanceSystem::purchase_parcel(
     building::ParcelBuildingSystem& parcels,
     building::ParcelReference reference, double price_per_square_metre,
