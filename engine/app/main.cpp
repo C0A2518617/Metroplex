@@ -6175,6 +6175,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         struct InfrastructureHistoryRecord {
             InfrastructureHistoryState before;
             InfrastructureHistoryState after;
+            // Buildings the edit demolished. Undo revives these alone rather
+            // than reverting every building in the city to the edit time.
+            std::vector<building::DemolishedBuilding> demolished_buildings;
         };
         std::vector<InfrastructureHistoryRecord> infrastructure_undo;
         std::vector<InfrastructureHistoryRecord> infrastructure_redo;
@@ -11064,13 +11067,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             road_cache.set_selected({});
             return true;
         };
-        const auto push_infrastructure_history = [&](InfrastructureHistoryState before) {
+        const auto push_infrastructure_history = [&](InfrastructureHistoryState before,
+            std::vector<building::DemolishedBuilding> demolished_buildings = {}) {
             infrastructure_redo.clear();
             const bool include_parcel_buildings = before.parcel_buildings.has_value();
             infrastructure_undo.push_back({std::move(before),
-                capture_infrastructure_history(include_parcel_buildings)});
+                capture_infrastructure_history(include_parcel_buildings),
+                std::move(demolished_buildings)});
             if (infrastructure_undo.size() > 64U)
                 infrastructure_undo.erase(infrastructure_undo.begin());
+        };
+        const auto refresh_history_buildings = [&] {
+            parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
+                building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
+            parcel_projection_cache_valid = false;
+            (void)rebuild_authored_buildings();
+            append_visual_scene_building();
+            building_upload_required = true;
+            (void)utility_loop.update(utility_tick, true);
+            (void)power_loop.update(utility_tick, true);
         };
         const auto undo_infrastructure = [&] {
             if (std::any_of(disasters.events().begin(), disasters.events().end(), [](const auto& event) {
@@ -11080,11 +11095,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (!replayed_finance.replay_edit_cash(infrastructure_undo.back().after.finance,
                     infrastructure_undo.back().before.finance, "Undo construction")) return false;
             const auto finance_state = replayed_finance.capture_persistent_state();
+            const auto finance_before_undo = visual_finance.capture_persistent_state();
             auto record = std::move(infrastructure_undo.back());
             infrastructure_undo.pop_back();
             if (!restore_infrastructure_history(record.before, &finance_state)) {
                 infrastructure_undo.push_back(std::move(record));
                 return false;
+            }
+            if (!record.demolished_buildings.empty()) {
+                std::vector<building::BuildingReference> revived;
+                for (const auto& demolished : record.demolished_buildings) {
+                    if (!parcel_buildings.restore_demolished(demolished)) break;
+                    revived.push_back({demolished.building.id, demolished.building.generation});
+                }
+                if (revived.size() != record.demolished_buildings.size()) {
+                    for (const auto reference : revived) (void)parcel_buildings.demolish(reference);
+                    (void)restore_infrastructure_history(record.after, &finance_before_undo);
+                    infrastructure_undo.push_back(std::move(record));
+                    notification_feed.push("The demolished building's lot is in use; it cannot be restored",
+                        ui::NotificationSeverity::Warning, utility_tick);
+                    return false;
+                }
+                refresh_history_buildings();
             }
             infrastructure_redo.push_back(std::move(record));
             return true;
@@ -11103,6 +11135,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 infrastructure_redo.push_back(std::move(record));
                 return false;
             }
+            for (const auto& demolished : record.demolished_buildings)
+                (void)parcel_buildings.demolish({demolished.building.id, demolished.building.generation});
+            if (!record.demolished_buildings.empty()) refresh_history_buildings();
             infrastructure_undo.push_back(std::move(record));
             return true;
         };
@@ -13724,6 +13759,49 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::abs(visual_finance.tax_rates()[0] - later_tax) < 1e-12,
                     "infrastructure redo did not recharge only the edit cost");
                 check(undo_infrastructure(), "history cleanup undo failed");
+            }
+            {
+                std::vector<building::BuildingReference> homes;
+                for (const auto& parcel : parcel_buildings.parcels()) {
+                    if (homes.size() == 2U) break;
+                    building::BuildingEntity home{};
+                    home.asset_id = 1U; home.floor_count = 1U; home.floor_area = 80.0;
+                    home.lifecycle = building::BuildingLifecycleState::Active;
+                    homes.push_back(parcel_buildings.create_building({parcel.id, parcel.generation}, home));
+                }
+                check(homes.size() == 2U && homes[0].id != 0U && homes[1].id != 0U, "history building setup failed");
+                auto demolition_before = capture_infrastructure_history();
+                const auto demolition = parcel_buildings.demolition_record(homes[0]);
+                check(demolition && parcel_buildings.demolish(homes[0]), "history demolition failed");
+                push_infrastructure_history(std::move(demolition_before), {*demolition});
+                check(parcel_buildings.damage(homes[1], 0.25), "later building change failed");
+                const auto later_condition = std::as_const(parcel_buildings).find(homes[1])->condition;
+                check(undo_infrastructure(), "demolition undo failed");
+                check(std::as_const(parcel_buildings).find(homes[0]) != nullptr,
+                    "demolition undo did not revive the building");
+                check(std::as_const(parcel_buildings).find(homes[1]) != nullptr &&
+                    std::as_const(parcel_buildings).find(homes[1])->condition == later_condition,
+                    "demolition undo reverted another building");
+                check(redo_infrastructure() && std::as_const(parcel_buildings).find(homes[0]) == nullptr,
+                    "demolition redo did not demolish the building again");
+                const auto lot = std::find_if(parcel_buildings.parcels().begin(), parcel_buildings.parcels().end(),
+                    [&](const auto& parcel) {
+                        return parcel.building.id == 0U && std::hypot(
+                            parcel.footprint.center_x - demolition->parcel.footprint.center_x,
+                            parcel.footprint.center_z - demolition->parcel.footprint.center_z) <= 1.0;
+                    });
+                check(lot != parcel_buildings.parcels().end(), "demolished lot missing");
+                building::BuildingEntity successor{};
+                successor.asset_id = 1U; successor.floor_count = 1U; successor.floor_area = 80.0;
+                successor.lifecycle = building::BuildingLifecycleState::Active;
+                const auto successor_reference = parcel_buildings.create_building({lot->id, lot->generation}, successor);
+                check(successor_reference.id != 0U, "successor building failed");
+                check(!undo_infrastructure() && std::as_const(parcel_buildings).find(homes[0]) == nullptr &&
+                    std::as_const(parcel_buildings).find(successor_reference) != nullptr &&
+                    parcel_buildings.validate_invariants(),
+                    "demolition undo rebuilt over a newer building");
+                (void)parcel_buildings.demolish(successor_reference);
+                (void)parcel_buildings.demolish(homes[1]);
             }
             check(power_network.remove_line(power_trunk), "trunk removal failed");
             std::erase_if(utility_network_segments, [&](const auto& edge) { return edge.id==power_trunk; });
@@ -17398,7 +17476,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto action = web_json_string(message, "action").value_or("");
                     const bool changed = action == "undo" ? undo_infrastructure() :
                         action == "redo" ? redo_infrastructure() : false;
-                    if (!changed)
+                    if (!changed && (action == "undo" ? infrastructure_undo.empty() :
+                            action != "redo" || infrastructure_redo.empty()))
                         notification_feed.push("Infrastructure history is empty",
                             ui::NotificationSeverity::Info, utility_tick);
                     continue;
@@ -23310,6 +23389,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     bool refresh_parcels_after_removal = false;
                     std::string removed_label;
                     auto history_before = capture_infrastructure_history(true);
+                    std::vector<building::DemolishedBuilding> demolished_buildings;
+                    // Removals that free buildable land keep the city-wide
+                    // building snapshot, so undo cannot rebuild over new growth.
+                    bool frees_buildable_land = true;
 
                     // Solid objects win over the networks running under or
                     // through them. This keeps clicking a station, depot or
@@ -23317,9 +23400,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     // road segment below the cursor.
                     if (const auto* entity = pick_building_from_ray(
                             cursor_ray_origin, cursor_ray_direction)) {
-                        removed = parcel_buildings.demolish(
-                            building::BuildingReference{entity->id, entity->generation});
+                        const building::BuildingReference reference{entity->id, entity->generation};
+                        auto demolition = parcel_buildings.demolition_record(reference);
+                        removed = demolition && parcel_buildings.demolish(reference);
                         if (removed) {
+                            demolished_buildings.push_back(std::move(*demolition));
+                            frees_buildable_land = false;
                             parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
                                 building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
                             parcel_projection_cache_valid = false;
@@ -23497,6 +23583,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (!removed && !demolition_blocked && zoning.remove_at(cursor.x, cursor.y)) {
                         refresh_zoned_parcels();
                         removed = true;
+                        frees_buildable_land = false;
                         removed_label = "Zoning removed";
                     }
 
@@ -23505,7 +23592,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (refresh_parcels_after_removal) refresh_zoned_parcels();
                             if (road_distribution.enabled) (void)refresh_utility_coverage();
                             invalidate_visible_zoning_grid();
-                            push_infrastructure_history(std::move(history_before));
+                            if (!frees_buildable_land) history_before.parcel_buildings.reset();
+                            push_infrastructure_history(std::move(history_before),
+                                std::move(demolished_buildings));
                             geometry_dirty = true;
                             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
                             cached_rail_render_lod.reset();

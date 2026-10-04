@@ -374,6 +374,13 @@ struct BuildingCreationRequest {
     BuildingEntity prototype{};
 };
 
+// A building and its lot as they stood immediately before demolition.
+struct DemolishedBuilding {
+    BuildingEntity building{};
+    ParcelRecord parcel{};
+    std::optional<BuildingAssetBinding> binding;
+};
+
 class ParcelBuildingSystem {
 public:
     void set_current_calendar_year(std::uint16_t year) noexcept {
@@ -418,6 +425,10 @@ public:
     [[nodiscard]] std::vector<BuildingReference> create_buildings(
         std::span<const BuildingCreationRequest> requests);
     bool demolish(BuildingReference building);
+    [[nodiscard]] std::optional<DemolishedBuilding> demolition_record(BuildingReference building) const;
+    // Revives only the recorded building, on its lot or on the vacant parcel
+    // later re-formed with the same footprint. Fails if that land is taken.
+    bool restore_demolished(const DemolishedBuilding& record);
     bool damage(BuildingReference building, double fraction);
     bool ignite(BuildingReference building, std::uint64_t tick);
     bool extinguish(BuildingReference building);

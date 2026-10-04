@@ -1147,6 +1147,57 @@ bool ParcelBuildingSystem::demolish(BuildingReference reference) {
     refresh_metrics(); return true;
 }
 
+std::optional<DemolishedBuilding> ParcelBuildingSystem::demolition_record(BuildingReference reference) const {
+    const auto* building = find(reference);
+    if (building == nullptr || building->lifecycle == BuildingLifecycleState::Demolished) return std::nullopt;
+    const auto* parcel = find(building->parcel);
+    if (parcel == nullptr) return std::nullopt;
+    DemolishedBuilding record{*building, *parcel, std::nullopt};
+    if (const auto* binding = asset_binding(building->id)) record.binding = *binding;
+    return record;
+}
+
+bool ParcelBuildingSystem::restore_demolished(const DemolishedBuilding& record) {
+    const auto& original = record.building;
+    const auto& lot = record.parcel;
+    if (original.lifecycle == BuildingLifecycleState::Demolished ||
+        lot.chunk_index >= parcel_begin_by_chunk_.size()) return false;
+    auto* tombstone = find_mutable(BuildingReference{original.id, original.generation + 1U});
+    if (tombstone == nullptr || tombstone->lifecycle != BuildingLifecycleState::Demolished) return false;
+    // Zoning refreshes re-form vacant lots under new IDs; accept the lot that
+    // reproduces the recorded footprint.
+    ParcelRecord* parcel = nullptr;
+    const auto begin = parcel_begin_by_chunk_[lot.chunk_index];
+    for (std::uint32_t i = 0U; i < parcel_count_by_chunk_[lot.chunk_index]; ++i) {
+        auto& candidate = parcels_[begin + i];
+        if (candidate.building.id != 0U || candidate.development_state != ParcelDevelopmentState::Vacant ||
+            candidate.land_use != lot.land_use || candidate.municipality != lot.municipality ||
+            can_sell_municipal_land({candidate.id, candidate.generation})) continue;
+        const auto& from = candidate.footprint;
+        const auto& to = lot.footprint;
+        if (candidate.id == lot.id || (
+                std::hypot(from.center_x - to.center_x, from.center_z - to.center_z) <= 1.0 &&
+                std::abs(from.width - to.width) <= 0.5 && std::abs(from.depth - to.depth) <= 0.5 &&
+                rectangular_orientation_delta(from.rotation, to.rotation) <= 0.10)) {
+            parcel = &candidate;
+            break;
+        }
+    }
+    if (parcel == nullptr) return false;
+    *tombstone = original;
+    tombstone->parcel = {parcel->id, parcel->generation};
+    parcel->building = {original.id, original.generation};
+    parcel->development_state = lot.development_state;
+    if (record.binding) {
+        const auto found = std::lower_bound(asset_bindings_.begin(), asset_bindings_.end(), original.id,
+            [](const BuildingAssetBinding& binding, BuildingId id) { return binding.building_id < id; });
+        if (found != asset_bindings_.end() && found->building_id == original.id) *found = *record.binding;
+        else asset_bindings_.insert(found, *record.binding);
+    }
+    completed_capacity_revision_ = next_derived_revision(); spatial_revision_ = next_derived_revision();
+    refresh_metrics(); return true;
+}
+
 bool ParcelBuildingSystem::damage(BuildingReference reference, double fraction) {
     if (!std::isfinite(fraction) || fraction <= 0.0) return false;
     auto* damaged = find_mutable(reference);

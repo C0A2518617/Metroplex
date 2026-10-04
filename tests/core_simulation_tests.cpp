@@ -633,6 +633,67 @@ void parcel_building_foundation_tests() {
     CHECK(batched.validate_invariants());
 }
 
+// Undoing a demolition revives that building alone, including on the vacant
+// lot a zoning refresh re-formed; neighbours keep their later changes.
+void demolition_revival_tests() {
+    using namespace metroplex;
+    std::vector<building::ParcelFormationInput> formation(1U);
+    formation[0].use_explicit_candidates = true;
+    for (std::uint32_t index = 0U; index < 3U; ++index) {
+        formation[0].candidates.push_back({
+            {10.0 + static_cast<double>(index) * 16.0, 8.0, 8.0, 10.0, 0.0},
+            10U + index, building::BuildingUse::Residential, 1U, 1.0, 1.0, 0.0});
+    }
+    building::ParcelBuildingConfig config;
+    config.minimum_area = 40.0;
+    config.minimum_frontage = 4.0;
+    config.maximum_frontage = 18.0;
+    building::ParcelBuildingSystem city(1U, config);
+    CHECK(city.rebuild_dirty(formation) == 1U);
+    building::BuildingEntity prototype{};
+    prototype.asset_id = 1U;
+    prototype.floor_count = 3U;
+    prototype.floor_area = 240.0;
+    prototype.lifecycle = building::BuildingLifecycleState::Active;
+    std::vector<building::BuildingReference> homes;
+    for (const auto& parcel : city.parcels())
+        homes.push_back(city.create_building({parcel.id, parcel.generation}, prototype));
+    CHECK(homes.size() == 3U && std::all_of(homes.begin(), homes.end(),
+        [](const auto reference) { return reference.id != 0U; }));
+    if (homes.size() != 3U || homes[0].id == 0U || homes[1].id == 0U) return;
+
+    const auto demolition = city.demolition_record(homes[0]);
+    CHECK(demolition.has_value());
+    if (!demolition) return;
+    CHECK(city.demolish(homes[0]));
+    CHECK(city.mark_chunk_dirty(0U) && city.rebuild_dirty(formation) == 1U);
+    CHECK(std::none_of(city.parcels().begin(), city.parcels().end(),
+        [&](const auto& parcel) { return parcel.id == demolition->parcel.id; }));
+    CHECK(city.damage(homes[1], 0.25));
+    const auto later_condition = city.find(homes[1])->condition;
+
+    CHECK(city.restore_demolished(*demolition));
+    const auto* revived = std::as_const(city).find(homes[0]);
+    CHECK(revived != nullptr && revived->lifecycle == building::BuildingLifecycleState::Active &&
+        revived->floor_area == demolition->building.floor_area);
+    if (revived == nullptr) return;
+    const auto* revived_lot = std::as_const(city).find(revived->parcel);
+    CHECK(revived_lot != nullptr && revived_lot->building.id == homes[0].id);
+    CHECK(std::as_const(city).find(homes[1])->condition == later_condition);
+    CHECK(city.validate_invariants());
+    CHECK(!city.restore_demolished(*demolition));
+
+    // Redo, then build over the lot: the old building can no longer return.
+    CHECK(city.demolish(homes[0]));
+    const auto lot = std::find_if(city.parcels().begin(), city.parcels().end(),
+        [](const auto& parcel) { return parcel.building.id == 0U; });
+    CHECK(lot != city.parcels().end());
+    if (lot == city.parcels().end()) return;
+    CHECK(city.create_building({lot->id, lot->generation}, prototype).id != 0U);
+    CHECK(!city.restore_demolished(*demolition));
+    CHECK(city.validate_invariants());
+}
+
 void local_zoned_parcel_invalidation_tests() {
     using namespace metroplex;
     constexpr std::uint32_t chunk_count = 192U;
@@ -2397,6 +2458,7 @@ void staggered_construction_permit_tests() {
 int main() {
     std::cout << "core: parcel foundation\n" << std::flush;
     parcel_building_foundation_tests();
+    demolition_revival_tests();
     std::cout << "core: player growable bridge\n" << std::flush;
     local_zoned_parcel_invalidation_tests();
     geographic_district_parcel_tests();
