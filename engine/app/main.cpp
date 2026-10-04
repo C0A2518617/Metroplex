@@ -4387,14 +4387,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto plan_index=static_cast<std::size_t>(city_parcel-playable_city_blueprint->parcels.data());
                     const auto& settled=playable_city_settlement->parcels.at(plan_index);
                     if (prototype.land_use==building::BuildingUse::Residential) {
+                        // Regional capacity is allocated in residents. Housing
+                        // units hold households, whose size follows the seeded
+                        // age mix (about 2.2), not the nominal 3 per unit.
+                        const auto& seeded=utility_world.chunks()[parcel.chunk_index].aggregate();
+                        const double residents_per_household=seeded.households>0U ?
+                            static_cast<double>(seeded.population)/static_cast<double>(seeded.households) :
+                            visual_housing_config.residents_per_unit;
                         prototype.residential_capacity=new200k_city_fixture ?
                             static_cast<double>(settled.dwelling_units) :
-                            std::ceil(static_cast<double>(settled.capacity)/visual_housing_config.residents_per_unit);
+                            std::ceil(static_cast<double>(settled.capacity)/residents_per_household);
                         prototype.residential_occupancy=new200k_city_fixture ?
                             prototype.residential_capacity * std::clamp(
-                                static_cast<double>(utility_world.chunks()[parcel.chunk_index].aggregate().households) /
+                                static_cast<double>(seeded.households) /
                                 std::max(1.0, static_cast<double>(new200k_dwelling_units_by_chunk[parcel.chunk_index])),
-                                0.0, 1.0) : static_cast<double>(settled.occupied)/visual_housing_config.residents_per_unit;
+                                0.0, 1.0) : static_cast<double>(settled.occupied)/residents_per_household;
                     } else {
                         const double capacity=static_cast<double>(settled.capacity);
                         const double occupied=static_cast<double>(settled.occupied);
