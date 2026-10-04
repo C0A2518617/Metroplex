@@ -10017,6 +10017,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             prop_mode.reset(); prop_remove = false;
             if (!game_session.restore_persistent_state(city.session, error)) return false;
             utility_tick = city.world.simulation_tick;
+            // Notices expire against the tick they were raised on; a previous
+            // city's later clock would keep them visible and deduplicated here.
+            notification_feed = ui::NotificationFeed{};
             simulation_speed_meter.reset();
             if (train_cab_view) camera = train_cab_return_camera;
             train_cab_view = false;
@@ -12345,6 +12348,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             player_ui.context_panel_open = false;
         };
         const auto reset_world_for_new_game = [&] {
+            notification_feed = ui::NotificationFeed{};
             disasters = simulation::DisasterSystem{};
             disaster_presentation.reset();
             renderer.set_building_debris_mesh({});
@@ -13732,7 +13736,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             shipping::CitySaveState loaded{}; shipping::SaveLoadReport report{};
             check(save_manager.load(shipping::SaveSlot::ManualSave,loaded,&report), "utility city load failed");
             check(persistence::authoritative_state_hash(loaded.world)==hash, "utility city save roundtrip changed state");
+            // A previous city's later clock must not keep its notices on screen
+            // or suppress the same notice in the restored city.
+            check(notification_feed.push("previous city notice", ui::NotificationSeverity::Warning,
+                loaded.world.simulation_tick + 100'000U), "previous city notice setup failed");
             check(restore_city_state(loaded,&error), "utility live restore failed");
+            check(notification_feed.visible().empty(), "load kept the previous city's notifications");
+            check(notification_feed.push("previous city notice", ui::NotificationSeverity::Warning, utility_tick),
+                "load suppressed a notice already shown in the previous city");
             check(persistence::authoritative_state_hash(capture_city_state().world)==hash,"utility live restore changed authoritative state");
             check(parcel_buildings.road_utility_access(102)==6 && parcel_buildings.road_utility_access(101)==7, "utility live restore changed district access");
             check(road_source.add_segment({103,102,103}),"district road bridge failed");
@@ -13752,6 +13763,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // An old crossing also satisfies a subsequently placed facility.
             // Removing only its partner corridor must retain facility supply.
             reset_world_for_new_game();
+            check(notification_feed.visible().empty(), "New Game kept the previous city's notifications");
             road_distribution = {};
             utility_coverage_cache_invalidated = true;
             check(parcel_buildings.parcels().empty() && power_network.lines().empty(),
