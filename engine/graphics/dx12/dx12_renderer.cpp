@@ -6075,7 +6075,7 @@ void Dx12Renderer::render_frame() {
     // terrain backdrop needs the long, zoom-independent projection horizon.
     auto detail_camera_constants = camera_root_constants(camera_, static_cast<double>(aspect), true);
     if (visual_quality_ == 2U) {
-        const auto jitter = temporal_jitter(rendered_frame_serial);
+        const auto jitter = temporal_jitter(capture_path && deterministic_capture_ ? 1U : rendered_frame_serial);
         const auto jitter_x = jitter[0] * 2.0F / static_cast<float>(extent_.width);
         const auto jitter_y = jitter[1] * 2.0F / static_cast<float>(extent_.height);
         for (std::size_t component = 0U; component < 4U; ++component) {
@@ -7870,7 +7870,7 @@ void Dx12Renderer::render_frame() {
         height_ratio >= 0.70 && height_ratio <= 1.42 && yaw_delta <= 0.38 &&
         std::abs(camera_.pitch - previous_temporal_camera_.pitch) <= 0.28 &&
         camera_.projection == previous_temporal_camera_.projection;
-    const bool use_temporal_history = visual_quality_ == 2U && inverse_valid &&
+    const bool use_temporal_history = !(capture_path && deterministic_capture_) && visual_quality_ == 2U && inverse_valid &&
         temporal_history_valid_ && camera_history_compatible;
     std::array<float, 360U> post_constants{};
     post_constants[0] = 1.0F / static_cast<float>(extent_.width);

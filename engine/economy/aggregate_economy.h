@@ -382,6 +382,7 @@ struct EconomyTickMetrics {
 };
 
 // A balanced attribution of the existing city economy to active industries.
+// Monetary flows (output, value added, income, revenue) use city-month units.
 // GDP and firm tax base are allocated by realized firm revenue; employment is
 // allocated by filled jobs. The arrays sum to the corresponding city totals.
 struct IndustryDependencyStatistics {

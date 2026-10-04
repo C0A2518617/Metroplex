@@ -100,6 +100,10 @@ public:
     // callers can use FrameMetrics::frame_capture_* to keep it out of normal
     // frame-time accounting while retaining a separate diagnostic record.
     [[nodiscard]] bool request_frame_capture(const std::filesystem::path& path);
+    // Regression sequences compare the same static scene at different frame
+    // serials. Use a fixed sample and no previous shot's temporal color history
+    // on the exported frame; ordinary frames retain their normal TAA behavior.
+    void set_deterministic_capture(bool enabled) noexcept { deterministic_capture_ = enabled; }
     [[nodiscard]] std::optional<FrameCaptureResult> take_frame_capture_result();
     [[nodiscard]] std::uint64_t frame_serial() const noexcept { return frame_serial_; }
     void set_road_mesh(const RoadRenderMesh& mesh);
@@ -718,6 +722,7 @@ private:
     std::array<float, 2U> previous_temporal_origin_xz_{};
     RoadCamera previous_temporal_camera_{};
     bool temporal_history_valid_ = false;
+    bool deterministic_capture_ = false;
     std::uint32_t post_process_rtv_descriptor_size_ = 0U;
     std::uint32_t post_process_srv_descriptor_size_ = 0U;
     std::uint32_t dsv_descriptor_size_ = 0;

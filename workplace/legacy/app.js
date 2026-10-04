@@ -2898,7 +2898,7 @@ function drawChart(key) {
       : '各月末の人口です。当月は現在値で、人口動態の当月累計と同じ時点です。');
     const explanations = {
       landValue:'地価は用途ごとの基準100に対する価格指数です。実区画の面積で加重します。用途間の実価格の高低を示す値ではありません。供給のない用途は空白です。',
-      gdp:'都市内の産出量を現在価格で評価し、輸入投入額を差し引いたモデルの名目付加価値です。輸出は産出の内訳で、二重加算しません。月末の産出率で、月間の累積額ではありません。',
+      gdp:'都市内の産出量を現在価格で評価し、輸入投入額を差し引いたモデルの名目付加価値です。輸出は産出の内訳で、二重加算しません。月末時点のcity-month当たり産出率（月額換算）です。年額指標では12倍に換算します。月間の実測累積額ではありません。',
       traffic:'混雑率は需要÷道路容量です。100%で容量相当、1492%は最悪の道路・方向に容量の14.92倍の需要があるという意味です。全市平均と混雑区間の割合も併記します。',
       transit:'鉄道の輸送量は人/時の需要推計です。月間の乗車人数や毎月の延べ実績ではありません。'
     };
@@ -3750,7 +3750,7 @@ function renderDebt(finance) {
   const phase = Number(finance.creditPhase) || 0;
   const phases = [uiString('通常','Normal'),uiString('信用注意','Watch'),uiString('債務不履行','Municipal Default'),uiString('債務再編','Restructuring'),uiString('信用回復中','Recovery')];
   const creditStatus = document.getElementById('municipalCreditStatus');
-  if (creditStatus) creditStatus.textContent = `${phases[phase] || phases[0]} · ${uiString('信用','Credit')} ${Math.round(100 * (Number(finance.creditScore) || 0))}/100 · ${uiString('債務/GDP','Debt/GDP')} ${(100 * (Number(finance.debtToProduct) || 0)).toFixed(1)}% · ${uiString('今後1年の満期','Maturities in next year')} ${money(Number(finance.maturityDueNextYear) || 0)}`;
+  if (creditStatus) creditStatus.textContent = `${phases[phase] || phases[0]} · ${uiString('信用','Credit')} ${Math.round(100 * (Number(finance.creditScore) || 0))}/100 · ${uiString('債務/年額GDP','Debt/annual GDP')} ${(100 * (Number(finance.debtToProduct) || 0)).toFixed(1)}% · ${uiString('今後1年の満期','Maturities in next year')} ${money(Number(finance.maturityDueNextYear) || 0)}`;
   const restructuring = document.getElementById('municipalRestructuring');
   if (restructuring) restructuring.hidden = phase !== 2 && phase !== 3;
   const bonds = Array.isArray(finance.bonds) ? [...finance.bonds] : [];

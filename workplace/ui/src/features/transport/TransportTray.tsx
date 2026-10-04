@@ -286,8 +286,8 @@ export function TransportTray({ close }: FeatureProps) {
             "Fare changes demand and revenue; trainsets change frequency, waiting time and cost." :
             "運賃は需要と収入、編成数は本数・待ち時間・運行費に影響します。"}</span>
           <span>{english ?
-            "Hourly service cost covers train operation. Finance also includes track and station upkeep, then posts the network total on its accounting cycle." :
-            "路線別の時間当たり費用は列車運行分です。財政では線路・駅の維持費も加え、会計周期ごとに鉄道全体を計上します。"}</span>
+            "Hourly service cost covers train operation. Finance also includes track and station upkeep, then converts the network total to a monthly equivalent (30 days × 24 hours = 720 hours per city-month)." :
+            "路線別の時間当たり費用は列車運行分です。財政では線路・駅の維持費も加え、city-monthごとに30日×24時間（720時間）で鉄道全体を月額換算して計上します。"}</span>
         </header>
         {services.map((service, index) => {
           const id = finite(service.id) ?? 0;

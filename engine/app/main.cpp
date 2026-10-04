@@ -29,6 +29,8 @@
 #include "engine/app/industry_snapshot.h"
 #include "engine/app/tenant_appearance.h"
 #include "engine/app/chiba_road_fixture.h"
+#include "engine/app/road_visual_fixture.h"
+#include "engine/economy/flow_units.h"
 #include "engine/app/interchange_access.h"
 #include "engine/graphics/city_detail_tuning.h"
 #include "engine/graphics/road_activity.h"
@@ -2513,6 +2515,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool benchmark_city_build_burst = benchmark_city_population > 0U &&
             arguments.find(L"--benchmark-city-build-burst") != std::wstring::npos;
         const auto visual_scene = argument_value(L"--visual-scene=");
+        const bool road_visual_fixture = visual_scene == L"road-matrix";
+        if (road_visual_fixture) benchmark_city_population = 0U;
         const auto road_density_argument = argument_value(L"--road-density=");
         std::optional<float> forced_time_of_day;
         if (const auto value = argument_value(L"--time-of-day="); !value.empty()) {
@@ -2699,6 +2703,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double x{}, y{}, z{}, height{}, yaw{}, pitch{}, fov{};
             double hour{-1.0};
             bool dof{};
+            bool preset_camera{};
             std::filesystem::path path;
         };
         std::vector<CityCaptureCamera> city_capture_sequence;
@@ -2713,6 +2718,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (line.empty()) continue;
                 CityCaptureCamera shot;
                 std::istringstream fields{line};
+                if (line.starts_with("preset\t")) {
+                    shot.preset_camera = true;
+                    auto path = line.substr(7);
+                    if (!path.empty() && path.back() == '\r') path.pop_back();
+                    shot.path = std::filesystem::path{std::u8string_view{
+                        reinterpret_cast<const char8_t*>(path.data()), path.size()}};
+                    if (path.empty()) throw std::runtime_error("empty preset capture path");
+                    city_capture_sequence.push_back(std::move(shot));
+                    if (city_capture_sequence.size() > 100U) throw std::runtime_error("capture sequence exceeds 100 images");
+                    continue;
+                }
                 if (!(fields >> shot.x >> shot.y >> shot.z >> shot.height >> shot.yaw >> shot.pitch >> shot.fov))
                     throw std::runtime_error("invalid capture sequence camera");
                 std::string path;
@@ -2740,7 +2756,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::ifstream input{std::filesystem::path{value}};
             for(auto& shot:city_capture_sequence) {
                 unsigned dof{};
-                if(!(input>>shot.hour>>dof)||!std::isfinite(shot.hour)||shot.hour<0||shot.hour>=24||dof>1)
+                if(!(input>>shot.hour>>dof)||!std::isfinite(shot.hour)||shot.hour < -1||shot.hour>=24||dof>1)
                     throw std::runtime_error("invalid capture sequence lighting");
                 shot.dof=dof!=0;
             }
@@ -3073,7 +3089,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool startup_fullscreen = borderless_fullscreen_requested ||
             (interactive_window_mode && shipping_settings.fullscreen);
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
-        const bool flat_terrain = catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
+        const bool flat_terrain = road_visual_fixture || catalog_visual_capture || japan_night_showcase || pv_city_showcase ||
             (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
         auto terrain_debug_mode = terrain::TerrainMaterialDebugMode::None;
@@ -3180,6 +3196,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             !japan_night_capture && ui_icon_capture_path.empty());
         renderer.initialize(window.native_handle(), window.width(), window.height());
         renderer.set_weather(weather_state);
+        renderer.set_deterministic_capture(arguments.find(L"--capture-deterministic") != std::wstring::npos);
         if (arguments.find(L"--simulate-gpu-failure") != std::wstring::npos)
             renderer.simulate_device_failure_for_test();
         renderer.set_vsync(shipping_settings.vsync);
@@ -3238,7 +3255,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::optional<app::PopulationCityBlueprint> playable_city_blueprint;
         std::optional<app::CitySettlement> playable_city_settlement;
         std::vector<app::CityCivicSite> city_civic_sites;
-        if (playable_city_fixture) {
+        if (playable_city_fixture && !road_visual_fixture) {
             const auto blueprint_started = std::chrono::steady_clock::now();
             auto city_config = new200k_city_fixture ? app::new200k_city_config() : hachiyo_city_fixture ? app::hachiyo_city_config() : shinkyo_city_fixture ? app::shinkyo_city_config() :
                 app::population_city_config_for_target(benchmark_city_population);
@@ -3270,7 +3287,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 playable_city_blueprint->roads.segments().size(), blueprint_ms);
         }
         startup_stage(.25F, L"地形と建物データを読み込んでいます", L"Loading terrain and building assets");
-        transport::RoadNetworkSource road_source = road_benchmark_count > 0U ?
+        transport::RoadNetworkSource road_source = road_visual_fixture ? app::make_road_visual_fixture() : road_benchmark_count > 0U ?
             make_render_fixture(road_benchmark_count, curve_benchmark) :
             playable_city_blueprint ? playable_city_blueprint->roads :
             benchmark_city_population > 0U ? make_population_benchmark_road_fixture() :
@@ -3927,7 +3944,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         constexpr double standard_district_size = 4'096.0;
         constexpr double national_district_size = 262'144.0;
         const bool geographic_standard_world = !playable_city_blueprint &&
-            benchmark_city_population == 0U && !render_benchmark && !smoke_test;
+            benchmark_city_population == 0U && !render_benchmark && !smoke_test && !road_visual_fixture;
         std::vector<world::ChunkCoord> standard_district_coords;
         if (geographic_standard_world) {
             standard_district_coords.reserve(standard_district_side * standard_district_side);
@@ -4039,7 +4056,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::optional<app::RenderBenchmarkRailFixture> render_benchmark_rail_fixture;
         if (render_benchmark && visual_scene != L"terrain-showcase" &&
             visual_scene != L"building-slope" && visual_scene != L"road-earthwork" &&
-            visual_scene != L"chiba-earthwork") {
+            visual_scene != L"chiba-earthwork" && !road_visual_fixture) {
             render_benchmark_rail_fixture =
                 app::make_render_benchmark_rail_fixture(terrain_config);
             std::string rail_error;
@@ -4123,7 +4140,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             core::log_format(core::LogLevel::Info, "Regional civic network: {} placed facilities across {} districts",
                 city_civic_sites.size(), utility_world.chunks().size());
-        } else {
+        } else if (!road_visual_fixture) {
         visual_civic.create_facility(civic::CivicServiceType::Fire, utility_world.chunks()[0].coord(), fixture_civic_capacity);
         visual_civic.create_facility(civic::CivicServiceType::Police, utility_world.chunks()[1].coord(), fixture_civic_capacity);
         visual_civic.create_facility(civic::CivicServiceType::Healthcare, utility_world.chunks()[2].coord(), fixture_civic_capacity);
@@ -4255,6 +4272,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     static_cast<building::BuildingUse>(i % building::BuildingUseCount);
                 parcel_formation[i] = {1U, std::clamp(visual_land_value_inputs[i].road_access, 0.0, 1.0), static_cast<transport::RoadSegmentId>(i + 1U), 0.9, 0.0, preferred, 0.5};
                 parcel_development_inputs[i].demand[static_cast<std::size_t>(preferred)] = 0.9; parcel_development_inputs[i].land_value = 0.65; parcel_development_inputs[i].accessibility = visual_land_value_inputs[i].passenger_accessibility; parcel_development_inputs[i].freight_accessibility = visual_land_value_inputs[i].freight_accessibility;
+            }
+        }
+        if (road_visual_fixture) {
+            for (auto& formation : parcel_formation) {
+                formation = {};
+                formation.use_explicit_candidates = true;
             }
         }
         (void)parcel_buildings.rebuild_dirty(parcel_formation);
@@ -4875,7 +4898,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::optional<std::array<double, 2U>> visual_building_location;
         const auto append_visual_scene_building = [&] {
             if (visual_scene == L"terrain-showcase" || visual_scene == L"road-earthwork" ||
-                visual_scene == L"chiba-earthwork") {
+                visual_scene == L"chiba-earthwork" || road_visual_fixture) {
                 parcel_visual_pages.clear();
                 return;
             }
@@ -6775,9 +6798,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool capture_eye_locked = playable_city_capture &&
             (!city_capture_sequence.empty() || !argument_value(L"--capture-eye-x=").empty());
         bool capture_sequence_dof=false;
+        const auto capture_preset_camera = camera;
+        const auto capture_default_hour = forced_time_of_day;
+        auto capture_shot_started = std::chrono::steady_clock::now();
         const auto apply_city_capture_camera = [&](const CityCaptureCamera& shot) {
-            if(shot.hour>=0)forced_time_of_day=static_cast<float>(shot.hour);
+            forced_time_of_day = shot.hour >= 0 ? std::optional<float>{static_cast<float>(shot.hour)} : capture_default_hour;
+            capture_shot_started = std::chrono::steady_clock::now();
             capture_sequence_dof=shot.dof;
+            if (shot.preset_camera) {
+                camera = capture_preset_camera;
+                playable_city_capture_path = shot.path;
+                return;
+            }
+            camera.projection = graphics::CameraProjection::Perspective;
             camera.world_height = shot.height;
             camera.yaw = shot.yaw;
             camera.pitch = shot.pitch;
@@ -16288,6 +16321,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::size_t benchmark_trace_after_long = 0U;
         bool ui_icon_capture_requested = false;
         bool playable_city_capture_requested = false;
+        std::uint32_t city_capture_terrain_ready_frames = 0U;
         struct BuildingVisualCaptureJob {
             std::string_view name;
             float hour = 0.0F;
@@ -25146,8 +25180,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         visual_finance.set_macro_economy(
                             visual_economy.cycle_state().output,
                             visual_economy.cycle_state().growth);
-                        visual_finance.set_rail_cash_flow(rail_network.demand().fare_per_hour,
-                            rail_network.demand().operating_per_hour);
+                        visual_finance.set_rail_cash_flow(
+                            economy::monthly_from_hourly(rail_network.demand().fare_per_hour),
+                            economy::monthly_from_hourly(rail_network.demand().operating_per_hour));
                         (void)visual_finance.tick(utility_tick, utility_world, visual_economy,
                             visual_housing, visual_land_use, visual_civic, road_source);
                         visual_land_value.apply_economy_feedback(visual_economy);
@@ -26040,7 +26075,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 bool level_crossing_visual_changed = false;
                 bool level_crossing_cycle_active = false;
                 bool level_crossing_state_transition = false;
-                if (level_crossing_gates.size() == level_crossing_emitters.size()) {
+                // Captures freeze simulation time; crossing motion must follow
+                // the same clock, so its static actor mesh can be reused.
+                if (!playable_city_capture && level_crossing_gates.size() == level_crossing_emitters.size()) {
                     for (std::size_t index = 0U;
                          index < level_crossing_gates.size(); ++index) {
                         const auto& gate = level_crossing_gates[index];
@@ -28120,7 +28157,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"creditPhase\":" << static_cast<unsigned>(visual_finance.credit_state().phase)
                         << ",\"constructionFrozen\":" << (visual_finance.construction_frozen() ? "true" : "false")
                         << ",\"creditScore\":" << visual_finance.credit_state().score
-                        << ",\"grossProduct\":" << visual_finance.credit_state().gross_product
+                        << ",\"flowPeriod\":\"city-month\",\"grossProduct\":" << visual_finance.credit_state().gross_product
+                        << ",\"annualGrossProduct\":" << economy::annualize(visual_finance.credit_state().gross_product)
                         << ",\"growth\":" << visual_finance.credit_state().growth
                         << ",\"debtToProduct\":" << visual_finance.credit_state().debt_to_product
                         << ",\"maturityDueNextYear\":" << visual_finance.credit_state().maturity_due_next_year
@@ -30882,7 +30920,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     ui_icon_capture_requested = true;
                 }
-                if (playable_city_capture && rendered_frames >= playable_city_capture_frame &&
+                if (playable_city_capture) {
+                    bool generation_idle = false;
+                    {
+                        std::scoped_lock lock(terrain_generation_mutex);
+                        generation_idle = terrain_pages_in_flight.empty() && completed_terrain_pages.empty();
+                    }
+                    const bool terrain_ready = generation_idle &&
+                        !terrain_cache.pages().empty() && !terrain_cache.has_pending_layout() &&
+                        terrain_render_in_flight.empty() && !terrain_upload_required &&
+                        renderer.staged_terrain_page_count() == 0U &&
+                        renderer.active_terrain_page_count() == terrain_cache.pages().size();
+                    city_capture_terrain_ready_frames = terrain_ready ? city_capture_terrain_ready_frames + 1U : 0U;
+                }
+                if (playable_city_capture && city_capture_terrain_ready_frames >= 3U && rendered_frames >= playable_city_capture_frame &&
                     !playable_city_capture_requested) {
                     const auto capture_eye = camera.eye_position();
                     core::log_format(core::LogLevel::Info,
@@ -31060,6 +31111,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     renderer.render_frame();
                 }
                 else std::this_thread::sleep_for(std::chrono::milliseconds{1});
+                if (playable_city_capture) {
+                    core::log_format(core::LogLevel::Info,
+                        "Capture frame CPU: frame={} pre={:.1f} post={:.1f} draw={:.1f} terrain_upload={:.1f} water_upload={:.1f} native_ui={:.1f} detail={:.1f} render={:.1f} rail_build={:.1f} rail_append={:.1f} train={:.1f} activity={:.1f} vegetation={:.1f} advisor={:.1f} hud={:.1f} ms",
+                        rendered_frames, frame_phases.pre_sim_ms, frame_phases.post_sim_ms, frame_phases.prepare_draw_ms,
+                        frame_phases.terrain_upload_ms, frame_phases.water_upload_ms, frame_phases.native_ui_ms,
+                        frame_phases.building_detail_stage_ms,
+                        std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-render_call_started).count(),
+                        frame_phases.rail_build_ms, frame_phases.rail_append_ms, frame_phases.rail_train_ms,
+                        frame_phases.road_activity_ms, frame_phases.vegetation_request_ms,
+                        frame_phases.advisor_cpu_ms, frame_phases.hud_model_ms);
+                }
                 if (startup_loading_active) {
                     core::log_format(core::LogLevel::Info,
                         "Startup frame CPU: pre={:.1f} post={:.1f} draw={:.1f} terrain_upload={:.1f} water_upload={:.1f} native_ui={:.1f} detail={:.1f} render={:.1f} ms",
@@ -31308,10 +31370,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         "Playable city captured {} ({}x{}, hash {:016x})",
                         playable_city_capture_path.string(), result->width, result->height,
                         result->non_ui_pixel_hash);
+                    core::log_format(core::LogLevel::Info,
+                        "Capture profile: shot={} elapsed_ms={:.3f} startup_elapsed_ms={:.3f} frames={}",
+                        city_capture_index, std::chrono::duration<double,std::milli>(
+                            std::chrono::steady_clock::now()-capture_shot_started).count(),
+                        std::chrono::duration<double,std::milli>(
+                            std::chrono::steady_clock::now()-startup_started).count(), rendered_frames);
                     if (city_capture_sequence.empty() ||
                         ++city_capture_index >= city_capture_sequence.size()) break;
                     apply_city_capture_camera(city_capture_sequence[city_capture_index]);
                     playable_city_capture_requested = false;
+                    city_capture_terrain_ready_frames = 0U;
                     playable_city_capture_frame = rendered_frames + 4U;
                 }
                 if (japan_capture_requested) {

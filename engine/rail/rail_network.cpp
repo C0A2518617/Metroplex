@@ -1,5 +1,7 @@
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_vehicle_runtime.h"
+#include "engine/rail/rail_economy_calibration.h"
+#include "engine/economy/flow_units.h"
 
 #include <algorithm>
 #include <array>
@@ -1946,7 +1948,9 @@ void RailNetwork::tick(std::uint64_t tick) {
         service.capacity_per_hour = service.frequency_per_hour * service.vehicle_capacity;
         service.waiting_time_minutes = service.frequency_per_hour > 0.0 ? service.headway_minutes * 0.5 : 60.0;
         service.load_factor = service.capacity_per_hour > 0.0 ? service.ridership_per_hour / service.capacity_per_hour : 0.0;
-        service.operating_cost_per_hour = service.assigned_trainsets * 120.0 + service.frequency_per_hour * 35.0;
+        service.operating_cost_per_hour = economy::hourly_from_monthly(
+            service.assigned_trainsets * rail_economy_calibration.trainset_upkeep_per_month) +
+            service.frequency_per_hour * rail_economy_calibration.cost_per_departure;
         metrics_.passenger_trips += static_cast<std::uint64_t>(std::max(0.0, service.ridership_per_hour));
         total_wait += service.waiting_time_minutes * service.ridership_per_hour;
         total_travel += service.journey_minutes * service.ridership_per_hour;
@@ -2258,9 +2262,12 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
     std::vector<double> trips(locations.size());
     for (std::size_t i = 0; i < locations.size(); ++i) {
         const auto& point = locations[i];
-        trips[i] = std::max(0.0, point.workers) + std::max(0.0, point.residents) * 0.20;
+        const auto commute_per_hour = economy::hourly_from_daily(std::max(0.0, point.workers) *
+            rail_economy_calibration.commute_trips_per_worker_per_day);
+        trips[i] = commute_per_hour + economy::hourly_from_daily(std::max(0.0, point.residents) *
+            rail_economy_calibration.other_trips_per_resident_per_day);
         demand_.trips += trips[i];
-        demand_.commute_trips += std::max(0.0, point.workers);
+        demand_.commute_trips += commute_per_hour;
         if (point.chunk < chunk_count) chunk_trips[point.chunk] += trips[i];
         double distance = 500.0; // Walking catchment: no city-wide access floor.
         const auto consider = [&](std::size_t j) {
@@ -2331,8 +2338,10 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         }
     }
     // Track/station upkeep remains payable when trains are suspended.
-    for (const auto& edge : edges_) demand_.operating_per_hour += edge.length * 0.002;
-    demand_.operating_per_hour += static_cast<double>(count) * 5.0;
+    for (const auto& edge : edges_) demand_.operating_per_hour += economy::hourly_from_monthly(
+        edge.length * rail_economy_calibration.track_upkeep_per_metre_per_month);
+    demand_.operating_per_hour += economy::hourly_from_monthly(
+        static_cast<double>(count) * rail_economy_calibration.station_upkeep_per_month);
     if (reuse_static_work && (cache.graph != graph || cache.service_count != services_.size())) {
         cache.graph = graph; cache.service_count = services_.size(); cache.paths.clear();
     }
@@ -2470,7 +2479,8 @@ void RailNetwork::update_passenger_demand(std::span<const RailDemandLocation> lo
         if (!graph[nearest[i]].empty()) demand_.accessible_trips += trips[i];
         if (origins[nearest[i]] > 0.0) {
             const auto served_fraction = std::clamp(served_origin[nearest[i]] / origins[nearest[i]], 0.0, 1.0);
-            demand_.diverted_commute_trips += std::max(0.0, locations[i].workers) * served_fraction;
+            demand_.diverted_commute_trips += economy::hourly_from_daily(
+                std::max(0.0, locations[i].workers) * rail_economy_calibration.commute_trips_per_worker_per_day) * served_fraction;
             if (locations[i].chunk < chunk_count)
                 demand_.chunk_share[locations[i].chunk] += served_fraction * trips[i];
         }

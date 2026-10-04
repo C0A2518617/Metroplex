@@ -35,3 +35,14 @@ tools\visual_review\check.bat -i out\visual_review\legacy-inputs\01.webp -t chkd
 標準の終了コードは0=正常受信またはローカル確認成功、2=引数・ファイルエラー、3=通信・サーバーエラー。レビューの主観所見で通常テストを失敗させない。旧 `--fail-on-issues` は手動の互換用途として残し、明示時だけ `needs_attention`=4 / `inconclusive`=5。facadeは自動付与せず、CTestとも連携しない。
 
 ツールディレクトリに画像・生成物を保存しない。参照画像は `references/visual/`、現在・修正前のキャプチャとレビュー結果は `out/visual_review/` を利用する。
+
+Flask画面版のサーバーにも対応する。`/review` が404のときだけ `/api/config` を取得し、画像をmultipartで `/api/evaluate` に送る。画面版に同名のモードがある場合は `-t real_like_japan` などの指定を優先する。タイムアウト後の自動再送はしない。Markdownの評価本文とモデル名を保存し、画面版が提供しない機械判定は生成しない。`--text --output result.json` の併用時はコンソールに本文、ファイルに構造化JSONを保存する（既定の`.txt`保存はコンソールと同じ内容）。
+
+道路形状の一括撮影:
+
+```bat
+scripts\capture_road_matrix.bat
+scripts\capture_road_matrix.bat --skip-build --evaluate
+```
+
+既定で `web-ui-release` をビルドする。一本道路・十字・T字・30度のト字分岐・直角カーブ・曲線・Y字・五差路と全景の9枚を、1マップ・1プロセスでPNGに保存する。結果は `out/visual_review/captures/road_matrix/<UTC>/` の画像、`index.html`、カメラ・実行時間・ハッシュ付き `manifest.json`。`--evaluate` は各画像に `check.bat -i IMAGE -t real_like_japan --text` を実行し、評価JSONと本文を同じフォルダへ保存する。

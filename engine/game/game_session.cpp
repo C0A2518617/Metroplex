@@ -368,7 +368,11 @@ void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metr
     peak_population_ = std::max(peak_population_, metrics.population);
     const bool insolvency = (metrics.cash < 0.0 || metrics.unfunded_expenditure > 0.0) &&
         metrics.fiscal_stress > 0.80;
-    const bool impossible_debt = metrics.debt > std::max(1'000.0, metrics.municipal_revenue * 4.0) && metrics.fiscal_stress > 0.90;
+    // This crisis buffer is four city-months of revenue; credit ceilings use
+    // annual revenue separately in MunicipalFinanceSystem.
+    constexpr double crisis_revenue_buffer_months = 4.0;
+    const bool impossible_debt = metrics.debt > std::max(1'000.0,
+        metrics.municipal_revenue * crisis_revenue_buffer_months) && metrics.fiscal_stress > 0.90;
     // A blank New Game intentionally starts with zero population.  Treat an
     // empty map as healthy until the player has created developed floor area;
     // otherwise the normal critical-failure auto-pause makes the requested

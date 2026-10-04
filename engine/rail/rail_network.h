@@ -527,6 +527,7 @@ struct RailStationDemand {
     double boardings = 0.0, alightings = 0.0, waiting = 0.0, denied_per_hour = 0.0;
 };
 struct RailDemandSummary {
+    // All trips and station boardings are hourly average flows, not populations.
     double trips = 0.0, served = 0.0, denied = 0.0;
     double commute_trips = 0.0, diverted_commute_trips = 0.0, accessible_trips = 0.0;
     double fare_per_hour = 0.0, operating_per_hour = 0.0;

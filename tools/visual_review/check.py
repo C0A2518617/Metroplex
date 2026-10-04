@@ -153,6 +153,66 @@ def prepare_request(args, presets):
     return endpoint, body
 
 
+def exchange_flask(args, body, opener):
+    """UI reviewer compatibility: /api/config + multipart /api/evaluate.
+
+    Only used after a /review 404, so a timeout never causes duplicate billing.
+    Keep the Markdown response verbatim; it has no machine-readable verdict.
+    """
+    try:
+        with opener.open(args.server.rstrip('/') + '/api/config', timeout=args.timeout) as response:
+            config = json.loads(response.read(65536))
+        source = json.loads(body)
+        modes = {mode['id'] for mode in config['modes']}
+        # Legacy presets may map to general for the JSON API, while the UI
+        # server exposes that preset as its own native mode.
+        mode = args.task if args.task in modes else source['task']
+        if mode == 'general':
+            mode = 'comprehensive'
+        if mode not in modes:
+            raise ClientError('unsupported_server_preset', f'Flaskレビュアーにpresetがありません: {mode}', 3)
+        boundary = 'metroplex-' + uuid.uuid4().hex
+        parts, images = [], []
+        comparison = any(img['role'] == 'before' for img in source['images'])
+        for index, img in enumerate(source['images']):
+            field = f'img{index}'
+            role = {'current': 'after' if comparison else 'screenshot',
+                    'before': 'before', 'reference': 'reference'}[img['role']]
+            images.append({'field': field, 'role': role, 'label': img['name']})
+            extension = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}[img['mime_type']]
+            parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; '
+                          f'filename="image-{index}.{extension}"\r\nContent-Type: {img["mime_type"]}\r\n\r\n').encode()
+                         + base64.b64decode(img['data']) + b'\r\n')
+        payload = dict(kind='compare' if comparison else 'evaluate', mode=mode,
+            options=[option['id'] for option in config.get('options', []) if option.get('default')],
+            context=source['context'], extra='', model=config['default_model'],
+            thinking=config.get('default_thinking', 'low'), images=images)
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n'.encode()
+                     + json.dumps(payload, ensure_ascii=False).encode('utf-8') + b'\r\n')
+        parts.append(f'--{boundary}--\r\n'.encode())
+        request = Request(args.server.rstrip('/') + '/api/evaluate', data=b''.join(parts),
+            headers={'Content-Type': f'multipart/form-data; boundary={boundary}'}, method='POST')
+        with opener.open(request, timeout=args.timeout) as response:
+            result = json.loads(response.read(2 * 1024 * 1024 + 1))
+        if not isinstance(result.get('result'), str) or not result['result'].strip():
+            raise ValueError('missing markdown review')
+        return dict(ok=True, advisory=True, api_version=3, backend='flask-ui',
+            preset=args.task, server_mode=mode,
+            request_id=str(result.get('id', uuid.uuid4().hex)),
+            model=result.get('model', payload['model']), elapsed_seconds=result.get('elapsed_sec'),
+            markdown_review=result['result'], raw_response=result,
+            images=[dict(id=f'image_{i+1}', name=img['name'], role=img['role'])
+                    for i,img in enumerate(source['images'])])
+    except HTTPError as exc:
+        raise ClientError('server_http_error', f'FlaskレビュアーがHTTP {exc.code}を返しました。', 3) from None
+    except (ValueError, KeyError, TypeError):
+        raise ClientError('invalid_server_response', 'Flaskレビュアーの応答形式が不正です。', 3) from None
+    except (TimeoutError, socket.timeout):
+        raise ClientError('server_timeout', 'Flaskレビュアーがタイムアウトしました。自動再送しません。', 3, True) from None
+    except URLError:
+        raise ClientError('server_unavailable', 'Flaskレビュアーに接続できません。', 3, True) from None
+
+
 def exchange(args, endpoint, body):
     request = Request(args.server.rstrip('/') + endpoint, data=body,
                       headers={'Content-Type': 'application/json'} if body else {},
@@ -163,6 +223,8 @@ def exchange(args, endpoint, body):
         with opener.open(request, timeout=args.timeout) as response:
             raw = response.read(2 * 1024 * 1024 + 1)
     except HTTPError as exc:
+        if endpoint == '/review' and exc.code == 404:
+            return exchange_flask(args, body, opener)
         try:
             result = json.loads(exc.read(65536))
             error = result['error']
@@ -175,6 +237,8 @@ def exchange(args, endpoint, body):
         raise ClientError('server_unavailable', 'サーバーに接続できません。boot.bat / boot.shで起動してください。', 3, True) from None
     try:
         result = json.loads(raw)
+        if endpoint == '/health' and isinstance(result, dict) and result.get('status') == 'ok':
+            result = dict(ok=True, backend='flask-ui', status='ok', model=result.get('model'))
         if not isinstance(result, dict) or result.get('ok') is not True:
             raise ValueError('invalid result')
         if endpoint == '/review' and result['review']['verdict'] not in ('pass', 'needs_attention', 'inconclusive'):
@@ -187,6 +251,8 @@ def exchange(args, endpoint, body):
 def render_text(result):
     if not result['ok']:
         return f"エラー [{result['error']['code']}]: {result['error']['message']}"
+    if 'markdown_review' in result:
+        return result['markdown_review'] + f'\n\nモデル: {result["model"]}\n機械判定: 未提供（評価本文を確認してください）'
     if 'review' not in result:
         return json.dumps(result, ensure_ascii=False, indent=2)
     r = result['review']
@@ -282,7 +348,8 @@ def main(argv=None):
     if destination:
         try:
             destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_text(output + '\n', encoding='utf-8')
+            saved_output = json.dumps(result, ensure_ascii=False, indent=2) if text_mode and destination.suffix.lower() == '.json' else output
+            destination.write_text(saved_output + '\n', encoding='utf-8')
         except OSError:
             result = {'ok': False, 'error': {'code': 'output_write_error', 'message': '結果ファイルを書き込めません。', 'retryable': False}}
             output = render_text(result) if text_mode else json.dumps(result, ensure_ascii=False, indent=2)

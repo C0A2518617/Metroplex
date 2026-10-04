@@ -1,4 +1,6 @@
 #include "engine/economy/aggregate_economy.h"
+#include "engine/economy/flow_units.h"
+#include "engine/finance/municipal_finance.h"
 #include "engine/rail/rail_network.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -216,6 +218,48 @@ int main() {
     CHECK(native_cheap_riders > 0.0 && native_cheap_revenue > 0.0);
     CHECK(native_cheap_service != nullptr && std::abs(native_cheap_revenue -
         native_cheap_service->ridership_per_hour * native_cheap_service->fare) < 1.0e-6);
+    CHECK(std::abs(economy::monthly_from_hourly(repaired_reload.demand().trips) -
+        (500.0 * 2.0 + 1000.0 * 0.20) * economy::days_per_city_month) < 1e-6);
+
+    // A live operating line enters the ledger in city-month currency.
+    // Compare identical cities over two years, including hourly-to-monthly
+    // conversion, to catch repeated posting and explosive budget effects.
+    land_use::ResidentialHousingSystem housing(city);
+    land_use::GeneralizedLandUseSystem land(city, housing, economy);
+    civic::CivicServiceSystem civic(city, economy, housing, land);
+    transport::RoadNetworkSource roads;
+    finance::MunicipalFinanceConfig finance_config;
+    finance_config.accounting_period_ticks = 2400U;
+    finance_config.policy_period_ticks = 2400U;
+    finance_config.initial_cash = 5'000'000.0;
+    finance_config.initial_reserve = 0.0;
+    finance::MunicipalFinanceSystem baseline(city.chunks().size(), finance_config);
+    finance::MunicipalFinanceSystem with_rail(city.chunks().size(), finance_config);
+    const auto monthly_fares = economy::monthly_from_hourly(native_cheap_revenue);
+    const auto monthly_costs = economy::monthly_from_hourly(repaired_reload.demand().operating_per_hour);
+    with_rail.set_rail_cash_flow(monthly_fares, monthly_costs);
+    for (std::uint64_t month = 0; month < 24U; ++month) {
+        const auto tick = month * 2400U;
+        CHECK(baseline.tick(tick, city, economy, housing, land, civic, roads).stable);
+        CHECK(with_rail.tick(tick, city, economy, housing, land, civic, roads).stable);
+        if (month == 0U || with_rail.metrics().unfunded_expenditure > 0.0)
+            std::cout << "rail ledger month=" << month << " fares=" << monthly_fares << " costs=" << monthly_costs
+                      << " revenue=" << baseline.revenue().total << " baseline cost=" << baseline.expenditure().operating_total
+                      << " rail cost=" << with_rail.expenditure().operating_total << " cash=" << with_rail.cash_balance() << '\n';
+        CHECK(std::abs(with_rail.revenue().total - baseline.revenue().total - monthly_fares) < 1e-6);
+        CHECK(std::abs(with_rail.expenditure().operating_total -
+            baseline.expenditure().operating_total - monthly_costs) < 1e-6);
+        const auto cash = with_rail.cash_balance();
+        CHECK(!with_rail.tick(tick, city, economy, housing, land, civic, roads).updated);
+        CHECK(cash == with_rail.cash_balance());
+        CHECK(with_rail.validate_invariants());
+    }
+    std::cout << "rail monthly balance: fares=" << monthly_fares << " costs=" << monthly_costs
+              << " city revenue=" << baseline.revenue().total << '\n';
+    // One short line must not dominate this 200k city's entire economy.
+    CHECK(std::max(monthly_fares, monthly_costs) < baseline.revenue().total);
+    CHECK(with_rail.outstanding_debt() == 0.0);
+    CHECK(with_rail.cash_balance() > 0.0);
 
     CHECK(repaired_reload.set_service_fare(line.service, 20.0));
     repaired_reload.update_passenger_demand(native_demand, 1U);

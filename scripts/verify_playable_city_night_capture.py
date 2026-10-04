@@ -4,12 +4,15 @@ import argparse
 import ctypes
 from ctypes import wintypes
 import hashlib
+import json
+import os
+from PIL import Image
 import subprocess
 import time
 from pathlib import Path
 
 
-def run_with_camera_input(command: list[str], working_dir: Path) -> None:
+def run_with_camera_input(command: list[str], working_dir: Path, ready: Path) -> None:
     """Post input only to the capture process, never the user's foreground app."""
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     enum_callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -22,7 +25,10 @@ def run_with_camera_input(command: list[str], working_dir: Path) -> None:
     user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user32.PostMessageW.restype = wintypes.BOOL
     injected = 0
-    with subprocess.Popen(command, cwd=working_dir) as process:
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startup.wShowWindow = subprocess.SW_HIDE
+    with subprocess.Popen(command, cwd=working_dir, startupinfo=startup) as process:
         def post_camera_input(hwnd: int, _parameter: int) -> bool:
             nonlocal injected
             owner = wintypes.DWORD()
@@ -43,7 +49,8 @@ def run_with_camera_input(command: list[str], working_dir: Path) -> None:
 
         callback = enum_callback(post_camera_input)
         while process.poll() is None:
-            user32.EnumWindows(callback, 0)
+            if ready.is_file():
+                user32.EnumWindows(callback, 0)
             time.sleep(0.02)
         if process.returncode:
             raise subprocess.CalledProcessError(process.returncode, command)
@@ -51,63 +58,64 @@ def run_with_camera_input(command: list[str], working_dir: Path) -> None:
         raise RuntimeError("capture input regression did not find its process window")
 
 
-def capture(executable: Path, output: Path, hour: float | None,
-            exercise_input: bool = False) -> bytes:
-    output.unlink(missing_ok=True)
-    command = [
-        str(executable),
-        "--play-city=50000",
-        "--flat-terrain",
-        f"--play-city-capture={output}",
-        "--play-city-capture-view=night",
-    ]
-    if hour is not None:
-        command.append(f"--time-of-day={hour}")
-    if exercise_input:
-        run_with_camera_input(command, executable.parent)
-    else:
-        subprocess.run(command, cwd=executable.parent, check=True)
-    if not output.is_file() or output.stat().st_size <= 54:
-        raise RuntimeError(f"capture was not written: {output}")
-    return output.read_bytes()
+def image_pixels(path: Path) -> bytes:
+    with Image.open(path) as image:
+        if image.size != (1920, 1080):
+            raise RuntimeError(f"unexpected capture resolution: {image.size}")
+        rgb = image.convert("RGB")
+        if len(rgb.resize((160, 90)).getcolors(14400) or []) < 400:
+            raise RuntimeError(f"capture is blank or visually collapsed: {path}")
+        return rgb.tobytes()
 
 
-def digest(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Four night regressions, one world/renderer initialization")
+    parser.add_argument("--executable", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args()
+    executable = args.executable.resolve()
+    output = args.output_dir.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    names = ["night_default", "night_blue_hour", "night_camera_input", "night_camera_daylight"]
+    images = [output / (name + ".png") for name in names]
+    for path in images:
+        path.unlink(missing_ok=True)
+    sequence = output / "sequence.tsv"
+    sequence.write_text("".join(f"preset\t{path}\n" for path in images), encoding="utf-8")
+    # -1 means use the preset's default, explicitly testing the default path.
+    lighting = output / "lighting.tsv"
+    lighting.write_text("-1 0\n20.5 0\n-1 0\n10 0\n", encoding="utf-8")
+    profile = output / "profile"
+    command = [str(executable), "--play-city=50000", "--flat-terrain",
+               f"--play-city-capture={images[0]}", "--play-city-capture-view=night", "--capture-deterministic",
+               f"--play-city-capture-sequence={sequence}",
+               f"--play-city-capture-lighting={lighting}"]
+    # Isolate settings, visual inspector overrides, caches and logs from the user.
+    previous_local = os.environ.get("LOCALAPPDATA")
+    os.environ["LOCALAPPDATA"] = str(profile)
+    started = time.perf_counter()
+    try:
+        run_with_camera_input(command, executable.parent, images[1])
+    finally:
+        if previous_local is None:
+            os.environ.pop("LOCALAPPDATA", None)
+        else:
+            os.environ["LOCALAPPDATA"] = previous_local
+    elapsed = time.perf_counter() - started
+    default, blue, input_night, day = map(image_pixels, images)
+    hashes = dict(zip(names, (hashlib.sha256(p).hexdigest() for p in (default, blue, input_night, day))))
+    timings = [line for line in (profile / "Metroplex/logs/metroplex.log").read_text(encoding="utf-8").splitlines()
+               if "Startup stage" in line or "Capture profile:" in line or "Capture frame CPU:" in line]
+    (output / "timings.json").write_text(json.dumps(dict(elapsed_seconds=elapsed,
+        processes=1, captures=4, hashes=hashes, stages=timings), indent=2), encoding="utf-8")
+    if default != blue:
+        raise SystemExit(f"night default differs from explicit 20:30: {hashes}")
+    if default == day:
+        raise SystemExit("night and daylight captures are pixel-identical")
+    if default != input_night:
+        raise SystemExit(f"fixed capture changed after camera input: {hashes}")
+    print(f"playable-city night capture passed: 4 captures / 1 process / {elapsed:.3f}s")
 
 
-parser = argparse.ArgumentParser(
-    description="Verify that the playable-city night view defaults to the store blue hour"
-)
-parser.add_argument("--executable", type=Path, required=True)
-parser.add_argument("--output-dir", type=Path, required=True)
-args = parser.parse_args()
-
-executable = args.executable.resolve()
-output_dir = args.output_dir.resolve()
-if not executable.is_file():
-    raise SystemExit(f"missing executable: {executable}")
-output_dir.mkdir(parents=True, exist_ok=True)
-
-default_night = capture(executable, output_dir / "night_default.bmp", None)
-explicit_blue_hour = capture(executable, output_dir / "night_blue_hour.bmp", 20.5)
-explicit_day = capture(executable, output_dir / "night_camera_daylight.bmp", 10)
-input_night = capture(executable, output_dir / "night_camera_input.bmp", None, True)
-
-if default_night != explicit_blue_hour:
-    raise SystemExit(
-        "night capture did not default to the 20:30 store lighting: "
-        f"default={digest(default_night)} blue_hour={digest(explicit_blue_hour)}"
-    )
-if default_night == explicit_day:
-    raise SystemExit("night and daylight captures are pixel-identical")
-if default_night != input_night:
-    raise SystemExit(
-        "fixed capture camera changed in response to input: "
-        f"default={digest(default_night)} input={digest(input_night)}"
-    )
-
-print(
-    "playable-city night capture passed: "
-    f"night={digest(default_night)} daylight={digest(explicit_day)}"
-)
+if __name__ == "__main__":
+    main()

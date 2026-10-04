@@ -33,10 +33,12 @@ enum class CashTransactionKind : std::uint8_t {
     AssetPurchase = 5
 };
 
+// Recurring revenue/expense, maintenance and support amounts are per city-month.
+// Capital costs and balances are stocks; interest rates are annual fractions.
 struct MunicipalFinanceConfig {
     bool enabled = true;
     std::uint32_t accounting_period_ticks = 8;
-    std::uint32_t annual_period_ticks = 96;
+    std::uint32_t annual_period_ticks = 96; // Legacy save slot; normalized to 12 months.
     std::array<double, 4> tax_rates{0.010, 0.012, 0.010, 0.011};
     double income_tax_rate = 0.006;
     double sales_tax_rate = 0.004;
@@ -61,7 +63,7 @@ struct MunicipalFinanceConfig {
     double initial_debt = 0.0;
     double base_interest_rate = 0.035;
     double risk_premium = 0.035;
-    double debt_ceiling_revenue_ratio = 2.5;
+    double debt_ceiling_revenue_ratio = 2.5; // Years of annualized recurring revenue.
     double debt_service_revenue_ratio = 0.35;
     double maximum_borrowing_per_period = 100000.0;
     double principal_repayment_rate = 0.04;
@@ -159,7 +161,7 @@ enum class MunicipalCreditPhase : std::uint8_t {
 };
 
 struct MunicipalCreditState {
-    double gross_product = 0.0;
+    double gross_product = 0.0; // City-month flow; preserved save slot. Debt/GDP uses annualize().
     double growth = 0.0;
     double score = 0.65;
     double debt_to_product = 0.0;
@@ -257,7 +259,7 @@ public:
     [[nodiscard]] double interest_rate() const noexcept { return interest_rate_; }
     [[nodiscard]] std::span<const MunicipalBondState> bonds() const noexcept { return bonds_; }
     [[nodiscard]] const MunicipalCreditState& credit_state() const noexcept { return credit_; }
-    void set_macro_economy(double gross_product, double growth) noexcept;
+    void set_macro_economy(double monthly_gross_product, double growth) noexcept;
     bool begin_restructuring() noexcept;
     // Proceeds must be zero; actual land sale cash enters via sell_parcel.
     bool restructure_debt(double principal_haircut_fraction,
@@ -313,7 +315,8 @@ public:
     bool sell_parcel(building::ParcelBuildingSystem& parcels,
         building::ParcelReference reference, double price_per_square_metre) noexcept;
     void set_utility_operating_cost(double amount) noexcept;
-    void set_rail_cash_flow(double fares, double costs) noexcept;
+    // Inputs are already converted to city-month amounts by the transport boundary.
+    void set_rail_cash_flow(double monthly_fares, double monthly_costs) noexcept;
 
     FiscalMetrics tick(std::uint64_t tick, const world::ChunkWorld& world, economy::AggregateEconomy& economy,
         land_use::ResidentialHousingSystem& housing, land_use::GeneralizedLandUseSystem& land_use,

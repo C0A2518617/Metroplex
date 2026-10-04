@@ -1,4 +1,5 @@
 #include "engine/finance/municipal_finance.h"
+#include "engine/economy/flow_units.h"
 
 #include <algorithm>
 #include <bit>
@@ -65,8 +66,10 @@ MunicipalFinanceSystem::MunicipalFinanceSystem(std::size_t chunk_count, Municipa
       outstanding_debt_(std::max(0.0, config.initial_debt)), interest_rate_(config.base_interest_rate),
       tax_rates_(config.tax_rates), civic_funding_(config.civic_funding),
       effective_tax_rates_(config.tax_rates), effective_civic_funding_(config.civic_funding) {
-    config_.accounting_period_ticks = std::max(1U, config_.accounting_period_ticks);
-    config_.annual_period_ticks = std::max(config_.accounting_period_ticks, config_.annual_period_ticks);
+    config_.accounting_period_ticks = std::clamp(config_.accounting_period_ticks, 1U,
+        std::numeric_limits<std::uint32_t>::max() / economy::city_months_per_year);
+    // One accounting period is always a city-month, independent of tick speed.
+    config_.annual_period_ticks = config_.accounting_period_ticks * economy::city_months_per_year;
     for (auto& rate : tax_rates_) rate = std::clamp(std::isfinite(rate) ? rate : 0.01, 0.0, 0.20);
     for (auto& funding : civic_funding_) funding = std::clamp(std::isfinite(funding) ? funding : 1.0, 0.0, 2.0);
     effective_tax_rates_ = tax_rates_;
@@ -187,7 +190,7 @@ double MunicipalFinanceSystem::debt_ceiling() const noexcept {
     const auto revenue_ceiling = std::max(1.0, metrics_.annualized_revenue) *
         config_.debt_ceiling_revenue_ratio;
     if (credit_.gross_product <= 0.0) return revenue_ceiling;
-    return std::min(revenue_ceiling, credit_.gross_product *
+    return std::min(revenue_ceiling, economy::annualize(credit_.gross_product) *
         std::clamp(0.15 + credit_.score * 0.60, 0.15, 0.75));
 }
 
@@ -235,15 +238,25 @@ double MunicipalFinanceSystem::borrowing_capacity(std::uint32_t term_years) cons
             [](double total, const MunicipalBondState& bond) {
                 return total + bond.principal * bond.annual_interest_rate;
             });
-    const auto service_room = offered_rate > 1.0e-9 ?
-        std::max(0.0, service_ceiling - current_interest) / offered_rate : room;
+    if (term_years == 0U || term_years > 50U) return 0.0;
+    // Reserve annual principal as well as coupon capacity for a bullet bond.
+    // This prevents long/zero-rate loans bypassing the debt-service constraint.
+    const auto principal_reserve = std::accumulate(bonds_.begin(), bonds_.end(), 0.0,
+        [](double total, const MunicipalBondState& bond) {
+            return total + bond.principal / std::max(1U, bond.term_years);
+        });
+    const auto service_room = std::max(0.0,
+        service_ceiling - current_interest - principal_reserve) /
+        (offered_rate + 1.0 / term_years);
     return std::max(0.0, std::min({config_.maximum_borrowing_per_period, room, service_room}));
 }
 
-void MunicipalFinanceSystem::set_macro_economy(double gross_product,
+void MunicipalFinanceSystem::set_macro_economy(double monthly_gross_product,
     double growth) noexcept {
-    credit_.gross_product = std::isfinite(gross_product) ?
-        std::clamp(gross_product, 0.0, 1.0e15) : 0.0;
+    credit_.gross_product = std::isfinite(monthly_gross_product) ?
+        std::clamp(monthly_gross_product, 0.0, 1.0e15) : 0.0;
+    credit_.debt_to_product = outstanding_debt_ /
+        std::max(1.0, economy::annualize(credit_.gross_product));
     credit_.growth = std::isfinite(growth) ?
         std::clamp(growth, -0.50, 0.50) : 0.0;
     recompute_hash();
@@ -312,6 +325,8 @@ void MunicipalFinanceSystem::refresh_debt_totals() noexcept {
         outstanding_debt_ += bond.principal;
         annual_interest += bond.principal * bond.annual_interest_rate;
     }
+    credit_.debt_to_product = outstanding_debt_ /
+        std::max(1.0, economy::annualize(credit_.gross_product));
     interest_rate_ = outstanding_debt_ > 1.0e-9 ? annual_interest / outstanding_debt_ :
         offered_bond_rate(10U);
 }
@@ -662,7 +677,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     for (const auto value : expenditure_.operating) expenditure_.operating_total += value;
     expenditure_.capital_total = pending_capital_expenditure_;
     pending_capital_expenditure_ = 0.0;
-    metrics_.annualized_revenue = revenue_.total * static_cast<double>(config_.annual_period_ticks) / config_.accounting_period_ticks;
+    metrics_.annualized_revenue = economy::annualize(revenue_.total);
     refresh_debt_totals();
     const auto periods_per_year = std::max<std::uint64_t>(1U,
         config_.annual_period_ticks / config_.accounting_period_ticks);
@@ -676,8 +691,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         [](double total, const MunicipalBondState& bond) {
             return total + bond.principal * bond.annual_interest_rate;
         });
-    expenditure_.interest = annual_interest * static_cast<double>(config_.accounting_period_ticks) /
-        static_cast<double>(config_.annual_period_ticks);
+    expenditure_.interest = economy::monthly_from_annual(annual_interest);
     const auto scheduled_principal = std::max(0.0, revenue_.total - expenditure_.operating_total) *
         config_.principal_repayment_rate;
     expenditure_.principal_repayment = std::min(outstanding_debt_,
@@ -699,8 +713,8 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         record_cash_transaction(CashTransactionKind::ReserveTransfer,
             "Reserve withdrawal", transfer);
     }
-    metrics_.annualized_operating_expenditure = expenditure_.operating_total * static_cast<double>(config_.annual_period_ticks) / config_.accounting_period_ticks;
-    metrics_.annualized_capital_expenditure = expenditure_.capital_total * static_cast<double>(config_.annual_period_ticks) / config_.accounting_period_ticks;
+    metrics_.annualized_operating_expenditure = economy::annualize(expenditure_.operating_total);
+    metrics_.annualized_capital_expenditure = economy::annualize(expenditure_.capital_total);
     if (cash_balance_ < 0.0) { const auto need = -cash_balance_; const auto before = outstanding_debt_; (void)borrow(need); metrics_.new_borrowing = outstanding_debt_ - before; cash_balance_ = std::max(0.0, cash_balance_); metrics_.unfunded_expenditure = need - metrics_.new_borrowing; }
     if (fiscal_surplus_deficit_ > 0.0 && reserve_balance_ < config_.reserve_target) {
         const auto transfer = std::min(fiscal_surplus_deficit_ * config_.reserve_allocation_rate,
@@ -756,7 +770,7 @@ void MunicipalFinanceSystem::update_credit() noexcept {
     credit_.annual_refinancing_need = std::max(0.0,
         credit_.maturity_due_next_year - cash_balance_ - reserve_balance_);
     credit_.debt_to_product = outstanding_debt_ /
-        std::max(1.0, credit_.gross_product);
+        std::max(1.0, economy::annualize(credit_.gross_product));
     const auto coverage = metrics_.annualized_revenue /
         std::max(1.0, metrics_.annualized_operating_expenditure +
             outstanding_debt_ * interest_rate_);
@@ -935,7 +949,14 @@ bool MunicipalFinanceSystem::restore_persistent_state(const MunicipalFinancePers
     const auto fail = [error](const char* message) { if (error) *error = message; return false; };
     config_ = state.config; tax_bases_ = state.tax_bases; revenue_ = state.revenue; expenditure_ = state.expenditure; metrics_ = state.metrics;
     cash_balance_ = state.cash_balance; reserve_balance_ = state.reserve_balance; outstanding_debt_ = state.outstanding_debt; interest_rate_ = state.interest_rate; fiscal_surplus_deficit_ = state.fiscal_surplus_deficit; fiscal_stress_index_ = state.fiscal_stress_index; pending_capital_expenditure_ = state.pending_capital_expenditure; tax_rates_ = state.tax_rates; civic_funding_ = state.civic_funding; effective_tax_rates_ = state.effective_tax_rates; effective_civic_funding_ = state.effective_civic_funding; smoothed_tax_burden_ = state.smoothed_tax_burden; fiscal_period_ = state.fiscal_period; fiscal_year_ = state.fiscal_year; last_update_tick_ = state.last_update_tick; has_update_tick_ = state.has_update_tick; utility_operating_cost_ = state.utility_operating_cost; policy_period_ = state.policy_period; has_policy_period_ = state.has_policy_period; bonds_ = state.bonds; next_bond_id_ = state.next_bond_id; healthcare_user_fee_rates_ = state.healthcare_user_fee_rates; household_support_per_resident_ = state.household_support_per_resident; effective_healthcare_user_fee_rates_ = state.effective_healthcare_user_fee_rates; effective_household_support_per_resident_ = state.effective_household_support_per_resident; citizen_policy_ = state.citizen_policy; current_cash_flow_ = state.current_cash_flow; previous_cash_flow_ = state.previous_cash_flow; next_cash_transaction_id_ = state.next_cash_transaction_id;
+    if (config_.accounting_period_ticks == 0U || config_.accounting_period_ticks >
+        std::numeric_limits<std::uint32_t>::max() / economy::city_months_per_year)
+        return fail("invalid finance city-month tick period");
+    config_.annual_period_ticks = config_.accounting_period_ticks * economy::city_months_per_year;
     credit_ = state.credit;
+    // Migrate the derived ratio in old saves without rescaling their GDP or stocks.
+    credit_.debt_to_product = outstanding_debt_ /
+        std::max(1.0, economy::annualize(credit_.gross_product));
     construction_frozen_ = state.construction_frozen;
     has_preview_policy_baseline_ = false;
     preview_policy_population_ = {};
@@ -950,7 +971,9 @@ bool MunicipalFinanceSystem::restore_persistent_state(const MunicipalFinancePers
         bonds_.push_back({1U, outstanding_debt_, interest_rate_, fiscal_period_, 10U});
         next_bond_id_ = 2U;
     }
-    return validate_invariants() ? true : fail("finance invariant failure");
+    if (!validate_invariants()) return fail("finance invariant failure");
+    recompute_hash();
+    return true;
 }
 
 } // namespace metroplex::finance

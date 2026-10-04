@@ -1,5 +1,7 @@
 #include "engine/building/parcel_building.h"
 #include "engine/economy/aggregate_economy.h"
+#include "engine/economy/flow_units.h"
+#include "engine/app/road_visual_fixture.h"
 #include "engine/economy/household_resilience.h"
 #include "engine/finance/municipal_finance.h"
 #include "engine/land_use/zoning.h"
@@ -63,6 +65,58 @@ void bounded_cycle_and_public_procurement() {
     CHECK(system.cycle_state().local_income_impulse < impulse_with_investment);
     CHECK(system.cycle_state().demand_multiplier >= 0.75);
     CHECK(system.cycle_state().demand_multiplier <= 1.25);
+}
+
+void monthly_finance_units_and_bounded_credit() {
+    using namespace metroplex;
+    CHECK(economy::annualize(100.0) == 1200.0);
+    CHECK(economy::monthly_from_annual(1200.0) == 100.0);
+    CHECK(economy::monthly_from_hourly(10.0) == 7200.0);
+    // Economic scale, tick speed and credit quality are independent dimensions.
+    for (const unsigned ticks : {1U, 8U, 2400U}) {
+        for (const double scale : {0.1, 1.0, 100.0}) {
+            finance::MunicipalFinanceConfig config;
+            config.accounting_period_ticks = ticks;
+            config.annual_period_ticks = 96U; // deliberately stale legacy setting
+            config.maximum_borrowing_per_period = 1e9;
+            finance::MunicipalFinanceSystem city(1U, config);
+            CHECK(city.config().annual_period_ticks == ticks * 12U);
+            auto state = city.capture_persistent_state();
+            state.metrics.annualized_revenue = economy::annualize(1000.0 * scale);
+            CHECK(city.restore_persistent_state(state));
+            city.set_macro_economy(1000.0 * scale, 0.02);
+            // 54% of annual GDP at default credit; never 54% of monthly GDP.
+            CHECK(near(city.debt_ceiling(), 6480.0 * scale));
+            const auto capacity = city.borrowing_capacity(10U);
+            CHECK(capacity > 0.0 && capacity <= city.debt_ceiling());
+            const auto annual_service = capacity * (city.offered_bond_rate(10U) + 0.1);
+            CHECK(annual_service <= 0.35 * state.metrics.annualized_revenue + 1e-6);
+            CHECK(!city.issue_bond(capacity + 1.0, 10U));
+            CHECK(city.issue_bond(capacity, 10U));
+            CHECK(city.outstanding_debt() <= 2.5 * state.metrics.annualized_revenue + 1e-6);
+            CHECK(near(city.credit_state().debt_to_product,
+                city.outstanding_debt() / economy::annualize(1000.0 * scale)));
+            CHECK(city.credit_state().debt_to_product <= 0.75);
+            CHECK(city.borrowing_capacity(0U) == 0.0);
+            CHECK(city.borrowing_capacity(51U) == 0.0);
+            const auto saved = city.capture_persistent_state();
+            finance::MunicipalFinanceSystem restored(1U);
+            CHECK(restored.restore_persistent_state(saved));
+            CHECK(restored.outstanding_debt() == city.outstanding_debt());
+            CHECK(restored.cash_balance() == city.cash_balance());
+            CHECK(near(restored.debt_ceiling(), city.debt_ceiling()));
+            CHECK(restored.validate_invariants());
+        }
+    }
+    // All screenshots are independent cells in a single valid source world.
+    const auto roads = app::make_road_visual_fixture();
+    CHECK(roads.validate());
+    CHECK(roads.segments().size() == 22U);
+    std::array<unsigned,6> degrees{};
+    for (const auto& node : roads.nodes()) ++degrees[roads.node_degree(node.id)];
+    CHECK(degrees[2] == 1U); // bend
+    CHECK(degrees[3] == 3U); // T, acute T, Y
+    CHECK(degrees[4] == 1U && degrees[5] == 1U);
 }
 
 void default_restructure_and_recovery() {
@@ -963,6 +1017,7 @@ void first_home_uses_one_bounded_external_contractor() {
 
 int main() {
     bounded_cycle_and_public_procurement();
+    monthly_finance_units_and_bounded_credit();
     default_restructure_and_recovery();
     citizen_policy_preview_uses_current_people_and_real_costs();
     frozen_construction_preserves_paid_repair_path();

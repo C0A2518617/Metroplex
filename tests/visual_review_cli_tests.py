@@ -228,6 +228,93 @@ class VisualReviewTests(unittest.TestCase):
             thread.join()
 
 
+    def test_flask_ui_fallback_preserves_images_roles_and_markdown(self):
+        requests = []
+        payloads = []
+        from email import policy
+        from email.parser import BytesParser
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def respond(self, value, status=200):
+                raw = json.dumps(value).encode()
+                self.send_response(status)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                requests.append(self.path)
+                if self.path == '/health':
+                    self.respond({'status': 'ok', 'model': 'fixture-model'})
+                else:
+                    self.respond({'modes': [{'id': 'real_like_japan'}],
+                                  'default_model': 'fixture-model',
+                                  'options': [{'id': 'evidence', 'default': True}]})
+
+            def do_POST(self):
+                requests.append(self.path)
+                raw = self.rfile.read(int(self.headers['Content-Length']))
+                if self.path == '/review':
+                    self.respond({}, 404)
+                    return
+                message = BytesParser(policy=policy.default).parsebytes(
+                    ('Content-Type: ' + self.headers['Content-Type'] + '\r\n\r\n').encode() + raw)
+                fields = {part.get_param('name', header='content-disposition'):
+                          part.get_payload(decode=True) for part in message.iter_parts()}
+                payloads.append(json.loads(fields.pop('payload')))
+                assert all(data == b'\x89PNG\r\n\x1a\nfixture' for data in fields.values())
+                self.respond({'result': '## 道路評価\n横断歩道を確認',
+                              'model': 'fixture-model', 'elapsed_sec': 1.25})
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f'http://127.0.0.1:{server.server_port}'
+            code, result = self.run_cli('-i', self.png, '-b', self.png, '-r', self.png,
+                                       '-t', 'real_like_japan', '--server', url)
+            self.assertEqual(code, 0, result)
+            self.assertEqual(requests, ['/review', '/api/config', '/api/evaluate'])
+            self.assertEqual(payloads[0]['kind'], 'compare')
+            self.assertEqual(payloads[0]['mode'], 'real_like_japan')
+            self.assertEqual([img['role'] for img in payloads[0]['images']],
+                             ['after', 'before', 'reference'])
+            self.assertEqual(payloads[0]['options'], ['evidence'])
+            self.assertEqual(result['markdown_review'], '## 道路評価\n横断歩道を確認')
+            self.assertEqual(result['server_mode'], 'real_like_japan')
+            self.assertNotIn('review', result)  # never fabricate a machine verdict
+            code, health = self.run_cli('--health', '--server', url)
+            self.assertEqual(code, 0)
+            self.assertTrue(health['ok'])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    def test_timeout_does_not_try_a_second_review_endpoint(self):
+        with patch.object(client, 'build_opener') as factory, \
+             patch.object(client, 'exchange_flask', side_effect=AssertionError('duplicate review')):
+            factory.return_value.open.side_effect = TimeoutError()
+            code, result = self.run_cli('-i', self.png)
+        self.assertEqual((code, result['error']['code']), (3, 'server_timeout'))
+        self.assertEqual(factory.return_value.open.call_count, 1)
+
+    def test_text_console_with_explicit_json_keeps_structured_receipt(self):
+        receipt = dict(ok=True, backend='flask-ui', server_mode='real_like_japan',
+                       model='fixture', markdown_review='評価本文', request_id='fixture-id')
+        stream = io.StringIO()
+        with redirect_stdout(stream), patch.object(client, 'exchange', return_value=receipt):
+            code = client.main(['-i', str(self.png), '--text', '--output', 'receipt.json'])
+        self.assertEqual(code, 0)
+        self.assertIn('評価本文', stream.getvalue())
+        saved = json.loads((self.output / 'receipt.json').read_text(encoding='utf-8'))
+        self.assertEqual(saved['request_id'], 'fixture-id')
+        self.assertEqual(saved['server_mode'], 'real_like_japan')
+
+
 class DevCommandTests(unittest.TestCase):
     def command(self, *arguments):
         return dev.delegated_command(dev.parser().parse_args(arguments))
