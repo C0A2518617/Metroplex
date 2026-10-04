@@ -193,7 +193,7 @@ console.log('Challenge refresh cannot abort downstream news updates');
 // HUD demand is a city signal; missing land is explained separately, not zeroed.
 const demandStart=legacy.indexOf('window.applyDemandSnapshot = snapshot => {');
 const demandEnd=legacy.indexOf('\nfunction renderDemand',demandStart);
-const demandContext={window:{},document:{querySelector:()=>null},demandTone:()=>'',
+const demandContext={window:{},document:{querySelector:()=>null},demandTone:()=>'',updateDemandHudLabels:()=>{},
   demandData:Object.fromEntries(['住宅','商業','工業','オフィス'].map(key=>[key,{}]))};
 vm.runInNewContext(legacy.slice(demandStart,demandEnd),demandContext);
 demandContext.window.applyDemandSnapshot({values:[.7,.3,.5,.2],availablePlots:[0,0,0,0]});

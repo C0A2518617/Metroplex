@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace metroplex::graphics {
 
@@ -24,6 +25,10 @@ struct AssetPreviewLimits {
 [[nodiscard]] bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
     const assets::AssetDocument& document, RoadRenderMesh& output,
     std::string* error = nullptr, AssetPreviewLimits limits = {});
+
+// Streamed life detail (service fittings, domestic items) that compact city
+// bodies omit; it may extend past the compact silhouette.
+[[nodiscard]] bool is_authored_life_detail_part(std::string_view name) noexcept;
 
 // Loads a safe, root-relative ASCII OBJ and converts it to the existing basic
 // preview mesh contract (authored normals are used for face shading because

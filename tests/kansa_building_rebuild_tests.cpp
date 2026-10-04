@@ -69,10 +69,16 @@ int main() {
                 if (!street_service) continue;
                 require(d.growable.density!=assets::GrowableBuildingDensity::Low,
                     d.name+": dense street fittings changed approved detached homes");
+                std::array<float,3> extent{};
+                for(float x:{-.5F,.5F})for(float y:{-.5F,.5F})for(float z:{-.5F,.5F}) {
+                    const auto corner=rotate({x*part.dimensions[0],y*part.dimensions[1],
+                        z*part.dimensions[2]},part.rotation_degrees);
+                    for(unsigned axis=0;axis<3;++axis) extent[axis]=std::max(extent[axis],std::abs(corner[axis]));
+                }
                 for (unsigned axis:{0U,2U})
-                    require(std::abs(part.position[axis])+part.dimensions[axis]*.5F <=
+                    require(std::abs(part.position[axis])+extent[axis] <=
                         (axis==0?d.growable.footprint_width:d.growable.footprint_depth)*.5F,
-                        d.name+": Japanese street fitting crossed the parcel boundary");
+                        d.name+": "+part.name+" crossed the parcel boundary");
                 if (part.name=="Japanese wall condenser cabinet") {
                     ++condensers;
                     // Condensers must be attached to a real side wall, including
@@ -192,14 +198,25 @@ int main() {
             graphics::RoadRenderMesh compact;
             graphics::AssetPreviewLimits compact_limits;compact_limits.compact_facade_panels=true;
             require(graphics::build_asset_preview_mesh(std::filesystem::current_path()/"bin/assets",d,compact,&error,compact_limits),d.name+": compact geometry missing");
+            auto body=d;
+            std::erase_if(body.objects,[](const auto& o){return graphics::is_authored_life_detail_part(o.name);});
+            graphics::RoadRenderMesh body_mesh;
+            require(graphics::build_asset_preview_mesh(std::filesystem::current_path()/"bin/assets",body,body_mesh,&error),d.name+": body geometry missing");
             const auto extent=[](const auto& mesh,unsigned axis,bool maximum) {
                 float result=maximum?-1.e20F:1.e20F;
                 for(const auto& vertex:mesh.vertices)
                     result=maximum?std::max(result,vertex.position[axis]):std::min(result,vertex.position[axis]);
                 return result;
             };
-            for(unsigned axis=0;axis<3;++axis)for(bool maximum:{false,true})
-                require(std::abs(extent(mesh,axis,maximum)-extent(compact,axis,maximum))<.001F,d.name+": compact silhouette bounds changed");
+            for(unsigned axis=0;axis<3;++axis)for(bool maximum:{false,true}) {
+                require(std::abs(extent(body_mesh,axis,maximum)-extent(compact,axis,maximum))<.001F,
+                    d.name+": compact silhouette bounds changed on axis "+std::to_string(axis)+
+                    (maximum?" max ":" min ")+std::to_string(extent(body_mesh,axis,maximum))+" vs "+
+                    std::to_string(extent(compact,axis,maximum)));
+                require(maximum?extent(mesh,axis,true)>=extent(compact,axis,true)-.001F:
+                    extent(mesh,axis,false)<=extent(compact,axis,false)+.001F,
+                    d.name+": compact body extends beyond the detailed building");
+            }
             std::size_t instances=0;
             for(const auto& o:d.objects) instances+=o.array_count[0]*o.array_count[1]*o.array_count[2];
             require(instances<1100,d.name+": urban block geometry budget");

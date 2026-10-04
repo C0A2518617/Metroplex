@@ -173,7 +173,7 @@ inline RoadRenderMesh individual_tree(unsigned variant,bool distant) {
                 const std::array<double,3> offset{u*c-v*s*incline,v*vertical,u*s+v*c*incline};
                 RoadRenderVertex leaf{};
                 for(unsigned axis=0;axis<3;++axis) {
-                    leaf.position[axis]=static_cast<float>(center[axis]+offset[axis]*(high[axis]-low[axis])*(distant?.50:.48));
+                    leaf.position[axis]=static_cast<float>(center[axis]+offset[axis]*(high[axis]-low[axis])*(distant?.50:.46));
                     leaf.color[axis]=static_cast<float>(color[axis]);
                 }
                 leaf.color[3]=1;leaf.asset_material=material;

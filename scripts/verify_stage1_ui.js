@@ -12,6 +12,7 @@ function element() {
       contains(name){return classes.has(name);}},
     appendChild(child){this.children.push(child);},
     setAttribute(k,v){this.attributes[k]=v;},
+    getBoundingClientRect(){return {top:0,bottom:40,left:0,right:0,width:0,height:40};},
     addEventListener(k,fn){this[k]=fn;}, remove(){this.removed=true;}};
   elements.push(e); return e;
 }
@@ -30,6 +31,7 @@ const state = {cityActive:true,externalConnected:false,audioReady:true,buildingP
 update(state);
 assert.equal(vm.runInContext('connectionHint.textContent',context),'外部接続待ち · まず道路を建設');
 assert.equal(vm.runInContext("connectionHint.classList.contains('disconnected')",context),true);
+assert.equal(vm.runInContext('connectionHint.style.top',context),'50px');
 update({...state,externalConnected:true});
 assert.equal(vm.runInContext('connectionHint.textContent',context),'外部接続あり · 移住には空き住宅が必要');
 assert.equal(vm.runInContext("connectionHint.classList.contains('disconnected')",context),false);

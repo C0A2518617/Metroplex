@@ -552,6 +552,10 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
 
 } // namespace
 
+bool is_authored_life_detail_part(std::string_view name) noexcept {
+    return authored_life_detail_part(name);
+}
+
 void transform_asset_preview_mesh(RoadRenderMesh& mesh, double world_x,
     double world_y, double world_z, double rotation_radians) noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_y) || !std::isfinite(world_z) ||

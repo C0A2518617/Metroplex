@@ -21,5 +21,5 @@ assert.equal(show({}).textContent,'x—(—%)');
 assert.equal(show({effectiveSpeed:Infinity,speedPercent:NaN,requestedSpeed:100,speedReady:true}).textContent,'x—(—%)');
 assert.equal(show({effectiveSpeed:12,speedPercent:120,requestedSpeed:10,speedReady:true}).textContent,'x12.0(120%)');
 const html=fs.readFileSync(path.join(__dirname,'../workplace/final.html'),'utf8');
-assert(/performance-headline[^\n]*performanceFps[^\n]*performanceSimulationSpeed/.test(html));
+assert(/diagnostics-summary[^\n]*performanceFps[^\n]*performanceSimulationSpeed/.test(html));
 console.log('Performance speed HUD checks passed');
