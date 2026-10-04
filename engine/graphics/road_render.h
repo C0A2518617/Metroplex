@@ -251,6 +251,13 @@ using RoadCarriagewayExclusion = std::array<transport::RoadGeometryPoint, 4U>;
 void clip_road_pedestrian_surfaces(RoadRenderMesh& mesh,
     std::span<const RoadCarriagewayExclusion> exclusions);
 
+// Render-only, world-space reservations shared by all approaches at a node.
+// The radius includes separation from the support, not just its metal base.
+struct RoadFurnitureReservation {
+    transport::RoadGeometryPoint position{};
+    double radius = 0.0;
+};
+
 struct RoadSegmentEndpointCutback {
     transport::RoadSourceNodeId node_id = 0;
     double distance = 0.0;
@@ -264,6 +271,7 @@ struct RoadSegmentEndpointCutback {
     transport::RoadGeometryPoint clockwise_edge{};
     transport::RoadGeometryPoint counter_clockwise_edge{};
     std::vector<RoadCarriagewayExclusion> carriageway_exclusions;
+    std::vector<RoadFurnitureReservation> furniture_reservations;
 };
 
 struct RoadSegmentCutbacks {
@@ -336,6 +344,7 @@ struct RoadJunctionGeometry {
     std::vector<RoadJunctionMovementDescriptor> movements;
     RoadRenderMesh mesh;
     std::size_t sidewalk_corner_patches = 0;
+    std::size_t unresolved_signal_sites = 0;
     std::size_t stop_lines = 0;
     std::size_t crosswalk_stripes = 0;
     std::size_t median_crossing_infills = 0;

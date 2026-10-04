@@ -1854,22 +1854,144 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         }
     }
 
+    // Allocate all signal supports together. A locally valid sidewalk point
+    // may coincide with the next fork's mast or its projecting head/arm.
+    struct SignalPlacement {
+        transport::RoadGeometryPoint pole{};
+        transport::RoadGeometryPoint assembly_center{};
+        transport::RoadGeometryPoint direction{}, normal{};
+        double scale = 1.0;
+    };
+    std::vector<SignalPlacement> signal_placements;
+    if (lod == CorridorRenderLod::Near &&
+        result.control == RoadJunctionControl::SignalizedPresentation) {
+        const auto separated = [](const SignalPlacement& a, const SignalPlacement& b) {
+            if (distance_squared(a.pole,b.pole) < std::pow(1.5*std::max(a.scale,b.scale),2))
+                return false;
+            const auto delta=subtract(b.assembly_center,a.assembly_center);
+            // Conservative OBB enclosing mast, arm, vehicle and pedestrian
+            // heads in plan view. Test all four separating axes, not just
+            // centre distances (long arms can cross well-separated bases).
+            for (const auto axis : {a.direction,a.normal,b.direction,b.normal}) {
+                const auto dot=[axis](auto v){return axis.x*v.x+axis.y*v.y;};
+                const auto reach=[&](const SignalPlacement& p) {
+                    return p.scale*(.22*std::abs(dot(p.direction))+
+                        1.65*std::abs(dot(p.normal))+.10);
+                };
+                if (std::abs(dot(delta)) >= reach(a)+reach(b)) return true;
+            }
+            return false;
+        };
+        for (const auto& approach:approaches) {
+            const auto layout=approach_marking_layout(approach);
+            const auto anchors=approach_presentation_anchors(approach,layout);
+            const double scale=layout.metre_scale?1.0:.10;
+            const double width=approach.counter_clockwise_sidewalk_width;
+            const double inset=std::min(width*.5,scale*.20);
+            const double lateral=width>junction_epsilon?
+                approach.output.counter_clockwise_extent-inset:
+                approach.output.counter_clockwise_extent+scale*.35;
+            // Reconstruct this approach's clipped walking ribbon with the
+            // same averaged sample tangents used by the segment renderer.
+            // Requiring one complete supporting quad is conservative at a
+            // curved sample seam and never accepts a base over a mesh gap.
+            std::vector<transport::RoadGeometryPoint> sweep_points{approach.output.cutback.center};
+            double walked=0.0;
+            for (std::size_t i=1;i<approach.outward_centerline.size();++i) {
+                walked+=std::sqrt(distance_squared(approach.outward_centerline[i-1],
+                    approach.outward_centerline[i]));
+                if (walked>approach.output.cutback.distance+junction_epsilon)
+                    sweep_points.push_back(approach.outward_centerline[i]);
+            }
+            std::vector<RoadCarriagewayExclusion> supporting_walk;
+            std::vector<std::pair<transport::RoadGeometryPoint,transport::RoadGeometryPoint>> edges;
+            for (std::size_t i=0;i<sweep_points.size();++i) {
+                auto d=subtract(sweep_points[std::min(i+1,sweep_points.size()-1)],
+                    sweep_points[i==0?0:i-1]);
+                const auto length=std::hypot(d.x,d.y);
+                if (length<=junction_epsilon) continue;
+                const transport::RoadGeometryPoint n{-d.y/length,d.x/length};
+                edges.emplace_back(add_scaled(sweep_points[i],n,
+                    approach.output.counter_clockwise_extent-width),
+                    add_scaled(sweep_points[i],n,approach.output.counter_clockwise_extent));
+            }
+            if (width>=scale*.22) for (std::size_t i=1;i<edges.size();++i)
+                supporting_walk.push_back({edges[i-1].first,edges[i].first,
+                    edges[i].second,edges[i-1].second});
+            const auto other_id=approach.output.at_from_node?approach.segment->to_node:
+                approach.segment->from_node;
+            const auto* other=source.find_node(other_id);
+            const double far_reserve=other!=nullptr&&other->connected_segments.size()>1?
+                approach.cutback_limit:scale*.25;
+            SignalPlacement chosen{};
+            bool placed=false;
+            // The crossing/stop anchors stay authoritative. Only hardware is
+            // relocated into a verified bay beyond the crossing, bounded by
+            // the actual approach endpoint rather than an arbitrary offset.
+            for (double shift=0.0; shift<=12.0*scale+junction_epsilon; shift+=.75*scale) {
+                const double station=approach.output.cutback.distance+
+                    anchors.vehicle_signal_along+shift;
+                if (station+far_reserve>=approach.length) break;
+                transport::RoadGeometryPoint center{},direction=approach.direction;
+                sample_outward(approach.outward_centerline,station,center,direction);
+                const transport::RoadGeometryPoint normal{-direction.y,direction.x};
+                SignalPlacement candidate{add_scaled(center,normal,lateral),{},direction,normal,scale};
+                candidate.assembly_center=add_scaled(candidate.pole,normal,-scale*1.075);
+                RoadCarriagewayExclusion footprint{};
+                for (std::size_t corner=0;corner<4;++corner) {
+                    constexpr std::array<double,4> alongs{-.11,.11,.11,-.11};
+                    constexpr std::array<double,4> acrosses{-.11,-.11,.11,.11};
+                    footprint[corner]=add_scaled(add_scaled(candidate.pole,direction,
+                        scale*alongs[corner]),normal,scale*acrosses[corner]);
+                }
+                bool clear=std::any_of(supporting_walk.begin(),supporting_walk.end(),
+                    [&](const auto& quad) {
+                        return !self_intersects(quad)&&std::all_of(footprint.begin(),footprint.end(),
+                            [&](const auto point){return polygon_contains(quad,point);});
+                    });
+                // Exact polygon overlap, not merely four isolated samples:
+                // another road can cross the base without containing a corner.
+                for (const auto& exclusion:carriageway_exclusions) {
+                    for (const auto point:footprint) if (polygon_contains(exclusion,point)) clear=false;
+                    for (const auto point:exclusion) if (polygon_contains(footprint,point)) clear=false;
+                    for (std::size_t a=0;a<4;++a) for (std::size_t b=0;b<4;++b)
+                        if (proper_intersection(footprint[a],footprint[(a+1)%4],
+                            exclusion[b],exclusion[(b+1)%4])) clear=false;
+                }
+                for (const auto& old:signal_placements) if (!separated(old,candidate)) clear=false;
+                if (!clear) continue;
+                chosen=candidate;placed=true;break;
+            }
+            // Extremely short/infeasible approaches retain their required
+            // aspect rather than silently losing traffic-control information.
+            // Their lack of a feasible bay is exposed for diagnostics/tests.
+            if (!placed) {
+                chosen={add_scaled(add_scaled(approach.output.cutback.center,
+                    approach.direction,anchors.vehicle_signal_along),approach.normal,lateral),{},
+                    approach.direction,approach.normal,scale};
+                chosen.assembly_center=add_scaled(chosen.pole,chosen.normal,-scale*1.075);
+                ++result.unresolved_signal_sites;
+            }
+            signal_placements.push_back(chosen);
+        }
+        for (auto& output:result.approaches)
+            for (const auto& placement:signal_placements)
+                output.cutback.furniture_reservations.push_back({placement.pole,placement.scale*1.5});
+    }
+
     // Presentation-only roadside hardware. Signal heads follow the junction
     // presentation control but do not alter traffic phases; bollards protect
     // the two curb-ramp landings of each generated pedestrian crossing.
     if (lod == CorridorRenderLod::Near) {
-        for (const auto& approach : approaches) {
+        for (std::size_t approach_index=0;approach_index<approaches.size();++approach_index) {
+            const auto& approach=approaches[approach_index];
             const auto layout = approach_marking_layout(approach);
             const auto anchors = approach_presentation_anchors(approach, layout);
             const auto scale = layout.metre_scale ? 1.0 : 0.10;
             if (result.control == RoadJunctionControl::SignalizedPresentation) {
                 const auto sidewalk_width = approach.counter_clockwise_sidewalk_width;
-                const auto lateral = sidewalk_width > junction_epsilon ?
-                    approach.output.counter_clockwise_extent - sidewalk_width * 0.52 :
-                    approach.output.counter_clockwise_extent + scale * 0.35;
-                const auto along = anchors.vehicle_signal_along;
-                const auto pole_point = add_scaled(add_scaled(approach.output.cutback.center,
-                    approach.direction, along), approach.normal, lateral);
+                const auto& placement=signal_placements[approach_index];
+                const auto pole_point=placement.pole;
                 const auto base_height = junction_surface_height(terrain, junction_deck_elevation,
                     pole_point, road_surface_render_offset) +
                     (sidewalk_width > junction_epsilon ?
@@ -1877,9 +1999,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                 const auto pole_height = scale * 4.8;
                 const auto pole_width = scale * 0.11;
                 append_junction_prop_box(result.mesh, pole_point.x, base_height, pole_point.y,
-                    approach.direction, pole_width, pole_width, pole_height, profile_code,
+                    placement.direction, pole_width, pole_width, pole_height, profile_code,
                     RoadRenderTrafficSignal, corridor::CorridorElementType::Separator);
-                const transport::RoadGeometryPoint inward{-approach.normal.x, -approach.normal.y};
+                const transport::RoadGeometryPoint inward{-placement.normal.x, -placement.normal.y};
                 const auto arm_length = scale * 2.15;
                 const auto arm_center = add_scaled(pole_point, inward, arm_length * 0.5);
                 append_junction_prop_box(result.mesh, arm_center.x,
@@ -1890,7 +2012,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                 const auto head = add_scaled(pole_point, inward, arm_length);
                 append_junction_prop_box(result.mesh, head.x,
                     base_height + pole_height - scale * 0.50, head.y,
-                    approach.normal, scale * 0.55, scale * 0.16, scale * 0.34,
+                    placement.normal, scale * 0.55, scale * 0.16, scale * 0.34,
                     profile_code, RoadRenderTrafficSignal,
                     corridor::CorridorElementType::ParkingLane);
                 // The static semantic palette retains a readable fallback;
@@ -1904,10 +2026,10 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                 for (std::size_t lamp = 0U; lamp < signal_elements.size(); ++lamp) {
                     const auto lamp_offset = scale *
                         (-0.34 + static_cast<double>(lamp) * 0.34);
-                    const auto face = add_scaled(add_scaled(head, approach.normal, lamp_offset),
-                        approach.direction, -scale * 0.18);
+                    const auto face = add_scaled(add_scaled(head, placement.normal, lamp_offset),
+                        placement.direction, -scale * 0.18);
                     append_signal_lens(result.mesh,face,base_height+pole_height-scale*.33,
-                        {-approach.direction.x,-approach.direction.y},scale*.095,
+                        {-placement.direction.x,-placement.direction.y},scale*.095,
                         profile_code,signal_elements[lamp],node.id,
                         approach.output.priority,static_cast<std::uint32_t>(lamp));
                 }
@@ -1918,10 +2040,10 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     // poles per approach, turning a four-way junction into a
                     // forest of twelve black posts.
                     const auto pedestrian_head = add_scaled(pole_point,
-                        approach.direction, -scale * 0.03);
+                        placement.direction, -scale * 0.03);
                     append_junction_prop_box(result.mesh, pedestrian_head.x,
                         base_height + scale * 1.68, pedestrian_head.y,
-                        approach.direction, scale * 0.20, scale * 0.11, scale * 0.72,
+                        placement.direction, scale * 0.20, scale * 0.11, scale * 0.72,
                         profile_code, RoadRenderTrafficSignal,
                         corridor::CorridorElementType::ParkingLane);
                     const auto pedestrian_red = vehicle_go ?
@@ -1937,7 +2059,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                             inward, scale * 0.13);
                         const auto first_vertex = result.mesh.vertices.size();
                         append_junction_prop_box(result.mesh, face.x, height, face.y,
-                            approach.direction, scale * 0.085, scale * 0.045,
+                            placement.direction, scale * 0.085, scale * 0.045,
                             scale * 0.18, profile_code, RoadRenderTrafficSignal, element);
                         for (auto vertex = first_vertex; vertex < result.mesh.vertices.size(); ++vertex) {
                             result.mesh.vertices[vertex].asset_material =
@@ -2051,14 +2173,22 @@ const RoadNodeRenderMetrics& RoadNodeRenderCache::rebuild(const transport::RoadN
     updated_nodes_.clear();
     removed_nodes_.clear();
     affected_segments_.clear();
+    // Recover endpoint degree changes from the previous segment map before
+    // replacing it. Signal bay eligibility depends only on degree > 1, not
+    // on arbitrary edits to a distant approach's geometry or presentation.
+    std::unordered_map<transport::RoadSourceNodeId,std::ptrdiff_t> degree_delta;
     for (const auto segment_id : pending_segments_) {
         const auto previous = segment_nodes_.find(segment_id);
         if (previous != segment_nodes_.end()) {
             dirty_nodes_.insert(previous->second[0]);
             dirty_nodes_.insert(previous->second[1]);
+            --degree_delta[previous->second[0]];
+            --degree_delta[previous->second[1]];
         }
         const auto* segment = source.find_segment(segment_id);
         if (segment != nullptr) {
+            ++degree_delta[segment->from_node];
+            ++degree_delta[segment->to_node];
             segment_nodes_[segment_id] = {segment->from_node, segment->to_node};
             dirty_nodes_.insert(segment->from_node);
             dirty_nodes_.insert(segment->to_node);
@@ -2068,13 +2198,18 @@ const RoadNodeRenderMetrics& RoadNodeRenderCache::rebuild(const transport::RoadN
         }
     }
     pending_segments_.clear();
-    // Pedestrian clipping also depends on the far node of short connectors.
-    // Rebuild those neighbours when an arm is added, removed or upgraded so
-    // incremental editing produces the same mesh as a freshly loaded city.
+    // Pedestrian clipping depends on the far node of short connectors. Near
+    // signal placement also depends on whether a far endpoint is terminal.
+    // Propagate that dependency only when degree > 1 changes, preserving
+    // local invalidation for ordinary modifications and degree 3 -> 2 edits.
+    // Expand only the original dirty set; never flood the connected network.
     const std::vector<transport::RoadSourceNodeId> changed_nodes(dirty_nodes_.begin(), dirty_nodes_.end());
     for (const auto node_id : changed_nodes) {
         const auto* node = source.find_node(node_id);
         if (node == nullptr) continue;
+        const auto current_degree=static_cast<std::ptrdiff_t>(node->connected_segments.size());
+        const auto previous_degree=current_degree-degree_delta[node_id];
+        const bool terminal_changed=(current_degree>1)!=(previous_degree>1);
         double width = 0.0;
         for (const auto segment_id : node->connected_segments) {
             const auto* segment = source.find_segment(segment_id);
@@ -2099,7 +2234,9 @@ const RoadNodeRenderMetrics& RoadNodeRenderCache::rebuild(const transport::RoadN
             }
             const auto points = transport::segment_centerline(*segment,
                 source.find_node(segment->from_node)->position, source.find_node(segment->to_node)->position);
-            if (transport::polyline_length(points) <= neighbour_width * 2.0) dirty_nodes_.insert(other_id);
+            if ((detail_level_==CorridorRenderLod::Near&&terminal_changed) ||
+                transport::polyline_length(points)<=neighbour_width*2.0)
+                dirty_nodes_.insert(other_id);
         }
     }
     std::vector<transport::RoadSourceNodeId> nodes(dirty_nodes_.begin(), dirty_nodes_.end());

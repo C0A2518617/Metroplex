@@ -1,4 +1,5 @@
 #include "engine/graphics/road_activity.h"
+#include "engine/graphics/actor_geometry_diagnostics.h"
 #include "engine/graphics/local_traffic_geometry.h"
 #include "engine/graphics/product_geometry.h"
 #include "engine/graphics/liftback_geometry.h"
@@ -22,6 +23,7 @@
 #include <cstdlib>
 #include <deque>
 #include <future>
+#include <iostream>
 #include <list>
 #include <numbers>
 #include <optional>
@@ -1771,16 +1773,45 @@ RoadRenderMesh build_representative_road_activity(
         return std::getenv("METROPLEX_DIAGNOSE_ACTOR_GEOMETRY")!=nullptr;
 #endif
     }();
+    const auto geometry_diagnostics=[&] {
+        if (!diagnose_geometry) return actor_geometry_diagnostics::Config{};
+        const auto environment=[](const char* name) -> std::optional<std::string> {
+#ifdef _MSC_VER
+            char* value=nullptr;
+            std::size_t length=0U;
+            const auto result=_dupenv_s(&value,&length,name);
+            std::optional<std::string> text;
+            if (result==0 && value!=nullptr) text=std::string(value);
+            std::free(value);
+            return text;
+#else
+            const auto* value=std::getenv(name);
+            return value==nullptr ? std::nullopt : std::optional<std::string>{value};
+#endif
+        };
+        const auto workers=environment("METROPLEX_ACTOR_GEOMETRY_WORKERS");
+        const auto worker=environment("METROPLEX_ACTOR_GEOMETRY_WATCH_WORKER");
+        const auto vertex=environment("METROPLEX_ACTOR_GEOMETRY_WATCH_VERTEX");
+        const auto view=[](const std::optional<std::string>& value) -> std::optional<std::string_view> {
+            return value ? std::optional<std::string_view>{*value} : std::nullopt;
+        };
+        return actor_geometry_diagnostics::parse_config(view(workers),view(worker),view(vertex));
+    }();
     const auto validate_geometry=[&](const RoadRenderMesh& value,std::size_t first,
-        const char* stage,std::size_t actor) {
+        const char* stage,std::size_t actor,std::optional<std::size_t> worker=std::nullopt) {
         if (!diagnose_geometry) return;
         for (auto vertex=first;vertex<value.vertices.size();++vertex) {
             const auto& v=value.vertices[vertex];
             if (v.road_profile==0U || (v.road_flags&product::smooth_normal_flag)!=0U) continue;
             std::ostringstream error;
             error<<"actor geometry staging failure stage="<<stage<<" actor="<<actor
-                <<" vertex="<<vertex<<" size="<<value.vertices.size()<<" address="<<&v
+                <<" vertex="<<vertex<<" size="<<value.vertices.size()
+                <<" capacity="<<value.vertices.capacity()<<" generator="
+                <<(terrain!=nullptr ? terrain->config().generator_version : 0U)
+                <<" cache_centerlines="<<config.cache_centerlines
+                <<" address="<<&v<<" base="<<value.vertices.data()
                 <<std::hex<<" profile=0x"<<v.road_profile<<" flags=0x"<<v.road_flags;
+            if (worker) error<<std::dec<<" worker="<<*worker;
             throw std::runtime_error(error.str());
         }
     };
@@ -1791,12 +1822,22 @@ RoadRenderMesh build_representative_road_activity(
     } else if (!bounded_baked_geometry && actor_count>=64U) {
         // The no-camera export/reference path retains its original parallel
         // LOD0 emission and ordering; camera budgets are presentation policy.
-        const auto workers=std::clamp<std::size_t>(std::thread::hardware_concurrency()/2U,2U,8U);
+        const auto workers=geometry_diagnostics.worker_count.value_or(
+            std::clamp<std::size_t>(std::thread::hardware_concurrency()/2U,2U,8U));
+        if (geometry_diagnostics.watch && geometry_diagnostics.watch->worker>=workers)
+            throw std::invalid_argument("actor geometry watch worker exceeds the active worker count");
+        if (geometry_diagnostics.worker_count || geometry_diagnostics.watch)
+            std::clog<<"actor geometry diagnostic workers="<<workers<<" actors="<<actor_count
+                <<" generator="<<(terrain!=nullptr ? terrain->config().generator_version : 0U)
+                <<" cache_centerlines="<<config.cache_centerlines<<'\n';
         std::array<std::future<RoadRenderMesh>,8U> jobs;
         for (std::size_t i=0;i<workers;++i) {
             const auto begin=actor_count*i/workers,end=actor_count*(i+1)/workers;
-            jobs[i]=std::async(std::launch::async,[&,begin,end] {
+            jobs[i]=std::async(std::launch::async,[&,begin,end,i] {
                 RoadRenderMesh part;
+                actor_geometry_diagnostics::VertexWatch watch(geometry_diagnostics,i,
+                    {terrain!=nullptr ? terrain->config().generator_version : 0U,
+                        config.cache_centerlines,visual_time_seconds});
                 const auto cars=std::min(end,vehicle_candidates.size())-std::min(begin,vehicle_candidates.size());
                 const auto estimate=cars*6144U+(end-begin-cars)*2048U;
                 part.vertices.reserve(estimate);part.structural_values.reserve(estimate);
@@ -1804,13 +1845,26 @@ RoadRenderMesh build_representative_road_activity(
                 ActivityTerrain samples{terrain,true};
                 for (auto index=begin;index<end;++index) {
                     const auto first=part.vertices.size();
-                    const auto allocation=part.vertices.data();
-                    append_actor(part,actor_at(index),samples);
-                    validate_geometry(part,first,"actor-generated",index);
-                    if (diagnose_geometry && allocation!=part.vertices.data())
-                        validate_geometry(part,0U,"worker-reallocated",index);
+                    const auto allocation=reinterpret_cast<std::uintptr_t>(part.vertices.data());
+                    const auto& actor=actor_at(index);
+                    const auto description=watch.enabled() ? actor_geometry_diagnostics::Actor{
+                        index,actor.stable_id,actor.pedestrian ?
+                            product::citizen_appearance_for_id(actor.stable_id) :
+                            static_cast<std::uint32_t>(vehicle_style(actor)),actor.pedestrian} :
+                        actor_geometry_diagnostics::Actor{};
+                    watch.before_append(part.vertices,description);
+                    append_actor(part,actor,samples);
+                    watch.after_append(part.vertices,description);
+                    validate_geometry(part,first,"actor-generated",index,i);
+                    watch.arm_after_validated_append(part.vertices,first,description);
+                    if (diagnose_geometry && allocation!=reinterpret_cast<std::uintptr_t>(part.vertices.data()))
+                        validate_geometry(part,0U,"worker-reallocated",index,i);
                 }
-                validate_geometry(part,0U,"worker-completed",begin);
+                validate_geometry(part,0U,"worker-completed",begin,i);
+                if (watch.enabled())
+                    std::clog<<"actor geometry watch completed worker="<<i<<" vertex="
+                        <<*watch.target_index()<<" armed="<<watch.armed()
+                        <<" size="<<part.vertices.size()<<'\n';
                 return part;
             });
         }

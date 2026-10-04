@@ -1057,8 +1057,11 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
                     for (const auto& signal : signal_positions)
                         if (signal[1] < *y + .3 && std::hypot(signal[0] - point.x, signal[2] - point.y) < 1.5)
                             fits = false;
-                    for (const auto offset : std::array<transport::RoadGeometryPoint, 4>{{{.18,0},{-.18,0},{0,.18},{0,-.18}}})
-                        fits &= walking_height({point.x + offset.x, point.y + offset.y}).has_value();
+                    for (unsigned side=0;side<12;++side) {
+                        const double footprint_angle=static_cast<double>(side)*std::numbers::pi/6.0;
+                        fits &= walking_height({point.x+.18*std::cos(footprint_angle),
+                            point.y+.18*std::sin(footprint_angle)}).has_value();
+                    }
                     if (fits) { supported = point; base = *y; }
                 }
                 if (supported) break;
@@ -1816,6 +1819,14 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     add_end_cap(true);
     add_end_cap(false);
 
+    // Clip walking surfaces before locating support footprints; checking an
+    // uncut sidewalk and clipping it away afterward leaves floating hardware.
+    if (cutbacks != nullptr) {
+        if (cutbacks->from)
+            clip_road_pedestrian_surfaces(mesh, cutbacks->from->carriageway_exclusions);
+        if (cutbacks->to)
+            clip_road_pedestrian_surfaces(mesh, cutbacks->to->carriageway_exclusions);
+    }
     // Presentation furniture is derived from the Corridor and remains
     // render-only.  It therefore follows custom widths without becoming Save
     // state or affecting traffic.  Furniture is held back by the same
@@ -2043,6 +2054,28 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             for (const auto& claim : furniture_claims) {
                 if (std::abs(claim.distance - distance) <
                     claim.clearance + clearance) return false;
+            }
+            // Node reservations are shared by every incident segment. The
+            // local station list cannot see another fork's signal mast.
+            if (cutbacks != nullptr) {
+                transport::RoadGeometryPoint center{},tangent{};
+                double elevation=0.0;
+                if (!sample_render_path(points,elevations,distances,distance,
+                    center,tangent,elevation)) return false;
+                const transport::RoadGeometryPoint normal{-tangent.y,tangent.x};
+                for (const auto* endpoint:{cutbacks->from?&*cutbacks->from:nullptr,
+                        cutbacks->to?&*cutbacks->to:nullptr}) {
+                    if (endpoint==nullptr) continue;
+                    for (const auto& reservation:endpoint->furniture_reservations) {
+                        const auto dx=reservation.position.x-center.x;
+                        const auto dz=reservation.position.y-center.y;
+                        const auto across=dx*normal.x+dz*normal.y;
+                        if (across >= -runtime.left_extent-reservation.radius &&
+                            across <= runtime.right_extent+reservation.radius &&
+                            std::abs(dx*tangent.x+dz*tangent.y)<clearance+reservation.radius)
+                            return false;
+                    }
+                }
             }
             furniture_claims.push_back(FurnitureClaim{distance, clearance});
             return true;
@@ -2312,6 +2345,90 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             (presentation.road_class == RoadPresentationClass::Local ||
                 presentation.road_class == RoadPresentationClass::Collector);
         if (utility_candidate) {
+            std::vector<std::array<std::uint32_t,3>> support_triangles;
+            for (std::size_t i=0;i+2<mesh.indices.size();i+=3) {
+                const auto& v=mesh.vertices[mesh.indices[i]];
+                const auto element=(v.road_flags>>road_render_element_shift)&255U;
+                if ((element==static_cast<unsigned>(corridor::CorridorElementType::Sidewalk)||
+                        element==road_render_pedestrian_shoulder_element) &&
+                    !(v.road_flags&(RoadRenderCurbFace|RoadRenderCurbRamp|RoadRenderTactilePaving)))
+                    support_triangles.push_back({mesh.indices[i],mesh.indices[i+1],mesh.indices[i+2]});
+            }
+            const auto support_height=[&](transport::RoadGeometryPoint point)->std::optional<double> {
+                for (const auto& triangle:support_triangles) {
+                    const auto& a=mesh.vertices[triangle[0]];
+                    const auto& b=mesh.vertices[triangle[1]];
+                    const auto& c=mesh.vertices[triangle[2]];
+                    const auto cross=[point](const auto& p,const auto& q) {
+                        return (q.position[0]-p.position[0])*(point.y-p.position[2])-
+                            (q.position[2]-p.position[2])*(point.x-p.position[0]);
+                    };
+                    const double area=(b.position[0]-a.position[0])*(c.position[2]-a.position[2])-
+                        (b.position[2]-a.position[2])*(c.position[0]-a.position[0]);
+                    const double ab=cross(a,b),bc=cross(b,c),ca=cross(c,a);
+                    if (std::abs(area)>1e-8 && ((ab>=-1e-7&&bc>=-1e-7&&ca>=-1e-7)||
+                        (ab<=1e-7&&bc<=1e-7&&ca<=1e-7)))
+                        return (bc*a.position[1]+ca*b.position[1]+ab*c.position[1])/area;
+                }
+                return std::nullopt;
+            };
+            const auto supported=[&](transport::RoadGeometryPoint point) {
+                return support_height(point).has_value();
+            };
+            // Subtract the union of actual walking triangles from a footprint.
+            // Four supported corners alone can straddle a clipped gap or a
+            // driveway, particularly after shifting an object along a curve.
+            const auto footprint_supported=[&](std::span<const transport::RoadGeometryPoint> footprint) {
+                using Polygon=std::vector<transport::RoadGeometryPoint>;
+                const auto has_area=[](const Polygon& polygon) {
+                    double area=0.0;
+                    for(std::size_t i=1;i+1<polygon.size();++i)
+                        area+=(polygon[i].x-polygon[0].x)*(polygon[i+1].y-polygon[0].y)-
+                            (polygon[i].y-polygon[0].y)*(polygon[i+1].x-polygon[0].x);
+                    return std::abs(area)>1e-10;
+                };
+                std::vector<Polygon> remaining{Polygon(footprint.begin(),footprint.end())};
+                for(const auto& triangle:support_triangles) {
+                    std::array<transport::RoadGeometryPoint,3> triangle_points{};
+                    for(std::size_t i=0;i<3;++i) {
+                        const auto& v=mesh.vertices[triangle[i]];
+                        triangle_points[i]={v.position[0],v.position[2]};
+                    }
+                    const double area=(triangle_points[1].x-triangle_points[0].x)*(triangle_points[2].y-triangle_points[0].y)-
+                        (triangle_points[1].y-triangle_points[0].y)*(triangle_points[2].x-triangle_points[0].x);
+                    if(std::abs(area)<1e-10)continue;
+                    const auto clip=[&](const Polygon& polygon,std::size_t edge,bool inside) {
+                        Polygon result;
+                        if(polygon.empty())return result;
+                        const auto a=triangle_points[edge],b=triangle_points[(edge+1)%3];
+                        const auto side=[&](auto p) {
+                            return ((b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x))*
+                                (area>0.0?1.0:-1.0)*(inside?1.0:-1.0);
+                        };
+                        auto previous=polygon.back();auto before=side(previous);
+                        for(auto current:polygon) {
+                            const auto after=side(current);
+                            if((before>=0.0)!=(after>=0.0)) {
+                                const double t=before/(before-after);
+                                result.push_back({std::lerp(previous.x,current.x,t),
+                                    std::lerp(previous.y,current.y,t)});
+                            }
+                            if(after>=0.0)result.push_back(current);
+                            previous=current;before=after;
+                        }
+                        return result;
+                    };
+                    std::vector<Polygon> outside;
+                    for(auto inside:remaining)for(std::size_t edge=0;edge<3&&!inside.empty();++edge) {
+                        auto piece=clip(inside,edge,false);
+                        if(has_area(piece))outside.push_back(std::move(piece));
+                        inside=clip(inside,edge,true);
+                    }
+                    remaining=std::move(outside);
+                    if(remaining.empty())return true;
+                }
+                return false;
+            };
             const auto nominal_spacing = scale / std::max(.25F,detail_tuning.road_density) *
                 (presentation.road_class == RoadPresentationClass::Local ? 24.0 : 32.0);
             // Short urban blocks need two supported anchors too. Previously
@@ -2359,6 +2476,25 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                         (previous_pole && candidate <= previous_pole->distance + scale * 5.0)) continue;
                     if (structural_profile.complete && structure_at(structural_profile, candidate) !=
                         transport::RoadStructuralType::Surface) continue;
+                    transport::RoadGeometryPoint candidate_center{},candidate_tangent{};
+                    double candidate_elevation=0.0;
+                    if (!sample_render_path(points,elevations,distances,candidate,
+                        candidate_center,candidate_tangent,candidate_elevation))continue;
+                    const bool minimum=candidate_tangent.x>epsilon ||
+                        (std::abs(candidate_tangent.x)<=epsilon&&candidate_tangent.y>0.0);
+                    const double lateral=minimum?-runtime.left_extent+scale*.20:
+                        runtime.right_extent-scale*.20;
+                    const transport::RoadGeometryPoint base{candidate_center.x-candidate_tangent.y*lateral,
+                        candidate_center.y+candidate_tangent.x*lateral};
+                    bool fits=supported(base);
+                    // Includes all vertices of both near/medium cylinders and
+                    // the wider protective sleeve, with a small tolerance.
+                    for (unsigned side=0;side<24&&fits;++side) {
+                        const double angle=static_cast<double>(side)*std::numbers::pi/12.0;
+                        fits=supported({base.x+scale*.18*std::cos(angle),
+                            base.y+scale*.18*std::sin(angle)});
+                    }
+                    if (!fits)continue;
                     if (claim_furniture(candidate, scale * 2.5)) {
                         distance = candidate; reserved = true; break;
                     }
@@ -2374,13 +2510,28 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 const bool minimum_side = tangent.x > epsilon ||
                     (std::abs(tangent.x) <= epsilon && tangent.y > 0.0);
                 const auto sidewalk_width = minimum_side ? minimum_sidewalk_width : maximum_sidewalk_width;
-                // Keep even the outer insulator/conductor on road-owned land.
-                const auto pole_inset = std::max(sidewalk_width * 0.55, scale * 0.74);
+                // Ground supports and overhead fittings have different
+                // envelopes. The old 0.74 m conductor inset put a 0.17 m
+                // radius pole through a 0.75 m sidewalk's curb. Keep the
+                // sleeve in an outer furniture strip: Collector retains over
+                // 1.2 m clear, while the authored Local strip stays constrained.
+                constexpr double support_radius=.176;
+                const double pole_inset=scale*(support_radius+.024);
+                if (sidewalk_width>epsilon && sidewalk_width<pole_inset+scale*support_radius)
+                    continue; // No supported footprint exists in this band.
                 const auto lateral = minimum_side ?
                     -runtime.left_extent + pole_inset : runtime.right_extent - pole_inset;
+                // The complete 0.86 m crossarm stays on road-owned land and
+                // intersects the shaft above walking headroom. Keep all five
+                // conductor endpoints and supported span connectivity.
+                const double wire_inset=std::max(sidewalk_width*.55,scale*.90);
+                const double wire_lateral=minimum_side?
+                    -runtime.left_extent+wire_inset:runtime.right_extent-wire_inset;
                 const auto normal = transport::RoadGeometryPoint{-tangent.y, tangent.x};
                 const transport::RoadGeometryPoint position{
                     point.x + normal.x * lateral, point.y + normal.y * lateral};
+                const transport::RoadGeometryPoint wire_position{
+                    point.x+normal.x*wire_lateral,point.y+normal.y*wire_lateral};
                 const auto base_height = furniture_base(point, tangent, lateral, elevation,
                     sidewalk_width > epsilon ? road_sidewalk_render_height(runtime.total_width) : 0.0);
                 const auto pole_height = scale * (presentation.road_class == RoadPresentationClass::Local ? 9.2 : 10.2);
@@ -2406,8 +2557,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                         // Attached to the road-facing side, never on a lot or
                         // in an access opening; white pictogram reads at dusk.
                         const double inward=minimum_side?1.0:-1.0;
-                        const auto cx=position.x+normal.x*inward*scale*.255;
-                        const auto cz=position.y+normal.y*inward*scale*.255;
+                        const auto cx=position.x+tangent.x*scale*.29;
+                        const auto cz=position.y+tangent.y*scale*.29;
                         first_hardware=mesh.vertices.size();
                         append_oriented_box(mesh,cx,base_height+scale*.95,cz,
                             tangent.x,tangent.y,scale*.15,scale*.11,scale*.57,
@@ -2443,24 +2594,28 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 const double wire_height=base_height+pole_height-scale*.42;
                 if (near_poles) for (const double insulator : {-0.68, 0.0, 0.68}) {
                     first_hardware = mesh.vertices.size();
-                    append_vertical_cylinder(mesh, position.x + normal.x * insulator * scale,
-                        wire_height - scale * .22, position.y + normal.y * insulator * scale,
+                    append_vertical_cylinder(mesh, wire_position.x + normal.x * insulator * scale,
+                        wire_height - scale * .22, wire_position.y + normal.y * insulator * scale,
                         scale * .085, scale * .25, profile_code, RoadRenderRoadsideProp,
                         corridor::CorridorElementType::Separator, 6U);
                     paint_hardware(first_hardware, .71F, .74F, .69F);
                 }
-                append_oriented_box(mesh,position.x,wire_height-scale*.25,position.y,
+                append_oriented_box(mesh,(position.x+wire_position.x)*.5,wire_height-scale*.25,
+                    (position.y+wire_position.y)*.5,normal.x,normal.y,
+                    std::abs(wire_lateral-lateral)*.5+scale*.10,scale*.06,scale*.12,
+                    profile_code,RoadRenderRoadsideProp,corridor::CorridorElementType::Separator);
+                append_oriented_box(mesh,wire_position.x,wire_height-scale*.25,wire_position.y,
                     normal.x,normal.y,scale*.86,scale*.06,scale*.12,profile_code,
                     RoadRenderRoadsideProp,corridor::CorridorElementType::Separator);
-                append_oriented_box(mesh,position.x,wire_height-scale*1.85,position.y,
-                    normal.x,normal.y,scale*.54,scale*.055,scale*.10,profile_code,
+                append_oriented_box(mesh,wire_position.x,wire_height-scale*1.85,wire_position.y,
+                    normal.x,normal.y,std::max(scale*.54,std::abs(wire_lateral-lateral)+scale*.10),scale*.055,scale*.10,profile_code,
                     RoadRenderRoadsideProp,corridor::CorridorElementType::Separator);
                 // Only supported, consecutive poles on this side of this road
                 // are connected here. Junction-owned spans are appended from
                 // actual endpoint anchors by the render caches.
                 if (previous_pole && distance-previous_pole->distance < nominal_spacing*2.25 &&
                     road_utility_span_is_clear(wire_anchor(0, previous_pole->point, previous_pole->normal, previous_pole->top),
-                        wire_anchor(0, position, normal, wire_height))) {
+                        wire_anchor(0, wire_position, normal, wire_height))) {
                     ++mesh.utility_wire_span_count;
                     const unsigned subdivisions = near_poles ? 8U : 4U;
                     const double sag = std::clamp((distance - previous_pole->distance) * .022,
@@ -2470,15 +2625,15 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                         const double drop = communication ? scale * 1.80 : 0.0;
                         transport::RoadGeometryPoint a{previous_pole->point.x+previous_pole->normal.x*wire*scale,
                             previous_pole->point.y+previous_pole->normal.y*wire*scale};
-                        const transport::RoadGeometryPoint end{position.x+normal.x*wire*scale,
-                            position.y+normal.y*wire*scale};
+                        const transport::RoadGeometryPoint end{wire_position.x+normal.x*wire*scale,
+                            wire_position.y+normal.y*wire*scale};
                         const float phase=road_wire_span_phase(a,end,wire);
                         double ay=previous_pole->top-drop;
                         for (unsigned part=1;part<=subdivisions;++part) {
                             const double t=static_cast<double>(part)/subdivisions;
                             transport::RoadGeometryPoint b{
-                                (previous_pole->point.x+previous_pole->normal.x*wire*scale)*(1-t)+(position.x+normal.x*wire*scale)*t,
-                                (previous_pole->point.y+previous_pole->normal.y*wire*scale)*(1-t)+(position.y+normal.y*wire*scale)*t};
+                                (previous_pole->point.x+previous_pole->normal.x*wire*scale)*(1-t)+(wire_position.x+normal.x*wire*scale)*t,
+                                (previous_pole->point.y+previous_pole->normal.y*wire*scale)*(1-t)+(wire_position.y+normal.y*wire*scale)*t};
                             const double by=previous_pole->top*(1-t)+wire_height*t-drop-
                                 sag*(communication ? 1.25 : 1.0)*4*t*(1-t);
                             const auto first_vertex=mesh.vertices.size();
@@ -2492,19 +2647,23 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     }
                 }
                 if (!previous_pole && distance - distances.front() <= nominal_spacing * 1.5) {
-                    mesh.utility_anchors.push_back(wire_anchor(segment.from_node, position, normal, wire_height));
+                    mesh.utility_anchors.push_back(wire_anchor(segment.from_node, wire_position, normal, wire_height));
                 }
                 if (!mesh.utility_anchors.empty() && mesh.utility_anchors.back().node_id == segment.to_node)
                     mesh.utility_anchors.pop_back();
                 if (distances.back() - distance <= nominal_spacing * 1.5) {
-                    mesh.utility_anchors.push_back(wire_anchor(segment.to_node, position, normal, wire_height));
+                    mesh.utility_anchors.push_back(wire_anchor(segment.to_node, wire_position, normal, wire_height));
                 }
-                previous_pole=PoleAnchor{position,normal,wire_height,distance};
+                previous_pole=PoleAnchor{wire_position,normal,wire_height,distance};
                 // Round pole-mounted transformer, saddle and overhanging lid.
                 const auto transformer_position = transport::RoadGeometryPoint{
-                    position.x - tangent.x * scale * .39, position.y - tangent.y * scale * .39};
+                    wire_position.x - tangent.x * scale * .39, wire_position.y - tangent.y * scale * .39};
                 const double transformer_y = base_height + pole_height * .73;
-                append_oriented_box(mesh, position.x, transformer_y, position.y,
+                append_oriented_box(mesh, (position.x+wire_position.x)*.5, transformer_y,
+                    (position.y+wire_position.y)*.5,normal.x,normal.y,
+                    std::abs(wire_lateral-lateral)*.5+scale*.10,scale*.09,scale*.10,
+                    profile_code,RoadRenderRoadsideProp,corridor::CorridorElementType::Separator);
+                append_oriented_box(mesh, wire_position.x, transformer_y, wire_position.y,
                     tangent.x, tangent.y, scale * .62, scale * .09, scale * .10,
                     profile_code, RoadRenderRoadsideProp, corridor::CorridorElementType::Separator);
                 first_hardware = mesh.vertices.size();
@@ -2526,15 +2685,53 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     }
                 }
                 if (near_poles && roadside_style_hash(static_cast<std::uint64_t>(segment.id) + pole_index * 17U) < 0.18) {
-                    const auto cabinet_lateral = lateral + (minimum_side ? scale * 0.45 : -scale * 0.45);
-                    const transport::RoadGeometryPoint cabinet_position{
-                        point.x + normal.x * cabinet_lateral, point.y + normal.y * cabinet_lateral};
-                    const auto cabinet_base = furniture_base(point, tangent, cabinet_lateral, elevation,
-                        sidewalk_width > epsilon ? road_sidewalk_render_height(runtime.total_width) : 0.0);
-                    append_oriented_box(mesh, cabinet_position.x, cabinet_base, cabinet_position.y,
-                        tangent.x, tangent.y, scale * 0.25, scale * 0.18, scale * 0.78,
-                        profile_code, RoadRenderRoadsideProp, corridor::CorridorElementType::Separator);
-                    ++mesh.ground_equipment_count;
+                    // The cabinet occupies its own longitudinal station.
+                    // Reusing the pole's terrain sample buries/floats it by
+                    // grade * offset, even on a simple straight incline.
+                    for(const double offset:{.85,-.85,1.35,-1.35}) {
+                        const double station=distance+scale*offset;
+                        if(station-scale*.25<furniture_start || station+scale*.25>furniture_end)continue;
+                        transport::RoadGeometryPoint center{},direction{};
+                        double cabinet_elevation=0.0;
+                        if(!sample_render_path(points,elevations,distances,station,
+                            center,direction,cabinet_elevation))continue;
+                        const transport::RoadGeometryPoint cabinet_normal{-direction.y,direction.x};
+                        const transport::RoadGeometryPoint cabinet_position{center.x+cabinet_normal.x*lateral,
+                            center.y+cabinet_normal.y*lateral};
+                        std::array<transport::RoadGeometryPoint,4> footprint{};
+                        std::array<double,4> heights{};
+                        constexpr std::array<double,4> along{-.25,.25,.25,-.25};
+                        constexpr std::array<double,4> across{-.18,-.18,.18,.18};
+                        bool fits=true;
+                        for(std::size_t i=0;i<4;++i) {
+                            footprint[i]={cabinet_position.x+scale*(direction.x*along[i]+cabinet_normal.x*across[i]),
+                                cabinet_position.y+scale*(direction.y*along[i]+cabinet_normal.y*across[i])};
+                            const auto height=support_height(footprint[i]);
+                            if(!height)fits=false;else heights[i]=*height;
+                        }
+                        const auto cabinet_base=support_height(cabinet_position);
+                        if(!fits||!cabinet_base||!footprint_supported(footprint))continue;
+                        const auto lowest=*std::min_element(heights.begin(),heights.end());
+                        const auto body_base=*std::max_element(heights.begin(),heights.end())+scale*.02;
+                        // A fitted plinth absorbs the grade. Keep the actual
+                        // cabinet upright with a level floor and roof.
+                        const auto footing_vertex=mesh.vertices.size();
+                        append_oriented_box(mesh,cabinet_position.x,lowest,cabinet_position.y,
+                            direction.x,direction.y,scale*.25,scale*.18,body_base-lowest,
+                            profile_code,RoadRenderRoadsideProp,corridor::CorridorElementType::Separator);
+                        for(std::size_t i=0;i<4;++i)
+                            mesh.vertices[footing_vertex+i].position[1]=static_cast<float>(heights[i]);
+                        for(std::size_t i=0;i<8;++i) {
+                            mesh.vertices[footing_vertex+i].color[0]=.36F;
+                            mesh.vertices[footing_vertex+i].color[1]=.37F;
+                            mesh.vertices[footing_vertex+i].color[2]=.36F;
+                        }
+                        append_oriented_box(mesh,cabinet_position.x,body_base,cabinet_position.y,
+                            direction.x,direction.y,scale*.25,scale*.18,scale*.78,
+                            profile_code,RoadRenderRoadsideProp,corridor::CorridorElementType::Separator);
+                        ++mesh.ground_equipment_count;
+                        break;
+                    }
                 }
             }
         }
@@ -2913,12 +3110,6 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 corridor::CorridorElementType::Separator, tunnel_visual);
             ++mesh.tunnel_portal_count;
         }
-    }
-    if (cutbacks != nullptr) {
-        if (cutbacks->from)
-            clip_road_pedestrian_surfaces(mesh, cutbacks->from->carriageway_exclusions);
-        if (cutbacks->to)
-            clip_road_pedestrian_surfaces(mesh, cutbacks->to->carriageway_exclusions);
     }
     if (terrain_heightfield != nullptr && infrastructure_alignment.complete) {
         append_road_earthwork_surfaces(mesh, points, elevations, distances,
