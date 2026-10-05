@@ -2,6 +2,15 @@
 
 ルートの `dev.bat` を共通入口にする。必要環境は従来どおりWindows、python3、CMake、MSVC。facadeは `scripts/dev.py` で既存コマンドへ委譲し、終了コードをそのまま返す。ビルド・テストの正本は **`build.bat test` / `web-ui-release`**。
 
+## PCとクラウドのGitHub同期
+
+リポジトリ直下の `cloud_upload.bat` と `cloud_download.bat` で、現在のブランチとその upstream を同期する。GitHub認証が済んでいることが前提。
+
+- `cloud_upload.bat`: 変更一覧を表示して確認後、作業ツリーの変更をすべてコミットし、upstreamへpushする。変更がない場合も、既存のローカルコミットをpushする。
+- `cloud_download.bat`: 作業ツリーがクリーンな場合にupstreamをpullし、ローカルだけのコミットがあればその上へrebaseする。未コミット変更がある場合は停止する。変更が競合した場合はrebaseが止まるので、競合を解決して `git rebase --continue`、または `git rebase --abort` を実行する。
+
+両方とも現在のブランチを表示する。クラウド側でも同じGitHubブランチを開いて作業する。pushが拒否された場合は、ダウンロードしてローカルコミットをupstreamの後ろへrebaseしてから再度アップロードする。強制pushや自動マージは行わない。
+
 | コマンド | 委譲先・内容 | 出力先 |
 | --- | --- | --- |
 | `dev.bat build` | `build.bat build` | `build/web-ui-release/` |
