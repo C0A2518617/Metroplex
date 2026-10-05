@@ -140,7 +140,8 @@ public:
         const terrain::TerrainHeightfield* terrain = nullptr,
         const graphics::RoadRenderBounds* render_bounds = nullptr,
         rail::RailServiceId selected_service = 0U,
-        std::uint32_t selected_trainset = ~0U) const;
+        std::uint32_t selected_trainset = ~0U,
+        const rail::StationPedestrianRuntime* pedestrians = nullptr) const;
 
     // Compatibility composition used by focused non-renderer tests.  Runtime
     // rendering should call the two methods above independently.

@@ -1,4 +1,5 @@
 #include "engine/graphics/rail_render.h"
+#include "engine/rail/station_pedestrian_runtime.h"
 #include "engine/graphics/train_selection.h"
 #include "engine/graphics/product_geometry.h"
 #include "engine/graphics/rail_station_local_access.h"
@@ -4440,9 +4441,9 @@ void append_rail_platform_exchange(RoadRenderMesh& mesh,const rail::RailNetwork&
 RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network,
     const rail::RailVehicleRuntime& runtime, const terrain::TerrainHeightfield* terrain,
     const RoadRenderBounds* render_bounds, rail::RailServiceId authored_service,
-    double fixed_tick_interpolation) {
+    double fixed_tick_interpolation, const rail::StationPedestrianRuntime* pedestrians) {
     return build_rail_service_train_visuals(network, runtime, terrain,
-        render_bounds, authored_service, 0U, ~0U, fixed_tick_interpolation);
+        render_bounds, authored_service, 0U, ~0U, fixed_tick_interpolation, 0U, ~0U, pedestrians);
 }
 
 RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network,
@@ -4450,8 +4451,16 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     const RoadRenderBounds* render_bounds, rail::RailServiceId authored_service,
     rail::RailServiceId hidden_service, std::uint32_t hidden_trainset,
     double fixed_tick_interpolation, rail::RailServiceId selected_service,
-    std::uint32_t selected_trainset) {
+    std::uint32_t selected_trainset, const rail::StationPedestrianRuntime* pedestrians) {
     RoadRenderMesh mesh;
+    // Managed stock stations must not fall back to fabricated old walkers or
+    // door exchange when the real access graph is blocked or disconnected.
+    const auto managed_station = [&](rail::RailStationId id) {
+        if (!pedestrians || id == 0U) return false;
+        const auto found = std::find_if(network.stations().begin(), network.stations().end(),
+            [&](const auto& station) { return station.id == id; });
+        return found != network.stations().end() && rail::rail_station_supports_modules(*found);
+    };
     const double interpolation = std::clamp(fixed_tick_interpolation, 0.0, 1.0);
     const auto smooth_fixed_tick_pose = [interpolation, &runtime](rail::RailVehiclePose& rendered,
         const rail::RailVehiclePose& reference) {
@@ -4600,7 +4609,8 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                 append_train_selection_outline(mesh, {car_pose->x, car_pose->z,
                     car_pose->elevation + rail_train_contact_height, car_pose->heading_radians,
                     car_length, 3.0, 4.15});
-            if(car_index==visual_car_count/2)
+            if(car_index==visual_car_count/2 &&
+                !managed_station(states[vehicle].dwelling_station_id))
                 append_rail_platform_exchange(mesh,network,states[vehicle],*car_pose,
                     car_length,visual_dwell_seconds);
         }
@@ -4621,6 +4631,7 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     const double activity_seconds = (static_cast<double>(activity_tick) +
         interpolation - 1.0) * 0.05;
     for (const auto& station : network.stations()) {
+        if (pedestrians && rail::rail_station_supports_modules(station)) continue;
         if (!station_in_bounds(network,station,render_bounds)) continue;
         const auto count = rail_station_passenger_visual_count(
             station.usage, station.waiting_passengers);

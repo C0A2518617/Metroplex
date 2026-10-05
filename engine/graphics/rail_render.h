@@ -15,6 +15,8 @@
 #include <unordered_map>
 #include <vector>
 
+namespace metroplex::rail { class StationPedestrianRuntime; }
+
 namespace metroplex::graphics {
 
 // Rail meshes share the basic road shader's semantic byte stream. Keep these
@@ -224,7 +226,8 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadRenderBounds* render_bounds = nullptr,
     rail::RailServiceId authored_service = 0U,
-    double fixed_tick_interpolation = 1.0);
+    double fixed_tick_interpolation = 1.0,
+    const rail::StationPedestrianRuntime* pedestrians = nullptr);
 
 // Cab view omits the occupied consist; selection adds a tiny outline using
 // the already-resolved visible car poses, without another route/topology pass.
@@ -239,7 +242,8 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     std::uint32_t hidden_trainset,
     double fixed_tick_interpolation = 1.0,
     rail::RailServiceId selected_service = 0U,
-    std::uint32_t selected_trainset = ~0U);
+    std::uint32_t selected_trainset = ~0U,
+    const rail::StationPedestrianRuntime* pedestrians = nullptr);
 
 // Construction-only preview. It deliberately does not touch RailNetwork;
 // the authoritative edge is still created by the click handler. A point

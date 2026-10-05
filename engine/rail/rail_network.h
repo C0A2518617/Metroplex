@@ -946,6 +946,8 @@ public:
     [[nodiscard]] std::span<const RailNode> nodes() const noexcept { return nodes_; }
     [[nodiscard]] std::span<const RailEdge> edges() const noexcept { return edges_; }
     [[nodiscard]] std::span<const RailStation> stations() const noexcept { return stations_; }
+    // Read-only preview identity; deleted IDs are not reused.
+    [[nodiscard]] RailStationId next_station_id() const noexcept { return next_station_id_; }
     [[nodiscard]] std::span<const RailDepot> depots() const noexcept { return depots_; }
     [[nodiscard]] std::span<const RailService> services() const noexcept { return services_; }
     [[nodiscard]] bool depot_has_physical_connection(RailDepotId depot) const noexcept;

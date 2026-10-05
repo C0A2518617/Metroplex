@@ -6,6 +6,8 @@
 #include "engine/transport/road_corridor.h"
 
 #include <algorithm>
+#include <bit>
+#include <numeric>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -1212,11 +1214,11 @@ void append_road_junction_wires(RoadRenderMesh& mesh,
     }
 }
 
-RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& source,
+static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment, const transport::RoadSegmentTrafficStats* traffic,
     const terrain::TerrainHeightfield* terrain_heightfield, const corridor::RuntimeCorridorType* runtime_override,
     CorridorRenderLod lod, const RoadSegmentCutbacks* cutbacks,
-    std::span<const RoadDrivewayAccess> driveway_accesses) {
+    std::span<const RoadDrivewayAccess> driveway_accesses,std::vector<RoadPedestrianRamp>* pedestrian_ramps) {
     const CityDetailTuningScope tuning_scope;
     const auto detail_tuning=city_detail_tuning();
     RoadRenderMesh mesh;
@@ -1363,6 +1365,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 (structural_profile.complete && structure_at(structural_profile, station) !=
                     transport::RoadStructuralType::Surface)) continue;
             driveway_openings.push_back({station, half_width, lateral < 0.0 ? -1.0 : 1.0});
+            if(pedestrian_ramps)pedestrian_ramps->push_back({station-half_width-driveway_transition,
+                station+half_width+driveway_transition,lateral<0.?-1.:1.});
         }
     }
     const auto driveway_height = [&](double station, double side) {
@@ -3135,6 +3139,13 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     return mesh;
 }
 
+RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& segment,const transport::RoadSegmentTrafficStats* traffic,
+    const terrain::TerrainHeightfield* terrain,const corridor::RuntimeCorridorType* runtime,
+    CorridorRenderLod lod,const RoadSegmentCutbacks* cutbacks,std::span<const RoadDrivewayAccess> driveways) {
+    return build_road_segment_mesh_with_pedestrian_metadata(source,segment,traffic,terrain,runtime,lod,cutbacks,driveways,nullptr);
+}
+
 namespace {
 void update_driveway_accesses(std::span<const RoadDrivewayAccess> accesses,
     std::unordered_map<transport::RoadSegmentId, std::vector<RoadDrivewayAccess>>& current,
@@ -4062,6 +4073,161 @@ double road_camera_maximum_pitch_for_world_height(double world_height) noexcept 
     const auto eased = linear * linear * (3.0 - 2.0 * linear);
     return road_camera_maximum_pitch +
         (road_camera_distant_maximum_pitch - road_camera_maximum_pitch) * eased;
+}
+
+namespace {
+constexpr std::size_t pedestrian_obstacle_cache_capacity=64U;
+constexpr std::size_t pedestrian_obstacle_limit=2048U;
+constexpr std::size_t pedestrian_mesh_vertex_limit=200000U;
+constexpr std::uint32_t physical_road_prop_flags=RoadRenderGuardrail|RoadRenderPedestrianFence|
+    RoadRenderStreetLight|RoadRenderTrafficSignal|RoadRenderRoadsideProp;
+
+bool fit_pedestrian_obstacle(RoadPedestrianObstacle& obstacle,
+    std::vector<std::array<double,2>>& points) {
+    std::sort(points.begin(),points.end());points.erase(std::unique(points.begin(),points.end()),points.end());
+    if(points.empty())return false;
+    if(points.size()==1U) {
+        obstacle.center_x=points.front()[0];obstacle.center_z=points.front()[1];
+        obstacle.width=obstacle.depth=.001;return true;
+    }
+    const auto cross=[](const auto& a,const auto& b,const auto& c) {
+        return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    };
+    std::vector<std::array<double,2>> hull(points.size()*2U);std::size_t count=0;
+    for(const auto p:points) {
+        while(count>=2U && cross(hull[count-2U],hull[count-1U],p)<=0.)--count;
+        hull[count++]=p;
+    }
+    const auto lower=count+1U;
+    for(std::size_t i=points.size()-1U;i>0U;--i) {
+        const auto p=points[i-1U];
+        while(count>=lower && cross(hull[count-2U],hull[count-1U],p)<=0.)--count;
+        hull[count++]=p;
+    }
+    hull.resize(count-1U);
+    if(hull.size()>256U)return false;
+    const auto origin=hull.front();double best=std::numeric_limits<double>::infinity();
+    for(std::size_t i=0;i<hull.size();++i) {
+        const auto a=hull[i],b=hull[(i+1U)%hull.size()];
+        const double length=std::hypot(b[0]-a[0],b[1]-a[1]);if(length<=1.e-12)continue;
+        const double c=(b[0]-a[0])/length,s=(b[1]-a[1])/length;
+        double lo_u=0.,hi_u=0.,lo_v=0.,hi_v=0.;
+        for(const auto p:hull) {
+            const double x=p[0]-origin[0],z=p[1]-origin[1],u=x*c+z*s,v=-x*s+z*c;
+            lo_u=std::min(lo_u,u);hi_u=std::max(hi_u,u);lo_v=std::min(lo_v,v);hi_v=std::max(hi_v,v);
+        }
+        const double area=(hi_u-lo_u)*(hi_v-lo_v);if(area>=best)continue;
+        best=area;const double u=(lo_u+hi_u)*.5,v=(lo_v+hi_v)*.5;
+        obstacle.center_x=origin[0]+c*u-s*v;obstacle.center_z=origin[1]+s*u+c*v;
+        obstacle.width=std::max(.001,hi_u-lo_u+1.e-5);obstacle.depth=std::max(.001,hi_v-lo_v+1.e-5);
+        obstacle.rotation=std::atan2(s,c);
+    }
+    return std::isfinite(best);
+}
+
+bool collect_pedestrian_obstacles(const RoadRenderMesh& mesh,RoadPedestrianObstacles& result) {
+    if(mesh.vertices.size()>pedestrian_mesh_vertex_limit || mesh.indices.size()>1200000U || mesh.indices.size()%3U)return false;
+    result.source_vertices+=mesh.vertices.size();
+    if(result.source_vertices>pedestrian_mesh_vertex_limit*2U)return false;
+    std::vector<std::uint32_t> parents(mesh.vertices.size());std::iota(parents.begin(),parents.end(),0U);
+    const auto root=[&](std::uint32_t id) {
+        while(parents[id]!=id){parents[id]=parents[parents[id]];id=parents[id];}return id;
+    };
+    for(std::size_t i=0;i<mesh.indices.size();i+=3U) {
+        const auto a=mesh.indices[i],b=mesh.indices[i+1],c=mesh.indices[i+2];
+        if(a>=mesh.vertices.size()||b>=mesh.vertices.size()||c>=mesh.vertices.size())return false;
+        if(!(mesh.vertices[a].road_flags&physical_road_prop_flags) ||
+            !(mesh.vertices[b].road_flags&physical_road_prop_flags) || !(mesh.vertices[c].road_flags&physical_road_prop_flags))continue;
+        parents[root(b)]=root(a);parents[root(c)]=root(a);
+    }
+    std::unordered_map<std::uint32_t,std::size_t> components;
+    const auto first_obstacle=result.obstacles.size();
+    std::vector<std::vector<std::array<double,2>>> projected;
+    for(std::uint32_t i=0;i<mesh.vertices.size();++i) {
+        const auto& vertex=mesh.vertices[i];if(!(vertex.road_flags&physical_road_prop_flags))continue;
+        if(!std::isfinite(vertex.position[0])||!std::isfinite(vertex.position[1])||!std::isfinite(vertex.position[2]))return false;
+        const auto [entry,inserted]=components.try_emplace(root(i),result.obstacles.size());
+        if(inserted) {
+            if(result.obstacles.size()>=pedestrian_obstacle_limit)return false;
+            RoadPedestrianObstacle obstacle;
+            for(unsigned axis=0;axis<3;++axis)obstacle.minimum[axis]=obstacle.maximum[axis]=vertex.position[axis];
+            result.obstacles.push_back(obstacle);projected.emplace_back();
+        } else for(unsigned axis=0;axis<3;++axis) {
+            auto& obstacle=result.obstacles[entry->second];
+            obstacle.minimum[axis]=std::min(obstacle.minimum[axis],double(vertex.position[axis]));
+            obstacle.maximum[axis]=std::max(obstacle.maximum[axis],double(vertex.position[axis]));
+        }
+        projected[entry->second-first_obstacle].push_back({vertex.position[0],vertex.position[2]});
+    }
+    for(std::size_t i=0;i<projected.size();++i)
+        if(!fit_pedestrian_obstacle(result.obstacles[first_obstacle+i],projected[i]))return false;
+    return true;
+}
+void pedestrian_hash(std::uint64_t& hash,std::uint64_t part){hash^=part;hash*=1099511628211ULL;}
+void pedestrian_hash_double(std::uint64_t& hash,double part){pedestrian_hash(hash,std::bit_cast<std::uint64_t>(part));}
+}
+
+RoadPedestrianObstacles query_road_pedestrian_obstacles(const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& segment,const terrain::TerrainHeightfield* terrain,
+    std::span<const transport::RoadSegmentCorridorBinding> bindings,std::span<const RoadDrivewayAccess> driveways) {
+    // Never satisfy a detached/stale copy from an ID-only cache hit.
+    if(source.find_segment(segment.id)!=&segment)return {};
+    using Key=std::array<std::uint64_t,7>;
+    struct Entry{Key key{};RoadPedestrianObstacles value;};
+    // Only physical metadata survives the call. No mesh/page/source pointers
+    // are retained, so deletion, new worlds and eviction cannot dangle assets.
+    static thread_local std::vector<Entry> cache;
+    std::uint64_t binding_hash=1469598103934665603ULL,driveway_hash=binding_hash,terrain_hash=binding_hash;
+    for(const auto& binding:bindings){pedestrian_hash(binding_hash,binding.segment_id);pedestrian_hash(binding_hash,binding.runtime?binding.runtime->content_hash:0);}
+    for(const auto& driveway:driveways)if(driveway.segment_id==segment.id) {
+        pedestrian_hash(driveway_hash,driveway.segment_id);pedestrian_hash_double(driveway_hash,driveway.center.x);
+        pedestrian_hash_double(driveway_hash,driveway.center.y);pedestrian_hash_double(driveway_hash,driveway.width);
+    }
+    if(terrain) {
+        const auto& config=terrain->config();pedestrian_hash(terrain_hash,terrain->render_revision());
+        pedestrian_hash(terrain_hash,reinterpret_cast<std::uintptr_t>(terrain));
+        pedestrian_hash(terrain_hash,static_cast<std::uint64_t>(config.fixture));pedestrian_hash(terrain_hash,config.seed);
+        pedestrian_hash(terrain_hash,config.generator_version);pedestrian_hash_double(terrain_hash,config.amplitude);
+        pedestrian_hash_double(terrain_hash,config.frequency);pedestrian_hash_double(terrain_hash,config.water_level);
+        pedestrian_hash_double(terrain_hash,config.sample_spacing);pedestrian_hash(terrain_hash,config.resolution);
+    }
+    const Key key{source.change_stamp(),segment.id,terrain_hash,binding_hash,driveway_hash,city_detail_tuning_revision(),2U};
+    for(const auto& entry:cache)if(entry.key==key){auto result=entry.value;result.cache_hit=true;return result;}
+    RoadPedestrianObstacles result;
+    const auto remember=[&]() {
+        if(cache.size()>=pedestrian_obstacle_cache_capacity)cache.erase(cache.begin());
+        cache.push_back({key,result});return result;
+    };
+    const auto* from=source.find_node(segment.from_node);const auto* to=source.find_node(segment.to_node);
+    if(!terrain || !from || !to || source.find_segment(segment.id)!=&segment ||
+        source.node_degree(segment.from_node)>8U || source.node_degree(segment.to_node)>8U || segment.geometry.size()>256U)return remember();
+    const auto points=transport::segment_centerline(segment,from->position,to->position);
+    const double length=transport::polyline_length(points);
+    if(points.size()>256U || !std::isfinite(length) || length<=0. || length>512.)return remember();
+    RoadCorridorRuntimeMap runtime_map;
+    for(const auto& binding:bindings) {
+        if(!binding.runtime || !binding.runtime->content_hash || binding.runtime->domain!=corridor::CorridorDomain::Road)return remember();
+        runtime_map.emplace(binding.segment_id,binding.runtime);
+    }
+    RoadSegmentCutbacks cutbacks;
+    for(const auto* node:{from,to}) {
+        const auto junction=build_road_junction_geometry(source,*node,terrain,&runtime_map,CorridorRenderLod::Near);
+        if(!collect_pedestrian_obstacles(junction.mesh,result))return remember();
+        for(const auto& approach:junction.approaches)if(approach.segment_id==segment.id) {
+            if(approach.at_from_node)cutbacks.from=approach.cutback;else cutbacks.to=approach.cutback;
+        }
+    }
+    const auto binding=runtime_map.find(segment.id);
+    std::vector<RoadDrivewayAccess> selected_driveways;
+    for(const auto& driveway:driveways)if(driveway.segment_id==segment.id)selected_driveways.push_back(driveway);
+    if(selected_driveways.size()>128U)return remember();
+    const auto mesh=build_road_segment_mesh_with_pedestrian_metadata(source,segment,nullptr,terrain,
+        binding==runtime_map.end()?nullptr:binding->second,CorridorRenderLod::Near,&cutbacks,selected_driveways,&result.driveway_ramps);
+    if(mesh.vertices.empty() || !collect_pedestrian_obstacles(mesh,result))return remember();
+    result.minimum_station_metres=cutbacks.from?cutbacks.from->distance:0.;
+    result.maximum_station_metres=length-(cutbacks.to?cutbacks.to->distance:0.);
+    result.complete=result.maximum_station_metres>result.minimum_station_metres;
+    return remember();
 }
 
 } // namespace metroplex::graphics

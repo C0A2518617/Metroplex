@@ -1,3 +1,4 @@
+#include "engine/rail/station_pedestrian_runtime.h"
 #include "engine/app/rail_vertical_slice.h"
 #include "engine/graphics/train_selection.h"
 #include "engine/graphics/asset_preview.h"
@@ -820,7 +821,7 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
     std::uint32_t hidden_trainset,
     double fixed_tick_interpolation, const terrain::TerrainHeightfield* terrain,
     const graphics::RoadRenderBounds* render_bounds, rail::RailServiceId selected_service,
-    std::uint32_t selected_trainset) const {
+    std::uint32_t selected_trainset, const rail::StationPedestrianRuntime* pedestrians) const {
     if (metrics != nullptr) *metrics = {};
     train_mesh = {};
     if (train_visible_) {
@@ -897,7 +898,11 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                         train_document_.cars[car].length, 3.0, 4.15});
                 }
             }
-            if(!car_placements.empty()) {
+            const bool managed_station = pedestrians && std::any_of(network.stations().begin(),
+                network.stations().end(), [&](const auto& station) {
+                    return station.id == states[index].dwelling_station_id && rail::rail_station_supports_modules(station);
+                });
+            if(!car_placements.empty() && !managed_station) {
                 const auto middle=car_placements.size()/2;
                 auto exchange_pose=poses[index];
                 exchange_pose.x=car_placements[middle].x;

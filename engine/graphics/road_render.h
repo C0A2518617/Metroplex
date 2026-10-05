@@ -543,6 +543,38 @@ struct RoadDebugColor {
     const RoadSegmentCutbacks* cutbacks = nullptr,
     std::span<const RoadDrivewayAccess> driveway_accesses = {});
 
+// Physical furniture bounds extracted from the actual Near producer triangles.
+// Kept separate from mesh/GPU ABI, world persistence and camera-dependent LOD.
+struct RoadPedestrianObstacle {
+    std::array<double,3> minimum{}, maximum{}; // World AABB: broad-phase/evidence only.
+    // Tight projected minimum-area rectangle of this component's actual
+    // vertices. Preserve long thin fences at arbitrary road rotations.
+    double center_x=0., center_z=0., width=0., depth=0., rotation=0.;
+};
+struct RoadPedestrianRamp {
+    double first_station_metres = 0., last_station_metres = 0., side = 0.;
+};
+struct RoadPedestrianObstacles {
+    bool complete = false, cache_hit = false;
+    double minimum_station_metres = 0., maximum_station_metres = 0.;
+    std::size_t source_vertices = 0U;
+    std::vector<RoadPedestrianObstacle> obstacles;
+    std::vector<RoadPedestrianRamp> driveway_ramps;
+};
+// Bounded metadata-only cache; a cold request uses the same supported prop
+// producer and native junction cutbacks as RoadRenderPageCache. Oversized or
+// invalid input returns complete=false, never an unsafe empty-obstacle answer.
+// Limits: 512 m/256 centerline points, degree 8 per endpoint, 128 driveways,
+// 200k vertices per mesh/400k total, 2048 components, 256 hull corners, 64 cached roads.
+// Accepted driveway ramp intervals come directly from the producer; clients
+// without ramp-floor support must reject intersecting paths on that side.
+// The segment must be the source-owned reference; detached/stale copies fail closed.
+[[nodiscard]] RoadPedestrianObstacles query_road_pedestrian_obstacles(
+    const transport::RoadNetworkSource&, const transport::RoadSourceSegment&,
+    const terrain::TerrainHeightfield*,
+    std::span<const transport::RoadSegmentCorridorBinding> bindings = {},
+    std::span<const RoadDrivewayAccess> driveway_accesses = {});
+
 class RoadRenderCache {
 public:
     void set_driveway_accesses(std::span<const RoadDrivewayAccess> accesses);

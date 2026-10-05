@@ -86,6 +86,9 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/async_parcel_dressing.cpp
     engine/graphics/rail_render.cpp
     engine/graphics/rail_station_information.cpp
+    engine/graphics/station_pedestrian_render.cpp
+    engine/rail/station_pedestrian_routes.cpp
+    engine/rail/station_pedestrian_runtime.cpp
     engine/graphics/road_visuals.cpp
     engine/graphics/civic_facility_render.cpp
     engine/graphics/utility_facility_render.cpp
@@ -646,7 +649,7 @@ target_link_libraries(metroplex_train_announcements_tests PRIVATE metroplex_engi
 
 add_executable(metroplex_rail_upgrade_tests tests/rail_upgrade_tests.cpp)
 target_link_libraries(metroplex_rail_upgrade_tests PRIVATE metroplex_engine)
-foreach(station_regression IN ITEMS station_boarding_geometry station_site_reservation train_formation_clearance station_civic_save station_equipment station_boundary station_steel_detail station_expansion_geometry rail_station_extension station_extension_preview station_paid_access station_boarding_marks station_photo_details station_catenary_detail station_polish_geometry station_mesh_allocation station_module station_module_geometry station_module_integration station_information)
+foreach(station_regression IN ITEMS station_boarding_geometry station_site_reservation train_formation_clearance station_civic_save station_equipment station_boundary station_steel_detail station_expansion_geometry rail_station_extension station_extension_preview station_paid_access station_boarding_marks station_photo_details station_catenary_detail station_polish_geometry station_mesh_allocation station_module station_module_geometry station_module_integration station_information station_pedestrian_routes station_pedestrian_runtime station_pedestrian_render station_pedestrian_geometry station_pedestrian_integration)
     add_executable(metroplex_${station_regression}_tests tests/${station_regression}_tests.cpp)
     target_link_libraries(metroplex_${station_regression}_tests PRIVATE metroplex_engine)
     if(BUILD_TESTING)

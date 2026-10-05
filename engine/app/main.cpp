@@ -109,7 +109,11 @@
 #include "engine/app/rail_screen_snap.h"
 #include "engine/app/station_extension_preview.h"
 #include "engine/app/station_module_preview.h"
+#include "engine/app/station_pedestrian_placement.h"
 #include "engine/graphics/rail_station_information.h"
+#include "engine/graphics/rail_station_local_access.h"
+#include "engine/graphics/station_pedestrian_render.h"
+#include "engine/rail/station_pedestrian_runtime.h"
 #include "engine/graphics/rail_station_module_geometry.h"
 #include "engine/app/station_extension_ui.h"
 #include "engine/rail/rail_vertical_alignment.h"
@@ -4524,6 +4528,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         app::PopulationCityLandscapeMetrics population_city_landscape_metrics{};
         std::vector<graphics::RoadDrivewayAccess> city_driveway_accesses;
+        std::uint64_t city_driveway_revision = 1U;
         std::shared_ptr<const std::vector<graphics::RoadDrivewayAccess>> city_driveway_access_snapshot;
         bool city_driveway_accesses_dirty = false;
         graphics::ParcelLifeDressingMetrics parcel_life_dressing_metrics{};
@@ -4594,6 +4599,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     population_city_landscape_metrics = landscape.metrics;
                     if (city_driveway_accesses != landscape.driveway_accesses) {
                         city_driveway_accesses = std::move(landscape.driveway_accesses);
+                        ++city_driveway_revision;
                         city_driveway_access_snapshot=std::make_shared<const std::vector<graphics::RoadDrivewayAccess>>(
                             city_driveway_accesses);
                         road_cache.set_driveway_accesses(city_driveway_accesses);
@@ -4619,6 +4625,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     next_landscape = {};
                     if (!city_driveway_accesses.empty()) {
                         city_driveway_accesses.clear();
+                        ++city_driveway_revision;
                         city_driveway_access_snapshot.reset();
                         road_cache.set_driveway_accesses({});
                         city_driveway_accesses_dirty = true;
@@ -6089,6 +6096,60 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // runtime as authored trains. The renderer consumes these poses rather
         // than maintaining a second, station-blind timetable animation.
         rail::RailVehicleRuntime generic_rail_vehicle_runtime;
+        // Bounded visual representatives follow aggregate demand and the same
+        // fixed simulation clock as trains. No pedestrian state is serialized.
+        rail::StationPedestrianRuntime station_pedestrians;
+        std::uint64_t station_pedestrian_corridor_revision = 0U;
+        std::uint64_t uploaded_station_pedestrian_revision =
+            std::numeric_limits<std::uint64_t>::max();
+        std::optional<graphics::RoadRenderBounds> uploaded_station_pedestrian_bounds;
+        graphics::RoadRenderMesh cached_station_pedestrian_mesh;
+        const auto append_station_pedestrian_inspection = [&](ui::InspectionModel& model,
+            const rail::RailStation& station, graphics::CorridorRenderLod lod) {
+            const auto statuses = station_pedestrians.station_status();
+            const auto status = std::find_if(statuses.begin(), statuses.end(),
+                [&](const auto& candidate) { return candidate.station_id == station.id; });
+            const auto representatives = status == statuses.end() ? 0U : status->agents;
+            const auto station_cap = lod == graphics::CorridorRenderLod::Near ?
+                graphics::maximum_station_pedestrians_per_station_near :
+                lod == graphics::CorridorRenderLod::Medium ?
+                    graphics::maximum_station_pedestrians_per_station_medium : 0U;
+            const auto scene_cap = lod == graphics::CorridorRenderLod::Near ?
+                graphics::maximum_station_pedestrians_near :
+                lod == graphics::CorridorRenderLod::Medium ?
+                    graphics::maximum_station_pedestrians_medium : 0U;
+            model.rows.push_back({"Pedestrians", std::format(
+                "{} representatives; visible cap {}/station, {} total",
+                representatives, station_cap, scene_cap)});
+            std::string access = "Unsupported station";
+            if (status != statuses.end()) {
+                switch (status->support) {
+                case rail::StationPedestrianSupport::Connected:
+                    access = status->ground_approach ?
+                        (status->unpaved_approach ?
+                            std::format("Sidewalk + {:.1f} m unpaved approach", status->ground_approach_metres) :
+                            std::format("Sidewalk + {:.1f} m existing paved approach", status->ground_approach_metres)) :
+                        "Connected sidewalk"; break;
+                case rail::StationPedestrianSupport::WaitingFallback:
+                    access = "Unconnected; waiting-only fallback"; break;
+                case rail::StationPedestrianSupport::NoSidewalk:
+                    access = "Unconnected; no safe sidewalk approach"; break;
+                case rail::StationPedestrianSupport::Blocked:
+                    access = "Blocked sidewalk access"; break;
+                case rail::StationPedestrianSupport::UnsupportedLayout:
+                    access = "Unsupported station layout"; break;
+                case rail::StationPedestrianSupport::InvalidRoutes:
+                    access = "Blocked; invalid pedestrian route"; break;
+                case rail::StationPedestrianSupport::NoKnownFormation:
+                    access = "Blocked; no compatible train formation"; break;
+                default:
+                    access = "Blocked pedestrian access"; break;
+                }
+            } else if (graphics::local_station_access::enabled(station) && station.platforms == 2U) {
+                access = "Blocked; presentation station limit";
+            }
+            model.rows.push_back({"Pedestrian access", std::move(access)});
+        };
         const auto rail_preset_root = runtime_paths.user_data_root / "assets" / "rail_presets";
         const auto station_preset_artifact = rail_preset_root / "surface_side_platform.mstation";
         const auto train_preset_artifact = rail_preset_root / "orange_line_commuter.mtrain";
@@ -10097,6 +10158,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             ++station_extension_revision;
             player_ui.station_extension_active = player_ui.station_extension_valid = false;
             station_information_cache.invalidate();
+            station_pedestrians.reset();
             utility_coverage_cache_invalidated = true;
             history_road_snapshot.clear();
             history_terrain_snapshot.clear();
@@ -10645,6 +10707,92 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             return obstacles;
         };
+        std::vector<building::ParcelFootprint> station_pedestrian_obstacles;
+        std::optional<std::uint64_t> station_pedestrian_building_revision;
+        std::uint64_t station_pedestrian_obstacle_key = 0U;
+        std::uint64_t station_pedestrian_obstacle_revision = 0U;
+        bool station_pedestrian_obstacles_valid = false;
+        const auto synchronize_station_pedestrians = [&] {
+            // A city without the supported stock station needs no citywide
+            // footprint snapshot. Aggregate waiting remains authoritative.
+            const bool needs_obstacles = std::any_of(rail_network.stations().begin(),
+                rail_network.stations().end(), [](const auto& station) {
+                    return graphics::local_station_access::enabled(station) && station.platforms == 2U;
+                });
+            if (needs_obstacles) {
+                const auto spatial_revision = parcel_buildings.spatial_revision();
+                std::uint64_t geometry_key = 1469598103934665603ULL;
+                const auto mix = [&](std::uint64_t value) {
+                    geometry_key = (geometry_key ^ value) * 1099511628211ULL;
+                };
+                const auto mix_number = [&](double value) {
+                    mix(std::bit_cast<std::uint64_t>(value));
+                };
+                mix(metro_edit_generation);
+                mix(news_session_revision);
+                for (const auto& facility : visual_civic.facilities()) {
+                    mix(facility.id);
+                    mix(static_cast<std::uint64_t>(facility.service));
+                    mix_number(facility.x); mix_number(facility.z);
+                    mix_number(facility.rotation);
+                }
+                mix(visual_civic.facilities().size());
+                for (const auto& facility : utility_facility_placements) {
+                    mix(facility.id);
+                    mix_number(facility.x); mix_number(facility.z);
+                    mix_number(facility.width); mix_number(facility.depth);
+                    mix_number(facility.rotation);
+                }
+                mix(utility_facility_placements.size());
+                for (const auto& depot : rail_network.depots()) {
+                    mix(depot.id);
+                    mix_number(depot.x); mix_number(depot.z);
+                    mix_number(depot.heading_radians);
+                }
+                mix(rail_network.depots().size());
+                // Mutable access invalidates the fast path rather than hiding
+                // a later obstacle edit. Normal read-only inspection preserves
+                // the precise spatial revision, so it never scans buildings.
+                if (!station_pedestrian_obstacles_valid || !spatial_revision ||
+                    station_pedestrian_building_revision != spatial_revision ||
+                    station_pedestrian_obstacle_key != geometry_key) {
+                    station_pedestrian_obstacles.clear();
+                    station_pedestrian_obstacles.reserve(parcel_buildings.buildings().size() +
+                        visual_civic.facilities().size() + utility_facility_placements.size() +
+                        rail_network.depots().size());
+                    for (const auto& entity : parcel_buildings.buildings()) {
+                        if (entity.lifecycle == building::BuildingLifecycleState::Vacant ||
+                            entity.lifecycle == building::BuildingLifecycleState::Planned ||
+                            entity.lifecycle == building::BuildingLifecycleState::Demolished) continue;
+                        const auto footprint = occupied_building_footprint(entity);
+                        if (footprint.width > 0.0 && footprint.depth > 0.0)
+                            station_pedestrian_obstacles.push_back(footprint);
+                    }
+                    for (const auto& facility : visual_civic.facilities()) {
+                        const auto [width, depth] = civic_facility_dimensions(facility.service);
+                        station_pedestrian_obstacles.push_back({facility.x, facility.z,
+                            width, depth, facility.rotation});
+                    }
+                    for (const auto& facility : utility_facility_placements)
+                        station_pedestrian_obstacles.push_back({facility.x, facility.z,
+                            facility.width, facility.depth, facility.rotation});
+                    for (const auto& depot : rail_network.depots())
+                        station_pedestrian_obstacles.push_back(rail_depot_site(
+                            depot.x, depot.z, depot.heading_radians).footprint);
+                    station_pedestrian_building_revision = spatial_revision;
+                    station_pedestrian_obstacle_key = geometry_key;
+                    station_pedestrian_obstacles_valid = true;
+                    ++station_pedestrian_obstacle_revision;
+                }
+            }
+            const auto content_revision =
+                (station_pedestrian_obstacle_revision * 1099511628211ULL ^
+                    terrain_heightfield.render_content_hash()) * 1099511628211ULL ^
+                (rail_vertical_slice.static_visual_revision() * 1099511628211ULL ^
+                    station_pedestrian_corridor_revision) ^ city_driveway_revision;
+            station_pedestrians.synchronize(rail_network, road_source, terrain_heightfield,
+                content_revision, corridor_runtime.bindings(), station_pedestrian_obstacles, city_driveway_accesses);
+        };
         const auto zoning_exclusion_footprints = [&] {
             std::vector<land_use::ZoningRect> footprints;
             footprints.reserve(visual_civic.facilities().size() +
@@ -11079,6 +11227,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             ++station_extension_revision;
             player_ui.station_extension_active = player_ui.station_extension_valid = false;
             station_information_cache.invalidate();
+            station_pedestrians.reset();
             history_road_snapshot.clear();
             history_terrain_snapshot.clear();
             utility_coverage_cache_invalidated = true;
@@ -12941,6 +13090,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             cancel_station_module();
             cancel_station_extension();
             station_information_cache.invalidate();
+            station_pedestrians.reset();
             notification_feed = ui::NotificationFeed{};
             disasters = simulation::DisasterSystem{};
             disaster_presentation.reset();
@@ -18271,6 +18421,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else if (action == "save") {
                         corridor::CorridorAssetReference saved_reference{};
                         if (road_builder_editor.save(corridor_runtime, road_source, &saved_reference, &builder_error)) {
+                            // Re-authoring a sidewalk may change its band even
+                            // when no RoadNetworkSource segment was replaced.
+                            ++station_pedestrian_corridor_revision;
                             active_custom_road = saved_reference;
                             road_cache.set_corridor_bindings(corridor_runtime.bindings());
                             notification_feed.push("Road asset saved", ui::NotificationSeverity::Info, utility_tick);
@@ -22418,8 +22571,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         player_ui.active_option);
                     const auto station_base_cost = rail_station_cost_for_layout(station_layout);
                     rail::RailStation candidate{};
-                    candidate.id = 1U;
+                    candidate.id = rail_network.next_station_id();
                     candidate.layout = station_layout;
+                    candidate.elevation_mode = player_ui.active_option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
+                        player_ui.active_option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground :
+                        (player_ui.active_option == ui::UiControlId::RailStationLocal || player_ui.active_option == ui::UiControlId::RailStationCentral) ?
+                            rail_selected_elevation : rail::RailElevationMode::Surface;
                     candidate.x = cursor.x;
                     candidate.z = cursor.y;
                     candidate.passenger_capacity = station_layout == rail::RailStationLayout::CentralTenCar ?
@@ -22452,6 +22609,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         rail_station_placement_preview.footprint.rotation);
                     candidate.x = rail_station_placement_preview.footprint.x - relative_site.footprint.center_x;
                     candidate.z = rail_station_placement_preview.footprint.z - relative_site.footprint.center_z;
+                    const auto facing = app::station_entrance_facing_road_heading(candidate,
+                        rail_station_placement_preview.footprint.rotation, road_source, corridor_runtime.bindings());
+                    rail_station_placement_preview.footprint.rotation = facing;
+                    rail_station_placement_preview.aligned_rotation = facing;
+                    // Axis is unchanged by a half-turn; recompute the asymmetric
+                    // origin from the actual next station ID and selected face.
+                    candidate.x = candidate.z = 0.0;
+                    const auto facing_site = rail::rail_station_site_layout(candidate, facing);
+                    candidate.x = rail_station_placement_preview.footprint.x - facing_site.footprint.center_x;
+                    candidate.z = rail_station_placement_preview.footprint.z - facing_site.footprint.center_z;
                     rail_station_placement_origin = {candidate.x, candidate.z};
                     rail_station_placement_site = rail::rail_station_site_layout(candidate,
                         rail_station_placement_preview.footprint.rotation);
@@ -24991,6 +25158,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         rejected->service_id,
                         rail::rail_vehicle_bind_status_message(rejected->status));
                 }
+                // Route edits must be reflected while paused too. This is a
+                // revision-cached presentation sync, never a demand update.
+                synchronize_station_pedestrians();
                 frame_simulation_diagnostics = {};
                 const bool measure_simulation = render_benchmark || !perf_capture_path.empty();
                 if (measure_simulation && simulation_steps != 0U) {
@@ -25095,6 +25265,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (utility_tick % 20U == 0U) refresh_rail_demand();
                         rail_vertical_slice.tick(rail_network);
                         (void)generic_rail_vehicle_runtime.tick(rail_network);
+                        const std::array<const rail::RailVehicleRuntime*, 2U> pedestrian_runtimes{
+                            &generic_rail_vehicle_runtime, rail_vertical_slice.train_vehicle_runtime()};
+                        station_pedestrians.tick(rail_network, pedestrian_runtimes);
                         if (train_cab_view) {
                             if (const auto pose = select_cab_pose()) {
                                 if (!perf_capture_path.empty() && train_cab_current_pose &&
@@ -25317,7 +25490,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 if (building.lifecycle != building::BuildingLifecycleState::Active &&
                                     building.lifecycle != building::BuildingLifecycleState::Declining)
                                     continue;
-                                const auto* parcel = parcel_buildings.find(building.parcel);
+                                const auto* parcel = std::as_const(parcel_buildings).find(building.parcel);
                                 if (!parcel || building.condition <= 0.0) continue;
                                 tenant_inputs.push_back({building.id, parcel->chunk_index,
                                     building.floor_area, building.use_shares});
@@ -26132,6 +26305,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 frame_phases.simulation_steps = simulation_steps;
                 last_simulation_ms = simulation_steps == 0U ? 0.0 :
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simulation_started).count();
+                // Construction and disasters can change clearance within a
+                // catch-up batch. Reject stale connectors before rendering.
+                synchronize_station_pedestrians();
                 post_sim_started = std::chrono::steady_clock::now();
                 frame_rail_slice_revision = rail_vertical_slice.revision();
                 frame_rail_static_slice_revision =
@@ -26848,13 +27024,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         &rail_render_bounds, rail_render_lod,
                         static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
                             frame_time.time_since_epoch()).count()));
+                // Apply crowd caps to the current view, not the large resident
+                // rail guard band; camera pans must also recheck while paused.
+                const bool pedestrian_bounds_changed = !uploaded_station_pedestrian_bounds ||
+                    uploaded_station_pedestrian_bounds->minimum_x != rail_required_bounds.minimum_x ||
+                    uploaded_station_pedestrian_bounds->minimum_y != rail_required_bounds.minimum_y ||
+                    uploaded_station_pedestrian_bounds->maximum_x != rail_required_bounds.maximum_x ||
+                    uploaded_station_pedestrian_bounds->maximum_y != rail_required_bounds.maximum_y;
+                const bool pedestrian_interpolation_active = player_ui.speed != ui::SimulationSpeed::Paused &&
+                    ui::screen_allows_simulation(player_ui.screen) &&
+                    std::any_of(station_pedestrians.agents().begin(), station_pedestrians.agents().end(), [](const auto& agent) {
+                        return agent.previous_position != agent.position ||
+                            agent.previous_heading_radians != agent.heading_radians ||
+                            agent.previous_gait_metres != agent.gait_metres ||
+                            agent.previous_stride_scale != agent.stride_scale ||
+                            agent.previous_left_foot_raise != agent.left_foot_raise ||
+                            agent.previous_right_foot_raise != agent.right_foot_raise;
+                    });
+                const bool pedestrian_visual_changed = pedestrian_bounds_changed || rail_lod_changed ||
+                    uploaded_station_pedestrian_revision != station_pedestrians.visual_revision() ||
+                    pedestrian_interpolation_active;
                 const bool rail_dynamic_train_visual_changed =
-                    station_information_changed ||
+                    station_information_changed || pedestrian_visual_changed ||
                     uploaded_train_selection_revision != train_selection.revision() ||
                     rail_train_visual_revision_changed || rail_service_visual_tick_changed ||
                     (!road_activity_async_enabled && rail_activity_visual_changed) ||
                     level_crossing_visual_changed || rail_network_changed || rail_bounds_changed ||
-                    rail_motion_interpolation_active || completed_road_activity.has_value() ||
+                    rail_lod_changed || rail_motion_interpolation_active || completed_road_activity.has_value() ||
                     road_activity_scene_changed;
                 const bool rail_world_changed = rail_network_changed ||
                     rail_static_slice_revision_changed || !graphics::metro_bounds_valid(cached_rail_render_bounds);
@@ -26943,7 +27139,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         rail_network, generic_rail_vehicle_runtime,
                         &terrain_heightfield, &rail_render_bounds, authored_service,
                         hidden_service, hidden_trainset, rail_visual_interpolation,
-                        selected_service, selected_trainset);
+                        selected_service, selected_trainset, &station_pedestrians);
                     frame_phases.train_generic_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now()-rail_train_mesh_build_started).count();
                     const auto train_authored_started = std::chrono::steady_clock::now();
@@ -26952,7 +27148,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (!rail_vertical_slice.build_train_visuals(asset_train_mesh, rail_network,
                             &train_metrics, hidden_service, hidden_trainset,
                             rail_visual_interpolation, &terrain_heightfield, &rail_render_bounds,
-                            selected_service, selected_trainset)) {
+                            selected_service, selected_trainset, &station_pedestrians)) {
                         core::log(core::LogLevel::Warning,
                             "Dynamic rail train mesh rejected; clearing the train overlay");
                         asset_train_mesh = {};
@@ -27005,6 +27201,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         cached_road_activity_bounds = road_activity_bounds;
                         cached_road_activity_visibility = road_activity_visibility;
                     }
+                    if (pedestrian_visual_changed) {
+                        cached_station_pedestrian_mesh = graphics::build_station_pedestrian_mesh(
+                            station_pedestrians,
+                            ui::screen_allows_simulation(player_ui.screen) ? rail_visual_interpolation : 1.0,
+                            &rail_required_bounds, rail_render_lod);
+                    }
+                    if (!append_rail_preview_mesh(train_mesh, cached_station_pedestrian_mesh))
+                        core::log(core::LogLevel::Warning,
+                            "Station pedestrians exceeded the dynamic overlay limit");
                     if (!append_rail_preview_mesh(train_mesh, station_information_cache.mesh()))
                         core::log(core::LogLevel::Warning,
                             "Station information exceeded the dynamic overlay limit");
@@ -27036,6 +27241,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     cached_rail_train_visual_revision =
                         rail_vertical_slice.train_visual_revision();
                     cached_rail_service_visual_tick = utility_tick;
+                    uploaded_station_pedestrian_revision = station_pedestrians.visual_revision();
+                    uploaded_station_pedestrian_bounds = rail_required_bounds;
                 }
                 const auto advisor_started = std::chrono::steady_clock::now();
                 if (last_advisor_tick != utility_tick || news_policy_dirty) {
@@ -28093,6 +28300,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 const auto entry = std::find_if(demand.begin(), demand.end(), [&](const auto& item) { return item.id == station->id; });
                                 web_inspection = ui::inspect_station(*station,
                                     rail_network.services(), entry != demand.end() ? &*entry : nullptr);
+                                append_station_pedestrian_inspection(web_inspection, *station, rail_render_lod);
                                 web_inspection_info_view = "DataRail";
                             }
                         } else if (selection.kind == ui::SelectionKind::Depot) {
@@ -30270,7 +30478,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     } else if (selection.kind == ui::SelectionKind::Station) {
                         const auto station = std::find_if(rail_network.stations().begin(), rail_network.stations().end(), [&](const auto& value) { return value.id == selection.id; });
-                        if (station != rail_network.stations().end()) { const auto model = ui::inspect_station(*station, rail_network.services()); management_title = model.title; management_storage = model.rows; for (const auto& reason : model.reasons) management_row("WHY", reason.cause + " / " + reason.action); }
+                        if (station != rail_network.stations().end()) {
+                            auto model = ui::inspect_station(*station, rail_network.services());
+                            append_station_pedestrian_inspection(model, *station, rail_render_lod);
+                            management_title = model.title;
+                            management_storage = std::move(model.rows);
+                            for (const auto& reason : model.reasons)
+                                management_row("WHY", reason.cause + " / " + reason.action);
+                        }
                     } else if (selection.kind == ui::SelectionKind::Depot) {
                         const auto depot = std::find_if(rail_network.depots().begin(), rail_network.depots().end(), [&](const auto& value) { return value.id == selection.id; });
                         if (depot != rail_network.depots().end()) { const auto model = ui::inspect_depot(*depot, rail_network.services()); management_title = model.title; management_storage = model.rows; }
