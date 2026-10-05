@@ -1,4 +1,6 @@
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/rail_station_static_equipment.h"
+#include "engine/graphics/rail_station_approach_indicator.h"
 
 #include <algorithm>
 #include <array>
@@ -66,7 +68,7 @@ void require_same_mesh(const graphics::RoadRenderMesh& first,
 struct DetailCounts { std::size_t equipment = 0, signs = 0, text = 0; };
 
 DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
-    const rail::RailStation& station, double heading) {
+    const rail::RailStation& station, double heading, graphics::CorridorRenderLod lod) {
     require(!mesh.vertices.empty(), "empty station mesh");
     require(mesh.structural_values.size() == mesh.vertices.size(), "semantic count mismatch");
     require(mesh.indices.size() % 3U == 0U, "incomplete triangle");
@@ -91,6 +93,28 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
     } else add_roof_segment(-canopy * .5, canopy * .5, 2U);
     constexpr auto detail_mask = graphics::rail_station_equipment_marker |
         graphics::rail_station_sign_structure_marker;
+    // Separate the new, explicitly owned equipment from the unchanged old
+    // budget. Match the small approach housing to its exact shared emitter,
+    // including position/material/colour, rather than exempting a broad region.
+    graphics::RoadRenderMesh approach_reference;
+    if(paid_local)for(unsigned platform=0;platform<station.platforms;++platform)
+        graphics::append_station_approach_housing({approach_reference,station.x,
+            station.elevation+(graphics::rail_station_boarding_height-.08),station.z,heading},
+            station,platform,lod);
+    const std::size_t approach_per_platform=lod==graphics::CorridorRenderLod::Near?152U:
+        lod==graphics::CorridorRenderLod::Medium?56U:0U;
+    require(approach_reference.vertices.size()<=approach_per_platform*station.platforms,
+        "new approach housing exceeded its separately scoped fixed-size budget");
+    std::size_t new_equipment=0,new_approach=0;
+    const auto matches_approach=[&](const graphics::RoadRenderVertex& vertex) {
+        return std::any_of(approach_reference.vertices.begin(),approach_reference.vertices.end(),
+            [&](const auto& other) {
+                return std::equal(std::begin(vertex.position),std::end(vertex.position),std::begin(other.position))&&
+                    std::equal(std::begin(vertex.color),std::end(vertex.color),std::begin(other.color))&&
+                    vertex.road_flags==other.road_flags&&vertex.asset_material==
+                        (other.asset_material|graphics::rail_station_platform_furniture_marker);
+            });
+    };
     DetailCounts counts;
     for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
         const auto& v = mesh.vertices[i];
@@ -101,6 +125,11 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
         else {
             counts.equipment += (v.asset_material & graphics::rail_station_equipment_marker) != 0;
             counts.signs += (v.asset_material & graphics::rail_station_sign_structure_marker) != 0;
+            if(v.asset_material&graphics::station_static_equipment::marker)
+                new_equipment+=((v.asset_material&graphics::rail_station_equipment_marker)!=0)+
+                    ((v.asset_material&graphics::rail_station_sign_structure_marker)!=0);
+            else if((v.asset_material&graphics::rail_station_sign_structure_marker)&&matches_approach(v))
+                ++new_approach;
         }
         if (!(v.asset_material & detail_mask)) continue;
         require(rail::rail_station_site_contains_point(site, v.position[0], v.position[2], .002),
@@ -228,8 +257,19 @@ DetailCounts check_geometry(const graphics::RoadRenderMesh& mesh,
         // The existing roof fittings also repeat once the original65m is extended.
         equipment_budget+=static_cast<std::size_t>(std::max(0.0,std::ceil((length-65.0)/9.0)))*128U;
     }
-    require(counts.equipment + counts.signs <= equipment_budget,
-        "structural detail exceeded scoped module budget: "+std::to_string(counts.equipment+counts.signs)+
+    const auto new_layout=graphics::station_static_equipment::layout(station);
+    const auto nameplates=static_cast<std::size_t>(std::count_if(new_layout.begin(),new_layout.end(),[](const auto& item) {
+        return item.kind==graphics::station_static_equipment::Kind::VerticalNameplate;
+    }));
+    // 1,906 reused vending vertices plus ticket/poster/EXIT shells; each pillar
+    // adds at most112 non-text band/plate vertices. Font runs remain independent.
+    require(new_equipment<=(paid_local?2200U+112U*nameplates:0U),
+        "new static equipment exceeded its independent per-module budget");
+    require(new_approach==approach_reference.vertices.size(),
+        "approach reference does not match all actual rendered housing vertices");
+    const auto legacy_detail=counts.equipment+counts.signs-new_equipment-new_approach;
+    require(legacy_detail<=equipment_budget,
+        "legacy structural detail exceeded unchanged scoped module budget: "+std::to_string(legacy_detail)+
         " > "+std::to_string(equipment_budget));
     return counts;
 }
@@ -259,7 +299,7 @@ void geometry_cases(const terrain::TerrainHeightfield& terrain) {
                         graphics::CorridorRenderLod::Medium, graphics::CorridorRenderLod::Far}) {
                     const auto hash = network.state_hash();
                     const auto mesh = graphics::build_rail_mesh(network, 0, &terrain, nullptr, nullptr, lod);
-                    counts[lod_index++] = check_geometry(mesh, network.stations().front(), effective_heading);
+                    counts[lod_index++] = check_geometry(mesh, network.stations().front(), effective_heading,lod);
                     const auto repeated = graphics::build_rail_mesh(network, 86'401.25, &terrain, nullptr, nullptr, lod);
                     require_same_mesh(mesh, repeated);
                     require(network.state_hash() == hash, "render mutated network state");

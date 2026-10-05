@@ -1,5 +1,6 @@
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/rail_station_boarding_marks.h"
+#include "engine/graphics/rail_station_static_equipment.h"
 
 #include <algorithm>
 #include <array>
@@ -249,13 +250,17 @@ void geometry_cases(const terrain::TerrainHeightfield&t){
         const auto id=n.add_station(24,16,"Photo details",t,2,rail::RailElevationMode::Surface,{},rail::RailStationLayout::LocalThreeCar,angle,length);
         require(id!=0,"station creation failed");const auto&s=n.stations().front();std::array<std::size_t,3> counts{};
         std::size_t near_text=0,near_access_nontext=0,near_other_nontext=0;
+        std::size_t near_new_text=0,near_new_nontext=0;
         for(auto lod:{graphics::CorridorRenderLod::Near,graphics::CorridorRenderLod::Medium,graphics::CorridorRenderLod::Far}){
             context="length="+std::to_string(length)+" heading="+std::to_string(angle)+" side="+std::to_string(parity)+" LOD="+std::to_string(int(lod));
             const auto hash=n.state_hash();const auto m=graphics::build_rail_mesh(n,0,&t,nullptr,nullptr,lod);require(n.state_hash()==hash,"photo details changed simulation state");
             const Probe p(m,s,angle);verify_material_locations(p,s,angle,lod);verify_terminal_supports(p,s,lod);verify_equipment_attachments(p,s,lod);counts[static_cast<unsigned>(lod)]=p.station_triangles;
             if(lod==graphics::CorridorRenderLod::Near)for(const auto&triangle:p.triangles){
                 if(triangle.code!=graphics::rail_station_visual_code)continue;
-                if(triangle.marker&graphics::rail_name_text_marker)++near_text;
+                if(triangle.marker&graphics::station_static_equipment::marker) {
+                    if(triangle.marker&graphics::rail_name_text_marker)++near_new_text;
+                    else ++near_new_nontext;
+                } else if(triangle.marker&graphics::rail_name_text_marker)++near_text;
                 else if(triangle.marker&graphics::rail_station_access_marker)++near_access_nontext;
                 else ++near_other_nontext;
             }
@@ -267,10 +272,22 @@ void geometry_cases(const terrain::TerrainHeightfield&t){
         // uncontrolled platform/structural growth. Measured 305 m fixture:
         // 24,980 text + 5,570 access framing/hardware + 90,396 other triangles.
         context="length="+std::to_string(length)+" heading="+std::to_string(angle)+" side="+std::to_string(parity)+" Near budgets";
-        require(near_text<=26000,"Near source-font text triangle budget exceeded");
+        const auto equipment=graphics::station_static_equipment::layout(s);
+        const auto nameplates=static_cast<std::size_t>(std::count_if(equipment.begin(),equipment.end(),[](const auto& item) {
+            return item.kind==graphics::station_static_equipment::Kind::VerticalNameplate;
+        }));
+        // Keep every old budget unchanged. Only the explicitly tagged new
+        // equipment enters these separately bounded categories. This fixture's
+        // added fixed labels measure2,336 triangles plus1,120 per nameplate;
+        // shells/reused vending measure3,537 plus168 per mounted plate/bands.
+        require(near_new_text<=2400U+1200U*nameplates,
+            "new static-equipment source-font text exceeded per-panel budget");
+        require(near_new_nontext<=3600U+168U*nameplates,
+            "new static-equipment bodies exceeded per-module triangle budget");
+        require(near_text<=26000,"Near legacy source-font text triangle budget exceeded");
         require(near_access_nontext<=6000,"Near access framing/hardware triangle budget exceeded");
         require(near_other_nontext<=91000,"Near non-access/non-text station triangle budget exceeded");
-        require(near_text+near_access_nontext+near_other_nontext==counts[0],"Near geometry budget categories do not reconcile");
+        require(near_text+near_access_nontext+near_other_nontext+near_new_text+near_new_nontext==counts[0],"Near geometry budget categories do not reconcile");
         require(counts[1]<50000&&counts[2]<6000,"Medium/Far station geometry budget exceeded");
     }
     std::cout<<"Photo detail geometry cases="<<cases<<" (counts are not FPS measurements)\n";

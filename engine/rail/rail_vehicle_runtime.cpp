@@ -127,6 +127,13 @@ struct RailVehicleRuntime::RoutePlan {
     std::vector<double> segment_start_metres;
     std::vector<double> segment_start_seconds;
     std::vector<double> stop_route_seconds;
+    struct StationPassage {
+        RailStationId station_id;
+        std::uint32_t track_index;
+        double route_metres, tail_clearance_metres;
+        bool stopping;
+    };
+    std::vector<StationPassage> station_passages;
 };
 
 RailVehicleRuntime::StationAnchor RailVehicleRuntime::station_anchor_at(
@@ -736,6 +743,34 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
         route_seconds += segment.length / std::min(segment.maximum_speed_metres_per_second,
             limited_speed_mps(candidate.motion.maximum_speed_kmh));
     }
+    // Derive encounters from the physical path, not just passenger stops. A
+    // through station omitted entirely from stop_points is still a hazard.
+    const auto add_passage = [&](const StationAnchor& anchor, double metres) {
+        if (!anchor.present) return;
+        const auto* station = find_station(network, anchor.station_id);
+        if (!station) return;
+        if (anchor.node_id != anchor.stop_node_id) {
+            // Pre-port routes may pass an unlisted station at its connected
+            // centre node. Selected stops already have an exact physical
+            // stop passage, so never duplicate their migration-link anchors.
+            if (!candidate.public_edges_are_double_track_centrelines ||
+                std::find(candidate.source_stops.begin(),candidate.source_stops.end(),anchor.station_id)!=candidate.source_stops.end()) return;
+            const auto* node=find_node(network,anchor.node_id);
+            if(!node || std::hypot(node->x-station->x,node->z-station->z)>2.5) return;
+        }
+        if (!candidate.station_passages.empty()) {
+            const auto& previous = candidate.station_passages.back();
+            if (previous.station_id == anchor.station_id && previous.track_index == anchor.track_index &&
+                std::abs(previous.route_metres - metres) < position_epsilon) return;
+        }
+        candidate.station_passages.push_back({anchor.station_id, anchor.track_index, metres,
+            (rail_station_spec(*station).platform_length + candidate.motion.train_length_metres) * .5,
+            station_is_scheduled_stop(candidate, anchor)});
+    };
+    add_passage(candidate.segments.front().start_station, 0.0);
+    for (std::size_t index = 0U; index < candidate.segments.size(); ++index)
+        add_passage(candidate.segments[index].end_station,
+            candidate.segment_start_metres[index] + candidate.segments[index].length);
     std::size_t timing_segment = 0U;
     for (const double metres : candidate.stop_route_metres) {
         while (timing_segment + 1U < candidate.segments.size() &&
@@ -960,6 +995,58 @@ std::vector<RailVehicleStopEstimate> RailVehicleRuntime::station_timeline(
         }
         result.push_back(row);
     }
+    return result;
+}
+
+std::vector<RailVehicleStationApproach> RailVehicleRuntime::station_approaches(
+    const RailNetwork& network, std::size_t vehicle_index,
+    std::span<const RailStationId> station_targets, double maximum_distance_metres) const {
+    std::vector<RailVehicleStationApproach> result;
+    if (station_targets.empty() || !std::isfinite(maximum_distance_metres) || maximum_distance_metres < 0.0 ||
+        vehicle_index >= states_.size() || vehicle_index >= poses_.size() || !poses_[vehicle_index].valid)
+        return result;
+    const auto& state = states_[vehicle_index];
+    const auto& pose = poses_[vehicle_index];
+    const auto& plan = plans_[vehicle_plan_indices_[vehicle_index]];
+    const auto* service = find_service(network, state.service_id);
+    if (!service || service->state != RailOperatingState::Active || service->assigned_trainsets == 0U ||
+        plan.trainsets != service->assigned_trainsets || state.route_index >= plan.segments.size() ||
+        state.status == RailVehicleStatus::RouteInvalid || state.status == RailVehicleStatus::ServiceInactive ||
+        state.status == RailVehicleStatus::TransitionLimitReached)
+        return result;
+    const double current = plan.segment_start_metres[state.route_index] + state.metres_along_route_edge;
+    const double direction = state.travelling_forward ? 1.0 : -1.0;
+    double next_stop_distance = std::numeric_limits<double>::infinity();
+    for (const auto& passage : plan.station_passages) {
+        const double distance = (passage.route_metres - current) * direction;
+        if (passage.stopping && distance > position_epsilon)
+            next_stop_distance = std::min(next_stop_distance, distance);
+    }
+    for (const auto& passage : plan.station_passages) {
+        const double distance = (passage.route_metres - current) * direction;
+        if (!std::isfinite(distance)) continue;
+        const bool stationary=pose.dwelling||state.terminal_stop_serviced;
+        // Reversal happens before terminal dwell, so occupied platform
+        // clearance is symmetric even though an approach is directional.
+        if (stationary ? (passage.stopping || std::abs(distance)>passage.tail_clearance_metres) :
+            (distance>maximum_distance_metres || distance>next_stop_distance+position_epsilon)) continue;
+        if (std::find(station_targets.begin(), station_targets.end(), passage.station_id) == station_targets.end()) continue;
+        // A stopped/starting terminal or any already-served stopping station
+        // is never an arriving train. Through trains remain warned until the
+        // rear of the formation clears the far end of the actual platform.
+        if (passage.stopping ? distance <= position_epsilon : distance < -passage.tail_clearance_metres) continue;
+        const auto track = plan.public_edges_are_double_track_centrelines ? state.trainset_index & 1U : passage.track_index;
+        const auto existing = std::find_if(result.begin(), result.end(), [&](const auto& value) {
+            return value.station_id == passage.station_id && value.track_index == track;
+        });
+        const RailVehicleStationApproach approach{passage.station_id, track, distance, passage.stopping};
+        if (existing == result.end()) result.push_back(approach);
+        else if (std::abs(distance) < std::abs(existing->distance_metres)) *existing = approach;
+    }
+    // Only a close encounter for a requested platform needs the expensive
+    // graph/stop binding validation. Stale geometry is never returned, and
+    // unrelated fleets allocate nothing or traverse their full route edges.
+    if (!result.empty() && !plan_matches_service(network, plan, *service)) result.clear();
     return result;
 }
 

@@ -2,6 +2,7 @@
 
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/rail_station_boarding_marks.h"
+#include "engine/graphics/rail_station_approach_indicator.h"
 
 #include <array>
 #include <cstdint>
@@ -50,9 +51,22 @@ struct RailStationInformationRow {
     bool dwelling = false;
 };
 
+enum class RailStationApproachStatus : std::uint8_t { Quiet, Stopping, Through };
+
+struct RailStationApproachIndicator {
+    RailStationInformationAnchor anchor;
+    bool enabled = false, lit = false;
+    RailStationApproachStatus status = RailStationApproachStatus::Quiet;
+    rail::RailServiceId service_id = 0U;
+    std::uint32_t trainset_index = 0U, track_index = 0U;
+    double distance_metres = 0.0;
+    std::string label; // Blank while quiet/unavailable, never a no-trains claim.
+};
+
 struct RailStationInformationBoard {
     RailStationInformationAnchor anchor;
     StationBoardingMarks boarding_marks;
+    RailStationApproachIndicator approach;
     RailStationInformationStatus status = RailStationInformationStatus::NoService;
     std::string line_name, direction, status_label;
     std::array<float,3> line_color{.25F,.52F,.60F};
@@ -63,6 +77,7 @@ struct RailStationInformationBoard {
 struct RailStationInformationSnapshot {
     std::vector<RailStationInformationBoard> boards;
     std::size_t vehicles_examined = 0U;
+    std::size_t approach_queries = 0U;
     bool truncated = false;
 };
 
@@ -70,7 +85,7 @@ struct RailStationInformationSnapshot {
 // boards. Caller inputs and returned text are bounded; no network state changes.
 [[nodiscard]] RailStationInformationSnapshot build_rail_station_information(
     const rail::RailNetwork&, std::span<const rail::RailVehicleRuntime* const>,
-    std::span<const RailStationInformationAnchor>);
+    std::span<const RailStationInformationAnchor>, std::uint64_t simulation_tick = 0U);
 [[nodiscard]] double rail_station_information_formation_elevation(
     const rail::RailNetwork&, const rail::RailStation&, const terrain::TerrainHeightfield*);
 [[nodiscard]] std::vector<RailStationInformationAnchor> rail_station_information_anchors(

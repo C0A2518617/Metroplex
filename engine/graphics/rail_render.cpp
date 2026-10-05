@@ -9,6 +9,9 @@
 #include "engine/graphics/rail_station_module_geometry.h"
 #include "engine/graphics/rail_station_information_anchor.h"
 #include "engine/graphics/rail_station_information.h"
+#include "engine/graphics/rail_station_static_equipment.h"
+#include "engine/graphics/rail_station_approach_indicator.h"
+#include "engine/graphics/parcel_life_dressing.h"
 #include "engine/transport/road_corridor.h"
 #include "engine/ui/font.h"
 #include "engine/ui/world_text.h"
@@ -967,7 +970,7 @@ void reserve_local_station_mesh(RoadRenderMesh& mesh, const rail::RailNetwork& n
         const double length = rail::rail_station_spec(station).platform_length;
         if (!std::isfinite(length) || length < 65.0 || length > 305.0) return;
         const auto metres = static_cast<std::size_t>(std::ceil(length));
-        const std::size_t station_vertices = near ? 27000U + 300U * metres :
+        const std::size_t station_vertices = near ? 25000U + 300U * metres :
             6000U + 135U * metres;
         const std::size_t station_indices = near ? 80000U + 1200U * metres :
             24000U + 510U * metres;
@@ -1009,6 +1012,47 @@ void reserve_local_station_mesh(RoadRenderMesh& mesh, const rail::RailNetwork& n
             return;
         vertex_count += name_vertices;
         index_count += name_indices;
+    }
+    // New fittings have fixed source geometry and bounded per-post instances.
+    // Count their cached lettering exactly instead of forcing a second vector
+    // doubling. The base hint above gives up 2k of its former unused 65m
+    // headroom; the measured fittings now have their own explicit allowance.
+    for (const auto& station : network.stations()) {
+        if (!station_in_bounds(network, station, bounds)) continue;
+        const auto items = station_static_equipment::layout(station);
+        const auto plates = static_cast<std::size_t>(std::count_if(items.begin(),items.end(),
+            [](const auto& item) { return item.kind == station_static_equipment::Kind::VerticalNameplate; }));
+        std::size_t extra_vertices = near ? 2504U + 112U * plates : 384U + 16U * plates;
+        std::size_t extra_indices = near ? 12000U + 504U * plates : 2304U + 96U * plates;
+        if (near) {
+            const auto& font = ui::UiFontSystem::thread_instance();
+            const auto cached_runs = [&](std::string_view text, std::size_t& runs) {
+                for (const auto scalar : ui::utf8_to_codepoints(text))
+                    if (font.find(scalar) == nullptr) return false;
+                runs += rail_text_shape(text,ui::WorldTextDetail::Fine).runs.size();
+                return true;
+            };
+            std::size_t fixed_runs = 0U, plate_runs = 0U;
+            for (const auto label : {"TICKETS","INFORMATION","出口","EXIT"})
+                if (!cached_runs(label,fixed_runs)) return;
+            const auto label = station_static_equipment::name_label(station.name);
+            if (label.stack) {
+                for (const auto scalar : ui::utf8_to_codepoints(label.text)) {
+                    const std::array<std::uint32_t,1> one{scalar};
+                    if (!cached_runs(ui::codepoints_to_utf8(one),plate_runs)) return;
+                }
+            } else if (!cached_runs(label.text,plate_runs)) return;
+            const auto runs = fixed_runs + plate_runs * plates;
+            if (runs > maximum_seed_bytes / (4U * vertex_bytes + 12U * sizeof(std::uint32_t))) return;
+            extra_vertices += 4U * runs;
+            extra_indices += 12U * runs;
+        }
+        if (extra_vertices > maximum_seed_bytes / vertex_bytes ||
+            extra_indices > maximum_seed_bytes / sizeof(std::uint32_t) ||
+            vertex_count > maximum_seed_bytes / vertex_bytes - extra_vertices ||
+            index_count > maximum_seed_bytes / sizeof(std::uint32_t) - extra_indices) return;
+        vertex_count += extra_vertices;
+        index_count += extra_indices;
     }
     if (!fits_budget(vertex_count, index_count)) return;
     mesh.vertices.reserve(vertex_count);
@@ -1346,6 +1390,8 @@ void station_equipment_text(RoadRenderMesh& mesh, const char* text,
         }
     }
 }
+
+#include "engine/graphics/rail_station_static_equipment.inc"
 
 // A single raised ticket hall controls both side platforms. Only its street
 // approach reaches ground; every bridge stair starts inside the paid boundary.
@@ -3467,13 +3513,15 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         platform_elevation + 3.12, heading, 0.14, platform_half_width * 1.60,
                         0.19, hall_color, rail_station_visual_code);
                 }
+                if(paid_local)append_station_approach_housing(
+                    {mesh,station.x,platform_elevation,station.z,heading},station,platform,lod);
                 append_station_roof_equipment(mesh,canopy_x,canopy_z,platform_elevation,
                     heading,canopy_length,platform_half_width,central_station,local_h_columns,paid_local,roof_bays,lod);
                 if (local_h_columns && lod==CorridorRenderLod::Near) {
                     // Use the nearest inter-column midpoint. A fixed fraction
                     // can put a transverse sign through a post after resizing.
                     const double guide_along=paid_local?
-                        (local_posts[local_posts.size()-2]+local_posts.back())*.5:
+                        rail_station_local_hanging_guide_along(station):
                         canopy_length*(std::round(roof_bays*.80)/static_cast<double>(roof_bays)-.5);
                     append_local_hanging_guide(mesh,station,platform,offset,platform_elevation,
                         heading,guide_along);
@@ -3623,6 +3671,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 }
             }
             append_local_station_access(mesh,station,heading,elevation,lod);
+            append_local_static_equipment(mesh,station,heading,elevation,lod);
             append_local_station_boundary(mesh,station,heading,elevation,lod);
             append_local_station_modules(mesh,station,heading,elevation,lod);
             if(!paid_local) {
@@ -3751,27 +3800,11 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         elevation+2.52,heading+std::numbers::pi_v<double>,0.047);
                 // Two ticket machines beside, never across, the open lobby.
                 const auto machine_start=mesh.vertices.size();
-                const float machine_body[] = {0.62F,0.66F,0.61F,1.0F};
-                const float bezel[] = {0.06F,0.09F,0.10F,1.0F};
-                const float screen[] = {0.30F,0.57F,0.51F,1.0F};
                 for (double along : {-5.9,-4.65}) {
                     const double mx=hall_x+tx*along+nx*hall_side*4.05;
                     const double mz=hall_z+tz*along+nz*hall_side*4.05;
-                    oriented_prism(mesh,mx,mz,elevation+0.18,heading,
-                        0.95,0.66,1.62,machine_body,rail_station_visual_code);
-                    oriented_prism(mesh,mx+nx*hall_side*0.35,mz+nz*hall_side*0.35,
-                        elevation+0.92,heading,0.76,0.065,0.60,bezel,rail_station_visual_code);
-                    oriented_prism(mesh,mx+nx*hall_side*0.39,mz+nz*hall_side*0.39,
-                        elevation+1.03,heading,0.58,0.025,0.39,screen,rail_station_visual_code,
-                        rail_station_display_surface << road_render_surface_shift);
-                    if (lod == CorridorRenderLod::Near) {
-                        for (double y : {0.53,0.75})
-                            oriented_prism(mesh,mx+nx*hall_side*0.35,mz+nz*hall_side*0.35,
-                                elevation+y,heading,0.48,0.06,0.075,bezel,rail_station_visual_code);
-                        for (double y : {1.12,1.25})
-                            oriented_prism(mesh,mx+nx*hall_side*0.412,mz+nz*hall_side*0.412,
-                                elevation+y,heading,0.40,0.018,0.04,hall_color,rail_station_visual_code);
-                    }
+                    append_station_ticket_machine(mesh,mx,mz,elevation+.18,
+                        heading+(hall_side>0?0.:std::numbers::pi),.95,.66,lod);
                 }
                 const double ticket_x=hall_x-tx*5.275+nx*hall_side*3.85;
                 const double ticket_z=hall_z-tz*5.275+nz*hall_side*3.85;

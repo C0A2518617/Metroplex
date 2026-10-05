@@ -16,17 +16,12 @@ struct RailStationInformationLocalAnchor {
     double roof_base_height = local_station_access::hall_floor - .08;
 };
 
-// The same author-defined roof segments drive both the static housing and
-// separately refreshed departure lettering. Never put a board in a stair well
-// or through a canopy post when an existing platform is lengthened.
-[[nodiscard]] inline RailStationInformationLocalAnchor rail_station_information_anchor(
-    const rail::RailStation& station, unsigned platform) {
-    RailStationInformationLocalAnchor result{};
-    if (!local_station_access::enabled(station) || platform >= station.platforms)
-        return result;
+// The same authored clear roof bays drive both static housings and live text.
+[[nodiscard]] inline std::vector<double> rail_station_information_roof_posts(
+    const rail::RailStation& station) {
     const double length = rail::rail_station_spec(station).platform_length;
     const double canopy = std::min(length - 4.0, length * .62);
-    std::vector<double> breaks{-canopy*.5,canopy*.5};
+    std::vector<double> breaks;
     for (const auto span : std::array<std::array<double,2>,2>{{
             {-canopy*.5,local_station_access::roof_well_first},
             {local_station_access::roof_well_last,canopy*.5}}}) {
@@ -37,9 +32,32 @@ struct RailStationInformationLocalAnchor {
         for(unsigned index=0;index<count;++index)
             breaks.push_back(first+(last-first)*(index+.5)/count);
     }
+    return breaks;
+}
+
+[[nodiscard]] inline double rail_station_local_hanging_guide_along(const rail::RailStation& station) {
+    const auto posts=rail_station_information_roof_posts(station);
+    return posts.size()>=2U?(posts[posts.size()-2U]+posts.back())*.5:0.;
+}
+
+[[nodiscard]] inline std::vector<double> rail_station_information_roof_bays(const rail::RailStation& station) {
+    const double length=rail::rail_station_spec(station).platform_length;
+    const double canopy=std::min(length-4.,length*.62);
+    auto breaks=rail_station_information_roof_posts(station);
+    breaks.push_back(-canopy*.5);breaks.push_back(canopy*.5);
     breaks.push_back(local_station_access::roof_well_first);
     breaks.push_back(local_station_access::roof_well_last);
     std::sort(breaks.begin(),breaks.end());
+    return breaks;
+}
+
+[[nodiscard]] inline RailStationInformationLocalAnchor rail_station_information_anchor(
+    const rail::RailStation& station, unsigned platform) {
+    RailStationInformationLocalAnchor result{};
+    if (!local_station_access::enabled(station) || platform >= station.platforms) return result;
+    const double canopy=std::min(rail::rail_station_spec(station).platform_length-4.,
+        rail::rail_station_spec(station).platform_length*.62);
+    const auto breaks=rail_station_information_roof_bays(station);
     const double target=-canopy*.18;
     double best=1.e9;
     for(std::size_t bay=1;bay<breaks.size();++bay) {

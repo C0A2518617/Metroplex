@@ -158,6 +158,17 @@ struct RailVehicleStopEstimate {
     std::optional<std::uint32_t> track_index;
 };
 
+// A physical station encounter, including stations omitted from a stopping
+// pattern. Positive distance is ahead along the current route direction. A
+// passing warning may persist with negative distance until the train tail has
+// cleared the platform. This is geometric occupancy, never an ETA.
+struct RailVehicleStationApproach {
+    RailStationId station_id = 0U;
+    std::uint32_t track_index = 0U;
+    double distance_metres = 0.0;
+    bool stopping = false;
+};
+
 struct RailVehicleTickResult {
     std::size_t running_vehicles = 0U;
     std::size_t dwelling_vehicles = 0U;
@@ -210,6 +221,11 @@ public:
     [[nodiscard]] std::uint64_t binding_revision() const noexcept { return binding_revision_; }
     [[nodiscard]] std::vector<RailVehicleStopEstimate> station_timeline(
         const RailNetwork&, std::size_t vehicle_index) const;
+    // Read-only, bounded to the supplied station targets and current direction.
+    // Dwell/departure, inactive/invalid/stale plans never produce an approach.
+    [[nodiscard]] std::vector<RailVehicleStationApproach> station_approaches(
+        const RailNetwork&, std::size_t vehicle_index,
+        std::span<const RailStationId> station_targets, double maximum_distance_metres) const;
     void clear() noexcept;
 
     // Free-running round trip using exactly the same integration and stop geometry.

@@ -1,5 +1,6 @@
 #include "engine/rail/station_pedestrian_routes.h"
 #include "engine/graphics/rail_station_local_access.h"
+#include "engine/graphics/rail_station_static_equipment.h"
 #include "engine/graphics/road_render.h"
 #include "engine/transport/road_corridor.h"
 #include "engine/transport/road_geometry.h"
@@ -263,6 +264,7 @@ StationPedestrianRouteDefinition make_surface_local_station_pedestrian_routes(co
     using namespace graphics::local_station_access;
     using NodeKind=StationPedestrianNodeKind;
     d.key="station.surface-local.pedestrian";
+    d.revision=2U;
     const double side=(station.id&1U)?1.:-1.;
     const auto node=[&](double u,double v,double y,Access access,NodeKind kind=NodeKind::Landing,int track=-1) {
         d.nodes.push_back({{u,y,v},kind,access,track});return static_cast<std::uint32_t>(d.nodes.size()-1U);
@@ -353,6 +355,19 @@ StationPedestrianRouteDefinition make_surface_local_station_pedestrian_routes(co
         }
     }
     edge(bridge_nodes[0],bridge_nodes[1],Kind::Bridge,true,1.30);
+    // Equipment and the renderer share complete metre-space envelopes. Extend
+    // queue exclusions to the measured walking-gait reach, because a valid
+    // standing slot must also have a clear transverse arrival/departure path.
+    constexpr double extra_gait_clearance=.525-body_radius;
+    for(const auto& item:graphics::station_static_equipment::layout(station)) {
+        if(!item.queue_clearance)continue;
+        const auto box=item.footprint();
+        const double c=std::abs(std::cos(box.rotation)),s=std::abs(std::sin(box.rotation));
+        const double half_u=(c*box.width+s*box.depth)*.5+extra_gait_clearance;
+        const double half_v=(s*box.width+c*box.depth)*.5+extra_gait_clearance;
+        d.queue_exclusions.push_back({box.center_x-half_u,box.center_x+half_u,
+            box.center_z-half_v,box.center_z+half_v});
+    }
     return d;
 }
 
@@ -561,6 +576,14 @@ StationPedestrianRoutes make_station_pedestrian_routes(const RailStation& statio
     const double query_radius=std::hypot(spec.platform_length*.5+3.,32.);
     auto& blocked=result.obstacles;
     blocked=resolve_obstacles(obstacles,rails,station.x,station.z,query_radius);
+    // Shared static equipment remains physical at every render LOD. Keep exact
+    // rotation and height so suspended signs do not become floor-to-sky walls.
+    for(const auto& item:graphics::station_static_equipment::layout(station)) {
+        const auto local=item.footprint();
+        const auto center=station_pedestrian_world_point({local.center_x,0.,local.center_z},result.transform);
+        blocked.push_back({{center.x,center.z,local.width,local.depth,heading+local.rotation},
+            elevation+item.bottom,elevation+item.top});
+    }
     // Even in anarchy construction, a road does not make a building, raised
     // platform, stationary lift shaft, fence or another station traversable.
     for(unsigned platform=0;platform<station.platforms;++platform) {

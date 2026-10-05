@@ -177,6 +177,60 @@ void append_boarding_information(RoadRenderMesh& mesh, const RailStationInformat
     }
 }
 
+void append_approach_information(RoadRenderMesh& mesh, const RailStationApproachIndicator& display,
+    std::size_t& emitted_runs) {
+    if(!display.enabled) return;
+    const auto& anchor=display.anchor;
+    station_photo::Builder builder{mesh,anchor.x,anchor.elevation,anchor.z,anchor.heading,
+        rail_station_sign_structure_marker};
+    const station_photo::Color black{.006F,.010F,.012F,1},amber{1.F,.57F,.09F,1};
+    thread_local ui::WorldTextShapeCache text_cache;
+    for(double face:{-1.,1.}) {
+        const double plane=anchor.lateral+face*station_approach_face_depth;
+        builder.box(anchor.along,plane,station_approach_panel_bottom,station_approach_panel_width,.002,
+            station_approach_panel_top-station_approach_panel_bottom,black,rail_station_display_surface);
+        if(!display.lit || display.label.empty() || emitted_runs>=maximum_station_information_glyph_runs) continue;
+        const auto& shape=text_cache.shape(ui::UiFontSystem::thread_instance(),display.label,ui::WorldTextDetail::Fine);
+        if(shape.runs.empty() || !(shape.width>0.)) continue;
+        double low=std::numeric_limits<double>::max(),high=-low;
+        for(const auto& run:shape.runs) {low=std::min(low,run.y);high=std::max(high,run.y+run.height);}
+        const double scale=std::min(.91/shape.width,.255/std::max(1.,high-low));
+        const double center=(station_approach_panel_bottom+station_approach_panel_top)*.5;
+        // A fixed 80x24 matrix bounds every face independently of the
+        // selected font's raster resolution. Sample source-font coverage
+        // once into cells rather than emitting a quad for every atlas pixel.
+        constexpr int columns=80,rows=24;
+        constexpr double pitch=.91/columns;
+        std::array<bool,columns*rows> cells{};
+        for(const auto& run:shape.runs) {
+            const double left=(run.x-shape.width*.5)*scale;
+            const double right=left+run.width*scale;
+            const double bottom=(run.y-(low+high)*.5)*scale;
+            const double top=bottom+run.height*scale;
+            const int first_column=std::clamp(static_cast<int>(std::ceil(left/pitch+columns*.5-.5)),0,columns);
+            const int last_column=std::clamp(static_cast<int>(std::floor(right/pitch+columns*.5-.5)),0,columns-1);
+            const int first_row=std::clamp(static_cast<int>(std::ceil(bottom/pitch+rows*.5-.5)),0,rows);
+            const int last_row=std::clamp(static_cast<int>(std::floor(top/pitch+rows*.5-.5)),0,rows-1);
+            for(int row=first_row;row<=last_row;++row)for(int column=first_column;column<=last_column;++column)
+                cells[static_cast<std::size_t>(row*columns+column)]=true;
+        }
+        for(int row=0;row<rows;++row)for(int column=0;column<columns;++column) {
+            if(!cells[static_cast<std::size_t>(row*columns+column)]||emitted_runs>=maximum_station_information_glyph_runs)continue;
+            ++emitted_runs;
+            const double left=(column+.13-columns*.5)*pitch,right=left+.74*pitch;
+            const double bottom=center+(row+.13-rows*.5)*pitch,top=bottom+.74*pitch;
+            const double v=anchor.lateral+face*station_approach_text_depth,sign=-face;
+            const auto before=mesh.vertices.size();
+            builder.face({station_photo::Point{anchor.along+sign*left,bottom,v},
+                {anchor.along+sign*right,bottom,v},{anchor.along+sign*right,top,v},
+                {anchor.along+sign*left,top,v}},amber,rail_station_display_surface);
+            const auto base=static_cast<std::uint32_t>(before);
+            mesh.indices.insert(mesh.indices.end(),{base+2U,base+1U,base,base+3U,base+2U,base});
+            for(auto index=before;index<mesh.vertices.size();++index)mesh.vertices[index].asset_material|=rail_name_text_marker;
+        }
+    }
+}
+
 void hash_value(std::uint64_t& hash, std::uint64_t value) {
     hash ^= value + 0x9e3779b97f4a7c15ULL + (hash << 6U) + (hash >> 2U);
 }
@@ -184,7 +238,7 @@ void hash_value(std::uint64_t& hash, std::uint64_t value) {
 
 RailStationInformationSnapshot build_rail_station_information(const rail::RailNetwork& network,
     std::span<const rail::RailVehicleRuntime* const> runtimes,
-    std::span<const RailStationInformationAnchor> anchors) {
+    std::span<const RailStationInformationAnchor> anchors, std::uint64_t simulation_tick) {
     RailStationInformationSnapshot result;
     result.truncated = anchors.size() > maximum_station_information_boards;
     const auto count = std::min(anchors.size(), maximum_station_information_boards);
@@ -192,6 +246,7 @@ RailStationInformationSnapshot build_rail_station_information(const rail::RailNe
     if (count == 0U) return result;
     std::array<const rail::RailStation*, maximum_station_information_boards> stations{};
     std::array<bool, maximum_station_information_boards> live_binding{}, invalid_binding{};
+    std::array<rail::RailStationId, maximum_station_information_boards> approach_targets{};
     for (std::size_t i = 0; i < count; ++i) {
         RailStationInformationBoard board;
         board.anchor = anchors[i];
@@ -203,6 +258,15 @@ RailStationInformationSnapshot build_rail_station_information(const rail::RailNe
             board.status = RailStationInformationStatus::Unavailable;
         } else {
             stations[i] = &*found;
+            const auto approach=rail_station_approach_anchor(*found,anchors[i].platform);
+            board.approach.enabled=approach.valid;
+            if(approach.valid) {
+                approach_targets[i]=found->id;
+                board.approach.anchor=anchors[i];
+                board.approach.anchor.along=approach.along;
+                board.approach.anchor.lateral=approach.lateral;
+                board.approach.anchor.width=approach.width;
+            }
             board.boarding_marks = station_boarding_marks(network, *found, anchors[i].platform);
             bool configured = false, active = false, suspended = false;
             rail::RailServiceId first_line = 0U;
@@ -240,6 +304,26 @@ RailStationInformationSnapshot build_rail_station_information(const rail::RailNe
             if (found == services.end()) continue;
             const auto& service = *found->second;
             if (service.state != rail::RailOperatingState::Active || service.assigned_trainsets == 0U) continue;
+            // One physical route query per vehicle, reused by all platform
+            // displays. It includes freight and non-stopping encounters even
+            // when the passenger departure board has no service at that stop.
+            ++result.approach_queries;
+            const auto approaches=runtime->station_approaches(network,vehicle,
+                std::span(approach_targets.data(),count),station_approach_distance_metres);
+            for(const auto& encounter:approaches) for(std::size_t i=0;i<count;++i) {
+                auto& display=result.boards[i].approach;
+                if(!display.enabled || encounter.station_id!=anchors[i].station_id) continue;
+                const auto platform=stations[i]->layout==rail::RailStationLayout::CentralTenCar ?
+                    encounter.track_index/2U:encounter.track_index;
+                if(platform!=anchors[i].platform) continue;
+                if(display.status!=RailStationApproachStatus::Quiet &&
+                    std::abs(display.distance_metres)<=std::abs(encounter.distance_metres)) continue;
+                display.status=encounter.stopping?RailStationApproachStatus::Stopping:RailStationApproachStatus::Through;
+                display.service_id=service.id;display.trainset_index=state.trainset_index;
+                display.track_index=encounter.track_index;display.distance_metres=encounter.distance_metres;
+                display.label=encounter.stopping?"列車接近":"通過列車";
+                display.lit=rail_station_approach_lit(simulation_tick);
+            }
             std::array<bool, maximum_station_information_boards> serves{};
             bool relevant = false;
             for (std::size_t i = 0; i < count; ++i) {
@@ -363,6 +447,7 @@ RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationS
         muted{.57F,.67F,.69F,1}, black{.006F,.010F,.016F,1};
     for (const auto& board : snapshot.boards) {
         append_boarding_information(mesh,board);
+        append_approach_information(mesh,board.approach,emitted_runs);
         const auto& anchor = board.anchor;
         if (!(anchor.width > 0.0) || !std::isfinite(anchor.width)) continue;
         station_photo::Builder builder{mesh,anchor.x,anchor.elevation,anchor.z,anchor.heading,
@@ -475,7 +560,7 @@ bool RailStationInformationCache::update(const rail::RailNetwork& network,
         *presentation_milliseconds>=*last_presentation_milliseconds_&&
         *presentation_milliseconds-*last_presentation_milliseconds_<250U)return false;
     const auto anchors=rail_station_information_anchors(network,terrain,bounds?&coverage:nullptr,lod);
-    snapshot_=build_rail_station_information(network,runtimes,anchors);
+    snapshot_=build_rail_station_information(network,runtimes,anchors,simulation_tick);
     mesh_=build_rail_station_information_mesh(snapshot_);
     key_=key;content_key_=content_key;valid_=true;++refresh_count_;
     last_presentation_milliseconds_=presentation_milliseconds;
