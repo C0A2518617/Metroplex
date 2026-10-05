@@ -113,7 +113,9 @@ void insert_row(RailStationInformationBoard& board, RailStationInformationRow ro
 void append_boarding_information(RoadRenderMesh& mesh, const RailStationInformationBoard& board) {
     const auto& marks = board.boarding_marks;
     if (!marks.valid) return;
-    const auto& anchor = board.anchor;
+    auto anchor = board.anchor;
+    // Floor marks belong to the platform datum, independent of sign siting.
+    anchor.lateral=rail::rail_station_platform_offset(rail::RailStationLayout::LocalThreeCar,anchor.platform,2U);
     const double side = anchor.lateral < 0.0 ? -1.0 : 1.0;
     const double deck = .08; // anchor.elevation is the platform/canopy base.
     const double edge = anchor.lateral - side * rail::rail_station_platform_half_width(rail::RailStationLayout::LocalThreeCar);
@@ -180,7 +182,12 @@ void append_boarding_information(RoadRenderMesh& mesh, const RailStationInformat
 void append_approach_information(RoadRenderMesh& mesh, const RailStationApproachIndicator& display,
     std::size_t& emitted_runs) {
     if(!display.enabled) return;
-    const auto& anchor=display.anchor;
+    auto anchor=display.anchor;
+    const double c=std::cos(anchor.heading),s=std::sin(anchor.heading);
+    anchor.x+=c*anchor.along-s*anchor.lateral;
+    anchor.z+=s*anchor.along+c*anchor.lateral;
+    anchor.along=anchor.lateral=0.;
+    anchor.heading+=std::numbers::pi*.5;
     station_photo::Builder builder{mesh,anchor.x,anchor.elevation,anchor.z,anchor.heading,
         rail_station_sign_structure_marker};
     const station_photo::Color black{.006F,.010F,.012F,1},amber{1.F,.57F,.09F,1};
@@ -448,14 +455,19 @@ RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationS
     for (const auto& board : snapshot.boards) {
         append_boarding_information(mesh,board);
         append_approach_information(mesh,board.approach,emitted_runs);
-        const auto& anchor = board.anchor;
+        auto anchor = board.anchor;
+    const double c=std::cos(anchor.heading),s=std::sin(anchor.heading);
+    anchor.x+=c*anchor.along-s*anchor.lateral;
+    anchor.z+=s*anchor.along+c*anchor.lateral;
+    anchor.along=anchor.lateral=0.;
+    anchor.heading+=std::numbers::pi*.5;
         if (!(anchor.width > 0.0) || !std::isfinite(anchor.width)) continue;
         station_photo::Builder builder{mesh,anchor.x,anchor.elevation,anchor.z,anchor.heading,
             rail_station_sign_structure_marker};
         const double width = anchor.width - .16;
         // Aligned six-column proportions, the same on both faces. Header and
         // cells shrink to fit their own boxes; Japanese names never spill.
-        constexpr std::array<double,7U> divisions{0.0,.125,.270,.475,.715,.790,1.0};
+
         for (double face : {-1.,1.}) {
             const double plane = anchor.lateral + face * station_information_face_depth;
             builder.box(anchor.along,plane,station_information_panel_bottom,width,.002,
@@ -470,15 +482,16 @@ RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationS
                 const double scale = std::min(box_width/shape.width, box_height/std::max(1.0,high-low));
                 for (const auto& run : shape.runs) {
                     if (emitted_runs++ >= maximum_station_information_glyph_runs) break;
-                    const double left = horizontal + (run.x-shape.width*.5)*scale;
-                    const double right = left+run.width*scale;
-                    const double bottom = center_y+(run.y-(low+high)*.5)*scale;
+                    const double weight=.0012;
+                    const double left = horizontal + (run.x-shape.width*.5)*scale-weight;
+                    const double right = left+run.width*scale+2.*weight;
+                    const double bottom = center_y+(run.y-(low+high)*.5)*scale-weight;
                     // From +lateral the baseline reads toward -along.
                     const double sign = -face, v = anchor.lateral+face*station_information_text_depth;
                     const auto before = mesh.vertices.size();
                     builder.face({station_photo::Point{anchor.along+sign*left,bottom,v},
-                        {anchor.along+sign*right,bottom,v},{anchor.along+sign*right,bottom+run.height*scale,v},
-                        {anchor.along+sign*left,bottom+run.height*scale,v}}, color,rail_station_display_surface);
+                        {anchor.along+sign*right,bottom,v},{anchor.along+sign*right,bottom+run.height*scale+2.*weight,v},
+                        {anchor.along+sign*left,bottom+run.height*scale+2.*weight,v}}, color,rail_station_display_surface);
                     // Text uses two sides like the existing world labels. No
                     // packed actor normals or emissive sign-body material.
                     if (mesh.vertices.size() == before+4U) {
@@ -490,31 +503,31 @@ RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationS
             };
             const station_photo::Color line{board.line_color[0],board.line_color[1],board.line_color[2],1};
             const double stripe_u=anchor.along+face*(width*.5-.055);
-            builder.box(stripe_u,plane+face*.003,2.755,.035,.002,.17,line,rail_station_display_surface);
-            text(board.line_name,-width*.225,2.855,width*.47,.125,white);
-            text(board.direction,width*.265,2.855,width*.45,.105,white);
-            constexpr std::array<std::string_view,6U> headings{"種別","列車ID","発着見込","行先","番線","備考"};
-            for (std::size_t column=0;column<6U;++column) {
-                const double cell_width=(divisions[column+1U]-divisions[column])*width;
-                const double u=(divisions[column]+divisions[column+1U]-1.)*.5*width;
-                text(headings[column],u,2.683,cell_width-.035,.074,muted);
+            builder.box(stripe_u,plane+face*.003,2.795,.035,.002,.13,line,rail_station_display_surface);
+            text(board.line_name,-width*.225,2.87,width*.47,.125,white);
+            text(board.direction,width*.265,2.87,width*.45,.105,white);
+            // Passenger-facing priorities: time, destination and platform.
+            // Technical train IDs and remarks stay in the information UI.
+            constexpr std::array<double,4U> columns{0.,.32,.82,1.};
+            constexpr std::array<std::string_view,3U> headings{"発車見込","行先","番線"};
+            for(std::size_t column=0;column<3U;++column) {
+                const double cw=(columns[column+1]-columns[column])*width;
+                const double u=(columns[column]+columns[column+1]-1.)*.5*width;
+                text(headings[column],u,2.73,cw-.035,.094,white);
             }
-            builder.box(anchor.along,plane+face*.003,2.739,width-.035,.002,.007,muted,rail_station_display_surface);
-            for (std::size_t row_index=0;row_index<2U;++row_index) {
-                const double y=row_index==0U?2.535:2.348;
-                if (row_index>=board.row_count) {
-                    if (row_index==0U) text(board.status_label,0.,y,width-.18,.117,amber);
-                    else text("--",0.,y,.25,.10,muted);
+            builder.box(anchor.along,plane+face*.003,2.78,width-.035,.002,.007,muted,rail_station_display_surface);
+            for(std::size_t row_index=0;row_index<2U;++row_index) {
+                const double y=row_index==0U?2.585:2.43;
+                if(row_index>=board.row_count) {
+                    if(row_index==0U)text(board.status_label,0.,y,width-.10,.15,amber);
                     continue;
                 }
                 const auto& row=board.rows[row_index];
-                const std::array<std::string_view,6U> cells{row.type,row.train_id,row.time,row.destination,row.track,row.remarks};
-                for (std::size_t column=0;column<6U;++column) {
-                    const double cell_width=(divisions[column+1U]-divisions[column])*width;
-                    const double u=(divisions[column]+divisions[column+1U]-1.)*.5*width;
-                    auto color=column==2U?amber:white;
-                    if(column==0U)color={row.color[0],row.color[1],row.color[2],1};
-                    text(cells[column],u,y,cell_width-.035,column==3U?.133:.117,color);
+                const std::array<std::string_view,3U> cells{row.time,row.destination,row.track};
+                for(std::size_t column=0;column<3U;++column) {
+                    const double cw=(columns[column+1]-columns[column])*width;
+                    const double u=(columns[column]+columns[column+1]-1.)*.5*width;
+                    text(cells[column],u,y,cw-.035,.15,column==0U?amber:white);
                 }
             }
         }

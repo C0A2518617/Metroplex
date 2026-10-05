@@ -82,6 +82,9 @@ struct StationPedestrianRuntimeStatistics {
     std::size_t maximum_bin_occupancy = 0U;
     std::uint64_t ticks = 0U, spawned = 0U, boarded = 0U, alighted = 0U;
     std::uint64_t invalidations = 0U;
+    // Cumulative expensive queue-path batches; unchanged local routes reuse
+    // their slots even when a distant road/content edit triggers synchronize.
+    std::uint64_t slot_rebuilds = 0U;
     bool capped = false;
 };
 

@@ -1,6 +1,7 @@
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/rail_station_boarding_marks.h"
 #include "engine/graphics/rail_station_static_equipment.h"
+#include "shaders/station_lighting.h"
 
 #include <algorithm>
 #include <array>
@@ -79,6 +80,18 @@ struct Probe {
             const double x=v.position[0]-s.x,z=v.position[2]-s.z;
             points.push_back({x*std::cos(heading)+z*std::sin(heading),v.position[1]-s.elevation,-x*std::sin(heading)+z*std::cos(heading)});
             if(m.structural_values[i]==graphics::rail_station_visual_code)++station_surfaces[(v.road_flags>>graphics::road_render_surface_shift)&255U];
+            if(m.structural_values[i]==graphics::rail_station_visual_code && v.road_profile==0U &&
+                (v.road_flags&0x80000000U)==0U && (v.asset_material&0x40000000U)==0U &&
+                (v.road_flags&graphics::rail_station_fixture_bounce_flag)!=0U) {
+                const auto surface=(v.road_flags>>graphics::road_render_surface_shift)&255U;
+                require(m.structural_values[i]==graphics::rail_station_visual_code&&v.road_profile==0U,
+                    "fixture bounce tagged a track/actor/road");
+                require(surface==9U||surface==10U||surface==17U||surface==20U,
+                    "fixture bounce tagged a floor, glass, emitter or sign surface");
+                require(!(v.asset_material&(graphics::rail_name_text_marker|graphics::rail_station_sign_structure_marker)),
+                    "fixture bounce tagged sign ink or sign structure");
+                require(v.color[3]>=1.f&&v.color[3]<=1.18001f,"fixture bounce alpha payload exceeded bounds");
+            }
         }
         for(std::size_t i=0;i<m.indices.size();i+=3){Triangle t;const auto first=m.indices[i];require(first<m.vertices.size(),"invalid triangle index");
             t.code=m.structural_values[first];t.surface=(m.vertices[first].road_flags>>graphics::road_render_surface_shift)&255U;t.marker=m.vertices[first].asset_material;
@@ -88,6 +101,17 @@ struct Probe {
             if(t.code==graphics::rail_station_visual_code)++station_triangles;
             if(t.code==graphics::rail_track_visual_code)++track_triangles;
             if(t.code==graphics::rail_station_visual_code)triangles.push_back(t);
+        }
+        // UV seams duplicate timber corners without disconnecting the physical
+        // slat. Weld coincident timber corners for attachment/component probes.
+        std::map<std::array<float,3>,std::size_t> timber_corners;
+        for(std::size_t i=0;i<m.vertices.size();++i) {
+            const auto& v=m.vertices[i];
+            if(m.structural_values[i]!=graphics::rail_station_visual_code ||
+                ((v.road_flags>>graphics::road_render_surface_shift)&255U)!=graphics::rail_station_wood_surface)continue;
+            const std::array<float,3> position{v.position[0],v.position[1],v.position[2]};
+            const auto [it,inserted]=timber_corners.emplace(position,i);
+            if(!inserted)parent[root(i)]=root(it->second);
         }
         for(std::size_t i=0;i<m.vertices.size();++i){if(m.structural_values[i]!=graphics::rail_station_visual_code)continue;
             auto&part=components[root(i)];part.box.add(points[i]);part.surface=(m.vertices[i].road_flags>>graphics::road_render_surface_shift)&255U;
@@ -429,6 +453,30 @@ void live_boarding_mark_cases(const terrain::TerrainHeightfield&){
 }
 
 
+void lighting_cases(){
+    for(float length:{18.f,65.f,165.f,305.f})for(unsigned mode:{0U,1U,2U}){
+        const float roof=graphics::station_light_canopy(length,mode);
+        for(unsigned index=0;index<graphics::station_light_count(roof,mode);++index){
+            const float position=graphics::station_light_position(roof,mode,index);
+            if(!graphics::station_light_present(position,mode))continue;
+            require(position>=-roof*.5f&&position<=roof*.5f,"fixture outside canopy");
+            require(graphics::station_platform_light_pool(position,.57f,length,mode)>.999f,
+                "floor illumination not centered below actual fixture");
+            require(graphics::station_platform_light_pool(position,3.0f,length,mode)==0.f,
+                "platform light spilled across the track");
+            const float bounce=graphics::station_platform_fixture_bounce(position,.57f,2.5f,length,mode);
+            require(bounce>0.f&&bounce<=.18001f,"fixture bounce lost its bounded local response");
+            require(graphics::station_platform_fixture_bounce(position,3.f,2.5f,length,mode)==0.f,
+                "fixture bounce leaked across platform boundary");
+            require(graphics::station_platform_fixture_bounce(position,.57f,-1.f,length,mode)==0.f,
+                "fixture bounce leaked into buried structures");
+            if(mode==2U)require(position<=-17.85f||position>=-5.f,"light inside open stair well");
+        }
+        require(graphics::station_platform_light_pool(length*.5f+6.f,.57f,length,mode)==0.f,
+            "light continued beyond platform end");
+    }
+}
+
 void excluded_cases(const terrain::TerrainHeightfield&t){
     struct Case{rail::RailStationLayout layout;bool civic,bound;rail::RailElevationMode mode;};
     for(auto c:{Case{rail::RailStationLayout::CentralTenCar,false,false,rail::RailElevationMode::Surface},
@@ -449,4 +497,4 @@ void excluded_cases(const terrain::TerrainHeightfield&t){
     }
 }
 }
-int main(){try{const auto t=terrain_fixture();geometry_cases(t);live_boarding_mark_cases(t);excluded_cases(t);std::cout<<"Station photo detail tests passed\n";}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}
+int main(){try{lighting_cases();const auto t=terrain_fixture();geometry_cases(t);live_boarding_mark_cases(t);excluded_cases(t);std::cout<<"Station photo detail tests passed\n";}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

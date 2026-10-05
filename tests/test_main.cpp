@@ -2598,7 +2598,19 @@ void terrain_edit_tests() {
                     left.road_profile == right.road_profile && left.road_flags == right.road_flags;
             }));
         CHECK(mesh.vertices.size() <= point_limit * 64U);
-        CHECK(mesh.indices.size() <= point_limit * 64U * 3U);
+        // The original sampling budget predates the crossarm that physically
+        // joins each displaced wire support to its pole. That is one box
+        // (36 indices) per pole, independent of terrain sample density. Keep
+        // its count bounded separately rather than loosening every band.
+        CHECK(mesh.utility_pole_count<=100U);
+        CHECK(mesh.utility_wire_span_count<=99U);
+        const auto index_limit=point_limit*64U*3U+mesh.utility_pole_count*36U;
+        if(mesh.indices.size()>index_limit)
+            std::cerr<<"long-road budget lod="<<static_cast<unsigned>(lod)
+                <<" vertices="<<mesh.vertices.size()<<" indices="<<mesh.indices.size()
+                <<" limit="<<index_limit<<" poles="<<mesh.utility_pole_count
+                <<" wire_spans="<<mesh.utility_wire_span_count<<'\n';
+        CHECK(mesh.indices.size() <= index_limit);
         CHECK(!mesh.vertices.empty());
         auto minimum_x = std::numeric_limits<float>::max();
         auto maximum_x = std::numeric_limits<float>::lowest();
@@ -16511,6 +16523,11 @@ void shipping_demo_save_tests() {
 }
 
 int main(int argc,char** argv) {
+    if(argc==2 && std::string_view(argv[1])=="--terrain-edit-only") {
+        terrain_edit_tests();
+        std::cout<<"terrain edit regressions: "<<failures<<" failure(s)\n";
+        return failures==0?0:1;
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--junction-render-only") {
         corridor_phase_three_junction_mesh_tests();
         road_construction_quality_tests();

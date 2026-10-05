@@ -467,14 +467,6 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
             for(auto door:s.marks[track].door_offsets)number(s.authority_signature,door);
             if(!s.marks[track].valid)continue;
             known=true;
-            for(unsigned ordinal=0;ordinal<slots_per_door;++ordinal)for(unsigned door=0;door<12U;++door) {
-                StationPedestrianPoint local;
-                const auto along=s.marks[track].door_offsets[door];
-                if(!station_pedestrian_queue_point(s.routes.definition,track,along,ordinal,local))continue;
-                auto path=station_pedestrian_inbound_path(s.routes,track,along,ordinal);
-                if(!path.valid()&&s.support!=StationPedestrianSupport::WaitingFallback)continue;
-                s.slots.push_back({track,door,ordinal,along,position(station_pedestrian_world_point(local,s.routes.transform)),std::move(path),0U});
-            }
         }
         if(!known&&(s.support==StationPedestrianSupport::Connected||s.support==StationPedestrianSupport::WaitingFallback))s.support=StationPedestrianSupport::NoKnownFormation;
         const auto old=std::find_if(previous.begin(),previous.end(),[&](const auto& value){return value.id==s.id;});
@@ -484,7 +476,24 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
             // station. Preserve stable people, queue reservations and stream
             // ownership when its complete local route/service contract agrees.
             retained.push_back(s.id);s=std::move(*old);
-        } else changed=true;
+        } else {
+            changed=true;
+            // Compare the complete route/service contract before resolving
+            // dozens of queue paths. Distant edits commonly retain every
+            // station; rebuilding those paths only to discard them stalls UI.
+            ++r.stats.slot_rebuilds;
+            for(unsigned track=0;track<2U;++track) {
+                if(!s.marks[track].valid)continue;
+                for(unsigned ordinal=0;ordinal<slots_per_door;++ordinal)for(unsigned door=0;door<12U;++door) {
+                    StationPedestrianPoint local;
+                    const auto along=s.marks[track].door_offsets[door];
+                    if(!station_pedestrian_queue_point(s.routes.definition,track,along,ordinal,local))continue;
+                    auto path=station_pedestrian_inbound_path(s.routes,track,along,ordinal);
+                    if(!path.valid()&&s.support!=StationPedestrianSupport::WaitingFallback)continue;
+                    s.slots.push_back({track,door,ordinal,along,position(station_pedestrian_world_point(local,s.routes.transform)),std::move(path),0U});
+                }
+            }
+        }
         r.stations.push_back(std::move(s));
     }
     if(previous.size()!=r.stations.size())changed=true;

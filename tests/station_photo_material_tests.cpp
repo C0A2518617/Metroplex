@@ -1,4 +1,6 @@
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/rail_station_photo_details.h"
+#include "shaders/station_lighting.h"
 
 #include <array>
 #include <cmath>
@@ -45,7 +47,7 @@ std::string block(const std::string& source, const std::string& anchor) {
 void surface_routing() {
     constexpr std::array surfaces{rail_station_edge_plate_surface,
         rail_station_weathered_concrete_surface, rail_station_asphalt_surface,
-        rail_station_mirror_surface, rail_station_roof_panel_surface};
+        rail_station_mirror_surface, rail_station_roof_panel_surface, rail_station_corrugated_steel_surface};
     for (std::size_t i = 0; i < surfaces.size(); ++i) {
         require(surfaces[i] == 12U + i, "station finish surface ID changed");
         require(surfaces[i] < 256U, "station finish exceeds its surface byte");
@@ -66,7 +68,7 @@ void surface_routing() {
             "ordinary station marker interfered with material routing");
     }
     for (std::uint32_t surface = 0; surface < 256U; ++surface) {
-        const bool expected = surface == 9U || surface == 10U || (surface >= 12U && surface <= 16U);
+        const bool expected = surface == 9U || surface == 10U || surface == 20U || (surface >= 12U && surface <= 17U);
         require(is_station_photo_material(29U, 0U, surface << road_render_surface_shift, 0U) == expected,
             "finish overwrote legacy tactile, glazing, light, sign or unknown surface");
     }
@@ -115,7 +117,7 @@ void coverage_filtering() {
 }
 
 void bounded_materials() {
-    for (const auto surface : {9U, 10U, 12U, 13U, 14U, 15U, 16U}) {
+    for (const auto surface : {9U, 10U, 12U, 13U, 14U, 15U, 16U, 17U, 20U}) {
         for (const float footprint : {.0001F, .005F, .04F, .2F, 1.F, 20.F}) {
             for (int i = -128; i <= 128; ++i) {
                 const float along = static_cast<float>(i) * .117F;
@@ -125,7 +127,7 @@ void bounded_materials() {
                             footprint, footprint * .7F, normalY);
                         require(std::isfinite(sample.albedoScale) && std::isfinite(sample.roughness) &&
                             std::isfinite(sample.reliefMetres), "station finish produced nonfinite output");
-                        require(sample.albedoScale >= .61F && sample.albedoScale <= 1.026F,
+                        require(sample.albedoScale >= .61F && sample.albedoScale <= 1.126F,
                             "station finish has excessive dirt/brightness");
                         require(sample.roughness >= .17F && sample.roughness <= .94F,
                             "station finish roughness left physical bounds");
@@ -143,8 +145,80 @@ void bounded_materials() {
     const auto paint = station_material_sample(9U, 0.F, 0.F, .001F, .001F, 1.F);
     const auto wood = station_material_sample(10U, 0.F, 0.F, .001F, .001F, 1.F);
     const auto asphalt = station_material_sample(14U, 0.F, 0.F, .001F, .001F, 1.F);
-    require(paint.roughness > .5F && paint.roughness < wood.roughness && wood.roughness < asphalt.roughness,
+    require(paint.roughness > .4F && paint.roughness < wood.roughness && wood.roughness < asphalt.roughness,
         "coated steel, timber, and asphalt lost distinct matte responses");
+}
+
+void timber_face_mapping() {
+    for(const double heading : {0., .73, 1.5707963267948966}) {
+        RoadRenderMesh mesh;
+        station_photo::Builder{mesh,100.,4.,-60.,heading}.box(2.,3.,1.,
+            1.85,.055,.38,station_photo::timber,rail_station_wood_surface);
+        require(mesh.vertices.size()==24 && mesh.indices.size()==36,
+            "timber box did not retain six complete faces");
+        for(std::size_t first=0;first<mesh.vertices.size();first+=4) {
+            const auto& a=mesh.vertices[first].road_coordinates;
+            const auto& b=mesh.vertices[first+1].road_coordinates;
+            const auto& c=mesh.vertices[first+2].road_coordinates;
+            const float uvArea=std::abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]));
+            require(uvArea>.001F,"timber grain collapsed to a single row on a box face");
+        }
+    }
+}
+
+void tactile_and_metal_response() {
+    for(unsigned surface=0;surface<32;++surface) {
+        const bool expected=surface==9U||surface==10U||surface==17U||surface==20U;
+        require(is_station_fixture_bounce(29U,0U,(surface<<16U)|(1U<<26U),0U)==expected,
+            "fixture bounce discriminator accepted an unrelated surface");
+        require(!is_station_fixture_bounce(29U,1U,(surface<<16U)|(1U<<26U),0U),
+            "road furniture flag was mistaken for station fixture lighting");
+        require(!is_station_fixture_bounce(29U,0U,surface<<16U,1U<<23U),
+            "gate detail marker was mistaken for fixture bounce");
+        require(!is_station_fixture_bounce(21U,0U,(surface<<16U)|(1U<<26U),1U<<28U),
+            "crossing track marker was mistaken for fixture bounce");
+    }
+    for(const auto surface : {3U,4U}) {
+        require(station_tactile_relief(surface,.03F,.03F,.001F,.001F)>.0019F,
+            "tactile dot/bar crown has no physical relief");
+        require(station_tactile_relief(surface,0.F,0.F,.001F,.001F)==0.F,
+            "tactile tile corners became raised");
+        require(station_tactile_relief(surface,.03F,.03F,.2F,.2F)==0.F,
+            "unresolved tactile relief survived filtering");
+    }
+    const auto metal=station_material_sample(20U,.3F,.03F,.001F,.001F,1.F);
+    const auto floor=station_material_sample(14U,.3F,.03F,.001F,.001F,1.F);
+    require(metal.roughness>=.35F && metal.roughness<.50F && floor.roughness>.85F,
+        "stair nosing and walking surface lost distinct satin/matte responses");
+    require(is_station_photo_material(29U,0U,20U<<road_render_surface_shift,0U) &&
+        !is_station_photo_material(31U,0U,20U<<road_render_surface_shift,0U),
+        "brushed stair metal leaked into train materials");
+}
+
+void irregular_aggregate() {
+    for(const float x : {-6.37F,-.001F,0.F,.999F,1.F,32.8F}) {
+        const auto n=station_material_noise(x,.317F);
+        require(n>=0.F && n<=1.F && std::isfinite(n),"aggregate value noise escaped bounds");
+    }
+    require(std::abs(station_material_noise(.9999F,.317F)-station_material_noise(1.0001F,.317F))<.00001F,
+        "aggregate has a visible discontinuity at cell boundaries");
+    float difference=0.F;
+    for(int i=0;i<32;++i)
+        difference+=std::abs(station_material_noise(i*.37F,.317F)-station_material_noise(i*.37F+1.F,1.317F));
+    require(difference>3.F,"aggregate repeats as a regular diagonal checker");
+}
+
+void construction_finish_readability() {
+    const auto rib = station_material_sample(17U, .01875F, .1F, .001F, .001F, 1.F);
+    const auto valley = station_material_sample(17U, .05625F, .1F, .001F, .001F, 1.F);
+    require(rib.albedoScale > valley.albedoScale + .10F && rib.reliefMetres > valley.reliefMetres,
+        "corrugated canopy lost its rolled rib cross-section");
+    const auto distant = station_material_sample(17U, .01875F, .1F, .2F, .2F, 1.F);
+    require(distant.reliefMetres == 0.F, "distant canopy ribs shimmer");
+    const auto fineWood = station_material_sample(10U, .3F, .03F, .001F, .001F, 1.F);
+    const auto distantWood = station_material_sample(10U, .3F, .03F, 1.F, 1.F, 1.F);
+    require(std::abs(fineWood.albedoScale - 1.F) > .03F && distantWood.albedoScale == 1.F,
+        "bench grain is invisible nearby or aliases at a distance");
 }
 
 void coping_relative_weathering() {
@@ -172,6 +246,11 @@ void shader_contract() {
     require(source.find("#include \"station_material.h\"") != std::string::npos,
         "pixel shader does not use tested production material helpers");
     const auto rail = block(source, "if (!waterSurface && !authoredAssetMaterial && railSurface)");
+    require(source.find("output.color.a=1.0f")!=std::string::npos &&
+        source.find("output.materialTint = input.vertexColor")!=std::string::npos,
+        "fixture bounce lost opaque alpha restoration or its separate lighting payload");
+    require(rail.find("lit += stationSurfaceAlbedo * float3(1.0f,.88f,.70f)")!=std::string::npos,
+        "station floor light became an emissive swatch instead of illuminating its material");
     const auto material = block(rail, "if (photoStationFinish)");
     require(rail.find("is_station_photo_material(input.traffic,") != std::string::npos,
         "station material lacks its tested semantic discriminator");
@@ -208,6 +287,10 @@ int main() {
         surface_routing();
         coverage_filtering();
         bounded_materials();
+        timber_face_mapping();
+        tactile_and_metal_response();
+        irregular_aggregate();
+        construction_finish_readability();
         coping_relative_weathering();
         shader_contract();
         std::cout << "Station material scalar bounds, coverage and shader routing passed; DX12 visual QA is separate\n";

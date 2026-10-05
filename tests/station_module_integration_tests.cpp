@@ -28,8 +28,8 @@ void occupancy_and_identity(){
   rail::RailNetwork n;auto state=n.capture_persistent_state();state.next_station_id=parity;require(n.restore_persistent_state(state),"fixture state failed");
   auto id=n.add_station(24,16,"Optional accessories",t,2,rail::RailElevationMode::Surface,{},rail::RailStationLayout::LocalThreeCar,angle,65);require(id==parity,"fixture station failed");const double side=parity&1U?1.:-1.;
   const auto base=n.stations().front();require(rail::rail_station_module_slots(base).size()==2,"expected 2 author slots");
-  require(place(base,22,side*14).valid,"unused shop slot reserved land");
-  require(place(base,6.25,side*12.1).valid,"unused entrance lift slot reserved land");
+  require(place(base,-9.9,side*8.9).valid,"unused shop slot reserved land");
+  require(place(base,9.75,side*12.1).valid,"unused entrance lift slot reserved land");
   require(place(base,-16.5,side*8.35).valid,"unused platform lift slot reserved land");
   require(place(base,25,side*9).valid,"empty long railway-side strip reserved land");
   for(auto [kind,slot]:{std::pair{rail::RailStationModuleKind::Shop,rail::rail_station_shop_slot},std::pair{rail::RailStationModuleKind::ElevatorSet,rail::rail_station_elevator_slot}}){
@@ -37,7 +37,8 @@ void occupancy_and_identity(){
    require(n.add_station_module(id,kind,slot).success(),"valid install failed");
   }
   const auto installed=n.stations().front();
-  for(auto p:{std::pair{22.,side*14},std::pair{6.25,side*12.1},std::pair{-16.5,side*8.35},std::pair{-16.5,-side*8.35}}){
+  require(place(installed,22,side*14).valid,"relocated shop retained detached annex reservation");
+  for(auto p:{std::pair{-9.9,side*8.9},std::pair{9.75,side*12.1},std::pair{-16.5,side*8.35},std::pair{-16.5,-side*8.35}}){
    auto regular=place(installed,p.first,p.second);require(!regular.valid&&regular.failure==placement::PlacementFailure::Collision,"normal placement allowed installed module collision");
    require(place(installed,p.first,p.second,false).valid,"explicit spatial bypass did not allow overlap");
   }
@@ -52,7 +53,7 @@ void occupancy_and_identity(){
   require(n.extend_station(id,305).success(),"3-to15 extension rejected");
   const auto extended=n.stations().front();require(extended.modules==installed.modules&&extended.next_module_id==installed.next_module_id,"extension changed installed module IDs");
   for(const auto&m:installed.modules){const auto before=rail::rail_station_module_layout(installed,angle,m),after=rail::rail_station_module_layout(extended,angle,m);require(before.component_count==after.component_count,"extension changed parts");for(std::size_t i=0;i<before.component_count;++i){const auto&a=before.components[i].footprint,&b=after.components[i].footprint;require(a.center_x==b.center_x&&a.center_z==b.center_z&&a.width==b.width&&a.depth==b.depth&&a.rotation==b.rotation,"extension moved physical module anchor");}}
-  const auto shop=extended.modules.front().id;require(n.remove_station_module(id,shop).success(),"shop removal failed");require(place(n.stations().front(),22,side*14).valid,"removed shop retained reservation");
+  const auto shop=extended.modules.front().id;require(n.remove_station_module(id,shop).success(),"shop removal failed");require(place(n.stations().front(),-9.9,side*8.9).valid,"removed shop retained reservation");
   const auto reinstall=n.add_station_module(id,rail::RailStationModuleKind::Shop,rail::rail_station_shop_slot);require(reinstall.success()&&reinstall.module_id>=extended.next_module_id&&reinstall.module_id!=shop,"removed module ID reused");
   auto world=std::make_unique<persistence::WorldSaveState>();world->rail=n.capture_persistent_state();
   const auto path=std::filesystem::temp_directory_path()/("metroplex-modules-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".save");
@@ -69,7 +70,7 @@ void authority_transaction(){
  terrain::TerrainConfig c{};c.fixture=terrain::TerrainFixture::Flat;c.water_level=-100;c.amplitude=0;terrain::TerrainHeightfield t(c);(void)t.update_residency(24,16,12U);
  rail::RailNetwork n;const auto id=n.add_station(24,16,"Authority",t,2,rail::RailElevationMode::Surface,{},rail::RailStationLayout::LocalThreeCar,0.,65);require(id!=0,"authority fixture");
  app::StationModuleRequest request{id,app::StationModuleOperation::Place,rail::RailStationModuleKind::Shop,rail::rail_station_shop_slot,0};
- double cash=500;bool anarchy=false;std::vector<placement::PlacementObstacle> blocked{{46,30,1,1,0}};
+ double cash=500;bool anarchy=false;std::vector<placement::PlacementObstacle> blocked{{14.1,24.9,1,1,0}};
  const auto validate=[&](const auto&r){return app::preview_station_module(n,r,t,{},blocked,100,cash,anarchy);};
  const auto h=n.state_hash();auto p=validate(request);require(!p.valid&&p.reason_code=="Collision","normal authority failed to reject overlap");require(n.state_hash()==h,"invalid authority preview mutated state");
  anarchy=true;p=validate(request);require(p.valid&&p.overlap_waived&&p.reason_code=="AnarchyOverlap","Anarchy not explicit spatial waiver");
@@ -88,11 +89,32 @@ void authority_transaction(){
  // Current world is validated again. A newly occupied slot must fail normal
  // placement rather than trusting an old green browser preview.
  request={id,app::StationModuleOperation::Place,rail::RailStationModuleKind::ElevatorSet,rail::rail_station_elevator_slot,0};anarchy=false;blocked.clear();p=validate(request);require(p.valid,"lift clean preview failed");
- blocked.push_back({7.5,24.35,1,1,0});const auto before=n.state_hash();charges=0;
+ blocked.push_back({33.75,28.1,1,1,0});const auto before=n.state_hash();charges=0;
  require(!app::commit_station_module(n,p,validate,[&](double){++charges;return true;}),"new world collision not rechecked");require(charges==0&&n.state_hash()==before,"new collision rejection charged or mutated");
  std::cout<<"Headless authority passed: normal collision rejection, explicit Anarchy, funds/IDs/graph enforcement, current-world recheck, stale rejection and finance rollback\n";
 }
 
+
+void shop_sidewalk_authority(){
+ terrain::TerrainConfig c{};c.fixture=terrain::TerrainFixture::Flat;c.water_level=-100;c.amplitude=0;
+ terrain::TerrainHeightfield t(c);(void)t.update_residency(0,0,12U);
+ for(double heading:{0.,.63})for(unsigned parity:{1U,2U}){
+  rail::RailNetwork n;auto initial=n.capture_persistent_state();initial.next_station_id=parity;
+  require(n.restore_persistent_state(initial),"sidewalk fixture parity");
+  const auto id=n.add_station(0,0,"Attached shop",t,2,rail::RailElevationMode::Surface,{},rail::RailStationLayout::LocalThreeCar,heading,65);
+  require(id==parity,"sidewalk station fixture");const double side=parity&1U?1.:-1.;
+  const auto road_at=[&](double lateral){
+   transport::RoadNetworkSource roads;const auto& s=n.stations().front();const auto a=at(s,-40,side*lateral),b=at(s,50,side*lateral);
+   require(roads.add_node({1,{a[0],a[1]},{}})&&roads.add_node({2,{b[0],b[1]}, {}}),"sidewalk road nodes");
+   transport::RoadSourceSegment segment;segment.id=1;segment.from_node=1;segment.to_node=2;segment.profile=transport::RoadProfile::Local;
+   require(roads.add_segment(segment),"sidewalk road segment");return roads;
+  };
+  const app::StationModuleRequest request{id,app::StationModuleOperation::Place,rail::RailStationModuleKind::Shop,rail::rail_station_shop_slot,0};
+  const auto check=[&](const auto& roads){return app::preview_station_module(n,request,t,roads,{},100,500,false);};
+  require(check(road_at(14.05)).valid,"shop cannot connect to an ordinary station sidewalk without Anarchy");
+  const auto lane=check(road_at(14.03));require(!lane.valid&&lane.reason_code=="RoadOccupied","public paving was allowed to intrude into a vehicle lane");
+ }
+}
 
 void extension_anarchy(){
  terrain::TerrainConfig c{};c.fixture=terrain::TerrainFixture::Flat;c.water_level=-100;c.amplitude=0;terrain::TerrainHeightfield t(c);(void)t.update_residency(0,0,16U);
@@ -117,4 +139,4 @@ void real_legacy_save(const char*path){
  rail::RailNetwork n;require(n.restore_persistent_state(loaded->rail),"legacy graph cannot restore");std::cout<<"Genuine3513012 Rail15 disk fixture migrated without installed accessories\n";
 }
 }
-int main(int argc,char**argv){try{occupancy_and_identity();authority_transaction();extension_anarchy();if(argc>1)real_legacy_save(argv[1]);std::cout<<"Module integration passed: installed-only occupancy, spatial bypass, structural rejection, ID continuity and Rail16 roundtrip. Headless module authority covered; Windows UI dispatch remains separate.\n";return 0;}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}
+int main(int argc,char**argv){try{occupancy_and_identity();authority_transaction();shop_sidewalk_authority();extension_anarchy();if(argc>1)real_legacy_save(argv[1]);std::cout<<"Module integration passed: installed-only occupancy, spatial bypass, structural rejection, ID continuity and Rail16 roundtrip. Headless module authority covered; Windows UI dispatch remains separate.\n";return 0;}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

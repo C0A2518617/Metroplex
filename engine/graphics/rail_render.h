@@ -95,6 +95,8 @@ inline constexpr std::uint32_t rail_station_weathered_concrete_surface = station
 inline constexpr std::uint32_t rail_station_asphalt_surface = station_material_asphalt;
 inline constexpr std::uint32_t rail_station_mirror_surface = station_material_mirror;
 inline constexpr std::uint32_t rail_station_roof_panel_surface = station_material_roof_panel;
+inline constexpr std::uint32_t rail_station_corrugated_steel_surface = station_material_corrugated_steel;
+inline constexpr std::uint32_t rail_station_brushed_metal_surface = station_material_brushed_metal;
 // Name lettering is independently measurable from station/car structure.
 // Train lettering also carries display surface 4 for daylight LED emission.
 inline constexpr std::uint32_t rail_name_text_marker = 1U << 16U;
@@ -137,6 +139,10 @@ inline constexpr std::uint32_t rail_station_boundary_marker = 1U << 5U;
 inline constexpr std::uint32_t rail_station_h_column_marker = 1U << 6U;
 inline constexpr std::uint32_t rail_station_bolt_head_marker = 1U << 7U;
 inline constexpr std::uint32_t rail_station_hanging_guide_marker = 1U << 17U;
+// Non-authored station-only flag; outside surface byte and layout bits24/25.
+// Alpha carries bounded fixture bounce; the vertex shader restores opacity.
+inline constexpr std::uint32_t rail_station_fixture_bounce_flag = 1U << 26U;
+static_assert((rail_station_fixture_bounce_flag & ((255U<<16U)|(3U<<24U)|0x80000000U))==0U);
 struct RailStationServiceGuide {
     bool active = false;
     std::string line_name;

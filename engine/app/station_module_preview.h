@@ -102,10 +102,30 @@ struct StationModulePreview {
             const auto* a=roads.find_node(road.from_node);const auto* b=roads.find_node(road.to_node);
             if(!a||!b)continue;
             const auto line=transport::segment_centerline(road,a->position,b->position);
-            const auto width=transport::road_corridor_type(road.profile).total_width*.5;
-            for(std::size_t i=1;i<line.size();++i)
-                if(building::parcel_footprint_intersects_segment(part,line[i-1].x,line[i-1].y,line[i].x,line[i].y,width)&&
-                    collision("RoadOccupied","Module overlaps a road; Anarchy may allow spatial overlap"))return out;
+            const auto& runtime=transport::road_corridor_type(road.profile);
+            for(std::size_t i=1;i<line.size();++i) {
+                bool intersects=false;
+                if(component.role==rail::RailStationModulePartRole::PublicApproach && !runtime.bands.empty()) {
+                    // Public paving can meet a sidewalk. Every other band,
+                    // including vehicle lanes, medians and shoulders, remains
+                    // protected. Shells and lift landings retain the full-road
+                    // collision rule; this grants no new building access.
+                    const double dx=line[i].x-line[i-1].x,dz=line[i].y-line[i-1].y;
+                    const double length=std::hypot(dx,dz);
+                    if(length<1.e-6)continue;
+                    for(const auto& band:runtime.bands) {
+                        if(band.type==corridor::CorridorElementType::Sidewalk)continue;
+                        const double offset=(band.minimum_offset+band.maximum_offset)*.5;
+                        const double nx=-dz/length,nz=dx/length;
+                        intersects|=building::parcel_footprint_intersects_segment(part,
+                            line[i-1].x+nx*offset,line[i-1].y+nz*offset,
+                            line[i].x+nx*offset,line[i].y+nz*offset,
+                            (band.maximum_offset-band.minimum_offset)*.5);
+                    }
+                } else intersects=building::parcel_footprint_intersects_segment(part,
+                    line[i-1].x,line[i-1].y,line[i].x,line[i].y,runtime.total_width*.5);
+                if(intersects&&collision("RoadOccupied","Module overlaps a road; Anarchy may allow spatial overlap"))return out;
+            }
         }
         for(const auto& edge:network.edges()) {
             if(edge.station_internal&&edge.station_id==request.station_id)continue;

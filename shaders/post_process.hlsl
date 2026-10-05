@@ -320,24 +320,48 @@ float4 ssaoPS(FullscreenOutput input) : SV_TARGET {
     float projectedRadius=cinematicCamera.w>=2 ? aoRadius/cameraWorldHeight :
         aoRadius/max(.25,p.z)/(2*tanHalfFov);
     projectedRadius=min(.06,projectedRadius);
-    static const float2 directions[8]={
-        float2(1,0),float2(.707,.707),float2(0,1),float2(-.707,.707),
-        float2(-1,0),float2(-.707,-.707),float2(0,-1),float2(.707,-.707)};
+    // Fixed cardinal rays with repeated radii reproduced every door frame
+    // and railing silhouette as concentric rectangular AO bands. A stratified
+    // disk gives each tap a distinct angle and radius; no aligned rings or
+    // frame-to-frame jitter, and the high tier retains its 24-tap budget.
     const uint postTier=postQualityTier();
-    const uint directionCount=postTier<2U?8U:postTier==2U?6U:4U;
-    const uint ringCount=postTier==0U?3U:postTier==3U?1U:2U;
+    const uint sampleCount=postTier==0U?24U:postTier==1U?16U:postTier==2U?12U:4U;
+    // Precomputed golden-angle unit vectors avoid per-pixel trigonometry.
+    static const float2 diskDirections[24]={
+        float2(1.000000000f,0.000000000f),
+        float2(-0.737368878f,0.675490294f),
+        float2(0.087425725f,-0.996171041f),
+        float2(0.608438860f,0.793600752f),
+        float2(-0.984713485f,-0.174181951f),
+        float2(0.843755296f,-0.536728051f),
+        float2(-0.259604306f,0.965715074f),
+        float2(-0.460907023f,-0.887448430f),
+        float2(0.939321296f,0.343038633f),
+        float2(-0.924345557f,0.381556406f),
+        float2(0.423845998f,-0.905734271f),
+        float2(0.299283862f,0.954164121f),
+        float2(-0.865211208f,-0.501407584f),
+        float2(0.976675774f,-0.214719426f),
+        float2(-0.575129432f,0.818062428f),
+        float2(-0.128510686f,-0.991708124f),
+        float2(0.764648993f,0.644446986f),
+        float2(-0.999146054f,0.041317822f),
+        float2(0.708829418f,-0.705379938f),
+        float2(-0.046191451f,0.998932605f),
+        float2(-0.640709141f,-0.767783691f),
+        float2(0.991069412f,0.133346993f),
+        float2(-0.820858340f,0.571131846f),
+        float2(0.219481375f,-0.975616690f)};
     float occlusion=0;
-    [loop] for(uint direction=0;direction<directionCount;++direction) {
-        float horizon=0;
-        [loop] for(uint ring=0;ring<ringCount;++ring) {
-            float radius=float(ring+1)/float(ringCount);
-            const uint directionIndex=direction*8U/directionCount;
-            float2 sampleUv=uv+directions[directionIndex]*projectedRadius*radius/float2(aspectRatio,1);
-            horizon=max(horizon,aoSample(sampleUv,p,n,aoRadius));
-        }
-        occlusion+=horizon;
+    [loop] for(uint sample=0;sample<sampleCount;++sample) {
+        const float radius=sqrt((float(sample)+.5f)/float(sampleCount));
+        const float2 direction=diskDirections[sample];
+        const float2 sampleUv=uv+direction*projectedRadius*radius/float2(aspectRatio,1);
+        occlusion+=aoSample(sampleUv,p,n,aoRadius);
     }
-    return float4(saturate(1-occlusion*(aoStrength*1.85/float(directionCount))*surface.w),min(60000,p.z),n.xy);
+    // Each sample is a solid-angle contribution. Averaging avoids the old
+    // per-ray maximum turning a single thin foreground edge into a broad wall.
+    return float4(saturate(1-occlusion*(aoStrength*1.85/float(sampleCount))*surface.w),min(60000,p.z),n.xy);
 }
 float resolvedAmbientOcclusion(float2 uv,float depth) {
     if(depth>=.999999f||aoStrength<=0) return 1;
@@ -347,26 +371,29 @@ float resolvedAmbientOcclusion(float2 uv,float depth) {
     // Guide by the stored depth of the actual half-res sample, not a newly
     // filtered full-res depth which can accept AO belonging to another layer.
     float2 grid=uv/inverseAoResolution-.5;
-    int2 base=int2(floor(grid));
-    float2 f=frac(grid);
+    int2 base=int2(round(grid));
     int2 size=int2(round(1/inverseAoResolution));
-    float sum=0,weights=0;
-    [unroll] for(uint i=0;i<4;++i) {
-        int2 offset=int2(i&1,i>>1);
-        int2 pixel=clamp(base+offset,0,size-1);
-        float4 tap=ambientOcclusion.Load(int3(pixel,0));
-        float2 spatial=lerp(1-f,f,float2(offset));
-        float3 tapNormal=float3(tap.zw,-sqrt(saturate(1-dot(tap.zw,tap.zw))));
-        // Guide across coplanar surfaces, never from a recessed window to its
-        // thin frame or a vertical curb face to its horizontal top.
-        float samePlane=pow(saturate(dot(n,tapNormal)),8);
-        float weight=spatial.x*spatial.y*samePlane*
-            exp2(-abs(tap.y-p.z)/max(.035f,abs(p.z)*.001f));
-        sum+=tap.x*weight; weights+=weight;
+    float sum=0,weights=0,spatialWeights=0;
+    // A small depth/normal-guided Gaussian removes individual disk-tap
+    // silhouettes from flat walls. Its nine taps span four full-res pixels
+    // either side; rejected layers still cannot leak AO onto thin frames.
+    [unroll] for(int y=-1;y<=1;++y) {
+        [unroll] for(int x=-1;x<=1;++x) {
+            int2 pixel=clamp(base+int2(x,y)*2,0,size-1);
+            float4 tap=ambientOcclusion.Load(int3(pixel,0));
+            float2 delta=float2(pixel)-grid;
+            float spatial=exp2(-dot(delta,delta)*.35f);
+            float3 tapNormal=float3(tap.zw,-sqrt(saturate(1-dot(tap.zw,tap.zw))));
+            float samePlane=pow(saturate(dot(n,tapNormal)),8);
+            float weight=spatial*samePlane*
+                exp2(-abs(tap.y-p.z)/max(.035f,abs(p.z)*.001f));
+            sum+=tap.x*weight;weights+=weight;spatialWeights+=spatial;
+        }
     }
-    // Do not amplify an almost-rejected neighbour back to full AO strength.
-    // Narrow frames often have no matching half-res texel at all.
-    float broad=lerp(1,sum/max(weights,1.e-5),smoothstep(.10f,.45f,weights));
+    // Confidence is relative to the full Gaussian, so almost-rejected
+    // neighbours cannot be amplified to a full-strength dark contour.
+    float support=weights/max(spatialWeights,1.e-5);
+    float broad=lerp(1,sum/max(weights,1.e-5),smoothstep(.10f,.45f,support));
     // Eight bounded full-resolution micro-AO taps preserve wheel/curb/leg
     // contact without allocating a full-resolution broad AO pass.
     float microFade=1-smoothstep(180,800,p.z);

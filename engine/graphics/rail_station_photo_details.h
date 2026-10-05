@@ -49,6 +49,29 @@ struct Builder {
     }
     void box(double u,double v,double h,double length,double width,double height,
         Color color,std::uint32_t surface=rail_station_painted_metal_surface) const {
+        if(surface==rail_station_wood_surface) {
+            // Timber needs distinct face coordinates: seat tops use the plank
+            // width, while backrests use height across the grain. Shared box
+            // corners otherwise collapse the entire vertical face to one row.
+            std::array<Point,8> corners{};
+            for(unsigned upper=0;upper<2;++upper)for(unsigned corner=0;corner<4;++corner)
+                corners[upper*4+corner]={u+((corner==0||corner==3)?-.5:.5)*length,
+                    h+upper*height,v+(corner<2?-.5:.5)*width};
+            constexpr std::array<std::array<unsigned,4>,6> faces{{
+                {0,1,2,3},{4,7,6,5},{0,4,5,1},{1,5,6,2},{2,6,7,3},{3,7,4,0}}};
+            for(unsigned side=0;side<faces.size();++side) {
+                std::array<Point,4> points{};
+                std::array<std::array<double,2>,4> uv{};
+                for(unsigned i=0;i<4;++i) {
+                    points[i]=corners[faces[side][i]];
+                    const auto& p=points[i];
+                    uv[i]=side<2 ? std::array<double,2>{p[0],p[2]} :
+                        std::array<double,2>{side==3||side==5 ? p[2] : p[0],p[1]};
+                }
+                face(points,color,surface,uv);
+            }
+            return;
+        }
         const auto first=static_cast<std::uint32_t>(mesh.vertices.size());
         const double c=std::cos(heading),s=std::sin(heading);
         for(unsigned upper=0;upper<2;++upper)for(unsigned corner=0;corner<4;++corner) {
@@ -230,32 +253,32 @@ inline void platform_edge_and_services(Builder b,double offset,double length,dou
 
 inline void linked_bench(Builder b,double u,double v,double deck,double side,CorridorRenderLod lod) {
     b.marker=rail_station_platform_furniture_marker;
-    const bool near=lod==CorridorRenderLod::Near;
+    const bool near_detail=lod==CorridorRenderLod::Near;
     // Two linked seats with shared metal rails. Back is at the rear edge,
     // facing the tracks; the seat is 450 mm above the real boarding slab.
     b.box(u,v,deck+.31,1.85,.055,.09,steel);
     for(double foot:{-.69,.69}) {
         const std::array<Point,5> leg{{{u+foot,deck+.015,v-side*.23},{u+foot,deck+.055,v-side*.08},
             {u+foot,deck+.15,v},{u+foot,deck+.32,v},{u+foot,deck+.40,v+side*.16}}};
-        if(near)b.path(leg,.032,steel);
+        if(near_detail)b.path(leg,.032,steel);
         else b.box(u+foot,v,deck,.075,.18,.42,steel);
         b.box(u+foot,v,deck,.17,.48,.025,steel);
         b.box(u+foot,v,deck+.355,.065,.47,.045,steel);
     }
-    const unsigned slats=near?4U:1U;
+    const unsigned slats=near_detail?4U:1U;
     for(unsigned slat=0;slat<slats;++slat) {
-        const double local=near?-.19+slat*.125:0.;
-        b.box(u,v+side*local,deck+.40,1.85,near?.098:.47,.052,timber,rail_station_wood_surface);
+        const double local=near_detail?-.19+slat*.125:0.;
+        b.box(u,v+side*local,deck+.40,1.85,near_detail?.098:.47,.052,timber,rail_station_wood_surface);
     }
     for(double end:{-.85,.85})
-        b.tube({u+end,deck+.35,v+side*.19},{u+end,deck+.98,v+side*.29},.025,steel,near?6:4);
-    for(unsigned slat=0;slat<(near?3U:1U);++slat)
-        b.box(u,v+side*(.24+(near?slat*.018:.018)),deck+(near?.61+slat*.135:.60),
-            1.85,.055,near?.105:.38,timber,rail_station_wood_surface);
+        b.tube({u+end,deck+.35,v+side*.19},{u+end,deck+.98,v+side*.29},.025,steel,near_detail?6:4);
+    for(unsigned slat=0;slat<(near_detail?3U:1U);++slat)
+        b.box(u,v+side*(.24+(near_detail?slat*.018:.018)),deck+(near_detail?.61+slat*.135:.60),
+            1.85,.055,near_detail?.105:.38,timber,rail_station_wood_surface);
     for(double arm:{-.91,0.,.91}) {
         const std::array<Point,5> curve{{{u+arm,deck+.42,v-side*.16},{u+arm,deck+.61,v-side*.19},
             {u+arm,deck+.65,v-side*.12},{u+arm,deck+.65,v+side*.14},{u+arm,deck+.58,v+side*.21}}};
-        if(near)b.path(curve,.023,steel);
+        if(near_detail)b.path(curve,.023,steel);
         else b.box(u+arm,v,deck+.60,.05,.37,.06,steel);
     }
 }
@@ -290,10 +313,11 @@ inline void end_equipment(Builder b,double offset,double length,double half_widt
             const double h=deck+.12+stripe*.20+(face%2U?.085:0.);
             constexpr std::array<std::array<double,2>,4> corners{{
                 {-.043,-.043},{.043,-.043},{.043,.043},{-.043,.043}}};
-            const auto a=corners[face],c=corners[(face+1)%4];
+            const auto a=corners[face],next_corner=corners[(face+1)%4];
             const double rise=face%2==0?.085:-.085;
             b.face({Point{u+a[0],h,v+a[1]},{u+a[0],h+.09,v+a[1]},
-                {u+c[0],h+.09+rise,v+c[1]},{u+c[0],h+rise,v+c[1]}},
+                {u+next_corner[0],h+.09+rise,v+next_corner[1]},
+                {u+next_corner[0],h+rise,v+next_corner[1]}},
                 yellow,rail_station_matte_sign_surface);
         }
         const double cabinet_u=u-side*.87;

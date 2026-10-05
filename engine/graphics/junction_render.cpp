@@ -1042,6 +1042,15 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         const auto width_limit = std::clamp(runtime->total_width * 2.0,
             minimum_cutback_limit, maximum_cutback_limit);
         work.cutback_limit = std::min(width_limit, work.length * 0.45);
+        // A terminal approach has no second junction competing for its
+        // length. Keep a full corridor width for its end cap and furniture,
+        // but let acute forks meet beyond the usual two-width cutback. The
+        // shared 45% budget still applies between two actual junctions.
+        const auto far_id=at_from?segment->to_node:segment->from_node;
+        const auto* far_node=source.find_node(far_id);
+        if(far_node && far_node->connected_segments.size()==1U)
+            work.cutback_limit=std::max(work.cutback_limit,
+                std::min(maximum_cutback_limit,work.length-runtime->total_width));
         if (runtime->total_width > widest_width + junction_epsilon ||
             (std::abs(runtime->total_width - widest_width) <= junction_epsilon && segment_id < widest_segment)) {
             widest_width = runtime->total_width;
@@ -2199,7 +2208,7 @@ const RoadNodeRenderMetrics& RoadNodeRenderCache::rebuild(const transport::RoadN
     }
     pending_segments_.clear();
     // Pedestrian clipping depends on the far node of short connectors. Near
-    // signal placement also depends on whether a far endpoint is terminal.
+    // signal placement and all LOD cutbacks depend on whether a far endpoint is terminal.
     // Propagate that dependency only when degree > 1 changes, preserving
     // local invalidation for ordinary modifications and degree 3 -> 2 edits.
     // Expand only the original dirty set; never flood the connected network.
@@ -2234,7 +2243,7 @@ const RoadNodeRenderMetrics& RoadNodeRenderCache::rebuild(const transport::RoadN
             }
             const auto points = transport::segment_centerline(*segment,
                 source.find_node(segment->from_node)->position, source.find_node(segment->to_node)->position);
-            if ((detail_level_==CorridorRenderLod::Near&&terminal_changed) ||
+            if (terminal_changed ||
                 transport::polyline_length(points)<=neighbour_width*2.0)
                 dirty_nodes_.insert(other_id);
         }

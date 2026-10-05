@@ -5,6 +5,7 @@
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/rail_station_information.h"
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "shaders/vehicle_material.h"
@@ -543,6 +544,12 @@ int main() {
             central100.x + 45.0, central100.z + 45.0};
         // Check emitted geometry at the city-view LOD, not only the enum:
         // both side-platform roofs must survive the stairwell cutout.
+        // Roofs follow the level-boarding platform and the rendered formation,
+        // not a fixed world-space height above zero terrain.
+        const double canopy_elevation =
+            metroplex::graphics::rail_station_information_formation_elevation(
+                network100, central100, &city_ground) +
+            metroplex::graphics::rail_station_boarding_surface_height(central100.layout) - .08 + 3.35;
         for (const auto lod : {metroplex::graphics::CorridorRenderLod::Near,
                 metroplex::graphics::CorridorRenderLod::Medium,
                 metroplex::graphics::CorridorRenderLod::Far}) {
@@ -552,7 +559,8 @@ int main() {
         std::array<bool, 4> canopy_ends{};
         for (const auto& v : station_mesh.vertices) {
             if (v.color[0] != .22F || v.color[1] != .29F || v.color[2] != .31F ||
-                v.position[1] < 3.2F || v.position[1] > 4.1F) continue;
+                v.position[1] < canopy_elevation - .01 ||
+                v.position[1] > canopy_elevation + .19) continue;
             const double dx=v.position[0]-central100.x, dz=v.position[2]-central100.z;
             const double along=dx*std::cos(central100.heading_radians)+dz*std::sin(central100.heading_radians);
             const double lateral=-dx*std::sin(central100.heading_radians)+dz*std::cos(central100.heading_radians);

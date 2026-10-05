@@ -80,7 +80,7 @@ int main() {
                 return std::array{std::cos(heading) * u - std::sin(heading) * v,
                     std::sin(heading) * u + std::cos(heading) * v};
             };
-            const auto empty = world(22.0, side * 14.0);
+            const auto empty = world(-9.9, side * 8.9);
             const auto old_blanket = world(22.0, side * 9.0);
             const auto future = world(70.0, 5.2);
             CHECK(!rail::rail_station_site_contains_point(old_site, empty[0], empty[1]));
@@ -107,9 +107,15 @@ int main() {
                 CHECK(network.nodes()[i].id == before.nodes[i].id && network.nodes()[i].x == before.nodes[i].x && network.nodes()[i].z == before.nodes[i].z);
             const auto installed_site = rail::rail_station_site_layout(station, heading);
             CHECK(rail::rail_station_site_contains_point(installed_site, empty[0], empty[1]));
-            CHECK(installed_site.reservation_count == old_site.reservation_count + 12U);
+            CHECK(installed_site.reservation_count == old_site.reservation_count + 13U);
             const auto shop = rail::rail_station_module_layout(station, heading, station.modules.front());
             CHECK(shop.component_count == 3U);
+            const auto shell_center=world(-9.9,side*8.9);
+            CHECK(near(shop.components[0].footprint.center_x,shell_center[0]) &&
+                near(shop.components[0].footprint.center_z,shell_center[1]));
+            CHECK(near(shop.components[0].footprint.width,10.0) &&
+                near(shop.components[0].footprint.depth,3.5) &&
+                near(shop.components[0].base_height_metres,.16));
             const auto lifts = rail::rail_station_module_layout(station, heading, station.modules.back());
             CHECK(std::count_if(lifts.parts().begin(), lifts.parts().end(), [](const auto& part) {
                 return part.role == rail::RailStationModulePartRole::PlatformLift;

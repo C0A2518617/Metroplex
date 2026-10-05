@@ -256,7 +256,10 @@ void cache_and_geometry_cases() {
         const double u=vertex.position[0]-display.anchor.x-display.anchor.along;
         const double v=vertex.position[2]-display.anchor.z-display.anchor.lateral;
         const double y=vertex.position[1]-display.anchor.elevation;
-        if(std::abs(u)>.60||std::abs(v)>.19||y<2.3||y>2.93)continue;
+        if(std::abs(u)>.19||std::abs(v)>.60||y<2.3||y>2.93)continue;
+        require(std::abs(std::abs(u)-graphics::station_approach_face_depth)<.006 ||
+            std::abs(std::abs(u)-graphics::station_approach_text_depth)<.006,
+            "approach faces do not face passengers along the platform");
         require(y>=graphics::station_approach_panel_bottom-.002&&y<=graphics::station_approach_panel_top+.002,
             "dynamic face outside dedicated enclosure");
         if(vertex.asset_material&graphics::rail_name_text_marker) {

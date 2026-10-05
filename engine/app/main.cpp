@@ -11439,24 +11439,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const StationExtensionHistory extension_history{id, cars, station_extension_preview.cost,
                 construction_anarchy, app::station_extension_history_signature(rail_network), 0U, station_history_zoning_signature(), 0U};
             auto history_before = capture_infrastructure_history();
-            const auto before = rail_network.capture_persistent_state();
-            const auto extended = rail_network.extend_station(id, station_extension_preview.platform_length);
-            if (!extended.success()) {
+            std::string extension_error;
+            if (!app::commit_station_extension(rail_network, station_extension_preview,
+                    evaluate_station_extension,
+                    [&](double cost) { return record_construction_expense("Station extension", cost); },
+                    &extension_error)) {
                 ++station_extension_revision;
                 station_extension_preview.placement.valid = false;
-                station_extension_preview.message = extended.error;
+                station_extension_preview.message = extension_error;
                 player_ui.station_extension_valid = false;
-                notification_feed.push(extended.error, ui::NotificationSeverity::Warning, utility_tick);
+                notification_feed.push(extension_error, ui::NotificationSeverity::Warning, utility_tick);
                 preview_upload_required = true;
-                return;
-            }
-            if (!record_construction_expense("Station extension", station_extension_preview.cost)) {
-                std::string rollback_error;
-                if (!rail_network.restore_persistent_state(before, &rollback_error))
-                    throw std::runtime_error("Station extension rollback failed: " + rollback_error);
-                notification_feed.push("Station extension cancelled: construction funds changed",
-                    ui::NotificationSeverity::Warning, utility_tick);
-                cancel_station_extension();
                 return;
             }
             // Keep zoning designations: the parcel bridge clips only actual
@@ -20105,7 +20098,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         core::log_format(core::LogLevel::Info,"F5 priority regression passed: {} ticks with no 3D frames, HUD interactive, rendering restored",utility_tick-priority_test_tick);
                     }
                 }
-                if (city_startup_news_release.value_or(false) && city_startup_road_focus_checked && utility_tick >= 200U && priority_test_stage==4U) {
+                // The initial combined mesh can hit its budget while the complete
+                // tiled scene is still being prepared. Inspect committed scene
+                // metrics only; browser/F5 completion does not imply GPU readiness.
+                // The startup deadline above still fails a scene that never commits.
+                if (city_startup_news_release.value_or(false) && city_startup_road_focus_checked &&
+                    utility_tick >= 200U && priority_test_stage==4U && construction_scene_ready) {
                     core::log_format(core::LogLevel::Info,"Shinkyo migration audit: initial={} current={} external_in={} external_out={}",startup_initial_population,utility_world.total_population(),audit_migration_in,audit_migration_out);
                     core::log(core::LogLevel::Info,"City Feed stationary mouse down/up survived paused snapshots");
                     core::log(core::LogLevel::Info,"City Feed live regression: actual opening report opened from archive");
@@ -20113,8 +20111,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         parcel_buildings.buildings().end(),[](const auto& b) {return b.floor_count>56U;});
                     const auto low_count=std::count_if(parcel_buildings.buildings().begin(),
                         parcel_buildings.buildings().end(),[](const auto& b) {return b.floor_count<=5U;});
-                    core::log_format(core::LogLevel::Info,"Shinkyo live skyline: {} landmarks, {} low-rise buildings",
-                        landmark_count,low_count);
+                    core::log_format(core::LogLevel::Info,
+                        "Shinkyo live skyline: {} landmarks, {} low-rise buildings, {} total buildings, {} geometry budget skips",
+                        landmark_count,low_count,parcel_buildings.buildings().size(),
+                        authored_building_metrics.skipped_limits);
                     if (landmark_count!=3 || static_cast<std::size_t>(low_count)<parcel_buildings.buildings().size()/2U ||
                         authored_building_metrics.skipped_limits!=0U)
                         throw std::runtime_error("Shinkyo skyline hierarchy lost at runtime");

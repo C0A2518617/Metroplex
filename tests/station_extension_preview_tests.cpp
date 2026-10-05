@@ -47,6 +47,53 @@ int main() {
     CHECK(ready.old_platform_length == 65.0 && ready.cost == 3600.0);
     CHECK(ready.site.footprint.width > 170.0);
     CHECK(network.state_hash() == initial_hash); // Preview never edits or charges.
+    {
+        // Exercise the same transaction used by the Windows station inspector.
+        // Refused/throwing finance must not retain a longer station or consume IDs.
+        auto transaction = network;
+        double cash = 100000.0;
+        double cost = 3600.0;
+        bool blocked = false;
+        const std::array<placement::PlacementObstacle, 1> obstruction{{{70.0, 0.0, 5.0, 5.0, 0.0}}};
+        const auto validate = [&](rail::RailStationId id, std::uint32_t cars) {
+            return app::preview_station_extension(transaction, id, cars, terrain, roads,
+                blocked ? std::span<const placement::PlacementObstacle>{obstruction} :
+                    std::span<const placement::PlacementObstacle>{},
+                {}, {}, cost, cash);
+        };
+        const auto before = app::station_extension_history_signature(transaction);
+        unsigned charges = 0U;
+        std::string error;
+        CHECK(!app::commit_station_extension(transaction, ready, validate,
+            [&](double) { ++charges; return false; }, &error));
+        CHECK(charges == 1U && !error.empty());
+        CHECK(app::station_extension_history_signature(transaction) == before);
+        bool threw = false;
+        try {
+            (void)app::commit_station_extension(transaction, ready, validate,
+                [&](double) -> bool { ++charges; throw std::runtime_error("finance failure"); });
+        } catch (const std::runtime_error& failure) {
+            threw = std::string_view{failure.what()} == "finance failure";
+        }
+        CHECK(threw && charges == 2U);
+        CHECK(app::station_extension_history_signature(transaction) == before);
+        const auto pay = [&](double amount) { ++charges; cash -= amount; return true; };
+        cash = 100.0;
+        CHECK(!app::commit_station_extension(transaction, ready, validate, pay));
+        cash = 100000.0;
+        blocked = true;
+        CHECK(!app::commit_station_extension(transaction, ready, validate, pay));
+        blocked = false;
+        cost = 4000.0;
+        CHECK(!app::commit_station_extension(transaction, ready, validate, pay));
+        CHECK(charges == 2U && app::station_extension_history_signature(transaction) == before);
+        cost = 3600.0;
+        CHECK(app::commit_station_extension(transaction, ready, validate, pay));
+        CHECK(charges == 3U && cash == 96400.0);
+        CHECK(rail::rail_station_spec(transaction.stations().front()).platform_length == 165.0);
+        CHECK(!app::commit_station_extension(transaction, ready, validate, pay));
+        CHECK(charges == 3U && cash == 96400.0);
+    }
     for (const auto cars : {8U, 10U, 12U, 15U}) CHECK(preview(cars).placement.valid);
     CHECK(!preview(3U).placement.valid); // Equal length and shrinking are not upgrades.
     CHECK(preview(3U).topology_status == rail::RailStationExtensionStatus::NotLonger);

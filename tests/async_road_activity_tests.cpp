@@ -1,10 +1,12 @@
 #include "engine/graphics/async_road_activity.h"
+#include "engine/graphics/actor_geometry_diagnostics.h"
 #include "engine/graphics/authored_pedestrian.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "shaders/vehicle_material.h"
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <stdexcept>
 #include <thread>
@@ -1197,6 +1199,68 @@ int main(int argc, char** argv) {
         }
         // Isolate allocator/fill/copy integrity from all road and terrain code
         // when the staging probe finds bytes changing after their emission.
+        if (argc > 1 && std::string_view(argv[1]) == "--vertex-copy-stress-only") {
+            // Match the production eight-worker append/merge and >1 GiB
+            // destination, but call no terrain, geometry, or GPU code. Vary
+            // every vertex so copies from an incorrect offset cannot pass.
+            constexpr std::size_t count = 32'584'617U, workers = 8U;
+            const auto pattern = [](std::size_t index, std::uint32_t pass) {
+                graphics::RoadRenderVertex value{};
+                value.position[0] = static_cast<float>(index % 131071U);
+                value.position[1] = static_cast<float>(index % 257U);
+                value.position[2] = -static_cast<float>(index / 131071U);
+                value.color[0] = static_cast<float>(index % 251U) / 251.0F;
+                value.color[3] = 1.0F;
+                value.road_coordinates[0] = static_cast<float>(pass);
+                value.road_coordinates[1] = static_cast<float>(index % 8191U);
+                value.road_profile = 0x20000000U | static_cast<std::uint32_t>(index & 0x1FFFFFFFU);
+                value.road_flags = 0x8000U | static_cast<std::uint32_t>((index + pass) & 0x7FFFU);
+                value.asset_material = static_cast<std::uint32_t>(index) ^ (pass * 0x9E3779B9U);
+                return value;
+            };
+            std::vector<graphics::RoadRenderVertex> retained;
+            for (std::uint32_t pass = 0U; pass < 4U; ++pass) {
+                std::array<std::future<std::vector<graphics::RoadRenderVertex>>, workers> jobs;
+                for (std::size_t worker = 0U; worker < workers; ++worker) {
+                    const auto first = count * worker / workers, end = count * (worker + 1U) / workers;
+                    jobs[worker] = std::async(std::launch::async, [&, first, end, pass] {
+                        std::vector<graphics::RoadRenderVertex> vertices;
+                        vertices.reserve((end-first) / 2U); // include worker relocation
+                        for (auto index = first; index < end; ++index) vertices.push_back(pattern(index, pass));
+                        return vertices;
+                    });
+                }
+                std::array<std::vector<graphics::RoadRenderVertex>, workers> parts;
+                for (std::size_t worker = 0U; worker < workers; ++worker) parts[worker] = jobs[worker].get();
+                std::vector<graphics::RoadRenderVertex> merged;
+                merged.reserve(count);
+                for (std::size_t worker = 0U; worker < workers; ++worker) {
+                    const auto first = merged.size();
+                    merged.insert(merged.end(), parts[worker].begin(), parts[worker].end());
+                    graphics::actor_geometry_diagnostics::verify_vertex_copy(parts[worker],
+                        std::span<const graphics::RoadRenderVertex>(merged).subspan(first), worker, first);
+                }
+                merged.push_back(pattern(count, pass)); // production flow append relocation
+                const auto verify = [&](std::span<const graphics::RoadRenderVertex> values,
+                    std::size_t first, std::uint32_t expected_pass) {
+                    for (std::size_t index = 0U; index < values.size(); ++index) {
+                        const auto expected = pattern(first + index, expected_pass);
+                        graphics::actor_geometry_diagnostics::verify_vertex_copy(
+                            std::span(&expected, 1U), values.subspan(index, 1U), workers, first + index);
+                    }
+                };
+                verify(merged, 0U, pass);
+                for (std::size_t worker = 0U; worker < workers; ++worker)
+                    verify(parts[worker], count * worker / workers, pass);
+                if (!retained.empty()) verify(retained, 0U, pass - 1U);
+                std::cout << "Parallel vertex fill/merge/relocation pass=" << pass
+                    << " vertices=" << merged.size() << " passed\n" << std::flush;
+                // Keep an entire previous result alive, as the terrain parity
+                // test does while building its uncached reference mesh.
+                retained = std::move(merged);
+            }
+            return 0;
+        }
         if (argc > 1 && std::string_view(argv[1]) == "--buffer-integrity-only") {
             constexpr std::size_t words = 40U * 1024U * 1024U;
             std::vector<std::vector<std::uint64_t>> retained;

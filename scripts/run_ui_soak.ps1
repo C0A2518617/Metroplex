@@ -20,6 +20,9 @@ param(
     [ValidateSet('Easy', 'Normal', 'Hard')][string]$ExperienceDifficulty = 'Normal',
     [ValidateSet(0, 1, 2, 10, 100)][int]$FixedSpeed = 0,
     [int]$CameraHeight = 0,
+    [double]$CameraX,
+    [double]$CameraZ,
+    [double]$CameraYaw,
     [switch]$MaxZoom,
     [double]$CameraPitch = -1,
     [ValidateSet('Low','Medium','High','Cinematic')][string]$Graphics = 'Medium',
@@ -55,7 +58,7 @@ $exe = Join-Path $repo 'build/web-ui-release/bin/metroplex.exe'
 $arguments = @('--perf-ui-soak', ('--perf-profile="' + $profile + '"'), ('--perf-capture="' + $result + '"'),
     ('--perf-seconds=' + $Seconds), '--perf-warmup=120', "--perf-width=$Width", "--perf-height=$Height",
     ('--time-of-day=' + $TimeOfDay.ToString([Globalization.CultureInfo]::InvariantCulture)))
-if ($SceneCapture) { $arguments += @('--perf-scene-capture','--perf-fixed-ui') }
+if ($SceneCapture) { $arguments += @('--perf-scene-capture','--perf-scene-png','--perf-fixed-ui') }
 if ($RequireReadyScene) { $arguments += '--perf-require-ready-scene' }
 if ($ZoomSweep) { $arguments += '--perf-zoom-sweep' }
 if ($LodSequence) { $arguments += @('--perf-lod-sequence','--perf-require-ready-scene') }
@@ -65,6 +68,13 @@ $arguments += '--perf-verify-authored-uploads'
 if ($CameraHeight -gt 0) { $arguments += ('--perf-camera-height=' + $CameraHeight) }
 if ($MaxZoom) { $arguments += '--perf-camera-max-zoom' }
 if ($CameraPitch -ge 0) { $arguments += ('--perf-camera-pitch=' + $CameraPitch.ToString([Globalization.CultureInfo]::InvariantCulture)) }
+foreach ($axis in @('X', 'Z', 'Yaw')) {
+    $cameraParameter = 'Camera' + $axis
+    if ($PSBoundParameters.ContainsKey($cameraParameter)) {
+        $arguments += ('--perf-camera-' + $axis.ToLowerInvariant() + '=' +
+            ([double]$PSBoundParameters[$cameraParameter]).ToString([Globalization.CultureInfo]::InvariantCulture))
+    }
+}
 if ($StillCamera) { $arguments += '--perf-still-camera' }
 if ($StaticScene) { $arguments += '--perf-static-scene' }
 if ($NoShadowCache) { $arguments += '--perf-no-shadow-cache' }

@@ -282,10 +282,11 @@ StationPedestrianRouteDefinition make_surface_local_station_pedestrian_routes(co
         }
     };
     double public_port_along=11.4;
-    // A shop supplies its own 1.6 m public paving leg. Center the .8 m
-    // approach on that authored part, rather than straddling its slab edge.
-    // The paid hall, gate, stair and platform graph remains unchanged.
-    for(const auto& module:station.modules)if(module.kind==RailStationModuleKind::Shop) {
+    // The attached shop frontage reaches the existing public port at 11.4;
+    // installing it does not move the station's entrance towards the store.
+    // Preserve support for authored deep approach legs by centering any such
+    // leg on its own .8 m ingress corridor.
+    for(const auto& module:station.modules) {
         const auto layout=rail_station_module_layout(station,0.,module);
         for(const auto& part:layout.parts())if(part.role==RailStationModulePartRole::PublicApproach) {
             const double u=part.footprint.center_x-station.x,v=part.footprint.center_z-station.z;

@@ -55,20 +55,23 @@ struct RailStationInformationLocalAnchor {
     const rail::RailStation& station, unsigned platform) {
     RailStationInformationLocalAnchor result{};
     if (!local_station_access::enabled(station) || platform >= station.platforms) return result;
-    const double canopy=std::min(rail::rail_station_spec(station).platform_length-4.,
-        rail::rail_station_spec(station).platform_length*.62);
     const auto breaks=rail_station_information_roof_bays(station);
-    const double target=-canopy*.18;
+    // Keep the first reader-facing panel just ahead of the stair opening.
+    // Long sightlines to this panel pass to the aisle side of the first post.
+    const double target=local_station_access::roof_well_last+.30;
     double best=1.e9;
     for(std::size_t bay=1;bay<breaks.size();++bay) {
         const double a=breaks[bay-1],b=breaks[bay],middle=(a+b)*.5;
         if(local_station_access::in_roof_well(middle))continue;
-        const double width=std::min(3.70,b-a-.70);
-        if(width<2.0)continue;
-        const double score=std::abs(middle-target)+(3.70-width)*4.;
-        if(score<best) {best=score;result.valid=true;result.along=middle;result.width=width;}
+        const double width=std::min(1.60,b-a-.70);
+        if(width<1.45)continue;
+        const double candidate=std::clamp(target,a+.25,b-.25);
+        const double score=std::abs(candidate-target)+(1.60-width)*4.;
+        if(score<best) {best=score;result.valid=true;result.along=candidate;result.width=width;}
     }
-    result.lateral=rail::rail_station_platform_offset(station.layout,platform,station.platforms);
+    const double platform_lateral=rail::rail_station_platform_offset(station.layout,platform,station.platforms);
+    // Bias the reading axis toward the passing aisle, away from central H-posts.
+    result.lateral=platform_lateral-(platform_lateral<0?-.60:.60);
     return result;
 }
 

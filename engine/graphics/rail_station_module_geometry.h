@@ -57,7 +57,7 @@ void append(RoadRenderMesh& mesh,const rail::RailStation& station,
     constexpr Color wall{.70F,.68F,.61F,1},glass{.15F,.28F,.31F,1};
     constexpr Color roof{.20F,.28F,.30F,1},ink{.93F,.95F,.90F,1};
     constexpr Color light{1.F,.83F,.55F,1},shop_band{.24F,.38F,.31F,1};
-    const bool near=lod==CorridorRenderLod::Near;
+    const bool near_detail=lod==CorridorRenderLod::Near;
     const bool detail=lod!=CorridorRenderLod::Far;
     const auto guard=[&](double u,double first,double last,double floor,double height) {
         const double center=(first+last)*.5,width=std::abs(last-first);
@@ -75,21 +75,67 @@ void append(RoadRenderMesh& mesh,const rail::RailStation& station,
             const double low_u=p.u-p.length*.5,high_u=p.u+p.length*.5;
             const double low_v=p.v-p.width*.5,high_v=p.v+p.width*.5;
             if(part.role==rail::RailStationModulePartRole::PublicApproach) {
+                if(instance.kind==rail::RailStationModuleKind::Shop) {
+                    // The frontage stops before the station's sidewalk port;
+                    // it must not introduce a raised edge across that route.
+                    // Separate the door threshold from the frontage to avoid
+                    // doubled floor faces, and clip the existing hall apron.
+                    const double a=side*low_v,z=side*high_v;
+                    const double inward=std::min(a,z),outward=std::max(a,z);
+                    const auto paving=[&](double first,double last,double low,double high) {
+                        if(last>first && high>low)b.box((first+last)*.5,side*(low+high)*.5,.04,
+                            last-first,high-low,.12,concrete,rail_station_concrete_surface);
+                    };
+                    if(p.length<2.)paving(low_u,high_u,std::max(inward,10.65),std::min(outward,10.74));
+                    else {
+                        paving(low_u,std::min(high_u,-4.9),inward,outward);
+                        paving(std::max(low_u,-4.9),high_u,std::max(inward,10.8),outward);
+                    }
+                    continue;
+                }
                 // Both modules meet the existing .16 m street apron exactly.
                 // Clip its already paved overlap instead of laying another
                 // coplanar slab over the old apron.
                 const double a=side>0?std::max(low_v,10.8):low_v;
                 const double z=side<0?std::min(high_v,-10.8):high_v;
-                // The shop elbow shares one edge with its long leg and one
-                // with the shell floor; their junction has no doubled faces.
-                const bool shop_elbow=instance.kind==rail::RailStationModuleKind::Shop && p.u>11.;
-                const double first=shop_elbow?11.4:low_u,last=shop_elbow?12.0:high_u;
+                const double first=low_u,last=high_u;
                 if(z>a && last>first)b.box((first+last)*.5,(a+z)*.5,.04,last-first,z-a,.12,concrete,rail_station_concrete_surface);
+                // The relocated lift approach reaches beyond the original
+                // apron's east edge. Pave its remaining inner corner too;
+                // only the overlap on the old apron is clipped away.
+                if(high_u>11.85) {
+                    const double corner_first=std::max(low_u,11.85);
+                    const double inner=std::min(side*low_v,side*high_v);
+                    if(inner<10.8)b.box((corner_first+high_u)*.5,side*(inner+10.8)*.5,.04,
+                        high_u-corner_first,10.8-inner,.12,concrete,rail_station_concrete_surface);
+                }
                 continue;
             }
             if(part.role==rail::RailStationModulePartRole::PaidLink) {
                 const bool lower=p.floor<2.;
                 const bool public_link=part.access==rail::RailStationModuleAccess::Unpaid;
+                if(public_link && p.u>7.5) {
+                    b.box(p.u,p.v,p.floor-.16,p.length,p.width,.16,concrete,rail_station_concrete_surface);
+                    const auto along_guard=[&](double v) {
+                        b.box(p.u,v,p.floor+.935,p.length,.065,.065,steel);
+                        if(detail) {
+                            b.box(p.u,v,p.floor+.48,p.length,.045,.045,steel);
+                            for(double u:{low_u+.035,high_u-.035})
+                                b.box(u,v,p.floor,.055,.055,1.,steel);
+                        }
+                    };
+                    if(p.width<1.) {
+                        along_guard(p.v-side*p.width*.5);
+                        along_guard(p.v+side*p.width*.5);
+                    } else {
+                        // Open west edge joins the .8m gallery below v10.2;
+                        // no rail crosses that actual upper passenger route.
+                        guard(low_u+.035,side*10.2,side*11.05,p.floor,1.);
+                        guard(high_u-.035,side*9.4,side*11.05,p.floor,1.);
+                        along_guard(side*9.4);
+                    }
+                    continue;
+                }
                 const double near_edge=public_link?10.8:lower?6.65:6.62;
                 const double far_edge=public_link?10.9:7.15;
                 const double a=side>0?near_edge:-far_edge;
@@ -108,35 +154,39 @@ void append(RoadRenderMesh& mesh,const rail::RailStation& station,
             if(part.role==rail::RailStationModulePartRole::ShopShell) {
                 constexpr double floor=.16,height=3.10;
                 b.box(p.u,p.v,-.04,p.length,p.width,floor+.04,concrete,rail_station_concrete_surface);
-                // A genuinely hollow twenty-metre room. The only public door
-                // faces the connecting apron, never the paid platform fence.
-                b.box(high_u-.08,p.v,floor,.16,p.width,height,wall,rail_station_concrete_surface);
-                for(double v:{low_v+.08,high_v-.08}) {
-                    b.box(p.u,v,floor,p.length,.16,.76,wall,rail_station_concrete_surface);
-                    b.box(p.u,v,floor+2.28,p.length,.16,height-2.28,wall,rail_station_concrete_surface);
-                    b.box(p.u,v,floor+.76,p.length-.32,.045,1.52,glass);
-                    if(detail)for(double u=low_u+2.0;u<high_u;u+=4.0)
-                        b.box(u,v,floor+.76,.075,.19,1.52,steel);
-                }
+                // Attached ground-floor wing follows the projecting hall's
+                // width. Its public door faces the street frontage pavement;
+                // the platform-side rear wall stays sealed.
+                const double front=p.v+side*p.width*.5,rear=p.v-side*p.width*.5;
+                for(double u:{low_u+.08,high_u-.08})
+                    b.box(u,p.v,floor,.16,p.width,height,wall,rail_station_concrete_surface);
+                // Hall wall is set 150 mm back from its eave. Fill that
+                // recessed seam within the hall's existing civil reservation.
+                b.box(high_u+.075,p.v,floor,.15,p.width,height,wall,rail_station_concrete_surface);
+                b.box(p.u,rear+side*.08,floor,p.length,.16,height,wall,rail_station_concrete_surface);
                 for(double sign:{-1.,1.}) {
-                    const double width=p.width*.5-.80;
-                    b.box(low_u+.08,p.v+sign*(.80+width*.5),floor,.16,width,height,wall,rail_station_concrete_surface);
+                    const double length=p.length*.5-.80,u=p.u+sign*(.80+length*.5);
+                    b.box(u,front-side*.08,floor,length,.16,.76,wall,rail_station_concrete_surface);
+                    b.box(u,front-side*.08,floor+2.28,length,.16,height-2.28,wall,rail_station_concrete_surface);
+                    b.box(u,front-side*.08,floor+.76,length-.08,.045,1.52,glass,rail_station_glazing_light_surface);
                 }
-                b.box(low_u+.08,p.v,floor+2.35,.16,1.60,height-2.35,wall,rail_station_concrete_surface);
-                b.box(p.u,p.v,floor+height,p.length+.24,p.width+.24,.18,roof);
-                b.box(low_u-.025,p.v,floor+2.47,.06,2.24,.42,shop_band);
+                b.box(p.u,front-side*.08,floor+2.35,1.60,.16,height-2.35,wall,rail_station_concrete_surface);
+                // Clip the east eave at the hall seam rather than burying it
+                // in the hall wall. Exterior overhang fits the module clearance.
+                b.box(p.u-.06,p.v,floor+height,p.length+.12,p.width+.24,.18,roof,rail_station_corrugated_steel_surface);
+                b.box(p.u,front+side*.025,floor+2.47,2.24,.06,.42,shop_band);
                 if(detail) {
-                    for(double v:{p.v-.83,p.v+.83})
-                        b.box(low_u-.015,v,floor,.075,.055,2.35,steel);
+                    for(double u:{p.u-.83,p.u+.83})
+                        b.box(u,front+side*.015,floor,.055,.075,2.35,steel);
                     // Parked leaves retain a full 1.60 m clear entrance.
-                    for(double v:{p.v-1.02,p.v+1.02})
-                        b.box(low_u-.035,v,floor+.04,.035,.30,2.24,glass);
-                    b.box(p.u+2.,p.v+side*(p.width*.5-.48),floor,12.,.55,.98,shop_band);
-                    b.box(p.u+2.,p.v+side*(p.width*.5-.48),floor+.98,12.1,.65,.07,wall);
+                    for(double u:{p.u-1.02,p.u+1.02})
+                        b.box(u,front+side*.035,floor+.04,.30,.035,2.24,glass,rail_station_glazing_light_surface);
+                    b.box(p.u,rear+side*.48,floor,6.4,.55,.98,shop_band);
+                    b.box(p.u,rear+side*.48,floor+.98,6.5,.65,.07,wall);
                 }
-                if(near) {
-                    text("SHOP",low_u-.065,p.v,floor+2.54,std::numbers::pi*.5,1.90,.27,ink);
-                    for(double u:{p.u-6.,p.u,p.u+6.})
+                if(near_detail) {
+                    text("SHOP",p.u,front+side*.065,floor+2.54,side>0?std::numbers::pi:0.,1.90,.27,ink);
+                    for(double u:{p.u-3.,p.u,p.u+3.})
                         b.box(u,p.v,floor+height-.055,1.4,.20,.045,light,rail_station_warm_light_surface);
                 }
                 continue;
@@ -168,7 +218,7 @@ void append(RoadRenderMesh& mesh,const rail::RailStation& station,
             if(entrance)b.box(p.u,wall_front,lower,1.40,.12,upper-lower,glass);
             else b.box(p.u,wall_front,lower+2.20,1.40,.12,upper-lower-2.20,glass);
             b.box(p.u,wall_front,upper+2.20,1.40,.12,ceiling-upper-2.20,glass);
-            b.box(p.u,p.v,ceiling,p.length+.20,p.width+.20,.16,roof);
+            b.box(p.u,p.v,ceiling,p.length+.20,p.width+.20,.16,roof,rail_station_corrugated_steel_surface);
             // The one stationary car is at its lower stop. No false floor at
             // the upper stop: closed metal safety doors protect that opening.
             b.box(p.u,p.v,lower,p.length-.26,p.width-.26,.018,wall,rail_station_tile_surface);
@@ -199,13 +249,13 @@ void append(RoadRenderMesh& mesh,const rail::RailStation& station,
                 b.box(high_u+.015,p.v,lower+2.20,.09,1.54,.075,steel);
                 if(detail)b.box(high_u+.025,p.v+.94,lower+.92,.055,.13,.28,black);
             }
-            if(near) {
+            if(near_detail) {
                 text("LIFT",p.u,inward-side*.078,upper+2.28,
-                    side>0?std::numbers::pi:0.,1.18,.15,ink);
+                    side>0?0.:std::numbers::pi,1.18,.15,ink);
                 if(entrance)text("LIFT",high_u+.077,p.v,lower+2.30,
-                    -std::numbers::pi*.5,1.14,.15,ink);
+                    std::numbers::pi*.5,1.14,.15,ink);
                 else text("LIFT",p.u,inward-side*.078,lower+2.28,
-                    side>0?std::numbers::pi:0.,1.18,.15,ink);
+                    side>0?0.:std::numbers::pi,1.18,.15,ink);
             }
         }
     }

@@ -54,6 +54,53 @@ const graphics::RailStationInformationBoard& board(const graphics::RailStationIn
         return b.anchor.station_id==station&&b.anchor.platform==platform;
     });require(found!=snapshot.boards.end(),"board missing");return *found;
 }
+void passenger_orientation_cases() {
+    Fixture f;
+    auto b=board(f.snapshot(),f.ids[0]);
+    require(b.anchor.width<=2.151,"departure board remains too wide for platform");
+    require(graphics::station_information_body_bottom-.08>=2.20,
+        "transverse departure housing obstructs hall exit headroom");
+    const double pole=rail::rail_station_platform_offset(f.network.stations().front().layout,0U,2U);
+    require(std::abs(b.anchor.lateral-pole)>=.30,
+        "display reading axis remains directly behind platform posts");
+    // Capture coordinates are the look target, not the eye. Check the actual
+    // RoadCamera eye in the ordinary passing aisle against the readable inset.
+    const double side=pole<0?-1.:1.,viewer_lateral=pole-side*.65;
+    graphics::RoadCamera camera;camera.center_x=b.anchor.x;
+    camera.center_y=b.anchor.z+viewer_lateral;camera.world_height=6.;
+    camera.pitch=1.38;camera.yaw=-std::numbers::pi*.5;camera.allow_horizon=true;
+    const auto eye=camera.eye_position();const double viewer_along=eye[0]-b.anchor.x;
+    for(double post:graphics::rail_station_information_roof_posts(f.network.stations().front())) {
+        if(post<=b.anchor.along || post>=viewer_along)continue;
+        const double t=(viewer_along-post)/(viewer_along-b.anchor.along);
+        const double inset_half=(b.anchor.width-.16)*.5;
+        const double edge_a=viewer_lateral+(b.anchor.lateral-inset_half-viewer_lateral)*t;
+        const double edge_b=viewer_lateral+(b.anchor.lateral+inset_half-viewer_lateral)*t;
+        require(std::max(edge_a,edge_b)<pole-.09 || std::min(edge_a,edge_b)>pole+.09,
+            "foreground column blocks passenger sightline to departure content");
+    }
+    b.approach.enabled=false;
+    graphics::RailStationInformationSnapshot isolated;isolated.boards.push_back(b);
+    for(double heading:{0.,.63,1.57}) {
+        isolated.boards[0].anchor.heading=heading;
+        const auto& a=isolated.boards[0].anchor;
+        const auto mesh=graphics::build_rail_station_information_mesh(isolated);
+        double extent_along=0,extent_lateral=0;unsigned vertices=0;
+        for(const auto& v:mesh.vertices) {
+            if(!(v.asset_material&graphics::rail_station_sign_structure_marker))continue;
+            require(v.position[1]>=a.elevation+graphics::station_information_panel_bottom-.001 &&
+                v.position[1]<=a.elevation+graphics::station_information_panel_top+.001,
+                "departure content escapes raised inset");
+            const double dx=v.position[0]-a.x,dz=v.position[2]-a.z;
+            const double along=dx*std::cos(heading)+dz*std::sin(heading)-a.along;
+            const double lateral=-dx*std::sin(heading)+dz*std::cos(heading)-a.lateral;
+            extent_along=std::max(extent_along,std::abs(along));
+            extent_lateral=std::max(extent_lateral,std::abs(lateral));++vertices;
+        }
+        require(vertices>0&&extent_along<.201&&extent_lateral>.70&&extent_lateral<.74,
+            "departure display does not face platform passengers at rotated headings");
+    }
+}
 void prediction_cases() {
     Fixture f;
     const auto initial=f.snapshot();
@@ -237,6 +284,6 @@ void directional_mark_cases() {
     }
 }
 }
-int main() { try { prediction_cases();bounded_and_cache_cases();two_row_cases();accelerated_refresh_cases();legacy_track_cases();directional_mark_cases();
+int main() { try { passenger_orientation_cases();prediction_cases();bounded_and_cache_cases();two_row_cases();accelerated_refresh_cases();legacy_track_cases();directional_mark_cases();
     std::cout<<"Live station information and directional boarding marks passed\n";
 } catch(const std::exception& error) { std::cerr<<error.what()<<'\n';return 1; } }

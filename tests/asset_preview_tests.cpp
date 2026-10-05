@@ -2714,7 +2714,9 @@ int main() {
         parcelGroundEnd!=std::string::npos ?
         shader.substr(parcelGroundBegin,parcelGroundEnd-parcelGroundBegin) :
         std::string{};
-    CHECK(rendererSource.find("std::array<std::filesystem::path, 23> paths")!=
+    CHECK(rendererSource.find("std::array<std::filesystem::path, 24> paths")!=
+            std::string::npos &&
+        rendererSource.find("texture_root / \"station_equipment_atlas_01.png\"")!=
             std::string::npos &&
         rendererSource.find("texture_root / \"asphalt_fine_japan_02.png\"")!=
             std::string::npos &&
@@ -2761,7 +2763,7 @@ int main() {
         shader.find("const float3 interiorChroma")!=std::string::npos &&
         shader.find("windowCurtainTransmission(input.roadCoordinates, roomHash)")!=
             std::string::npos);
-    CHECK(rendererSource.find("std::array<std::filesystem::path, 23> paths")!=
+    CHECK(rendererSource.find("std::array<std::filesystem::path, 24> paths")!=
             std::string::npos &&
         rendererSource.find("texture_root / \"foliage_broadleaf_spray_02.png\", texture_root / \"bark_zelkova_01.png\"")!=
             std::string::npos &&

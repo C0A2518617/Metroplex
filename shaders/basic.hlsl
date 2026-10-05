@@ -1,5 +1,6 @@
 #include "vehicle_material.h"
 #include "station_material.h"
+#include "station_lighting.h"
 #include "road_actor_layout.h"
 #include "junction_signal_phase.h"
 #include "parcel_material.h"
@@ -390,6 +391,8 @@ PixelInput main(VertexInput input) {
     output.roadProfile = smoothActor ? 0U : input.roadProfile;
     output.roadFlags = input.roadFlags;
     output.materialTint = input.vertexColor;
+    if(is_station_fixture_bounce(input.traffic,input.roadProfile,input.roadFlags,input.assetMaterial))
+        output.color.a=1.0f;
     output.assetMaterial = input.assetMaterial;
     float2 oct=input.roadCoordinates;
     if(input.traffic==254U && input.roadProfile==0U &&
@@ -1571,7 +1574,30 @@ float4 shadeSurface(PixelInput input) {
             float3(materialUv, slice)).rgb;
         const float3 materialValue = tactileSurface ?
             (0.82f + stationTexture * 0.38f) : (0.72f + stationTexture * 0.55f);
-        lit *= lerp(1.0f.xxx, materialValue, sampleFade * (tactileSurface ? 0.82f : 0.68f));
+        if (tactileSurface) {
+            // Construction-local 300 mm tiles with five 60 mm dot rows. The
+            // first row stays 30 mm inside the strip, at any world heading.
+            const float2 paving = input.roadCoordinates;
+            const float2 cell = frac(paving / .06f) - .5f;
+            const float aa = max(fwidth(paving.x), fwidth(paving.y));
+            const float dot = 1.0f - smoothstep(.011f, .011f + max(.001f, aa), length(cell) * .06f);
+            const float stripe = station_material_band(paving.y - .03f, .06f, .009f, fwidth(paving.y));
+            const float raised = stationSurface == 3U ? dot : stripe;
+            const float joint = max(station_material_band(paving.x, .30f, .0015f, fwidth(paving.x)),
+                station_material_band(paving.y, .30f, .0015f, fwidth(paving.y)));
+            const float fade = station_material_detail_fade(aa, .06f);
+            lit *= 1.0f - joint * .16f - raised * .14f * fade;
+            const float tactileLuminance=lit.r*.2126f+lit.g*.7152f+lit.b*.0722f;
+            lit=lerp(tactileLuminance.xxx,lit,.90f);
+        } else lit *= lerp(1.0f.xxx, materialValue, sampleFade * .68f);
+    }
+    // Station poster and vending fronts use an authored mipmapped albedo atlas.
+    // UVs are attached to the panel instead of projected from world position.
+    if(input.traffic == 29U && input.roadProfile == 0U &&
+        stationSurface == 18U && roadTextureSliceCount > 23U) {
+        const float3 albedo=roadTextures.Sample(roadTextureSampler,
+            float3(input.roadCoordinates,23.0f)).rgb;
+        lit *= albedo;
     }
     const bool parcelGroundSurface = is_parcel_ground_surface(input.traffic,
         input.roadProfile, input.assetMaterial);
@@ -2323,6 +2349,11 @@ float4 shadeSurface(PixelInput input) {
             normal = cinemaBump(normal, input.cameraRelativePosition,
                 stationFinish.reliefMetres, saturate(materialTuning.y));
         }
+        if(input.traffic==29U && (stationSurface==3U || stationSurface==4U)) {
+            const float relief=station_tactile_relief(stationSurface,input.roadCoordinates.x,
+                input.roadCoordinates.y,fwidth(input.roadCoordinates.x),fwidth(input.roadCoordinates.y));
+            normal=cinemaBump(normal,input.cameraRelativePosition,relief,saturate(materialTuning.y));
+        }
         const bool ballastRelief=input.traffic==21U&&(input.assetMaterial&(1U<<15U))!=0U;
         if(ballastRelief&&materialTuning.y>0) {
             const float footprint=max(length(ddx(input.worldPosition.xz)),length(ddy(input.worldPosition.xz)));
@@ -2330,6 +2361,7 @@ float4 shadeSurface(PixelInput input) {
             const float stone=cinemaNoise(input.worldPosition.xz/.095f);
             normal=cinemaBump(normal,input.cameraRelativePosition,stone,.014f*fade*materialTuning.y);
         }
+        const float3 stationSurfaceAlbedo=lit;
         const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
@@ -2364,12 +2396,24 @@ float4 shadeSurface(PixelInput input) {
             const float mineral=cinemaNoise(input.worldPosition.xz/.24f+17.0f);
             lit*=lerp(float3(.90f,.94f,1.0f),float3(1.12f,1.02f,.90f),mineral*detailFade);
         }
+        if (input.traffic == 21U && (input.assetMaterial & (1U << 12U)) != 0U) {
+            // Concrete track foundations retain metre-scale pour joints and
+            // restrained fine aggregate instead of a uniform grey swatch.
+            const float3 n = abs(normal);
+            const float2 plane = n.y >= max(n.x,n.z) ? input.worldPosition.xz :
+                (n.x >= n.z ? input.worldPosition.zy : input.worldPosition.xy);
+            const float aa = max(length(ddx(plane)),length(ddy(plane)));
+            const float aggregate = cinemaNoise(plane/.07f) - .5f;
+            const float joint = station_material_band(plane.x, 2.4f, .004f, fwidth(plane.x));
+            lit *= 1.0f + aggregate * .12f * station_material_detail_fade(aa,.07f) - joint * .10f;
+        }
         const float3 railView = normalize(cameraEyeRelative - input.cameraRelativePosition);
         const bool roadPerson = input.traffic == 50U && (input.roadFlags & (1U << 8U)) == 0U;
         float roughness = roadPerson ? .84f : runningSteel ? 0.26f : (input.traffic == 31U || input.traffic == 50U) ? 0.38f :
             (input.traffic == 21U ? 0.76f : 0.88f);
         // Surface-byte finishes never reinterpret road/train actor markers.
         if (photoStationFinish) roughness = stationFinish.roughness;
+        if(input.traffic==29U && (stationSurface==3U || stationSurface==4U)) roughness=.79f;
         roughness = lerp(roughness, max(roadPerson ? .70f : .20f, roughness * 0.48f), wetness);
         const float railSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal),
             railView)), lerp(10.0f, 36.0f, 1.0f - roughness));
@@ -2464,27 +2508,29 @@ float4 shadeSurface(PixelInput input) {
             } else if (stationSurface == 8U) {
                 lit += input.color.rgb * nightFactor * 0.55f;
             }
+            if(is_station_fixture_bounce(input.traffic,input.roadProfile,input.roadFlags,input.assetMaterial)) {
+                const float bounce=clamp(input.materialTint.a-1.0f,0.0f,.18f);
+                lit+=stationSurfaceAlbedo*float3(1.0f,.88f,.70f)*bounce*nightFactor;
+            }
             if ((input.assetMaterial & (1U << 29U)) != 0U) {
                 // Pools are evaluated on the existing civil surface. They do
                 // not need a second translucent slab and therefore leave no
                 // daytime footprint or rail-adjacent material seam.
                 float pool = 0.0f;
                 if (stationSurface == 1U || stationSurface == station_material_asphalt) {
-                    const float fixtureIndex = round((input.roadCoordinates.y - 3.06f) / 3.96f);
-                    const float fixturePosition = 3.06f + fixtureIndex * 3.96f;
-                    const bool validFixture = fixtureIndex >= 0.0f && fixtureIndex <= 3.0f;
-                    const float along = 1.0f - smoothstep(0.20f, 1.72f,
-                        abs(input.roadCoordinates.y - fixturePosition));
-                    const float across = 1.0f - smoothstep(0.12f, 1.18f,
-                        abs(input.roadCoordinates.x));
-                    pool = validFixture ? along * across : 0.0f;
+                    const float platformLength = float(input.roadFlags & 65535U) * .01f;
+                    const uint layoutMode = (input.roadFlags >> 24U) & 3U;
+                    if (platformLength > 0.0f && normal.y > .5f)
+                        pool = station_platform_light_pool(input.roadCoordinates.y - platformLength * .5f,
+                            input.roadCoordinates.x, platformLength, layoutMode);
                 } else if (stationSurface == 2U) {
                     const float2 entranceDelta = float2(
                         (input.roadCoordinates.y - 10.5f) / 3.3f,
                         (input.roadCoordinates.x + 6.4f) / 2.45f);
                     pool = 1.0f - smoothstep(0.20f, 1.0f, length(entranceDelta));
                 }
-                lit += float3(1.0f, 0.77f, 0.46f) * pool * nightFactor * 0.42f;
+                lit += stationSurfaceAlbedo * float3(1.0f,.88f,.70f) *
+                    saturate(pool) * nightFactor * .34f;
             }
         }
         // Authored vehicle materials remain physical during ordinary play.

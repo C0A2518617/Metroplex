@@ -138,15 +138,30 @@ void scoped_reconciliation() {
     const std::vector<rail::StationPedestrianAgent> original(crowd.agents().begin(),crowd.agents().end());
     require(!original.empty(),"reconciliation fixture has no stable people");
     const auto revision=crowd.visual_revision();
+    const auto rebuilds=crowd.statistics().slot_rebuilds;
+    require(rebuilds==fixture.network.stations().size(),"initial synchronization missed queue path batches");
     const std::array<building::ParcelFootprint,1> distant{{{20000,20000,10,10,0}}};
     crowd.synchronize(fixture.network,fixture.roads,fixture.terrain,1,{},distant);
     require(crowd.agents().size()==original.size()&&std::equal(original.begin(),original.end(),crowd.agents().begin()),
         "far-away building edit reset a locally unchanged walking cohort");
     require(crowd.visual_revision()==revision,"unchanged local routes triggered a visual revision");
+    require(crowd.statistics().slot_rebuilds==rebuilds,"far-away building edit rebuilt unchanged queue paths");
+    transport::RoadSourceNode from{},to{};
+    from.id=100;from.position={20000,20000};to.id=101;to.position={20100,20000};
+    require(fixture.roads.add_node(from)&&fixture.roads.add_node(to),"distant road nodes");
+    transport::RoadSourceSegment road{};road.id=100;road.from_node=from.id;road.to_node=to.id;
+    require(fixture.roads.add_segment(road),"distant road segment");
+    crowd.synchronize(fixture.network,fixture.roads,fixture.terrain,1,{},distant);
+    require(crowd.statistics().slot_rebuilds==rebuilds&&crowd.visual_revision()==revision,
+        "distant road topology edit rebuilt unchanged queue paths");
+    require(crowd.agents().size()==original.size()&&std::equal(original.begin(),original.end(),crowd.agents().begin()),
+        "distant road topology edit reset stable people");
     const std::array<building::ParcelFootprint,1> local{{{11.4,10.8,2,2,0}}};
     crowd.synchronize(fixture.network,fixture.roads,fixture.terrain,2,{},local);
     require(!crowd.supports_station(fixture.a)&&crowd.agents().empty()&&crowd.visual_revision()>revision,
         "local access obstruction retained stale walking agents");
+    require(crowd.statistics().slot_rebuilds==rebuilds+1U,
+        "local obstruction did not rebuild exactly the affected station");
 }
 void limits_and_fallback() {
     rail::StationPedestrianRuntimeConfig config;

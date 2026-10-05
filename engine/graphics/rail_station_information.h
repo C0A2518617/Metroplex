@@ -14,10 +14,11 @@
 namespace metroplex::graphics {
 
 // All vertical measurements share the canopy's base (rail datum + boarding
-// height - .08). The opaque live inset covers the static service-guide face.
-inline constexpr double station_information_body_bottom = 2.18;
+// height - .08). The housing leaves 2.23 m above the deck on hall exits.
+// The opaque live inset covers the static service-guide face.
+inline constexpr double station_information_body_bottom = 2.31;
 inline constexpr double station_information_body_top = 3.00;
-inline constexpr double station_information_panel_bottom = 2.22;
+inline constexpr double station_information_panel_bottom = 2.35;
 inline constexpr double station_information_panel_top = 2.96;
 inline constexpr double station_information_face_depth = .190;
 inline constexpr double station_information_text_depth = .194;

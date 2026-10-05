@@ -12,9 +12,12 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <functional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 
 namespace metroplex::app {
 
@@ -341,6 +344,41 @@ struct StationExtensionPreview {
         "Anarchy: spatial overlap accepted; existing objects remain, collision-free access is not guaranteed" :
         "Ready: extend in place; layout, station identity and connections retained";
     return result;
+}
+
+// The native caller supplies its current-world validator. A finance failure
+// must leave the graph, station length and allocation counters untouched.
+template<class Validate, class Charge>
+[[nodiscard]] bool commit_station_extension(rail::RailNetwork& network,
+    const StationExtensionPreview& preview, Validate&& validate, Charge&& charge,
+    std::string* error = nullptr) {
+    const auto fail = [&](std::string message) {
+        if (error) *error = std::move(message);
+        return false;
+    };
+    if (!preview.placement.valid) return fail("Station extension preview expired; choose the length again");
+    const auto checked = std::invoke(std::forward<Validate>(validate), preview.station_id, preview.cars);
+    if (!checked.placement.valid) return fail(checked.message);
+    if (checked.old_platform_length != preview.old_platform_length ||
+        checked.platform_length != preview.platform_length || checked.cost != preview.cost ||
+        checked.anarchy != preview.anarchy || checked.overlap_waived != preview.overlap_waived)
+        return fail("Station extension preview changed; choose the length again");
+    const auto before = network.capture_persistent_state();
+    const auto changed = network.extend_station(preview.station_id, checked.platform_length);
+    if (!changed.success()) return fail(changed.error);
+    const auto rollback = [&] {
+        std::string reason;
+        if (!network.restore_persistent_state(before, &reason))
+            throw std::runtime_error("Station extension rollback failed: " + reason);
+    };
+    bool charged = false;
+    try { charged = std::invoke(std::forward<Charge>(charge), checked.cost); }
+    catch (...) { rollback(); throw; }
+    if (!charged) {
+        rollback();
+        return fail("Station extension cancelled: construction funds changed");
+    }
+    return true;
 }
 
 } // namespace metroplex::app

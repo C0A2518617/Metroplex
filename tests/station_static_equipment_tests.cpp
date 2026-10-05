@@ -95,7 +95,7 @@ void layout_cases(const terrain::TerrainHeightfield& t) {
                 graphics::CorridorRenderLod::Far}) {
             const auto mesh=graphics::build_rail_mesh(n,0,&t,nullptr,nullptr,lod);
             require(mesh.structural_values.size()==mesh.vertices.size(),"equipment semantic stream mismatch");
-            std::size_t count=0,text=0,cameras=0;std::vector<bool> rendered(items.size());
+            std::size_t count=0,text=0,cameras=0,recessed=0;std::vector<bool> rendered(items.size());
             for(std::size_t i=0;i<mesh.vertices.size();++i) {
                 const auto& v=mesh.vertices[i];if(mesh.structural_values[i]!=graphics::rail_station_visual_code)continue;
                 if(std::abs(v.color[0]-.025F)<1e-6&&std::abs(v.color[1]-.045F)<1e-6&&
@@ -109,6 +109,28 @@ void layout_cases(const terrain::TerrainHeightfield& t) {
                 for(std::size_t k=0;k<items.size();++k)if(within(items[k],u,y,z)) {
                     fits=true;rendered[k]=true;
                 }
+                if(((v.road_flags>>graphics::road_render_surface_shift)&255U)==18U) {
+                    const auto item=std::find_if(items.begin(),items.end(),[&](const auto& entry) {
+                        return within(entry,u,y,z) && (entry.kind==equipment::Kind::VendingMachine ||
+                            entry.kind==equipment::Kind::PosterFrame);
+                    });
+                    require(item!=items.end(),"printed panel lacks owning equipment");
+                    const double local_u=(u-item->along)*std::cos(item->rotation)+
+                        (z-item->lateral)*std::sin(item->rotation);
+                    const bool vending=item->kind==equipment::Kind::VendingMachine;
+                    if(vending) {
+                        const double local_v=-(u-item->along)*std::sin(item->rotation)+
+                            (z-item->lateral)*std::cos(item->rotation);
+                        require(local_v>=.294&&local_v<=.332,"vending print escaped casing front");
+                        if(local_v<.30)++recessed;
+                    }
+                    const double panel_u=local_u+(vending?.215:0.);
+                    const double texture_u=v.road_coordinates[0]-(vending?.25:.75);
+                    require(vending?std::abs(v.road_coordinates[0]-(.499-(local_u+.620)/.810*.498))<.001:panel_u*texture_u>.04,
+                        "printed panel is mirrored from its public viewing face");
+                    require((y-(item->bottom+item->top)*.5)*(v.road_coordinates[1]-.5)<0.,
+                        "printed panel is upside down");
+                }
                 require(fits,"rendered static equipment escapes shared physical envelope at "+
                     std::to_string(u)+","+std::to_string(y)+","+std::to_string(z));
                 require(v.road_profile==0&&!(v.road_flags&0x80000000U),"station prop acquired authored/actor material path");
@@ -120,6 +142,8 @@ void layout_cases(const terrain::TerrainHeightfield& t) {
                     graphics::is_station_photo_material(graphics::rail_station_visual_code,v.road_profile,v.road_flags,
                         v.asset_material&~equipment::marker),"actual station surface changed under marker");
             }
+            if(lod!=graphics::CorridorRenderLod::Far)require(recessed>=4,
+                "vending delivery opening has no real inset depth");
             // Test real guide triangles, not only anchor spacing, against
             // both exact approach bodies. This guards perpendicular overlap.
             for(std::size_t triangle=0;triangle<mesh.indices.size();triangle+=3) {
@@ -138,10 +162,10 @@ void layout_cases(const terrain::TerrainHeightfield& t) {
                     const auto anchor=graphics::rail_station_approach_anchor(station,platform);
                     if(!anchor.valid)continue;
                     const double base=graphics::rail_station_boarding_height-.08;
-                    const station_geometry_test::Box body{{anchor.along-graphics::station_approach_body_width*.5,
-                        base+graphics::station_approach_body_bottom,anchor.lateral-graphics::station_approach_body_depth*.5},
-                        {anchor.along+graphics::station_approach_body_width*.5,base+graphics::station_approach_body_top,
-                        anchor.lateral+graphics::station_approach_body_depth*.5}};
+                    const station_geometry_test::Box body{{anchor.along-graphics::station_approach_body_depth*.5,
+                        base+graphics::station_approach_body_bottom,anchor.lateral-graphics::station_approach_body_width*.5},
+                        {anchor.along+graphics::station_approach_body_depth*.5,base+graphics::station_approach_body_top,
+                        anchor.lateral+graphics::station_approach_body_width*.5}};
                     require(!actual.intersects(body),"actual platform-number guide intersects approach housing");
                 }
             }

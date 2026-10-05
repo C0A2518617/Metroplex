@@ -1889,6 +1889,11 @@ RoadRenderMesh build_representative_road_activity(
             const auto& part=parts[i];const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
             validate_geometry(part,0U,"part-before-merge",i);
             mesh.vertices.insert(mesh.vertices.end(),part.vertices.begin(),part.vertices.end());
+            if (diagnose_geometry)
+                actor_geometry_diagnostics::verify_vertex_copy(part.vertices,
+                    std::span<const RoadRenderVertex>(mesh.vertices).subspan(base,part.vertices.size()),i,base,
+                    {terrain!=nullptr ? terrain->config().generator_version : 0U,
+                        config.cache_centerlines,visual_time_seconds});
             validate_geometry(mesh,base,"part-after-copy",i);
             mesh.structural_values.insert(mesh.structural_values.end(),part.structural_values.begin(),part.structural_values.end());
             for (const auto index:part.indices) mesh.indices.push_back(base+index);

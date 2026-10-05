@@ -131,14 +131,14 @@ void road_tests() {
         require(rail::make_station_pedestrian_routes(s,heading,0,&normal,&terrain,{},ground_block).sidewalk.status==rail::StationSidewalkStatus::Blocked,"ground approach crossed obstacle");
         auto shop=s;shop.modules={{1,rail::RailStationModuleKind::Shop,rail::rail_station_shop_slot}};
         const auto paved=rail::make_station_pedestrian_routes(shop,heading,0,&normal,&terrain);
-        require(paved.sidewalk.connected()&&paved.sidewalk.ground_approach&&!paved.sidewalk.unpaved_approach,"existing authored module paving was not used");
-        require(near(paved.definition.nodes[paved.sidewalk.entrance_node].position.x,10.6),"shop port straddles authored paving edge");
+        require(paved.sidewalk.connected()&&paved.sidewalk.ground_approach&&paved.sidewalk.unpaved_approach,"attached shop changed the existing bounded terrain ingress");
+        require(near(paved.definition.nodes[paved.sidewalk.entrance_node].position.x,11.4),"attached shop diverted the existing station entrance");
         for(std::size_t i=0;i<paved.sidewalk.path.kinds.size();++i)if(paved.sidewalk.path.kinds[i]==rail::StationPedestrianEdgeKind::GroundApproach)
-            require(near(paved.sidewalk.path.points[i].y,.16)&&near(paved.sidewalk.path.points[i+1].y,.16),"approach feet sank beneath existing public paving");
+            require(near(paved.sidewalk.path.points[i].y,0.)&&near(paved.sidewalk.path.points[i+1].y,0.),"station terrain ingress floated to the separate shop frontage");
         require(rail::make_station_pedestrian_routes(shop,heading,0,&roads,&terrain).sidewalk.connected(),"raised module apron blocked already supported sidewalk route");
         shop.modules.push_back({2,rail::RailStationModuleKind::ElevatorSet,rail::rail_station_elevator_slot});
         const auto both_modules=rail::make_station_pedestrian_routes(shop,heading,0,&normal,&terrain);
-        require(both_modules.sidewalk.connected()&&!both_modules.sidewalk.unpaved_approach,"shop plus static lifts lost supported public approach");
+        require(both_modules.sidewalk.connected()&&!both_modules.sidewalk.unpaved_approach,"entrance lift's authored approach did not support the shared public ingress");
         auto steep=make_terrain();
         const auto edit=terrain::apply_terrain_brush(steep,{terrain::TerrainEditOperation::Raise,middle.x,middle.z,1.,.5,0.,terrain::TerrainBrushFalloff::Smooth});
         require(edit.success,"uneven ground edit fixture failed");

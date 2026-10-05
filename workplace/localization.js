@@ -9,6 +9,17 @@
   // source phrase beside its translation lets legacy UI handlers recover the
   // semantic value even after the visible label has changed.
   const english = new Map(Object.entries({
+    'ホームを延長':'Extend platforms',
+    '駅を建て替えずにホームの長さだけを変更します。':'Change the platform length without rebuilding the station.',
+    '3両':'3 cars', '8両':'8 cars', '10両':'10 cars', '12両':'12 cars', '15両':'15 cars',
+    '延長を確定':'Confirm extension',
+    '延長前の運行準備':'Prepare services for extension',
+    '運行中の路線は「鉄道サービス」で運休し、編成数を0にしてから延長してください。':'Before extending, suspend active services in Rail Services and set their trainset count to 0.',
+    '駅の追加設備':'Station equipment',
+    '指定された場所を選び、プレビューを確認して設置します。':'Choose an available slot, review the preview, then install the equipment.',
+    '設置を確定':'Confirm installation',
+    'コンコース容量の拡張':'Expand concourse capacity',
+    '容量拡張は未実装です。売店・エレベーターの追加やホーム延長では容量は増えません。':'Capacity expansion is not implemented. Adding shops or elevators or extending platforms does not increase capacity.',
     '住宅需要 0%':'Residential demand 0%',
     '商業需要 0%':'Commercial demand 0%',
     '工業需要 0%':'Industrial demand 0%',

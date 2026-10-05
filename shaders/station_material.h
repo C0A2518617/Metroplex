@@ -31,14 +31,16 @@ SM_CONST StationMaterialWord station_material_weathered_concrete = 13U;
 SM_CONST StationMaterialWord station_material_asphalt = 14U;
 SM_CONST StationMaterialWord station_material_mirror = 15U;
 SM_CONST StationMaterialWord station_material_roof_panel = 16U;
+SM_CONST StationMaterialWord station_material_corrugated_steel = 17U;
+SM_CONST StationMaterialWord station_material_brushed_metal = 20U;
 
 SM_INLINE bool is_station_photo_material(StationMaterialWord traffic,
     StationMaterialWord profile, StationMaterialWord flags, StationMaterialWord material) {
     const StationMaterialWord surface = (flags >> 16U) & 0xffU;
     return traffic == 29U && profile == 0U && (flags & 0x80000000U) == 0U &&
         (material & 0x40000000U) == 0U &&
-        (surface == 9U || surface == 10U ||
-            (surface >= station_material_edge_plate && surface <= station_material_roof_panel));
+        (surface == 9U || surface == 10U || surface == station_material_brushed_metal ||
+            (surface >= station_material_edge_plate && surface <= station_material_corrugated_steel));
 }
 
 SM_INLINE float station_material_saturate(float value) {
@@ -72,6 +74,37 @@ SM_INLINE float station_material_band(float metres, float spacing, float halfWid
         station_material_pulse_integral(phase - aa * .5f, period, width)) / aa);
 }
 
+// Stable lattice values interpolated with zero slope at cell boundaries.
+// Integer hashing avoids a repeated sine/checker rhythm in coarse aggregate.
+SM_INLINE float station_material_hash(int x, int y) {
+    StationMaterialWord word = StationMaterialWord(x) * 0x9e3779b9U ^
+        StationMaterialWord(y) * 0x85ebca6bU;
+    word ^= word >> 16U;
+    word *= 0x7feb352dU;
+    word ^= word >> 15U;
+    word *= 0x846ca68bU;
+    word ^= word >> 16U;
+    return float(word & 0x00ffffffU) / 16777215.0f;
+}
+SM_INLINE float station_material_noise(float along, float across) {
+    const int x = int(SM_FLOOR(along)), y = int(SM_FLOOR(across));
+    const float a = station_material_fraction(along), b = station_material_fraction(across);
+    const float u = a*a*(3.0f-2.0f*a), v = b*b*(3.0f-2.0f*b);
+    const float lower = station_material_hash(x,y)*(1.0f-u) + station_material_hash(x+1,y)*u;
+    const float upper = station_material_hash(x,y+1)*(1.0f-u) + station_material_hash(x+1,y+1)*u;
+    return lower*(1.0f-v)+upper*v;
+}
+
+SM_INLINE float station_tactile_relief(StationMaterialWord surface, float along, float across,
+    float alongFootprint, float acrossFootprint) {
+    const float x=(station_material_fraction(along/.06f)-.5f)*.06f;
+    const float y=(station_material_fraction(across/.06f)-.5f)*.06f;
+    const float roundedDot=1.0f-station_material_smooth(.000036f,.000144f,x*x+y*y);
+    const float roundedBar=1.0f-station_material_smooth(.006f,.011f,SM_ABS(y));
+    const float fade=station_material_detail_fade(SM_MAX(SM_ABS(alongFootprint),SM_ABS(acrossFootprint)),.06f);
+    return (surface==3U ? roundedDot : roundedBar)*.002f*fade;
+}
+
 struct StationMaterialSample {
     float albedoScale;
     float roughness;
@@ -91,11 +124,20 @@ SM_INLINE StationMaterialSample station_material_sample(StationMaterialWord surf
     const float footprint = SM_MAX(SM_ABS(alongFootprint), SM_ABS(acrossFootprint));
     if (surface == 9U) {
         // Ageing painted steel remains a dielectric satin coat, not bare metal.
-        result.roughness = .54f;
+        result.roughness = .46f;
+    } else if (surface == station_material_brushed_metal) {
+        // Mild satin highlight on stair nosings, with tiny brushed relief.
+        const float grain = (station_material_noise(along/.035f,across/.0025f)-.5f) *
+            station_material_detail_fade(footprint,.006f);
+        result.albedoScale = 1.0f + grain * .025f;
+        result.roughness = .40f;
+        result.reliefMetres = grain*.000025f;
     } else if (surface == 10U) {
         const float grainFade = station_material_detail_fade(footprint, .025f);
         const float grain = SM_SIN(across * 251.3274f + SM_SIN(along * 3.1f) * .32f) * grainFade;
-        result.albedoScale = 1.0f + grain * .025f;
+        const float growth = SM_SIN(across * 53.0f + SM_SIN(along * 1.7f) * .65f) *
+            station_material_detail_fade(footprint, .12f);
+        result.albedoScale = 1.0f + grain * .055f + growth * .07f;
         result.roughness = .74f + grain * .025f;
         result.reliefMetres = grain * .00012f;
     } else if (surface == station_material_edge_plate) {
@@ -103,7 +145,7 @@ SM_INLINE StationMaterialSample station_material_sample(StationMaterialWord surf
             station_material_band(across + .15f, .30f, .11f, acrossFootprint);
         const float joints = station_material_band(along, .60f, .0025f, alongFootprint);
         result.albedoScale = 1.0f - slots * .24f - joints * .14f;
-        result.roughness = .69f + slots * .09f;
+        result.roughness = .49f + slots * .09f;
         result.reliefMetres = -(slots * .0012f + joints * .0005f) *
             station_material_detail_fade(footprint, .065f);
     } else if (surface == station_material_weathered_concrete) {
@@ -129,7 +171,12 @@ SM_INLINE StationMaterialSample station_material_sample(StationMaterialWord surf
         const float joint = station_material_band(along + .8f, 5.85f, .004f, alongFootprint);
         result.albedoScale = 1.0f - patch * .075f - joint * .08f;
         result.roughness = .92f - patch * .035f;
-        result.reliefMetres = -joint * .0007f * station_material_detail_fade(footprint, .055f);
+        const float aggregate = ((station_material_noise(along/.047f, across/.047f)*.65f +
+            station_material_noise(along/.023f+17.3f, across/.023f-9.1f)*.35f)-.5f) * 2.0f *
+            station_material_detail_fade(footprint, .045f);
+        result.albedoScale += aggregate * .055f;
+        result.reliefMetres = (aggregate * .0003f - joint * .0007f) *
+            station_material_detail_fade(footprint, .055f);
     } else if (surface == station_material_mirror) {
         // The renderer supplies an analytic sky tint, never a baked train or
         // platform image masquerading as a live safety/dispatch mirror.
@@ -140,6 +187,13 @@ SM_INLINE StationMaterialSample station_material_sample(StationMaterialWord surf
         result.albedoScale = 1.0f - rib * .055f - seam * .10f;
         result.roughness = .62f + rib * .04f;
         result.reliefMetres = rib * .0007f * station_material_detail_fade(footprint, .075f);
+    } else if (surface == station_material_corrugated_steel) {
+        // Galvanised canopy sheets: 75 mm rolled ribs run down the roof slope.
+        const float wave = SM_SIN(along * 83.7758f) * station_material_detail_fade(footprint, .075f);
+        const float lap = station_material_band(along, .90f, .008f, alongFootprint);
+        result.albedoScale = 1.0f + wave * .075f - lap * .13f;
+        result.roughness = .57f;
+        result.reliefMetres = wave * .0015f;
     }
     return result;
 }

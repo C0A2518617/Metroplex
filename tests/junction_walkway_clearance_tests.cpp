@@ -287,6 +287,28 @@ void distant_endpoint_invalidation() {
     for(auto p:cached_bases)require(std::any_of(restored_bases.begin(),restored_bases.end(),
         [p](auto q){return distance(p,q)<1e-6;}),"degree 2 to 1 left stale signal sites");
 }
+void terminal_cutback_invalidation() {
+    for(const auto lod:{graphics::CorridorRenderLod::Near,
+        graphics::CorridorRenderLod::Medium,graphics::CorridorRenderLod::Far}) {
+        auto roads=spokes({0,20,180});
+        graphics::RoadNodeRenderCache cached;cached.set_detail_level(lod);
+        cached.mark_all_dirty(roads);cached.rebuild(roads);
+        const auto before=cached.find_segment_cutbacks(1)->from->distance;
+        require(before>25.,"terminal acute approach did not use its available space");
+        require(roads.add_node({100,{90,0},{}})&&
+            roads.add_segment({100,2,100,transport::RoadProfile::Collector}),"extend acute terminal");
+        cached.mark_segment_created(100);cached.rebuild(roads);
+        graphics::RoadNodeRenderCache fresh;fresh.set_detail_level(lod);
+        fresh.mark_all_dirty(roads);fresh.rebuild(roads);
+        const auto after=cached.find_segment_cutbacks(1)->from->distance;
+        require(after<before&&std::abs(after-fresh.find_segment_cutbacks(1)->from->distance)<1e-8,
+            "terminal extension left stale acute cutback at a render LOD");
+        require(roads.remove_segment(100),"restore acute terminal");
+        cached.mark_segment_removed(100);cached.rebuild(roads);
+        require(std::abs(cached.find_segment_cutbacks(1)->from->distance-before)<1e-8,
+            "terminal restoration left stale acute cutback at a render LOD");
+    }
+}
 void sloped_cabinet_footings() {
     for(double grade:{.10,-.10}) {
         terrain::TerrainConfig config{};config.resolution=129;config.sample_spacing=1.0;
@@ -408,8 +430,8 @@ void clipped_cabinet_relocation() {
 }
 // Conservative fixed-resolution configuration-space test: a route must carry
 // a 1.2 m disk, not merely connect two individually covered sample points.
-void acute_walkway() {
-    const auto roads=spokes({0,30,180});
+void acute_walkway_at(double angle) {
+    const auto roads=spokes({0,angle,180});
     graphics::RoadNodeRenderCache cache;cache.mark_all_dirty(roads);cache.rebuild(roads);
     const auto* junction=cache.find(1);require(junction!=nullptr,"acute junction absent");
     auto triangles=walking_triangles(junction->mesh);
@@ -420,7 +442,7 @@ void acute_walkway() {
         const auto more=walking_triangles(mesh);triangles.insert(triangles.end(),more.begin(),more.end());
         const auto props=obstacle_triangles(mesh);obstacles.insert(obstacles.end(),props.begin(),props.end());
     }
-    constexpr double step=.1,min_x=10,min_z=0;constexpr int nx=200,nz=140;
+    constexpr double step=.1,min_x=0,min_z=0;constexpr int nx=450,nz=200;
     std::vector<bool> occupied(nx*nz),safe(nx*nz),seen(nx*nz);
     const auto point=[](int x,int z){return Point{min_x+x*step,min_z+z*step};};
     for(int z=0;z<nz;++z)for(int x=0;x<nx;++x)occupied[z*nx+x]=contains(triangles,point(x,z))&&!contains(obstacles,point(x,z));
@@ -453,13 +475,17 @@ void acute_walkway() {
     }
     require(seen[end],"acute walking band has no connected 1.2 m route");
 }
+void acute_walkway() {
+    for(const double angle:{15.,20.,25.,30.,45.})acute_walkway_at(angle);
+}
 }
 int main() {
     unsigned failed=0;
-    for(const auto& [name,test]:std::array<std::pair<const char*,void(*)()>,10>{
+    for(const auto& [name,test]:std::array<std::pair<const char*,void(*)()>,11>{
         std::pair{"signals",&signals}, {"utility footprints",utility_footprints}, {"acute walk",acute_walkway}, {"supported signals",supported_signals},
         {"reservation invalidation",reservation_invalidation}, {"curved utility supports",curved_utility_supports},
         {"infeasible site reporting",infeasible_site_reporting},
+        {"terminal cutback invalidation",terminal_cutback_invalidation},
         {"distant endpoint invalidation",distant_endpoint_invalidation}, {"sloped cabinet footings",sloped_cabinet_footings},
         {"clipped cabinet relocation",clipped_cabinet_relocation}}) {
         try {test();std::cout<<name<<": passed\n";}catch(const std::exception& e){++failed;std::cerr<<name<<": "<<e.what()<<'\n';}

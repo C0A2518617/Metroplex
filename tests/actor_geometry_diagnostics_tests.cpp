@@ -180,6 +180,32 @@ void invalid_arming() {
     contains(failure([&] { watch.arm_after_validated_append(vertices, 0U, owner); }), "cannot arm");
     require(!watch.armed(), "invalid original value must not become a valid snapshot");
 }
+
+void copy_boundary() {
+    std::vector<RoadRenderVertex> source(3U, vertex());
+    auto destination = source;
+    diagnostic::verify_vertex_copy({}, {}, 0U, 0U);
+    diagnostic::verify_vertex_copy(source, destination, 2U, 100U);
+    destination[1].road_flags ^= 0x8000U;
+    const auto report = failure([&] {
+        diagnostic::verify_vertex_copy(source, destination, 2U, 100U, {6U, true, 12.0});
+    });
+    for (const auto expected : {"stage=part-after-copy", "worker=2", "source_vertex=1",
+            "destination_vertex=101", "generator=6", "cache_centerlines=1", "visual_time=12",
+            "source_flags=0x9501", "destination_flags=0x1501", "source_address=", "byte=",
+            "source_reread_flags=0x9501", "destination_reread_flags=0x1501",
+            "recopy_flags=0x9501", "recopy_matches_source=1", "reread_matches=0"})
+        contains(report, expected);
+    require(source[1].road_flags == 0x9501U && destination[1].road_flags == 0x1501U,
+        "copy probe must preserve both sides of the mismatch");
+    destination = source;
+    destination.back().position[2] = 9.0F;
+    contains(failure([&] { diagnostic::verify_vertex_copy(source, destination, 0U, 0U); }),
+        "source_vertex=2");
+    destination.pop_back();
+    contains(failure([&] { diagnostic::verify_vertex_copy(source, destination, 0U, 0U); }),
+        "equal ranges");
+}
 } // namespace
 
 int main() {
@@ -190,6 +216,7 @@ int main() {
         reports_changes_without_repairs();
         boundaries_and_isolation();
         invalid_arming();
+        copy_boundary();
         std::cout << "Actor geometry diagnostics tests passed\n";
         return 0;
     } catch (const std::exception& error) {

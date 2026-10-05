@@ -1712,7 +1712,7 @@ void Dx12Renderer::create_road_textures() {
     const auto texture_root = shipping::RuntimePaths::from_process().asset_root / "textures/roads";
     // Keep slice identities stable: the higher fidelity sources replace only
     // the pixels behind the established asphalt/concrete-paver slots.
-    const std::array<std::filesystem::path, 23> paths{texture_root / "asphalt_fine_japan_02.png", texture_root / "dirt.png",
+    const std::array<std::filesystem::path, 24> paths{texture_root / "asphalt_fine_japan_02.png", texture_root / "dirt.png",
         texture_root / "white_line.png", texture_root / "concrete.png",
         texture_root / "pavement_concrete_japan_02.png", texture_root / "grass.png",
         texture_root / "tenji_circle.png", texture_root / "tenji_stripe.png",
@@ -1726,7 +1726,8 @@ void Dx12Renderer::create_road_textures() {
         texture_root / "decals/asphalt_patch_atlas_01.png",
         texture_root / "masks/asphalt_wheel_wear_01.png",
         texture_root / "masks/road_marking_chipping_01.png",
-        texture_root / "japanese_road_signs_01.png"};
+        texture_root / "japanese_road_signs_01.png",
+        texture_root / "station_equipment_atlas_01.png"};
     std::vector<std::vector<std::vector<std::byte>>> images;
     images.reserve(paths.size());
     for (std::size_t slice = 0U; slice < paths.size(); ++slice) {

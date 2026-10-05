@@ -58,22 +58,13 @@ void append_local_static_equipment(RoadRenderMesh& mesh,const rail::RailStation&
                 text("TICKETS",0,side*.096,item.bottom+1.665,
                     heading+(side>0?std::numbers::pi:0.),.78,.12,pale);
         } else if(item.kind==Kind::PosterFrame) {
-            b.box(0,0,item.bottom,item.length,.10,item.top-item.bottom,steel);
-            // Inset removable panel, four frame returns and two retainers.
-            b.box(0,-.057,item.bottom+.045,item.length-.09,.006,
-                item.top-item.bottom-.09,{.83F,.82F,.73F,1},rail_station_matte_sign_surface);
-            if(lod==CorridorRenderLod::Near) {
-                for(double end:{-.52,.52})b.box(end,-.059,item.bottom+.50,.026,.002,.13,black);
-                // Owned neutral graphic. This source-level content slot can
-                // later select licensed artwork without replacing the frame.
-                if(poster_content==PosterContent::NeutralStationArtwork) {
-                    b.box(-.36,-.061,item.bottom+.20,.08,.002,.50,{.24F,.46F,.50F,1},rail_station_matte_sign_surface);
-                    for(unsigned row=0;row<3;++row)
-                        b.box(.10,-.061,item.bottom+.25+row*.13,.60-row*.09,.002,.028,
-                            {.48F,.51F,.47F,1},rail_station_matte_sign_surface);
-                    text("INFORMATION",0,-.063,item.bottom+.87,angle,.99,.16);
-                }
-            }
+            const double height=item.top-item.bottom;
+            const double width=(height-.09)*.5+.09;
+            b.box(0,0,item.bottom,width,.10,height,steel);
+            const double lo=item.bottom+.045,hi=item.top-.045,w=(width-.09)*.5;
+            b.face({station_photo::Point{-w,lo,-.057}, {w,lo,-.057},
+                {w,hi,-.057},{-w,hi,-.057}},white,18U,
+                {{{.501,.999},{.999,.999},{.999,.001},{.501,.001}}});
         } else if(item.kind==Kind::ExitSign) {
             // Two rods touch the real hall soffit; fabricated perimeter with
             // a recessed yellow face. Read from the paid side toward +along.
@@ -144,35 +135,38 @@ void append_local_static_equipment(RoadRenderMesh& mesh,const rail::RailStation&
                 }
             }
         } else if(item.kind==Kind::VendingMachine) {
+            // The display, drinks, prices and payment controls are one printed
+            // front panel. Keep the casing and delivery ledge as real depth.
+            station_photo::beveled_box(b,-.215,-.025,item.bottom+.08,.85,.61,1.73,.018,
+                {.62F,.065F,.04F,1});
+            const double left=-.620,right=.190,lo=item.bottom+.13,hi=item.bottom+1.75;
+            // Split the albedo around the delivery opening. Its printed shutter
+            // is recessed 36 mm; the lower return belongs to that opening.
+            const auto panel=[&](double u0,double u1,double y0,double y1,double depth) {
+                const auto tex_u=[&](double u){return .499-(u-left)/(right-left)*.498;};
+                const auto tex_v=[&](double y){return .999-(y-lo)/(hi-lo)*.998;};
+                b.face({station_photo::Point{u0,y0,depth},{u1,y0,depth},
+                    {u1,y1,depth},{u0,y1,depth}},white,18U,
+                    {{{tex_u(u0),tex_v(y0)},{tex_u(u1),tex_v(y0)},
+                    {tex_u(u1),tex_v(y1)},{tex_u(u0),tex_v(y1)}}});
+            };
+            const double hole_left=-.475,hole_right=.116,hole_bottom=item.bottom+.227,hole_top=item.bottom+.405;
+            panel(left,right,lo,hole_bottom,.331);panel(left,right,hole_top,hi,.331);
+            panel(left,hole_left,hole_bottom,hole_top,.331);
+            panel(hole_right,right,hole_bottom,hole_top,.331);
+            panel(hole_left,hole_right,hole_bottom,hole_top,.295);
+            for(double edge:{hole_left,hole_right})
+                b.box(edge,.313,hole_bottom,.014,.036,hole_top-hole_bottom,black);
+            b.box((hole_left+hole_right)*.5,.313,hole_bottom,hole_right-hole_left,.036,.014,black);
+            b.box((hole_left+hole_right)*.5,.313,hole_top-.014,hole_right-hole_left,.036,.014,black);
+            b.box(.565,-.015,item.bottom+.035,.39,.55,.98,{.88F,.84F,.70F,1});
             if(lod==CorridorRenderLod::Near) {
-                // Reuse the existing complete mesh at its authored 1:1 scale,
-                // including its recycling companion. Rebase its asymmetric
-                // local bounds before applying station rotation and placement.
-                static const auto source=build_placed_prop_mesh({1,world::PropKind::VendingMachine,0,0,0},0);
-                const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
-                for(auto vertex:source.vertices) {
-                    const double u=vertex.position[0]-.215,v=vertex.position[2]-.025;
-                    vertex.position[0]=static_cast<float>(x+tc*u+nc*v);
-                    vertex.position[1]+=static_cast<float>(elevation+item.bottom);
-                    vertex.position[2]=static_cast<float>(z+ts*u+ns*v);
-                    // Keep authored geometry/colour, use station derivative
-                    // normals and surfaces in the station's semantic stream.
-                    vertex.road_profile=0;
-                    const bool glass=vertex.color[2]>.20F&&vertex.color[2]>vertex.color[0];
-                    vertex.road_flags=(glass?rail_station_glazing_light_surface:
-                        rail_station_painted_metal_surface)<<road_render_surface_shift;
-                    vertex.asset_material=marker|rail_station_equipment_marker;
-                    mesh.vertices.push_back(vertex);mesh.structural_values.push_back(rail_station_visual_code);
-                }
-                for(auto index:source.indices)mesh.indices.push_back(base+index);
-            } else {
-                // Medium retains the same grounded silhouette and face; no
-                // tiny cans, controls, lettering or tessellated feet survive.
-                b.box(-.215,-.025,item.bottom+.08,1.02,.70,1.73,{.62F,.065F,.04F,1});
-                b.box(-.215,.345,item.bottom+.69,.75,.025,.91,black);
-                b.box(.565,-.015,item.bottom+.035,.39,.55,.98,{.88F,.84F,.70F,1});
+                for(double side:{-.59,.16})b.box(side,-.025,item.bottom,.05,.46,.08,black);
+                b.box(.565,-.015,item.bottom+1.015,.40,.56,.03,steel);
+                for(double slot:{.46,.67})b.box(slot,.268,item.bottom+.92,.12,.01,.035,black);
             }
         }
+
         for(auto i=first;i<mesh.vertices.size();++i) {
             mesh.vertices[i].asset_material|=marker|rail_station_equipment_marker;
             if(mesh.vertices[i].road_flags==0U)

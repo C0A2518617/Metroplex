@@ -94,6 +94,14 @@ void check_frame(const graphics::RoadRenderMesh&mesh,const rail::RailStation&s,d
                 require(seat.bounds.low[2]>v-.68+.015&&seat.bounds.high[2]<v+.68-.015,
                     "exposed seat-end face is coplanar with the stringer exterior");
                 const double front=start-step*.3;
+                if(lod==graphics::CorridorRenderLod::Near){
+                    (void)member(parts,{{front-.068,top+.004,v-.56},{front-.016,top+.004,v+.56}},
+                        "inset non-slip tread strip with separated top face");
+                    (void)member(parts,{{front,top+.002,v-.56},{front+.012,top+.002,v+.56}},
+                        "metal nosing top face supported by the tread edge");
+                    (void)member(parts,{{front+.012,top-.014,v-.56},{front+.012,top+.002,v+.56}},
+                        "folded metal tread nose projecting beyond the front edge");
+                }
                 const auto&closed_riser=member(parts,{{front-.035,top-rise,v-.60},{front,top-.10,v+.60}},
                     "closed riser meeting pan underside without overlapping its exposed front");
                 require(std::abs(closed_riser.bounds.high[1]-pan.bounds.low[1])<epsilon,

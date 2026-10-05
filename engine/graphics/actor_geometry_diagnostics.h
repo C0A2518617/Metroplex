@@ -70,6 +70,61 @@ struct Context {
     double visual_time_seconds = 0.0;
 };
 
+// Called only by the opt-in staging probe, after all worker futures have
+// joined. Both spans must remain live and immutable for this comparison.
+// A mismatch identifies a copy boundary, not its underlying cause (compiler,
+// allocator, stray writer or hardware). Preserve both buffers for diagnosis.
+inline void verify_vertex_copy(std::span<const RoadRenderVertex> source,
+    std::span<const RoadRenderVertex> destination, std::size_t worker,
+    std::size_t destination_first, Context context = {}) {
+    if (source.size() != destination.size())
+        throw std::logic_error("actor geometry copy probe needs equal ranges");
+    const auto before = std::as_bytes(source), after = std::as_bytes(destination);
+    if (before.empty() || std::memcmp(before.data(), after.data(), before.size()) == 0) return;
+    std::size_t byte = 0U;
+    while (byte < before.size() && before[byte] == after[byte]) ++byte;
+    if (byte == before.size())
+        throw std::runtime_error("actor geometry copy mismatch disappeared during inspection");
+    const auto vertex = byte / sizeof(RoadRenderVertex);
+    using Bytes = std::array<std::byte, sizeof(RoadRenderVertex)>;
+    const auto reread = [](const RoadRenderVertex& value) {
+        Bytes result{};
+        const auto* live = reinterpret_cast<const volatile unsigned char*>(&value);
+        for (std::size_t offset = 0U; offset < result.size(); ++offset)
+            result[offset] = static_cast<std::byte>(live[offset]);
+        return result;
+    };
+    const auto source_reread = reread(source[vertex]);
+    const auto destination_reread = reread(destination[vertex]);
+    Bytes recopied{};
+    std::memcpy(recopied.data(), &source[vertex], recopied.size());
+    const auto flags = [](const Bytes& value) {
+        std::uint32_t result = 0U;
+        std::memcpy(&result, value.data() + offsetof(RoadRenderVertex, road_flags), sizeof(result));
+        return result;
+    };
+    std::ostringstream error;
+    error << "actor geometry copy failure stage=part-after-copy worker=" << worker
+        << " source_vertex=" << vertex << " destination_vertex=" << destination_first + vertex
+        << " generator=" << context.generator_version
+        << " cache_centerlines=" << context.cache_centerlines
+        << " visual_time=" << context.visual_time_seconds
+        << " source_address=" << &source[vertex] << " destination_address=" << &destination[vertex]
+        << " byte=" << byte % sizeof(RoadRenderVertex) << std::hex
+        << " source_byte=0x" << std::to_integer<unsigned>(before[byte])
+        << " destination_byte=0x" << std::to_integer<unsigned>(after[byte])
+        << " source_flags=0x" << source[vertex].road_flags
+        << " destination_flags=0x" << destination[vertex].road_flags
+        << " source_profile=0x" << source[vertex].road_profile
+        << " destination_profile=0x" << destination[vertex].road_profile
+        << " source_reread_flags=0x" << flags(source_reread)
+        << " destination_reread_flags=0x" << flags(destination_reread)
+        << " recopy_flags=0x" << flags(recopied) << std::dec
+        << " recopy_matches_source=" << (recopied == source_reread)
+        << " reread_matches=" << (source_reread == destination_reread);
+    throw std::runtime_error(error.str());
+}
+
 struct Actor {
     std::size_t index = 0U;
     std::uint64_t stable_id = 0U;

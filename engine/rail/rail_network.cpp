@@ -295,24 +295,29 @@ std::span<const RailStationModuleDefinition> rail_station_module_definitions() n
     using Role = RailStationModulePartRole;
     using Access = RailStationModuleAccess;
     static constexpr std::array<RailStationModuleLocalPart, 3U> shop_parts{{
-        {Role::ShopShell, 0.0, 0.0, 20.0, 4.8, 0.12, Access::Unpaid, 0.16, 3.6, true},
-        {Role::PublicApproach, -11.4, -1.9, 1.6, 5.4, 0.0, Access::Unpaid, 0.16, 0.16, true},
-        {Role::PublicApproach, -10.6, 0.0, 1.6, 1.6, 0.0, Access::Unpaid, 0.16, 0.16, true}
+        // Ground-floor west wing follows the hall's projecting sideband and
+        // touches its west end. The public frontage reaches the existing apron.
+        {Role::ShopShell, 0.0, 0.0, 10.0, 3.5, 0.12, Access::Unpaid, 0.16, 3.44, true},
+        {Role::PublicApproach, 7.1, 2.24, 23.6, 0.8, 0.0, Access::Unpaid, 0.16, 0.16, true},
+        {Role::PublicApproach, 0.0, 1.6, 1.6, 0.6, 0.0, Access::Unpaid, 0.16, 0.16, true}
     }};
-    static constexpr std::array<RailStationModuleLocalPart, 9U> elevator_parts{{
+    static constexpr std::array<RailStationModuleLocalPart, 10U> elevator_parts{{
         {Role::PlatformLift, 0.0, -8.35, 2.2, 2.4, 0.12, Access::Paid, 1.24, 6.12, false},
         {Role::PaidLink, 0.0, -6.875, 1.6, 0.75, 0.0, Access::Paid, 1.24, 1.24, false},
         {Role::PaidLink, 0.0, -6.875, 1.6, 0.75, 0.0, Access::Paid, 6.12, 6.12, false},
         {Role::PlatformLift, 0.0, 8.35, 2.2, 2.4, 0.12, Access::Paid, 1.24, 6.12, false},
         {Role::PaidLink, 0.0, 6.875, 1.6, 0.75, 0.0, Access::Paid, 1.24, 1.24, false},
         {Role::PaidLink, 0.0, 6.875, 1.6, 0.75, 0.0, Access::Paid, 6.12, 6.12, false},
-        {Role::EntranceLift, 22.75, 12.1, 2.2, 2.4, 0.12, Access::Unpaid, 0.16, 1.24, true},
-        {Role::PaidLink, 22.75, 10.425, 1.6, 1.25, 0.0, Access::Unpaid, 1.24, 1.24, true},
-        {Role::PublicApproach, 24.65, 11.9, 1.8, 2.8, 0.0, Access::Unpaid, 0.16, 0.16, true}
+        {Role::EntranceLift, 26.25, 12.1, 2.2, 2.4, 0.12, Access::Unpaid, 0.16, 1.24, true},
+        {Role::PaidLink, 26.25, 10.225, 1.6, 1.65, 0.0, Access::Unpaid, 1.24, 1.24, true},
+        {Role::PaidLink, 24.75, 9.8, 1.4, 0.8, 0.0, Access::Unpaid, 1.24, 1.24, true},
+        {Role::PublicApproach, 28.05, 11.9, 1.8, 2.8, 0.0, Access::Unpaid, 0.16, 0.16, true}
     }};
     static constexpr std::array<RailStationModuleDefinition, 2U> definitions{{
-        {RailStationModuleKind::Shop, "station.shop.20m", 1U, 20.0, 4.8, 0.12,
-            Access::Unpaid, false, 3.14159265358979323846, shop_parts},
+        // Keep the catalog key and persisted revision/slot ID: installed legacy
+        // shops resolve through the same station-owned module contract.
+        {RailStationModuleKind::Shop, "station.shop.20m", 1U, 10.0, 3.5, 0.12,
+            Access::Unpaid, false, 1.57079632679489661923, shop_parts},
         {RailStationModuleKind::ElevatorSet, "station.access.elevator-set", 1U,
             27.0, 23.1, 0.12, Access::Both, true, 0.0, elevator_parts}
     }};
@@ -365,8 +370,8 @@ namespace {
 std::array<RailStationModuleSlot, rail_station_module_slot_count> authored_module_slots(
     const RailStation& station) noexcept {
     const double side = (station.id & 1U) != 0U ? 1.0 : -1.0;
-    return {{{rail_station_shop_slot, RailStationModuleKind::Shop, 22.0, side * 14.0, 0.0,
-        "public-shop-east", "station.shop.20m", 1U, 20.0, 4.8, RailStationModuleAccess::Unpaid},
+    return {{{rail_station_shop_slot, RailStationModuleKind::Shop, -9.9, side * 8.9, 0.0,
+        "public-shop-west", "station.shop.20m", 1U, 10.0, 3.5, RailStationModuleAccess::Unpaid},
         {rail_station_elevator_slot, RailStationModuleKind::ElevatorSet, -16.5, 0.0, 0.0,
         "complete-lift-access", "station.access.elevator-set", 1U, 27.0, 23.1, RailStationModuleAccess::Both}}};
 }

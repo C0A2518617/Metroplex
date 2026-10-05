@@ -32,7 +32,9 @@ def run_check(root: Path, action: str) -> int:
     summary = summarize(log, code)
     serialized = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
     Path(str(log) + ".summary.json").write_text(serialized + "\n", encoding="utf-8")
-    print(serialized)
+    # The Windows console may use cp932 while decoded compiler diagnostics
+    # contain replacement characters. Preserve the receipt and exit status.
+    print(json.dumps(summary, ensure_ascii=True, separators=(",", ":")))
     return code
 
 

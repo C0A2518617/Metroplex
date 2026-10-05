@@ -47,18 +47,23 @@ void paid_boundary(const MeshProbe&p,double side){
  for(double ps:{-1.,1.})require(p.obstructed({{-16.95,.25,ps*7.15-.06},{-16.05,1.15,ps*7.15+.06}}),"platform lift has an unpaid ground-level opening");
 }
 void shop_route(const MeshProbe&p,double side){
- p.path({10.6,.16,side*10.2},{10.6,.16,side*14.0},"shop public approach",.60,.26);
- p.path({10.6,.16,side*14.0},{13.4,.16,side*14.0},"shop 1.2m entrance",.26,.60);
- p.path({13.4,.16,side*14.0},{16.0,.16,side*14.0},"shop interior",.26,.60);
+ p.path({8.10,.16,side*10.6},{8.10,.16,side*11.17},"shop connection to public station apron",.36,.36);
+ p.path({8.10,.16,side*11.17},{-9.9,.16,side*11.17},"attached shop street frontage",.36,.36);
+ p.path({-9.9,.16,side*11.17},{-9.9,.16,side*9.2},"shop 1.6m street-facing entrance",.60,.26);
+ p.path({-9.9,.16,side*9.2},{-12.9,.16,side*9.2},"shop interior",.26,.60);
+ require(p.obstructed({{-4.78,.30,side*8.9-.20},{-4.72,2.8,side*8.9+.20}}),
+     "ground shop wing has an exposed gap at the station hall seam");
 }
 void lift_routes(const MeshProbe&p,double side){
  // Lower stops have parked cabins; upper stops have closed safety doors.
  // Upper paths reach landings only, never phantom cabins or a simulated ride.
- p.path({8.15,.16,side*10.2},{8.15,.16,side*12.1},"entrance ground approach",.60,.26);
- p.path({8.15,.16,side*12.1},{6.25,.16,side*12.1},"entrance lift lower door",.26,.60);
- p.path({6.25,deck,side*10.70},{6.25,deck,side*9.55},"entrance lift upper landing to public landing",.60,.10);
- require(p.obstructed({{5.80,deck+.50,side*10.90-.06},{6.70,deck+1.80,side*10.90+.06}}),"entrance upper stop lacks closed safety door");
- p.path({6.25,deck,side*9.55},{5.1,deck,side*9.55},"entrance lift to IC route",.26,.60);
+ p.path({11.3,.16,side*10.2},{11.3,.16,side*10.9},"station apron to entrance lift paving",.36,.36);
+ p.path({11.3,.16,side*10.9},{11.65,.16,side*10.9},"entrance lift paving turn",.36,.36);
+ p.path({11.65,.16,side*10.9},{11.65,.16,side*12.1},"entrance ground approach",.60,.26);
+ p.path({11.65,.16,side*12.1},{9.75,.16,side*12.1},"entrance lift lower door",.26,.60);
+ p.path({9.75,deck,side*10.70},{9.75,deck,side*9.8},"entrance lift upper landing to public landing",.60,.10);
+ require(p.obstructed({{9.30,deck+.50,side*10.90-.06},{10.20,deck+1.80,side*10.90+.06}}),"entrance upper stop lacks closed safety door");
+ p.path({9.75,deck,side*9.8},{5.1,deck,side*9.8},"entrance lift to IC route",.26,.26);
  paid_boundary(p,side);
  // Reach both paid lower lobbies from their actual platform aisle. At bridge
  // level this additionally proves one continuous crossover between cabins.
