@@ -84,6 +84,8 @@ struct PlayerUiPresentation {
     bool preview_active = false;
     bool preview_valid = true;
     std::string_view management_title;
+    std::string_view station_extension_feedback;
+    double station_extension_cost = 0.0;
     std::span<const UiTextRow> management_rows;
     std::string_view legend_title;
     std::array<double, 5> legend_values{};

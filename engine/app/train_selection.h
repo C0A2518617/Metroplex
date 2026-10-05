@@ -3,6 +3,7 @@
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/train_selection.h"
 #include "engine/rail/rail_vehicle_runtime.h"
+#include "engine/rail/train_builder.h"
 
 #include <algorithm>
 #include <array>
@@ -65,12 +66,13 @@ void visit_train_car_boxes(const rail::RailNetwork& network,
     if (vehicle_index >= runtime.poses().size() || car_lengths.empty()) return;
     const auto& reference = runtime.poses()[vehicle_index];
     if (!reference.valid) return;
-    double formation_length = 0.42 * static_cast<double>(car_lengths.size() - 1U);
-    for (const double length : car_lengths) formation_length += length;
-    double offset = -formation_length * 0.5;
+    double body_span = rail::train_coupling_gap_metres *
+        static_cast<double>(car_lengths.size() - 1U);
+    for (const double length : car_lengths) body_span += length;
+    double offset = -body_span * 0.5;
     for (const double length : car_lengths) {
         const double centre = offset + length * 0.5;
-        offset += length + 0.42;
+        offset += length + rail::train_coupling_gap_metres;
         auto pose = reference.dwelling ? std::optional{reference} :
             runtime.pose_at_formation_offset(network, vehicle_index, centre);
         if (!pose) continue;

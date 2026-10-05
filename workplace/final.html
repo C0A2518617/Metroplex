@@ -193,6 +193,46 @@
       </div>
       <div class="inspection-highlights" id="inspectionHighlights"></div>
       <div class="inspection-reasons" id="inspectionReasons" hidden></div>
+      <section class="station-extension" id="stationExtension" hidden aria-labelledby="stationExtensionTitle">
+        <h3 id="stationExtensionTitle">ホームを延長</h3>
+        <p id="stationExtensionScope">駅を建て替えずにホームの長さだけを変更します。</p>
+        <p id="stationExtensionCurrent"></p>
+        <p id="stationExtensionIdentity"></p>
+        <p id="stationExtensionServiceHint">運行中の路線は「鉄道サービス」で運休し、編成数を0にしてから延長してください。</p>
+        <div id="stationExtensionServices" class="station-extension-services" aria-label="延長前の運行準備" hidden></div>
+        <div class="station-extension-presets" role="group" aria-labelledby="stationExtensionTitle">
+          <button type="button" id="stationExtensionCars3" disabled>3両</button>
+          <button type="button" id="stationExtensionCars8" disabled>8両</button>
+          <button type="button" id="stationExtensionCars10" disabled>10両</button>
+          <button type="button" id="stationExtensionCars12" disabled>12両</button>
+          <button type="button" id="stationExtensionCars15" disabled>15両</button>
+        </div>
+        <p id="stationExtensionSummary" aria-live="polite"></p>
+        <p class="station-extension-reason" id="stationExtensionReason" role="status" hidden></p>
+        <div class="station-extension-actions" id="stationExtensionActions" hidden>
+          <button type="button" id="stationExtensionApply" disabled>延長を確定</button>
+          <button type="button" id="stationExtensionCancel">キャンセル</button>
+        </div>
+      </section>
+      <section class="station-extension station-modules" id="stationModules" hidden aria-labelledby="stationModulesTitle">
+        <h3 id="stationModulesTitle">駅の追加設備</h3>
+        <p id="stationModulesScope">指定された場所を選び、プレビューを確認して設置します。</p>
+        <p id="stationModulesRules"></p>
+        <p id="stationModulesBuiltins"></p>
+        <div class="station-module-slots" id="stationModuleSlots" role="group" aria-labelledby="stationModulesTitle"></div>
+        <div class="station-module-installed" id="stationModulesInstalled" aria-live="polite"></div>
+        <p id="stationModulesSummary" aria-live="polite"></p>
+        <p class="station-extension-reason" id="stationModulesReason" role="status" hidden></p>
+        <p class="station-module-warning" id="stationModulesWarning" role="status" hidden></p>
+        <div class="station-extension-actions" id="stationModuleActions" hidden>
+          <button type="button" id="stationModuleApply" disabled>設置を確定</button>
+          <button type="button" id="stationModuleCancel">キャンセル</button>
+        </div>
+      </section>
+      <section class="station-concourse" id="stationConcourse" hidden aria-labelledby="stationConcourseTitle">
+        <h3 id="stationConcourseTitle">コンコース容量の拡張</h3>
+        <p id="stationConcourseHint">容量拡張は未実装です。売店・エレベーターの追加やホーム延長では容量は増えません。</p>
+      </section>
       <div class="inspection-sections" id="inspectionSections"></div>
       <details class="inspection-technical" id="inspectionTechnical" hidden>
         <summary>識別情報</summary>

@@ -3724,6 +3724,7 @@ rail::RailPersistentState make_population_city_rail_fixture(
         blueprint.config.enable_new200k ? 2'400.0 : blueprint.config.target_population >= 5'000'000U ? 18'000.0 :
         blueprint.config.target_population >= 750'000U ? 6'000.0 :
             blueprint.config.target_population >= 150'000U ? 3'600.0 : 2'400.0);
+    state.stations.back().civic_concourse = true;
     if (blueprint.config.target_population == 100'000U || blueprint.config.enable_new200k) {
         // The three-car service needs a real 65 m platform, not the legacy
         // 18 m placeholder. Persist the layout so tracks, stops and rendering

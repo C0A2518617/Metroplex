@@ -741,8 +741,19 @@ bool RailVerticalSliceRuntime::restore_train_runtime_state(const rail::RailNetwo
     const rail::RailVehicleRuntimePersistentState& state, std::string* error) {
     if (!train_loaded_ || train_vehicle_runtime_ == nullptr)
         return fail("Train runtime must be rebuilt before restoring vehicle state", error);
+    auto restored_state = state;
+    for (auto& binding : restored_state.bindings) {
+        if (binding.service_id != train_runtime_.service_id)
+            return fail("Saved train runtime references a different authored service", error);
+        // The reconstructed document owns the physical dimensions. Older
+        // saves stored only body lengths (or body span including gaps), so
+        // never let the saved binding replace its newly compiled envelope.
+        // Vehicle positions, allocation, and other motion properties remain
+        // exactly as saved; only the physical-envelope contract changed.
+        binding.motion.train_length_metres = train_runtime_.length;
+    }
     std::string restore_error;
-    if (!train_vehicle_runtime_->restore_persistent_state(network, state, &restore_error))
+    if (!train_vehicle_runtime_->restore_persistent_state(network, restored_state, &restore_error))
         return fail(restore_error.empty() ? "Train vehicle state restore failed" :
             restore_error, error);
     refresh_train_presentation(network);
@@ -831,11 +842,8 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
             }
             std::vector<graphics::RailPresetPlacement> car_placements;
             car_placements.reserve(train_document_.cars.size());
-            double formation_length = 0.0;
-            for (const auto& car : train_document_.cars) formation_length += car.length;
-            if (!train_document_.cars.empty())
-                formation_length += 0.42 * static_cast<double>(train_document_.cars.size() - 1U);
-            double formation_cursor = -formation_length * 0.5;
+            const double body_span = rail::train_formation_body_span(train_document_);
+            double formation_cursor = -body_span * 0.5;
             for (const auto& car : train_document_.cars) {
                 const double formation_offset = formation_cursor + car.length * 0.5;
                 std::optional<rail::RailVehiclePose> car_pose;
@@ -875,7 +883,7 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                         }
                     }
                 }
-                formation_cursor += car.length + 0.42;
+                formation_cursor += car.length + rail::train_coupling_gap_metres;
             }
             if (car_placements.size() != train_document_.cars.size()) return false;
             const auto vehicle_mesh = graphics::build_commuter_train_visual(

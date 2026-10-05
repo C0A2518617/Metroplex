@@ -5,6 +5,12 @@
 
 namespace metroplex::graphics {
 
+// Includes static passenger-facing labels omitted from the simulation hash.
+// Headway is quantized exactly like the station guide (ceil, 1..999 minutes),
+// so ticks and changes within the same displayed interval do not churn it.
+[[nodiscard]] std::uint64_t rail_static_visual_signature(
+    const rail::RailNetwork&) noexcept;
+
 struct RailMeshResult {
     RoadRenderMesh mesh;
     RoadRenderBounds bounds;
@@ -22,7 +28,7 @@ public:
     AsyncRailMesh(const AsyncRailMesh&) = delete;
     AsyncRailMesh& operator=(const AsyncRailMesh&) = delete;
     bool prepare(const rail::RailNetwork&, const transport::RoadNetworkSource&,
-        const terrain::TerrainHeightfield&);
+        const terrain::TerrainHeightfield&, bool static_station_information = true);
     bool request(RoadRenderBounds, CorridorRenderLod);
     [[nodiscard]] std::optional<RailMeshResult> poll();
     [[nodiscard]] bool busy() const noexcept;

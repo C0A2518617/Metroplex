@@ -2,12 +2,46 @@
 #include "engine/graphics/metro_view.h"
 #include "engine/jobs/job_system.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <future>
 #include <stdexcept>
+#include <string_view>
 
 namespace metroplex::graphics {
+std::uint64_t rail_static_visual_signature(const rail::RailNetwork& network) noexcept {
+    auto hash = network.state_hash();
+    const auto add = [&hash](std::uint64_t value) { hash = (hash ^ value) * 1099511628211ULL; };
+    const auto text = [&add](std::string_view value) {
+        add(value.size());
+        for (const unsigned char byte : value) add(byte);
+    };
+    add(network.stations().size());
+    for (const auto& station : network.stations()) {
+        add(station.id);
+        text(station.name);
+    }
+    add(network.services().size());
+    for (const auto& service : network.services()) {
+        add(service.id);
+        text(service.name);
+        text(service.display_name);
+        add(std::bit_cast<std::uint64_t>(service.color_r));
+        add(std::bit_cast<std::uint64_t>(service.color_g));
+        add(std::bit_cast<std::uint64_t>(service.color_b));
+        // Match rail_station_service_guide: this is a static advertised
+        // interval, never a simulation tick, countdown, or arrival estimate.
+        const auto interval = service.state == rail::RailOperatingState::Active &&
+            service.assigned_trainsets > 0U && std::isfinite(service.headway_minutes) &&
+            service.headway_minutes > 0.0 ? static_cast<unsigned>(
+                std::clamp(std::ceil(service.headway_minutes), 1.0, 999.0)) : 0U;
+        add(interval);
+    }
+    return hash;
+}
+
 RoadRenderBounds rail_mesh_coverage_bounds(RoadRenderBounds required,
     RoadRenderBounds resident, double guard, double snap) noexcept {
     if (!metro_bounds_valid(required)) return required;
@@ -30,9 +64,10 @@ struct AsyncRailMesh::State {
         rail::RailNetwork rail;
         transport::RoadNetworkSource roads;
         terrain::TerrainHeightfield terrain;
+        bool static_station_information = true;
         Scene(const rail::RailNetwork& network, const transport::RoadNetworkSource& source,
-            const terrain::TerrainHeightfield& heightfield)
-            : rail(network), roads(source), terrain(heightfield.config()) {
+            const terrain::TerrainHeightfield& heightfield, bool information)
+            : rail(network), roads(source), terrain(heightfield.config()), static_station_information(information) {
             std::string error;
             if (!terrain.restore_persistent_state(heightfield.capture_persistent_state(), &error))
                 throw std::runtime_error("rail mesh terrain snapshot: " + error);
@@ -54,13 +89,15 @@ void AsyncRailMesh::invalidate() {
     state_->scene.reset();
 }
 bool AsyncRailMesh::prepare(const rail::RailNetwork& rail,
-    const transport::RoadNetworkSource& roads, const terrain::TerrainHeightfield& terrain) {
+    const transport::RoadNetworkSource& roads, const terrain::TerrainHeightfield& terrain,
+    bool static_station_information) {
     auto& state = *state_;
-    const auto rail_hash = rail.state_hash();
+    const auto rail_hash = rail_static_visual_signature(rail);
     const auto terrain_hash = terrain.render_content_hash();
     if (state.scene && state.rail_hash == rail_hash && state.road_stamp == roads.change_stamp() &&
-        state.terrain_hash == terrain_hash) return false;
-    auto scene = std::make_shared<State::Scene>(rail, roads, terrain);
+        state.terrain_hash == terrain_hash &&
+        state.scene->static_station_information == static_station_information) return false;
+    auto scene = std::make_shared<State::Scene>(rail, roads, terrain, static_station_information);
     ++state.epoch;
     state.rail_hash = rail_hash;
     state.road_stamp = roads.change_stamp();
@@ -76,7 +113,7 @@ bool AsyncRailMesh::request(RoadRenderBounds bounds, CorridorRenderLod lod) {
     auto task = std::make_shared<std::packaged_task<State::Output()>>(
         [scene = state.scene, epoch = state.epoch, bounds, lod] {
             const auto started = std::chrono::steady_clock::now();
-            auto mesh = build_rail_mesh(scene->rail, 0.0, &scene->terrain, &bounds, &scene->roads, lod);
+            auto mesh = build_rail_mesh(scene->rail, 0.0, &scene->terrain, &bounds, &scene->roads, lod, scene->static_station_information);
             const double elapsed = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - started).count();
             return State::Output{RailMeshResult{std::move(mesh), bounds, lod, elapsed}, epoch};

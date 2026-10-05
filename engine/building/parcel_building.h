@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/assets/asset_builder.h"
+#include "engine/building/parcel_footprint.h"
 #include "engine/building/building_development.h"
 #include "engine/regional/regional_system.h"
 #include "engine/transport/road_network_source.h"
@@ -40,14 +41,6 @@ enum class DevelopmentRejectionReason : std::uint8_t {
     ParcelTooSmall, FreightConstraint, RateLimited,
 };
 inline constexpr std::size_t DevelopmentRejectionReasonCount = 9;
-
-struct ParcelFootprint {
-    double center_x = 0.0;
-    double center_z = 0.0;
-    double width = 0.0;
-    double depth = 0.0;
-    double rotation = 0.0;
-};
 
 // Whole physical dwellings used by new growth, redevelopment, mixed tenants,
 // and authored settlements. Compact low-rise homes house one household.

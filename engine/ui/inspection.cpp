@@ -305,7 +305,22 @@ InspectionModel inspect_road(const transport::RoadSourceSegment& segment, double
 
 InspectionModel inspect_station(const rail::RailStation& station, std::span<const rail::RailService> services, const rail::RailStationDemand* demand) {
     InspectionModel result{{SelectionKind::Station, station.id, 0U}, station.name, "Rail station", {}, {}, true};
-    row(result, "Platforms", std::to_string(station.platforms)); row(result, "Access", percent(station.access));
+    const auto spec = rail::rail_station_spec(station);
+    row(result, "Platform length", format_precise_number(spec.platform_length, 0U) + " m");
+    row(result, "Length preset", station.layout==rail::RailStationLayout::LegacyCompact &&
+        station.platform_length_metres==0.0 ? "Legacy compatibility" : std::to_string(spec.maximum_cars) + " cars");
+    row(result, "Layout", station.layout==rail::RailStationLayout::LocalThreeCar ? "Side platforms" :
+        station.layout==rail::RailStationLayout::CentralTenCar ? "Island platforms" :
+        station.layout==rail::RailStationLayout::CorridorThreeCar ? "Corridor" : "Legacy compact");
+    row(result, "Platforms", std::to_string(station.platforms));
+    row(result, "Tracks", std::to_string(spec.tracks));
+    const bool shared_gate=station.layout==rail::RailStationLayout::LocalThreeCar &&
+        station.elevation_mode==rail::RailElevationMode::Surface && !station.document_revision.bound() &&
+        !rail::rail_station_has_civic_concourse(station);
+    row(result, "Gate access", shared_gate ? "Shared IC entrance + footbridge" :
+        station.document_revision.bound() ? "Authored station access" : "Layout-specific access");
+    row(result, "Step-free access", shared_gate ? "Not provided (stairs only)" : "Not verified");
+    row(result, "Access", percent(station.access));
     if (demand) {
         row(result, "Boardings / hour", format_compact_number(demand->boardings));
         row(result, "Alightings / hour", format_compact_number(demand->alightings));

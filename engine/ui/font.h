@@ -75,8 +75,9 @@ struct UiFontDiagnostics {
 [[nodiscard]] std::string codepoints_to_utf8(std::span<const std::uint32_t> codepoints);
 
 // Font ownership deliberately remains in the process. The Windows backend
-// selects faces from DirectWrite's system collection and never copies font
-// files into the game directory.
+// selects faces from DirectWrite's system collection; Linux uses Fontconfig
+// and FreeType when available. Neither backend copies system font files into
+// the game directory.
 class UiFontSystem final {
 public:
     static UiFontSystem& instance();

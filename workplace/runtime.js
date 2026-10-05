@@ -353,7 +353,13 @@ window.enrichCityArticle = (source, locale) => {
     ['Oil Power Plant', '石油発電所'], ['Nuclear Power Plant', '原子力発電所'], ['Mega Solar Farm', 'メガソーラー'],
     ['Wind Turbine', '風力発電機'], ['Large Wind Turbine', '大型風力発電機'], ['Landfill', '最終処分場'],
     ['Waste Incinerator', 'ごみ発電施設'], ['Pocket Park', 'ポケットパーク'],
-    ['Station Plaza', '駅前広場'], ['Monthly upkeep', '月間維持費'], ['Water capacity', '上水能力'],
+    ['Station Plaza', '駅前広場'], ['Monthly upkeep', '月間維持費'],
+    ['Side platforms', '相対式ホーム'], ['Island platforms', '島式ホーム'], ['Available', '利用可能'], ['Unavailable', '利用不可'],
+    ['Corridor', '通路型'], ['Legacy compact', '旧式小型'], ['Legacy compatibility', '旧仕様との互換'],
+    ['Shared IC entrance + footbridge', '共用IC改札・跨線橋'],
+    ['Authored station access', 'カスタム駅のアクセス'], ['Layout-specific access', '配線別のアクセス'],
+    ['Not provided (stairs only)', '未整備（階段のみ）'], ['Not verified', '未確認'],
+    ['Local', '小型駅'], ['Central', '主要駅'], ['Water capacity', '上水能力'],
     ['Treatment capacity', '処理能力'], ['Power capacity', '発電能力'],
     ['Network delivery', 'ネットワーク供給'], ['Network treatment', 'ネットワーク処理'],
     ['Waste capacity', 'ごみ処理能力'], ['Local effect', '周辺への影響'],
@@ -372,6 +378,7 @@ window.enrichCityArticle = (source, locale) => {
     const inspectionExact = inspectionJapanese.get(raw);
     if (inspectionExact) return inspectionExact;
     return exact
+      .replace(/^(\d+) cars$/, '$1両')
       .replace(/^Under 1 month$/, '1か月未満')
       .replace(/^([\d,.]+) months?$/, '$1か月')
       .replace(/^Building (\d+)$/, '建物 $1')
@@ -406,7 +413,10 @@ window.enrichCityArticle = (source, locale) => {
     Road:['道路ID','Road ID'], Profile:['道路種別','Road type'], Length:['延長','Length'],
     Capacity:['容量','Capacity'], 'Passenger flow':['旅客交通量','Passenger traffic'],
     'Freight flow':['貨物交通量','Freight traffic'], 'Volume / capacity':['混雑度','Capacity used'],
-    Platforms:['ホーム数','Platforms'], Access:['駅アクセス','Station access'],
+    Platforms:['ホーム数','Platforms'], Tracks:['線路数','Tracks'],
+    Layout:['配線形式','Layout'], 'Length preset':['長さのプリセット','Length preset'], 'Platform length':['ホーム長','Platform length'],
+    Formation:['対応両数','Formation'], 'Platforms / tracks':['ホーム数 / 線路数','Platforms / tracks'],
+    'Gate access':['改札アクセス','Gate access'], 'Step-free access':['段差のない経路','Step-free access'], Access:['駅アクセス','Station access'],
     'Boardings / hour':['乗車人数 / 時','Boardings / hour'],
     'Alightings / hour':['降車人数 / 時','Alightings / hour'],
     'Denied boardings / hour':['積み残し / 時','Denied boardings / hour'],
@@ -713,7 +723,563 @@ window.enrichCityArticle = (source, locale) => {
     const infoView = document.getElementById('inspectionInfoView');
     if (infoView) infoView.hidden = !latestInspectionInfoView;
   };
+  // Station extension stays inside the existing selection inspector. All
+  // geometry, affordability, affected services and cost come from the engine.
+  const stationExtensionCars = [3, 8, 10, 12, 15];
+  let latestStationExtension = null;
+  let stationExtensionSelection = null;
+  let pendingStationExtension = null;
+  let sentStationExtensionApply = null;
+  let stationExtensionCancelled = null;
+  let stationExtensionRevision = -1;
+  const stationServiceNodes = new Map();
+  const pendingStationServices = new Map();
+  const stationExtensionVisible = () => Boolean(
+    latestInspection?.visible && latestInspection.kind === 'station' &&
+    latestStationExtension?.available && latestStationExtension.id === latestInspection.id &&
+    !window.MetroplexVisualInspector?.isOpen());
+  const stationExtensionPreset = cars => latestStationExtension?.presets?.find(
+    preset => preset.cars === cars && Number.isFinite(preset.length));
+  const canPreviewStationExtension = cars => {
+    const preset = stationExtensionPreset(cars);
+    return stationExtensionVisible() && !pendingStationExtension && !sentStationExtensionApply &&
+      stationExtensionCancelled === null && !pendingStationServices.size && !stationModuleOwnsMap() && preset &&
+      Number.isSafeInteger(latestStationExtension.previewRevision) && latestStationExtension.previewRevision >= 0 &&
+      Number.isFinite(latestStationExtension.currentLength) &&
+      preset.length > latestStationExtension.currentLength;
+  };
+  const canApplyStationExtension = () => {
+    const state = latestStationExtension;
+    return stationExtensionVisible() && state.active && stationExtensionCancelled === null &&
+      !pendingStationExtension && !sentStationExtensionApply && !pendingStationServices.size && !stationModuleOwnsMap() && state.valid &&
+      Number.isSafeInteger(state.previewRevision) && state.previewRevision > 0 &&
+      stationExtensionCars.includes(state.cars) && Number.isFinite(state.cost) && state.cost >= 0 &&
+      Number.isFinite(state.targetLength) && state.targetLength > state.currentLength &&
+      stationExtensionPreset(state.cars)?.length === state.targetLength;
+  };
+  const stationExtensionJapanese = new Map([
+    ['Station no longer exists', '駅が見つかりません。駅を選び直してください。'],
+    ['station no longer exists', '駅が見つかりません。駅を選び直してください。'],
+    ['Choose a 3, 8, 10, 12 or 15-car preset', '3・8・10・12・15両から現在より長いホームを選んでください。'],
+    ['choose a supported platform length (65, 165, 205, 245 or 305 metres)', '対応するホーム長（65・165・205・245・305 m）を選んでください。'],
+    ['authored station documents must be rebuilt before changing platform length', 'カスタム駅はホーム長を変更する前に作り直す必要があります。'],
+    ['extension must be longer than the existing platform', '現在より長いホームを選んでください。'],
+    ['station extension requires valid rail topology', '線路の接続に問題があります。駅周辺の接続を確認してください。'],
+    ['station ports are missing or share a stop node', '駅の接続点が欠落または停車点と重複しています。駅の線路を確認してください。'],
+    ['a station port is shared with another station', '接続点を別の駅と共有しています。接続を作り直してから延長してください。'],
+    ['a station port is shared with a depot throat', '接続点を車庫の入口と共有しています。接続を作り直してから延長してください。'],
+    ['station port has invalid coordinates', '駅の接続点の位置が不正です。駅の線路を確認してください。'],
+    ['station port has an unexpected internal connection', '駅の内部線路の接続が不正です。駅の線路を確認してください。'],
+    ['a junction at the station port must be rebuilt before extension', '駅の端に分岐があります。分岐を作り直してから延長してください。'],
+    ['station approach has an invalid endpoint', '進入線の接続先が不正です。駅の線路を確認してください。'],
+    ['station extension requires a straight, level approach in the same elevation mode', '進入線を駅と同じ高さ・構造の直線にしてから延長してください。'],
+    ['not enough straight approach remains beyond the extended platform', '延長後の先に直線の進入線が足りません。進入線を長くしてください。'],
+    ['station port must have exactly one internal track connection', '駅の接続点には内部線路が1本必要です。駅の線路を確認してください。'],
+    ['another rail node occupies the station extension', '延長先に別の線路接続点があります。位置を変更してください。'],
+    ['another track crosses the station extension', '延長先を別の線路が横断しています。位置を変更してください。'],
+    ['another track overlaps the station extension', '延長先に別の線路が重なっています。位置を変更してください。'],
+    ['suspend services using this station or its approaches before extension', 'この駅または進入線を使う運行を休止してから延長してください。'],
+    ['In Rail Services, reduce affected services to 0 trainsets before extending; suspension preserves trains', '運休だけでは車両は残ります。対象サービスの編成数を明示的に0にしてから延長してください。'],
+    ['Level the extension track bed to the existing station height before extending', '延長する線路の地盤を既存の駅と同じ高さにならしてください。'],
+    ['Extension overlaps a building, station, depot or facility', '延長先が建物・駅・車庫・施設と重なります。延長先を空けてください。'],
+    ['Extension overlaps a surface road', '延長先が地上道路と重なります。道路を移してから再確認してください。'],
+    ['Extension crosses an overpass or underpass; in-place civil clearance is not supported here', '延長先が高架・地下道路と交差します。この場所での立体交差を伴う延長には未対応です。'],
+    ['Extension overlaps another railway', '延長先が別の鉄道と重なります。線路の位置を変更してください。'],
+    ['Extension crosses a railway on another level; in-place civil clearance is not supported here', '延長先が別の高さの鉄道と交差します。この場所での立体交差を伴う延長には未対応です。'],
+    ['Extension site is too large to validate safely', '延長範囲が大きすぎるため安全に確認できません。短い延長を選んでください。'],
+    ['Extension overlaps water; choose a dry site or reclaim it first', '延長先に水面があります。陸地を選ぶか、先に埋め立ててください。'],
+    ['Extension needs clear, dry and level terrain across its complete site', '延長する敷地全体を、障害物や水面のない平らな地形にしてください。'],
+    ['Insufficient funds for station extension', 'ホーム延長の資金が不足しています。表示された費用を確保してください。'],
+    ['Station changed; choose the length again', '駅の状態が変わりました。両数を選び直してください。'],
+    ['Station extension preview expired; choose the length again', 'プレビューが古くなりました。両数を選び直してください。'],
+    ['Ready: extend in place; layout, station identity and connections retained', '延長できます。配線、駅ID、既存の接続を維持します。'],
+  ]);
+  const stationExtensionReasonCodes = {
+    AnarchyOverlap:['Anarchy: 既存の物体を残して重ねます。通路の安全な空間は保証されません。', 'Anarchy: existing objects remain. Clear access space is not guaranteed.'],
+    StationMissing:['駅が見つかりません。駅を選び直してください。', 'Station no longer exists. Select a station again.'],
+    InvalidPreset:['対応する両数を選んでください。', 'Choose a supported car-length preset.'],
+    InvalidLength:['対応するホーム長を選んでください。', 'Choose a supported platform length.'],
+    UnsupportedDocument:['カスタム駅は延長前に作り直す必要があります。', 'Rebuild this authored station before extending it.'],
+    NotLonger:['現在より長いホームを選んでください。', 'Choose a platform longer than the current one.'],
+    InvalidTopology:['駅周辺の線路接続を修復してから再確認してください。', 'Repair the station’s track connections, then preview again.'],
+    SharedAsset:['駅の接続点が共有されています。接続を作り直してください。', 'Rebuild shared station connections before extending.'],
+    ApproachTooShort:['延長先に直線の進入線が足りません。進入線を長くしてください。', 'Lengthen the straight approach beyond the extended platform.'],
+    UnsafeApproach:['駅の進入線を同じ高さ・構造の直線にしてください。', 'Use straight, level approaches in the station’s elevation mode.'],
+    TrackOccupied:['延長先の別の線路や接続点を移してください。', 'Move conflicting track or rail nodes clear of the extension.'],
+    ActiveService:['この駅と進入線を使うサービスを運休してください。', 'Suspend services using this station or its approaches.'],
+    TrainsPresent:['運休だけでは車両は残ります。対象の編成数を明示的に0にしてください。', 'Suspension keeps trains. Explicitly set affected services to 0 trainsets.'],
+    RailGradeMismatch:['延長先の地盤を既存の駅と同じ高さにならしてください。', 'Level the extension track bed to the existing station height.'],
+    Collision:['延長先が施設と重なります。延長先を空けてください。', 'Clear conflicting buildings or facilities from the extension.'],
+    RoadOccupied:['延長先が道路と重なります。道路を移してください。', 'Move the conflicting road clear of the extension.'],
+    RailOccupied:['延長先が別の鉄道と重なります。線路を移してください。', 'Move the conflicting railway clear of the extension.'],
+    VerticalInfrastructureConflict:['別の高さの道路・鉄道との交差を伴う延長には未対応です。', 'Extension across infrastructure on another level is not supported.'],
+    WaterOccupied:['延長先に水面があります。先に埋め立ててください。', 'Reclaim or avoid water in the extension area.'],
+    TerrainUnavailable:['延長範囲を確認できません。短い延長を選んでください。', 'The extension site cannot be validated. Choose a shorter extension.'],
+    TerrainUneven:['延長先を水面や障害物のない平らな地形にしてください。', 'Clear and level dry terrain across the complete extension site.'],
+    InsufficientFunds:['表示された延長費用を確保してから再確認してください。', 'Provide the displayed construction funds, then preview again.'],
+    StationChanged:['駅の状態が変わりました。両数を選び直してください。', 'The station changed. Choose the length again.'],
+    PreviewExpired:['プレビューが古くなりました。両数を選び直してください。', 'The preview expired. Choose the length again.'],
+    Ready:['延長できます。配線、駅ID、既存の接続を維持します。', 'Ready to extend in place, preserving layout and connection IDs.'],
+  };
+  const stationExtensionReason = state => {
+    const reason = String(state?.reason || '');
+    const code = state?.reasonCode === 'TopologyBlocked' ? state.topologyCode : state?.reasonCode;
+    const copy = stationExtensionReasonCodes[code];
+    if (!currentLocale().toLowerCase().startsWith('ja')) return reason || (copy ? copy[1] : '');
+    // Prefer precise native diagnostics, then stable codes when native wording evolves.
+    return stationExtensionJapanese.get(reason) || (copy ? copy[0] : reason);
+  };
+  const protectStationButton = button => {
+    for (const phase of ['keydown', 'keyup']) button?.addEventListener(phase, event => {
+      if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+    });
+  };
+  const stationServices = () => Array.isArray(latestStationExtension?.affectedServices) ?
+    latestStationExtension.affectedServices.filter(service => Number.isSafeInteger(service.id) &&
+      service.id > 0 && Number.isSafeInteger(service.trainsets) && service.trainsets >= 0) : [];
+  const sendStationServiceAction = (id, action) => {
+    const service = stationServices().find(value => value.id === id);
+    if (!stationExtensionVisible() || !service || pendingStationServices.has(id) ||
+        pendingStationExtension || sentStationExtensionApply || stationExtensionCancelled !== null || stationModuleOwnsMap()) return;
+    if (action === 'suspend' ? service.state === 'Suspended' :
+        action !== 'setTrainsets' || service.state !== 'Suspended' || service.trainsets === 0) return;
+    pendingStationServices.set(id, {revision:latestStationExtension.previewRevision});
+    renderStationExtension();
+    send({type:'railService', action, serviceId:id, ...(action === 'setTrainsets' ? {trainsets:0} : {})});
+  };
+  const renderStationServices = visible => {
+    const container = document.getElementById('stationExtensionServices');
+    if (!container) return;
+    const services = visible ? stationServices() : [];
+    container.hidden = services.length === 0;
+    container.setAttribute('aria-label', inspectionCopy('延長前の運行準備', 'Prepare services for extension'));
+    const ids = new Set(services.map(service => service.id));
+    for (const [id, nodes] of stationServiceNodes) if (!ids.has(id)) {
+      nodes.row.remove();
+      stationServiceNodes.delete(id);
+    }
+    for (const service of services) {
+      let nodes = stationServiceNodes.get(service.id);
+      if (!nodes) {
+        const row = document.createElement('div');
+        row.className = 'station-extension-service';
+        const name = document.createElement('strong');
+        const status = document.createElement('span');
+        const actions = document.createElement('div');
+        const suspend = document.createElement('button');
+        const withdraw = document.createElement('button');
+        suspend.type = withdraw.type = 'button';
+        suspend.dataset.stationService = withdraw.dataset.stationService = String(service.id);
+        suspend.dataset.stationServiceAction = 'suspend';
+        withdraw.dataset.stationServiceAction = 'setTrainsets';
+        suspend.addEventListener('click', () => sendStationServiceAction(service.id, 'suspend'));
+        withdraw.addEventListener('click', () => sendStationServiceAction(service.id, 'setTrainsets'));
+        protectStationButton(suspend);
+        protectStationButton(withdraw);
+        actions.append(suspend, withdraw);
+        row.append(name, status, actions);
+        container.append(row);
+        nodes = {row, name, status, suspend, withdraw};
+        stationServiceNodes.set(service.id, nodes);
+      }
+      const serviceStatus = {Active:['運行中','Operating'], Suspended:['運休中','Suspended'],
+        Disconnected:['未接続','Disconnected'], DepotUnavailable:['車庫未接続','Depot unavailable']}[service.state];
+      const status = serviceStatus ? inspectionCopy(...serviceStatus) : inspectionText(service.state);
+      const pending = pendingStationServices.has(service.id);
+      const busy = pending || pendingStationExtension || sentStationExtensionApply || stationExtensionCancelled !== null || stationModuleOwnsMap();
+      nodes.name.textContent = service.name || inspectionCopy(`サービス #${service.id}`, `Service #${service.id}`);
+      nodes.status.textContent = pending ? inspectionCopy('運行設定を反映中…', 'Updating service…') : inspectionCopy(
+        `${status}・${service.trainsets}編成`,
+        `${status} · ${service.trainsets} trainsets`);
+      nodes.suspend.textContent = inspectionCopy('1. 運行を休止', '1. Suspend service');
+      nodes.withdraw.textContent = inspectionCopy('2. 編成数を0にする', '2. Set trainsets to 0');
+      nodes.suspend.setAttribute('aria-label', `${nodes.name.textContent}: ${nodes.suspend.textContent}`);
+      nodes.withdraw.setAttribute('aria-label', `${nodes.name.textContent}: ${nodes.withdraw.textContent}`);
+      nodes.suspend.disabled = Boolean(busy || service.state === 'Suspended');
+      nodes.withdraw.disabled = Boolean(busy || service.state !== 'Suspended' || service.trainsets === 0);
+      nodes.withdraw.title = inspectionCopy('このサービスの車両を撤去します。運休してから実行してください。',
+        'Removes this service’s trains. Suspend the service first.');
+    }
+  };
+  const renderStationExtension = () => {
+    const panel = document.getElementById('stationExtension');
+    if (!panel) return;
+    const visible = stationExtensionVisible();
+    panel.hidden = !visible;
+    const state = latestStationExtension;
+    const active = visible && state.active && stationExtensionCancelled === null;
+    const pending = visible && Boolean(pendingStationExtension);
+    const applying = visible && Boolean(sentStationExtensionApply);
+    const cancelling = visible && stationExtensionCancelled !== null;
+    panel.setAttribute('aria-busy', String(pending || applying || cancelling || pendingStationServices.size > 0));
+    const text = (id, value) => { const node = document.getElementById(id); if (node) node.textContent = value; };
+    text('stationExtensionTitle', inspectionCopy('ホームを延長','Extend platforms'));
+    text('stationExtensionScope', inspectionCopy('駅を建て替えずにホームの長さだけを変更します。',
+      'Lengthen the platforms in place.'));
+    text('stationExtensionIdentity', visible ? inspectionCopy(
+      `駅ID #${state.id}・配線・接続IDを維持します。`,
+      `Station #${state.id}, layout and connection IDs are preserved.`) : '');
+    text('stationExtensionServiceHint', inspectionCopy(
+      '1. この駅と進入線を使うサービスを運休 → 2. 編成数を0にする → 3. 両数を選んで延長。運休だけでは車両は残ります。',
+      'Suspend services using this station or its approaches, then reduce their trainsets to 0 and choose a length. Suspension keeps trains.'));
+    text('stationExtensionCurrent', visible ? (state.currentCars > 0 ? inspectionCopy(
+      `現在：${state.currentCars}両・${state.currentLength} m`,
+      `Current: ${state.currentCars} cars · ${state.currentLength} m`) : inspectionCopy(
+      `現在：${state.currentLength} m（旧仕様との互換）`,
+      `Current: ${state.currentLength} m (legacy compatibility)`)) : '');
+    for (const cars of stationExtensionCars) {
+      const button = document.getElementById(`stationExtensionCars${cars}`);
+      if (!button) continue;
+      button.textContent = inspectionCopy(`${cars}両`,`${cars} cars`);
+      button.disabled = !canPreviewStationExtension(cars);
+      const selectedCars = pending ? pendingStationExtension.cars : active ? state.cars : 0;
+      button.setAttribute('aria-pressed', String(selectedCars === cars));
+      const preset = stationExtensionPreset(cars);
+      button.title = preset ? `${preset.length} m` : '';
+    }
+    const hasLongerPreset = visible && stationExtensionCars.some(cars =>
+      (stationExtensionPreset(cars)?.length ?? 0) > state.currentLength);
+    text('stationExtensionSummary', cancelling ? inspectionCopy('プレビューを取消中…','Cancelling preview…') :
+      pending ? inspectionCopy('延長プレビューを確認中…','Checking extension preview…') :
+      applying ? inspectionCopy('延長を適用中…','Applying extension…') : active ? inspectionCopy(
+        `延長後：${state.cars}両・${state.targetLength} m・費用：$${Number(state.cost).toLocaleString(currentLocale())}`,
+        `Target: ${state.cars} cars · ${state.targetLength} m · Cost: $${Number(state.cost).toLocaleString(currentLocale())}`) :
+      hasLongerPreset ? inspectionCopy('両数を選ぶとプレビューを表示します。','Choose a length to preview the extension.') :
+      inspectionCopy('対応する最大のホーム長です。これ以上は延長できません。','Already at the maximum supported platform length.'));
+    const reason = document.getElementById('stationExtensionReason');
+    if (reason) {
+      // Unknown engine diagnostics remain visible as text, never HTML.
+      reason.textContent = visible && !pending && !cancelling ? stationExtensionReason(state) : '';
+      reason.hidden = !reason.textContent;
+    }
+    const actions = document.getElementById('stationExtensionActions');
+    if (actions) actions.hidden = !visible || !(active || pending || applying);
+    const apply = document.getElementById('stationExtensionApply');
+    if (apply) apply.disabled = !canApplyStationExtension();
+    text('stationExtensionApply', inspectionCopy('延長を確定','Apply extension'));
+    const cancel = document.getElementById('stationExtensionCancel');
+    if (cancel) cancel.disabled = applying;
+    text('stationExtensionCancel', inspectionCopy('キャンセル','Cancel'));
+    const concourse = document.getElementById('stationConcourse');
+    if (concourse) concourse.hidden = !visible;
+    text('stationConcourseTitle', inspectionCopy('コンコース容量の拡張', 'Concourse capacity'));
+    text('stationConcourseHint', inspectionCopy(
+      '容量拡張は未実装です。売店やエレベーターの追加とホーム延長では、改札・コンコース容量は増えません。',
+      'Not implemented. Shops, elevators and platform extension do not increase gate or concourse capacity.'));
+    renderStationServices(visible);
+    renderStationModules();
+  };
+  const cancelStationExtension = () => {
+    // Once Apply is sent it cannot be undone by Cancel; await the engine result.
+    if (sentStationExtensionApply || stationExtensionCancelled !== null) return;
+    const hadPreview = pendingStationExtension || latestStationExtension?.active;
+    if (!hadPreview) return;
+    pendingStationExtension = null;
+    stationExtensionCancelled = latestStationExtension?.previewRevision ?? stationExtensionRevision;
+    send({type:'stationExtension', action:'cancel'});
+    renderStationExtension();
+  };
+  const updateStationExtension = (state, inspection) => {
+    // Native revisions are monotonic even across undo/redo and world replacement.
+    // A late snapshot may neither resurrect a cancelled preview nor release Apply.
+    if (state && (!Number.isSafeInteger(state.previewRevision) || state.previewRevision < stationExtensionRevision)) {
+      renderStationExtension();
+      return;
+    }
+    const selection = inspection?.visible && inspection.kind === 'station' ? inspection.id : null;
+    if (selection !== stationExtensionSelection) {
+      cancelStationExtension();
+      pendingStationExtension = null;
+      pendingStationServices.clear();
+      stationExtensionSelection = selection;
+    }
+    latestStationExtension = state || null;
+    if (state) stationExtensionRevision = state.previewRevision;
+    if (pendingStationExtension && state?.id === pendingStationExtension.id &&
+        state.cars === pendingStationExtension.cars && state.active &&
+        state.previewRevision > pendingStationExtension.previousRevision) pendingStationExtension = null;
+    if (pendingStationExtension && state && !state.active &&
+        state.previewRevision > pendingStationExtension.previousRevision) pendingStationExtension = null;
+    if (sentStationExtensionApply && state?.previewRevision > sentStationExtensionApply.revision)
+      sentStationExtensionApply = null;
+    if (stationExtensionCancelled !== null && state && !state.active &&
+        state.previewRevision > stationExtensionCancelled) stationExtensionCancelled = null;
+    for (const [id, request] of pendingStationServices)
+      if (state?.previewRevision > request.revision) pendingStationServices.delete(id);
+    if ((!stationExtensionVisible() || !state) && (pendingStationExtension || state?.active)) cancelStationExtension();
+    renderStationExtension();
+  };
+  for (const cars of stationExtensionCars) {
+    document.getElementById(`stationExtensionCars${cars}`)?.addEventListener('click', () => {
+      if (!canPreviewStationExtension(cars)) return;
+      const state = latestStationExtension;
+      pendingStationExtension = {id:state.id, cars, previousRevision:state.previewRevision};
+      renderStationExtension();
+      send({type:'stationExtension', action:'preview', stationId:state.id, cars});
+    });
+  }
+  document.getElementById('stationExtensionApply')?.addEventListener('click', () => {
+    if (!canApplyStationExtension()) return;
+    const state = latestStationExtension;
+    sentStationExtensionApply = {revision:state.previewRevision};
+    renderStationExtension();
+    send({type:'stationExtension', action:'apply', stationId:state.id,
+      cars:state.cars, previewRevision:state.previewRevision});
+  });
+  document.getElementById('stationExtensionCancel')?.addEventListener('click', cancelStationExtension);
+  for (const id of [...stationExtensionCars.map(cars => `stationExtensionCars${cars}`),
+      'stationExtensionApply', 'stationExtensionCancel']) protectStationButton(document.getElementById(id));
+  // Module choices, occupied slots, validation and prices are native-owned.
+  // A click only requests a ghost. Only an explicit Apply can mutate the station.
+  let latestStationModules = null;
+  let stationModuleSelection = null;
+  let stationModuleRevision = -1;
+  let pendingStationModule = null;
+  let sentStationModuleApply = null;
+  let stationModuleCancelled = null;
+  const stationModuleSlotNodes = new Map();
+  const stationModuleInstalledNodes = new Map();
+  const stationModuleKindKnown = kind => kind === 0 || kind === 1;
+  const stationModuleIdKnown = id => Number.isSafeInteger(id) && id > 0;
+  const stationModuleName = kind => kind === 0 ? inspectionCopy('売店', 'Shop') :
+    kind === 1 ? inspectionCopy('エレベーター一式', 'Elevator set') : inspectionCopy('不明な設備', 'Unknown equipment');
+  const stationModuleVisible = () => Boolean(latestInspection?.visible && latestInspection.kind === 'station' &&
+    latestStationModules?.available && stationModuleIdKnown(latestStationModules.id) &&
+    latestStationModules.id === latestInspection.id && !window.MetroplexVisualInspector?.isOpen());
+  const stationModuleOwnsMap = () => Boolean(pendingStationModule || sentStationModuleApply ||
+    stationModuleCancelled !== null || latestStationModules?.active);
+  const stationExtensionOwnsMap = () => Boolean(pendingStationExtension || sentStationExtensionApply ||
+    stationExtensionCancelled !== null || pendingStationServices.size || latestStationExtension?.active);
+  const stationModuleSlots = () => Array.isArray(latestStationModules?.slots) ?
+    latestStationModules.slots.filter(slot => stationModuleIdKnown(slot.id) && stationModuleKindKnown(slot.kind)) : [];
+  const stationModuleInstallations = () => Array.isArray(latestStationModules?.installed) ?
+    latestStationModules.installed.filter(item => stationModuleIdKnown(item.id) &&
+      stationModuleKindKnown(item.kind) && stationModuleIdKnown(item.slotId)) : [];
+  const stationModuleIdle = () => stationModuleVisible() && !pendingStationModule && !sentStationModuleApply &&
+    stationModuleCancelled === null && !stationExtensionOwnsMap() &&
+    Number.isSafeInteger(latestStationModules.previewRevision) && latestStationModules.previewRevision >= 0;
+  const canPreviewStationModule = slot => stationModuleIdle() && slot?.occupied === false &&
+    !(slot.kind === 1 && stationModuleInstallations().some(item => item.kind === 1));
+  const canRemoveStationModule = item => stationModuleIdle() && latestStationModules.canRemove === true && Boolean(item);
+  const canApplyStationModule = () => {
+    const state = latestStationModules;
+    if (!stationModuleIdle() || !state.active || state.valid !== true ||
+        !Number.isSafeInteger(state.previewRevision) || state.previewRevision <= 0 ||
+        !Number.isFinite(state.cost) || state.cost < 0 || !stationModuleKindKnown(state.kind)) return false;
+    if (state.operation === 'remove') return canRemoveStationModule(stationModuleInstallations().find(item =>
+      item.id === state.moduleId && item.kind === state.kind && item.slotId === state.slotId));
+    return state.operation === 'place' && canPreviewStationModule(stationModuleSlots().find(slot =>
+      slot.id === state.slotId && slot.kind === state.kind));
+  };
+  const stationModuleReasonCodes = {
+    Valid:['設置できます。プレビューを確認して確定してください。', 'Ready. Review the preview, then confirm.'],
+    Ready:['設置できます。プレビューを確認して確定してください。', 'Ready. Review the preview, then confirm.'],
+    StationMissing:['駅が見つかりません。駅を選び直してください。', 'Station no longer exists. Select a station again.'],
+    UnsupportedStation:['この試作の設備は、地上のローカル駅にのみ対応しています。', 'This prototype supports modules on the surface local station only.'],
+    UnknownDefinition:['この設備の定義に対応していません。', 'This equipment definition is not supported.'],
+    InvalidSlot:['この設備を設置できる指定位置を選んでください。', 'Choose an authored slot for this equipment.'],
+    SlotOccupied:['この位置には既に設備があります。先に明示的に撤去してください。', 'This slot is occupied. Explicitly remove its equipment first.'],
+    UniqueAlreadyInstalled:['エレベーターは1駅につき一式だけ設置できます。', 'Only one elevator set can be installed per station.'],
+    ModuleMissing:['この設備は既に撤去されています。駅を確認し直してください。', 'This equipment no longer exists. Refresh the station selection.'],
+    InvalidModuleState:['駅の設備情報が不正です。設置できません。', 'The station equipment state is invalid. Placement is blocked.'],
+    IdExhausted:['新しい設備IDを割り当てられません。', 'A new equipment ID cannot be allocated.'],
+    Collision:['指定位置が建物や施設と重なります。設置先を空けてください。', 'The slot overlaps buildings or facilities. Clear its site first.'],
+    RoadOccupied:['指定位置が道路と重なります。', 'The slot overlaps a road.'],
+    RailOccupied:['指定位置が別の鉄道と重なります。', 'The slot overlaps another railway.'],
+    WaterOccupied:['指定位置に水面があります。先に埋め立ててください。', 'Reclaim or avoid water at the slot.'],
+    TerrainUneven:['設備の敷地を平らにしてください。', 'Level the equipment site before placing.'],
+    TerrainUnavailable:['設備の敷地を安全に確認できません。', 'The equipment site cannot be validated safely.'],
+    InsufficientFunds:['表示された設置費用を確保してから再確認してください。', 'Provide the displayed construction funds, then preview again.'],
+    StationChanged:['駅の状態が変わりました。位置を選び直してください。', 'The station changed. Choose the slot again.'],
+    PreviewExpired:['プレビューが古くなりました。位置を選び直してください。', 'The preview expired. Choose the slot again.'],
+  };
+  const stationModuleReason = state => {
+    const reason = String(state?.reason || '');
+    const copy = stationModuleReasonCodes[state?.reasonCode];
+    return currentLocale().toLowerCase().startsWith('ja') ? (copy?.[0] || reason) : (reason || copy?.[1] || '');
+  };
+  const renderStationModuleControls = () => renderStationExtension();
+  const previewStationModule = slotId => {
+    const slot = stationModuleSlots().find(value => value.id === slotId);
+    if (!canPreviewStationModule(slot)) return;
+    const state = latestStationModules;
+    pendingStationModule = {id:state.id, operation:'place', kind:slot.kind, slotId, previousRevision:state.previewRevision};
+    renderStationModuleControls();
+    send({type:'stationModule', action:'preview', stationId:state.id, kind:slot.kind, slotId});
+  };
+  const previewRemoveStationModule = moduleId => {
+    const item = stationModuleInstallations().find(value => value.id === moduleId);
+    if (!canRemoveStationModule(item)) return;
+    const state = latestStationModules;
+    pendingStationModule = {id:state.id, operation:'remove', kind:item.kind, slotId:item.slotId,
+      moduleId, previousRevision:state.previewRevision};
+    renderStationModuleControls();
+    send({type:'stationModule', action:'previewRemove', stationId:state.id, moduleId});
+  };
+  const renderStationModules = () => {
+    const panel = document.getElementById('stationModules');
+    if (!panel) return;
+    const visible = stationModuleVisible();
+    const state = latestStationModules;
+    const active = visible && state.active && stationModuleCancelled === null;
+    const pending = visible && Boolean(pendingStationModule);
+    const applying = visible && Boolean(sentStationModuleApply);
+    const cancelling = visible && stationModuleCancelled !== null;
+    const text = (id, value) => { const node = document.getElementById(id); if (node) node.textContent = value; };
+    panel.hidden = !visible;
+    panel.setAttribute('aria-busy', String(pending || applying || cancelling));
+    text('stationModulesTitle', inspectionCopy('駅の追加設備', 'Station equipment'));
+    text('stationModulesScope', inspectionCopy('指定位置をクリックすると実際の設置範囲をプレビューします。設備の配置はホーム長と独立しています。',
+      'Click an authored slot to preview its footprint. Equipment layout is independent of platform length.'));
+    text('stationModulesRules', inspectionCopy('空き位置の土地は予約されません。通常は重ねて設置できません。エレベーターは1駅につき一式だけです。試作のかごは静止しており、人の上下移動は未実装です。',
+      'Empty slots do not reserve land. Normal placement requires a clear site. One elevator set per station. Prototype cabins are stationary; vertical passenger transport is not implemented.'));
+    text('stationModulesBuiltins', inspectionCopy('発車案内板と床の乗車位置表示は駅に標準装備され、自動更新されます。購入設備ではありません。',
+      'Departure boards and floor boarding marks are built-in, dynamically updated station features.'));
+    const slots = visible ? stationModuleSlots() : [];
+    const slotIds = new Set(slots.map(slot => slot.id));
+    for (const [id, button] of stationModuleSlotNodes) if (!slotIds.has(id)) {
+      button.remove(); stationModuleSlotNodes.delete(id);
+    }
+    const slotContainer = document.getElementById('stationModuleSlots');
+    for (const slot of slots) {
+      let button = stationModuleSlotNodes.get(slot.id);
+      if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.moduleSlot = String(slot.id);
+        button.addEventListener('click', () => previewStationModule(slot.id));
+        protectStationButton(button);
+        slotContainer?.append(button);
+        stationModuleSlotNodes.set(slot.id, button);
+      }
+      button.dataset.moduleKind = String(slot.kind);
+      const occupied = slot.occupied === true;
+      const uniqueInstalled = slot.kind === 1 && stationModuleInstallations().some(item => item.kind === 1);
+      const status = occupied ? inspectionCopy('設置済み', 'Installed') : uniqueInstalled ?
+        inspectionCopy('一式設置済み', 'Set already installed') : inspectionCopy('空き・未予約', 'Empty · not reserved');
+      const price = Number.isFinite(slot.cost) && slot.cost >= 0 ? ` · $${slot.cost.toLocaleString(currentLocale())}` : '';
+      button.textContent = `${stationModuleName(slot.kind)} · ${inspectionCopy('位置', 'Slot')} ${slot.id} · ${status}${price}`;
+      button.disabled = !canPreviewStationModule(slot);
+      const selected = pending ? pendingStationModule : active ? state : null;
+      button.setAttribute('aria-pressed', String(selected?.operation === 'place' && selected.slotId === slot.id));
+      button.title = inspectionCopy('クリックして設置範囲と費用を確認', 'Click to preview the footprint and cost');
+    }
+    const installations = visible ? stationModuleInstallations() : [];
+    const installedIds = new Set(installations.map(item => item.id));
+    for (const [id, nodes] of stationModuleInstalledNodes) if (!installedIds.has(id)) {
+      nodes.row.remove(); stationModuleInstalledNodes.delete(id);
+    }
+    const installedContainer = document.getElementById('stationModulesInstalled');
+    if (installedContainer) installedContainer.hidden = installations.length === 0;
+    for (const item of installations) {
+      let nodes = stationModuleInstalledNodes.get(item.id);
+      if (!nodes) {
+        const row = document.createElement('div');
+        row.className = 'station-module-installation';
+        const facts = document.createElement('span');
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.dataset.moduleId = String(item.id);
+        remove.addEventListener('click', () => previewRemoveStationModule(item.id));
+        protectStationButton(remove);
+        row.append(facts, remove);
+        installedContainer?.append(row);
+        nodes = {row, facts, remove};
+        stationModuleInstalledNodes.set(item.id, nodes);
+      }
+      nodes.facts.textContent = `${inspectionCopy('設置済み', 'Installed')}: ${stationModuleName(item.kind)} · ${inspectionCopy('位置', 'Slot')} ${item.slotId} · #${item.id}`;
+      nodes.remove.textContent = inspectionCopy('撤去を確認', 'Preview removal');
+      nodes.remove.hidden = state.canRemove !== true;
+      nodes.remove.disabled = !canRemoveStationModule(item);
+      nodes.remove.title = inspectionCopy('次の確定操作でのみ設備を撤去します。', 'Equipment is removed only after the next confirmation.');
+    }
+    const validCost = visible && Number.isFinite(state.cost) && state.cost >= 0;
+    const costText = validCost ? `$${state.cost.toLocaleString(currentLocale())}` : inspectionCopy('費用未確認', 'Cost unavailable');
+    text('stationModulesSummary', cancelling ? inspectionCopy('プレビューを取消中…', 'Cancelling preview…') :
+      pending ? inspectionCopy('設備プレビューを確認中…', 'Checking equipment preview…') :
+      applying ? inspectionCopy('設備の変更を適用中…', 'Applying equipment change…') :
+      stationExtensionOwnsMap() ? inspectionCopy('先にホーム延長の操作を完了またはキャンセルしてください。', 'Finish or cancel the platform extension first.') :
+      active ? `${state.operation === 'remove' ? inspectionCopy('撤去', 'Remove') : inspectionCopy('設置', 'Place')}: ${stationModuleName(state.kind)} · ${inspectionCopy('位置', 'Slot')} ${state.slotId} · ${inspectionCopy('費用', 'Cost')}: ${costText}` :
+      !slots.length ? inspectionCopy('この駅では指定位置を利用できません。', 'No authored slots are available for this station.') :
+      installations.length && slots.every(slot => slot.occupied) ? inspectionCopy('すべての指定位置に設備が設置されています。', 'All authored slots are occupied.') :
+      inspectionCopy('空き位置を選んでプレビューしてください。', 'Choose an empty slot to preview.'));
+    const reason = document.getElementById('stationModulesReason');
+    if (reason) {
+      reason.textContent = visible && !pending && !cancelling ? stationModuleReason(state) : '';
+      reason.hidden = !reason.textContent;
+    }
+    const warning = document.getElementById('stationModulesWarning');
+    if (warning) {
+      const overlap = visible && active && !pending ? String(state.overlapWarning || '') : '';
+      const anarchy = visible && state.anarchy === true ? inspectionCopy(
+        'Anarchy有効：他の物体と重なる可能性があります。空き位置と一式のみの制限は維持されます。',
+        'Anarchy is enabled: equipment may overlap other objects. Slot and one-set limits still apply.') : '';
+      warning.textContent = [anarchy, overlap && inspectionCopy(`重なりの警告：${overlap}`, `Overlap warning: ${overlap}`)].filter(Boolean).join(' ');
+      warning.hidden = !warning.textContent;
+    }
+    const actions = document.getElementById('stationModuleActions');
+    if (actions) actions.hidden = !visible || !(active || pending || applying);
+    const apply = document.getElementById('stationModuleApply');
+    if (apply) apply.disabled = !canApplyStationModule();
+    text('stationModuleApply', active && state.operation === 'remove' ? inspectionCopy('撤去を確定', 'Confirm removal') : inspectionCopy('設置を確定', 'Place equipment'));
+    const cancel = document.getElementById('stationModuleCancel');
+    if (cancel) cancel.disabled = applying || cancelling;
+    text('stationModuleCancel', inspectionCopy('キャンセル', 'Cancel'));
+  };
+  const cancelStationModule = () => {
+    if (sentStationModuleApply || stationModuleCancelled !== null) return;
+    if (!pendingStationModule && !latestStationModules?.active) return;
+    pendingStationModule = null;
+    stationModuleCancelled = latestStationModules?.previewRevision ?? stationModuleRevision;
+    send({type:'stationModule', action:'cancel'});
+    renderStationModuleControls();
+  };
+  const updateStationModules = (state, inspection) => {
+    // Revisions never reset across selection, history, load, cancel or failure.
+    // A late snapshot cannot reactivate a cancelled ghost or repeat an Apply.
+    const selection = inspection?.visible && inspection.kind === 'station' ? inspection.id : null;
+    if (selection !== stationModuleSelection) {
+      cancelStationModule();
+      pendingStationModule = null;
+      stationModuleSelection = selection;
+    }
+    if (state && (!Number.isSafeInteger(state.previewRevision) || state.previewRevision < stationModuleRevision)) {
+      renderStationModuleControls();
+      return;
+    }
+    latestStationModules = state || null;
+    if (state) stationModuleRevision = state.previewRevision;
+    if (pendingStationModule && state?.previewRevision > pendingStationModule.previousRevision &&
+        (!state.active || (state.id === pendingStationModule.id && state.operation === pendingStationModule.operation &&
+          state.kind === pendingStationModule.kind && state.slotId === pendingStationModule.slotId &&
+          (state.operation !== 'remove' || state.moduleId === pendingStationModule.moduleId)))) pendingStationModule = null;
+    if (sentStationModuleApply && state?.previewRevision > sentStationModuleApply.revision) sentStationModuleApply = null;
+    if (stationModuleCancelled !== null && state && !state.active && state.previewRevision > stationModuleCancelled)
+      stationModuleCancelled = null;
+    if ((!stationModuleVisible() || !state) && (pendingStationModule || state?.active)) cancelStationModule();
+    renderStationModuleControls();
+  };
+  document.getElementById('stationModuleApply')?.addEventListener('click', () => {
+    if (!canApplyStationModule()) return;
+    const state = latestStationModules;
+    sentStationModuleApply = {revision:state.previewRevision};
+    renderStationModuleControls();
+    send({type:'stationModule', action:'apply', stationId:state.id, previewRevision:state.previewRevision});
+  });
+  document.getElementById('stationModuleCancel')?.addEventListener('click', cancelStationModule);
+  for (const id of ['stationModuleApply', 'stationModuleCancel']) protectStationButton(document.getElementById(id));
+  window.addEventListener('pagehide', cancelStationModule);
+  // Cancel before another UI owns the map, including construction and history.
+  document.addEventListener('click', event => {
+    if (event.target.closest('[data-tool], [data-mp-item-id], [data-mp-rail-route-start], [data-title-control], [data-load-open], [data-system-control], #infrastructureUndo, #infrastructureRedo, [data-mp-demolition-undo], #settingsBtn, #photoModeBtn, #visualInspectorBtn, #inspectionVisualToggle')) {
+      cancelStationExtension();
+      cancelStationModule();
+    }
+  }, true);
+  window.addEventListener('pagehide', cancelStationExtension);
   document.getElementById('inspectorClose')?.addEventListener('click', () => {
+    cancelStationExtension();
+    cancelStationModule();
     if (window.MetroplexVisualInspector?.isOpen()) {
       window.MetroplexVisualInspector.close();
       lastInspectionRenderKey = '';
@@ -1971,6 +2537,8 @@ window.enrichCityArticle = (source, locale) => {
   document.addEventListener('keydown', event => {
     if (textEntry(event.target)) return;
     if (event.key === 'Escape') {
+      cancelStationExtension();
+      cancelStationModule();
       const pauseAction = window.handlePauseMenuEscape?.();
       if (pauseAction) {
         if (pauseAction === 'resume') send({ type: 'control', name: 'PauseResume' });
@@ -1996,6 +2564,8 @@ window.enrichCityArticle = (source, locale) => {
       return;
     }
     if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'z') {
+      cancelStationExtension();
+      cancelStationModule();
       const terrain = document.querySelector('.tool.selected')?.dataset.tool === 'terrain';
       send({ type:terrain ? 'terrainHistory' : 'infrastructureHistory',
         action:event.shiftKey ? 'redo' : 'undo' });
@@ -2003,6 +2573,8 @@ window.enrichCityArticle = (source, locale) => {
       return;
     }
     if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'y') {
+      cancelStationExtension();
+      cancelStationModule();
       const terrain = document.querySelector('.tool.selected')?.dataset.tool === 'terrain';
       send({ type:terrain ? 'terrainHistory' : 'infrastructureHistory', action:'redo' });
       event.preventDefault();
@@ -2182,6 +2754,8 @@ window.enrichCityArticle = (source, locale) => {
     window.MetroplexVisualInspector?.updatePlacement(state.buildingPlacement, state.visualInspector?.requestId);
     window.MetroplexIndustryReport?.update(state.industryEconomy);
     updateInspection(state.inspection);
+    updateStationExtension(state.stationExtension, state.inspection);
+    updateStationModules(state.stationModules, state.inspection);
     window.updateConstructionAvailability?.(state.unlocks);
     window.updateGameTuning?.(state);
     window.applyAssetBuilderSnapshot?.(state.assetBuilder);

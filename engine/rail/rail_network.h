@@ -1,6 +1,8 @@
 #pragma once
 
 #include "engine/assets/asset_builder.h"
+#include "engine/building/parcel_footprint.h"
+#include "engine/rail/train_dimensions.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/water_geography.h"
@@ -93,7 +95,8 @@ enum class RailSnapKind : std::uint8_t {
     None, Node, StationPort, StationStop, DepotPort, EdgePoint
 };
 
-// Demo 1 exposes two complete, non-editable station products.  LegacyCompact
+// Layout selects track/platform arrangement independently from platform length.
+// Enum spellings retain save compatibility. LegacyCompact
 // is retained only so pre-v6 saves and low-level fixtures keep their original
 // 21 metre topology; it is never offered by the construction UI.
 // CorridorThreeCar upgrades the fixture's narrow double-track corridor while
@@ -109,6 +112,8 @@ struct RailStationLayoutSpec {
     double platform_length = 18.0;
     double half_track_length = 10.5;
     double track_spacing = 3.1;
+    // Base operational reserve. Civil extensions are owned by
+    // rail_station_site_layout; do not use these alone for placement or zoning.
     double footprint_length = 28.0;
     double footprint_width = 28.0;
 };
@@ -167,11 +172,11 @@ struct RailStationLayoutSpec {
 // a seemingly harmless full-width value cannot cover a station track again.
 [[nodiscard]] constexpr double rail_station_platform_half_width(
     RailStationLayout layout) noexcept {
-    return layout == RailStationLayout::CentralTenCar ? 2.6 : 1.45;
+    return layout == RailStationLayout::CentralTenCar ? 2.55 : 1.45;
 }
 
 // Compatibility geometry for old saves and low-level fixtures. New gameplay
-// placement obtains its dimensions from rail_station_layout_spec instead.
+// topology uses rail_station_layout_spec; placement uses rail_station_site_layout.
 inline constexpr std::uint32_t rail_standard_station_track_count = 2U;
 inline constexpr double rail_standard_station_track_offset = 1.55;
 // Centre of either running rail from one track's centreline. A 70 mm rail
@@ -226,6 +231,96 @@ struct RailEdge {
     std::uint8_t station_track_index = 0;
 };
 
+// Author-defined, versioned station accessories. Enum/slot values are persisted;
+// never renumber them. An ElevatorSet is the complete three-lift access system,
+// not an individual cabin. Empty slots describe choices, never reserved land.
+using RailStationModuleId = std::uint64_t;
+using RailStationModuleSlotId = std::uint32_t;
+enum class RailStationModuleKind : std::uint8_t { Shop = 0U, ElevatorSet = 1U };
+enum class RailStationModuleAccess : std::uint8_t { Unpaid, Paid, Both };
+enum class RailStationModulePartRole : std::uint8_t {
+    ShopShell, PublicApproach, PlatformLift, EntranceLift, PaidLink
+};
+inline constexpr RailStationModuleSlotId rail_station_shop_slot = 1U;
+inline constexpr RailStationModuleSlotId rail_station_elevator_slot = 2U;
+inline constexpr std::uint32_t rail_station_module_definition_revision = 1U;
+inline constexpr std::size_t rail_station_module_slot_count = 2U;
+
+// Metre-space authoring data consumed directly by the stock layout resolver.
+// Component offsets are relative to the slot anchor. Mirrored components follow
+// the authored hall side; two-platform components keep their signed side.
+struct RailStationModuleLocalPart {
+    RailStationModulePartRole role = RailStationModulePartRole::ShopShell;
+    double along_metres = 0.0, lateral_metres = 0.0;
+    double length_metres = 0.0, depth_metres = 0.0;
+    double clearance_metres = 0.0;
+    RailStationModuleAccess access = RailStationModuleAccess::Unpaid;
+    double base_height_metres = 0.0, top_height_metres = 0.0;
+    bool mirror_with_hall = false;
+};
+
+struct RailStationModuleDefinition {
+    RailStationModuleKind kind = RailStationModuleKind::Shop;
+    std::string_view key;
+    std::uint32_t revision = rail_station_module_definition_revision;
+    double length_metres = 0.0;
+    double depth_metres = 0.0;
+    double clearance_metres = 0.0;
+    RailStationModuleAccess access = RailStationModuleAccess::Unpaid;
+    bool unique_per_station = false;
+    double entry_heading_offset_radians = 0.0;
+    std::span<const RailStationModuleLocalPart> parts;
+};
+
+struct RailStationModuleSlot {
+    RailStationModuleSlotId id = 0U;
+    RailStationModuleKind kind = RailStationModuleKind::Shop;
+    // Fixed station-local metre coordinates, independent of platform length.
+    double along_metres = 0.0;
+    double lateral_metres = 0.0;
+    double heading_offset_radians = 0.0;
+    std::string_view key;
+    std::string_view definition_key;
+    std::uint32_t definition_revision = rail_station_module_definition_revision;
+    double length_metres = 0.0, depth_metres = 0.0;
+    RailStationModuleAccess access = RailStationModuleAccess::Unpaid;
+};
+
+struct RailStationModuleInstance {
+    RailStationModuleId id = 0U;
+    RailStationModuleKind kind = RailStationModuleKind::Shop;
+    RailStationModuleSlotId slot_id = 0U;
+    std::uint32_t definition_revision = rail_station_module_definition_revision;
+    friend constexpr bool operator==(const RailStationModuleInstance&,
+        const RailStationModuleInstance&) = default;
+};
+
+struct RailStationModulePart {
+    RailStationModulePartRole role = RailStationModulePartRole::ShopShell;
+    building::ParcelFootprint footprint{};
+    building::ParcelFootprint protected_footprint{};
+    RailStationModuleAccess access = RailStationModuleAccess::Unpaid;
+    // Heights above station rail grade. Paid links may share an x/z footprint
+    // at platform and bridge levels; the protected union remains conservative.
+    double base_height_metres = 0.0;
+    double top_height_metres = 0.0;
+};
+
+struct RailStationModuleLayout {
+    std::array<RailStationModulePart, 12U> components{};
+    std::size_t component_count = 0U;
+    [[nodiscard]] std::span<const RailStationModulePart> parts() const noexcept {
+        return {components.data(), component_count};
+    }
+};
+
+[[nodiscard]] std::span<const RailStationModuleDefinition>
+    rail_station_module_definitions() noexcept;
+[[nodiscard]] bool rail_station_valid_module_definition(
+    const RailStationModuleDefinition& definition) noexcept;
+[[nodiscard]] bool rail_station_valid_module_slot(const RailStationModuleSlot& slot,
+    const RailStationModuleDefinition& definition) noexcept;
+
 struct RailStation {
     RailStationId id = 0;
     std::string name;
@@ -249,7 +344,152 @@ struct RailStation {
     // Appended in Rail save v7.  New fixed-layout stations own their authored
     // transform; connecting track must never rotate the already placed asset.
     double heading_radians = 0.0;
+    // Rail save v14: authored civic presentation survives renaming without
+    // changing the narrow corridor's operational layout or track topology.
+    bool civic_concourse = false;
+    // Rail save v15. Zero preserves the exact historical layout dimensions.
+    // A supported nonzero preset changes longitudinal geometry only.
+    double platform_length_metres = 0.0;
+    // Rail save v16. IDs are local to this station and never reused, including
+    // after removal. Historical stations migrate to no installed accessories.
+    std::vector<RailStationModuleInstance> modules;
+    RailStationModuleId next_module_id = 1U;
 };
+
+enum class RailStationModuleStatus : std::uint8_t {
+    Valid, StationMissing, UnsupportedStation, UnknownDefinition, InvalidSlot,
+    SlotOccupied, UniqueAlreadyInstalled, ModuleMissing, InvalidModuleState,
+    IdExhausted
+};
+struct RailStationModuleResult {
+    RailStationModuleStatus status = RailStationModuleStatus::StationMissing;
+    RailStationId station_id = 0U;
+    RailStationModuleId module_id = 0U;
+    std::string error;
+    std::optional<RailStation> candidate;
+    [[nodiscard]] bool success() const noexcept {
+        return status == RailStationModuleStatus::Valid;
+    }
+};
+[[nodiscard]] bool rail_station_supports_modules(const RailStation& station) noexcept;
+[[nodiscard]] std::vector<RailStationModuleSlot> rail_station_module_slots(
+    const RailStation& station);
+[[nodiscard]] bool rail_station_has_module(const RailStation& station,
+    RailStationModuleKind kind) noexcept;
+[[nodiscard]] bool rail_station_validate_modules(const RailStation& station) noexcept;
+// Resolves validated author metadata without registering or installing it.
+// The stock instance path below consumes the same transform and component data.
+[[nodiscard]] RailStationModuleLayout rail_station_resolve_module_layout(
+    const RailStation& station, double heading_radians,
+    const RailStationModuleDefinition& definition, const RailStationModuleSlot& slot) noexcept;
+[[nodiscard]] RailStationModuleLayout rail_station_module_layout(
+    const RailStation& station, double heading_radians,
+    const RailStationModuleInstance& module) noexcept;
+
+[[nodiscard]] constexpr double rail_station_platform_length_for_cars(
+    std::uint32_t cars) noexcept {
+    switch (cars) {
+    case 3U: return 65.0;
+    case 8U: return 165.0;
+    case 10U: return 205.0;
+    case 12U: return 245.0;
+    case 15U: return 305.0;
+    default: return 0.0;
+    }
+}
+
+[[nodiscard]] constexpr bool rail_station_valid_platform_length(double length) noexcept {
+    return length == 0.0 || length == 65.0 || length == 165.0 ||
+        length == 205.0 || length == 245.0 || length == 305.0;
+}
+
+// Preserve the layout's throat and civil end margins, track centres, platform
+// count and width. Callers use the layout-only helper only before an instance
+// exists. Construction/restore validate the override before consuming it.
+[[nodiscard]] constexpr RailStationLayoutSpec rail_station_spec(
+    const RailStation& station) noexcept {
+    auto spec = rail_station_layout_spec(station.layout);
+    if (station.platform_length_metres != 0.0) {
+        const double difference = station.platform_length_metres - spec.platform_length;
+        spec.platform_length = station.platform_length_metres;
+        spec.half_track_length += difference * 0.5;
+        spec.footprint_length += difference;
+        spec.maximum_cars = station.platform_length_metres == 65.0 ? 3U :
+            station.platform_length_metres == 165.0 ? 8U :
+            station.platform_length_metres == 205.0 ? 10U :
+            station.platform_length_metres == 245.0 ? 12U : 15U;
+    }
+    return spec;
+}
+
+enum class RailStationExtensionStatus : std::uint8_t {
+    Valid,
+    StationMissing,
+    InvalidLength,
+    UnsupportedDocument,
+    NotLonger,
+    InvalidTopology,
+    SharedAsset,
+    ApproachTooShort,
+    UnsafeApproach,
+    TrackOccupied,
+    ActiveService,
+    InvalidModules,
+};
+
+struct RailStationExtensionResult {
+    RailStationExtensionStatus status = RailStationExtensionStatus::StationMissing;
+    RailStationId station_id = 0U;
+    RailEdgeId edge_id = 0U;
+    double old_platform_length_metres = 0.0;
+    double platform_length_metres = 0.0;
+    std::string error;
+    // Includes station-internal edges and approaches whose endpoint moves.
+    // A runtime caller checks physical train occupancy on these edges before
+    // applying, even after every affected service has been suspended.
+    std::vector<RailEdgeId> affected_edges;
+
+    [[nodiscard]] bool success() const noexcept {
+        return status == RailStationExtensionStatus::Valid;
+    }
+};
+
+[[nodiscard]] constexpr bool rail_station_has_civic_concourse(const RailStation& station) noexcept {
+    return station.layout == RailStationLayout::CentralTenCar || station.civic_concourse;
+}
+
+// Civil geometry is independent of the displayed station name and the saved
+// track topology. The component union protects the forecourt without claiming
+// an empty strip along the entire railway. `footprint` is its conservative
+// oriented envelope, used by the rectangular placement/snap preview.
+struct RailStationSiteLayout {
+    building::ParcelFootprint hall{};
+    building::ParcelFootprint street_plaza{};
+    building::ParcelFootprint opposite_landing{};
+    building::ParcelFootprint entrance_canopy{};
+    building::ParcelFootprint footprint{};
+    std::array<building::ParcelFootprint, 32U> reservations{};
+    std::size_t reservation_count = 0U;
+
+    [[nodiscard]] std::span<const building::ParcelFootprint> protected_footprints() const noexcept {
+        return {reservations.data(), reservation_count};
+    }
+};
+
+[[nodiscard]] constexpr double rail_station_civic_scale(double passenger_capacity) noexcept {
+    return passenger_capacity >= 5000.0 ? 1.35 : 1.0;
+}
+
+[[nodiscard]] RailStationSiteLayout central_station_site_layout(
+    double station_x, double station_z, double heading_radians,
+    double hall_side = 1.0, double civic_scale = 1.0,
+    RailStationLayout layout = RailStationLayout::CentralTenCar) noexcept;
+
+[[nodiscard]] RailStationSiteLayout rail_station_site_layout(
+    const RailStation& station, double heading_radians) noexcept;
+
+[[nodiscard]] bool rail_station_site_contains_point(const RailStationSiteLayout& site,
+    double x, double z, double padding = 0.0) noexcept;
 
 // A physical endpoint of a station track.  There are always two endpoints
 // for each standard station track; they are backed by ordinary RailNode IDs
@@ -428,7 +668,9 @@ struct RailVehicleMotionSpec {
 };
 inline constexpr std::uint32_t default_rail_car_count = 3U;
 inline constexpr std::uint32_t default_rail_capacity_per_car = 80U;
-inline constexpr RailVehicleMotionSpec default_rail_service_motion_spec{58.89, 100.0, 1.0, 1.3};
+inline constexpr double default_rail_service_body_span = 58.89;
+inline constexpr RailVehicleMotionSpec default_rail_service_motion_spec{
+    default_rail_service_body_span + 2.0 * train_end_overhang_metres, 100.0, 1.0, 1.3};
 
 struct RailService {
     RailServiceId id = 0;
@@ -560,7 +802,29 @@ public:
         RailElevationMode elevation_mode = RailElevationMode::Surface,
         StationDocumentRevision document_revision = {},
         RailStationLayout layout = RailStationLayout::LegacyCompact,
-        double heading_radians = 0.0);
+        double heading_radians = 0.0, double platform_length_metres = 0.0);
+    // Network-only preflight. The caller must validate the prospective station
+    // site against land, terrain, buildings/roads and physical train occupancy.
+    // Successful extension preserves every station/stop/node/edge/service ID;
+    // only station port positions and adjacent edge lengths change. Unsafe
+    // approaches and active services are rejected without changing the graph.
+    [[nodiscard]] RailStationExtensionResult preview_station_extension(
+        RailStationId station, double platform_length_metres) const;
+    [[nodiscard]] RailStationExtensionResult extend_station(
+        RailStationId station, double platform_length_metres);
+    // Network-only transactions: the app validates land, terrain, collision and
+    // finances on the returned candidate, then rechecks before commit. Anarchy
+    // may bypass spatial collision only; these structural rules always apply.
+    [[nodiscard]] RailStationModuleResult preview_station_module_add(
+        RailStationId station, RailStationModuleKind kind,
+        RailStationModuleSlotId slot) const;
+    [[nodiscard]] RailStationModuleResult add_station_module(
+        RailStationId station, RailStationModuleKind kind,
+        RailStationModuleSlotId slot);
+    [[nodiscard]] RailStationModuleResult preview_station_module_remove(
+        RailStationId station, RailStationModuleId module) const;
+    [[nodiscard]] RailStationModuleResult remove_station_module(
+        RailStationId station, RailStationModuleId module);
     // Retargeting is intentionally explicit and revision-valued: callers
     // cannot mutate the document behind already-placed stations.
     bool set_station_document(RailStationId station, StationDocumentRevision document_revision);

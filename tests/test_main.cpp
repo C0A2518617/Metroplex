@@ -8579,7 +8579,11 @@ void typography_foundation_tests() {
         PlayerUiBuildMetrics dpi_metrics{};
         const auto dpi_mesh = build_player_ui_mesh(width, height, state, presentation, &dpi_metrics);
         CHECK(!dpi_mesh.vertices.empty());
-        CHECK(dpi_metrics.missing_glyphs == 0U);
+        // Optional Linux system fonts may legitimately lack a CJK face.
+        // Require complete ink whenever one is installed; do not call a
+        // metric-only or Latin-only test a Japanese rendering success.
+        if (diagnostics.japanese_family != "unavailable")
+            CHECK(dpi_metrics.missing_glyphs == 0U);
         CHECK(dpi_metrics.glyphs > 0U);
     }
 
@@ -11751,7 +11755,7 @@ void persistence_tests() {
     const auto rail_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });
-    CHECK(rail_section != save_report.sections.end() && rail_section->version == 13U);
+    CHECK(rail_section != save_report.sections.end() && rail_section->version == 16U);
     const auto utility_facility_section = std::find_if(save_report.sections.begin(),
         save_report.sections.end(), [](const auto& section) {
             return section.id == persistence::SaveSectionId::UtilityFacilities;
@@ -12181,13 +12185,44 @@ void persistence_tests() {
         CHECK(!inactive_loaded.has_generic_rail_vehicles && inactive_loaded.generic_rail_vehicles.vehicles.empty());
         std::filesystem::remove(inactive_path);
         const auto sparse_entry = rail_entry(sparse_bytes);
-        CHECK(sparse_entry != 0U && read_integer(sparse_bytes,sparse_entry+4U,4U) == 13U);
+        CHECK(sparse_entry != 0U && read_integer(sparse_bytes,sparse_entry+4U,4U) == 16U);
+        const auto make_v12 = [&](auto& data, const rail::RailPersistentState& rail_state) {
+            const auto entry = rail_entry(data);
+            const auto offset = static_cast<std::size_t>(read_integer(data,entry+8U,8U));
+            const auto size = static_cast<std::size_t>(read_integer(data,entry+16U,8U));
+            CHECK(offset+size == data.size()); // Rail is the final section.
+            std::size_t cursor = offset+8U+rail_state.nodes.size()*32U+
+                8U+rail_state.edges.size()*85U+8U;
+            std::vector<std::pair<std::size_t, std::size_t>> removals;
+            std::size_t removed = 0U;
+            for (const auto& station : rail_state.stations) {
+                cursor += 139U+station.name.size()+station.connected_edges.size()*8U;
+                // v14 civic flag + v15 length + v16 next module ID/count,
+                // followed by each 17-byte module instance. Read the actual
+                // count so the v12 layout is exact even when the source has modules.
+                CHECK(read_integer(data,cursor+9U,8U) == station.next_module_id);
+                const auto modules = static_cast<std::size_t>(read_integer(data,cursor+17U,8U));
+                CHECK(modules == station.modules.size());
+                const auto trailing = 25U + modules*17U;
+                CHECK(cursor+trailing <= offset+size);
+                removals.push_back({cursor,trailing});
+                cursor += trailing;
+                removed += trailing;
+            }
+            for (auto it=removals.rbegin();it!=removals.rend();++it)
+                data.erase(data.begin()+static_cast<std::ptrdiff_t>(it->first),
+                    data.begin()+static_cast<std::ptrdiff_t>(it->first+it->second));
+            put(data,entry+4U,12U,4U);
+            put(data,entry+16U,size-removed,8U);
+            put(data,entry+24U,hash_range(data,offset,size-removed),8U);
+            put(data,24U,data.size(),8U);
+        };
         auto downgraded = sparse_bytes;
-        put(downgraded,sparse_entry+4U,12U,4U);
+        make_v12(downgraded,sparse_state.rail);
         write_fixture(downgraded);
         CHECK(!persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
         auto future = sparse_bytes;
-        put(future,sparse_entry+4U,14U,4U);
+        put(future,sparse_entry+4U,17U,4U);
         write_fixture(future);
         CHECK(!persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
         CHECK(error.code == persistence::SaveErrorCode::UnsupportedVersion);
@@ -12202,10 +12237,12 @@ void persistence_tests() {
         auto dense_v12 = read_bytes(generic_rail_path);
         const auto dense_entry = rail_entry(dense_v12);
         CHECK(dense_entry != 0U);
-        put(dense_v12,dense_entry+4U,12U,4U);
+        make_v12(dense_v12,generic_rail_state.rail);
         write_fixture(dense_v12);
         CHECK(persistence::load_world(sparse_path,sparse_loaded,nullptr,&error));
         CHECK(sparse_loaded.generic_rail_vehicles.vehicles.front().trainset_index == 0U);
+        CHECK(std::all_of(sparse_loaded.rail.stations.begin(), sparse_loaded.rail.stations.end(),
+            [](const auto& station) { return station.modules.empty() && station.next_module_id == 1U; }));
         std::filesystem::remove(sparse_path);
     }
     // v1/v2 state has no trailing station document record.  Its default
@@ -12385,7 +12422,7 @@ void persistence_tests() {
         for (std::size_t i = old_history_counts[version-1]; i < ui::HistoryMetricCount; ++i)
             CHECK(old_loaded.history.samples.front().values[i] == -1.0);
     }
-    // Exercise the real Rail v3 migration by reducing a current v13 payload
+    // Exercise the real Rail v3 migration by reducing a current v16 payload
     // to the exact v3 byte layout.  Rail is the final section, so all newer
     // trailing fields can be removed without relocating another section.
     auto rail_v3_bytes = bytes;
@@ -12437,7 +12474,7 @@ void persistence_tests() {
         v3_read_u64(v3_rail_directory_entry + 8U));
     const auto rail_v11_size = static_cast<std::size_t>(
         v3_read_u64(v3_rail_directory_entry + 16U));
-    CHECK(v3_read_u32(v3_rail_directory_entry + 4U) == 13U &&
+    CHECK(v3_read_u32(v3_rail_directory_entry + 4U) == 16U &&
         v3_rail_payload_offset + rail_v11_size == rail_v3_bytes.size());
     const std::size_t rail_v8_runtime_tail_size = 1U + 8U +
         state.rail_vehicles.bindings.size() * 44U + 8U +
@@ -12458,8 +12495,15 @@ void persistence_tests() {
     for (const auto& station : state.rail.stations) {
         rail_cursor_v11 += 130U + station.name.size() +
             station.connected_edges.size() * 8U;
-        v11_to_v3_removals.push_back({rail_cursor_v11, 9U});
-        rail_cursor_v11 += 9U;
+        // v6 layout, v7 heading, v14 civic presentation, v15 length and
+        // v16 module counter/count/instances are all absent from Rail v3.
+        CHECK(v3_read_u64(rail_cursor_v11 + 18U) == station.next_module_id);
+        const auto modules = static_cast<std::size_t>(v3_read_u64(rail_cursor_v11 + 26U));
+        CHECK(modules == station.modules.size());
+        const auto trailing = 34U + modules * 17U;
+        CHECK(rail_cursor_v11 + trailing <= v3_rail_payload_offset + rail_v11_size);
+        v11_to_v3_removals.push_back({rail_cursor_v11, trailing});
+        rail_cursor_v11 += trailing;
     }
     rail_cursor_v11 += 8U;
     for (const auto& depot : state.rail.depots) {
@@ -12556,7 +12600,16 @@ void persistence_tests() {
     for (auto& station : expected_v3_state.stations) {
         station.layout = rail::RailStationLayout::LegacyCompact;
         station.heading_radians = 0.0;
+        station.civic_concourse = station.name.find("Central") != std::string::npos;
+        station.platform_length_metres = 0.0;
+        station.modules.clear();
+        station.next_module_id = 1U;
     }
+    CHECK(std::all_of(rail_v3_loaded.rail.stations.begin(),
+        rail_v3_loaded.rail.stations.end(), [](const auto& station) {
+            return station.modules.empty() && station.next_module_id == 1U &&
+                station.platform_length_metres == 0.0;
+        }));
     for (auto& edge : expected_v3_state.edges) {
         edge.station_internal = false;
         edge.station_id = 0U;
@@ -12664,7 +12717,8 @@ void persistence_tests() {
             assets::AssetRevision{});
     CHECK(std::all_of(rail_v2_loaded.rail.stations.begin(),
         rail_v2_loaded.rail.stations.end(), [](const auto& station) {
-            return !station.document_revision.bound();
+            return !station.document_revision.bound() && station.modules.empty() &&
+                station.next_module_id == 1U && station.platform_length_metres == 0.0;
         }));
     rail::RailNetwork rail_v2_migrated;
     CHECK(rail_v2_migrated.restore_persistent_state(rail_v2_loaded.rail) &&
@@ -13195,12 +13249,18 @@ void rail_tests() {
     const auto central_station = central_station_network.add_station(
         24.0, 4.0, "Metroplex Central", terrain, 2U);
     CHECK(central_station != 0U);
+    auto civic_fixture = central_station_network.capture_persistent_state();
+    civic_fixture.stations.front().civic_concourse = true;
+    CHECK(central_station_network.restore_persistent_state(civic_fixture));
     const auto central_station_mesh = graphics::build_rail_mesh(
         central_station_network, 1.0, &terrain);
     float central_station_min_y = std::numeric_limits<float>::max();
     float central_station_max_y = std::numeric_limits<float>::lowest();
     std::size_t central_station_vertices = 0U;
-    std::size_t central_station_name_vertices = 0U;
+    std::size_t central_station_name_vertices = 0U, central_guide_text_vertices = 0U;
+    std::size_t central_station_equipment_vertices = 0U;
+    constexpr auto station_new_detail_markers = graphics::rail_station_equipment_marker |
+        graphics::rail_station_sign_structure_marker;
     std::array<std::size_t, 9U> central_station_surface_vertices{};
     std::array<std::size_t, 3U> central_station_pool_surfaces{};
     for (std::size_t index = 0U; index < central_station_mesh.vertices.size(); ++index) {
@@ -13219,15 +13279,27 @@ void rail_tests() {
             surface < central_station_pool_surfaces.size())
             ++central_station_pool_surfaces[surface];
         if ((central_station_mesh.vertices[index].asset_material &
-                graphics::rail_name_text_marker) != 0U)
-            ++central_station_name_vertices;
+                graphics::rail_name_text_marker) != 0U) {
+            if ((central_station_mesh.vertices[index].asset_material &
+                    graphics::rail_station_sign_structure_marker) != 0U)
+                ++central_guide_text_vertices;
+            else ++central_station_name_vertices;
+        }
+        else if ((central_station_mesh.vertices[index].asset_material &
+                station_new_detail_markers) != 0U)
+            ++central_station_equipment_vertices;
         else ++central_station_vertices;
     }
-    // Preserve the structural budget. Actual UTF-8 station names appear on
-    // the entrance and both faces of each platform sign; glyph complexity
-    // varies with the installed system font and has its own finite budget.
+    // Preserve the original structure budget; explicitly marked housings,
+    // fittings and sign frames have a separate bounded detail allowance.
+    // UTF-8 sign glyph complexity varies with the installed system font.
+    std::cout << "Civic station structural vertices=" << central_station_vertices
+        << " equipment/sign vertices=" << central_station_equipment_vertices
+        << " lettering vertices=" << central_station_name_vertices << " guide glyphs=" << central_guide_text_vertices << "\n";
     CHECK(central_station_vertices > 1024U && central_station_vertices <= 6144U);
+    CHECK(central_station_equipment_vertices > 0U && central_station_equipment_vertices <= 4096U);
     CHECK(central_station_name_vertices <= 12'000U);
+    CHECK(central_guide_text_vertices <= 12'000U);
 #if defined(_WIN32)
     CHECK(central_station_name_vertices > 0U);
 #endif
@@ -13332,12 +13404,18 @@ void rail_tests() {
     const auto rotated_central_mesh = graphics::build_rail_mesh(rotated_central_network, 0.0, &terrain);
     std::array<unsigned, 2> island_lift_glass{};
     std::size_t long_station_vertices = 0;
-    std::size_t long_station_name_vertices = 0;
+    std::size_t long_station_name_vertices = 0, long_guide_text_vertices = 0;
+    std::size_t long_station_equipment_vertices = 0;
     for (std::size_t i = 0; i < rotated_central_mesh.vertices.size(); ++i) {
         if (rotated_central_mesh.structural_values[i] != graphics::rail_station_visual_code) continue;
         const auto& v = rotated_central_mesh.vertices[i];
-        if ((v.asset_material & graphics::rail_name_text_marker)!=0U)
-            ++long_station_name_vertices;
+        if ((v.asset_material & graphics::rail_name_text_marker)!=0U) {
+            if ((v.asset_material & graphics::rail_station_sign_structure_marker)!=0U)
+                ++long_guide_text_vertices;
+            else ++long_station_name_vertices;
+        }
+        else if ((v.asset_material & station_new_detail_markers) != 0U)
+            ++long_station_equipment_vertices;
         else ++long_station_vertices;
         const auto surface = (v.road_flags >> graphics::road_render_surface_shift) & 0xffU;
         if (surface != graphics::rail_station_glazing_light_surface) continue;
@@ -13348,8 +13426,13 @@ void rail_tests() {
             ++island_lift_glass[lateral > 0.0 ? 1U : 0U];
     }
     CHECK(island_lift_glass[0] == 8U && island_lift_glass[1] == 8U);
+    std::cout << "Long station structural vertices=" << long_station_vertices
+        << " equipment/sign vertices=" << long_station_equipment_vertices
+        << " lettering vertices=" << long_station_name_vertices << " guide glyphs=" << long_guide_text_vertices << "\n";
     CHECK(long_station_vertices < 8192U);
+    CHECK(long_station_equipment_vertices > 0U && long_station_equipment_vertices <= 4096U);
     CHECK(long_station_name_vertices <= 12'000U);
+    CHECK(long_guide_text_vertices <= 12'000U);
 #if defined(_WIN32)
     CHECK(long_station_name_vertices > 0U);
 #endif
@@ -13399,6 +13482,7 @@ void rail_tests() {
     auto active_front_state = network.capture_persistent_state();
     for (auto& station : active_front_state.stations) {
         station.name = "Central";
+        station.civic_concourse = true;
         station.usage = 10000.0;
     }
     rail::RailNetwork active_front_network;

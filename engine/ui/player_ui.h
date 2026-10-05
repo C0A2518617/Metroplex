@@ -119,6 +119,8 @@ enum class UiControlId : std::uint8_t {
     DataAirPollution, DataNoise, DataWaterPollution,
     SettingsGraphicsCinematic,
     SettingsCinematicLens,
+    StationExtend3, StationExtend8, StationExtend10, StationExtend12, StationExtend15,
+    StationExtendApply, StationExtendCancel,
 };
 
 [[nodiscard]] constexpr bool is_environment_view(UiControlId id) noexcept {
@@ -144,6 +146,7 @@ struct PlayerUiLayout {
     UiRect context_panel{};
     UiRect notification_panel{};
     UiRect notification_capture{};
+    UiRect inspector_capture{};
     UiRect corner_left{};
     UiRect corner_right{};
     UiRect data_panel{};
@@ -345,6 +348,11 @@ struct PlayerUiState {
     std::optional<std::uint64_t> selected_entity;
     std::uint64_t selection_generation = 0;
     bool hud_hidden = false;
+    bool station_extension_available = false;
+    bool station_extension_active = false;
+    bool station_extension_valid = false;
+    double station_platform_length = 0.0;
+    std::uint32_t station_extension_cars = 0U;
 
     void toggle_hud_visibility() noexcept {
         if (screen != UiScreen::City) return;

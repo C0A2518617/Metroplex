@@ -55,6 +55,7 @@ enum class RailVehicleBindStatus : std::uint8_t {
     MissingRouteNode,
     InvalidRouteGeometry,
     RouteDisconnected,
+    PlatformTooShortForFormation,
 };
 
 [[nodiscard]] std::string_view rail_vehicle_bind_status_message(
@@ -66,6 +67,9 @@ struct RailVehicleBindResult {
     std::uint32_t trainsets = 0U;
     std::size_t route_index = static_cast<std::size_t>(-1);
     RailEdgeId edge_id = 0U;
+    RailStationId station_id = 0U;
+    double required_metres = 0.0;
+    double available_metres = 0.0;
 
     [[nodiscard]] constexpr bool success() const noexcept {
         return status == RailVehicleBindStatus::Valid;
@@ -149,6 +153,9 @@ struct RailVehicleStopEstimate {
     RailStationId station_id = 0U;
     RailVehicleStopStatus status = RailVehicleStopStatus::Future;
     std::optional<double> eta_seconds;
+    // Physical platform track for this consist. Legacy centreline services
+    // use the runtime's parity track, not the compatibility stop's track0.
+    std::optional<std::uint32_t> track_index;
 };
 
 struct RailVehicleTickResult {

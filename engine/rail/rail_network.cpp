@@ -104,7 +104,8 @@ double derived_station_heading_radians(const std::vector<RailNode>& nodes,
     const std::vector<RailEdge>& edges, const RailStation& station) noexcept {
     // Demo 1 station products are placed with an explicit transform. Only
     // legacy centre-point stations infer an axis from an old approach edge.
-    if (station.layout != RailStationLayout::LegacyCompact)
+    if (station.layout != RailStationLayout::LegacyCompact ||
+        station.platform_length_metres != 0.0)
         return station.heading_radians;
     double sum_x = 0.0;
     double sum_z = 0.0;
@@ -140,7 +141,7 @@ double derived_station_heading_radians(const std::vector<RailNode>& nodes,
 
 StationTopologyPoint station_port_point(const RailStation& station, std::uint32_t track,
     std::uint32_t end, double heading) noexcept {
-    const auto spec = rail_station_layout_spec(station.layout);
+    const auto spec = rail_station_spec(station);
     const double track_offset = rail_station_track_offset(station.layout, track);
     const double along = end == 0U ? -spec.half_track_length :
         spec.half_track_length;
@@ -173,7 +174,7 @@ RailNodeId topology_node_at(const std::vector<RailNode>& nodes, double x, double
 
 StationTopologyNodeIds station_topology_nodes(const std::vector<RailNode>& nodes,
     const std::vector<RailEdge>& edges, const RailStation& station) noexcept {
-    const auto spec = rail_station_layout_spec(station.layout);
+    const auto spec = rail_station_spec(station);
     StationTopologyNodeIds result{};
     result.ports.resize(spec.tracks * 2U);
     result.stops.resize(spec.tracks);
@@ -289,6 +290,299 @@ void remove_station_internal_edges(std::vector<RailEdgeId>& path,
 }
 
 } // namespace
+
+std::span<const RailStationModuleDefinition> rail_station_module_definitions() noexcept {
+    using Role = RailStationModulePartRole;
+    using Access = RailStationModuleAccess;
+    static constexpr std::array<RailStationModuleLocalPart, 3U> shop_parts{{
+        {Role::ShopShell, 0.0, 0.0, 20.0, 4.8, 0.12, Access::Unpaid, 0.16, 3.6, true},
+        {Role::PublicApproach, -11.4, -1.9, 1.6, 5.4, 0.0, Access::Unpaid, 0.16, 0.16, true},
+        {Role::PublicApproach, -10.6, 0.0, 1.6, 1.6, 0.0, Access::Unpaid, 0.16, 0.16, true}
+    }};
+    static constexpr std::array<RailStationModuleLocalPart, 9U> elevator_parts{{
+        {Role::PlatformLift, 0.0, -8.35, 2.2, 2.4, 0.12, Access::Paid, 1.24, 6.12, false},
+        {Role::PaidLink, 0.0, -6.875, 1.6, 0.75, 0.0, Access::Paid, 1.24, 1.24, false},
+        {Role::PaidLink, 0.0, -6.875, 1.6, 0.75, 0.0, Access::Paid, 6.12, 6.12, false},
+        {Role::PlatformLift, 0.0, 8.35, 2.2, 2.4, 0.12, Access::Paid, 1.24, 6.12, false},
+        {Role::PaidLink, 0.0, 6.875, 1.6, 0.75, 0.0, Access::Paid, 1.24, 1.24, false},
+        {Role::PaidLink, 0.0, 6.875, 1.6, 0.75, 0.0, Access::Paid, 6.12, 6.12, false},
+        {Role::EntranceLift, 22.75, 12.1, 2.2, 2.4, 0.12, Access::Unpaid, 0.16, 1.24, true},
+        {Role::PaidLink, 22.75, 10.425, 1.6, 1.25, 0.0, Access::Unpaid, 1.24, 1.24, true},
+        {Role::PublicApproach, 24.65, 11.9, 1.8, 2.8, 0.0, Access::Unpaid, 0.16, 0.16, true}
+    }};
+    static constexpr std::array<RailStationModuleDefinition, 2U> definitions{{
+        {RailStationModuleKind::Shop, "station.shop.20m", 1U, 20.0, 4.8, 0.12,
+            Access::Unpaid, false, 3.14159265358979323846, shop_parts},
+        {RailStationModuleKind::ElevatorSet, "station.access.elevator-set", 1U,
+            27.0, 23.1, 0.12, Access::Both, true, 0.0, elevator_parts}
+    }};
+    return definitions;
+}
+
+bool rail_station_valid_module_definition(const RailStationModuleDefinition& definition) noexcept {
+    if (definition.kind > RailStationModuleKind::ElevatorSet ||
+        definition.key.empty() || definition.key.size() > 96U || definition.revision == 0U ||
+        !std::isfinite(definition.length_metres) || definition.length_metres <= 0.0 ||
+        !std::isfinite(definition.depth_metres) || definition.depth_metres <= 0.0 ||
+        !std::isfinite(definition.clearance_metres) || definition.clearance_metres < 0.0 ||
+        !std::isfinite(definition.entry_heading_offset_radians) ||
+        definition.access > RailStationModuleAccess::Both || definition.parts.empty() ||
+        definition.parts.size() > 12U ||
+        (definition.kind == RailStationModuleKind::ElevatorSet && !definition.unique_per_station)) return false;
+    for (const auto& part : definition.parts) {
+        if (part.role > RailStationModulePartRole::PaidLink ||
+            !std::isfinite(part.along_metres) || !std::isfinite(part.lateral_metres) ||
+            !std::isfinite(part.length_metres) || part.length_metres <= 0.0 ||
+            !std::isfinite(part.depth_metres) || part.depth_metres <= 0.0 ||
+            !std::isfinite(part.clearance_metres) || part.clearance_metres < 0.0 ||
+            !std::isfinite(part.base_height_metres) || !std::isfinite(part.top_height_metres) ||
+            part.top_height_metres < part.base_height_metres ||
+            part.access > RailStationModuleAccess::Both ||
+            (definition.access != RailStationModuleAccess::Both && part.access != definition.access)) return false;
+    }
+    return true;
+}
+
+bool rail_station_valid_module_slot(const RailStationModuleSlot& slot,
+    const RailStationModuleDefinition& definition) noexcept {
+    return rail_station_valid_module_definition(definition) && slot.id != 0U &&
+        !slot.key.empty() && slot.key.size() <= 96U && slot.kind == definition.kind &&
+        slot.definition_key == definition.key && slot.definition_revision == definition.revision &&
+        std::isfinite(slot.along_metres) && std::isfinite(slot.lateral_metres) &&
+        std::isfinite(slot.heading_offset_radians) &&
+        std::isfinite(slot.length_metres) && slot.length_metres >= definition.length_metres &&
+        std::isfinite(slot.depth_metres) && slot.depth_metres >= definition.depth_metres &&
+        slot.access == definition.access;
+}
+
+bool rail_station_supports_modules(const RailStation& station) noexcept {
+    return station.layout == RailStationLayout::LocalThreeCar &&
+        station.elevation_mode == RailElevationMode::Surface &&
+        !station.civic_concourse && !station.document_revision.bound();
+}
+
+namespace {
+std::array<RailStationModuleSlot, rail_station_module_slot_count> authored_module_slots(
+    const RailStation& station) noexcept {
+    const double side = (station.id & 1U) != 0U ? 1.0 : -1.0;
+    return {{{rail_station_shop_slot, RailStationModuleKind::Shop, 22.0, side * 14.0, 0.0,
+        "public-shop-east", "station.shop.20m", 1U, 20.0, 4.8, RailStationModuleAccess::Unpaid},
+        {rail_station_elevator_slot, RailStationModuleKind::ElevatorSet, -16.5, 0.0, 0.0,
+        "complete-lift-access", "station.access.elevator-set", 1U, 27.0, 23.1, RailStationModuleAccess::Both}}};
+}
+}
+std::vector<RailStationModuleSlot> rail_station_module_slots(const RailStation& station) {
+    if (!rail_station_supports_modules(station)) return {};
+    const auto slots = authored_module_slots(station);
+    return {slots.begin(), slots.end()};
+}
+
+bool rail_station_has_module(const RailStation& station, RailStationModuleKind kind) noexcept {
+    return std::any_of(station.modules.begin(), station.modules.end(),
+        [kind](const auto& module) { return module.kind == kind; });
+}
+
+bool rail_station_validate_modules(const RailStation& station) noexcept {
+    if (station.next_module_id == 0U || station.modules.size() > rail_station_module_slot_count ||
+        (!station.modules.empty() && !rail_station_supports_modules(station))) return false;
+    for (std::size_t index = 0U; index < station.modules.size(); ++index) {
+        const auto& module = station.modules[index];
+        if (module.id == 0U || module.id >= station.next_module_id ||
+            module.kind > RailStationModuleKind::ElevatorSet ||
+            module.definition_revision != rail_station_module_definition_revision ||
+            module.slot_id != (module.kind == RailStationModuleKind::Shop ?
+                rail_station_shop_slot : rail_station_elevator_slot)) return false;
+        for (std::size_t previous = 0U; previous < index; ++previous) {
+            const auto& other = station.modules[previous];
+            if (module.id == other.id || module.slot_id == other.slot_id ||
+                (module.kind == RailStationModuleKind::ElevatorSet && module.kind == other.kind)) return false;
+        }
+    }
+    return true;
+}
+
+RailStationModuleLayout rail_station_module_layout(const RailStation& station,
+    double heading, const RailStationModuleInstance& module) noexcept {
+    RailStationModuleLayout layout{};
+    if (!rail_station_supports_modules(station) || !std::isfinite(heading) ||
+        !std::isfinite(station.x) || !std::isfinite(station.z) ||
+        module.kind > RailStationModuleKind::ElevatorSet ||
+        module.definition_revision != rail_station_module_definition_revision ||
+        module.slot_id != (module.kind == RailStationModuleKind::Shop ?
+            rail_station_shop_slot : rail_station_elevator_slot)) return layout;
+    const auto slots = authored_module_slots(station);
+    const auto index = static_cast<std::size_t>(module.kind);
+    return rail_station_resolve_module_layout(station, heading,
+        rail_station_module_definitions()[index], slots[index]);
+}
+
+RailStationModuleLayout rail_station_resolve_module_layout(const RailStation& station,
+    double heading, const RailStationModuleDefinition& definition,
+    const RailStationModuleSlot& slot) noexcept {
+    RailStationModuleLayout layout{};
+    if (!std::isfinite(station.x) || !std::isfinite(station.z) || !std::isfinite(heading) ||
+        !rail_station_valid_module_slot(slot, definition)) return layout;
+    const double side = (station.id & 1U) != 0U ? 1.0 : -1.0;
+    const double anchor_x = station.x + std::cos(heading) * slot.along_metres -
+        std::sin(heading) * slot.lateral_metres;
+    const double anchor_z = station.z + std::sin(heading) * slot.along_metres +
+        std::cos(heading) * slot.lateral_metres;
+    const double orientation = heading + slot.heading_offset_radians;
+    const double cosine = std::cos(orientation), sine = std::sin(orientation);
+    for (const auto& authored : definition.parts) {
+        const double along = authored.along_metres;
+        const double lateral = authored.lateral_metres * (authored.mirror_with_hall ? side : 1.0);
+        auto& value = layout.components[layout.component_count++];
+        value.role = authored.role;
+        value.footprint = {anchor_x + cosine * along - sine * lateral,
+            anchor_z + sine * along + cosine * lateral,
+            authored.length_metres, authored.depth_metres, orientation};
+        value.protected_footprint = value.footprint;
+        value.protected_footprint.width += authored.clearance_metres * 2.0;
+        value.protected_footprint.depth += authored.clearance_metres * 2.0;
+        value.access = authored.access;
+        value.base_height_metres = authored.base_height_metres;
+        value.top_height_metres = authored.top_height_metres;
+    }
+    return layout;
+}
+
+namespace {
+void finish_station_site_envelope(RailStationSiteLayout& site,
+    double station_x, double station_z, double heading, bool keep_preview_envelope = false) noexcept {
+    const double cosine = std::cos(heading), sine = std::sin(heading);
+    double min_along = 0.0, max_along = 0.0, min_lateral = 0.0, max_lateral = 0.0;
+    if (keep_preview_envelope) {
+        min_along = -site.footprint.width * 0.5;
+        max_along = site.footprint.width * 0.5;
+        min_lateral = -site.footprint.depth * 0.5;
+        max_lateral = site.footprint.depth * 0.5;
+    }
+    for (const auto& part : site.protected_footprints()) {
+        const double dx = part.center_x - station_x, dz = part.center_z - station_z;
+        const double along = dx * cosine + dz * sine;
+        const double lateral = -dx * sine + dz * cosine;
+        min_along = std::min(min_along, along - part.width * 0.5);
+        max_along = std::max(max_along, along + part.width * 0.5);
+        min_lateral = std::min(min_lateral, lateral - part.depth * 0.5);
+        max_lateral = std::max(max_lateral, lateral + part.depth * 0.5);
+    }
+    const double along = (min_along + max_along) * 0.5;
+    const double lateral = (min_lateral + max_lateral) * 0.5;
+    site.footprint = {station_x + cosine * along - sine * lateral,
+        station_z + sine * along + cosine * lateral,
+        max_along - min_along, max_lateral - min_lateral, heading};
+}
+}
+
+RailStationSiteLayout central_station_site_layout(double station_x, double station_z,
+    double heading, double hall_side, double civic_scale, RailStationLayout layout) noexcept {
+    const double side = hall_side < 0.0 ? -1.0 : 1.0;
+    const double scale = std::clamp(civic_scale, 0.85, 1.50);
+    const double nx = -std::sin(heading), nz = std::cos(heading);
+    // Four-track stations need their hall and opposite exit outside the outer
+    // running tracks. The narrow authored city corridor keeps its original
+    // civic frame; its surrounding roads consume this same helper.
+    const double hall_offset = layout == RailStationLayout::CentralTenCar ? 16.0 :
+        layout == RailStationLayout::LocalThreeCar ? 10.8 : 9.8;
+    const double landing_offset = layout == RailStationLayout::CentralTenCar ? 17.2 : 9.1;
+    const auto part = [&](double lateral, double width, double depth) {
+        return building::ParcelFootprint{station_x + nx * side * lateral,
+            station_z + nz * side * lateral, width, depth, heading};
+    };
+    RailStationSiteLayout site{};
+    site.hall = part(hall_offset, 19.5 * scale, 7.4);
+    site.street_plaza = part(hall_offset + 3.7 + 8.0 + 0.05, 21.0, 16.0);
+    site.opposite_landing = part(-landing_offset, 14.0, 9.8);
+    site.entrance_canopy = part(hall_offset + 3.7 + 1.35, 9.2 * scale, 2.8);
+    const auto spec = rail_station_layout_spec(layout);
+    site.reservations[0] = {station_x, station_z, spec.footprint_length,
+        spec.footprint_width, heading};
+    site.reservations[1] = site.hall;
+    site.reservations[1].width += 0.8;
+    site.reservations[1].depth += 0.7;
+    site.reservations[2] = site.street_plaza;
+    // Scaled planter pockets may project past the paving's short ends.
+    site.reservations[2].width = std::max(21.0, 16.0 * scale + 3.1);
+    site.reservations[3] = site.opposite_landing;
+    site.reservations[4] = site.entrance_canopy;
+    site.reservation_count = 5U;
+    finish_station_site_envelope(site, station_x, station_z, heading);
+    return site;
+}
+
+RailStationSiteLayout rail_station_site_layout(const RailStation& station,
+    double heading) noexcept {
+    if (rail_station_has_civic_concourse(station)) {
+        auto site = central_station_site_layout(station.x, station.z, heading, 1.0,
+            rail_station_civic_scale(station.passenger_capacity), station.layout);
+        site.reservations[0].width = rail_station_spec(station).footprint_length;
+        finish_station_site_envelope(site, station.x, station.z, heading);
+        return site;
+    }
+    RailStationSiteLayout site{};
+    const auto spec = rail_station_spec(station);
+    const double side = (station.id & 1U) != 0U ? 1.0 : -1.0;
+    const bool modern = station.layout != RailStationLayout::LegacyCompact;
+    const double hall_offset = side * (modern ? 8.9 : 7.8);
+    site.hall = {station.x - std::sin(heading) * hall_offset,
+        station.z + std::cos(heading) * hall_offset, 9.5, modern ? 3.8 : 4.8, heading};
+    site.footprint = {station.x, station.z, spec.footprint_length, spec.footprint_width, heading};
+    site.reservations[0] = site.footprint;
+    site.reservation_count = 1U;
+    if (rail_station_supports_modules(station)) {
+        const double cosine = std::cos(heading), sine = std::sin(heading);
+        const auto part = [&](double along, double lateral, double width, double depth) {
+            return building::ParcelFootprint{station.x + cosine * along - sine * lateral,
+                station.z + sine * along + cosine * lateral, width, depth, heading};
+        };
+        // No future platform length or accessory bay is reserved. These are
+        // the current running envelope and visible authored structures only.
+        site.reservations[0] = part(0.0, 0.0, spec.half_track_length * 2.0, 7.5);
+        site.reservations[1] = part(0.0, -5.2, spec.platform_length, 2.9);
+        site.reservations[2] = part(0.0, 5.2, spec.platform_length, 2.9);
+        site.reservations[3] = part(-16.5, 0.0, 2.48, 13.55);
+        site.reservations[4] = part(0.0, side * 8.95, 9.8, 4.1);
+        site.reservations[5] = part(6.15, side * 8.9, 2.8, 3.8);
+        site.reservations[6] = part(9.45, side * 9.0, 4.8, 3.6);
+        site.reservations[7] = part(-2.5, side * 6.875, 2.2, 0.45);
+        site.reservation_count = 8U;
+        // Built catenary portals project beyond the platform rear edge. Protect
+        // each actual narrow support/truss footprint, not a continuous future
+        // accessory strip. Keep the same <=45m grid as the rendered gantries.
+        const double gantry_span = 2.0 * (spec.half_track_length -
+            std::min(13.0, spec.half_track_length * .38));
+        const auto gantries = std::max(2U, 1U + static_cast<unsigned>(std::ceil(gantry_span / 45.0)));
+        const double mast_offset = std::abs(rail_station_platform_offset(
+            station.layout, 0U, spec.platforms)) + rail_station_platform_half_width(station.layout) + .25;
+        for(unsigned gantry = 0U; gantry < gantries && site.reservation_count < site.reservations.size(); ++gantry) {
+            const double along = gantry_span * (static_cast<double>(gantry) / (gantries - 1U) - .5);
+            site.reservations[site.reservation_count++] = part(along, 0.0, .64, mast_offset * 2.0 + .16);
+        }
+    }
+    for (const auto& module : station.modules) {
+        const auto layout = rail_station_module_layout(station, heading, module);
+        for (const auto& component : layout.parts()) {
+            if (site.reservation_count == site.reservations.size()) break;
+            site.reservations[site.reservation_count++] = component.protected_footprint;
+        }
+    }
+    finish_station_site_envelope(site, station.x, station.z, heading, true);
+    return site;
+}
+
+bool rail_station_site_contains_point(const RailStationSiteLayout& site,
+    double x, double z, double padding) noexcept {
+    if (!std::isfinite(x) || !std::isfinite(z) || !std::isfinite(padding) || padding < 0.0)
+        return false;
+    for (const auto& part : site.protected_footprints()) {
+        const double dx = x - part.center_x, dz = z - part.center_z;
+        const double cosine = std::cos(part.rotation), sine = std::sin(part.rotation);
+        if (std::abs(dx * cosine + dz * sine) <= part.width * 0.5 + padding &&
+            std::abs(-dx * sine + dz * cosine) <= part.depth * 0.5 + padding) return true;
+    }
+    return false;
+}
 
 double rail_alignment_minimum_curve_radius(
     std::span<const RailAlignmentPoint> points) noexcept {
@@ -653,11 +947,13 @@ RailBatchConstructionResult RailNetwork::build_tracks_with_earthworks_atomic(
 RailStationId RailNetwork::add_station(double x, double z, std::string name,
     const terrain::TerrainHeightfield& terrain, std::uint32_t platforms,
     RailElevationMode elevation_mode, StationDocumentRevision document_revision,
-    RailStationLayout layout, double heading_radians) {
+    RailStationLayout layout, double heading_radians, double platform_length_metres) {
     const auto sample = terrain.sample_height(x, z);
     if (!sample || !valid_station_document_revision(document_revision, elevation_mode) ||
         layout > RailStationLayout::CorridorThreeCar ||
-        !std::isfinite(heading_radians)) return 0;
+        !std::isfinite(heading_radians) ||
+        !rail_station_valid_platform_length(platform_length_metres) ||
+        (document_revision.bound() && platform_length_metres != 0.0)) return 0;
     const auto layout_spec = rail_station_layout_spec(layout);
     const RailStationId id = next_station_id_++;
     const double station_elevation = elevation_for_mode(sample.height, elevation_mode);
@@ -677,6 +973,7 @@ RailStationId RailNetwork::add_station(double x, double z, std::string name,
     station.elevation_mode = elevation_mode;
     station.document_revision = document_revision;
     station.layout = layout;
+    station.platform_length_metres = platform_length_metres;
     station.heading_radians = normalized_heading(heading_radians);
     stations_.push_back(std::move(station));
     ensure_station_topology();
@@ -686,11 +983,323 @@ RailStationId RailNetwork::add_station(double x, double z, std::string name,
     return id;
 }
 
+RailStationExtensionResult RailNetwork::preview_station_extension(
+    RailStationId station_id, double platform_length_metres) const {
+    RailStationExtensionResult result{};
+    result.station_id = station_id;
+    result.platform_length_metres = platform_length_metres;
+    const auto fail = [&](RailStationExtensionStatus status, std::string error,
+                          RailEdgeId edge = 0U) {
+        result.status = status;
+        result.error = std::move(error);
+        result.edge_id = edge;
+        return result;
+    };
+    const auto* station = find_station(station_id);
+    if (station == nullptr)
+        return fail(RailStationExtensionStatus::StationMissing, "station no longer exists");
+    result.old_platform_length_metres = rail_station_spec(*station).platform_length;
+    if (platform_length_metres == 0.0 ||
+        !rail_station_valid_platform_length(platform_length_metres))
+        return fail(RailStationExtensionStatus::InvalidLength,
+            "choose a supported platform length (65, 165, 205, 245 or 305 metres)");
+    if (station->document_revision.bound())
+        return fail(RailStationExtensionStatus::UnsupportedDocument,
+            "authored station documents must be rebuilt before changing platform length");
+    if (platform_length_metres <= result.old_platform_length_metres)
+        return fail(RailStationExtensionStatus::NotLonger,
+            "extension must be longer than the existing platform");
+    if (!validate_invariants())
+        return fail(RailStationExtensionStatus::InvalidTopology,
+            "station extension requires valid rail topology");
+
+    const auto topology = station_topology_nodes(nodes_, edges_, *station);
+    const double heading = derived_station_heading_radians(nodes_, edges_, *station);
+    RailStation extended = *station;
+    extended.platform_length_metres = platform_length_metres;
+    extended.heading_radians = heading;
+    if (!rail_station_validate_modules(extended))
+        return fail(RailStationExtensionStatus::InvalidModules,
+            "installed station modules are incompatible with the proposed extension");
+    const double cosine = std::cos(heading), sine = std::sin(heading);
+    const auto spec = rail_station_spec(*station);
+    std::unordered_set<RailNodeId> moved_nodes;
+    for (const auto id : topology.ports) {
+        if (id == 0U || !moved_nodes.insert(id).second ||
+            std::find(topology.stops.begin(), topology.stops.end(), id) != topology.stops.end())
+            return fail(RailStationExtensionStatus::InvalidTopology,
+                "station ports are missing or share a stop node");
+    }
+    for (const auto& other : stations_) {
+        if (other.id == station_id) continue;
+        const auto other_topology = station_topology_nodes(nodes_, edges_, other);
+        for (const auto node : topology.ports) {
+            if (contains_topology_node(other_topology, node))
+                return fail(RailStationExtensionStatus::SharedAsset,
+                    "a station port is shared with another station");
+        }
+    }
+    for (const auto& depot : depots_) {
+        const auto throat = topology_node_at(nodes_, depot.x, depot.z, depot.elevation);
+        if (moved_nodes.contains(throat))
+            return fail(RailStationExtensionStatus::SharedAsset,
+                "a station port is shared with a depot throat");
+    }
+
+    // Each moved port must remain on the same straight, level approach. A
+    // junction or bend is not silently relocated and short approaches are not
+    // consumed, rewired or reversed. Existing edge IDs and far endpoints stay.
+    for (std::uint32_t track = 0U; track < spec.tracks; ++track) {
+        for (std::uint32_t end = 0U; end < 2U; ++end) {
+            const auto node_id = topology.ports[track * 2U + end];
+            const auto* node = find_node(node_id);
+            const auto target = station_port_point(extended, track, end, heading);
+            if (node == nullptr || !std::isfinite(target.x) || !std::isfinite(target.z))
+                return fail(RailStationExtensionStatus::InvalidTopology,
+                    "station port has invalid coordinates");
+            const double direction = end == 0U ? -1.0 : 1.0;
+            const double extension = (target.x - node->x) * cosine * direction +
+                (target.z - node->z) * sine * direction;
+            std::size_t internal_count = 0U;
+            const RailEdge* approach = nullptr;
+            for (const auto& edge : edges_) {
+                if (edge.from != node_id && edge.to != node_id) continue;
+                const auto other_id = edge.from == node_id ? edge.to : edge.from;
+                if (edge.station_internal) {
+                    if (edge.station_id != station_id || edge.station_track_index != track ||
+                        other_id != topology.stops[track] || !edge.enabled)
+                        return fail(RailStationExtensionStatus::InvalidTopology,
+                            "station port has an unexpected internal connection", edge.id);
+                    ++internal_count;
+                } else {
+                    if (approach != nullptr)
+                        return fail(RailStationExtensionStatus::UnsafeApproach,
+                            "a junction at the station port must be rebuilt before extension", edge.id);
+                    approach = &edge;
+                    const auto* other = find_node(other_id);
+                    if (other == nullptr || moved_nodes.contains(other_id))
+                        return fail(RailStationExtensionStatus::InvalidTopology,
+                            "station approach has an invalid endpoint", edge.id);
+                    const double along = ((other->x - node->x) * cosine +
+                        (other->z - node->z) * sine) * direction;
+                    const double lateral = -(other->x - node->x) * sine +
+                        (other->z - node->z) * cosine;
+                    if (std::abs(lateral) > station_topology_position_epsilon ||
+                        std::abs(other->elevation - station->elevation) > 1.0e-6 ||
+                        edge.elevation_mode != station->elevation_mode || edge.crosses_water)
+                        return fail(RailStationExtensionStatus::UnsafeApproach,
+                            "station extension requires a straight, level approach in the same elevation mode", edge.id);
+                    if (along - extension < 0.5)
+                        return fail(RailStationExtensionStatus::ApproachTooShort,
+                            "not enough straight approach remains beyond the extended platform", edge.id);
+                }
+                result.affected_edges.push_back(edge.id);
+            }
+            if (internal_count != 1U)
+                return fail(RailStationExtensionStatus::InvalidTopology,
+                    "station port must have exactly one internal track connection");
+
+            // Reject unrelated physical rail in the newly claimed track span.
+            // This includes disabled tracks and isolated/depot nodes: neither
+            // can be moved or silently absorbed into the station topology.
+            const auto in_extension = [&](double x, double z) {
+                const double along = ((x - node->x) * cosine + (z - node->z) * sine) * direction;
+                const double lateral = -(x - node->x) * sine + (z - node->z) * cosine;
+                return along > station_topology_position_epsilon &&
+                    along <= extension + station_topology_position_epsilon &&
+                    std::abs(lateral) <= station_topology_position_epsilon;
+            };
+            for (const auto& other : nodes_) {
+                if (other.id != node_id &&
+                    std::abs(other.elevation - station->elevation) <= station_topology_elevation_epsilon &&
+                    in_extension(other.x, other.z))
+                    return fail(RailStationExtensionStatus::TrackOccupied,
+                        "another rail node occupies the station extension");
+            }
+            for (const auto& edge : edges_) {
+                if ((approach != nullptr && edge.id == approach->id) ||
+                    edge.from == node_id || edge.to == node_id) continue;
+                const auto* from = find_node(edge.from);
+                const auto* to = find_node(edge.to);
+                if (from == nullptr || to == nullptr) continue;
+                // Intersect the other edge with this track's local centreline.
+                const double first_lateral = -(from->x - node->x) * sine + (from->z - node->z) * cosine;
+                const double last_lateral = -(to->x - node->x) * sine + (to->z - node->z) * cosine;
+                const double lateral_delta = last_lateral - first_lateral;
+                if (std::abs(lateral_delta) > 1.0e-9) {
+                    const double fraction = -first_lateral / lateral_delta;
+                    if (fraction < 0.0 || fraction > 1.0) continue;
+                    const double height = std::lerp(from->elevation, to->elevation, fraction);
+                    if (std::abs(height - station->elevation) <= station_topology_elevation_epsilon &&
+                        in_extension(std::lerp(from->x, to->x, fraction),
+                            std::lerp(from->z, to->z, fraction)))
+                        return fail(RailStationExtensionStatus::TrackOccupied,
+                            "another track crosses the station extension", edge.id);
+                } else if (std::abs(first_lateral) <= station_topology_position_epsilon) {
+                    const double first_along = ((from->x - node->x) * cosine + (from->z - node->z) * sine) * direction;
+                    const double last_along = ((to->x - node->x) * cosine + (to->z - node->z) * sine) * direction;
+                    const double overlap_start = std::max(station_topology_position_epsilon,
+                        std::min(first_along, last_along));
+                    const double overlap_end = std::min(extension + station_topology_position_epsilon,
+                        std::max(first_along, last_along));
+                    if (overlap_start > overlap_end || std::abs(last_along - first_along) <= 1.0e-9) continue;
+                    const double first_height = std::lerp(from->elevation, to->elevation,
+                        (overlap_start - first_along) / (last_along - first_along));
+                    const double last_height = std::lerp(from->elevation, to->elevation,
+                        (overlap_end - first_along) / (last_along - first_along));
+                    if (std::min(first_height, last_height) <= station->elevation + station_topology_elevation_epsilon &&
+                        std::max(first_height, last_height) >= station->elevation - station_topology_elevation_epsilon)
+                        return fail(RailStationExtensionStatus::TrackOccupied,
+                            "another track overlaps the station extension", edge.id);
+                }
+            }
+        }
+    }
+    std::sort(result.affected_edges.begin(), result.affected_edges.end());
+    result.affected_edges.erase(std::unique(result.affected_edges.begin(),
+        result.affected_edges.end()), result.affected_edges.end());
+    for (const auto& service : services_) {
+        if (service.state != RailOperatingState::Active) continue;
+        const bool uses_station = std::find(service.stops.begin(), service.stops.end(), station_id) != service.stops.end();
+        const bool uses_approach = std::any_of(service.route_edges.begin(), service.route_edges.end(),
+            [&](RailEdgeId edge) { return std::binary_search(result.affected_edges.begin(), result.affected_edges.end(), edge); });
+        if (uses_station || uses_approach)
+            return fail(RailStationExtensionStatus::ActiveService,
+                "suspend services using this station or its approaches before extension");
+    }
+    result.status = RailStationExtensionStatus::Valid;
+    return result;
+}
+
+RailStationExtensionResult RailNetwork::extend_station(
+    RailStationId station_id, double platform_length_metres) {
+    // Re-run preflight at commit time instead of trusting a stale UI preview.
+    auto result = preview_station_extension(station_id, platform_length_metres);
+    if (!result.success()) return result;
+    auto* station = find_station(station_id);
+    const auto topology = station_topology_nodes(nodes_, edges_, *station);
+    const double heading = derived_station_heading_radians(nodes_, edges_, *station);
+    station->platform_length_metres = platform_length_metres;
+    // A legacy station's old inferred orientation must stay fixed after growth.
+    station->heading_radians = heading;
+    const auto spec = rail_station_spec(*station);
+    for (std::uint32_t track = 0U; track < spec.tracks; ++track) {
+        for (std::uint32_t end = 0U; end < 2U; ++end) {
+            auto* node = find_node(topology.ports[track * 2U + end]);
+            const auto target = station_port_point(*station, track, end, heading);
+            node->x = target.x;
+            node->z = target.z;
+        }
+    }
+    for (const auto edge_id : result.affected_edges) {
+        auto* edge = find_edge(edge_id);
+        const auto* from = find_node(edge->from);
+        const auto* to = find_node(edge->to);
+        edge->length = std::hypot(to->x - from->x, to->z - from->z);
+        edge->maximum_grade = std::abs(to->elevation - from->elevation) / edge->length;
+    }
+    recompute_connectivity();
+    recompute_hash();
+    return result;
+}
+
+RailStationModuleResult RailNetwork::preview_station_module_add(
+    RailStationId station_id, RailStationModuleKind kind, RailStationModuleSlotId slot_id) const {
+    RailStationModuleResult result{};
+    result.station_id = station_id;
+    const auto fail = [&](RailStationModuleStatus status, std::string message) {
+        result.status = status;
+        result.error = std::move(message);
+        return result;
+    };
+    const auto* station = find_station(station_id);
+    if (station == nullptr)
+        return fail(RailStationModuleStatus::StationMissing, "station no longer exists");
+    if (!rail_station_supports_modules(*station))
+        return fail(RailStationModuleStatus::UnsupportedStation,
+            "modules currently require an ordinary surface two-track local station");
+    if (kind > RailStationModuleKind::ElevatorSet)
+        return fail(RailStationModuleStatus::UnknownDefinition, "unknown station module definition");
+    if (!rail_station_validate_modules(*station))
+        return fail(RailStationModuleStatus::InvalidModuleState, "existing station module state is invalid");
+    const auto& definition = rail_station_module_definitions()[static_cast<std::size_t>(kind)];
+    const auto slots = rail_station_module_slots(*station);
+    const auto slot = std::find_if(slots.begin(), slots.end(), [&](const auto& value) {
+        return value.id == slot_id && value.kind == kind;
+    });
+    if (slot == slots.end() || !rail_station_valid_module_slot(*slot, definition))
+        return fail(RailStationModuleStatus::InvalidSlot, "module does not fit the selected authored slot");
+    if (definition.unique_per_station && rail_station_has_module(*station, kind))
+        return fail(RailStationModuleStatus::UniqueAlreadyInstalled,
+            "the complete elevator access set is already installed");
+    if (std::any_of(station->modules.begin(), station->modules.end(), [&](const auto& value) {
+        return value.slot_id == slot_id;
+    })) return fail(RailStationModuleStatus::SlotOccupied, "the selected station slot is already occupied");
+    if (station->next_module_id == std::numeric_limits<RailStationModuleId>::max())
+        return fail(RailStationModuleStatus::IdExhausted, "station module IDs are exhausted");
+    auto candidate = *station;
+    result.module_id = candidate.next_module_id++;
+    candidate.modules.push_back({result.module_id, kind, slot_id, definition.revision});
+    if (!rail_station_validate_modules(candidate))
+        return fail(RailStationModuleStatus::InvalidModuleState, "proposed station module state is invalid");
+    result.candidate = std::move(candidate);
+    result.status = RailStationModuleStatus::Valid;
+    return result;
+}
+
+RailStationModuleResult RailNetwork::add_station_module(RailStationId station_id,
+    RailStationModuleKind kind, RailStationModuleSlotId slot_id) {
+    auto result = preview_station_module_add(station_id, kind, slot_id);
+    if (!result.success()) return result;
+    *find_station(station_id) = *result.candidate;
+    recompute_hash();
+    return result;
+}
+
+RailStationModuleResult RailNetwork::preview_station_module_remove(
+    RailStationId station_id, RailStationModuleId module_id) const {
+    RailStationModuleResult result{};
+    result.station_id = station_id;
+    result.module_id = module_id;
+    const auto* station = find_station(station_id);
+    if (station == nullptr) {
+        result.error = "station no longer exists";
+        return result;
+    }
+    if (!rail_station_validate_modules(*station)) {
+        result.status = RailStationModuleStatus::InvalidModuleState;
+        result.error = "existing station module state is invalid";
+        return result;
+    }
+    const auto found = std::find_if(station->modules.begin(), station->modules.end(),
+        [module_id](const auto& module) { return module.id == module_id; });
+    if (found == station->modules.end()) {
+        result.status = RailStationModuleStatus::ModuleMissing;
+        result.error = "station module no longer exists";
+        return result;
+    }
+    auto candidate = *station;
+    candidate.modules.erase(candidate.modules.begin() + (found - station->modules.begin()));
+    result.candidate = std::move(candidate);
+    result.status = RailStationModuleStatus::Valid;
+    return result;
+}
+
+RailStationModuleResult RailNetwork::remove_station_module(
+    RailStationId station_id, RailStationModuleId module_id) {
+    auto result = preview_station_module_remove(station_id, module_id);
+    if (!result.success()) return result;
+    *find_station(station_id) = *result.candidate;
+    recompute_hash();
+    return result;
+}
+
 bool RailNetwork::set_station_document(RailStationId station_id,
     StationDocumentRevision document_revision) {
     auto* station = find_station(station_id);
     if (station == nullptr || !valid_station_document_revision(document_revision,
-            station->elevation_mode)) {
+            station->elevation_mode) ||
+        (document_revision.bound() && (station->platform_length_metres != 0.0 || !station->modules.empty()))) {
         return false;
     }
     if (station->document_revision == document_revision) return true;
@@ -724,7 +1333,7 @@ std::vector<RailStationPort> RailNetwork::station_ports(RailStationId station_id
     const double heading = derived_station_heading_radians(nodes_, edges_, *station);
     const auto topology = station_topology_nodes(nodes_, edges_, *station);
     std::vector<RailStationPort> result;
-    const auto track_count = rail_station_layout_spec(station->layout).tracks;
+    const auto track_count = rail_station_spec(*station).tracks;
     result.reserve(track_count * 2U);
     for (std::uint32_t track = 0U; track < track_count; ++track) {
         for (std::uint32_t end = 0U; end < 2U; ++end) {
@@ -742,7 +1351,7 @@ std::vector<RailStationStop> RailNetwork::station_stops(RailStationId station_id
     const double heading = derived_station_heading_radians(nodes_, edges_, *station);
     const auto topology = station_topology_nodes(nodes_, edges_, *station);
     std::vector<RailStationStop> result;
-    const auto track_count = rail_station_layout_spec(station->layout).tracks;
+    const auto track_count = rail_station_spec(*station).tracks;
     result.reserve(track_count);
     for (std::uint32_t track = 0U; track < track_count; ++track) {
         const auto point = station_stop_point(*station, track, heading);
@@ -762,23 +1371,15 @@ bool RailNetwork::station_contains_point(RailStationId station_id,
     const auto* station = find_station(station_id);
     if (station == nullptr || !std::isfinite(x) || !std::isfinite(z) ||
         !std::isfinite(padding) || padding < 0.0) return false;
-    const auto spec = rail_station_layout_spec(station->layout);
     const double heading = derived_station_heading_radians(nodes_, edges_, *station);
-    const double dx = x - station->x;
-    const double dz = z - station->z;
-    const double cosine = std::cos(heading);
-    const double sine = std::sin(heading);
-    const double along = dx * cosine + dz * sine;
-    const double lateral = -dx * sine + dz * cosine;
-    return std::abs(along) <= spec.footprint_length * 0.5 + padding &&
-        std::abs(lateral) <= spec.footprint_width * 0.5 + padding;
+    return rail_station_site_contains_point(rail_station_site_layout(*station, heading), x, z, padding);
 }
 
 std::optional<RailStationStop> RailNetwork::station_stop(RailStationId station_id,
     std::uint32_t track_index) const {
     const auto* station = find_station(station_id);
     if (station == nullptr ||
-        track_index >= rail_station_layout_spec(station->layout).tracks) return std::nullopt;
+        track_index >= rail_station_spec(*station).tracks) return std::nullopt;
     const double heading = derived_station_heading_radians(nodes_, edges_, *station);
     const auto topology = station_topology_nodes(nodes_, edges_, *station);
     const auto node_id = topology.stops[track_index];
@@ -823,7 +1424,7 @@ std::optional<RailStationPort> RailNetwork::station_port(RailStationId station_i
     std::uint32_t track_index, std::uint32_t end_index) const {
     const auto* station = find_station(station_id);
     if (station == nullptr || end_index >= 2U ||
-        track_index >= rail_station_layout_spec(station->layout).tracks) return std::nullopt;
+        track_index >= rail_station_spec(*station).tracks) return std::nullopt;
     const double heading = derived_station_heading_radians(nodes_, edges_, *station);
     const auto topology = station_topology_nodes(nodes_, edges_, *station);
     const auto node_id = topology.ports[track_index * 2U + end_index];
@@ -837,7 +1438,7 @@ std::optional<RailStationPort> RailNetwork::parallel_station_port(RailStationId 
     std::uint32_t track_index, std::uint32_t end_index) const {
     const auto* station = find_station(station_id);
     if (station == nullptr || end_index >= 2U ||
-        track_index >= rail_station_layout_spec(station->layout).tracks) return std::nullopt;
+        track_index >= rail_station_spec(*station).tracks) return std::nullopt;
     // Tracks are paired (0,1) and, at the central station, (2,3).  Double-track
     // construction therefore always follows the adjacent track in the same
     // throat instead of arbitrarily crossing the whole four-track station.
@@ -993,7 +1594,7 @@ std::optional<RailSnapTarget> RailNetwork::find_snap_target(const RailSnapQuery&
     // player moves the construction cursor over a large map.
     std::unordered_set<RailNodeId> reserved_station_nodes;
     for (const auto& station : stations_) {
-        const auto spec = rail_station_layout_spec(station.layout);
+        const auto spec = rail_station_spec(station);
         const double outer_track_offset = std::abs(
             rail_station_track_offset(station.layout, spec.tracks - 1U));
         const double station_reach = std::hypot(spec.half_track_length,
@@ -1090,7 +1691,7 @@ void RailNetwork::ensure_station_topology() {
 
     for (const auto station_index : station_order) {
         auto& station = stations_[station_index];
-        const auto track_count = rail_station_layout_spec(station.layout).tracks;
+        const auto track_count = rail_station_spec(station).tracks;
         const double heading = derived_station_heading_radians(nodes_, edges_, station);
         auto topology = station_topology_nodes(nodes_, edges_, station);
         const auto ensure_node = [&](RailNodeId& node_id, const StationTopologyPoint& point) {
@@ -1767,8 +2368,9 @@ RailServiceOpeningResult RailNetwork::service_opening_status(
             result.station_id = station_id;
             return result;
         }
-        if (station->layout == RailStationLayout::LegacyCompact) continue;
-        const auto platform_length = rail_station_layout_spec(station->layout).platform_length;
+        if (station->layout == RailStationLayout::LegacyCompact &&
+            station->platform_length_metres == 0.0) continue;
+        const auto platform_length = rail_station_spec(*station).platform_length;
         if (service->motion.train_length_metres > platform_length + 1.0e-6) {
             result.status = RailServiceOpeningStatus::PlatformTooShortForFormation;
             result.station_id = station_id;
@@ -1811,6 +2413,12 @@ RailServiceOpeningResult RailNetwork::service_opening_status(
         break;
     case RailVehicleBindStatus::InsufficientBlockCapacity:
         result.status = RailServiceOpeningStatus::RouteTooShortForFormation;
+        break;
+    case RailVehicleBindStatus::PlatformTooShortForFormation:
+        result.status = RailServiceOpeningStatus::PlatformTooShortForFormation;
+        result.station_id = binding.station_id;
+        result.required_metres = binding.required_metres;
+        result.available_metres = binding.available_metres;
         break;
     case RailVehicleBindStatus::InvalidMotionSpec:
     case RailVehicleBindStatus::InvalidRuntimeConfig:
@@ -1988,9 +2596,12 @@ bool RailNetwork::validate_invariants() const noexcept {
         if (station.id == 0U || !std::isfinite(station.x) || !std::isfinite(station.z) ||
             !std::isfinite(station.elevation) || !std::isfinite(station.heading_radians) ||
             station.layout > RailStationLayout::CorridorThreeCar ||
+            !rail_station_valid_platform_length(station.platform_length_metres) ||
+            !rail_station_validate_modules(station) ||
+            (station.document_revision.bound() && station.platform_length_metres != 0.0) ||
             !valid_station_document_revision(station.document_revision,
                 station.elevation_mode)) return false;
-        const auto spec = rail_station_layout_spec(station.layout);
+        const auto spec = rail_station_spec(station);
         if (station.layout != RailStationLayout::LegacyCompact &&
             station.platforms != spec.platforms) return false;
         const auto topology = station_topology_nodes(nodes_, edges_, station);
@@ -2038,6 +2649,22 @@ RailPersistentState RailNetwork::capture_persistent_state() const {
 bool RailNetwork::restore_persistent_state(const RailPersistentState& state, std::string* error) {
     if (state.next_node_id == 0 || state.next_edge_id == 0 || state.next_station_id == 0 || state.next_depot_id == 0 || state.next_service_id == 0) {
         if (error != nullptr) *error = "rail id counter is zero"; return false;
+    }
+    // Reject an invalid override before topology recovery can allocate nodes
+    // using a non-finite or unsupported length.
+    for (const auto& station : state.stations) {
+        if (!rail_station_validate_modules(station)) {
+            if (error != nullptr) *error = "invalid or unsupported station module installation";
+            return false;
+        }
+        if (!rail_station_valid_platform_length(station.platform_length_metres)) {
+            if (error != nullptr) *error = "invalid station platform length";
+            return false;
+        }
+        if (station.document_revision.bound() && station.platform_length_metres != 0.0) {
+            if (error != nullptr) *error = "authored station document cannot override platform length";
+            return false;
+        }
     }
     const auto previous = capture_persistent_state();
     nodes_ = state.nodes; edges_ = state.edges; stations_ = state.stations; depots_ = state.depots; services_ = state.services; metrics_ = state.metrics;
@@ -2168,9 +2795,25 @@ void RailNetwork::recompute_hash() noexcept {
     for (const auto& station : stations_) {
         hash = mix(hash, station.id);
         hash = mix(hash, double_bits(station.x));
-        if (station.layout != RailStationLayout::LegacyCompact) {
+        if (station.layout != RailStationLayout::LegacyCompact ||
+            station.platform_length_metres != 0.0) {
             hash = mix(hash, static_cast<std::uint8_t>(station.layout));
             hash = mix(hash, double_bits(station.heading_radians));
+        }
+        if (station.civic_concourse) hash = mix(hash, 0x4349564943ULL);
+        // The compatibility zero does not perturb historic state hashes.
+        if (station.platform_length_metres != 0.0)
+            hash = mix(hash, double_bits(station.platform_length_metres));
+        if (station.next_module_id != 1U || !station.modules.empty()) {
+            hash = mix(hash, 0x4D4F44554C45ULL);
+            hash = mix(hash, station.next_module_id);
+            hash = mix(hash, station.modules.size());
+            for (const auto& module : station.modules) {
+                hash = mix(hash, module.id);
+                hash = mix(hash, static_cast<std::uint8_t>(module.kind));
+                hash = mix(hash, module.slot_id);
+                hash = mix(hash, module.definition_revision);
+            }
         }
         // Usage and waiting passengers are operating outputs, not topology.
         // Keeping them out of this structural hash prevents the static rail

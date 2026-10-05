@@ -68,6 +68,7 @@ RenderBenchmarkRailFixture make_render_benchmark_rail_fixture(
     (void)add_station(west, "West Junction", 4U);
     const auto midtown_station = add_station(midtown, "Midtown", 4U);
     (void)add_station(regional, "Regional Central", 6U);
+    state.stations.back().civic_concourse = true;
     (void)add_station(east, "East Junction", 4U);
     const auto& depot_node = state.nodes[static_cast<std::size_t>(waterfront_south - 1U)];
     fixture.depot_id = state.next_depot_id++;

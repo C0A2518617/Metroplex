@@ -2,6 +2,8 @@
 #include "engine/ui/road_focus.h"
 #include "engine/ui/city_demand.h"
 #include "engine/game/game_session.h"
+#include "engine/app/station_extension_ui.h"
+#include <limits>
 
 #include <iostream>
 #include <string>
@@ -88,6 +90,65 @@ int main() {
     CHECK(!validate_web_message(R"({"type":"trainSelection","action":"delete","selectionToken":12})").accepted);
     CHECK(!validate_web_message(R"({"type":"trainSelection","action":"replace","selectionToken":"train-12"})").accepted);
     CHECK(!validate_web_message(R"({"type":"trainSelection","action":"delete","selectionToken":"train-12","serviceId":1})").accepted);
+
+    // Explicit withdrawal is zero-only and never implicitly suspends a service.
+    CHECK(validate_web_message(R"({"type":"railService","action":"setTrainsets","serviceId":1,"trainsets":0})").accepted);
+    for (const auto* message : {
+        R"({"type":"railService","action":"setTrainsets","serviceId":1})",
+        R"({"type":"railService","action":"setTrainsets","serviceId":1,"trainsets":1})",
+        R"({"type":"railService","action":"setTrainsets","serviceId":1,"trainsets":-1})",
+        R"({"type":"railService","action":"setTrainsets","serviceId":1,"trainsets":"0"})",
+        R"({"type":"railService","action":"setTrainsets","serviceId":1,"trainsets":0.5})"})
+        CHECK(!validate_web_message(message).accepted);
+    metroplex::rail::RailService withdrawal{};
+    withdrawal.state=metroplex::rail::RailOperatingState::Active;
+    CHECK(!metroplex::app::station_extension_withdrawal_allowed(withdrawal,0));
+    withdrawal.state=metroplex::rail::RailOperatingState::Suspended;
+    CHECK(metroplex::app::station_extension_withdrawal_allowed(withdrawal,0));
+    CHECK(!metroplex::app::station_extension_withdrawal_allowed(withdrawal,1));
+    CHECK(!metroplex::app::station_extension_withdrawal_allowed(withdrawal,std::numeric_limits<double>::quiet_NaN()));
+    withdrawal.state=metroplex::rail::RailOperatingState::Disconnected;
+    CHECK(!metroplex::app::station_extension_withdrawal_allowed(withdrawal,0));
+    CHECK(metroplex::app::station_extension_topology_code(metroplex::rail::RailStationExtensionStatus::ActiveService)=="ActiveService");
+    CHECK(metroplex::app::station_extension_service_state(withdrawal.state)=="Disconnected");
+
+    CHECK(validate_web_message(R"({"type":"stationModule","action":"preview","stationId":1,"kind":0,"slotId":1})").accepted);
+    CHECK(validate_web_message(R"({"type":"stationModule","action":"preview","stationId":1,"kind":1,"slotId":2})").accepted);
+    CHECK(validate_web_message(R"({"type":"stationModule","action":"previewRemove","stationId":1,"moduleId":9007199254740991})").accepted);
+    CHECK(validate_web_message(R"({"type":"stationModule","action":"apply","stationId":1,"previewRevision":1})").accepted);
+    CHECK(validate_web_message(R"({"type":"stationModule","action":"cancel"})").accepted);
+    for(const auto* message:{
+        R"({"type":"stationModule","action":"preview","stationId":4294967296,"kind":0,"slotId":1})",
+        R"({"type":"stationModule","action":"preview","stationId":1,"kind":2,"slotId":1})",
+        R"({"type":"stationModule","action":"preview","stationId":1,"kind":0.5,"slotId":1})",
+        R"({"type":"stationModule","action":"preview","stationId":1,"kind":0,"slotId":0})",
+        R"({"type":"stationModule","action":"preview","stationId":1,"kind":0,"slotId":1,"anarchy":true})",
+        R"({"type":"stationModule","action":"previewRemove","stationId":1,"moduleId":9007199254740992})",
+        R"({"type":"stationModule","action":"previewRemove","stationId":1,"moduleId":-1})",
+        R"({"type":"stationModule","action":"apply","stationId":1,"previewRevision":1,"cost":0})",
+        R"({"type":"stationModule","action":"apply","stationId":1,"previewRevision":1,"slotId":1})",
+        R"({"type":"stationModule","action":"apply","stationId":1,"previewRevision":0})",
+        R"({"type":"stationModule","action":"cancel","stationId":1})"})CHECK(!validate_web_message(message).accepted);
+
+    // Station extension has an engine-owned preset and preview revision.
+    for (const auto cars : {3U, 8U, 10U, 12U, 15U}) {
+        CHECK(validate_web_message("{\"type\":\"stationExtension\",\"action\":\"preview\",\"stationId\":42,\"cars\":" + std::to_string(cars) + "}").accepted);
+        CHECK(validate_web_message("{\"type\":\"stationExtension\",\"action\":\"apply\",\"stationId\":42,\"cars\":" + std::to_string(cars) + ",\"previewRevision\":3}").accepted);
+    }
+    CHECK(validate_web_message(R"({"type":"stationExtension","action":"cancel"})").accepted);
+    for (const auto* message : {
+        R"({"type":"stationExtension","action":"preview","stationId":0,"cars":8})",
+        R"({"type":"stationExtension","action":"preview","stationId":1.5,"cars":8})",
+        R"({"type":"stationExtension","action":"preview","stationId":1,"cars":7})",
+        R"({"type":"stationExtension","action":"preview","stationId":1,"cars":"8"})",
+        R"({"type":"stationExtension","action":"preview","stationId":1})",
+        R"({"type":"stationExtension","action":"apply","stationId":1,"cars":8})",
+        R"({"type":"stationExtension","action":"apply","stationId":1,"cars":8,"previewRevision":0})",
+        R"({"type":"stationExtension","action":"apply","stationId":1,"cars":8,"previewRevision":1.5})",
+        R"({"type":"stationExtension","action":"preview","stationId":1,"cars":8,"valid":true})",
+        R"({"type":"stationExtension","action":"preview","stationId":1,"cars":8,"cost":0})",
+        R"({"type":"stationExtension","action":"relocate","stationId":1,"cars":8})"})
+        CHECK(!validate_web_message(message).accepted);
 
     // A meltdown identifies a real generator; its radius and kind are native authority.
     CHECK(validate_web_message(R"({"type":"utilityFacility","kind":"NuclearPowerPlant"})").accepted);

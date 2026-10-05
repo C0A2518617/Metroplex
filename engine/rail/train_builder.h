@@ -3,6 +3,7 @@
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/rail/rail_network.h"
+#include "engine/rail/train_dimensions.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -28,8 +29,26 @@ struct TrainDocument {
     RailServiceId service_id = 0;
 };
 
+// Body end to body end, including the gaps between cars. Use this span to
+// centre rendered car bodies; the physical end couplers extend beyond it.
+[[nodiscard]] inline double train_formation_body_span(const TrainDocument& document) noexcept {
+    double length = 0.0;
+    for (const auto& car : document.cars) length += car.length;
+    if (!document.cars.empty())
+        length += train_coupling_gap_metres * static_cast<double>(document.cars.size() - 1U);
+    return length;
+}
+
+// Full physical envelope used for platform fit, block occupancy, and train
+// separation. An empty preview has neither bodies nor end couplers.
+[[nodiscard]] inline double train_formation_envelope_length(const TrainDocument& document) noexcept {
+    return document.cars.empty() ? 0.0 :
+        train_formation_body_span(document) + 2.0 * train_end_overhang_metres;
+}
+
 struct TrainRuntimeSpec {
     std::string name;
+    // End-to-end physical envelope, including gaps and both end couplers.
     double length = 0;
     double max_speed_kmh = 0;
     double acceleration = 0;

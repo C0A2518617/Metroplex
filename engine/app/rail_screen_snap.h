@@ -30,7 +30,7 @@ namespace metroplex::app {
     double best_pixels_squared = maximum_pixel_radius * maximum_pixel_radius;
     for (const auto& station : network.stations()) {
         if (station.elevation_mode != mode) continue;
-        const auto spec = rail::rail_station_layout_spec(station.layout);
+        const auto spec = rail::rail_station_spec(station);
         if (std::hypot(station.x - cursor_x, station.z - cursor_z) >
             spec.half_track_length + spec.footprint_width + 32.0) continue;
         for (const auto& port : network.station_ports(station.id)) {

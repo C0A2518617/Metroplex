@@ -2,9 +2,11 @@
 #include "engine/graphics/metro_view.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <thread>
 
@@ -29,6 +31,115 @@ void equal(const graphics::RoadRenderMesh& a, const graphics::RoadRenderMesh& b)
     require(a.vertices.empty() || std::memcmp(a.vertices.data(), b.vertices.data(),
         a.vertices.size() * sizeof(graphics::RoadRenderVertex)) == 0, "vertex bytes differ");
 }
+void station_guide_cache_tests(const terrain::TerrainHeightfield& terrain,
+    const transport::RoadNetworkSource& roads) {
+    rail::RailNetwork network;
+    const auto first_edge = network.build_track({1.0, 1.0, 8.0, 1.0}, terrain).edge;
+    const auto second_edge = network.build_track({8.0, 1.0, 15.0, 1.0}, terrain).edge;
+    require(first_edge && second_edge, "guide fixture tracks");
+    const std::array stations{
+        network.add_station(1.0, 1.0, "First", terrain),
+        network.add_station(8.0, 1.0, "Middle", terrain),
+        network.add_station(15.0, 1.0, "Last", terrain)};
+    const std::array route{first_edge, second_edge};
+    const auto service = network.create_service("Local", rail::RailServiceType::Local,
+        stations, route);
+    const auto depot = network.add_depot(1.0, 1.0, terrain, 16U);
+    require(service && depot && network.assign_depot(service, depot) &&
+        network.assign_trainsets(service, 3U) &&
+        network.set_service_state(service, rail::RailOperatingState::Active),
+        "guide fixture service");
+    network.tick(0U);
+
+    graphics::AsyncRailMesh worker;
+    const graphics::RoadRenderBounds bounds{-30.0, -30.0, 50.0, 30.0};
+    const auto lod = graphics::CorridorRenderLod::Near;
+    require(worker.prepare(network, roads, terrain), "guide initial scene");
+    const auto edit = [&](const auto& mutate, const char* message,
+                          bool display_only = false) {
+        const auto signature = graphics::rail_static_visual_signature(network);
+        const auto simulation_hash = network.state_hash();
+        require(worker.request(bounds, lod), "guide old scene request");
+        mutate();
+        if (display_only) require(network.state_hash() == simulation_hash,
+            "display-only edit changed simulation hash semantics");
+        require(graphics::rail_static_visual_signature(network) != signature, message);
+        require(worker.prepare(network, roads, terrain), message);
+        require(!drain(worker), "stale station guide published after edit");
+        require(worker.request(bounds, lod), "guide edited scene request");
+        const auto current = drain(worker);
+        require(current.has_value(), "edited guide result missing");
+        equal(current->mesh, graphics::build_rail_mesh(network, 0.0, &terrain,
+            &bounds, &roads, lod));
+        require(!worker.prepare(network, roads, terrain), "unchanged guide scene copied");
+    };
+    edit([&] { require(network.set_service_name(service, "Airport"), "rename service"); },
+        "service name did not invalidate", true);
+    edit([&] { require(network.set_service_display_name(service, "Fast"), "rename type"); },
+        "service display name did not invalidate", true);
+    edit([&] { require(network.set_line_name(service, "Metro"), "rename line"); },
+        "line name did not invalidate", true);
+    edit([&] { require(network.set_service_color(service, .9, .2, .1), "service color"); },
+        "service color did not invalidate", true);
+    edit([&] { require(network.assign_trainsets(service, 4U), "trainset allocation"); },
+        "assigned trainsets did not invalidate");
+    edit([&] {
+        const std::array<std::uint8_t, 3> pattern{1U, 0U, 1U};
+        require(network.set_service_pattern(service, pattern), "stopping pattern");
+    }, "stopping pattern did not invalidate");
+    edit([&] { require(network.set_service_state(service,
+        rail::RailOperatingState::Suspended), "suspend service"); },
+        "service suspension did not invalidate");
+    edit([&] { require(network.set_service_state(service,
+        rail::RailOperatingState::Active), "activate service"); },
+        "service activation did not invalidate");
+    edit([&] {
+        auto state = network.capture_persistent_state();
+        state.stations.front().name = "First renamed";
+        require(network.restore_persistent_state(state), "station rename restore");
+    }, "station name did not invalidate", true);
+    edit([&] {
+        auto state = network.capture_persistent_state();
+        state.stations.back().name = "Terminus renamed";
+        require(network.restore_persistent_state(state), "adjacent rename restore");
+    }, "adjacent station name did not invalidate", true);
+
+    const auto headway = [&](double minutes) {
+        auto state = network.capture_persistent_state();
+        state.services.front().headway_minutes = minutes;
+        require(network.restore_persistent_state(state), "headway restore");
+    };
+    edit([&] { headway(8.2); }, "advertised headway did not invalidate", true);
+    const auto same_bucket = [&](double minutes) {
+        const auto signature = graphics::rail_static_visual_signature(network);
+        headway(minutes);
+        require(graphics::rail_static_visual_signature(network) == signature,
+            "same displayed interval changed signature");
+        require(!worker.prepare(network, roads, terrain), "same interval copied scene");
+    };
+    same_bucket(8.9);
+    same_bucket(9.0);
+    edit([&] { headway(9.01); }, "integer interval boundary did not invalidate", true);
+    edit([&] { headway(999.0); }, "maximum interval did not invalidate", true);
+    same_bucket(1000.0);
+    edit([&] { headway(0.0); }, "unknown interval did not invalidate", true);
+    same_bucket(-1.0);
+    same_bucket(std::numeric_limits<double>::infinity());
+    same_bucket(std::numeric_limits<double>::quiet_NaN());
+
+    // Passenger demand and elapsed simulation time do not own static signs.
+    const auto signature = graphics::rail_static_visual_signature(network);
+    auto state = network.capture_persistent_state();
+    ++state.metrics.tick;
+    state.stations.front().usage += 100.0;
+    state.stations.front().waiting_passengers += 20.0;
+    state.services.front().ridership_per_hour += 100.0;
+    state.services.front().load_factor += .1;
+    require(network.restore_persistent_state(state), "operating stats restore");
+    require(graphics::rail_static_visual_signature(network) == signature,
+        "operating statistics changed static guide signature");
+    require(!worker.prepare(network, roads, terrain), "operating statistics copied scene");
+}
 }
 int main() {
     try {
@@ -40,6 +151,7 @@ int main() {
         (void)terrain.update_residency(100.0, 30.0, 8U);
         rail::RailNetwork rail;
         transport::RoadNetworkSource roads;
+        station_guide_cache_tests(terrain, roads);
         require(rail.build_track({0.0, 0.0, 100.0, 0.0}, terrain).success(), "track");
         graphics::RoadRenderBounds bounds{-20, -20, 120, 20};
         graphics::AsyncRailMesh worker;

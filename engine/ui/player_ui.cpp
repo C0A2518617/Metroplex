@@ -259,6 +259,29 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         break;
         }
     }
+    if (state.screen == UiScreen::City && state.tool == PlayerTool::Inspect &&
+        state.station_extension_available) {
+        layout.inspector_capture = {static_cast<float>(width) - 350.0F * s,
+            76.0F * s, 330.0F * s,
+            std::min(430.0F * s, static_cast<float>(height) - 250.0F * s)};
+        const auto& box = layout.inspector_capture;
+        constexpr std::array presets{3U, 8U, 10U, 12U, 15U};
+        constexpr std::array lengths{65.0, 165.0, 205.0, 245.0, 305.0};
+        constexpr std::array ids{UiControlId::StationExtend3, UiControlId::StationExtend8,
+            UiControlId::StationExtend10, UiControlId::StationExtend12, UiControlId::StationExtend15};
+        constexpr std::array<std::string_view, 5> labels{"3", "8", "10", "12", "15"};
+        for (std::size_t i = 0U; i < presets.size(); ++i)
+            add_control(layout, ids[i], {box.x + (12.0F + 62.0F * static_cast<float>(i)) * s,
+                box.y + box.height - 104.0F * s, 57.0F * s, 25.0F * s},
+                labels[i], labels[i], state.station_extension_active && state.station_extension_cars == presets[i],
+                lengths[i] > state.station_platform_length + 1.0e-6);
+        add_control(layout, UiControlId::StationExtendApply,
+            {box.x + 12.0F * s, box.y + box.height - 73.0F * s, 148.0F * s, 25.0F * s},
+            "+", "EXTEND", false, state.station_extension_active && state.station_extension_valid);
+        add_control(layout, UiControlId::StationExtendCancel,
+            {box.x + 170.0F * s, box.y + box.height - 73.0F * s, 148.0F * s, 25.0F * s},
+            "X", "CANCEL", false, state.station_extension_active);
+    }
     if (state.screen != UiScreen::City) {
         layout.controls.clear();
         layout.modal_backdrop = {0.0F, 0.0F, static_cast<float>(width), static_cast<float>(height)};
@@ -389,6 +412,7 @@ bool PlayerUiLayout::valid(std::uint32_t width, std::uint32_t height) const noex
         !context_panel.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !notification_panel.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !notification_capture.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !inspector_capture.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !corner_left.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !corner_right.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !data_panel.inside(static_cast<float>(width), static_cast<float>(height)) ||
@@ -411,7 +435,7 @@ std::optional<UiControlId> hit_test_player_ui(const PlayerUiLayout& layout, floa
     if (layout.modal_backdrop.contains(x, y)) return UiControlId::CaptureOnly;
     if (layout.top_nav.contains(x, y) || layout.left_rail.contains(x, y) || layout.corner_right.contains(x, y) ||
         layout.bottom_hud.contains(x, y) || layout.context_panel.contains(x, y) || layout.data_panel.contains(x, y) ||
-        layout.notification_capture.contains(x, y) || layout.news_dock.contains(x, y)) {
+        layout.notification_capture.contains(x, y) || layout.inspector_capture.contains(x, y) || layout.news_dock.contains(x, y)) {
         return UiControlId::CaptureOnly;
     }
     return {};
@@ -419,6 +443,13 @@ std::optional<UiControlId> hit_test_player_ui(const PlayerUiLayout& layout, floa
 
 std::string_view ui_control_name(UiControlId control) noexcept {
     switch (control) {
+    case UiControlId::StationExtend3: return "StationExtend3";
+    case UiControlId::StationExtend8: return "StationExtend8";
+    case UiControlId::StationExtend10: return "StationExtend10";
+    case UiControlId::StationExtend12: return "StationExtend12";
+    case UiControlId::StationExtend15: return "StationExtend15";
+    case UiControlId::StationExtendApply: return "StationExtendApply";
+    case UiControlId::StationExtendCancel: return "StationExtendCancel";
     case UiControlId::CaptureOnly: return "CaptureOnly";
     case UiControlId::ToggleDataPanel: return "DataViews";
     case UiControlId::Overview: return "MetroView";
@@ -594,6 +625,13 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     case UiControlId::RailStationSurface: return "Surface Station";
     case UiControlId::RailStationElevated: return "Elevated Station";
     case UiControlId::RailStationUnderground: return "Underground Station";
+    case UiControlId::StationExtend3: return "Preview 3-car station extension";
+    case UiControlId::StationExtend8: return "Preview 8-car station extension";
+    case UiControlId::StationExtend10: return "Preview 10-car station extension";
+    case UiControlId::StationExtend12: return "Preview 12-car station extension";
+    case UiControlId::StationExtend15: return "Preview 15-car station extension";
+    case UiControlId::StationExtendApply: return "Apply station extension";
+    case UiControlId::StationExtendCancel: return "Cancel station extension preview";
     case UiControlId::RailStationLocal: return "Local Station (3 cars, 2 platforms, 2 tracks)";
     case UiControlId::RailStationCentral: return "Central Station (10 cars, 2 platforms, 4 tracks)";
     case UiControlId::RailDepot: return "Depot";
@@ -680,6 +718,10 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::RailTrack: return UiIcon::Rail;
     case UiControlId::RailTrackSingle: case UiControlId::RailTrackDouble:
     case UiControlId::RailTrackElevated: case UiControlId::RailTrackUnderground: return UiIcon::Rail;
+    case UiControlId::StationExtend3: case UiControlId::StationExtend8:
+    case UiControlId::StationExtend10: case UiControlId::StationExtend12:
+    case UiControlId::StationExtend15: case UiControlId::StationExtendApply:
+    case UiControlId::StationExtendCancel:
     case UiControlId::RailStation: return UiIcon::Station;
     case UiControlId::RailStationSurface: case UiControlId::RailStationElevated:
     case UiControlId::RailStationUnderground: case UiControlId::RailStationLocal:

@@ -6,6 +6,7 @@
 #include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/rail/station_builder.h"
 #include "engine/rail/train_builder.h"
+#include "shaders/station_material.h"
 
 #include <cstddef>
 #include <array>
@@ -28,6 +29,9 @@ inline constexpr std::uint32_t rail_ballast_marker = 1U << 15U;
 inline constexpr std::uint32_t rail_oxidized_steel_marker = 1U << 14U;
 inline constexpr std::uint32_t rail_sleeper_marker = 1U << 13U;
 inline constexpr std::uint32_t rail_slab_marker = 1U << 12U;
+// Presentation-only catenary fittings, interpreted only with track traffic21.
+// Bit0 remains the boarding-deck marker in the separate station traffic29 tag.
+inline constexpr std::uint32_t rail_catenary_detail_marker = 1U << 0U;
 // Formation-relative construction datums. Ballast/slab prisms include buried
 // foundations; their visible upper surface shares the same +4 cm datum.
 inline constexpr double rail_bed_surface_height = .04;
@@ -76,6 +80,19 @@ inline constexpr std::uint32_t rail_station_seated_marker = 1U << 19U;
 inline constexpr std::uint32_t rail_station_exchange_marker = 1U << 18U;
 inline constexpr std::uint32_t rail_station_civic_detail_marker = 1U << 22U;
 inline constexpr std::uint32_t rail_station_display_surface = 8U;
+inline constexpr std::uint32_t rail_station_painted_metal_surface = 9U;
+inline constexpr std::uint32_t rail_station_wood_surface = 10U;
+// Untextured, non-emissive sign paint keeps the rail shader's matte finish.
+inline constexpr std::uint32_t rail_station_matte_sign_surface = 11U;
+// Photo-inspired finishes occupy only the station surface byte; they never
+// claim actor/asset marker bits or change authored materials. UVs are metres:
+// edge/roof x=along, y=across; wall x=along, y=down from coping. Asphalt keeps
+// the existing light-pool coordinates x=across, y=along.
+inline constexpr std::uint32_t rail_station_edge_plate_surface = station_material_edge_plate;
+inline constexpr std::uint32_t rail_station_weathered_concrete_surface = station_material_weathered_concrete;
+inline constexpr std::uint32_t rail_station_asphalt_surface = station_material_asphalt;
+inline constexpr std::uint32_t rail_station_mirror_surface = station_material_mirror;
+inline constexpr std::uint32_t rail_station_roof_panel_surface = station_material_roof_panel;
 // Name lettering is independently measurable from station/car structure.
 // Train lettering also carries display surface 4 for daylight LED emission.
 inline constexpr std::uint32_t rail_name_text_marker = 1U << 16U;
@@ -92,6 +109,48 @@ inline constexpr std::uint32_t rail_train_cab_glass_surface = 5U;
 inline constexpr std::uint32_t rail_train_front_glass_surface = 6U;
 // Vehicle poses use the track bed datum. Steel running surfaces sit above it.
 inline constexpr double rail_train_contact_height = .220;
+// Generic car doorway and boarding slab share one formation-relative datum.
+// Authored station recipes and LegacyCompact keep their established geometry.
+inline constexpr double rail_train_door_sill_height = 1.02;
+inline constexpr double rail_station_boarding_height =
+    rail_train_contact_height + rail_train_door_sill_height;
+[[nodiscard]] constexpr double rail_station_boarding_surface_height(
+    rail::RailStationLayout layout) noexcept {
+    return layout == rail::RailStationLayout::LegacyCompact ? .08 :
+        rail_station_boarding_height;
+}
+// Low bits are unused by the non-authored traffic=29 material path. Keep
+// these distinct from the pane variation byte (bits8..15) and actor tags.
+inline constexpr std::uint32_t rail_station_boarding_deck_marker = 1U << 0U;
+inline constexpr std::uint32_t rail_station_access_marker = 1U << 1U;
+inline constexpr std::uint32_t rail_station_platform_furniture_marker = 1U << 2U;
+inline constexpr std::uint32_t rail_station_equipment_marker = 1U << 3U;
+inline constexpr std::uint32_t rail_station_sign_structure_marker = 1U << 4U;
+// Generic side-platform rear/end enclosure, separate from boarding furniture.
+// Bit 5 has no shader meaning on the non-authored station material path.
+inline constexpr std::uint32_t rail_station_boundary_marker = 1U << 5U;
+// Ordinary Local canopy experiments. Bits 6/7 have no meaning without the
+// authored/ground bit 30, which these non-authored station vertices never set.
+// Bit 17 denotes running steel only for track traffic=21, not station traffic=29.
+inline constexpr std::uint32_t rail_station_h_column_marker = 1U << 6U;
+inline constexpr std::uint32_t rail_station_bolt_head_marker = 1U << 7U;
+inline constexpr std::uint32_t rail_station_hanging_guide_marker = 1U << 17U;
+struct RailStationServiceGuide {
+    bool active = false;
+    std::string line_name;
+    std::string adjacent_stop;
+    std::string interval_label;
+    std::array<float,3> color{.20F,.38F,.46F};
+};
+// Static service information, never a departure clock or live arrival estimate.
+[[nodiscard]] RailStationServiceGuide rail_station_service_guide(
+    const rail::RailNetwork& network, const rail::RailStation& station, unsigned platform);
+static_assert(((rail_station_boarding_deck_marker | rail_station_access_marker |
+    rail_station_platform_furniture_marker | rail_station_equipment_marker |
+    rail_station_sign_structure_marker | rail_station_boundary_marker |
+    rail_station_h_column_marker | rail_station_bolt_head_marker |
+    rail_station_hanging_guide_marker) &
+    rail_station_glass_variation_mask) == 0U);
 
 // Resolves the bed datum used by a rendered train to the same surface profile
 // as its visible track. One resolver per overlay build caches each used edge;
@@ -153,7 +212,8 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadRenderBounds* render_bounds = nullptr,
     const transport::RoadNetworkSource* roads = nullptr,
-    CorridorRenderLod lod = CorridorRenderLod::Near);
+    CorridorRenderLod lod = CorridorRenderLod::Near,
+    bool static_station_information = true);
 
 // Moving service trains are deliberately separate from build_rail_mesh(). The
 // supplied runtime is the same fixed-tick authority used for platform entry,

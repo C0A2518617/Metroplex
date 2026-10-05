@@ -871,8 +871,8 @@ void draw_news(Canvas& canvas, const PlayerUiLayout& layout,
     }
 }
 
-void draw_inspector(Canvas& canvas,
-    const PlayerUiPresentation& presentation, float scale) {
+void draw_inspector(Canvas& canvas, const PlayerUiLayout& layout, const PlayerUiState& state,
+    const PlayerUiPresentation& presentation, float scale, DrawnControls& drawn) {
     if (presentation.management_rows.empty()) return;
     const UiRect inspector{
         canvas.width - 350.0F * scale, 76.0F * scale,
@@ -896,7 +896,7 @@ void draw_inspector(Canvas& canvas,
         inspector.width - 2.0F * scale,
         std::max(1.0F, scale)}, line);
     const std::size_t shown =
-        std::min<std::size_t>(presentation.management_rows.size(), 11U);
+        std::min<std::size_t>(presentation.management_rows.size(), state.station_extension_available ? 8U : 11U);
     for (std::size_t index = 0U; index < shown; ++index) {
         const float row_y = inspector.y +
             (57.0F + 31.0F * static_cast<float>(index)) * scale;
@@ -916,6 +916,24 @@ void draw_inspector(Canvas& canvas,
             ascii_text(presentation.management_rows[index].value, 22U),
             0.88F * scale, text);
     }
+    if (state.station_extension_available) {
+        for (const auto& control : layout.controls) {
+            if (control.id < UiControlId::StationExtend3 || control.id > UiControlId::StationExtendCancel ||
+                !drawn.take(control.id)) continue;
+            draw_control(canvas, control, scale, state.category, ControlLook::Wide);
+        }
+        const auto cost = state.station_extension_active ?
+            "EXTEND " + compact_number(presentation.station_extension_cost, true) : "PREVIEW LENGTH (CARS)";
+        label(canvas, inspector.x + 14.0F * scale,
+            inspector.y + inspector.height - 121.0F * scale, cost, 0.74F * scale, muted);
+        const auto feedback = ascii_text(presentation.station_extension_feedback, 88U);
+        label(canvas, inspector.x + 12.0F * scale,
+            inspector.y + inspector.height - 41.0F * scale, feedback.substr(0U, 44U), 0.64F * scale,
+            state.station_extension_active && !state.station_extension_valid ? warn : muted);
+        if (feedback.size() > 44U) label(canvas, inspector.x + 12.0F * scale,
+            inspector.y + inspector.height - 25.0F * scale, feedback.substr(44U), 0.64F * scale, muted);
+    }
+
 }
 
 void draw_tutorial(Canvas& canvas, const PlayerUiLayout& layout,
@@ -1031,7 +1049,7 @@ void draw_city_shell(Canvas& canvas, const PlayerUiLayout& layout,
     draw_bottom_hud(canvas, layout, state, presentation, scale, drawn);
     draw_context_panel(canvas, layout, state, presentation, scale, drawn);
     draw_news(canvas, layout, presentation, scale, drawn);
-    if (allow_inspector) draw_inspector(canvas, presentation, scale);
+    if (allow_inspector) draw_inspector(canvas, layout, state, presentation, scale, drawn);
     draw_tutorial(canvas, layout, state, presentation, scale, drawn);
     draw_perf(canvas, presentation, scale);
 }

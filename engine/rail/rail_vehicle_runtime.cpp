@@ -22,6 +22,19 @@ const RailService* find_service(const RailNetwork& network, RailServiceId id) no
     return found == network.services().end() ? nullptr : &*found;
 }
 
+const RailStation* find_station(const RailNetwork& network, RailStationId id) noexcept {
+    const auto found = std::find_if(network.stations().begin(), network.stations().end(),
+        [id](const RailStation& station) { return station.id == id; });
+    return found == network.stations().end() ? nullptr : &*found;
+}
+
+bool formation_fits_platform(const RailStation& station, double length) noexcept {
+    // Compact legacy stations predate physical platform envelopes. Preserve
+    // their existing save/fixture semantics, as the service opening check does.
+    return (station.layout == RailStationLayout::LegacyCompact && station.platform_length_metres == 0.0) ||
+        length <= rail_station_spec(station).platform_length + 1.0e-6;
+}
+
 const RailEdge* find_edge(const RailNetwork& network, RailEdgeId id) noexcept {
     const auto found = std::find_if(network.edges().begin(), network.edges().end(),
         [id](const RailEdge& edge) { return edge.id == id; });
@@ -220,6 +233,8 @@ std::string_view rail_vehicle_bind_status_message(RailVehicleBindStatus status) 
         return "A rail route edge has invalid geometry or a speed limit of zero.";
     case RailVehicleBindStatus::RouteDisconnected:
         return "The ordered rail route contains disconnected edges.";
+    case RailVehicleBindStatus::PlatformTooShortForFormation:
+        return "A station platform is too short for the train formation.";
     }
     return "Unknown rail vehicle binding error.";
 }
@@ -416,6 +431,18 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
         const auto resolved = network.resolve_service_stop(requested);
         if (!resolved) {
             result.status = RailVehicleBindStatus::InvalidStoppingPattern;
+            return result;
+        }
+        const auto* station = find_station(network, resolved->station_id);
+        if (station == nullptr) {
+            result.status = RailVehicleBindStatus::InvalidStoppingPattern;
+            return result;
+        }
+        if (!formation_fits_platform(*station, motion.train_length_metres)) {
+            result.status = RailVehicleBindStatus::PlatformTooShortForFormation;
+            result.station_id = station->id;
+            result.required_metres = motion.train_length_metres;
+            result.available_metres = rail_station_spec(*station).platform_length;
             return result;
         }
         resolved_stop_points.push_back(*resolved);
@@ -885,7 +912,8 @@ std::vector<RailVehicleStopEstimate> RailVehicleRuntime::station_timeline(
     const auto* service = find_service(network, state.service_id);
     if (service == nullptr || service->state != RailOperatingState::Active ||
         state.route_index >= plan.segments.size() ||
-        service->route_edges != plan.source_route_edges) return result;
+        service->route_edges != plan.source_route_edges ||
+        !plan_matches_service(network, plan, *service)) return result;
     const auto& segment = plan.segments[state.route_index];
     const double cap = std::min(limited_speed_mps(plan.motion.maximum_speed_kmh),
         segment.maximum_speed_metres_per_second);
@@ -903,6 +931,8 @@ std::vector<RailVehicleStopEstimate> RailVehicleRuntime::station_timeline(
         if (plan.source_stopping_pattern[i] == 0U) continue;
         RailVehicleStopEstimate row{};
         row.station_id = plan.source_stops[i];
+        row.track_index = plan.public_edges_are_double_track_centrelines ?
+            state.trainset_index & 1U : plan.source_stop_points[i].track_index;
         if (pose.dwelling && row.station_id == state.dwelling_station_id) {
             row.status = RailVehicleStopStatus::Current;
             row.eta_seconds = 0.0;
@@ -1049,6 +1079,9 @@ bool RailVehicleRuntime::plan_matches_service(const RailNetwork& network,
         }
         const auto resolved = network.resolve_service_stop(requested);
         if (!resolved || !(*resolved == plan.source_stop_points[index])) return false;
+        const auto* station = find_station(network, resolved->station_id);
+        if (station == nullptr || !formation_fits_platform(*station,
+                plan.motion.train_length_metres)) return false;
     }
     return true;
 }

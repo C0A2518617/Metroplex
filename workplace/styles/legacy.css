@@ -492,6 +492,38 @@ button.status {
 .inspection-meter i.warning { background:var(--warn); }
 .inspection-meter i.critical { background:var(--danger); }
 .inspection-sections { display:grid; gap:11px; }
+.station-extension { margin:0 0 12px; padding:10px; border:1px solid #48788b; background:rgba(23,54,70,.45); }
+.station-extension[hidden], .station-extension [hidden] { display:none; }
+.station-extension h3 { margin:0 0 7px; color:#b7ecff; font-size:12px; }
+.station-extension p { margin:7px 0; font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.station-extension-presets { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
+.station-extension button { min-height:30px; padding:5px 3px; color:#d9f5ff; background:#173646; border:1px solid #48788b; font:inherit; font-size:11px; cursor:pointer; }
+.station-extension button[aria-pressed="true"] { background:#245c74; border-color:#9ce4ff; }
+.station-extension button:focus-visible { outline:2px solid #b7ecff; outline-offset:2px; }
+.station-extension button:hover:not(:disabled) { background:#245c74; }
+.station-extension button:disabled { opacity:.4; cursor:not-allowed; }
+.station-extension-actions { display:flex; gap:6px; margin-top:9px; }
+.station-extension-actions button { flex:1; }
+.station-extension-reason { color:var(--warn); }
+.station-extension-services { display:grid; gap:8px; margin:10px 0; }
+.station-extension-service { padding:8px; border:1px solid #48788b; background:rgba(0,0,0,.12); }
+.station-extension-service > strong, .station-extension-service > span { display:block; font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.station-extension-service > div { display:flex; gap:5px; margin-top:5px; }
+.station-extension-service button { flex:1; }
+#stationExtensionIdentity { color:var(--muted); font-size:10px; }
+.station-module-slots { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; }
+.station-module-slots button { padding:8px 5px; white-space:normal; overflow-wrap:anywhere; }
+.station-module-installed { display:grid; gap:5px; margin-top:8px; }
+.station-module-installation { display:flex; align-items:center; gap:6px; padding:6px; border:1px solid #48788b; }
+.station-module-installation span { flex:1; min-width:0; font-size:11px; overflow-wrap:anywhere; }
+.station-module-installation button { padding:5px 7px; }
+.station-modules .station-module-warning { padding:8px; border:1px solid var(--warn); color:var(--warn); }
+#stationModulesRules, #stationModulesBuiltins { color:var(--muted); font-size:10px; }
+.station-concourse { margin:0 0 12px; padding:9px 10px; border:1px solid var(--line); }
+.station-concourse[hidden] { display:none; }
+.station-concourse h3 { margin:0 0 5px; font-size:11px; }
+.station-concourse p { margin:0; color:var(--muted); font-size:11px; line-height:1.5; }
+
 .inspection-section h3 { margin:0 0 5px; color:#93aab5; font-size:9px; letter-spacing:.11em; text-transform:uppercase; }
 .inspection-section.analysis h3 { color:#78d7f1; }
 .inspection-rows { margin:0; border:1px solid rgba(113,140,151,.38); }

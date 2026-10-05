@@ -19,9 +19,10 @@
 namespace metroplex::persistence {
 namespace {
 
-// Same bytes as v12; v13 permits stable sparse train identities after deletion.
-// Older dense-index readers cannot restore those identities safely.
-constexpr std::uint32_t current_rail_section_version = 13U;
+// v13 permits stable sparse train identities after deletion; v14 appends the
+// explicit civic station presentation that older renderers inferred from names.
+// v15 appends an independent platform length; zero preserves old layout defaults.
+constexpr std::uint32_t current_rail_section_version = 16U;
 
 class Writer {
 public:
@@ -1903,7 +1904,10 @@ void write_rail(Writer& w, const WorldSaveState& state) {
     write_count(w, s.edges);
     for (const auto& v : s.edges) { w.u64(v.id); w.u64(v.from); w.u64(v.to); w.f64(v.length); w.f64(v.maximum_grade); w.f64(v.maximum_speed_kmh); w.f64(v.capacity_paths_per_hour); w.u8(static_cast<std::uint8_t>(v.elevation_mode)); w.boolean(v.crosses_water); w.boolean(v.enabled); w.f64(v.service_usage); w.f64(v.volume_capacity_ratio); w.boolean(v.station_internal); w.u64(v.station_id); w.u8(v.station_track_index); }
     write_count(w, s.stations);
-    for (const auto& v : s.stations) { w.u64(v.id); w.string(v.name); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.platforms); w.f64(v.platform_capacity); w.f64(v.passenger_capacity); w.f64(v.access); w.u8(static_cast<std::uint8_t>(v.elevation_mode)); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.f64(v.waiting_passengers); w.f64(v.usage); write_station_document_revision(w, v.document_revision); w.u8(static_cast<std::uint8_t>(v.layout)); w.f64(v.heading_radians); }
+    for (const auto& v : s.stations) { w.u64(v.id); w.string(v.name); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.platforms); w.f64(v.platform_capacity); w.f64(v.passenger_capacity); w.f64(v.access); w.u8(static_cast<std::uint8_t>(v.elevation_mode)); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.f64(v.waiting_passengers); w.f64(v.usage); write_station_document_revision(w, v.document_revision); w.u8(static_cast<std::uint8_t>(v.layout)); w.f64(v.heading_radians); w.boolean(v.civic_concourse); w.f64(v.platform_length_metres);
+        w.u64(v.next_module_id); write_count(w, v.modules);
+        for (const auto& module : v.modules) { w.u64(module.id); w.u8(static_cast<std::uint8_t>(module.kind)); w.u32(module.slot_id); w.u32(module.definition_revision); }
+    }
     write_count(w, s.depots);
     for (const auto& v : s.depots) { w.u64(v.id); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.trainset_capacity); w.u32(v.assigned_trainsets); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.boolean(v.enabled); w.f64(v.heading_radians); }
     write_count(w, s.services);
@@ -1936,7 +1940,24 @@ bool read_rail(Reader& r, WorldSaveState& state, std::uint32_t section_version) 
             (section_version < 6U || (r.u8(layout) &&
                 layout <= static_cast<std::uint8_t>(rail::RailStationLayout::CorridorThreeCar))) &&
             (section_version < 7U || r.f64(v.heading_radians)) &&
-            (v.layout = static_cast<rail::RailStationLayout>(layout), true);
+            // Older renderers inferred civic geometry from the label. Migrate
+            // that presentation once; subsequent renames never change it.
+            (section_version < 14U ?
+                (v.civic_concourse = v.name.find("Central") != std::string::npos, true) :
+                r.boolean(v.civic_concourse)) &&
+            (section_version < 15U ? (v.platform_length_metres = 0.0, true) :
+                (r.f64(v.platform_length_metres) &&
+                    rail::rail_station_valid_platform_length(v.platform_length_metres))) &&
+            (v.layout = static_cast<rail::RailStationLayout>(layout), true) &&
+            (section_version < 16U || (r.u64(v.next_module_id) &&
+                read_vector(r, v.modules, rail::rail_station_module_slot_count,
+                    [&r](Reader&, rail::RailStationModuleInstance& module) {
+                        std::uint8_t kind{};
+                        return r.u64(module.id) && r.u8(kind) &&
+                            kind <= static_cast<std::uint8_t>(rail::RailStationModuleKind::ElevatorSet) &&
+                            (module.kind = static_cast<rail::RailStationModuleKind>(kind), true) &&
+                            r.u32(module.slot_id) && r.u32(module.definition_revision);
+                    }))) && rail::rail_station_validate_modules(v);
     })) return false;
     if (!read_vector(r, s.depots, 1'000'000ULL, [&r, section_version](Reader&, rail::RailDepot& v) { return r.u64(v.id) && r.f64(v.x) && r.f64(v.z) && r.f64(v.elevation) && r.u32(v.trainset_capacity) && r.u32(v.assigned_trainsets) && read_vector(r, v.connected_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && r.boolean(v.enabled) && (section_version < 7U || r.f64(v.heading_radians)); })) return false;
     if (!read_vector(r, s.services, 1'000'000ULL, [&r, section_version](Reader&, rail::RailService& v) { std::uint8_t type{}, state{}; return r.u64(v.id) && r.string(v.name) && r.u8(type) && type <= static_cast<std::uint8_t>(section_version >= 12U ? rail::RailServiceType::Custom : rail::RailServiceType::Freight) && (v.type = static_cast<rail::RailServiceType>(type), true) && r.u8(state) && state <= static_cast<std::uint8_t>(rail::RailOperatingState::DepotUnavailable) && (v.state = static_cast<rail::RailOperatingState>(state), true) && r.u64(v.depot_id) && read_vector(r, v.route_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && read_vector(r, v.stops, 1'000'000ULL, [&r](Reader&, rail::RailStationId& id) { return r.u64(id); }) && (section_version < 2U || read_vector(r, v.stop_points, 1'000'000ULL, [&r](Reader&, rail::RailServiceStop& stop) { return r.u64(stop.station_id) && r.u64(stop.stop_node_id) && r.u32(stop.track_index); })) && read_vector(r, v.stopping_pattern, 1'000'000ULL, [&r](Reader&, bool& stop) { return r.boolean(stop); }) && r.u32(v.assigned_trainsets) && r.f64(v.color_r) && r.f64(v.color_g) && r.f64(v.color_b) && r.f64(v.cycle_time_minutes) && r.f64(v.headway_minutes) && r.f64(v.frequency_per_hour) && r.f64(v.capacity_per_hour) && r.f64(v.ridership_per_hour) && r.f64(v.waiting_time_minutes) && r.f64(v.load_factor) && r.f64(v.operating_cost_per_hour) && (section_version < 4U || read_asset_revision(r, v.vehicle_asset)) && (section_version < 10U || (r.f64(v.motion.train_length_metres) && r.f64(v.motion.maximum_speed_kmh) && r.f64(v.motion.acceleration_metres_per_second_squared) && r.f64(v.motion.deceleration_metres_per_second_squared) && r.u32(v.vehicle_capacity))) && (section_version < 11U ? (v.line_id = v.id, v.fare = 2.5, true) : (r.u64(v.line_id) && r.f64(v.fare))) && (section_version < 12U || r.string(v.display_name)); })) return false;
@@ -1964,6 +1985,23 @@ bool read_rail(Reader& r, WorldSaveState& state, std::uint32_t section_version) 
         if (!r.boolean(state.has_generic_rail_vehicles)) return false;
         if (state.has_generic_rail_vehicles &&
             !read_rail_vehicle_runtime(r, state.generic_rail_vehicles)) return false;
+    }
+    if (section_version < 14U) {
+        // This exact signature identifies the old built-in three-car fleet.
+        // Custom/authored formations cannot be inferred from a saved length;
+        // leave them alone rather than adding couplers twice to unknown data.
+        const auto migrate_generic_motion = [](rail::RailVehicleMotionSpec& motion) {
+            if (motion.train_length_metres == 58.89 &&
+                motion.maximum_speed_kmh == 100.0 &&
+                motion.acceleration_metres_per_second_squared == 1.0 &&
+                motion.deceleration_metres_per_second_squared == 1.3)
+                motion = rail::default_rail_service_motion_spec;
+        };
+        for (auto& service : s.services)
+            if (service.vehicle_asset.id == assets::AssetUuid{})
+                migrate_generic_motion(service.motion);
+        for (auto& binding : state.generic_rail_vehicles.bindings)
+            migrate_generic_motion(binding.motion);
     }
     if (section_version < 13U) {
         const auto dense_legacy_ids = [](const rail::RailVehicleRuntimePersistentState& fleet) {

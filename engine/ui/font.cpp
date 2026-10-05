@@ -11,6 +11,10 @@
 #include <Windows.h>
 #include <dwrite.h>
 #include <wrl/client.h>
+#elif defined(METROPLEX_HAS_FREETYPE_FONT)
+#include <fontconfig/fontconfig.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
 #endif
 
 namespace metroplex::ui {
@@ -94,6 +98,18 @@ struct UiFontSystem::Impl {
     std::uint16_t primary_metrics_em = 2048U;
     std::uint16_t japanese_metrics_em = 2048U;
     bool com_initialized = false;
+#elif defined(METROPLEX_HAS_FREETYPE_FONT)
+    FT_Library library = nullptr;
+    FT_Face primary = nullptr;
+    FT_Face japanese = nullptr;
+    FcConfig* font_config = nullptr;
+
+    ~Impl() {
+        if (japanese) FT_Done_Face(japanese);
+        if (primary) FT_Done_Face(primary);
+        if (library) FT_Done_FreeType(library);
+        if (font_config) FcConfigDestroy(font_config);
+    }
 #endif
     std::uint32_t pen_x = 2U;
     std::uint32_t pen_y = 2U;
@@ -176,6 +192,56 @@ bool choose_face_from_system_file(IDWriteFactory* factory, std::span<const wchar
 }
 
 } // namespace
+#elif defined(METROPLEX_HAS_FREETYPE_FONT)
+namespace {
+
+// Match installed faces rather than assuming a font path or treating a Latin
+// font returned by Fontconfig as Japanese-capable. The charset and the actual
+// FreeType glyph indices must both cover the requested sample characters.
+bool choose_system_face(FcConfig* config, FT_Library library, const char* language,
+    std::span<const std::uint32_t> required, FT_UInt pixel_size,
+    FT_Face& face, std::string& selected) {
+    if (!config || !library) return false;
+    const auto pattern_deleter = [](FcPattern* value) { FcPatternDestroy(value); };
+    const auto charset_deleter = [](FcCharSet* value) { FcCharSetDestroy(value); };
+    std::unique_ptr<FcPattern, decltype(pattern_deleter)> pattern(FcPatternCreate(), pattern_deleter);
+    std::unique_ptr<FcCharSet, decltype(charset_deleter)> charset(FcCharSetCreate(), charset_deleter);
+    if (!pattern || !charset) return false;
+    for (const auto cp : required) FcCharSetAddChar(charset.get(), cp);
+    FcPatternAddString(pattern.get(), FC_FAMILY, reinterpret_cast<const FcChar8*>("sans-serif"));
+    FcPatternAddString(pattern.get(), FC_LANG, reinterpret_cast<const FcChar8*>(language));
+    FcPatternAddInteger(pattern.get(), FC_WEIGHT, FC_WEIGHT_REGULAR);
+    FcPatternAddInteger(pattern.get(), FC_SLANT, FC_SLANT_ROMAN);
+    FcPatternAddBool(pattern.get(), FC_SCALABLE, FcTrue);
+    FcPatternAddCharSet(pattern.get(), FC_CHARSET, charset.get());
+    FcConfigSubstitute(config, pattern.get(), FcMatchPattern);
+    FcDefaultSubstitute(pattern.get());
+    FcResult result = FcResultNoMatch;
+    std::unique_ptr<FcPattern, decltype(pattern_deleter)> match(
+        FcFontMatch(config, pattern.get(), &result), pattern_deleter);
+    if (!match) return false;
+    FcChar8* file = nullptr;
+    FcChar8* family = nullptr;
+    int face_index = 0;
+    if (FcPatternGetString(match.get(), FC_FILE, 0, &file) != FcResultMatch) return false;
+    FcPatternGetInteger(match.get(), FC_INDEX, 0, &face_index);
+    FT_Face candidate = nullptr;
+    if (FT_New_Face(library, reinterpret_cast<const char*>(file), face_index, &candidate) != 0) return false;
+    const bool supported = FT_Select_Charmap(candidate, FT_ENCODING_UNICODE) == 0 &&
+        FT_Set_Pixel_Sizes(candidate, 0U, pixel_size) == 0 &&
+        std::all_of(required.begin(), required.end(), [candidate](std::uint32_t cp) {
+            return FT_Get_Char_Index(candidate, cp) != 0U;
+        });
+    if (!supported) { FT_Done_Face(candidate); return false; }
+    face = candidate;
+    if (FcPatternGetString(match.get(), FC_FAMILY, 0, &family) == FcResultMatch)
+        selected = reinterpret_cast<const char*>(family);
+    else
+        selected = candidate->family_name ? candidate->family_name : "system font";
+    return true;
+}
+
+} // namespace
 #endif
 
 UiFontSystem& UiFontSystem::instance() {
@@ -221,9 +287,29 @@ UiFontSystem::UiFontSystem() : impl_(std::make_unique<Impl>()), atlas_(std::make
         atlas_->descent = static_cast<float>(metrics.descent) * scale;
         atlas_->line_height = static_cast<float>(metrics.ascent + metrics.descent + metrics.lineGap) * scale;
     }
+#elif defined(METROPLEX_HAS_FREETYPE_FONT)
+    if (FT_Init_FreeType(&impl_->library) == 0) {
+        impl_->font_config = FcInitLoadConfigAndFonts();
+        constexpr std::uint32_t latin[] = {'M', '0', ' '};
+        constexpr std::uint32_t japanese[] = {0x3042U, 0x30A2U, 0x99C5U}; // あア駅
+        const auto pixels = static_cast<FT_UInt>(atlas_->canonical_size);
+        choose_system_face(impl_->font_config, impl_->library, "en", latin, pixels,
+            impl_->primary, atlas_->primary_family);
+        choose_system_face(impl_->font_config, impl_->library, "ja", japanese, pixels,
+            impl_->japanese, atlas_->japanese_family);
+    }
+    if (atlas_->primary_family.empty()) atlas_->primary_family = "unavailable";
+    if (atlas_->japanese_family.empty()) atlas_->japanese_family = "unavailable";
+    const auto metrics_face = impl_->primary ? impl_->primary : impl_->japanese;
+    if (metrics_face) {
+        const auto& metrics = metrics_face->size->metrics;
+        atlas_->ascent = static_cast<float>(metrics.ascender) / 64.0F;
+        atlas_->descent = -static_cast<float>(metrics.descender) / 64.0F;
+        atlas_->line_height = static_cast<float>(metrics.height) / 64.0F;
+    }
 #else
-    atlas_->primary_family = "Built-in fallback";
-    atlas_->japanese_family = atlas_->primary_family;
+    atlas_->primary_family = "Metric-only fallback";
+    atlas_->japanese_family = "unavailable";
 #endif
     // Space is deliberately seeded so measurement remains stable before the
     // first visible glyph is requested.
@@ -320,9 +406,64 @@ void UiFontSystem::ensure_codepoint(std::uint32_t codepoint) {
         ++atlas_->generation;
         return;
     }
+#elif defined(METROPLEX_HAS_FREETYPE_FONT)
+    FT_Face selected_face = impl_->primary;
+    FT_UInt index = selected_face ? FT_Get_Char_Index(selected_face, codepoint) : 0U;
+    if (index == 0U && impl_->japanese) {
+        selected_face = impl_->japanese;
+        index = FT_Get_Char_Index(selected_face, codepoint);
+    }
+    if (selected_face && index != 0U && FT_Load_Glyph(selected_face, index, FT_LOAD_DEFAULT) == 0 &&
+        FT_Render_Glyph(selected_face->glyph, FT_RENDER_MODE_NORMAL) == 0) {
+        const auto& slot = *selected_face->glyph;
+        const auto& bitmap = slot.bitmap;
+        glyph.advance = static_cast<float>(slot.advance.x) / 64.0F;
+        const auto width = bitmap.width;
+        const auto height = bitmap.rows;
+        if (bitmap.buffer && width > 0U && height > 0U && width + 4U < atlas_->width &&
+            height + 4U < atlas_->height &&
+            (bitmap.pixel_mode == FT_PIXEL_MODE_GRAY || bitmap.pixel_mode == FT_PIXEL_MODE_MONO)) {
+            if (impl_->pen_x + width + 2U >= atlas_->width) {
+                impl_->pen_x = 2U; impl_->pen_y += impl_->row_height + 2U; impl_->row_height = 0U;
+            }
+            if (impl_->pen_y + height + 2U < atlas_->height) {
+                for (std::uint32_t y = 0U; y < height; ++y) {
+                    const auto row = bitmap.pitch >= 0 ? y : height - 1U - y;
+                    const auto* source = bitmap.buffer + static_cast<std::size_t>(row) *
+                        static_cast<std::size_t>(std::abs(bitmap.pitch));
+                    auto* destination = atlas_->pixels.data() +
+                        static_cast<std::size_t>(impl_->pen_y + y) * atlas_->width + impl_->pen_x;
+                    for (std::uint32_t x = 0U; x < width; ++x) {
+                        if (bitmap.pixel_mode == FT_PIXEL_MODE_MONO)
+                            destination[x] = (source[x / 8U] & (0x80U >> (x % 8U))) != 0U ? 255U : 0U;
+                        else
+                            destination[x] = static_cast<std::uint8_t>(static_cast<unsigned>(source[x]) *
+                                255U / std::max(1U, static_cast<unsigned>(bitmap.num_grays) - 1U));
+                    }
+                }
+                glyph.u0 = static_cast<float>(impl_->pen_x) / static_cast<float>(atlas_->width);
+                glyph.v0 = static_cast<float>(impl_->pen_y) / static_cast<float>(atlas_->height);
+                glyph.u1 = static_cast<float>(impl_->pen_x + width) / static_cast<float>(atlas_->width);
+                glyph.v1 = static_cast<float>(impl_->pen_y + height) / static_cast<float>(atlas_->height);
+                glyph.bearing_x = static_cast<float>(slot.bitmap_left);
+                glyph.bearing_y = -static_cast<float>(slot.bitmap_top);
+                glyph.width = static_cast<float>(width);
+                glyph.height = static_cast<float>(height);
+                glyph.drawable = true;
+                impl_->pen_x += width + 2U;
+                impl_->row_height = std::max(impl_->row_height, height);
+            }
+        }
+        atlas_->glyphs.emplace(codepoint, glyph);
+        ++atlas_->generation;
+        return;
+    }
+    // A missing installed glyph stays blank and is reported. Do not silently
+    // turn a Latin face's .notdef box into purported Japanese lettering.
+    if (codepoint >= 0x20U && codepoint != 0x7FU && codepoint != replacement_codepoint())
+        ++atlas_->missing_glyphs;
 #endif
-    // Non-Windows builds retain a metric-only fallback so tools and tests can
-    // exercise UTF-8, wrapping and layout without a platform font service.
+    // Builds without a rasterizer retain metrics for headless layout tools.
     glyph.advance = codepoint == ' ' ? atlas_->canonical_size * 0.35F : atlas_->canonical_size * 0.60F;
     glyph.width = codepoint == ' ' ? 0.0F : atlas_->canonical_size * 0.55F;
     glyph.height = codepoint == ' ' ? 0.0F : atlas_->canonical_size * 0.72F;

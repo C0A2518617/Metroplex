@@ -204,8 +204,54 @@ export interface ConstructionCatalogItem {
   condition?: string;
 }
 
+// Costs, lengths and validity are authoritative engine results. The UI only
+// chooses a preset and echoes the revision of the preview explicitly approved.
+export interface StationExtensionState {
+  available: boolean;
+  id: number;
+  currentLength: number;
+  currentCars: number;
+  active: boolean;
+  cars: number;
+  targetLength: number;
+  valid: boolean;
+  reason: string;
+  reasonCode?: string;
+  topologyCode?: string;
+  anarchy?: boolean;
+  overlapWarning?: boolean;
+  affectedServices?: Array<{ id: number; name: string; state: string; trainsets: number }>;
+  cost: number;
+  previewRevision: number;
+  presets: Array<{ cars: number; length: number }>;
+}
+
+// Native definitions own slot eligibility, uniqueness, price and removal safety.
+// Empty slots are choices only; they do not reserve land or scale with length.
+export interface StationModuleState {
+  available: boolean;
+  id: number;
+  active: boolean;
+  operation: "place" | "remove";
+  kind: 0 | 1; // Shop / ElevatorSet
+  slotId: number;
+  moduleId: number;
+  valid: boolean;
+  reason: string;
+  reasonCode?: string;
+  cost: number;
+  previewRevision: number;
+  anarchy: boolean;
+  overlapWarning?: string;
+  canRemove: boolean;
+  slots: Array<{ id: number; kind: 0 | 1; occupied: boolean; moduleId?: number; cost?: number }>;
+  installed: Array<{ id: number; kind: 0 | 1; slotId: number }>;
+}
+
 export interface PlayerSnapshot {
   type: "snapshot";
+  stationExtension?: StationExtensionState;
+  stationModules?: StationModuleState;
   upgrade?: {
     active: boolean;
     kind: "Road" | "Track";

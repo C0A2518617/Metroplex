@@ -209,11 +209,10 @@ bool intersects_rail_reservation(const rail::RailNetwork& rails,
                 to->x, to->z, track_half_width_with_clearance)) return true;
     }
     for (const auto& station : rails.stations()) {
-        const auto spec = rail::rail_station_layout_spec(station.layout);
-        const ParcelFootprint station_footprint{station.x, station.z,
-            spec.footprint_length, spec.footprint_width,
-            rails.station_heading_radians(station.id)};
-        if (parcel_footprints_overlap(footprint, station_footprint)) return true;
+        const auto site = rail::rail_station_site_layout(station,
+            rails.station_heading_radians(station.id));
+        for (const auto& station_footprint : site.protected_footprints())
+            if (parcel_footprints_overlap(footprint, station_footprint)) return true;
     }
     for (const auto& depot : rails.depots()) {
         double heading = 0.0;

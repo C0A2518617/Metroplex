@@ -148,6 +148,7 @@ bool compile_train(const TrainDocument& document, const RailNetwork& network, Tr
     }
     TrainRuntimeSpec result{};
     result.name = document.name;
+    result.length = train_formation_envelope_length(document);
     result.trainsets = document.trainsets;
     result.service_id = document.service_id;
     result.max_speed_kmh = std::numeric_limits<double>::max();
@@ -159,7 +160,6 @@ bool compile_train(const TrainDocument& document, const RailNetwork& network, Tr
     add(document.trainsets);
     add(document.service_id);
     for (const auto& car : document.cars) {
-        result.length += car.length;
         result.capacity += car.capacity;
         result.max_speed_kmh = std::min(result.max_speed_kmh, car.max_speed_kmh);
         result.acceleration = std::min(result.acceleration == 0 ? car.acceleration : result.acceleration, car.acceleration);

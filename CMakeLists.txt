@@ -18,6 +18,7 @@ option(METROPLEX_ENABLE_DX12_DEBUG_LAYER "Enable the DirectX 12 debug layer in D
 option(METROPLEX_ENABLE_GPU_VALIDATION "Enable DirectX 12 GPU-based validation" OFF)
 option(METROPLEX_DEMO_BUILD "Build with Demo branding and Demo rules enabled" OFF)
 option(METROPLEX_ENABLE_WEB_UI "Build the WebView2 player UI and its probe" OFF)
+option(METROPLEX_ENABLE_SYSTEM_FONTS "Use FreeType and Fontconfig for Linux system-font rasterization when available" ON)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -84,6 +85,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/async_building_base.cpp
     engine/graphics/async_parcel_dressing.cpp
     engine/graphics/rail_render.cpp
+    engine/graphics/rail_station_information.cpp
     engine/graphics/road_visuals.cpp
     engine/graphics/civic_facility_render.cpp
     engine/graphics/utility_facility_render.cpp
@@ -208,6 +210,16 @@ target_include_directories(metroplex_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_BINARY_DIR}/generated")
 if(WIN32)
     target_link_libraries(metroplex_engine PUBLIC dwrite)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND METROPLEX_ENABLE_SYSTEM_FONTS)
+    find_package(Freetype QUIET)
+    find_package(Fontconfig QUIET)
+    if(FREETYPE_FOUND AND Fontconfig_FOUND)
+        target_link_libraries(metroplex_engine PRIVATE Freetype::Freetype Fontconfig::Fontconfig)
+        target_compile_definitions(metroplex_engine PRIVATE METROPLEX_HAS_FREETYPE_FONT=1)
+        message(STATUS "Linux system-font rasterization: FreeType + Fontconfig")
+    else()
+        message(WARNING "FreeType/Fontconfig development files were not found; Linux text is metric-only. Install the system development packages for visible UI and world lettering, or explicitly disable METROPLEX_ENABLE_SYSTEM_FONTS for headless tools.")
+    endif()
 endif()
 
 target_compile_definitions(metroplex_engine PUBLIC
@@ -634,6 +646,36 @@ target_link_libraries(metroplex_train_announcements_tests PRIVATE metroplex_engi
 
 add_executable(metroplex_rail_upgrade_tests tests/rail_upgrade_tests.cpp)
 target_link_libraries(metroplex_rail_upgrade_tests PRIVATE metroplex_engine)
+foreach(station_regression IN ITEMS station_boarding_geometry station_site_reservation train_formation_clearance station_civic_save station_equipment station_boundary station_steel_detail station_expansion_geometry rail_station_extension station_extension_preview station_paid_access station_boarding_marks station_photo_details station_catenary_detail station_polish_geometry station_mesh_allocation station_module station_module_geometry station_module_integration station_information)
+    add_executable(metroplex_${station_regression}_tests tests/${station_regression}_tests.cpp)
+    target_link_libraries(metroplex_${station_regression}_tests PRIVATE metroplex_engine)
+    if(BUILD_TESTING)
+        add_test(NAME metroplex_${station_regression}_tests COMMAND metroplex_${station_regression}_tests)
+        set_tests_properties(metroplex_${station_regression}_tests PROPERTIES
+            TIMEOUT 120 LABELS "rail;graphics;regression")
+    endif()
+endforeach()
+
+add_executable(metroplex_station_photo_material_tests tests/station_photo_material_tests.cpp)
+target_include_directories(metroplex_station_photo_material_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(BUILD_TESTING)
+    add_test(NAME metroplex_station_photo_material_tests COMMAND metroplex_station_photo_material_tests)
+    set_tests_properties(metroplex_station_photo_material_tests PROPERTIES TIMEOUT 120 LABELS "rail;graphics;regression")
+endif()
+
+add_executable(metroplex_system_font_rasterization_tests tests/system_font_rasterization_tests.cpp)
+target_link_libraries(metroplex_system_font_rasterization_tests PRIVATE metroplex_engine)
+if(WIN32)
+    target_compile_definitions(metroplex_system_font_rasterization_tests PRIVATE METROPLEX_TEST_SYSTEM_FONTS=1)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND METROPLEX_ENABLE_SYSTEM_FONTS AND FREETYPE_FOUND AND Fontconfig_FOUND)
+    target_compile_definitions(metroplex_system_font_rasterization_tests PRIVATE
+        METROPLEX_TEST_SYSTEM_FONTS=1 METROPLEX_TEST_FREETYPE_FONT=1)
+endif()
+if(BUILD_TESTING)
+    add_test(NAME metroplex_system_font_rasterization_tests COMMAND metroplex_system_font_rasterization_tests)
+    set_tests_properties(metroplex_system_font_rasterization_tests PROPERTIES
+        TIMEOUT 120 LABELS "ui;graphics;regression")
+endif()
 
 add_executable(metroplex_road_upgrade_tests tests/road_upgrade_tests.cpp)
 target_link_libraries(metroplex_road_upgrade_tests PRIVATE metroplex_engine)

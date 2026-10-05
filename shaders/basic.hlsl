@@ -1,4 +1,5 @@
 #include "vehicle_material.h"
+#include "station_material.h"
 #include "road_actor_layout.h"
 #include "junction_signal_phase.h"
 #include "parcel_material.h"
@@ -1552,7 +1553,14 @@ float4 shadeSurface(PixelInput input) {
         const float detailFade = 1.0f - smoothstep(80.0f, 280.0f, cameraWorldHeight);
         const bool tactileSurface = stationSurface == 3U || stationSurface == 4U;
         const float textureScale = tactileSurface ? 1.15f : (stationSurface == 2U ? 6.0f : 4.5f);
-        const float2 materialUv = input.worldPosition.xz / textureScale;
+        // Use a face-aligned world projection: XZ alone collapses vertical
+        // station walls to one texture row. Ground/tactile surfaces retain
+        // their existing mapping, and wall detail remains stable as viewed.
+        const float3 stationNormal = abs(surfaceNormal(input));
+        const float2 stationPlane = stationNormal.y >= max(stationNormal.x, stationNormal.z) ?
+            input.worldPosition.xz : (stationNormal.x >= stationNormal.z ?
+                input.worldPosition.zy : input.worldPosition.xy);
+        const float2 materialUv = stationPlane / textureScale;
         // Without mipmaps, suppress sampling once the projected footprint is
         // too large. This preserves world-space stability without shimmer.
         const float footprint = max(length(ddx(materialUv)), length(ddy(materialUv)));
@@ -2295,6 +2303,26 @@ float4 shadeSurface(PixelInput input) {
             input.traffic == 30U || input.traffic == 31U || input.traffic == 50U);
     if (!waterSurface && !authoredAssetMaterial && railSurface) {
         float3 normal = surfaceNormal(input);
+        const bool photoStationFinish = is_station_photo_material(input.traffic,
+            input.roadProfile, input.roadFlags, input.assetMaterial);
+        StationMaterialSample stationFinish;
+        stationFinish.albedoScale = 1.0f;
+        stationFinish.roughness = .88f;
+        stationFinish.reliefMetres = 0.0f;
+        if (photoStationFinish) {
+            // Asphalt preserves the across/along UV contract used by the
+            // existing station night pools. All other photo finishes use
+            // along/across (or along/down-from-coping), in local metres.
+            const float2 finishUv = stationSurface == station_material_asphalt ?
+                input.roadCoordinates.yx : input.roadCoordinates;
+            stationFinish = station_material_sample(stationSurface,
+                finishUv.x, finishUv.y, fwidth(finishUv.x), fwidth(finishUv.y), normal.y);
+            lit *= stationFinish.albedoScale;
+            // The scalar helper already fades unresolved relief. The shared
+            // bump helper caps the gradient, even for near-degenerate faces.
+            normal = cinemaBump(normal, input.cameraRelativePosition,
+                stationFinish.reliefMetres, saturate(materialTuning.y));
+        }
         const bool ballastRelief=input.traffic==21U&&(input.assetMaterial&(1U<<15U))!=0U;
         if(ballastRelief&&materialTuning.y>0) {
             const float footprint=max(length(ddx(input.worldPosition.xz)),length(ddy(input.worldPosition.xz)));
@@ -2340,6 +2368,8 @@ float4 shadeSurface(PixelInput input) {
         const bool roadPerson = input.traffic == 50U && (input.roadFlags & (1U << 8U)) == 0U;
         float roughness = roadPerson ? .84f : runningSteel ? 0.26f : (input.traffic == 31U || input.traffic == 50U) ? 0.38f :
             (input.traffic == 21U ? 0.76f : 0.88f);
+        // Surface-byte finishes never reinterpret road/train actor markers.
+        if (photoStationFinish) roughness = stationFinish.roughness;
         roughness = lerp(roughness, max(roadPerson ? .70f : .20f, roughness * 0.48f), wetness);
         const float railSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal),
             railView)), lerp(10.0f, 36.0f, 1.0f - roughness));
@@ -2355,6 +2385,24 @@ float4 shadeSurface(PixelInput input) {
             lit = cinemaBareMetal(float3(.53f,.56f,.59f), normal, railView,
                 normalize(sunDirection), roughness, sunColor, daylight,
                 nightFactor, wetness, shadow);
+        }
+        if (photoStationFinish && stationSurface == station_material_mirror) {
+            // An opaque coated mirror face receives only the analytic sky
+            // environment. No copied photograph, train silhouette or sampling
+            // of the unfinished opaque scene is presented as a live reflection.
+            const float3 reflected = reflect(-railView, normal);
+            const float fresnel = pow(1.0f - saturate(abs(dot(railView, normal))), 5.0f);
+            const float3 mirrorSky = cinemaGlazingEnvironment(reflected,
+                normalize(sunDirection), sunColor, daylight, wetness);
+            lit = lerp(lit, mirrorSky * float3(.83f, .87f, .88f), .70f + fresnel * .16f);
+        }
+        if (photoStationFinish && stationSurface == station_material_roof_panel) {
+            // An opal insert in a real roof opening. This remains an opaque
+            // diffuse transmission approximation: no alpha sorting, fake view
+            // through the roof, new shadow pass, or luminous nighttime panel.
+            const float skyTransmission = daylight * (.09f + .13f * saturate(sunDirection.y));
+            lit += input.color.rgb * stationFinish.albedoScale *
+                skyTransmission * lerp(1.0f, .74f, wetness);
         }
         if (input.traffic == 29U && stationSurface == 6U) {
             // Analytic sky environment, not screen-space scene reflection:
@@ -2382,6 +2430,19 @@ float4 shadeSurface(PixelInput input) {
             lit = lerp(lit * lerp(0.82f,1.05f,paneSeed),glassSky,
                 (0.50f + fresnel * 0.30f) * daylight);
         }
+        if (input.traffic == 29U && stationSurface == 8U &&
+                (input.assetMaterial & (1U << 4U)) != 0U &&
+                (input.assetMaterial & (1U << 16U)) != 0U) {
+            // Station service-guide LED glyphs remain luminous in daylight.
+            // Metre-space glyph coordinates and derivative filtering keep the
+            // small diode pattern stable instead of shimmering at distance.
+            const float2 ledGrid = input.roadCoordinates / .008f;
+            const float ledFootprint = max(fwidth(ledGrid.x), fwidth(ledGrid.y));
+            const float2 ledCell = abs(frac(ledGrid) - .5f);
+            const float ledDots = 1.0f - smoothstep(.28f, .47f, max(ledCell.x, ledCell.y));
+            const float ledCoverage = lerp(ledDots, .72f, saturate(ledFootprint));
+            lit += input.color.rgb * lerp(.38f, .62f, nightFactor) * ledCoverage;
+        }
         if (input.traffic == 29U && nightFactor > 0.01f) {
             // Station lighting is deliberately component-scoped. Platform
             // strips, occupied glazing and civic signage carry distinct
@@ -2408,7 +2469,7 @@ float4 shadeSurface(PixelInput input) {
                 // not need a second translucent slab and therefore leave no
                 // daytime footprint or rail-adjacent material seam.
                 float pool = 0.0f;
-                if (stationSurface == 1U) {
+                if (stationSurface == 1U || stationSurface == station_material_asphalt) {
                     const float fixtureIndex = round((input.roadCoordinates.y - 3.06f) / 3.96f);
                     const float fixturePosition = 3.06f + fixtureIndex * 3.96f;
                     const bool validFixture = fixtureIndex >= 0.0f && fixtureIndex <= 3.0f;
