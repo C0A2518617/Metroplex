@@ -3,6 +3,7 @@
 #include "station_lighting.h"
 #include "road_actor_layout.h"
 #include "junction_signal_phase.h"
+#include "maintenance_cover_material.h"
 #include "parcel_material.h"
 #include "vegetation_lod.h"
 #include "information_view.hlsli"
@@ -804,16 +805,11 @@ float3 roadMaterial(PixelInput input) {
                 (1.0f - max(seam, edge) * .48f);
             bandColor = lerp(float3(.34f, .35f, .33f), detailed, detailFade);
         }
-        if (elementType == 16U) { // Cast-iron manhole, local metre coordinates
-            const float radius = length(float2(lateral, longitudinal));
-            const float aa = max(fwidth(radius), .002f);
-            const float rim = smoothstep(.267f - aa, .267f + aa, radius);
-            const float2 cells = abs(frac(float2(lateral, longitudinal) / .065f) - .5f);
-            const float gridAA = max(fwidth(lateral), fwidth(longitudinal)) / .065f;
-            const float lattice = 1.0f - smoothstep(.10f, .10f + max(gridAA,.03f), min(cells.x,cells.y));
-            bandColor = lerp(float3(.115f,.13f,.13f), float3(.20f,.22f,.21f),
-                lattice * detailFade);
-            bandColor = lerp(bandColor, float3(.28f,.29f,.27f), rim);
+        if (maintenance_cover_element(elementType)) {
+            const float footprint=max(fwidth(lateral),fwidth(longitudinal));
+            const MaintenanceCoverColor cover=maintenance_cover_color(elementType,
+                lateral,longitudinal,footprint,detailFade);
+            bandColor=float3(cover.r,cover.g,cover.b);
         }
         if (elementType == 17U) { // Small asphalt repair, not painted road control
             const float grain = water_hash01(input.worldPosition.xz, roadSeed, .12f) - .5f;
@@ -962,7 +958,7 @@ float streetLampPool(PixelInput input, uint profile) {
         furnitureStart + spacing * 0.5f;
     const float lastLamp = shortLocal ? firstLamp : furnitureEnd - spacing * 0.25f;
     const uint element = (input.roadFlags >> 8U) & 0xffU;
-    const bool maintenance = input.roadProfile != 0U && (element == 16U || element == 17U);
+    const bool maintenance = input.roadProfile != 0U && (maintenance_cover_element(element) || element == 17U);
     // Material UVs are local to the cover; tint RG carries parent-road coordinates.
     const float2 lampCoordinates = maintenance ? input.materialTint.rg : input.roadCoordinates;
     const float lampIndex = round((lampCoordinates.y - firstLamp) / spacing);
@@ -2910,8 +2906,8 @@ float4 shadeSurface(PixelInput input) {
             const float3 viewToEye = -normalize(cameraRow2.xyz);
             const float aggregate=dot(roadAlbedo,float3(.2126f,.7152f,.0722f));
             const float3 materialNormal=normal;
-            const float3 roadDirect=elementType==16U ?
-                cinemaBareMetal(float3(.36f,.38f,.38f),materialNormal,viewToEye,
+            const float3 roadDirect=maintenance_cover_element(elementType) ?
+                cinemaBareMetal(roadAlbedo,materialNormal,viewToEye,
                     normalize(sunDirection),.65f,sunColor,daylight,nightFactor,wetness,shadow) :
                 roadAlbedo * cinemaAmbient(materialNormal, daylight, nightFactor * nightAmbientScale(), wetness)+
                 cinemaDirect(roadAlbedo,materialNormal,viewToEye,normalize(sunDirection),
@@ -2930,7 +2926,7 @@ float4 shadeSurface(PixelInput input) {
 
         const bool lampLitRoadSurface = (input.roadFlags & roadFurnitureMask) == 0U &&
             (input.roadFlags & 1U) == 0U &&
-            (elementType <= 1U || elementType == 16U || elementType == 17U) &&
+            (elementType <= 1U || maintenance_cover_element(elementType) || elementType == 17U) &&
             (input.assetMaterial & 0x80000000U) != 0U;
         if (lampLitRoadSurface && nightFactor > 0.01f) {
             const float lightPool = streetLampPool(input, input.roadProfile);

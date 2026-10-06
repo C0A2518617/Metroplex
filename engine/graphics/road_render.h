@@ -22,7 +22,7 @@ namespace metroplex::graphics {
 
 struct RoadRenderVertex {
     float position[3]{};
-    // Maintenance elements 16/17 use RG for parent-road lighting coordinates;
+    // Maintenance elements 16/17/23/24 use RG for parent-road lighting coordinates;
     // their material color is procedural. Other geometry uses ordinary RGBA.
     float color[4]{};
     // Road-only procedural material coordinates. Other users of the shared
@@ -100,6 +100,8 @@ inline constexpr std::uint32_t road_render_asphalt_repair_element = 17U;
 // Values 18-21 belong to sign/decal art (road_art_contract.h).
 // A flush walking shoulder needs pedestrian clipping without raising a curb.
 inline constexpr std::uint32_t road_render_pedestrian_shoulder_element = 22U;
+inline constexpr std::uint32_t road_render_water_cover_element = 23U;
+inline constexpr std::uint32_t road_render_fire_cover_element = 24U;
 
 // Road/Terrain height contract:
 // - simulation/elevation profiles own the logical centreline height;

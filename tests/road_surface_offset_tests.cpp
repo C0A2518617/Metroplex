@@ -16,7 +16,9 @@ int main(){using namespace metroplex;using namespace transport;int failures=0;
             const auto render_element=(flags>>graphics::road_render_element_shift)&0xffU;
             if(render_element==graphics::road_render_manhole_element)
                 return graphics::road_surface_render_offset+.011;
-            if(render_element==graphics::road_render_asphalt_repair_element)
+            if(render_element==graphics::road_render_asphalt_repair_element ||
+                render_element==graphics::road_render_water_cover_element ||
+                render_element==graphics::road_render_fire_cover_element)
                 return graphics::road_surface_render_offset+.004;
             if (((flags >> graphics::road_render_element_shift) & 0xffU) ==
                 graphics::road_render_covered_gutter_element)

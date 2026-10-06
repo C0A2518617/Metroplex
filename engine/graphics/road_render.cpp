@@ -1969,6 +1969,46 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
         if (lod == CorridorRenderLod::Near && metre_scale && city_detail_tuning().road_density > 0.F &&
             presentation.road_class <= RoadPresentationClass::Collector &&
             vehicle_maximum - vehicle_minimum >= 3.0) {
+            // Follow the rendered asphalt triangles, not a second independent
+            // terrain sample: interpolation between road vertices can differ
+            // enough to bury a flush lid on cross-slopes. No road vertices are
+            // corrected here; only the maintenance overlay consumes its plane.
+            struct CoverSupport {
+                std::array<std::uint32_t,3> indices;
+                double min_x,max_x,min_z,max_z;
+            };
+            std::vector<CoverSupport> cover_support;
+            for (std::size_t i=0;i<mesh.indices.size();i+=3) {
+                const auto& a=mesh.vertices[mesh.indices[i]];
+                if ((a.road_flags&RoadRenderCorridorBand)==0U ||
+                    ((a.road_flags>>road_render_element_shift)&255U)!=0U ||
+                    (a.road_flags&(RoadRenderLaneMarking|RoadRenderElementBoundary))!=0U) continue;
+                const auto& b=mesh.vertices[mesh.indices[i+1]];
+                const auto& c=mesh.vertices[mesh.indices[i+2]];
+                cover_support.push_back({{mesh.indices[i],mesh.indices[i+1],mesh.indices[i+2]},
+                    std::min({a.position[0],b.position[0],c.position[0]}),
+                    std::max({a.position[0],b.position[0],c.position[0]}),
+                    std::min({a.position[2],b.position[2],c.position[2]}),
+                    std::max({a.position[2],b.position[2],c.position[2]})});
+            }
+            const auto support_height = [&](double x,double z,double fallback) {
+                for (const auto& face:cover_support) {
+                    if(x<face.min_x-1.e-5 || x>face.max_x+1.e-5 ||
+                       z<face.min_z-1.e-5 || z>face.max_z+1.e-5) continue;
+                    const auto& a=mesh.vertices[face.indices[0]];
+                    const auto& b=mesh.vertices[face.indices[1]];
+                    const auto& c=mesh.vertices[face.indices[2]];
+                    const double ax=a.position[0],az=a.position[2],bx=b.position[0],bz=b.position[2];
+                    const double cx=c.position[0],cz=c.position[2];
+                    const double den=(bz-cz)*(ax-cx)+(cx-bx)*(az-cz);
+                    if(std::abs(den)<1.e-10)continue;
+                    const double u=((bz-cz)*(x-cx)+(cx-bx)*(z-cz))/den;
+                    const double v=((cz-az)*(x-cx)+(ax-cx)*(z-cz))/den;
+                    if(u>=-1.e-5 && v>=-1.e-5 && u+v<=1.00001)
+                        return u*a.position[1]+v*b.position[1]+(1.-u-v)*c.position[1];
+                }
+                return fallback;
+            };
             const double phase = roadside_style_hash(segment.id ^ 0x4d414e484f4c45ULL);
             const double spacing = std::max(32.0 / std::max(.05F, city_detail_tuning().road_density),
                 (furniture_end - furniture_start) / 256.0);
@@ -1989,8 +2029,10 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                     RoadRenderVertex v{};
                     v.position[0] = static_cast<float>(p.x - tangent.y * offset);
                     v.position[2] = static_cast<float>(p.y + tangent.x * offset);
-                    v.position[1] = static_cast<float>(furniture_base(p, tangent, offset,
-                        elevation, element == road_render_manhole_element ? .011 : .004));
+                    const double base=support_height(v.position[0],v.position[2],
+                        furniture_base(p,tangent,offset,elevation));
+                    v.position[1] = static_cast<float>(base +
+                        (element == road_render_manhole_element ? .011 : .004));
                     v.color[0] = v.color[1] = v.color[2] = .22F; v.color[3] = 1;
                     // Material UVs are local; unused RG tint carries the
                     // parent-road lighting coordinates independently.
@@ -2028,25 +2070,23 @@ static RoadRenderMesh build_road_segment_mesh_with_pedestrian_metadata(const tra
                 // sit close to the kerb. Their coloured frames distinguish
                 // them from the central round sewer cover in a street view.
                 const auto cover = [&](double along,double across,double half_length,
-                                       double half_width,float r,float g,float b) {
+                                       double half_width,std::uint32_t element) {
                     const auto frame=static_cast<std::uint32_t>(mesh.vertices.size());
-                    add(along-half_length,across-half_width,road_render_colored_furniture_element);
-                    add(along-half_length,across+half_width,road_render_colored_furniture_element);
-                    add(along+half_length,across-half_width,road_render_colored_furniture_element);
-                    add(along+half_length,across+half_width,road_render_colored_furniture_element);
-                    paint_furniture(frame,r,g,b);
-                    mesh.indices.insert(mesh.indices.end(),{frame,frame+1U,frame+2U,frame+1U,frame+3U,frame+2U});
-                    const auto inset=static_cast<std::uint32_t>(mesh.vertices.size());
-                    add(along-half_length+.035,across-half_width+.035,road_render_colored_furniture_element);
-                    add(along-half_length+.035,across+half_width-.035,road_render_colored_furniture_element);
-                    add(along+half_length-.035,across-half_width+.035,road_render_colored_furniture_element);
-                    add(along+half_length-.035,across+half_width-.035,road_render_colored_furniture_element);
-                    paint_furniture(inset,.19F,.21F,.20F);
-                    for(auto i=inset;i<mesh.vertices.size();++i)mesh.vertices[i].position[1]+=.001F;
-                    mesh.indices.insert(mesh.indices.end(),{inset,inset+1U,inset+2U,inset+1U,inset+3U,inset+2U});
+                    for (const double local_along : {-half_length,half_length})
+                        for (const double local_across : {-half_width,half_width}) {
+                            add(along+local_along,across+local_across,element);
+                            // Preserve parent-road lamp coordinates in RG;
+                            // local metre UVs anchor the procedural ironwork.
+                            auto& v=mesh.vertices.back();
+                            v.road_coordinates[0]=static_cast<float>(local_across);
+                            v.road_coordinates[1]=static_cast<float>(local_along);
+                        }
+                    // One opaque surface: no 1mm overlapping inset and no holes.
+                    mesh.indices.insert(mesh.indices.end(),{frame,frame+1U,frame+2U,
+                        frame+1U,frame+3U,frame+2U});
                 };
-                cover(1.5,vehicle_minimum+.55-lateral,.16,.12,.21F,.40F,.51F);
-                if(phase<.34)cover(-1.5,vehicle_maximum-.65-lateral,.25,.19,.70F,.54F,.12F);
+                cover(1.5,vehicle_minimum+.55-lateral,.16,.12,road_render_water_cover_element);
+                if(phase<.34)cover(-1.5,vehicle_maximum-.65-lateral,.25,.19,road_render_fire_cover_element);
             }
         }
 
