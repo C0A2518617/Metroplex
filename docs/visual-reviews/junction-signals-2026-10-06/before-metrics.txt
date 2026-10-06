@@ -1,0 +1,1 @@
+arms=4 vertices=1386 triangles=1390 signals=4 pedestrian=4 median_ms=0.222696 p95_ms=0.2714
