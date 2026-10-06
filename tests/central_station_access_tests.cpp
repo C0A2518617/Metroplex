@@ -82,6 +82,7 @@ int main() { try {
             }
             require(safe_slots>=cars*4,"extended station lost usable queue floor");
         }
+        probe.clear_sightline({0.,1.80,20.4},{0.,2.90,17.985},"incoming hall platform guide");
         for(unsigned track=0;track<4;++track) {
             const auto anchor=graphics::rail_station_central_information_anchor(station,track);
             require(anchor.valid,"missing physical track sign");

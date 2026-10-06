@@ -78,8 +78,9 @@ struct NameLabel { std::string text; bool stack=false; };
             1.20,.14,1.02,2.22});
         result.push_back({Kind::VendingMachine,4.65,20.22,0.,
             1.56,.94,.178,2.028});
-        result.push_back({Kind::ExitSign,0.,18.45,std::numbers::pi,
-            2.25,.14,2.42,3.15,-1,0.,1.,false});
+        // Back of the existing 4.5m inward guide: do not hide its incoming face.
+        result.push_back({Kind::ExitSign,0.,17.76,std::numbers::pi,
+            2.25,.14,2.44,3.15,-1,0.,1.,false});
         // Reuse plate hardware on two actual roof posts per island. The column
         // spine is clear of the +/-0.95m walking aisles and +/-1.75m queues.
         const double canopy=rail::rail_station_spec(station).platform_length*.72;
