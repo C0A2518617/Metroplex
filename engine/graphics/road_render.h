@@ -49,6 +49,10 @@ inline constexpr std::uint32_t storefront_glazing_material_marker = 1U << 23U;
 inline constexpr std::uint32_t storefront_glazing_family_shift = 24U;
 inline constexpr std::uint32_t storefront_glazing_family_mask = 3U <<
     storefront_glazing_family_shift;
+// Standalone bit 25 (without storefront bit 23) retains reference-house local
+// coordinates in road_profile with top bits 11; the cafe uses 10. VS clears
+// profile before shading. Both preserve 30 bits of local metre coordinates.
+inline constexpr std::uint32_t reference_house_lighting_marker = 1U << 25U;
 // Opaque, untextured authored architectural lighting. Bit 31 gates bit 26:
 // public interiors use continuous illumination; luminaires bypass room schedules.
 inline constexpr std::uint32_t architectural_lighting_material_marker = 1U << 31U;

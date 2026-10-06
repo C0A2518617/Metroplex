@@ -590,6 +590,26 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
     if (!limits.facade_detail_only && !document.mesh_path.empty() && !append_obj(asset_root,document,texture_slots,generated,error,limits)) return false;
     if (!append_objects(generated,document,texture_slots,limits,error)) return false;
     if (!limits.facade_detail_only && (generated.vertices.empty() || generated.indices.empty())) { fail(error,"asset has no drawable geometry"); return false; }
+    // This authored house has bounded local illumination. Retain its metre
+    // coordinates in the unused profile word; the VS decodes then clears it.
+    // No per-house light buffers, extra vertices or scene-wide point lights.
+    const bool cafe=document.provenance.starts_with("Metroplex Komorebi retro kissaten v5;");
+    if (document.mesh_path=="models/houses/two_tone_attic_refined.obj" || cafe) {
+        const float angle=document.transform.orientation_degrees*radians_per_degree;
+        const float c=std::cos(angle), sn=std::sin(angle);
+        for (auto& v:generated.vertices) {
+            const float x=v.position[0]/document.transform.size;
+            const float z=v.position[2]/document.transform.size;
+            const std::array<float,3> local{x*c+z*sn,
+                (v.position[1]-document.transform.ground_offset)/document.transform.size,-x*sn+z*c};
+            v.road_profile=cafe?0x80000000U:0xc0000000U;
+            for(unsigned axis=0;axis<3;++axis) {
+                const auto q=static_cast<std::uint32_t>(std::lround(std::clamp((local[axis]+8.F)/16.F,0.F,1.F)*1023.F));
+                v.road_profile|=q<<(axis*10U);
+            }
+            v.asset_material|=reference_house_lighting_marker;
+        }
+    }
     output=std::move(generated);
     if (error != nullptr) error->clear();
     return true;

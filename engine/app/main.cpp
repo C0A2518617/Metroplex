@@ -2635,6 +2635,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool quality_rear = arguments.find(L"--quality-rear") != std::wstring::npos;
         const bool quality_close = arguments.find(L"--quality-close") != std::wstring::npos;
         const bool quality_audit_fit = arguments.find(L"--quality-audit-fit") != std::wstring::npos;
+        const bool quality_house_eye = quality_kind==L"growable" && quality_index==44 &&
+            (arguments.find(L"--quality-house-eye")!=std::wstring::npos ||
+             arguments.find(L"--quality-house-equipment")!=std::wstring::npos);
+        const bool quality_shop_eye = quality_kind==L"growable" && quality_index==9 &&
+            arguments.find(L"--quality-shop-eye")!=std::wstring::npos;
         const auto quality_view = argument_value(L"--quality-view=");
         const auto quality_lod_text = argument_value(L"--quality-lod=");
         const auto quality_zoom_text = argument_value(L"--quality-zoom=");
@@ -6856,6 +6861,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 camera.world_height*=.4;
                 camera.distance=camera.world_height*1.8;
             }
+            if(quality_shop_eye) {
+                camera.allow_horizon=true;
+                camera.pitch=1.55;
+                camera.world_height=4.8;
+                camera.target_height=1.55;
+                camera.distance=camera.world_height*1.8;
+            }
+            if (quality_house_eye) {
+                // Complement the roof overview with a street-facing audit.
+                camera.allow_horizon=true;
+                camera.pitch=1.18;
+                camera.world_height=11.5;
+                camera.target_height=3.0;
+                if (arguments.find(L"--quality-house-equipment")!=std::wstring::npos) {
+                    // The single-specimen gallery rotates authored homes by pi.
+                    camera.center_x-=1.12;
+                    camera.center_y+=3.53;
+                    camera.target_height=.58;
+                    camera.world_height=2.2;
+                    camera.pitch=1.40;
+                }
+                camera.distance=camera.world_height*1.8;
+            }
             if (quality_kind==L"rail-grade" && quality_close && rail_grade_capture_portal_x) {
                 camera.center_x=*rail_grade_capture_portal_x;
                 camera.center_y=0.0;
@@ -7857,7 +7885,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             rail_network.tick(utility_tick);
         }
         if (!japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
-            !(asset_utility_capture && quality_kind==L"vehicle-style")) {
+            !(asset_utility_capture && (quality_kind==L"vehicle-style" || quality_house_eye || quality_shop_eye))) {
             (void)graphics::constrain_camera_to_terrain(
                 camera, terrain_heightfield, 0.0, 10.0, 2.0, camera_maximum_world_height());
         }
@@ -17206,7 +17234,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool asset_utility_capture_requested = false;
         const auto asset_utility_capture_path = asset_utility_capture_dir /
             (quality_kind==L"vehicle-style" ? "vehicle_style.png" :
-             quality_kind==L"civic" ? "civic_facility.png" : "asset_utilities_6_noon.bmp");
+             quality_kind==L"civic" ? "civic_facility.png" : "asset_utilities_6_noon.png");
         bool japan_capture_requested = false;
         const auto japan_capture_path = japan_night_capture_dir / "japan_night_store.bmp";
         bool pv_capture_requested = false;
@@ -23458,7 +23486,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // Ground-following would move that target to the floor and
                 // raise the eye, changing the requested photographic view.
                 if (!japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
-                    !(asset_utility_capture && quality_kind==L"vehicle-style")) {
+                    !(asset_utility_capture && (quality_kind==L"vehicle-style" || quality_house_eye || quality_shop_eye))) {
                     if (metro_overview_hash == 0U) overview_ground_surface.clear();
                     if (metro_ground_fallback.terrain.vertices.empty())
                         coarse_ground_surface.clear();

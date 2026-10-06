@@ -120,3 +120,8 @@ texture|118|rooftop_equipment_atlas_01|rooftop_equipment_atlas_01.png|BaseColor|
 texture|119|rooftop_equipment_projection_bake|rooftop_equipment_projection_bake.png|BaseColor|Metroplex|744-triangle equipment reference orthographic projection; scripts/bake_rooftop_equipment.py|project-generated
 texture|120|sign_tenant_education|sign_tenant_education.png|BaseColor|Metroplex|Typeset actual education tenant identity; generate_japanese_signs.ps1 -OnlyNames sign_tenant_education|project-generated
 texture|121|parcel_prop_impostors_01|parcel_prop_impostors_01.png|BaseColor|OpenAI|Sol ImageGen transparent Mid-distance prop atlas; prompt sidecar 2026-09-29|project-generated
+texture|122|japan_house_refine_siding_warmwhite_v01|japan_house_refine_siding_warmwhite_v01.png|BaseColor|OpenAI|Sol built-in ImageGen 2026-10-06; prompt sidecar; 1.82m repeat|project-generated
+texture|123|japan_house_refine_siding_charcoal_v01|japan_house_refine_siding_charcoal_v01.png|BaseColor|OpenAI|Sol built-in ImageGen 2026-10-06; prompt sidecar; 1.82m repeat|project-generated
+texture|124|japan_house_refine_door_oak_v01|japan_house_refine_door_oak_v01.png|BaseColor|OpenAI|Sol built-in ImageGen 2026-10-06; prompt sidecar; 1m repeat|project-generated
+texture|125|cafe_refine_walnut_v01|cafe_refine_walnut_v01.png|BaseColor|OpenAI|Sol built-in ImageGen 2026-10-06; prompt sidecar|project-generated
+texture|126|cafe_refine_floor_v01|cafe_refine_floor_v01.png|BaseColor|OpenAI|Sol built-in ImageGen 2026-10-06; prompt sidecar|project-generated

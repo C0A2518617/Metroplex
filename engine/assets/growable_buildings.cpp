@@ -19,6 +19,7 @@
 #include "engine/assets/greengrocer.h"
 #include "engine/assets/retro_cafe.h"
 #include "engine/assets/japanese_home_life.h"
+#include "engine/assets/two_tone_house_refinement.h"
 
 namespace metroplex::assets {
 namespace {
@@ -227,9 +228,10 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
         {.05F,.045F,depth},4,{2,1,1},{w+.05F,0,0});
     const float door_x = row ? -w*.25F : -w*.28F;
     const float door_width=roof_terrace ? .94F : row ? .68F : .78F;
-    box("Timber entrance door", {door_x,1.17F,front-.09F},
+    const float entrance_lift=two_tone?.24F:0.F;
+    box("Timber entrance door", {door_x,1.17F+entrance_lift,front-.09F},
         {door_width,1.98F,.075F},3,{row ? 2U : 1U,1,1},{w*.5F,0,0});
-    box("Entrance door pull", {door_x+.22F,1.22F,front-.03F},
+    box("Entrance door pull", {door_x+.22F,1.22F+entrance_lift,front-.03F},
         {.04F,.32F,.06F},4,{row ? 2U : 1U,1,1},{w*.5F,0,0});
     box("Entrance step", {door_x,.13F,front+.35F},
         {row ? .88F : 1.02F,.14F,.60F},2,{row ? 2U : 1U,1,1},{w*.5F,0,0});
@@ -237,14 +239,14 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
         {door_width+.08F,.07F,.24F},2,{row ? 2U : 1U,1,1},{w*.5F,0,0});
     for(unsigned entrance=0;entrance<(row ? 2U : 1U);++entrance) {
         const float dx=door_x+entrance*w*.5F;
-        box("Entrance reveal jambs",{dx-door_width*.5F-.025F,1.20F,front-.025F},
+        box("Entrance reveal jambs",{dx-door_width*.5F-.025F,1.20F+entrance_lift,front-.025F},
             {.05F,2.10F,.19F},4,{2,1,1},{door_width+.05F,0,0});
-        box("Entrance reveal head",{dx,2.205F,front-.025F},
+        box("Entrance reveal head",{dx,2.205F+entrance_lift,front-.025F},
             {door_width,.09F,.19F},4);
     }
-    box("Entrance canopy", {door_x,2.28F,front+.24F},
+    box("Entrance canopy", {door_x,2.28F+entrance_lift,front+.24F},
         {row ? 1.02F : 1.15F,.14F,.52F},0,{row ? 2U : 1U,1,1},{w*.5F,0,0});
-    box("Entrance canopy underside",{door_x,2.20F,front+.23F},
+    box("Entrance canopy underside",{door_x,2.20F+entrance_lift,front+.23F},
         {row ? .92F : 1.05F,.035F,.44F},4,{row ? 2U : 1U,1,1},{w*.5F,0,0});
     // 5 cm joinery, 13 cm reveal: the glass is behind the wall's outer face.
     const auto front_window = [&](std::string name, float x, float y, float width,
@@ -458,7 +460,7 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
     }
     for(unsigned entrance=0;entrance<(row?2U:1U);++entrance) {
         const float x=door_x+entrance*w*.5F;
-        openings[0].push_back({x-door_width*.5F-.05F,x+door_width*.5F+.05F,.18F,2.25F});
+        openings[0].push_back({x-door_width*.5F-.05F,x+door_width*.5F+.05F,.18F+entrance_lift,2.25F+entrance_lift});
     }
     const auto wall=[&](unsigned face,float bottom,float top,float thickness,float offset,
                         std::uint16_t material,const char* name) {
@@ -492,8 +494,8 @@ AssetDocument make_low_residential_document(const SeedDefinition& d, std::size_t
     };
     for(unsigned face=0;face<4;++face) {
         wall(face,.18F,eave,.16F,-.08F,1,face<2?"Residential aperture wall":"Residential aperture wall side");
-        if(two_tone && face!=1) wall(face,.28F,2.46F,.012F,.008F,2,
-            face==0?"Two tone lower front cladding":"Two tone lower side cladding");
+        if(two_tone) wall(face,.28F,2.46F,.012F,.008F,2,
+            face==0?"Two tone lower front cladding":face==1?"Two tone lower rear cladding":"Two tone lower side cladding");
     }
     return doc;
 }
@@ -504,6 +506,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         auto home=make_low_residential_document(definition,index);
         detail_product_building(home);
         detail_japanese_home_life(home,index);
+        if(index==44U) refine_two_tone_house(home);
         return home;
     }
     AssetDocument document;

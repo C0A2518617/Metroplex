@@ -1,0 +1,95 @@
+{
+  "ok": true,
+  "api_version": 2,
+  "request_id": "c01d297b-5b67-4769-b1d5-1f2e01a47ca4",
+  "task": "general",
+  "model": "gemini-3.8-flash",
+  "created_at": "2026-10-06T11:56:06.373118+00:00",
+  "elapsed_ms": 55094,
+  "images": [
+    {
+      "id": "image_1",
+      "name": "front-eye-review.jpg",
+      "role": "current",
+      "mime_type": "image/jpeg",
+      "sha256": "375643e457a4015f6fb8e0c1030f4aa1a50cf0f7b48152952aea7c364d19dbd0"
+    },
+    {
+      "id": "image_2",
+      "name": "rear-detail-review.jpg",
+      "role": "current",
+      "mime_type": "image/jpeg",
+      "sha256": "2022bbae05a4a52b4d0b27dad0ed5a58071bd3d9d83b547d20917d57b31b350e"
+    },
+    {
+      "id": "image_3",
+      "name": "rear-roof-review.jpg",
+      "role": "current",
+      "mime_type": "image/jpeg",
+      "sha256": "e7e861e40c514f039c4949f240cb093a184da1a5cb8cef52e5c338ac16d532c3"
+    },
+    {
+      "id": "image_4",
+      "name": "rear-equipment-review.jpg",
+      "role": "current",
+      "mime_type": "image/jpeg",
+      "sha256": "1b1e47e9a312177b1a2344b46a486b9cc19ed566dfadfac0e557488e57f87033"
+    }
+  ],
+  "review": {
+    "verdict": "pass",
+    "summary": "現代日本の狭小住宅の特徴である片流れ屋根の板金表現、外壁のサイディング目地や水切り、雨樋、機能門柱、電気メーターボックス、エアコン室外機および支持架台などが破綻なく丁寧に作り込まれており、目立つ不整合や配置の違和感は見当たりません。",
+    "findings": [],
+    "comparison": {
+      "improved": [],
+      "regressed": [],
+      "unchanged": [],
+      "limitations": []
+    },
+    "limitations": [
+      "屋外給湯器本体や地表の排水桝など一部付帯設備の有無は、画角および意図的な簡略化の可能性があるため欠落とは判断していません。"
+    ],
+    "next_checks": [
+      "実際の街路や隣接する住宅地アセットと並べた際の外観スケール感および接地影の自然さの確認。"
+    ]
+  },
+  "usage": {
+    "promptTokenCount": 5554,
+    "candidatesTokenCount": 225,
+    "totalTokenCount": 7901,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 1154
+      },
+      {
+        "modality": "IMAGE",
+        "tokenCount": 4400
+      }
+    ],
+    "thoughtsTokenCount": 2122,
+    "serviceTier": "standard"
+  },
+  "execution": {
+    "requested_tier": "flex",
+    "service_tier": "standard",
+    "fallback_used": true,
+    "fallback_reason": "gemini_unavailable",
+    "attempts": [
+      {
+        "requested_tier": "flex",
+        "ok": false,
+        "error_code": "gemini_unavailable",
+        "elapsed_ms": 18375
+      },
+      {
+        "requested_tier": "standard",
+        "ok": true,
+        "service_tier": "standard",
+        "elapsed_ms": 36719
+      }
+    ]
+  },
+  "advisory": true,
+  "output_file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual_review\\house_refine\\final-v8-review.json"
+}

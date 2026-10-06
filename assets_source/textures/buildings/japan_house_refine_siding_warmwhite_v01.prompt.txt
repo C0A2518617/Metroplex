@@ -1,0 +1,8 @@
+Use case: product-mockup
+Asset type: production seamless basecolor texture for a Japanese detached-house exterior in a 3D city game.
+Primary request: one square 1024x1024 seamless tiling texture of warm off-white painted fiber-cement siding with a very fine uniform pear-skin mineral grain. Material reference: restrained flat Japanese窯業系サイディング / 塗り壁風 finish. A tile represents a 1.82 meter by 1.82 meter surface, with tiny irregular 1–3 mm granular relief; grain must be genuinely fine, not large stucco lumps. Average basecolor approximately RGB 217,213,204, soft warm grey/off-white, very low contrast color variation.
+Composition: orthographic front-facing texture swatch filling the entire square edge to edge. No border. Perfectly seamless edges horizontally and vertically.
+Lighting: completely even neutral diffuse illumination; flat albedo texture, no baked lighting, no directional shadows, no vignette, no specular highlights, no large-scale brightness gradient.
+Constraints: no brick, no mortar joints, no plank/lap stripes, no panel lines, no cracks, no weather stains, no objects, no text or logos. Natural restrained material, not an abstract noise graphic. Output PNG.
+
+Generated with built-in image_gen on 2026-10-06. Actual output dimensions: 1254 x 1254 PNG. Nominal physical repeat: 1.82m x 1.82m. No CLI fallback; original generated image preserved.

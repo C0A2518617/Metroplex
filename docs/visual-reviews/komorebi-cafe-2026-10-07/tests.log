@@ -1,0 +1,26 @@
+Internal ctest changing into directory: C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+Test project C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+    Start  32: metroplex_staged_building_geometry_tests
+1/7 Test  #32: metroplex_staged_building_geometry_tests ...   Passed    0.02 sec
+    Start  87: metroplex_building_detail_tests
+2/7 Test  #87: metroplex_building_detail_tests ............   Passed   12.82 sec
+    Start  88: metroplex_building_base_tests
+3/7 Test  #88: metroplex_building_base_tests ..............   Passed    0.86 sec
+    Start  90: metroplex_kansa_building_rebuild_tests
+4/7 Test  #90: metroplex_kansa_building_rebuild_tests .....   Passed    2.45 sec
+    Start  91: metroplex_metropolitan_building_tests
+5/7 Test  #91: metroplex_metropolitan_building_tests ......   Passed   29.91 sec
+    Start  92: metroplex_product_geometry_tests
+6/7 Test  #92: metroplex_product_geometry_tests ...........   Passed    0.63 sec
+    Start 116: metroplex_asset_preview_tests
+7/7 Test #116: metroplex_asset_preview_tests ..............   Passed    9.39 sec
+
+100% tests passed, 0 tests failed out of 7
+
+Label Time Summary:
+asset-builder    =  41.75 sec*proc (3 tests)
+async            =  13.68 sec*proc (2 tests)
+graphics         =  55.43 sec*proc (5 tests)
+regression       =  46.04 sec*proc (4 tests)
+
+Total Test time (real) =  56.13 sec

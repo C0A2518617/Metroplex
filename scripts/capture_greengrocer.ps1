@@ -66,10 +66,13 @@ foreach ($model in $models) {
         if ($process.ExitCode -ne 0) { throw "Facility capture failed: $($model.Name) $view, exit $($process.ExitCode)" }
         $runtime = Get-Content -LiteralPath (Join-Path $directory 'asset_utility_capture.txt')
         if ("document_name=$($model.Name)" -cnotin $runtime) { throw 'Runtime model name mismatch' }
-        $bmp = Get-ChildItem -LiteralPath $directory -Filter '*.bmp' | Select-Object -First 1
-        if (!$bmp) { throw "No GPU image for $($model.Name) $view" }
+        $captureImage = Get-ChildItem -LiteralPath $directory -File |
+            Where-Object { $_.Extension -in @('.png','.bmp') } |
+            Sort-Object @{Expression={if($_.Extension -eq '.png'){0}else{1}}} |
+            Select-Object -First 1
+        if (!$captureImage) { throw "No GPU image for $($model.Name) $view" }
         $png = Join-Path $output ($model.Slug + '-' + $view + '.png')
-        $bitmap = [Drawing.Image]::FromFile($bmp.FullName)
+        $bitmap = [Drawing.Image]::FromFile($captureImage.FullName)
         try {
             $width=$bitmap.Width; $height=$bitmap.Height
             $bitmap.Save($png,[Drawing.Imaging.ImageFormat]::Png)

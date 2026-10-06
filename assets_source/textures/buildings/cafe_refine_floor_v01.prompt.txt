@@ -1,0 +1,9 @@
+Use case: product-mockup
+Asset type: seamless production basecolor texture for a quiet Showa-era Japanese kissaten coffee-shop floor.
+Primary request: square orthographic directly top down image of an exact 4 by 4 checkerboard of small composition vinyl floor tiles, alternating warm grey (RGB approximately 155,151,141) and grey taupe brown (RGB approximately 113,105,93). Each tile 303mm square; whole repeat covers 1.212m by 1.212m. Colors low saturation and modest contrast, restrained fine irregular vinyl mineral speckles / cloudy flecks, clean cared-for floor with very subtle age. Tiles butt against each other with hairline seams, no bevel and no thick grout. Exact square grid aligned horizontally and vertically, sixteen complete tiles fill image edges, alternating colors and an even count ensures seamlessly repeating pattern.
+Style: photorealistic flat diffuse albedo texture, PNG 1024x1024. Uniform neutral lighting, zero baked shadows, zero vignette, zero shine or reflections, no perspective. Seamless left-right and top-bottom.
+Avoid: ceramic glazed tiles, marble veins, black-white high contrast checkerboard, thick grout, heavy dirt, cracks, scratches, footprints, objects, text, borders. Small quiet muted checkerboard Japanese vinyl P-tile floor.
+
+Generated via built-in image_gen 2026-10-06; no CLI. Original generated file preserved. These are original artistic material interpretations, not exact manufacturer scans.
+Research: Toli Matico V was introduced in 1963, composition vinyl with quiet fleck pattern, current standard 303x303mm without bevel. https://www.toli.co.jp/product_floor/matico/ and https://www.toli.co.jp/product/search/floor_product/162 . Sangetsu cafe project features timber-pattern finishes and reused shop fittings: https://www.sangetsu.co.jp/case/detail/0235.html .
+Recommended repeat: walnut 1m square; floor 1.212m square (4 x 303mm tiles).

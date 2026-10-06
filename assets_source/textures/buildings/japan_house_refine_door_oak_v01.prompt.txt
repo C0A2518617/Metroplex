@@ -1,0 +1,8 @@
+Use case: product-mockup
+Asset type: seamless production basecolor texture for the single entrance door leaf of a modern Japanese detached house.
+Primary request: square seamless flat orthographic texture of factory-made woodgrain laminated aluminum entrance-door skin, restrained grey-brown oak tone. Printed laminate grain, smooth factory finish, subtle fine vertical woodgrain; not actual unfinished lumber. Nominal 1 meter square physical repeat. Average subdued grey-brown RGB about 109,102,91, very low saturation, no orange cast. Vertical fine grain flows top-to-bottom, with quiet irregular natural lines and minimal contrast, no obvious broad cathedral swirls.
+Composition: material only, fills square edge to edge. Perfect tiling seamless left-right and top-bottom. Request 1024x1024 PNG.
+Lighting: perfectly uniform neutral diffuse albedo, no shadows, no highlight, no vignette, no directional scene illumination.
+Constraints: no door hardware, frame, objects, text, watermark, joints, plank seams, knots, raw timber pores, cracks, distressed patches, ridges, varnish glare, orange/yellow wood. Subtle realistic manufactured Japanese entrance-door laminate finish, suitable for 3D rendering.
+
+Generated with built-in image_gen on 2026-10-06. Original output preserved. Nominal physical repeat: 1m square. Material reference, not an exact branded replica: YKK AP printed steel / laminate-sheet entrance-door material color tables https://faq.ykkap.co.jp/pro/down.php?attach_id=1383 and current Door Remo 2026 catalog https://webcatalog.ykkap.co.jp/iportal/CatalogDetail.do?catalogID=13146230000&categoryID=8453410000&designID=pro&method=initial_screen&position=8&sortKey=CatalogMain2210000&sortOrder=ASC&type=c&volumeID=YKKAPDC1 .

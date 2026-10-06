@@ -31,7 +31,7 @@ foreach($case in @(@{name='mixed-overview';index=2;close=$false},@{name='surface
         }
         $process.WaitForExit()
         if($process.ExitCode -ne 0) { throw "Rail capture exited $($process.ExitCode)" }
-        if(!(Test-Path -LiteralPath (Join-Path $caseRoot 'asset_utilities_6_noon.bmp'))) { throw 'Rail image missing' }
+        if(!(Test-Path -LiteralPath (Join-Path $caseRoot 'asset_utilities_6_noon.png'))) { throw 'Rail image missing' }
         if(!(Test-Path -LiteralPath (Join-Path $caseRoot 'asset_utility_capture.txt'))) { throw 'Rail metadata missing' }
         $manifest.status='complete'
         Write-Output "$($case.name): complete"

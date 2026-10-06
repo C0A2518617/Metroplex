@@ -1,0 +1,9 @@
+Use case: product-mockup
+Asset type: seamless basecolor texture for cared-for dark walnut wooden joinery of an old Japanese kissaten coffee shop in a 3D game.
+Primary request: square 1024x1024 material swatch, dark muted walnut finish, low contrast fine mostly straight vertical wood grain. Smooth maintained stain and matte lacquer, restrained grey brown, mean approximately RGB 69,55,44. Uniform orthographic front view filling entire image, seamless repeating edges horizontally and vertically. Nominal area 1m square.
+Lighting: perfectly even neutral diffuse albedo, no shadows, gradient, highlight or baked reflection.
+Constraints: no planks or joints, no knots, no tiger stripes, no dramatic cathedral figure, no raw lumber, no orange/yellow color, no scratches or dirt, no text, no surrounding scene. Quiet believable wood surface for door/window frames, fine grain visible only close up.
+
+Generated via built-in image_gen 2026-10-06; no CLI. Original generated file preserved. These are original artistic material interpretations, not exact manufacturer scans.
+Research: Toli Matico V was introduced in 1963, composition vinyl with quiet fleck pattern, current standard 303x303mm without bevel. https://www.toli.co.jp/product_floor/matico/ and https://www.toli.co.jp/product/search/floor_product/162 . Sangetsu cafe project features timber-pattern finishes and reused shop fittings: https://www.sangetsu.co.jp/case/detail/0235.html .
+Recommended repeat: walnut 1m square; floor 1.212m square (4 x 303mm tiles).

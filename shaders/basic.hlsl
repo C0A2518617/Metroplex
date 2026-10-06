@@ -244,6 +244,13 @@ float fireNoise(float2 p) {
 
 PixelInput main(VertexInput input) {
     PixelInput output;
+    const bool referenceHouse=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
+        (input.assetMaterial&(1U<<25U))!=0U && (input.roadProfile&0xc0000000U)==0xc0000000U;
+    const bool referenceCafe=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
+        (input.assetMaterial&(1U<<25U))!=0U && (input.roadProfile&0xc0000000U)==0x80000000U;
+    const float3 houseLocal=float3(input.roadProfile&1023U,
+        (input.roadProfile>>10U)&1023U,(input.roadProfile>>20U)&1023U)*(16.0f/1023.0f)-8.0f;
+    if(referenceHouse || referenceCafe) input.roadProfile=0U;
     // Only explicitly tagged hanging conductors move. Poles, attachments and
     // span endpoints remain fixed; UVs store span t and a stable span phase.
     // Static sun-shadow pages retain their last sampled cable position. The
@@ -405,11 +412,12 @@ PixelInput main(VertexInput input) {
     if(smoothActor) output.foliageNormal=normalize(float3(
         input.roadProfile & 1023U,(input.roadProfile >> 10U) & 1023U,
         (input.roadProfile >> 20U) & 1023U) * (2.0f/1023.0f)-1.0f);
+    if(referenceHouse || referenceCafe) output.foliageNormal=houseLocal;
     // Interpolate the small camera-relative coordinates independently. Taking
     // derivatives after interpolation of absolute map coordinates loses the
     // sub-pixel differences on distant lots, turning flat walls into speckles.
     output.cameraRelativePosition = relative;
-    output.vegetationData = uint2(0U, 0U);
+    output.vegetationData = uint2(referenceHouse?0x484f5553U:referenceCafe?0x43414645U:0U, 0U);
     if (fire) {
         if (input.assetMaterial == 0x46495210U) output.materialTint.b=smokeAge;
         output.color.a = fireOpacity;
@@ -996,6 +1004,9 @@ uint windowRoomHash(PixelInput input, float3 normal) {
     h = hash_u32(h ^ asuint(cell.x) * 0xc2b2ae35U);
     return hash_u32(h ^ asuint(cell.y) * 0x27d4eb2fU);
 }
+
+#include "reference_house_lighting.hlsli"
+#include "reference_cafe_lighting.hlsli"
 
 float windowCurtainTransmission(float2 uv, uint roomHash) {
     // Broad, derivative-filtered curtains: no fine stripe pattern to shimmer
@@ -1756,6 +1767,9 @@ float4 shadeSurface(PixelInput input) {
                 groundFamily==41U ? .94f : groundFamily==40U ? .91f :
                 (groundFamily==42U||groundFamily==43U) ? .84f : max(roughness,.82f);
         }
+        const bool referenceHouse=input.vegetationData.x==0x484f5553U;
+        const bool referenceCafe=input.vegetationData.x==0x43414645U;
+        const bool cafeGlass=referenceCafe && is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial);
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
         const uint encodedTexture = (input.roadFlags >> 24U) & 0x7fU;
         const bool storefrontGlazing=encodedTexture==0U&&
@@ -1775,7 +1789,7 @@ float4 shadeSurface(PixelInput input) {
         // Only smooth, reflective, emissive pane materials qualify; concrete,
         // metal equipment and ground patches must not inherit glass radiance.
         const bool analyticPane = encodedTexture == 0U && !parcelGroundSurface &&
-            roughness < 0.34f && reflectivity >= 0.23f && (emission > 0.05f || publicGlazing);
+            !cafeGlass && roughness < 0.34f && reflectivity >= 0.23f && (emission > 0.05f || publicGlazing);
         diagnosticAnalyticPane=analyticPane;
         // Window tint is not opaque blue paint. Keep its authored night
         // emission above, but let reflected sky dominate daytime glass.
@@ -1824,7 +1838,8 @@ float4 shadeSurface(PixelInput input) {
                 (encodedTexture >= 23U && encodedTexture <= 28U) ||
                 (encodedTexture >= 40U && encodedTexture <= 45U) ||
                 (encodedTexture >= 88U && encodedTexture <= 91U) ||
-                encodedTexture == 116U || encodedTexture == 117U;
+                encodedTexture == 116U || encodedTexture == 117U ||
+                encodedTexture == 125U || encodedTexture == 126U;
             assetWindowGraphic = windowGraphic;
             diagnosticWindowGraphic=windowGraphic;
             // Window pairs are stored dark/light.  The dark image remains the
@@ -1963,7 +1978,7 @@ float4 shadeSurface(PixelInput input) {
             assetAlbedo=lerp(assetAlbedo,assetAlbedo*float3(1.08f,.93f,.76f),
                 smoothstep(.64f,.84f,dryPatch)*.22f);
         }
-        const bool organicBark=encodedTexture==0U&&!parcelGroundSurface&&
+        const bool organicBark=encodedTexture==0U&&!parcelGroundSurface&&!referenceCafe&&
             roughness>.72f&&reflectivity<.10f&&assetAlbedo.r>assetAlbedo.g*1.08f&&
             assetAlbedo.g>assetAlbedo.b*1.12f;
         float barkHeight=0.5f;
@@ -2124,6 +2139,23 @@ float4 shadeSurface(PixelInput input) {
         const float moonSpecular = pow(saturate(dot(reflect(-moonDirection, normal),
             viewToEye)), lerp(8.0f, 48.0f, 1.0f - roughness));
 
+        if(referenceHouse && assetWindowGraphic) {
+            // Diffused room light behind broad fabric folds; no repeated bulb
+            // photograph. Keep the established daylight glass and real frames.
+            const float3 p=input.foliageNormal;
+            const uint room=houseRoom(p);
+            const float horizontal=(room>=5U ? p.z : p.x);
+            const float aa=max(fwidth(horizontal),.005f);
+            const float folds=.78f+.22f*sin(horizontal*24.0f+float(room)*1.7f)*
+                (1-smoothstep(.025f,.12f,aa));
+            const float variation=float(hash_u32(room+91U)&255U)/255.0f;
+            authoredEmissionColor=lerp(float3(.70f,.60f,.45f),float3(.65f,.66f,.60f),variation);
+            float3 center,facing;float2 halfSize;
+            houseWindow(room,center,halfSize,facing);
+            const float vertical=saturate((p.y-center.y)/(halfSize.y*2)+.5f);
+            const float fabricGradient=.65f+.35f*smoothstep(0,1,vertical);
+            authoredEmissionMask=folds*fabricGradient*(.095f+.065f*variation);
+        }
         float emissionSchedule = 1.0f;
         float3 emissionTint = float3(1.0f, 1.0f, 1.0f);
         if ((input.assetMaterial & (1U << 22U)) != 0U && !architecturalLighting) {
@@ -2175,6 +2207,13 @@ float4 shadeSurface(PixelInput input) {
             emissionSchedule = smoothstep(roomRandom - 0.035f,
                 roomRandom + 0.035f, occupancy) * lerp(0.52f, 0.92f, roomVariation);
         }
+        if(referenceHouse && assetWindowGraphic) {
+            emissionSchedule=houseRoomOccupancy(houseRoom(input.foliageNormal),
+                (input.assetMaterial>>18U)&15U,lightPadding0*24.0f);
+            emissionTint=1.0f.xxx;
+        }
+        if(referenceCafe) emissionSchedule=cafeOpening(lightPadding0*24.0f)*
+            (input.foliageNormal.z>3.005f?nightFactor:1.0f);
         float3 reflectedLight = saturate(assetAlbedo * lighting +
             specular * reflectivity * 0.12f * sunColor * daylight * shadow +
             moonSpecular * reflectivity * 0.10f * moonColor);
@@ -2247,11 +2286,28 @@ float4 shadeSurface(PixelInput input) {
         reflectedLight *= 1.0f - wetness * rainFacing * 0.16f;
         reflectedLight += (specular * sunColor * daylight +
             moonSpecular * moonColor) * wetness * rainFacing * 0.10f;
+        if(referenceHouse && nightFactor>.001f) {
+            const float3 local=input.foliageNormal;
+            const float3 crossed=cross(ddx(local),ddy(local));
+            float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));
+            if(localNormal.y<-.01f) localNormal=-localNormal;
+            // Bounded diffuse illumination on existing surfaces. The exterior
+            // masks prevent light leaking through the rear or upstairs walls.
+            reflectedLight+=assetAlbedo*houseNightIrradiance(local,localNormal,
+                (input.assetMaterial>>18U)&15U,lightPadding0*24.0f)*nightFactor*disasterTuning.w;
+        }
+        if(referenceCafe && !cafeGlass) {
+            const float3 local=input.foliageNormal;
+            const float3 crossed=cross(ddx(local),ddy(local));
+            const float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));
+            reflectedLight+=assetAlbedo*cafeIrradiance(local,localNormal,nightFactor)*
+                cafeOpening(lightPadding0*24.0f)*disasterTuning.w;
+        }
         // Keep emissive energy in HDR.  Clamping it here made a bright office
         // window look merely white and left the tone-map pass nothing to bloom.
         const float3 emittedLight = authoredEmissionColor * emissionTint *
             authoredEmissionMask * emission * emissionSchedule *
-            (nightFactor * disasterTuning.w * 3.10f);
+            ((referenceCafe?max(nightFactor,.16f):nightFactor) * disasterTuning.w * 3.10f);
         // Authored windows become sub-pixel before their building bodies hand
         // off to the metro overview. Carry the integrated room energy on broad
         // vertical architectural surfaces during that interval. World cells
@@ -2278,6 +2334,14 @@ float4 shadeSurface(PixelInput input) {
             (0.024f + farRooms * 0.21f) * farWindowBlend * nightFactor *
             disasterTuning.w * saturate(farDensity);
         lit = reflectedLight + emittedLight + farEmission;
+        if(cafeGlass) {
+            const float fresnel=.04f+.96f*pow(1-saturate(abs(dot(normal,viewToEye))),5);
+            // Straight-alpha reflection over the actual furnished room. Never
+            // invent curtain graphics or emission on a transparent shop pane.
+            input.color.a=clamp(.18f+fresnel*.72f,.18f,.86f);
+            lit=cinemaGlazingEnvironment(reflect(-viewToEye,normal),
+                normalize(sunDirection),sunColor,daylight,wetness);
+        }
         // Fire is encoded on the already transformed growable body, so the
         // effect follows its real roof and window geometry across all assets.
         // Active bands are 2/4/6 in bits 27..29; 7 is the burned shell.

@@ -10,6 +10,7 @@ namespace metroplex::graphics {
 inline std::vector<std::array<float,3>> collect_street_lamp_positions(const RoadRenderMesh& mesh) {
     std::vector<std::array<float,3>> result;
     for(std::size_t i=0;i<mesh.vertices.size();) {
+        if((mesh.vertices[i].asset_material&reference_house_lighting_marker) && (mesh.vertices[i].road_profile&0x80000000U)!=0U) {++i;continue;}
         if(!(mesh.vertices[i].road_flags&RoadRenderLampHead) || mesh.vertices[i].road_profile==0) {++i;continue;}
         auto low=std::array<float,3>{mesh.vertices[i].position[0],mesh.vertices[i].position[1],mesh.vertices[i].position[2]};
         auto high=low;

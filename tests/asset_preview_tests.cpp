@@ -8,6 +8,7 @@
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/japanese_signs.h"
+#include "engine/graphics/street_lighting.h"
 
 #include <iostream>
 #include <algorithm>
@@ -684,19 +685,19 @@ int main() {
             } else if(retro_cafe) {
                 CHECK(doc.name=="Neighborhood Cafe" &&
                     doc.id==metroplex::assets::make_test_asset_uuid(0x47524F5741424C45ULL+9ULL));
-                CHECK(doc.provenance.starts_with("Metroplex Komorebi retro kissaten v4;"));
+                CHECK(doc.provenance.starts_with("Metroplex Komorebi retro kissaten v5;"));
                 CHECK(doc.growable.use==metroplex::assets::GrowableBuildingUse::Commercial &&
                     doc.growable.density==metroplex::assets::GrowableBuildingDensity::Low &&
                     doc.growable.footprint_width==5.0F && doc.growable.footprint_depth==6.5F);
-                CHECK(doc.materials.size()==21U &&
+                CHECK(doc.materials.size()==24U &&
                     doc.materials[0].texture=="wall_sprayed_plaster_smallshop_02" &&
                     doc.materials[1].texture=="roof_metal_folded_smallshop_02" &&
                     doc.materials[9].texture=="sign_cafe_komorebi" &&
-                    doc.materials[17].emission>=.99F && doc.materials[18].emission>=.15F &&
+                    doc.materials[17].emission>=.5F && doc.materials[18].emission<=.05F &&
                     doc.materials[19].name=="Architectural clear glazing" &&
                     doc.materials[19].base_color[3]>=.08F &&
                     doc.materials[19].base_color[3]<=.14F &&
-                    doc.materials[20].emission>=.20F);
+                    doc.materials[20].emission==0.F && doc.materials[19].emission==0.F);
                 std::size_t tables=0U,chairs=0U,front_stiles=0U,rear_doors=0U;
                 std::size_t roof_slopes=0U,sign_visors=0U,lit_niches=0U,front_bulbs=0U;
                 std::size_t front_panes=0U,side_panes=0U;
@@ -773,11 +774,32 @@ int main() {
                 CHECK(std::abs(v.position[0])<=doc.growable.footprint_width*.5F+.025F);
                 CHECK(std::abs(v.position[2])<=doc.growable.footprint_depth*.5F+.025F);
                 if(greengrocer) CHECK(v.position[1]>=-.025F && v.position[1]<=4.525F);
-                if(retro_cafe) CHECK(v.position[1]>=-.025F && v.position[1]<=3.55F);
+                if(retro_cafe) CHECK(v.position[1]>=-.025F && v.position[1]<=3.80F);
                 if((v.asset_material&metroplex::graphics::clear_glazing_material_marker)!=0U)
                     ++clear_glazing_vertices;
             }
-            if(retro_cafe) CHECK(clear_glazing_vertices>=24U);
+            if(retro_cafe) {
+                CHECK(clear_glazing_vertices>=24U);
+                CHECK(metroplex::graphics::collect_street_lamp_positions(rebuilt_mesh).empty());
+                // CPU transparency routing sees packed profiles; PS sees the
+                // decoded profile. Both must still classify real clear panes.
+                for(const auto& v:rebuilt_mesh.vertices) {
+                    CHECK((v.road_profile&0xc0000000U)==0x80000000U);
+                    if((v.asset_material&metroplex::graphics::clear_glazing_material_marker)==
+                        metroplex::graphics::clear_glazing_material_marker)
+                        CHECK(metroplex::graphics::is_authored_clear_glazing(254U,v.road_profile,v.asset_material));
+                }
+                auto transformed=doc;
+                transformed.transform={1.17F,.30F,37.F};
+                RoadRenderMesh rotated;
+                CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,transformed,rotated,&error));
+                CHECK(rotated.vertices.size()==rebuilt_mesh.vertices.size());
+                for(std::size_t vi=0;vi<rotated.vertices.size();++vi)
+                    for(unsigned axis=0;axis<3;++axis) {
+                        const float local=float((rotated.vertices[vi].road_profile>>(axis*10U))&1023U)*(16.F/1023.F)-8.F;
+                        CHECK(std::abs(local-rebuilt_mesh.vertices[vi].position[axis])<.0081F);
+                    }
+            }
             continue;
         }
         // The three retail anchors have their own architectural grammar, not
@@ -852,7 +874,8 @@ int main() {
         if (narrow_house) {
             const auto& doc = builtin.document;
             const bool terrace = doc.name == "Roof Terrace House";
-            CHECK(doc.growable.theme == "japan" && doc.materials.size() == (terrace?17U:14U));
+            const bool refined=doc.name=="Two Tone Townhouse";
+            CHECK(doc.growable.theme == "japan" && doc.materials.size() == (refined?21U:terrace?17U:14U));
             CHECK(metroplex::assets::validate(doc,&error));
             CHECK(doc.materials[0].name == "Roof" && doc.materials[5].name == "Glass" &&
                 doc.materials[5].emission == 1.0F);
@@ -867,7 +890,7 @@ int main() {
                     CHECK(std::min({o.dimensions[0],o.dimensions[1],o.dimensions[2]})<=.051F);
                 }
             }
-            CHECK(wall_panels>=20U && wall_panels<=38U && cladding_panels<=18U);
+            CHECK(wall_panels>=20U && wall_panels<=38U && cladding_panels<=(refined?24U:18U));
             CHECK(front_windows>=2U && front_windows<=5U && (side_windows==4U || side_windows==8U));
             CHECK(joinery==4U*(front_windows+side_windows));
             const std::size_t entrances=doc.name=="Canal Row House"?2U:1U;
@@ -880,7 +903,7 @@ int main() {
             const auto domestic_objects=static_cast<std::size_t>(std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
                 return o.name.starts_with("Domestic ");
             }));
-            CHECK(domestic_objects>=30U && domestic_objects<=80U);
+            CHECK(domestic_objects>=30U && domestic_objects<=(refined?180U:80U));
             CHECK(doc.objects.size() >= 24U && doc.objects.size()-added_objects-domestic_objects <= (terrace?128U:64U));
             CHECK(terrace ? doc.mesh_path.empty() : doc.mesh_path.starts_with("models/houses/"));
             const auto has = [&](std::string_view part) {
@@ -891,7 +914,7 @@ int main() {
                 has("Rear kitchen window") && has("Rain downpipes") && has("Condenser grille"));
             CHECK(has("House side boundary wall") && has("House front garden wall") &&
                 has("House boundary coping"));
-            CHECK(has("Domestic red letterbox") && has("Domestic camera intercom") &&
+            CHECK(has(refined?"Domestic graphite letterbox":"Domestic red letterbox") && has("Domestic camera intercom") &&
                 has("Domestic wall water heater") && has("Domestic water heater service pipe") &&
                 has("Domestic street corner rainwater pipe") && has("Domestic parted linen curtain"));
             const auto pot_count=std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
@@ -900,7 +923,9 @@ int main() {
             CHECK(pot_count==3U);
             for(const auto& o:doc.objects)if(o.name.starts_with("Domestic ")) {
                 CHECK(std::abs(o.position[0])+o.dimensions[0]*.5F<=doc.growable.footprint_width*.5F+.025F);
-                CHECK(std::abs(o.position[2])+o.dimensions[2]*.5F<=doc.growable.footprint_depth*.5F+.025F);
+                const float rx=o.rotation_degrees[0]*.01745329252F;
+                const float depth_extent=(std::abs(std::cos(rx))*o.dimensions[2]+std::abs(std::sin(rx))*o.dimensions[1])*.5F;
+                CHECK(std::abs(o.position[2])+depth_extent<=doc.growable.footprint_depth*.5F+.025F);
             }
             if(doc.name=="Maple Detached") {
                 CHECK(doc.mesh_path=="models/houses/maple_roof.obj");
@@ -928,8 +953,16 @@ int main() {
                 ++terrace_low_residential;
             }
             if (doc.name == "Two Tone Townhouse") {
-                CHECK(has("Two tone lower front cladding") && has("Two tone lower side cladding"));
-                CHECK(doc.materials[2].base_color[0] < doc.materials[1].base_color[0] * .65F);
+                CHECK(has("Two tone lower front cladding") && has("Two tone lower side cladding") && has("Two tone lower rear cladding"));
+                CHECK(!has("Narrow house vertical accent") && !has("Post box"));
+                CHECK(has("Domestic low eave gutter bottom") && has("Domestic gutter outlet") && has("Domestic condenser feet"));
+                const auto lower=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name=="Two tone lower front cladding";});
+                CHECK(lower!=doc.objects.end() && lower->face_materials[0]!=2U);
+                CHECK(doc.materials[lower->face_materials[0]].texture=="japan_house_refine_siding_charcoal_v01");
+                const auto footing=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name=="House foundation";});
+                CHECK(footing!=doc.objects.end() && footing->dimensions[1]>=.30F);
+                const auto drain=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name=="Rain downpipes";});
+                CHECK(drain!=doc.objects.end() && drain->array_count[0]==1U && drain->position[0]<0.F);
                 ++two_tone_low_residential;
             }
             RoadRenderMesh house_mesh;
@@ -937,6 +970,30 @@ int main() {
             // Compile the same construction volumes without the residential
             // hidden-face policy. Existing roof/cylinder costs cancel exactly;
             // all new instances are boxes (24 vertices apiece before pruning).
+            if(refined) {
+                CHECK(metroplex::graphics::collect_street_lamp_positions(house_mesh).empty());
+                CHECK(doc.materials.back().emission>.5F);
+                for(const auto& vertex:house_mesh.vertices) {
+                    CHECK((vertex.asset_material&metroplex::graphics::reference_house_lighting_marker)!=0U);
+                    for(unsigned axis=0;axis<3;++axis) {
+                        const float local=float((vertex.road_profile>>(axis*10U))&1023U)*(16.F/1023.F)-8.F;
+                        CHECK(std::abs(local-vertex.position[axis])<.008F);
+                    }
+                }
+                // Retained illumination coordinates survive asset transforms;
+                // placement/rotation must not slide the porch pool off the door.
+                auto transformed=doc;
+                transformed.transform={1.17F,.3F,37.F};
+                RoadRenderMesh transformed_mesh;
+                CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,transformed,transformed_mesh,&error));
+                CHECK(transformed_mesh.vertices.size()==house_mesh.vertices.size());
+                for(std::size_t vi=0;vi<house_mesh.vertices.size();++vi)
+                    for(unsigned axis=0;axis<3;++axis) {
+                        const auto packed=transformed_mesh.vertices[vi].road_profile;
+                        const float local=float((packed>>(axis*10U))&1023U)*(16.F/1023.F)-8.F;
+                        CHECK(std::abs(local-house_mesh.vertices[vi].position[axis])<.0081F);
+                    }
+            }
             auto construction_doc=doc;
             construction_doc.growable.theme="construction-budget-check";
             RoadRenderMesh construction_mesh,compact_house,detail_house;
@@ -983,13 +1040,13 @@ int main() {
             for(const auto& o:doc.objects) {
                 if(o.name=="Residential eave fascia") CHECK(o.dimensions[1]>=.159F);
                 if(o.name=="Entrance raised threshold") {
-                    CHECK(std::abs(o.position[1]+o.dimensions[1]*.5F-.25F)<.001F);
-                    CHECK(std::abs(o.position[2]-(wall_front+.09F-porch_recess*.5F))<.001F);
-                    CHECK(std::abs(o.dimensions[2]-(.24F+porch_recess))<.001F);
+                    CHECK(std::abs(o.position[1]+o.dimensions[1]*.5F-(refined?.42F:.25F))<.001F);
+                    CHECK(std::abs(o.position[2]-(wall_front+(refined?.17F:.09F)-porch_recess*.5F))<.001F);
+                    CHECK(std::abs(o.dimensions[2]-((refined?.48F:.24F)+porch_recess))<.001F);
                     // The deeper porch keeps the outside edge fixed while
                     // carrying the raised landing back to the recessed door.
                     CHECK(std::abs(o.position[2]+o.dimensions[2]*.5F-
-                        (wall_front+.21F))<.001F);
+                        (wall_front+(refined?.41F:.21F)))<.001F);
                 }
                 if(o.name=="Entrance canopy" || o.name=="Reference entrance canopy") {
                     if(continuous_cottage_eave) {
@@ -999,7 +1056,7 @@ int main() {
                         const float underside=o.position[1]-(o.dimensions[1]*std::cos(angle)+
                             o.dimensions[2]*std::abs(std::sin(angle)))*.5F;
                         CHECK(underside>2.25F); // Clear the entire door head.
-                    } else CHECK(o.dimensions[1]>=.139F);
+                    } else CHECK(o.dimensions[1]>=(refined?.059F:.139F));
                 }
                 if(o.name=="Timber entrance door" || o.name=="Reference entrance door") {
                     CHECK(std::abs(o.position[2]-(wall_front-.09F-porch_recess))<.001F);

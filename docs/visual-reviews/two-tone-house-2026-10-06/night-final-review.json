@@ -1,0 +1,95 @@
+{
+  "ok": true,
+  "api_version": 2,
+  "request_id": "ad3d889f-0c9c-42c7-898f-5d96ebb64230",
+  "task": "general",
+  "model": "gemini-3.8-flash",
+  "created_at": "2026-10-06T13:27:49.363746+00:00",
+  "elapsed_ms": 100813,
+  "images": [
+    {
+      "id": "image_1",
+      "name": "front-eye.png",
+      "role": "current",
+      "mime_type": "image/png",
+      "sha256": "839ea6343608082e20ceebbbc6f00eb227aba116edc5ea97c4e156b63f7f1fb0"
+    },
+    {
+      "id": "image_2",
+      "name": "rear-eye.png",
+      "role": "current",
+      "mime_type": "image/png",
+      "sha256": "550a823b750d62d0f99a6f9fb87749e4b5358390067063f24f030da4ff83c03e"
+    },
+    {
+      "id": "image_3",
+      "name": "front-detail.png",
+      "role": "current",
+      "mime_type": "image/png",
+      "sha256": "65b0fbfcfb20df954ba66bddd0f808ddadf095f4bd8c3fd7a3ca2f853959b469"
+    },
+    {
+      "id": "image_4",
+      "name": "rear-detail.png",
+      "role": "current",
+      "mime_type": "image/png",
+      "sha256": "c92304861f9adf5051d78ba852ca8a8cf1f6aa7ccd73007157686935b23d4090"
+    }
+  ],
+  "review": {
+    "verdict": "pass",
+    "summary": "指定された21時の夜間照明表現（玄関の電球色ダウンライト、閉じたカーテン越しに拡散する光、消灯スケジュールによる部屋ごとの明暗差）が破綻なく自然に描写されています。光の拡散や足元への照り返しも過度にならず落ち着いた住宅街の夜の生活感が表現されており、気になる視覚的違和感は見当たりません。",
+    "findings": [],
+    "comparison": {
+      "improved": [],
+      "regressed": [],
+      "unchanged": [],
+      "limitations": []
+    },
+    "limitations": [
+      "単体展示用の灰色基壇および背景の芝生上に配置された状態のため、隣接する建物や街路灯など周囲の環境光との相互作用は確認できません。"
+    ],
+    "next_checks": [
+      "実際の街並みや住宅密集地のアセット内に配置した際に、隣家への影の落ち方や道路面への光漏れの馴染み具合を確認することをおすすめします。"
+    ]
+  },
+  "usage": {
+    "promptTokenCount": 5555,
+    "candidatesTokenCount": 248,
+    "totalTokenCount": 7507,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 1155
+      },
+      {
+        "modality": "IMAGE",
+        "tokenCount": 4400
+      }
+    ],
+    "thoughtsTokenCount": 1704,
+    "serviceTier": "standard"
+  },
+  "execution": {
+    "requested_tier": "flex",
+    "service_tier": "standard",
+    "fallback_used": true,
+    "fallback_reason": "gemini_unavailable",
+    "attempts": [
+      {
+        "requested_tier": "flex",
+        "ok": false,
+        "error_code": "gemini_unavailable",
+        "elapsed_ms": 38047
+      },
+      {
+        "requested_tier": "standard",
+        "ok": true,
+        "service_tier": "standard",
+        "elapsed_ms": 62766
+      }
+    ]
+  },
+  "advisory": true,
+  "output_file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual_review\\house_refine\\night-v8-review.json"
+}

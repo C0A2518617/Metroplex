@@ -1,8 +1,10 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][string]$OutputRoot,
-    [ValidateSet('hero','front','rear','street','night','distance')]
+    [ValidateSet('hero','front','rear','street','night','night-street','distance','eye','night-eye')]
     [string[]]$Views = @('hero','front','street','rear','night','distance'),
-    [string]$Appearance = ''
+    [string]$Appearance = '',
+    [ValidateRange(0,23.999)][double]$NightHour = 21,
+    [ValidateRange(0,23.999)][double]$DayHour = 12
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -19,13 +21,11 @@ $manifest = [ordered]@{
     inputs=@(Get-ChildItem -LiteralPath (Join-Path $repo 'build/web-ui-release/bin/shaders') -File |
         ForEach-Object { @{path=$_.FullName; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash} })
 }
-$manifest.inputs += @('textures.manifest','sign_grocery_aoba.png' |
+$manifest.inputs += @('textures.manifest','sign_cafe_komorebi.png','cafe_refine_walnut_v01.png','cafe_refine_floor_v01.png' |
     ForEach-Object {
         $path=Join-Path $repo ('build/web-ui-release/bin/assets/textures/buildings/'+$_)
         @{path=$path; sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
     })
-$manifest.inputs += @(Get-ChildItem -LiteralPath (Join-Path $repo 'build/web-ui-release/bin/assets/textures/buildings') -Filter 'sign_price_*.png' |
-    ForEach-Object { @{path=$_.FullName; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash} })
 $manifest.inputs += @(Get-ChildItem -LiteralPath (Join-Path $repo 'build/web-ui-release/bin/assets/textures/buildings') -Filter '*smallshop_02.png' |
     ForEach-Object { @{path=$_.FullName; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash} })
 foreach ($model in $models) {
@@ -33,14 +33,16 @@ foreach ($model in $models) {
         $directory = Join-Path $output ($model.Slug + '-' + $view)
         $profile = Join-Path $directory 'profile'
         New-Item -ItemType Directory -Path $profile -Force | Out-Null
-        $hour = if ($view -like '*night') {22} else {12}
+        $hour = if ($view.StartsWith('night')) {$NightHour} else {$DayHour}
         $arguments = @('--asset-utility-capture="'+$directory+'"', '--quality-kind=growable',
-            "--quality-index=$($model.Index)", '--quality-audit-fit', "--time-of-day=$hour")
+            "--quality-index=$($model.Index)", '--quality-audit-fit', ('--time-of-day='+$hour.ToString([Globalization.CultureInfo]::InvariantCulture)))
         if ($view -eq 'rear') { $arguments += '--quality-rear' }
+        if ($view.EndsWith('eye')) { $arguments += '--quality-shop-eye' }
         if ($Appearance) { $arguments += "--quality-appearance=$Appearance" }
         $height=8.6; $pitch=1.08; $target=1.9; $yaw=-.55
         if ($view -eq 'front') { $pitch=1.40; $yaw=0; $height=7.0 }
-        if ($view -eq 'street') { $height=5.7; $pitch=1.40; $target=1.35; $yaw=-.32 }
+        if ($view -in @('street','night-street')) { $height=5.7; $pitch=1.40; $target=1.35; $yaw=-.32 }
+        if ($view.EndsWith('eye')) { $height=4.8; $pitch=1.55; $target=1.55; $yaw=-.32 }
         if ($view -eq 'rear') { $yaw=3.69 }
         if ($view -eq 'distance') { $height=20.0; $pitch=1.08 }
         $arguments += @('--perf-ui-soak', '--perf-fixed-ui', '--perf-still-camera',
@@ -66,10 +68,13 @@ foreach ($model in $models) {
         if ($process.ExitCode -ne 0) { throw "Facility capture failed: $($model.Name) $view, exit $($process.ExitCode)" }
         $runtime = Get-Content -LiteralPath (Join-Path $directory 'asset_utility_capture.txt')
         if ("document_name=$($model.Name)" -cnotin $runtime) { throw 'Runtime model name mismatch' }
-        $bmp = Get-ChildItem -LiteralPath $directory -Filter '*.bmp' | Select-Object -First 1
-        if (!$bmp) { throw "No GPU image for $($model.Name) $view" }
+        $captureImage = Get-ChildItem -LiteralPath $directory -File |
+            Where-Object { $_.Extension -in @('.png','.bmp') } |
+            Sort-Object @{Expression={if($_.Extension -eq '.png'){0}else{1}}} |
+            Select-Object -First 1
+        if (!$captureImage) { throw "No GPU image for $($model.Name) $view" }
         $png = Join-Path $output ($model.Slug + '-' + $view + '.png')
-        $bitmap = [Drawing.Image]::FromFile($bmp.FullName)
+        $bitmap = [Drawing.Image]::FromFile($captureImage.FullName)
         try {
             $width=$bitmap.Width; $height=$bitmap.Height
             $bitmap.Save($png,[Drawing.Imaging.ImageFormat]::Png)
@@ -81,4 +86,3 @@ foreach ($model in $models) {
         Write-Output "OK $($model.Name) $view : $png"
     }
 }
-

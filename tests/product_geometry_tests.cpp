@@ -501,7 +501,32 @@ int main() {
             const auto named_count=[&](const char* name) {
                 return std::count_if(doc.objects.begin(),doc.objects.end(),[&](const auto& o){return o.name==name;});
             };
-            if(doc.growable.theme=="japan" && !doc.mesh_path.empty() && doc.mesh_path.starts_with("models/houses/")) {
+            const bool refined_attic=doc.mesh_path=="models/houses/two_tone_attic_refined.obj";
+            if(refined_attic) {
+                const auto root=std::filesystem::path(__FILE__).parent_path().parent_path()/"assets_source";
+                auto attic_only=doc;attic_only.objects.clear();
+                graphics::RoadRenderMesh attic,complete;
+                require(graphics::load_asset_preview_obj(root,attic_only,attic,&error),error.c_str());
+                require(graphics::build_asset_preview_mesh(root,doc,complete,&error),error.c_str());
+                valid_preview(attic);valid_preview(complete);
+                const auto shell=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.kind==assets::AssetObjectKind::ImportedMesh;});
+                const auto sheet=std::find_if(doc.objects.begin(),doc.objects.end(),[](const auto& o){return o.name=="Mono-pitch roof standing seam sheet";});
+                require(shell!=doc.objects.end() && sheet!=doc.objects.end(),"refined attic and separate metal roof");
+                for(unsigned axis=0;axis<3;++axis) {
+                    float lo=1000.F,hi=-1000.F;
+                    for(const auto& v:attic.vertices) {lo=std::min(lo,v.position[axis]);hi=std::max(hi,v.position[axis]);}
+                    require(std::abs(hi-lo-shell->dimensions[axis])<.001F &&
+                        std::abs((hi+lo)*.5F-shell->position[axis])<.001F,"attic editor bounds match imported geometry");
+                }
+                for(const auto& v:complete.vertices)
+                    require(std::abs(v.position[0])<=doc.growable.footprint_width*.5F+.001F &&
+                        std::abs(v.position[2])<=doc.growable.footprint_depth*.5F+.001F,"refined roof and trim fit original lot");
+                const float width=sheet->dimensions[0]*std::cos(sheet->rotation_degrees[2]*.0174532925F);
+                require(width>shell->dimensions[0]+.30F &&
+                    std::abs(std::tan(sheet->rotation_degrees[2]*.0174532925F)-.95F/4.26F)<.0001F,
+                    "metal roof retains eave projection and attic pitch");
+            }
+            if(!refined_attic && doc.growable.theme=="japan" && !doc.mesh_path.empty() && doc.mesh_path.starts_with("models/houses/")) {
                 const bool metal_roof=doc.name=="Cedar Cottage" || doc.name=="Narrow Mono House" || doc.name=="Two Tone Townhouse";
                 const float roof_u_metres=metal_roof?3.60F:.55F,roof_v_metres=metal_roof?3.F:.90F;
                 graphics::RoadRenderMesh roof_mesh;

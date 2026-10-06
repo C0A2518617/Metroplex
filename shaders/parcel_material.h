@@ -27,7 +27,10 @@ PM_FUNCTION bool is_parcel_ground_surface(ParcelMaterialWord traffic,
 }
 PM_FUNCTION bool is_authored_clear_glazing(ParcelMaterialWord traffic,
     ParcelMaterialWord profile, ParcelMaterialWord material) {
-    return profile == 0U && (traffic == 254U || traffic == 29U) &&
+    // The cafe retains local coordinates until VS. CPU draw routing sees the
+    // packed word, while pixel/shadow passes see zero after VS decoding.
+    return (profile == 0U || ((profile & 0xc0000000U) == 0x80000000U &&
+        (material & 0x02000000U) != 0U)) && (traffic == 254U || traffic == 29U) &&
         (material & 0x40000080U) == 0x40000080U;
 }
 #undef PM_FUNCTION
