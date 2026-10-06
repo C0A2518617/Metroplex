@@ -1,0 +1,74 @@
+[
+  {
+    "length": 205,
+    "lod": "near",
+    "before": "vertices=33984 triangles=40440",
+    "before_sha256": "a619c23af9f7b2f75ae4e8d05deb27c0a27bfaf76dea79fcd2997f910610821c",
+    "after": "vertices=56548 triangles=57617",
+    "after_sha256": "f49b4fdc1aa83474e11aaccf130560c6e1ae592f00ab2f35b86694b7485ce94f"
+  },
+  {
+    "length": 205,
+    "lod": "medium",
+    "before": "vertices=28016 triangles=31628",
+    "before_sha256": "b54ad21e311e0ac2e939a30b01e8ac775f9ce0b8b8cc7c4a0d440a89059b9da0",
+    "after": "vertices=34080 triangles=35500",
+    "after_sha256": "25fc28b79c2df91466da87a0ca4538a41e7d6cb27d5eff9f4894932e99c89e7d"
+  },
+  {
+    "length": 205,
+    "lod": "far",
+    "before": "vertices=88 triangles=132",
+    "before_sha256": "0d7eecb4558aba0f8f15ee10317c4bd29df3a8c6cf6b30b86dd15ecfe16c24ec",
+    "after": "vertices=88 triangles=132",
+    "after_sha256": "0d7eecb4558aba0f8f15ee10317c4bd29df3a8c6cf6b30b86dd15ecfe16c24ec"
+  },
+  {
+    "length": 245,
+    "lod": "near",
+    "before": "vertices=38684 triangles=45436",
+    "before_sha256": "1e20764b899a27e658a4ffd7138aa4f957b4cfb7e636f83e219f9d58e76ceaf1",
+    "after": "vertices=65552 triangles=65789",
+    "after_sha256": "faf50ca1bf3ac42425210f0480235454c033391804c95ca93e8df44ae6167582"
+  },
+  {
+    "length": 245,
+    "lod": "medium",
+    "before": "vertices=32176 triangles=35884",
+    "before_sha256": "7e83295d04cb93b3d92ac6085597e7ee2e7eba53cc5d81e3d91409714b2aa151",
+    "after": "vertices=39136 triangles=40204",
+    "after_sha256": "f72e451bd34a146de23a93468c637602799b49591962b88ae001bd8cd83fd3ea"
+  },
+  {
+    "length": 245,
+    "lod": "far",
+    "before": "vertices=88 triangles=132",
+    "before_sha256": "71eb63f758aab82b79d93eadd85f15f394d75d65aaf9536265385d04adfebb7d",
+    "after": "vertices=88 triangles=132",
+    "after_sha256": "71eb63f758aab82b79d93eadd85f15f394d75d65aaf9536265385d04adfebb7d"
+  },
+  {
+    "length": 305,
+    "lod": "near",
+    "before": "vertices=45480 triangles=52616",
+    "before_sha256": "d90d67770db62f4ac55f91056ef9a320e21a9a49c8466b7bc0b2d9ebf449696d",
+    "after": "vertices=78076 triangles=77081",
+    "after_sha256": "c11813a16b95e8d7dcd949eaea906a588cfcbdbfc1b41e8ade12d13d1754bbf4"
+  },
+  {
+    "length": 305,
+    "lod": "medium",
+    "before": "vertices=38368 triangles=42228",
+    "before_sha256": "8a60bf0bf90d60ee36598f8984353b7652ba222a66fc0b6d63300f5ae7426b0c",
+    "after": "vertices=46608 triangles=47188",
+    "after_sha256": "4f683b29508fe6258bd0af1ef038fa529e6a390d4e469cad30e305de9dfc3a24"
+  },
+  {
+    "length": 305,
+    "lod": "far",
+    "before": "vertices=88 triangles=132",
+    "before_sha256": "f37967f99865ff299ae51fa478cbb37ebcc77e8b74d1d18dd7b90e3ed76f5562",
+    "after": "vertices=88 triangles=132",
+    "after_sha256": "f37967f99865ff299ae51fa478cbb37ebcc77e8b74d1d18dd7b90e3ed76f5562"
+  }
+]

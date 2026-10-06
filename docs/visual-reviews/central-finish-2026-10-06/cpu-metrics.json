@@ -1,0 +1,53 @@
+[
+  {
+    "lod": "near",
+    "before": [
+      "vertices=33984 triangles=40440 median_ms=0.910877 p95_ms=1.24158",
+      "vertices=33984 triangles=40440 median_ms=0.903466 p95_ms=1.1919",
+      "vertices=33984 triangles=40440 median_ms=0.944576 p95_ms=1.51341",
+      "vertices=33984 triangles=40440 median_ms=0.857859 p95_ms=1.15802",
+      "vertices=33984 triangles=40440 median_ms=0.876256 p95_ms=3.88826"
+    ],
+    "after": [
+      "vertices=56548 triangles=57617 median_ms=1.59378 p95_ms=2.16687",
+      "vertices=56548 triangles=57617 median_ms=1.85872 p95_ms=3.02132",
+      "vertices=56548 triangles=57617 median_ms=1.61096 p95_ms=2.12195",
+      "vertices=56548 triangles=57617 median_ms=1.60726 p95_ms=2.62633",
+      "vertices=56548 triangles=57617 median_ms=1.5741 p95_ms=3.72064"
+    ]
+  },
+  {
+    "lod": "medium",
+    "before": [
+      "vertices=28016 triangles=31628 median_ms=0.584297 p95_ms=0.832372",
+      "vertices=28016 triangles=31628 median_ms=0.619597 p95_ms=0.977707",
+      "vertices=28016 triangles=31628 median_ms=0.60136 p95_ms=0.880763",
+      "vertices=28016 triangles=31628 median_ms=0.647529 p95_ms=0.975755",
+      "vertices=28016 triangles=31628 median_ms=0.591305 p95_ms=1.13538"
+    ],
+    "after": [
+      "vertices=34080 triangles=35500 median_ms=0.802979 p95_ms=1.13923",
+      "vertices=34080 triangles=35500 median_ms=0.781136 p95_ms=1.09901",
+      "vertices=34080 triangles=35500 median_ms=0.813854 p95_ms=1.14893",
+      "vertices=34080 triangles=35500 median_ms=0.805141 p95_ms=1.12629",
+      "vertices=34080 triangles=35500 median_ms=0.775858 p95_ms=1.08261"
+    ]
+  },
+  {
+    "lod": "far",
+    "before": [
+      "vertices=88 triangles=132 median_ms=0.004747 p95_ms=0.006229",
+      "vertices=88 triangles=132 median_ms=0.004627 p95_ms=0.005749",
+      "vertices=88 triangles=132 median_ms=0.004777 p95_ms=0.005879",
+      "vertices=88 triangles=132 median_ms=0.006619 p95_ms=0.007952",
+      "vertices=88 triangles=132 median_ms=0.004757 p95_ms=0.005878"
+    ],
+    "after": [
+      "vertices=88 triangles=132 median_ms=0.00699 p95_ms=0.028673",
+      "vertices=88 triangles=132 median_ms=0.004697 p95_ms=0.005899",
+      "vertices=88 triangles=132 median_ms=0.004717 p95_ms=0.005548",
+      "vertices=88 triangles=132 median_ms=0.004817 p95_ms=0.022683",
+      "vertices=88 triangles=132 median_ms=0.004707 p95_ms=0.005628"
+    ]
+  }
+]
