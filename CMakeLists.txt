@@ -84,6 +84,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/async_building_details.cpp
     engine/graphics/async_building_base.cpp
     engine/graphics/async_parcel_dressing.cpp
+    engine/graphics/rail_cant.cpp
     engine/graphics/rail_render.cpp
     engine/graphics/rail_station_information.cpp
     engine/graphics/station_pedestrian_render.cpp
@@ -1441,3 +1442,9 @@ endif()
     install(TARGETS metroplex metroplex_render_benchmark metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_building_benchmark metroplex_asset_compiler metroplex_asset_cli metroplex_shipping_probe
     RUNTIME DESTINATION bin
 )
+
+add_executable(metroplex_rail_cant_tests tests/rail_cant_tests.cpp)
+target_link_libraries(metroplex_rail_cant_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_rail_cant_tests COMMAND metroplex_rail_cant_tests)
+add_executable(metroplex_rail_cant_mesh_review tools/rail_cant_mesh_review.cpp)
+target_link_libraries(metroplex_rail_cant_mesh_review PRIVATE metroplex_engine)

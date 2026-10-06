@@ -1,0 +1,17 @@
+Test project /workspace/Metroplex/build/release
+    Start  40: metroplex_train_formation_clearance_tests
+1/3 Test  #40: metroplex_train_formation_clearance_tests ...   Passed    0.03 sec
+    Start  76: metroplex_lod_geometry_continuity_tests
+2/3 Test  #76: metroplex_lod_geometry_continuity_tests .....   Passed    0.02 sec
+    Start 110: metroplex_rail_vehicle_runtime_tests
+3/3 Test #110: metroplex_rail_vehicle_runtime_tests ........   Passed    0.68 sec
+
+100% tests passed out of 3
+
+Label Time Summary:
+graphics       =   0.03 sec*proc (1 test)
+performance    =   0.02 sec*proc (1 test)
+rail           =   0.03 sec*proc (1 test)
+regression     =   0.04 sec*proc (2 tests)
+
+Total Test time (real) =   0.73 sec

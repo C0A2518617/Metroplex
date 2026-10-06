@@ -1,4 +1,5 @@
 #include "engine/graphics/rail_render.h"
+#include "engine/graphics/rail_cant.h"
 #include "shaders/station_lighting.h"
 #include "engine/rail/station_pedestrian_runtime.h"
 #include "engine/graphics/train_selection.h"
@@ -1959,6 +1960,59 @@ void track_bed(RoadRenderMesh& mesh, const RailPathSample& a, const RailPathSamp
     }
 }
 
+// Rotate the actual bed, ties, fastening plates and steel about the mean
+// running-surface datum. Civil structures and overhead wires stay upright.
+void bank_track_vertices(RoadRenderMesh& mesh,std::size_t begin,
+    const RailCantProfile& profile,rail::RailEdgeId id,const RailPathSample& a,
+    const RailPathSample& b,double track_offset) {
+    const auto* e=profile.edge(id);if(!e)return;
+    const double tx=e->dx/e->length,tz=e->dz/e->length;
+    const double segment_length=std::hypot(b.x-a.x,b.z-a.z);
+    for(auto i=begin;i<mesh.vertices.size();++i) {
+        auto& v=mesh.vertices[i];
+        const double along=(v.position[0]-e->x)*tx+(v.position[2]-e->z)*tz;
+        const double t=std::clamp(along/e->length,0.,1.);
+        const double local=std::clamp(((v.position[0]-a.x)*tx+(v.position[2]-a.z)*tz)/segment_length,0.,1.);
+        const double ground=std::lerp(a.elevation,b.elevation,local);
+        const double lateral=-(v.position[0]-e->x)*tz+(v.position[2]-e->z)*tx-track_offset;
+        const double up=v.position[1]-ground-rail_train_contact_height;
+        const double angle=std::asin(profile.cross_level(id,t)/(2.*rail::rail_head_center_offset));
+        const double c=std::cos(angle),sn=std::sin(angle);
+        const double side=lateral*c-up*sn;
+        const double nx=std::lerp(e->start_normal[0],e->end_normal[0],t);
+        const double nz=std::lerp(e->start_normal[1],e->end_normal[1],t);
+        v.position[0]=static_cast<float>(e->x+along*tx+nx*(track_offset+side));
+        v.position[2]=static_cast<float>(e->z+along*tz+nz*(track_offset+side));
+        v.position[1]=static_cast<float>(ground+rail_train_contact_height+lateral*sn+up*c);
+        // Track traffic21 uses triangle derivative normals, never actor packed
+        // normals. Preserve surface/material flags and profile data verbatim.
+    }
+}
+
+std::vector<RailPathSample> cant_path(std::vector<RailPathSample> path,
+    const RailCantProfile& profile,rail::RailEdgeId id) {
+    const auto* e=profile.edge(id);if(!e||path.size()<2)return path;
+    // Only retain additional sections when cant varies; every LOD uses the
+    // same section positions so coarse ribbons do not cut across a transition.
+    bool varying=false;
+    for(const auto& p:e->samples)if(std::abs(p.cross_level-e->samples.front().cross_level)>1.e-9)varying=true;
+    if(!varying)return path;
+    std::vector<RailPathSample> result;
+    for(std::size_t i=1;i<path.size();++i) {
+        const auto& a=path[i-1];const auto& b=path[i];result.push_back(a);
+        const double ta=((a.x-e->x)*e->dx+(a.z-e->z)*e->dz)/(e->length*e->length);
+        const double tb=((b.x-e->x)*e->dx+(b.z-e->z)*e->dz)/(e->length*e->length);
+        const auto start=std::upper_bound(e->samples.begin(),e->samples.end(),ta+1.e-8,
+            [](double t,const RailCantSample& p){return t<p.fraction;});
+        for(auto it=start;it!=e->samples.end() && it->fraction<tb-1.e-8;++it) {
+            const auto& p=*it;
+            const double t=(p.fraction-ta)/(tb-ta);
+            result.push_back({std::lerp(a.x,b.x,t),std::lerp(a.z,b.z,t),std::lerp(a.elevation,b.elevation,t)});
+        }
+    }
+    result.push_back(path.back());return result;
+}
+
 using RailJointModes = std::unordered_map<rail::RailNodeId, unsigned>;
 RailJointModes rail_joint_modes(const rail::RailNetwork& network) {
     RailJointModes modes;
@@ -2113,11 +2167,55 @@ void oriented_side_band(RoadRenderMesh& mesh, double x, double z, double y, doub
 void oriented_end_panel(RoadRenderMesh& mesh, double x, double z, double y, double heading,
     double along_offset, double side_offset, double width, double height,
     const float color[4], std::uint8_t code, std::uint32_t road_flags);
+struct TrainPartRanges {
+    std::array<std::array<std::size_t,2>,6> parts{};
+};
+void apply_train_rig(RoadRenderMesh& mesh,std::size_t begin,const TrainPartRanges& ranges,
+    double x,double z,double elevation,double heading,double length,const RailVehicleRenderRig& rig) {
+    if(!rig.active)return;
+    const double c=std::cos(heading),sn=std::sin(heading);
+    const double bogie=std::min(6.35,length*.33);
+    const std::array<double,7> offsets{0.,-bogie,bogie,-bogie-.82,-bogie+.82,bogie-.82,bogie+.82};
+    std::array<std::array<product::Point,3>,7> axes;
+    for(std::size_t part=0;part<axes.size();++part) {
+        const auto& f=rig.frames[part];
+        const double ch=std::cos(f.heading),sh=std::sin(f.heading);
+        const double cr=std::cos(f.roll),sr=std::sin(f.roll),cp=std::cos(f.pitch),sp=std::sin(f.pitch);
+        axes[part]={product::Point{cp*ch,sp,cp*sh},
+            product::Point{-cr*sp*ch+sr*sh,cr*cp,-cr*sp*sh-sr*ch},
+            product::Point{-sr*sp*ch-cr*sh,sr*cp,-sr*sp*sh+cr*ch}};
+    }
+    for(auto i=begin;i<mesh.vertices.size();++i) {
+        std::size_t part=0;
+        // Axles override their parent bogie interval.
+        for(std::size_t j=0;j<ranges.parts.size();++j)
+            if(i>=ranges.parts[j][0]&&i<ranges.parts[j][1])part=j+1;
+        const auto& f=rig.frames[part];auto& v=mesh.vertices[i];
+        const auto& axis=axes[part];
+        const auto rotate=[&](double along,double up,double lateral) {
+            return product::Point{along*axis[0][0]+up*axis[1][0]+lateral*axis[2][0],
+                along*axis[0][1]+up*axis[1][1]+lateral*axis[2][1],
+                along*axis[0][2]+up*axis[1][2]+lateral*axis[2][2]};
+        };
+        const auto p=rotate((v.position[0]-x)*c+(v.position[2]-z)*sn-offsets[part],
+            v.position[1]-elevation-rail_train_contact_height,-(v.position[0]-x)*sn+(v.position[2]-z)*c);
+        v.position[0]=static_cast<float>(f.x+p[0]);v.position[1]=static_cast<float>(f.elevation+rail_train_contact_height+p[1]);
+        v.position[2]=static_cast<float>(f.z+p[2]);
+        if((v.road_flags&product::smooth_normal_flag)!=0) {
+            const auto packed=v.road_profile;
+            const double nx=static_cast<double>(packed&1023U)/1023.*2.-1.;
+            const double ny=static_cast<double>((packed>>10U)&1023U)/1023.*2.-1.;
+            const double nz=static_cast<double>((packed>>20U)&1023U)/1023.*2.-1.;
+            v.road_profile=product::pack_normal(rotate(nx*c+nz*sn,ny,-nx*sn+nz*c));
+        }
+    }
+}
+
 void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
     double elevation, double heading, double length, const float accent[4],
     bool positive_cab, bool negative_cab, bool positive_headlights,
     bool negative_tail_lights, bool motor_car, bool pantograph,
-    double wheel_travel=0.0, double door_open=0.0, double door_side=0.0);
+    double wheel_travel=0.0, double door_open=0.0, double door_side=0.0, TrainPartRanges* ranges=nullptr);
 
 struct CommuterCarTemplateKey {
     double heading = 0.0, length = 0.0, wheel_travel = 0.0;
@@ -2132,6 +2230,7 @@ struct CommuterCarTemplateKey {
 struct CommuterCarTemplateEntry {
     CommuterCarTemplateKey key;
     RoadRenderMesh mesh;
+    TrainPartRanges ranges;
 };
 
 struct CommuterCarTemplateCache {
@@ -2145,7 +2244,7 @@ void append_tokyo_commuter_car_cached(RoadRenderMesh& mesh,
     double heading, double length, const float accent[4], bool positive_cab,
     bool negative_cab, bool positive_headlights, bool negative_tail_lights,
     bool motor_car, bool pantograph, double wheel_travel, double door_open,
-    double door_side) {
+    double door_side, TrainPartRanges* ranges=nullptr) {
     const CommuterCarTemplateKey key{heading, length, wheel_travel,
         door_open, door_side, {accent[0], accent[1], accent[2], accent[3]},
         positive_cab, negative_cab, positive_headlights, negative_tail_lights,
@@ -2162,7 +2261,7 @@ void append_tokyo_commuter_car_cached(RoadRenderMesh& mesh,
             append_tokyo_commuter_car_raw(mesh, x, z, elevation, heading, length,
                 accent, positive_cab, negative_cab, positive_headlights,
                 negative_tail_lights, motor_car, pantograph, wheel_travel,
-                door_open, door_side);
+                door_open, door_side, ranges);
             return;
         }
         cache.candidates.erase(candidate);
@@ -2172,23 +2271,27 @@ void append_tokyo_commuter_car_cached(RoadRenderMesh& mesh,
         append_tokyo_commuter_car_raw(mesh, x, z, elevation, heading, length,
             accent, positive_cab, negative_cab, positive_headlights,
             negative_tail_lights, motor_car, pantograph, wheel_travel,
-            door_open, door_side);
+            door_open, door_side, ranges);
         return;
     }
     const RoadRenderMesh* local = nullptr;
+    TrainPartRanges local_ranges;
     if (found != cache.entries.end()) {
         local = &found->mesh;
+        local_ranges=found->ranges;
     } else {
         CommuterCarTemplateEntry entry;
         entry.key = key;
         append_tokyo_commuter_car_raw(entry.mesh, 0.0, 0.0, 0.0, heading,
             length, accent, positive_cab, negative_cab, positive_headlights,
             negative_tail_lights, motor_car, pantograph, wheel_travel,
-            door_open, door_side);
+            door_open, door_side, &entry.ranges);
+        local_ranges=entry.ranges;
         cache.entries.push_back(std::move(entry));
         local = &cache.entries.back().mesh;
     }
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    if(ranges) { *ranges=local_ranges;for(auto& part:ranges->parts)for(auto& index:part)index+=base; }
     mesh.vertices.reserve(mesh.vertices.size() + local->vertices.size());
     mesh.structural_values.insert(mesh.structural_values.end(),
         local->structural_values.begin(), local->structural_values.end());
@@ -2763,6 +2866,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     RoadRenderMesh mesh;
     const auto legacy_double_edges = legacy_double_track_centerlines(network);
     const auto joint_modes = rail_joint_modes(network);
+    const auto& cant = rail_cant_profile(network);
     std::unordered_map<rail::RailNodeId,unsigned> node_degree;
     for (const auto& e:network.edges()) if (e.enabled) {++node_degree[e.from];++node_degree[e.to];}
     const auto short_span_support=[&](const rail::RailEdge& e,const rail::RailNode& a,const rail::RailNode& b,double spacing) {
@@ -2794,8 +2898,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         const auto earthwork_companion = legacy_double ?
             std::optional<rail::RailSnapTarget>{} :
             parallel_track_at_midpoint(network, edge, *from, *to);
-        const auto path = edge_path(edge, *from, *to, terrain, render_bounds,
-            legacy_double ? rail::rail_standard_station_track_offset : 0.0, lod, &joint_modes);
+        const auto path = cant_path(edge_path(edge, *from, *to, terrain, render_bounds,
+            legacy_double ? rail::rail_standard_station_track_offset : 0.0, lod, &joint_modes),cant,edge.id);
         if (path.size() < 2U) continue;
         if (lod == CorridorRenderLod::Far) {
             // District scale still needs the authored alignment, bridges and
@@ -2814,10 +2918,13 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         const double offset = legacy_double ?
                             (track == 0U ? -rail::rail_standard_station_track_offset :
                                 rail::rail_standard_station_track_offset) : 0.0;
+                        const auto track_begin=mesh.vertices.size();
                         offset_ribbon(mesh, first, second, offset, 1.28,
                             ballast_color, rail_track_visual_code, 0.04);
-                        offset_ribbon(mesh, first, second, offset, 0.76,
-                            rail_color, rail_track_visual_code, 0.12);
+                        for(double side:{-1.,1.})
+                            offset_ribbon(mesh, first, second, offset+side*rail::rail_head_center_offset, .035,
+                                rail_color, rail_track_visual_code, rail_train_contact_height);
+                        bank_track_vertices(mesh,track_begin,cant,edge.id,first,second,offset);
                     }
                 }
                 first_index = second_index;
@@ -2850,6 +2957,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     first.z + normal_z * track_offset, first.elevation};
                 const RailPathSample shifted_second{second.x + normal_x * track_offset,
                     second.z + normal_z * track_offset, second.elevation};
+                const auto track_begin=mesh.vertices.size();
                 track_bed(mesh,shifted_first,shifted_second,edge.elevation_mode == rail::RailElevationMode::Surface,ballast_color);
                 running_rails(mesh,shifted_first,shifted_second,rail_color,rail_track_visual_code);
                 if (edge.elevation_mode == rail::RailElevationMode::Bridge) {
@@ -2864,6 +2972,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                             static_cast<double>(sleeper_count),
                         sleeper_color, rail_track_visual_code);
                 }
+                bank_track_vertices(mesh,track_begin,cant,edge.id,first,second,track_offset);
                 // The thin contact wire survives the metropolitan camera and
                 // distinguishes an electrified railway from road markings.
                 offset_ribbon(mesh, shifted_first, shifted_second, 0.0, 0.018,
@@ -4831,6 +4940,50 @@ void append_rail_platform_exchange(RoadRenderMesh& mesh,const rail::RailNetwork&
     }
 }
 
+RailVehicleRenderRig rail_vehicle_render_rig(const rail::RailNetwork& network,
+    const rail::RailVehicleRuntime& runtime,std::size_t vehicle,double formation_offset,
+    double car_length,RailTrainElevationResolver& elevations,double interpolation,const RailCantProfile* profile) {
+    RailVehicleRenderRig rig;
+    if(vehicle>=runtime.poses().size() || runtime.poses()[vehicle].dwelling)return rig;
+    const auto& reference=runtime.poses()[vehicle];
+    const double rewind=reference.signal_held?0.:reference.speed_metres_per_second*
+        runtime.config().fixed_tick_seconds*(1.-std::clamp(interpolation,0.,1.));
+    const auto& cant=profile?*profile:rail_cant_profile(network);
+    const auto sample=[&](double offset) -> std::optional<RailVehicleRenderFrame> {
+        auto pose=runtime.pose_at_formation_offset(network,vehicle,formation_offset+offset-rewind);
+        if(!pose)return std::nullopt;
+        RailVehicleRenderFrame f{pose->x,pose->z,elevations.formation_elevation(*pose),pose->heading_radians,0.,0.};
+        const auto* e=cant.edge(pose->edge_id);
+        if(e) {
+            const double t=std::clamp(((pose->x-e->x)*e->dx+(pose->z-e->z)*e->dz)/(e->length*e->length),0.,1.);
+            const double sign=std::cos(f.heading)*e->dx+std::sin(f.heading)*e->dz>=0.?1.:-1.;
+            f.roll=sign*std::asin(cant.cross_level(pose->edge_id,t)/(2.*rail::rail_head_center_offset));
+            const double lateral=(-(pose->x-e->x)*e->dz+(pose->z-e->z)*e->dx)/e->length;
+            f.x=e->x+e->dx*t+std::lerp(e->start_normal[0],e->end_normal[0],t)*lateral;
+            f.z=e->z+e->dz*t+std::lerp(e->start_normal[1],e->end_normal[1],t)*lateral;
+        }
+        return f;
+    };
+    const double bogie=std::min(6.35,car_length*.33);
+    const std::array<double,7> offsets{0.,-bogie,bogie,-bogie-.82,-bogie+.82,bogie-.82,bogie+.82};
+    for(std::size_t i=0;i<offsets.size();++i) {
+        const auto center=sample(offsets[i]);if(!center)return {};
+        rig.frames[i]=*center;
+        const auto a=sample(offsets[i]-.25),b=sample(offsets[i]+.25);
+        if(a&&b)rig.frames[i].pitch=std::atan2(b->elevation-a->elevation,std::hypot(b->x-a->x,b->z-a->z));
+    }
+    // The body spans the two real bogie centres; each bogie and wheelset has
+    // its own frame on the route, so the body need not deform through a curve.
+    for(const auto group: {std::array<std::size_t,3>{1,3,4},{2,5,6},{0,1,2}}) {
+        auto& f=rig.frames[group[0]];const auto a=rig.frames[group[1]],b=rig.frames[group[2]];
+        f.x=(a.x+b.x)*.5;f.z=(a.z+b.z)*.5;f.elevation=(a.elevation+b.elevation)*.5;
+        f.heading=std::atan2(b.z-a.z,b.x-a.x);
+        f.pitch=std::atan2(b.elevation-a.elevation,std::hypot(b.x-a.x,b.z-a.z));
+        f.roll=(a.roll+b.roll)*.5;
+    }
+    rig.active=true;return rig;
+}
+
 RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network,
     const rail::RailVehicleRuntime& runtime, const terrain::TerrainHeightfield* terrain,
     const RoadRenderBounds* render_bounds, rail::RailServiceId authored_service,
@@ -4925,6 +5078,7 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     car_templates.candidates.reserve(maximum_commuter_car_templates);
     car_templates.entries.reserve(maximum_commuter_car_templates);
     RailTrainElevationResolver train_elevations(network, terrain, render_bounds);
+    const auto& train_cant=rail_cant_profile(network);
     for (std::size_t vehicle = 0U; vehicle < poses.size(); ++vehicle) {
         const auto& pose = poses[vehicle];
         const auto status = states[vehicle].status;
@@ -4980,6 +5134,8 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             car_pose->elevation = train_elevations.formation_elevation(*car_pose);
             const bool first = car_index == 0U;
             const bool last = car_index + 1U == visual_car_count;
+            const auto car_begin=mesh.vertices.size();
+            TrainPartRanges car_ranges;
             append_tokyo_commuter_car_cached(mesh, car_templates,
                 car_pose->x, car_pose->z,
                 car_pose->elevation, car_pose->heading_radians, car_length,
@@ -4987,7 +5143,7 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                 visual_car_count == 1U || car_index == visual_car_count / 2U,
                 car_index == visual_car_count / 2U,
                 runtime.visual_route_metres(vehicle),
-                doors.opening,doors.side);
+                doors.opening,doors.side,&car_ranges);
             RailPresetPlacement display{car_pose->x,car_pose->z,car_pose->elevation,
                 car_pose->heading_radians};
             display.line_name=service->name;
@@ -5003,6 +5159,9 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                 append_train_selection_outline(mesh, {car_pose->x, car_pose->z,
                     car_pose->elevation + rail_train_contact_height, car_pose->heading_radians,
                     car_length, 3.0, 4.15});
+            apply_train_rig(mesh,car_begin,car_ranges,car_pose->x,car_pose->z,car_pose->elevation,
+                car_pose->heading_radians,car_length,rail_vehicle_render_rig(network,runtime,vehicle,
+                    formation_offset,car_length,train_elevations,interpolation,&train_cant));
             if(car_index==visual_car_count/2 &&
                 !managed_station(states[vehicle].dwelling_station_id))
                 append_rail_platform_exchange(mesh,network,states[vehicle],*car_pose,
@@ -5427,7 +5586,7 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
     double elevation, double heading, double length, const float accent[4],
     bool positive_cab, bool negative_cab, bool positive_headlights,
     bool negative_tail_lights, bool motor_car, bool pantograph,
-    double wheel_travel, double door_open, double door_side) {
+    double wheel_travel, double door_open, double door_side, TrainPartRanges* ranges) {
     elevation+=rail_train_contact_height;
     const auto car_vertex_begin=mesh.vertices.size();
     const float body_silver[]{0.49F, 0.53F, 0.55F, 1.0F};
@@ -5502,12 +5661,16 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
     // Two separated bogies, paired wheel silhouettes and distinct motor gear
     // keep the train visibly rail-borne at the station camera.
     const double bogie_offset = std::min(6.35, length * 0.33);
+    std::size_t bogie_index=0;
     for (const double bogie_x : {-bogie_offset, bogie_offset}) {
+        if(ranges)ranges->parts[bogie_index][0]=mesh.vertices.size();
+        std::size_t axle_index=0;
         prism_at(bogie_x, elevation + 0.49, 2.45, 1.34, 0.13, bogie,vehicle_material_paint);
         for(double side:{-1.,1.})
             oriented_prism(mesh,x+tx*bogie_x-tz*side*.83,z+tz*bogie_x+tx*side*.83,
                 elevation+.44,heading,2.45,.14,.16,bogie,rail_train_visual_code,vehicle_material_paint);
         for (const double axle_x : {-0.82, 0.82}) {
+            if(ranges)ranges->parts[2+bogie_index*2+axle_index][0]=mesh.vertices.size();
             prism_at(bogie_x+axle_x,elevation+.33,.13,1.45,.13,equipment_light);
             // Steel wheelsets straddle the same running-rail centres as the track
             // renderer. Machined treads, recessed webs and axle boxes are
@@ -5555,6 +5718,8 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
                     z+tz*(bogie_x+axle_x)+tx*side*.86,elevation+.34,heading,
                     .27,.22,.20,equipment,rail_train_visual_code,vehicle_material_paint);
             }
+            if(ranges)ranges->parts[2+bogie_index*2+axle_index][1]=mesh.vertices.size();
+            ++axle_index;
         }
         for(const double side:{-1.,1.}) {
             auto air=shell;air.flags=vehicle_material_rubber;
@@ -5571,6 +5736,8 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
                 mesh.indices.insert(mesh.indices.end(),{a,b,b+12,a,b+12,a+12});
             }
         }
+        if(ranges)ranges->parts[bogie_index][1]=mesh.vertices.size();
+        ++bogie_index;
     }
     const std::array<double, 3U> equipment_positions{{-3.25, 0.0, 3.25}};
     for (std::size_t index = 0U; index < equipment_positions.size(); ++index) {
@@ -6270,6 +6437,8 @@ RoadRenderMesh build_commuter_train_visual(const rail::TrainDocument& train,
          car_index < train.cars.size(); ++car_index) {
         const auto& car = train.cars[car_index];
         const auto& placement = car_placements[car_index];
+        const auto car_begin=mesh.vertices.size();
+        TrainPartRanges car_ranges;
         const bool first = car_index == 0U;
         const bool last = car_index + 1U == train.cars.size();
         // Malformed/editor stress formations can contain 1024 cars. Preserve
@@ -6284,6 +6453,8 @@ RoadRenderMesh build_commuter_train_visual(const rail::TrainDocument& train,
                 rail_train_window_light_surface<<road_render_surface_shift);
             oriented_side_band(mesh,placement.x,placement.z,bodyElevation+1.59,
                 placement.heading_radians,car.length-.34,2.92,.24,metropolitan_blue,rail_train_visual_code,0);
+            apply_train_rig(mesh,car_begin,car_ranges,placement.x,placement.z,placement.elevation,
+                placement.heading_radians,car.length,placement.rig);
             continue;
         }
         const bool pantograph = car.motor &&
@@ -6292,12 +6463,14 @@ RoadRenderMesh build_commuter_train_visual(const rail::TrainDocument& train,
         append_tokyo_commuter_car_raw(mesh, placement.x, placement.z, placement.elevation,
             placement.heading_radians, car.length, metropolitan_blue,
             last, first, last, first, car.motor, pantograph,
-            placement.wheel_travel,std::clamp(placement.door_open,0.0,1.0),placement.door_side);
+            placement.wheel_travel,std::clamp(placement.door_open,0.0,1.0),placement.door_side,&car_ranges);
         auto display = placement;
         // A live terminal is authoritative. Offline/editor formations still
         // honour the per-car destination saved by the train builder.
         if (display.destination_name.empty()) display.destination_name = car.destination_display;
         append_train_names(mesh,display,car.length,last,first);
+        apply_train_rig(mesh,car_begin,car_ranges,placement.x,placement.z,placement.elevation,
+            placement.heading_radians,car.length,placement.rig);
     }
     return mesh;
 }

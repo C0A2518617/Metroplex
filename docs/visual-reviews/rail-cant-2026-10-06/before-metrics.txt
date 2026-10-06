@@ -1,0 +1,1 @@
+vertices=33478 triangles=35554 median_ms=4.19552 p95_ms=5.27677

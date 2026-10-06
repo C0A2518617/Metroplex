@@ -1,3 +1,4 @@
+#include "engine/graphics/rail_cant.h"
 #include "engine/rail/station_pedestrian_runtime.h"
 #include "engine/app/rail_vertical_slice.h"
 #include "engine/graphics/train_selection.h"
@@ -829,6 +830,7 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
         const auto states = train_vehicle_runtime_->states();
         const auto poses = train_vehicle_runtime_->poses();
         graphics::RailTrainElevationResolver train_elevations(network, terrain, render_bounds);
+        const auto& train_cant=graphics::rail_cant_profile(network);
         const double interpolation = std::clamp(fixed_tick_interpolation, 0.0, 1.0);
         if (states.empty() || states.size() != poses.size()) return false;
         std::size_t visible_pose_count = 0U;
@@ -874,6 +876,8 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                 car_placements.push_back({car_pose->x, car_pose->z,
                     car_pose->elevation, car_pose->heading_radians,
                     train_vehicle_runtime_->visual_route_metres(index),doors.opening,doors.side});
+                car_placements.back().rig=graphics::rail_vehicle_render_rig(network,*train_vehicle_runtime_,
+                    index,formation_offset,car.length,train_elevations,interpolation,&train_cant);
                 if (const auto* service=find_service(network,poses[index].service_id)) {
                     car_placements.back().line_name=service->name;
                     car_placements.back().service_type=service->type;

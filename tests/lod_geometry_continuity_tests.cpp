@@ -66,12 +66,13 @@ void rail_formation() {
     });
     const auto mesh = graphics::build_rail_mesh(rail, 0.0, &terrain, nullptr, nullptr,
         graphics::CorridorRenderLod::Far);
-    require(mesh.vertices.size() > flat.vertices.size() && mesh.vertices.size() % 8U == 0U,
+    // One ballast quad plus two real rail-head quads per retained section.
+    require(mesh.vertices.size() > flat.vertices.size() && mesh.vertices.size() % 12U == 0U,
         "distant rail discarded vertical profile breaks");
-    require(mesh.vertices.size() <= 4096U * 8U, "unbounded distant formation");
+    require(mesh.vertices.size() <= 4096U * 12U, "unbounded distant formation");
     for (int x = 0; x <= 512; x += 8) {
         bool covered = false;
-        for (std::size_t first = 0; first < mesh.vertices.size(); first += 8U) {
+        for (std::size_t first = 0; first < mesh.vertices.size(); first += 12U) {
             const auto& a = mesh.vertices[first].position;
             const auto& b = mesh.vertices[first + 2U].position;
             if (x < a[0] - 1.e-5 || x > b[0] + 1.e-5 || b[0] <= a[0]) continue;

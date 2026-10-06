@@ -275,6 +275,20 @@ void append_station_cycle_pocket(RoadRenderMesh& mesh, double x, double z,
     std::span<const rail::RailStationId> stops, const std::array<float, 4>& color,
     const terrain::TerrainHeightfield* terrain = nullptr);
 
+class RailCantProfile;
+struct RailVehicleRenderFrame {
+    double x=0.,z=0.,elevation=0.,heading=0.,roll=0.,pitch=0.;
+};
+struct RailVehicleRenderRig {
+    bool active=false;
+    // Body, two bogies, four axles. CPU-only, never serialized or sent as flags.
+    std::array<RailVehicleRenderFrame,7> frames{};
+};
+[[nodiscard]] RailVehicleRenderRig rail_vehicle_render_rig(const rail::RailNetwork&,
+    const rail::RailVehicleRuntime&,std::size_t vehicle,double formation_offset,
+    double car_length,RailTrainElevationResolver&,double interpolation=1.,
+    const RailCantProfile* profile=nullptr);
+
 struct RailPresetPlacement {
     double x = 0.0;
     double z = 0.0;
@@ -287,6 +301,7 @@ struct RailPresetPlacement {
     std::string destination_name;
     std::string station_name;
     rail::RailServiceType service_type = rail::RailServiceType::Custom;
+    RailVehicleRenderRig rig{};
 };
 
 struct RailDoorVisual { double opening=0.0, side=0.0; };
