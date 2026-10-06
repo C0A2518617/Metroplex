@@ -589,8 +589,8 @@ bool junctionSignalActive(PixelInput input) {
     const float phase = fmod(waterTuning.z + input.roadCoordinates.x, junction_signal_cycle_seconds);
     const uint kind = input.assetMaterial & 255U;
     if (kind >= 3U) {
-        const bool walk = junction_signal_pedestrian_entry(phase);
-        return kind == 4U ? walk : !walk;
+        return kind == 4U ? junction_signal_pedestrian_green_lit(phase) :
+            junction_signal_pedestrian_stage(phase) == 0U;
     }
     const bool priority = (input.assetMaterial & junction_signal_priority_bit) != 0U;
     return kind == junction_signal_vehicle_stage(phase, priority);

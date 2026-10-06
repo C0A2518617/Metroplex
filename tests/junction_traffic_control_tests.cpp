@@ -172,7 +172,7 @@ int main() {
         CHECK((vertex.asset_material & 255U) <= 4U);
         ++lenses;
     }
-    CHECK(lenses == 4U * (3U * 21U + 2U * 8U));
+    CHECK(lenses == 4U * (3U * 21U + 37U + 45U));
     std::cout << "junction traffic control tests passed\n";
     return 0;
 }

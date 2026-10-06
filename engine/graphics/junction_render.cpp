@@ -728,6 +728,58 @@ void append_junction_prop_box(RoadRenderMesh& mesh, double center_x, double base
     for (const auto index : faces) mesh.indices.push_back(base + index);
 }
 
+// Original simple standing/walking silhouettes, authored as flat geometry.
+// Only these front triangles carry emissive metadata; the housing stays opaque.
+void append_pedestrian_signal_symbol(RoadRenderMesh& mesh,
+    transport::RoadGeometryPoint center, double height,
+    transport::RoadGeometryPoint facing, double scale, std::uint32_t profile,
+    corridor::CorridorElementType aspect, transport::RoadSourceNodeId node,
+    std::uint32_t kind) {
+    const transport::RoadGeometryPoint right{facing.y, -facing.x};
+    const auto vertex = [&](double x, double y) {
+        RoadRenderVertex v{{static_cast<float>(center.x + right.x*x*scale),
+            static_cast<float>(height+y*scale),
+            static_cast<float>(center.y+right.y*x*scale)}, {.20F,.22F,.22F,1.F}};
+        v.road_profile = profile;
+        v.road_flags = RoadRenderJunction | RoadRenderCorridorBand | RoadRenderTrafficSignal |
+            (static_cast<std::uint32_t>(aspect) << road_render_element_shift) |
+            (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) << road_render_surface_shift);
+        v.asset_material = junction_signal_material_marker | kind;
+        v.road_coordinates[0] = static_cast<float>(junction_signal_offset(node));
+        mesh.vertices.push_back(v); mesh.structural_values.push_back(0U);
+    };
+    const auto stroke = [&](double ax, double ay, double bx, double by, double width) {
+        const auto length = std::hypot(bx-ax,by-ay);
+        const double nx = -(by-ay)*width*.5/length, ny = (bx-ax)*width*.5/length;
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        vertex(ax+nx,ay+ny); vertex(ax-nx,ay-ny);
+        vertex(bx-nx,by-ny); vertex(bx+nx,by+ny);
+        mesh.indices.insert(mesh.indices.end(),{base,base+1,base+2,base,base+2,base+3});
+    };
+    const bool walking = kind == 4U;
+    const double head_x = walking ? .07 : 0.;
+    const auto head = static_cast<std::uint32_t>(mesh.vertices.size());
+    vertex(head_x,.34);
+    for (unsigned i=0;i<8;++i) {
+        const auto a=6.283185307179586*i/8.;
+        vertex(head_x+.09*std::cos(a),.34+.09*std::sin(a));
+    }
+    for (unsigned i=0;i<8;++i)
+        mesh.indices.insert(mesh.indices.end(),{head,head+1+i,head+1+(i+1)%8});
+    if (!walking) {
+        stroke(0.,.19,0.,-.10,.18);
+        stroke(-.14,.17,-.14,-.14,.065); stroke(.14,.17,.14,-.14,.065);
+        stroke(-.05,-.08,-.05,-.41,.075); stroke(.05,-.08,.05,-.41,.075);
+        stroke(-.05,-.41,-.10,-.41,.07); stroke(.05,-.41,.10,-.41,.07);
+    } else {
+        stroke(.035,.19,-.025,-.09,.15);
+        stroke(.015,.15,-.13,.025,.065); stroke(-.13,.025,-.28,.015,.065);
+        stroke(.04,.15,.17,.015,.065); stroke(.17,.015,.27,.09,.065);
+        stroke(-.025,-.08,-.16,-.24,.08); stroke(-.16,-.24,-.27,-.41,.08);
+        stroke(-.025,-.08,.15,-.24,.08); stroke(.15,-.24,.22,-.41,.08);
+    }
+}
+
 void append_signal_lens(RoadRenderMesh& mesh, transport::RoadGeometryPoint center,
     double height, transport::RoadGeometryPoint facing, double radius,
     std::uint32_t profile, corridor::CorridorElementType aspect,
@@ -2033,12 +2085,15 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     unlit,
                     vehicle_go ? corridor::CorridorElementType::Platform : unlit};
                 for (std::size_t lamp = 0U; lamp < signal_elements.size(); ++lamp) {
+                    // direction points OUT of this near-side junction mouth.
+                    // Face arriving drivers (+direction). Their screen-right
+                    // is -normal: green(+.34), amber(0), red(-.34).
                     const auto lamp_offset = scale *
                         (-0.34 + static_cast<double>(lamp) * 0.34);
                     const auto face = add_scaled(add_scaled(head, placement.normal, lamp_offset),
-                        placement.direction, -scale * 0.18);
+                        placement.direction, scale * 0.18);
                     append_signal_lens(result.mesh,face,base_height+pole_height-scale*.33,
-                        {-placement.direction.x,-placement.direction.y},scale*.095,
+                        placement.direction,scale*.095,
                         profile_code,signal_elements[lamp],node.id,
                         approach.output.priority,static_cast<std::uint32_t>(lamp));
                 }
@@ -2064,18 +2119,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                         std::array<std::pair<double, corridor::CorridorElementType>, 2U>{
                             std::pair{base_height + scale * 2.01, pedestrian_red},
                             std::pair{base_height + scale * 1.68, pedestrian_green}}) {
-                        const auto face = add_scaled(pedestrian_head,
-                            inward, scale * 0.13);
-                        const auto first_vertex = result.mesh.vertices.size();
-                        append_junction_prop_box(result.mesh, face.x, height, face.y,
-                            placement.direction, scale * 0.085, scale * 0.045,
-                            scale * 0.18, profile_code, RoadRenderTrafficSignal, element);
-                        for (auto vertex = first_vertex; vertex < result.mesh.vertices.size(); ++vertex) {
-                            result.mesh.vertices[vertex].asset_material =
-                                junction_signal_material_marker | pedestrian_lamp_kind;
-                            result.mesh.vertices[vertex].road_coordinates[0] =
-                                static_cast<float>(junction_signal_offset(node.id));
-                        }
+                        const auto face = add_scaled(pedestrian_head, inward, scale * 0.116);
+                        append_pedestrian_signal_symbol(result.mesh, face, height+scale*.09,
+                            inward, scale*.18, profile_code, element, node.id, pedestrian_lamp_kind);
                         ++pedestrian_lamp_kind;
                     }
                     ++result.mesh.pedestrian_signal_count;

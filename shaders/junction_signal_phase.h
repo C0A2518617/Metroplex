@@ -27,8 +27,24 @@ JS_FUNCTION JS_UINT junction_signal_vehicle_stage(JS_TIME phase, bool priority) 
     return 0U;
 }
 
+// Pedestrian state: 0 red, 1 flashing green (clearance), 2 steady green.
+// Keep the established eight-second entry window and fourteen-second clearance.
+JS_FUNCTION JS_UINT junction_signal_pedestrian_stage(JS_TIME phase) {
+    if (phase >= 58.0 && phase < 66.0) return 2U;
+    if (phase >= 66.0 && phase < 72.0) return 1U;
+    return 0U;
+}
+
 JS_FUNCTION bool junction_signal_pedestrian_entry(JS_TIME phase) {
-    return phase >= 58.0 && phase < 66.0;
+    return junction_signal_pedestrian_stage(phase) == 2U;
+}
+
+JS_FUNCTION bool junction_signal_pedestrian_green_lit(JS_TIME phase) {
+    const JS_UINT stage = junction_signal_pedestrian_stage(phase);
+    // One simulated second per flash, equal on/off halves. Cast only inside
+    // the bounded clearance interval, for identical C++ and HLSL behavior.
+    return stage == 2U || (stage == 1U &&
+        (JS_UINT((phase - 66.0) * 2.0) % 2U) == 0U);
 }
 
 #ifdef __cplusplus

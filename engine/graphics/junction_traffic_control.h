@@ -11,7 +11,8 @@ namespace metroplex::graphics {
 enum class JunctionVehicleAspect : std::uint8_t { Red, Amber, Green };
 
 // The last 22 seconds are an exclusive pedestrian stage: eight seconds of
-// new entries and fourteen seconds to clear the crossing. Already admitted
+// new entries, six seconds flashing green and eight seconds red to clear.
+// Flashing green never admits new entries. Already admitted
 // actors retain their reservation until their complete body clears it.
 
 [[nodiscard]] inline double junction_signal_offset(
@@ -24,10 +25,13 @@ enum class JunctionVehicleAspect : std::uint8_t { Red, Amber, Green };
 [[nodiscard]] inline double junction_signal_cycle_position(
     transport::RoadSourceNodeId node, double visual_time_seconds) noexcept {
     if (!std::isfinite(visual_time_seconds)) visual_time_seconds = 0.0;
-    auto phase = std::fmod(visual_time_seconds + junction_signal_offset(node),
-        junction_signal_cycle_seconds);
+    auto phase = std::fmod(visual_time_seconds, junction_signal_cycle_seconds);
     if (phase < 0.0) phase += junction_signal_cycle_seconds;
-    return phase;
+    // Match set_junction_signal_time_seconds and HLSL's float addition. Reduce
+    // before conversion so long sessions retain subsecond blink precision.
+    const float gpu_time = static_cast<float>(phase);
+    return std::fmod(gpu_time + static_cast<float>(junction_signal_offset(node)),
+        static_cast<float>(junction_signal_cycle_seconds));
 }
 
 [[nodiscard]] inline JunctionVehicleAspect junction_vehicle_aspect(
