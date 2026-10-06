@@ -49,6 +49,24 @@ struct Triangle {
         for(const auto&e:edges)for(const auto&a:axes)if(separated(cross(e,a)))return false;
         return true;
     }
+    // Two-sided Moller-Trumbore segment test. The complete source triangle
+    // is tested, so the empty part of a diagonal brace's AABB is not opaque.
+    bool blocks_segment(const Point& from,const Point& to)const {
+        const Point direction=minus(to,from);
+        const Point edge_a=minus(p[1],p[0]),edge_b=minus(p[2],p[0]);
+        const Point perpendicular=cross(direction,edge_b);
+        const double determinant=dot(edge_a,perpendicular);
+        if(std::abs(determinant)<1.e-10)return false;
+        const double inverse=1./determinant;
+        const Point origin=minus(from,p[0]);
+        const double u=dot(origin,perpendicular)*inverse;
+        if(u<-1.e-8||u>1.+1.e-8)return false;
+        const Point q=cross(origin,edge_a);
+        const double v=dot(direction,q)*inverse;
+        if(v<-1.e-8||u+v>1.+1.e-8)return false;
+        const double t=dot(edge_b,q)*inverse;
+        return t>1.e-6&&t<1.-1.e-6;
+    }
     double surface(double u,double v,double expected)const {
         const auto&a=p[0];const auto&b=p[1];const auto&c=p[2];
         const double denominator=(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);
@@ -102,6 +120,19 @@ struct MeshProbe {
             throw std::runtime_error(context+": "+label+" blocked by triangle="+std::to_string(id)+" marker="+std::to_string(triangles[id].markers)+
                 " bounds="+std::to_string(b.low[0])+","+std::to_string(b.low[1])+","+std::to_string(b.low[2])+".."+
                 std::to_string(b.high[0])+","+std::to_string(b.high[1])+","+std::to_string(b.high[2]));
+        }
+    }
+    void clear_sightline(const Point& from,const Point& to,const std::string& label)const {
+        Box segment;segment.add(from);segment.add(to);
+        for(auto id:candidates(segment))if(triangles[id].blocks_segment(from,to)) {
+            const auto& triangle=triangles[id];
+            throw std::runtime_error(context+": "+label+" occluded by triangle="+std::to_string(id)+
+                " marker="+std::to_string(triangle.markers)+
+                " eye="+std::to_string(from[0])+","+std::to_string(from[1])+","+std::to_string(from[2])+
+                " target="+std::to_string(to[0])+","+std::to_string(to[1])+","+std::to_string(to[2])+
+                " bounds="+std::to_string(triangle.bounds.low[0])+","+std::to_string(triangle.bounds.low[1])+","+
+                std::to_string(triangle.bounds.low[2])+".."+std::to_string(triangle.bounds.high[0])+","+
+                std::to_string(triangle.bounds.high[1])+","+std::to_string(triangle.bounds.high[2]));
         }
     }
     double floor(double u,double v,double expected,std::uint32_t excluded_marker=0)const {

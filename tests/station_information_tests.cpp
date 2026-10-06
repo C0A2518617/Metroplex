@@ -1,5 +1,6 @@
 #include "engine/graphics/rail_station_information.h"
 #include "engine/ui/font.h"
+#include "station_geometry_probe.h"
 
 #include <algorithm>
 #include <array>
@@ -60,25 +61,8 @@ void passenger_orientation_cases() {
     require(b.anchor.width<=2.151,"departure board remains too wide for platform");
     require(graphics::station_information_body_bottom-.08>=2.20,
         "transverse departure housing obstructs hall exit headroom");
-    const double pole=rail::rail_station_platform_offset(f.network.stations().front().layout,0U,2U);
-    require(std::abs(b.anchor.lateral-pole)>=.30,
-        "display reading axis remains directly behind platform posts");
-    // Capture coordinates are the look target, not the eye. Check the actual
-    // RoadCamera eye in the ordinary passing aisle against the readable inset.
-    const double side=pole<0?-1.:1.,viewer_lateral=pole-side*.65;
-    graphics::RoadCamera camera;camera.center_x=b.anchor.x;
-    camera.center_y=b.anchor.z+viewer_lateral;camera.world_height=6.;
-    camera.pitch=1.38;camera.yaw=-std::numbers::pi*.5;camera.allow_horizon=true;
-    const auto eye=camera.eye_position();const double viewer_along=eye[0]-b.anchor.x;
-    for(double post:graphics::rail_station_information_roof_posts(f.network.stations().front())) {
-        if(post<=b.anchor.along || post>=viewer_along)continue;
-        const double t=(viewer_along-post)/(viewer_along-b.anchor.along);
-        const double inset_half=(b.anchor.width-.16)*.5;
-        const double edge_a=viewer_lateral+(b.anchor.lateral-inset_half-viewer_lateral)*t;
-        const double edge_b=viewer_lateral+(b.anchor.lateral+inset_half-viewer_lateral)*t;
-        require(std::max(edge_a,edge_b)<pole-.09 || std::min(edge_a,edge_b)>pole+.09,
-            "foreground column blocks passenger sightline to departure content");
-    }
+    require(std::abs(b.anchor.width-1.60)<.002,
+        "departure housing must retain its full 1.60 m width");
     b.approach.enabled=false;
     graphics::RailStationInformationSnapshot isolated;isolated.boards.push_back(b);
     for(double heading:{0.,.63,1.57}) {
@@ -100,6 +84,150 @@ void passenger_orientation_cases() {
         require(vertices>0&&extent_along<.201&&extent_lateral>.70&&extent_lateral<.74,
             "departure display does not face platform passengers at rotated headings");
     }
+}
+void passenger_sightline_cases() {
+    namespace geometry=station_geometry_test;
+    using geometry::Box;
+    using geometry::Point;
+    geometry::Triangle diagonal{};
+    diagonal.p={Point{1.,0.,0.},Point{1.,2.,0.},Point{1.,0.,2.}};
+    require(diagonal.blocks_segment({0.,.25,.25},{2.,.25,.25})&&
+        diagonal.blocks_segment({2.,.25,.25},{0.,.25,.25}),
+        "sightline probe lost two-sided triangle intersections");
+    require(!diagonal.blocks_segment({0.,1.5,1.5},{2.,1.5,1.5})&&
+        !diagonal.blocks_segment({0.,.25,.25},{.5,.25,.25}),
+        "sightline probe treats an enclosing box or infinite ray as solid");
+
+    terrain::TerrainConfig config;
+    config.fixture=terrain::TerrainFixture::Flat;config.water_level=-100.;config.amplitude=0.;
+    terrain::TerrainHeightfield terrain(config);(void)terrain.update_residency(24.,16.,24U);
+    std::size_t sightlines=0,standing_positions=0;
+    for(double length:{65.,165.,205.,245.,305.})for(double angle:{0.,.63}) {
+        rail::RailNetwork network;
+        // Exercise both entrance parities as well as a non-axis-aligned mesh.
+        auto state=network.capture_persistent_state();state.next_station_id=angle==0.?1U:2U;
+        require(network.restore_persistent_state(state),"sightline fixture parity");
+        const auto id=network.add_station(24.,16.,"Sightline station",terrain,2U,
+            rail::RailElevationMode::Surface,{},rail::RailStationLayout::LocalThreeCar,angle,65.);
+        require(id!=0U,"sightline fixture station");
+        if(length!=65.)require(network.extend_station(id,length).success(),"sightline fixture extension");
+        const auto& station=network.stations().front();
+        const auto anchors=graphics::rail_station_information_anchors(network,&terrain);
+        require(anchors.size()==2U,"both platform information anchors must survive extension");
+        const auto site=rail::rail_station_site_layout(station,angle);
+        for(auto lod:{graphics::CorridorRenderLod::Near,graphics::CorridorRenderLod::Medium}) {
+            geometry::context="departure reading zone length="+std::to_string(length)+
+                " angle="+std::to_string(angle)+" lod="+std::to_string(int(lod));
+            // No proxy columns or selectively filtered architecture: stairs,
+            // stair signs, H-posts, knee braces and all other static triangles
+            // participate in every ray and physical-clearance query.
+            const auto source=graphics::build_rail_mesh(network,0.,&terrain,nullptr,nullptr,lod,false);
+            const geometry::MeshProbe probe(source,station,angle);
+            for(const auto& anchor:anchors) {
+                const double base=anchor.elevation-station.elevation;
+                const double deck=graphics::rail_station_boarding_height;
+                const double pole=rail::rail_station_platform_offset(station.layout,anchor.platform,station.platforms);
+                const double side=pole<0.?-1.:1.;
+                geometry::context="departure reading zone length="+std::to_string(length)+
+                    " angle="+std::to_string(angle)+" lod="+std::to_string(int(lod))+
+                    " platform="+std::to_string(anchor.platform);
+
+                // Identify the complete rendered housing by its station-local
+                // slice and marker, then measure its real triangle vertices.
+                // Do not substitute the intended anchor width for actual size.
+                Box housing,body;
+                std::vector<bool> own(probe.triangles.size(),false);
+                unsigned housing_triangles=0,body_triangles=0;
+                for(std::size_t i=0;i<probe.triangles.size();++i) {
+                    const auto& triangle=probe.triangles[i];
+                    const auto& bounds=triangle.bounds;
+                    if(!(triangle.markers&graphics::rail_station_sign_structure_marker)||
+                        std::abs((bounds.low[0]+bounds.high[0])*.5-anchor.along)>.25||
+                        (bounds.low[2]+bounds.high[2])*side<0.||
+                        bounds.high[1]<base+graphics::station_information_body_bottom-.002||
+                        bounds.low[1]>base+3.36)continue;
+                    own[i]=true;++housing_triangles;
+                    for(const auto& p:triangle.p)housing.add(p);
+                    if(bounds.high[1]>base+graphics::station_information_body_top+.002)continue;
+                    ++body_triangles;for(const auto& p:triangle.p)body.add(p);
+                }
+                geometry::require(housing_triangles>20U&&body_triangles>12U,"departure source housing is absent");
+                geometry::require(std::abs(body.high[2]-body.low[2]-1.60)<.003,
+                    "actual housing lost its full 1.60 m width");
+                geometry::require(std::abs((body.high[2]+body.low[2])*.5-anchor.lateral)<.003&&
+                    std::abs((body.high[0]+body.low[0])*.5-anchor.along)<.003,
+                    "static housing and live display anchors disagree");
+                geometry::require(body.low[1]-deck>=2.20-.002,
+                    "actual housing violates 2.20 m deck headroom");
+                geometry::require(body.low[2]>=pole-rail::rail_station_platform_half_width(station.layout)+.40-.002&&
+                    body.high[2]<=pole+rail::rail_station_platform_half_width(station.layout)-.40+.002,
+                    "actual departure housing lacks 0.40 m margin inside each platform edge");
+                geometry::require(body.low[0]>graphics::local_station_access::roof_well_last+.30,
+                    "departure housing remains beside the stairwell/sign silhouette");
+                for(const auto index:probe.candidates(body))if(!own[index])
+                    geometry::require(!probe.triangles[index].intersects(body),
+                        "actual departure housing intersects a stair, column, brace or other structure");
+                for(std::size_t i=0;i<probe.triangles.size();++i)if(own[i])for(const auto& p:probe.triangles[i].p) {
+                    const double x=station.x+p[0]*std::cos(angle)-p[2]*std::sin(angle);
+                    const double z=station.z+p[0]*std::sin(angle)+p[2]*std::cos(angle);
+                    geometry::require(rail::rail_station_site_contains_point(site,x,z,.003),
+                        "source housing or hanger escaped the existing land reservation");
+                }
+
+                // The entire live inset is an actual generated mesh. Sampling
+                // its complete rectangle protects every row and both outer
+                // columns, even when the current timetable leaves cells empty.
+                graphics::RailStationInformationSnapshot isolated;
+                graphics::RailStationInformationBoard display;display.anchor=anchor;
+                display.line_name="列車案内";display.direction="中央方面";
+                display.row_count=2U;
+                display.rows[0].time="12:34";display.rows[0].destination="中央";display.rows[0].track="1";
+                display.rows[1].time="12:39";display.rows[1].destination="東口";display.rows[1].track="2";
+                isolated.boards.push_back(display);
+                const geometry::MeshProbe content(graphics::build_rail_station_information_mesh(isolated),station,angle);
+                std::array<Box,2> faces;
+                std::array<unsigned,2> face_triangles{},text_triangles{};
+                for(const auto& triangle:content.triangles) {
+                    const unsigned face=(triangle.bounds.low[0]+triangle.bounds.high[0])*.5>anchor.along?1U:0U;
+                    ++face_triangles[face];
+                    if(triangle.markers&graphics::rail_name_text_marker)++text_triangles[face];
+                    for(const auto& p:triangle.p)faces[face].add(p);
+                }
+                for(unsigned face=0;face<2U;++face) {
+                    const auto& inset=faces[face];
+                    geometry::require(face_triangles[face]>12U&&text_triangles[face]>0U,
+                        "one departure face or its content has disappeared");
+                    geometry::require(std::abs(inset.high[2]-inset.low[2]-1.44)<.003&&
+                        std::abs(inset.high[1]-inset.low[1]-.61)<.003,
+                        "complete source inset bounds changed");
+                    const double direction=face==0U?-1.:1.;
+                    const double target_u=face==0U?inset.low[0]:inset.high[0];
+                    // 3 m is inside the mounting bay; 6 m deliberately crosses
+                    // the adjacent post. All eyes are on the actual passing
+                    // aisle, away from the stair flight and platform edge.
+                    for(double distance:{3.,6.})for(double aisle_offset:{.50,.65,.80})
+                        for(double eye_height:{1.55,1.65,1.75}) {
+                            const Point eye{anchor.along+direction*distance,deck+eye_height,pole-side*aisle_offset};
+                            probe.walk(eye[0],eye[2],deck,"standing reading position",.12,.12);
+                            ++standing_positions;
+                            for(unsigned y=0;y<=8U;++y)for(unsigned x=0;x<=24U;++x) {
+                                const Point target{target_u,std::lerp(inset.low[1],inset.high[1],y/8.),
+                                    std::lerp(inset.low[2],inset.high[2],x/24.)};
+                                probe.clear_sightline(eye,target,"complete departure inset");++sightlines;
+                            }
+                        }
+                }
+                // Preserve continuous 2.10 m head/body clearance under the
+                // relocated transverse case and along both approach aisles.
+                probe.path({anchor.along-6.,deck,pole-side*.65},
+                    {anchor.along+6.,deck,pole-side*.65},"departure approach aisle",.20,.20);
+                probe.path({anchor.along,deck,pole-.95},
+                    {anchor.along,deck,pole+.95},"under departure housing",.20,.20);
+            }
+        }
+    }
+    std::cout<<"Departure full-inset source-triangle sightlines="<<sightlines<<
+        " standing_positions="<<standing_positions<<" across both faces/platforms, five lengths and Near/Medium meshes\n";
 }
 void prediction_cases() {
     Fixture f;
@@ -284,6 +412,6 @@ void directional_mark_cases() {
     }
 }
 }
-int main() { try { passenger_orientation_cases();prediction_cases();bounded_and_cache_cases();two_row_cases();accelerated_refresh_cases();legacy_track_cases();directional_mark_cases();
+int main() { try { passenger_orientation_cases();passenger_sightline_cases();prediction_cases();bounded_and_cache_cases();two_row_cases();accelerated_refresh_cases();legacy_track_cases();directional_mark_cases();
     std::cout<<"Live station information and directional boarding marks passed\n";
 } catch(const std::exception& error) { std::cerr<<error.what()<<'\n';return 1; } }

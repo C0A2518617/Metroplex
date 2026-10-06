@@ -55,23 +55,23 @@ struct RailStationInformationLocalAnchor {
     const rail::RailStation& station, unsigned platform) {
     RailStationInformationLocalAnchor result{};
     if (!local_station_access::enabled(station) || platform >= station.platforms) return result;
-    const auto breaks=rail_station_information_roof_bays(station);
-    // Keep the first reader-facing panel just ahead of the stair opening.
-    // Long sightlines to this panel pass to the aisle side of the first post.
-    const double target=local_station_access::roof_well_last+.30;
-    double best=1.e9;
-    for(std::size_t bay=1;bay<breaks.size();++bay) {
-        const double a=breaks[bay-1],b=breaks[bay],middle=(a+b)*.5;
-        if(local_station_access::in_roof_well(middle))continue;
-        const double width=std::min(1.60,b-a-.70);
-        if(width<1.45)continue;
-        const double candidate=std::clamp(target,a+.25,b-.25);
-        const double score=std::abs(candidate-target)+(1.60-width)*4.;
-        if(score<best) {best=score;result.valid=true;result.along=candidate;result.width=width;}
+    const auto posts=rail_station_information_roof_posts(station);
+    // Use the first complete inter-column bay beyond the stair opening.
+    // The old roof-edge position visually merged with the stair header and
+    // put foreground columns across the content. A full bay provides a real
+    // standing reading area on both sides, independent of the stair route.
+    for(std::size_t bay=1;bay<posts.size();++bay) {
+        const double a=posts[bay-1],b=posts[bay];
+        if(a<local_station_access::roof_well_last || b-a<6.40)continue;
+        result.valid=true;
+        result.along=(a+b)*.5;
+        result.width=1.60;
+        break;
     }
     const double platform_lateral=rail::rail_station_platform_offset(station.layout,platform,station.platforms);
-    // Bias the reading axis toward the passing aisle, away from central H-posts.
-    result.lateral=platform_lateral-(platform_lateral<0?-.60:.60);
+    // A modest aisle bias leaves 0.40 m to the track-facing deck edge and
+    // 0.90 m to its rear edge. The full housing stays well inside the platform.
+    result.lateral=platform_lateral-(platform_lateral<0?-.25:.25);
     return result;
 }
 
