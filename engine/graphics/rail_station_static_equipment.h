@@ -69,6 +69,29 @@ struct NameLabel { std::string text; bool stack=false; };
 // time, station heading and Save16 state. Far omits detail but keeps its obstacles.
 [[nodiscard]] inline std::vector<Item> layout(const rail::RailStation& station) {
     std::vector<Item> result;
+    if(station.layout==rail::RailStationLayout::CentralTenCar &&
+        station.elevation_mode==rail::RailElevationMode::Surface && !station.document_revision.bound()) {
+        result.reserve(7U);
+        // Civic hall is fixed at local z=16.0. Public-side equipment stays outside
+        // the central entrance/gate lanes; no new machines on either island aisle.
+        result.push_back({Kind::PosterFrame,3.14,18.80,-std::numbers::pi*.5,
+            1.20,.14,1.02,2.22});
+        result.push_back({Kind::VendingMachine,4.65,20.22,0.,
+            1.56,.94,.178,2.028});
+        result.push_back({Kind::ExitSign,0.,18.45,std::numbers::pi,
+            2.25,.14,2.42,3.15,-1,0.,1.,false});
+        // Reuse plate hardware on two actual roof posts per island. The column
+        // spine is clear of the +/-0.95m walking aisles and +/-1.75m queues.
+        const double canopy=rail::rail_station_spec(station).platform_length*.72;
+        const unsigned bays=std::max(2U,static_cast<unsigned>(std::ceil(canopy/9.)));
+        const unsigned last_plate=(bays-2U)%8U==0U?bays-3U:bays-2U;
+        for(unsigned platform=0;platform<2;++platform)for(unsigned bay:{1U,last_plate}) {
+            const double v=rail::rail_station_platform_offset(station.layout,platform,2U);
+            result.push_back({Kind::VerticalNameplate,canopy*((bay+.5)/bays-.5),v-(v<0?-1.:1.)*.035,
+                0.,.32,.30,1.64,3.41,static_cast<int>(platform),0.,0.,false});
+        }
+        return result;
+    }
     if(!local_station_access::enabled(station) || station.platforms!=2U)return result;
     result.reserve(24U);
     const double side=(station.id&1U)?1.:-1.;

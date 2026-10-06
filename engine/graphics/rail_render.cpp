@@ -385,7 +385,7 @@ std::vector<double> local_roof_modules(double length, double maximum_spacing) {
 // stair/lift well. Medium retains housed lights; Far uses its silhouette path.
 void append_station_roof_equipment(RoadRenderMesh& mesh, double x, double z,
     double elevation, double heading, double length, double half_width,
-    bool civic, bool local_h_columns, bool paid_local, unsigned roof_bays, CorridorRenderLod lod) {
+    bool civic, bool local_h_columns, bool paid_local, bool central_detail, unsigned roof_bays, CorridorRenderLod lod) {
     if (lod == CorridorRenderLod::Far) return;
     const auto first = mesh.vertices.size();
     const float steel[]{.49F,.48F,.41F,1}, edge[]{.61F,.59F,.50F,1};
@@ -433,7 +433,7 @@ void append_station_roof_equipment(RoadRenderMesh& mesh, double x, double z,
         if (lod==CorridorRenderLod::Near)
             for (double end:{-.72,.72}) {
                 part(u+end,.57,3.12-drop,.035,.045,.23+drop,steel);
-                if(paid_local) {
+                if(paid_local || central_detail) {
                     part(u+end,.57,3.325,.15,.12,.025,steel);
                     part(u+end,.57,3.10-drop,.10,.09,.025,steel);
                 }
@@ -531,7 +531,7 @@ void append_station_roof_equipment(RoadRenderMesh& mesh, double x, double z,
             part(u+.02,.47,2.80,.39,.19,.17,case_color);
             part(u+.13,.47,2.97,.48,.25,.03,edge);
             part(u+.224,.47,2.835,.025,.115,.09,lens);
-            if(paid_local) {
+            if(paid_local || central_detail) {
                 station_photo::Builder fittings{mesh,x,elevation,z,heading};
                 const std::array<station_photo::Point,7> conduit{{
                     {u+.12,1.51,-.14},{u+.12,2.75,-.14},{u+.16,2.85,-.14},
@@ -540,6 +540,14 @@ void append_station_roof_equipment(RoadRenderMesh& mesh, double x, double z,
                 fittings.path(conduit,.015,station_photo::black,6);
                 for(double y:{1.77,2.40})fittings.box(u+.09,-.14,y,.10,.18,.035,station_photo::steel);
                 fittings.box(u+.37,-.29,3.19,.11,.07,.08,station_photo::steel);
+            }
+            if(central_detail) {
+                station_photo::Builder plumbing{mesh,x,elevation,z,heading};
+                const std::array<station_photo::Point,5> drain{{
+                    {u,3.33,-half_width*.86},{u,3.12,-half_width*.86},
+                    {u,2.65,-.24},{u,.18,-.24},{u,.08,-.34}}};
+                plumbing.path(drain,.035,station_photo::steel,6);
+                for(double y:{.35,1.65,2.50})plumbing.box(u,-.20,y,.14,.15,.045,station_photo::steel);
             }
             next_equipment_bay=bay+8U;
         }
@@ -3477,7 +3485,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     // Bury the slab toe below the formation, while the top
                     // remains exactly level with the train's door threshold.
                     const auto deck_first = mesh.vertices.size();
-                    if(station_photo::enabled(station)) {
+                    if(station_photo::enabled(station) || station_photo::central_enabled(station)) {
                         station_photo::platform_slab({mesh,station.x,elevation,station.z,heading},
                             offset,layout_spec.platform_length,platform_half_width,boarding);
                     } else {
@@ -3513,6 +3521,12 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         platform_half_width,boarding,lod);
                     if(static_station_information)
                         append_local_boarding_marks(mesh,network,station,platform,offset,heading,elevation,lod);
+                }
+                if(station_photo::central_enabled(station)) {
+                    station_photo::Builder detail{mesh,station.x,elevation,station.z,heading};
+                    // Each island has two boarding edges; never import Local's rear fence/equipment strip.
+                    for(double side:{-1.,1.})station_photo::platform_edge_and_services(detail,
+                        offset,layout_spec.platform_length,platform_half_width,boarding,lod,side);
                 }
                 // Island platforms keep two boarding-edge tactile strips.
                 // Ordinary Surface Local has only one track-facing edge;
@@ -3576,7 +3590,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         if (last <= first) return;
                         const double along = (first + last) * 0.5;
                         const double panel_center=canopy_length*.32;
-                        const bool insert=station_photo::enabled(station) && y==3.35 &&
+                        const bool insert=(station_photo::enabled(station) || station_photo::central_enabled(station)) && y==3.35 &&
                             panel_center-.8>first+.15 && panel_center+.8<last-.15;
                         if(insert) {
                             const auto solid=[&](double a,double b) {
@@ -3639,7 +3653,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 if(paid_local)append_station_approach_housing(
                     {mesh,station.x,platform_elevation,station.z,heading},station,platform,lod);
                 append_station_roof_equipment(mesh,canopy_x,canopy_z,platform_elevation,
-                    heading,canopy_length,platform_half_width,central_station,local_h_columns,paid_local,roof_bays,lod);
+                    heading,canopy_length,platform_half_width,central_station,local_h_columns,paid_local,station_photo::central_enabled(station),roof_bays,lod);
                 if (local_h_columns && lod==CorridorRenderLod::Near) {
                     // Use the nearest inter-column midpoint. A fixed fraction
                     // can put a transverse sign through a post after resizing.
@@ -3666,7 +3680,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     (modern_platform ? std::min(-10.0,-canopy_length * 0.18) : -canopy_length * 0.18) : 0.0;
                 const double bench_x = station.x + nx * bench_lateral + tx * bench_along;
                 const double bench_z = station.z + nz * bench_lateral + tz * bench_along;
-                if(station_photo::enabled(station))
+                if(station_photo::enabled(station) || station_photo::central_enabled(station))
                     station_photo::linked_bench({mesh,station.x,elevation,station.z,heading},
                         bench_along,bench_lateral,boarding,offset<0.?-1.:1.,lod);
                 else {

@@ -1,5 +1,6 @@
 #include "engine/graphics/rail_render.h"
 #include "engine/rail/station_pedestrian_routes.h"
+#include "engine/graphics/rail_station_information_anchor.h"
 #include "station_geometry_probe.h"
 #include <iostream>
 using namespace metroplex;
@@ -80,6 +81,16 @@ int main() { try {
                 }
             }
             require(safe_slots>=cars*4,"extended station lost usable queue floor");
+        }
+        for(unsigned track=0;track<4;++track) {
+            const auto anchor=graphics::rail_station_central_information_anchor(station,track);
+            require(anchor.valid,"missing physical track sign");
+            const double center=rail::rail_station_platform_offset(station.layout,track/2);
+            const double side=track%2?1.:-1.;
+            for(double along:{-.8,.8})probe.clear_sightline(
+                {anchor.along+along,graphics::rail_station_boarding_height+1.60,center+side*.95},
+                {anchor.along+along,graphics::rail_station_boarding_height-.08+2.62,anchor.lateral-side*.185},
+                "four-track board readable face");
         }
         const double floor=graphics::rail_station_boarding_height;
         for(double v:{-6.3,6.3}) {

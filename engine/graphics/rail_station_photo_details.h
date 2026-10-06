@@ -118,6 +118,11 @@ inline bool enabled(const rail::RailStation& station) {
         station.elevation_mode==rail::RailElevationMode::Surface && !rail::rail_station_has_civic_concourse(station);
 }
 
+inline bool central_enabled(const rail::RailStation& station) {
+    return station.layout==rail::RailStationLayout::CentralTenCar && !station.document_revision.bound() &&
+        station.elevation_mode==rail::RailElevationMode::Surface;
+}
+
 inline void far_platform_slab(Builder b,double offset,double length,double half_width,double deck) {
     // One closed box, independently coloured wall/top faces. No overlay,
     // fine finish UVs or open structural bay survives at city distance.
@@ -187,9 +192,9 @@ inline void platform_slab(Builder b,double offset,double length,double half_widt
 }
 
 inline void platform_edge_and_services(Builder b,double offset,double length,double half_width,
-    double deck,CorridorRenderLod lod) {
+    double deck,CorridorRenderLod lod,double boarding_side=0.) {
     if(lod==CorridorRenderLod::Far)return;
-    const double side=offset<0?-1.:1.;
+    const double side=boarding_side==0.?(offset<0?-1.:1.):boarding_side;
     const double edge=offset-side*half_width;
     const double first=-length*.5+.40,last=length*.5-.40;
     // Edge plates stop before the end gate and lie entirely outboard of the

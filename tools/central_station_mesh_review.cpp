@@ -6,21 +6,24 @@
 #include <iostream>
 using namespace metroplex;
 int main(int argc,char** argv) {
-    if(argc!=2)return 1;
+    if(argc<2)return 1;
+    const auto lod=argc>2&&std::string(argv[2])=="medium"?graphics::CorridorRenderLod::Medium:argc>2&&std::string(argv[2])=="far"?graphics::CorridorRenderLod::Far:graphics::CorridorRenderLod::Near;
+    const bool local=argc>3&&std::string(argv[3])=="local";
+    const double length=argc>4?std::stod(argv[4]):local?65.:205.;
     terrain::TerrainConfig config{};config.fixture=terrain::TerrainFixture::Flat;
     config.amplitude=0;config.water_level=-100;
     terrain::TerrainHeightfield terrain(config);(void)terrain.update_residency(0,0,24);
     rail::RailNetwork network;
-    if(!network.add_station(0,0,"Central",terrain,2,rail::RailElevationMode::Surface,{},
-        rail::RailStationLayout::CentralTenCar,0,205))return 2;
-    const graphics::RoadRenderBounds bounds{-130,-45,130,45};
+    if(!network.add_station(0,0,local?"Local":"Central",terrain,2,rail::RailElevationMode::Surface,{},
+        local?rail::RailStationLayout::LocalThreeCar:rail::RailStationLayout::CentralTenCar,0,length))return 2;
+    const graphics::RoadRenderBounds bounds{-180,-45,180,45};
     const auto build=[&]{return graphics::build_rail_mesh(network,0,&terrain,&bounds,nullptr,
-        graphics::CorridorRenderLod::Near,false);};
+        lod,false);};
     const auto mesh=build();std::ofstream out(argv[1]);if(!out)return 3;
     out<<mesh.vertices.size()<<' '<<mesh.indices.size()<<'\n';
     for(const auto& v:mesh.vertices){for(float x:v.position)out<<x<<' ';
         for(float x:v.color)out<<x<<' ';
-        out<<v.road_profile<<' '<<v.road_flags<<'\n';}
+        out<<v.road_profile<<' '<<v.road_flags<<' '<<v.road_coordinates[0]<<' '<<v.road_coordinates[1]<<' '<<v.asset_material<<'\n';}
     for(auto i:mesh.indices)out<<i<<' ';
     out<<'\n';out.close();if(!out)return 3;
     std::vector<double> times;

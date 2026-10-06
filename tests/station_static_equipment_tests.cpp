@@ -239,10 +239,15 @@ void existing_central_machine_contract(const terrain::TerrainHeightfield& t) {
     // Original two machines: each 3 primary boxes +4 detail boxes; one sign.
     // Legacy coarse ticket text has separate extrusion boxes as before.
     require(machine_body==16&&nontext>=120,"shared helper changed Central machine shell count");
-    require(equipment::layout(n.stations().front()).empty(),"local props leaked into Central");
+    const auto items=equipment::layout(n.stations().front());
+    require(items.size()==7,"Central shared equipment density changed");
+    require(std::none_of(items.begin(),items.end(),[](const auto& item){return item.kind==equipment::Kind::TicketMachine;}),
+        "Central duplicates existing ticket machines");
+    auto unsupported=n.stations().front();unsupported.elevation_mode=rail::RailElevationMode::Elevated;
+    require(equipment::layout(unsupported).empty(),"surface equipment leaked into elevated Central");
 }
 }
 int main() {try {
-    shader_contract();const auto t=terrain_fixture();layout_cases(t);names_and_rename(t);existing_central_machine_contract(t);
+    shader_contract();const auto t=terrain_fixture();existing_central_machine_contract(t);layout_cases(t);names_and_rename(t);
     std::cout<<"Station static equipment tests passed\n";
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}}
