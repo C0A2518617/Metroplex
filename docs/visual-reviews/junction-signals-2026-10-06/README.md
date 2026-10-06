@@ -87,3 +87,5 @@ Windowsでは実行ファイルの `.exe` と出力パスを読み替える。Be
 LFS本体アップロードはGit認証情報を取得できず失敗（`lfs-upload.txt`）。新しい資格情報や永続アクセスは作成していない。画像はこの作業環境の本ディレクトリに実PNGとして残してあり、Gitへはポインタだけを登録しない。Gitに保存するのは本記録・検証ログ・ハッシュと再現コード。リモートからPNGを取得できる状態にはなっていない。
 
 Libraryの正式なバッチアップロード手順（現行スキルから取得したhelper、READMEと36 PNGの順序付き要求）を実行したが、接続エラーで保存処理を開始できなかった。**Library IDは発行されていない。** 検証済み実PNGの保存先は `/workspace/Metroplex/docs/visual-reviews/junction-signals-2026-10-06/`。この保存先のPNGはGit未追跡であり、当環境を失う前に転送または再生成が必要。
+
+マンホール作業の配送区切りで `before.mesh` / `after.mesh` も通常Gitへ保存。代表画像は `after-vehicle-day.png` と `after-pedestrian-day.png`。これらを含む4PNGへの縮小Library要求も同じ接続エラーで未配送。詳細は隣の `maintenance-covers-2026-10-06/representative-images.json` とREADMEを参照。

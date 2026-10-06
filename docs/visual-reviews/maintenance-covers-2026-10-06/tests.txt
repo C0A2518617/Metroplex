@@ -1,0 +1,25 @@
+Test project /workspace/Metroplex/build/web-ui-release
+    Start 23: metroplex_maintenance_cover_tests
+1/7 Test #23: metroplex_maintenance_cover_tests ............   Passed    2.85 sec
+    Start 24: metroplex_road_surface_offset_tests
+2/7 Test #24: metroplex_road_surface_offset_tests ..........   Passed    0.06 sec
+    Start 35: metroplex_junction_signal_display_tests
+3/7 Test #35: metroplex_junction_signal_display_tests ......   Passed    0.04 sec
+    Start 36: metroplex_junction_walkway_clearance_tests
+4/7 Test #36: metroplex_junction_walkway_clearance_tests ...   Passed    0.68 sec
+    Start 82: metroplex_local_road_traffic_tests
+5/7 Test #82: metroplex_local_road_traffic_tests ...........   Passed    9.90 sec
+    Start 83: metroplex_junction_traffic_control_tests
+6/7 Test #83: metroplex_junction_traffic_control_tests .....   Passed    0.01 sec
+    Start 84: metroplex_road_junction_wire_work_tests
+7/7 Test #84: metroplex_road_junction_wire_work_tests ......   Passed    0.11 sec
+
+100% tests passed out of 7
+
+Label Time Summary:
+graphics       =   0.79 sec*proc (2 tests)
+performance    =   0.11 sec*proc (1 test)
+regression     =   0.79 sec*proc (2 tests)
+roads          =   0.79 sec*proc (2 tests)
+
+Total Test time (real) =  13.66 sec

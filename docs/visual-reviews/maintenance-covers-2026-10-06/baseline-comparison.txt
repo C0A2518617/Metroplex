@@ -1,0 +1,5 @@
+baseline FAIL lines: 937
+after FAIL lines: 937
+new FAIL lines: {}
+removed FAIL lines: {}
+Both runs abort at missing build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset. Tests after this abort remain unexecuted.
