@@ -5385,31 +5385,52 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
 
     prism_at(0.0, elevation + 0.86, length - 0.36, 2.76, 0.16,
         equipment,vehicle_material_paint);
-    const std::array<product::Section,6> body_sections{{
-        {-length*.5+.06,1.00,3.50,1.29,.18}, {-length*.5+.36,1.00,3.64,1.43,.18},
-        {-length*.28,1.00,3.67,1.43,.18}, {length*.28,1.00,3.67,1.43,.18},
-        {length*.5-.36,1.00,3.64,1.43,.18},{length*.5-.06,1.00,3.50,1.29,.18}}};
-    product::loft(shell,body_sections,{body_silver[0],body_silver[1],body_silver[2],1});
-    const std::array<product::Section,4> roof_sections{{
-        {-length*.5+.30,3.46,3.65,1.22},{-length*.5+.85,3.46,3.83,1.29},
-        {length*.5-.85,3.46,3.83,1.29},{length*.5-.30,3.46,3.65,1.22}}};
-    product::loft(shell,roof_sections,{roof_silver[0],roof_silver[1],roof_silver[2],1});
-    side_at(0.0, elevation + 1.59, length - 0.34, 2.892, 0.235,
-        accent, 0U);
-    side_at(0.0, elevation + 1.55, length - 0.36, 2.900, 0.025,
-        accent_shadow.data(), 0U);
-    const float brushed_upper[]{.57F,.61F,.63F,1};
-    const float brushed_lower[]{.38F,.42F,.44F,1};
-    side_at(0,elevation+3.04,length-.74,2.918,.022,brushed_upper,0);
-    side_at(0,elevation+1.27,length-.72,2.913,.025,brushed_lower,0);
-    side_at(0,elevation+1.17,length-.72,2.914,.018,brushed_upper,0);
-    // Fine rolled seams catch grazing light; avoid deep full-height ribs on
-    // the flat stainless window belt.
-    for(const double y:{1.10,3.10})
-        side_at(0,elevation+y,length-.82,2.925,.007,body_silver,0);
-
     constexpr auto door_positions=rail::commuter_door_offsets_metres;
     constexpr std::array<double, 5U> window_positions{{-8.10, -4.30, 0.0, 4.30, 8.10}};
+    std::vector<product::CommuterOpening> openings;
+    for(double door:door_positions)
+        if(std::abs(door)+.72<length*.5-.28)
+            openings.push_back({door,rail_train_door_sill_height,1.38,2.04});
+    for(double window:window_positions)
+        if(std::abs(window)+.86<length*.5-.24 &&
+            !((window>7&&positive_cab)||(window<-7&&negative_cab)))
+            openings.push_back({window,1.92,1.88,.98});
+    for(double end:{-1.,1.})if(end>0?positive_cab:negative_cab) {
+        openings.push_back({end*(length*.5-1.65),1.03,.78,2.00});
+        openings.push_back({end*(length*.5-.70),2.00,.72,.88});
+    }
+    product::commuter_body(shell,length,openings,
+        {body_silver[0],body_silver[1],body_silver[2],1},
+        {roof_silver[0],roof_silver[1],roof_silver[2],1});
+    // Waist and rolled seams stop at real door apertures. They must not form
+    // floating bars across an open doorway after removing the old solid loft.
+    const auto body_band=[&](double y,double h,const float* color,double offset) {
+        std::vector<double> cuts{-length*.5+.37,length*.5-.37};
+        for(const auto& o:openings)if(y>=o.y&&y<o.y+o.height) {
+            cuts.push_back(o.x-o.width*.5);cuts.push_back(o.x+o.width*.5);
+        }
+        std::sort(cuts.begin(),cuts.end());
+        for(std::size_t i=1;i<cuts.size();++i) {
+            const double x0=cuts[i-1],x1=cuts[i],cx=(x0+x1)*.5;
+            if(std::any_of(openings.begin(),openings.end(),[&](const auto& o){
+                return y>=o.y&&y<o.y+o.height&&std::abs(cx-o.x)<o.width*.5;}))continue;
+            side_at(cx,elevation+y,x1-x0,2*(product::commuter_half_width(y)+offset),h,color,0);
+        }
+    };
+    body_band(1.59,.235,accent,.016);
+    body_band(1.55,.025,accent_shadow.data(),.016);
+    const float brushed_upper[]{.57F,.61F,.63F,1};
+    const float brushed_lower[]{.38F,.42F,.44F,1};
+    body_band(3.04,.022,brushed_upper,.003);
+    body_band(1.27,.025,brushed_lower,.004);
+    body_band(1.17,.018,brushed_upper,.004);
+    for(double y:{1.10,3.10})body_band(y,.007,body_silver,.003);
+    const auto reveal=[&](product::CommuterOpening o,double side,double outer,double inner,
+                         double border,double radius,const float* color,std::uint32_t material,bool section=false) {
+        auto rim=shell;rim.flags=material;
+        product::commuter_reveal(rim,o,side,outer,inner,border,radius,
+            {color[0],color[1],color[2],1},section);
+    };
     for (const double door_x : door_positions) {
         if (std::abs(door_x) + 0.72 >= length * 0.5 - 0.28) continue;
         for(const double side : {-1.,1.}) {
@@ -5424,16 +5445,28 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
                 const product::Color tint{color[0],color[1],color[2],color[3]};
                 if(side>0) p.quad(a,b,c,d,tint); else p.quad(d,c,b,a,tint);
             };
-            panel(door_x,rail_train_door_sill_height,1.38,2.04,1.458,bellows,0);
+            panel(door_x,rail_train_door_sill_height,1.38,2.04,1.30,bellows,0);
+            reveal({door_x,rail_train_door_sill_height,1.38,2.04},side,
+                .002,1.35,.025,.025,body_highlight,vehicle_material_metal,true);
+            auto sill=shell;
+            const double y=rail_train_door_sill_height;
+            const product::Point a{door_x-.69,y,side*1.30},b{door_x+.69,y,side*1.30},
+                c{door_x+.69,y,side*1.474},d{door_x-.69,y,side*1.474};
+            const product::Color silver{.64F,.67F,.67F,1};
+            if(side>0)sill.quad(d,c,b,a,silver);else sill.quad(a,b,c,d,silver);
             for(const double leaf : {-1.,1.}) {
                 const double center=door_x+leaf*(.342+.57*opening);
-                panel(center,rail_train_door_sill_height,.67,2.04,1.474,door_silver,0);
-                side_panel(center,1.96,.47,.84,1.480,side,bellows,vehicle_material_rubber,.045);
-                side_panel(center,1.975,.44,.81,1.485,side,glazing,
-                    vehicle_material_glass|(rail_train_window_light_surface<<road_render_surface_shift),.035);
-                panel(center,1.59,.67,.235,1.483,accent,0);
-                panel(center,1.075,.56,.035,1.485,body_highlight,0);
-                panel(center+leaf*.20,1.81,.038,.12,1.486,equipment,0);
+                const double depth=1.435+.039*opening;
+                // Four leaf rails surround an actual window opening.
+                panel(center,y,.67,1.96-y,depth,door_silver,0);
+                panel(center,2.80,.67,y+2.04-2.80,depth,door_silver,0);
+                for(double edge:{-1.,1.})panel(center+edge*.285,1.96,.10,.84,depth,door_silver,0);
+                reveal({center,1.96,.47,.84},side,depth,depth-.012,.015,.025,bellows,vehicle_material_rubber);
+                side_panel(center,1.975,.44,.81,depth-.012,side,glazing,
+                    vehicle_material_glass|(rail_train_window_light_surface<<road_render_surface_shift),.025);
+                panel(center,1.59,.67,.235,depth+.006,accent,0);
+                panel(center,1.075,.56,.035,depth+.008,body_highlight,0);
+                panel(center+leaf*.20,1.81,.038,.12,depth+.010,equipment,0);
             }
         }
     }
@@ -5441,11 +5474,13 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
         if (std::abs(window_x) + 0.86 >= length * 0.5 - 0.24) continue;
         if ((window_x>7 && positive_cab)||(window_x<-7 && negative_cab)) continue;
         for(double side:{-1.,1.}) {
-            side_panel(window_x,1.92,1.88,.98,1.460,side,body_highlight,vehicle_material_metal,.065);
-            side_panel(window_x,1.945,1.83,.93,1.466,side,bellows,vehicle_material_rubber,.055);
-            side_panel(window_x,1.962,1.80,.895,1.472,side,glazing,
-                vehicle_material_glass|(rail_train_window_light_surface<<road_render_surface_shift),.04);
-            side_panel(window_x,1.962,.018,.895,1.477,side,bellows,vehicle_material_rubber);
+            reveal({window_x,1.92,1.88,.98},side,1.432,1.424,.018,.045,
+                body_highlight,vehicle_material_metal);
+            reveal({window_x,1.938,1.844,.944},side,1.424,1.402,.018,.030,
+                bellows,vehicle_material_rubber);
+            side_panel(window_x,1.956,1.808,.908,1.402,side,glazing,
+                vehicle_material_glass|(rail_train_window_light_surface<<road_render_surface_shift),.030);
+            side_panel(window_x,1.956,.018,.908,1.408,side,bellows,vehicle_material_rubber);
         }
     }
     // Crew doors and forward quarter windows distinguish a driving cab from
@@ -5454,14 +5489,14 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
         if ((end>0&&!positive_cab)||(end<0&&!negative_cab)) continue;
         for(double side:{-1.,1.}) {
             const double crew=end*(length*.5-1.65), quarter=end*(length*.5-.70);
-            side_panel(crew,1.03,.78,2.00,1.452,side,bellows,vehicle_material_rubber,.025);
-            side_panel(crew,1.04,.755,1.975,1.460,side,door_silver,vehicle_material_metal,.02);
+            reveal({crew,1.03,.78,2.00},side,.002,1.425,.012,.02,bellows,vehicle_material_rubber,true);
+            side_panel(crew,1.04,.755,1.975,1.425,side,door_silver,vehicle_material_metal,.02);
             side_panel(crew,1.59,.755,.235,1.466,side,accent,vehicle_material_paint);
             side_panel(crew,2.02,.44,.77,1.467,side,glazing,
                 vehicle_material_glass|(rail_train_cab_glass_surface<<road_render_surface_shift),.04);
             side_panel(crew+end*.22,1.69,.035,.18,1.475,side,equipment,vehicle_material_metal);
-            side_panel(quarter,2.00,.72,.88,1.435,side,bellows,vehicle_material_rubber,.08);
-            side_panel(quarter,2.025,.675,.83,1.443,side,glazing,
+            reveal({quarter,2.00,.72,.88},side,1.431,1.405,.0225,.06,bellows,vehicle_material_rubber);
+            side_panel(quarter,2.0225,.675,.835,1.405,side,glazing,
                 vehicle_material_glass|(rail_train_cab_glass_surface<<road_render_surface_shift),.06);
         }
     }
@@ -5596,6 +5631,24 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
         // The very thin centre join belongs to one broad windscreen, not two
         // inset door-sized windows with separate heavy rubber frames.
         face(0,1.00,2.76,2.55,cab_white,vehicle_material_paint,-.020);
+        // Close the short crown between the steel end section and the cab
+        // forehead. Without this return, a roof view sees a slot behind the
+        // otherwise connected nose. Its front edge sits inside the face skin.
+        for(double side:{-1.,1.}) {
+            auto crown=shell;crown.flags=vehicle_material_paint;
+            const auto p=[&](std::size_t index,bool front) {
+                const auto section=product::commuter_section[index];
+                const double y=section[0]-.28*std::max(0.,(section[0]-3.10)/.735);
+                const double lateral=side*section[1]*.90;
+                return product::Point{end_sign*(front?commuter_cab_depth(length,y,lateral)-.025:length*.5-.06),
+                    front?std::min(y,3.55):y,lateral};
+            };
+            for(std::size_t j=5;j<product::commuter_section.size();++j) {
+                const auto a=p(j-1,false),b=p(j-1,true),c=p(j,true),d=p(j,false);
+                const product::Color tint{cab_white[0],cab_white[1],cab_white[2],1};
+                if(side*end_sign>0)crown.quad(a,b,c,d,tint);else crown.quad(d,c,b,a,tint);
+            }
+        }
         // Return the composite nose around both corners to the steel body.
         // Without these surfaces the bowed face reads as a separate plate.
         for(double side:{-1.,1.}) {
@@ -5610,13 +5663,19 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
                 const double lateral=side*(1.38-inset), py=1+v;
                 const double rearLateral=side*(1.435-(edgeDistance<.18?.11*(1-edgeDistance/.18):0));
                 const product::Color tint{cab_white[0],cab_white[1],cab_white[2],1};
-                surround.vertex({end_sign*(commuter_cab_depth(length,py,lateral)-.020),py,lateral},
-                    {end_sign*.65,0,side*.76},tint);
-                surround.vertex({end_sign*(length*.5-.37),py,rearLateral},
-                    {0,0,side},tint);
+                const double front=commuter_cab_depth(length,py,lateral)-.020;
+                const double rear=length*.5-.37;
+                // Quarter ellipse carries the front normal into the side;
+                // a single diagonal return looked like a folded flat plate.
+                for(unsigned column=0;column<=4;++column) {
+                    const double angle=column*std::numbers::pi/8;
+                    surround.vertex({end_sign*(rear+(front-rear)*std::cos(angle)),py,
+                        lateral+(rearLateral-lateral)*std::sin(angle)},
+                        {end_sign*std::cos(angle),0,side*std::sin(angle)},tint);
+                }
             }
-            for(unsigned row=0;row<6;++row) {
-                const auto a=base+row*2,b=a+1,c=a+3,d=a+2;
+            for(unsigned row=0;row<6;++row)for(unsigned column=0;column<4;++column) {
+                const auto a=base+row*5+column,b=a+1,c=b+5,d=a+5;
                 if(side*end_sign>0)mesh.indices.insert(mesh.indices.end(),{a,c,b,a,d,c});
                 else mesh.indices.insert(mesh.indices.end(),{a,b,c,a,c,d});
             }
@@ -5628,7 +5687,39 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
             const product::Color tint{accent[0],accent[1],accent[2],1};
             if(side*end_sign>0)band.quad(d,c,b,a,tint); else band.quad(a,b,c,d,tint);
         }
-        face(0,1.80,2.42,1.71,mask,vehicle_material_plastic,.002);
+        // Hollow windscreen surround: the inner rubber edge is 10 mm behind
+        // the outer face. A filled dark panel here would cover recessed glass.
+        {
+            auto gasket=shell;gasket.flags=vehicle_material_plastic;
+            const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+            for(unsigned ring=0;ring<2;++ring) {
+                const double width=ring==0?2.42:2.32,height=ring==0?1.71:1.20,
+                    bottom=ring==0?1.80:1.92,offset=ring==0?.028:.018;
+                const double radius=.18;
+                const std::array<double,7> levels{{0,radius*.30,radius,height*.5,
+                    height-radius,height-radius*.30,height}};
+                const auto rim_point=[&](double u,double v) {
+                    const double py=bottom+v;
+                    gasket.vertex({end_sign*(commuter_cab_depth(length,py,u)+offset),py,u},
+                        {end_sign,.075,.15*u/(1.42*1.42)},
+                        {mask[0],mask[1],mask[2],1});
+                };
+                const auto edge=[&](double v){
+                    const double d=std::min(v,height-v);
+                    return width*.5-(d<radius?radius-std::sqrt(std::max(0.,radius*radius-(radius-d)*(radius-d))):0.)-.15*(1-v/height);
+                };
+                for(double v:levels)rim_point(-edge(v),v);
+                for(unsigned i=1;i<8;++i)rim_point(-edge(height)+2*edge(height)*i/8,height);
+                for(auto i=levels.rbegin();i!=levels.rend();++i)rim_point(edge(*i),*i);
+                for(unsigned i=1;i<8;++i)rim_point(edge(0)-2*edge(0)*i/8,0);
+            }
+            constexpr unsigned count=28;
+            for(unsigned i=0;i<count;++i) {
+                const auto a=base+i,b=base+(i+1)%count,c=b+count,d=a+count;
+                if(end_sign>0)mesh.indices.insert(mesh.indices.end(),{a,b,c,a,c,d});
+                else mesh.indices.insert(mesh.indices.end(),{a,c,b,a,d,c});
+            }
+        }
         face(0,1.92,2.32,1.20,windscreen,vehicle_material_glass,.018,rail_train_front_glass_surface);
         face(.21,1.94,.006,1.13,mask,vehicle_material_rubber,.034);
         face(0,1.89,2.05,.055,mask,vehicle_material_rubber,.032);
@@ -5659,11 +5750,15 @@ void append_tokyo_commuter_car_raw(RoadRenderMesh& mesh, double x, double z,
                 skirt.vertex({end_sign*(length*.5+.20-ring*.20-.065*uv[0]),uv[1],lateral},
                     {end_sign,.06,side*.18},{skirt_paint[0],skirt_paint[1],skirt_paint[2],1});
             }
-            for(unsigned i=1;i<5;++i)
-                mesh.indices.insert(mesh.indices.end(),{base,base+i,base+i+1});
+            const auto skirt_triangle=[&](std::uint32_t a,std::uint32_t b,std::uint32_t c) {
+                if(side*end_sign>0)mesh.indices.insert(mesh.indices.end(),{a,b,c});
+                else mesh.indices.insert(mesh.indices.end(),{a,c,b});
+            };
+            for(unsigned i=1;i<5;++i)skirt_triangle(base,base+i,base+i+1);
             for(unsigned i=0;i<6;++i) {
                 const auto j=(i+1)%6;
-                mesh.indices.insert(mesh.indices.end(),{base+i,base+j,base+6+j,base+i,base+6+j,base+6+i});
+                skirt_triangle(base+i,base+6+j,base+j);
+                skirt_triangle(base+i,base+6+i,base+6+j);
             }
         }
         face(0,.68,.53,.35,mask,vehicle_material_rubber,-.10);

@@ -250,4 +250,120 @@ inline void loft(Builder& b, std::span<const Section> sections, Color color) {
         }
     }
 }
+
+// E233-like section, independent of the generic symmetric product loft.
+// The main shell is 2.86 m wide; glazing/trim and the existing boarding
+// envelope are separate dimensions. Do not replace this with the 2.95 m
+// published overall width without also reviewing platform clearance.
+inline constexpr std::array<std::array<double,2>,13> commuter_section{{
+    {1.00,1.335},{1.17,1.355},{1.40,1.408},{1.59,1.430},
+    {3.10,1.430},{3.28,1.413},{3.44,1.360},{3.58,1.265},
+    {3.69,1.120},{3.77,.910},{3.815,.630},{3.83,.320},{3.835,0.0}}};
+inline double commuter_half_width(double y) {
+    for(std::size_t i=1;i<commuter_section.size();++i) {
+        const auto a=commuter_section[i-1],b=commuter_section[i];
+        if(y<=b[0]) return a[1]+(b[1]-a[1])*std::clamp((y-a[0])/(b[0]-a[0]),0.,1.);
+    }
+    return 0;
+}
+struct CommuterOpening { double x,y,width,height; };
+inline void commuter_body(Builder& b,double length,std::span<const CommuterOpening> openings,Color silver,Color roof) {
+    const double end=length*.5-.06, shoulder=length*.5-.36;
+    const auto taper=[&](double x){return 1.-.10*std::clamp((std::abs(x)-shoulder)/.30,0.,1.);};
+    const auto point=[&](double x,double y,double side){
+        const double end_fraction=std::clamp((std::abs(x)-shoulder)/.30,0.,1.);
+        return Point{x,y-.28*std::max(0.,(y-3.10)/.735)*end_fraction,
+            side*commuter_half_width(y)*taper(x)};
+    };
+    // Only the wall is split at opening boundaries. Roof strips remain long,
+    // avoiding a roof grid proportional to the number of side windows.
+    std::vector<double> xs{-end,-shoulder,shoulder,end}, ys{1.,1.17,1.40,1.59,3.10};
+    for(const auto& o:openings) {xs.push_back(o.x-o.width*.5);xs.push_back(o.x+o.width*.5);ys.push_back(o.y);ys.push_back(o.y+o.height);}
+    const auto sort_unique=[](auto& v){std::sort(v.begin(),v.end());v.erase(std::unique(v.begin(),v.end(),[](double a,double c){return std::abs(a-c)<1e-8;}),v.end());};
+    sort_unique(xs);sort_unique(ys);
+    for(double side:{-1.,1.}) {
+        const auto wall=static_cast<std::uint32_t>(b.mesh.vertices.size());
+        for(double x:xs)for(double y:ys) {
+            const double slope=(commuter_half_width(y+.001)-commuter_half_width(y-.001))/.002;
+            const double nx=std::abs(x)>shoulder+.001?std::copysign(commuter_half_width(y)/3.,x):0;
+            b.vertex(point(x,y,side),unit({nx,-slope,side}),silver);
+        }
+        const auto stride=static_cast<std::uint32_t>(ys.size());
+        for(std::size_t i=1;i<xs.size();++i)for(std::size_t j=1;j<ys.size();++j) {
+            const double cx=(xs[i-1]+xs[i])*.5,cy=(ys[j-1]+ys[j])*.5;
+            if(std::any_of(openings.begin(),openings.end(),[&](const auto& o){return std::abs(cx-o.x)<o.width*.5 && cy>o.y && cy<o.y+o.height;}))continue;
+            const auto a=wall+static_cast<std::uint32_t>((i-1)*ys.size()+j-1),
+                e=a+stride,c=e+1,d=a+1;
+            if(side>0)b.mesh.indices.insert(b.mesh.indices.end(),{a,e,c,a,c,d});
+            else b.mesh.indices.insert(b.mesh.indices.end(),{a,c,e,a,d,c});
+        }
+        const std::array<double,4> roof_x{{-end,-shoulder,shoulder,end}};
+        for(std::size_t k=1;k<roof_x.size();++k) {
+            const auto base=static_cast<std::uint32_t>(b.mesh.vertices.size());
+            for(double x:{roof_x[k-1],roof_x[k]})for(std::size_t j=4;j<commuter_section.size();++j) {
+                const auto prev=commuter_section[j-1],next=commuter_section[std::min(j+1,commuter_section.size()-1)];
+                const double fraction=std::clamp((std::abs(x)-shoulder)/.30,0.,1.);
+                const double ny=j+1==commuter_section.size()?1:(prev[1]-next[1])*taper(x);
+                const double nz=j+1==commuter_section.size()?0:side*(next[0]-prev[0])*(1-.28/.735*fraction);
+                const double nx=fraction>0?std::copysign(
+                    ny*.28/.30*(commuter_section[j][0]-3.10)/.735+
+                    std::abs(nz)*commuter_section[j][1]/3.,x):0;
+                const Point n=unit({nx,ny,nz});
+                b.vertex(point(x,commuter_section[j][0],side),n,roof);
+            }
+            constexpr unsigned count=9;
+            for(unsigned j=0;j+1<count;++j) {
+                const auto a=base+j,c=a+count+1,d=a+1,e=a+count;
+                if(side>0)b.mesh.indices.insert(b.mesh.indices.end(),{a,e,c,a,c,d});
+                else b.mesh.indices.insert(b.mesh.indices.end(),{a,c,e,a,d,c});
+            }
+        }
+    }
+    // A floor and end bulkheads close the shell, never the side openings.
+    b.quad(point(-end,1,-1),point(end,1,-1),point(end,1,1),point(-end,1,1),silver);
+    for(double x:{-end,end})for(double side:{-1.,1.})for(std::size_t j=1;j<commuter_section.size();++j) {
+        const auto a=point(x,commuter_section[j-1][0],side),c=point(x,commuter_section[j][0],side);
+        const Point d{x,c[1],0},e{x,a[1],0};
+        if(j+1==commuter_section.size()) {
+            if(x*side>0)b.triangle(a,e,c,silver);else b.triangle(c,e,a,silver);
+        } else if(x*side>0)b.quad(a,e,d,c,silver);else b.quad(c,d,e,a,silver);
+    }
+}
+
+// Eight-corner annulus, not a filled plate. The inner contour can be set
+// behind the outer contour to give glazing a real reveal in clay renders.
+inline void commuter_reveal(Builder b,const CommuterOpening& o,double side,
+    double outer_depth,double inner_depth,double border,double radius,Color color,
+    bool follow_section=false) {
+    const auto outline=[](double w,double h,double r){return std::array<std::array<double,2>,8>{{
+        {-w*.5+r,0},{w*.5-r,0},{w*.5,r},{w*.5,h-r},
+        {w*.5-r,h},{-w*.5+r,h},{-w*.5,h-r},{-w*.5,r}}};};
+    const auto outer=outline(o.width,o.height,0),inner=outline(o.width-2*border,o.height-2*border,radius);
+    std::array<Point,16> points{};
+    for(unsigned ring=0;ring<2;++ring)for(unsigned i=0;i<8;++i) {
+        const auto uv=ring==1?inner[i]:outer[i];
+        const double y=o.y+uv[1]+(ring==1?border:0);
+        points[ring*8+i]={o.x+uv[0],y,side*(ring==1?inner_depth:
+            follow_section?commuter_half_width(y)+outer_depth:outer_depth)};
+    }
+    const auto base=static_cast<std::uint32_t>(b.mesh.vertices.size());
+    for(unsigned ring=0;ring<2;++ring)for(unsigned i=0;i<8;++i) {
+        const auto prev=points[ring*8+(i+7)%8],next=points[ring*8+(i+1)%8];
+        const auto a=points[i],c=points[8+i];
+        const Point u{next[0]-prev[0],next[1]-prev[1],next[2]-prev[2]},
+            v{c[0]-a[0],c[1]-a[1],c[2]-a[2]};
+        b.vertex(points[ring*8+i],unit({side*(u[1]*v[2]-u[2]*v[1]),
+            side*(u[2]*v[0]-u[0]*v[2]),side*(u[0]*v[1]-u[1]*v[0])}),color);
+    }
+    const auto triangle=[&](unsigned a,unsigned c,unsigned d) {
+        if(side>0)b.mesh.indices.insert(b.mesh.indices.end(),{base+a,base+c,base+d});
+        else b.mesh.indices.insert(b.mesh.indices.end(),{base+d,base+c,base+a});
+    };
+    for(unsigned i=0;i<8;++i) {
+        const auto j=(i+1)%8;
+        if(i%2==0)triangle(i,j,j+8);
+        triangle(i,j+8,i+8);
+    }
+}
+
 } // namespace metroplex::graphics::product

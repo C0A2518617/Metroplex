@@ -99,7 +99,7 @@ void passengers_and_doors() {
         const double x=std::abs(v.position[0]),z=std::abs(v.position[2]+2.2);
         if(x>5.7&&x<7.2&&std::abs(z-1.474)<1e-4)sill=std::min(sill,double(v.position[1]));
     }
-    require(std::abs(sill-graphics::rail_station_boarding_height)<1e-4,"actual door panel not level with platform");
+    require(std::abs(sill-graphics::rail_station_boarding_height)<1e-4,"actual door threshold not level with platform");
     rail::RailVehicleState dwell;dwell.status=rail::RailVehicleStatus::Dwelling;dwell.dwelling_station_id=id;dwell.dwell_remaining_seconds=15;
     rail::RailVehiclePose pose;pose.valid=true;pose.dwelling=true;pose.z=-2.2;
     graphics::RoadRenderMesh exchange;graphics::append_rail_platform_exchange(exchange,n,dwell,pose,19.35,20);
