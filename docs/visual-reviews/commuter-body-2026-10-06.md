@@ -12,6 +12,16 @@
 - 左右・前後のスカートの面の向きを修正。
 - 機器の追加・編成変更は行っていない。モーター車、パンタグラフの既存条件を維持し、3両の役割をテスト。
 
+## 保存画像
+
+- [変更前後・同条件4方向PNG](commuter-body-2026-10-06/before-after.png)
+- [開扉・側面PNG](commuter-body-2026-10-06/open-doors.png)
+- [計測の全5セット](commuter-body-2026-10-06/metrics.json)
+- [最終テストログ](commuter-body-2026-10-06/tests.txt)
+
+形状変更コミット: `161f356e5bc3b3dd5a935653ad8f1a1a0dced1ab`。
+途中比較はLibrary `libfile_070456a6dfc88191841d1961208fc99a` に保存済み。最終画像とZIPのLibrary保存は接続エラーで失敗したため、最終比較画像を本リポジトリにも保存した。
+
 ## 実メッシュ比較
 
 `tools/commuter_mesh_review.cpp` は本番の `build_commuter_train_visual` が返す頂点・インデックス・法線をそのまま書き出す。画像は `scripts/render_commuter_mesh_review.py` によるLinux/Blender CPUの灰色レンダーであり、画像生成AI・テクスチャによる置換は使わない。変更前後でカメラ、照明、露出、サンプル数を固定した。

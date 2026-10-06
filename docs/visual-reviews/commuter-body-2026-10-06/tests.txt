@@ -1,0 +1,40 @@
+Test project /workspace/Metroplex/build/release
+    Start  36: metroplex_station_boarding_geometry_tests
+1/9 Test  #36: metroplex_station_boarding_geometry_tests ...   Passed    0.16 sec
+    Start  38: metroplex_train_formation_clearance_tests
+2/9 Test  #38: metroplex_train_formation_clearance_tests ...   Passed    0.03 sec
+    Start  49: metroplex_station_catenary_detail_tests
+3/9 Test  #49: metroplex_station_catenary_detail_tests .....   Passed    0.87 sec
+    Start  51: metroplex_station_mesh_allocation_tests
+4/9 Test  #51: metroplex_station_mesh_allocation_tests .....***Failed    0.02 sec
+FAIL: warm name reserve increased retained capacity
+
+    Start  74: metroplex_lod_geometry_continuity_tests
+5/9 Test  #74: metroplex_lod_geometry_continuity_tests .....   Passed    0.01 sec
+    Start  89: metroplex_product_geometry_tests
+6/9 Test  #89: metroplex_product_geometry_tests ............   Passed    0.11 sec
+    Start  90: metroplex_commuter_body_geometry_tests
+7/9 Test  #90: metroplex_commuter_body_geometry_tests ......   Passed    0.01 sec
+    Start 106: metroplex_asset_station_train_tests
+8/9 Test #106: metroplex_asset_station_train_tests .........***Failed    0.10 sec
+Reference formation: 63678 vertices, 174000 indices
+FAIL /workspace/Metroplex/tests/asset_station_train_tests.cpp:2019: alignedDisplayVertices > 0U
+
+    Start 108: metroplex_rail_vehicle_runtime_tests
+9/9 Test #108: metroplex_rail_vehicle_runtime_tests ........   Passed    0.97 sec
+
+78% tests passed, 2 tests failed out of 9
+
+Label Time Summary:
+asset-builder    =   0.10 sec*proc (1 test)
+graphics         =   1.08 sec*proc (4 tests)
+performance      =   0.01 sec*proc (1 test)
+rail             =   1.18 sec*proc (5 tests)
+regression       =   1.10 sec*proc (5 tests)
+
+Total Test time (real) =   2.29 sec
+
+The following tests FAILED:
+	 51 - metroplex_station_mesh_allocation_tests (Failed)  graphics rail regression
+	106 - metroplex_asset_station_train_tests (Failed)      asset-builder rail
+Errors while running CTest
