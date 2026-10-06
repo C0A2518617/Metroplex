@@ -48,6 +48,9 @@ struct StationPedestrianQueueRegion {
     double first_along = 0., last_along = 0.;
     double minimum_lateral = 0., maximum_lateral = 0.;
     double floor_height = 0., aisle_lateral = 0.;
+    // Optional authored detour to the positive-along aisle. Used only for
+    // destinations beyond its last point; reverse it for departures.
+    std::vector<StationPedestrianPoint> positive_aisle_via;
 };
 struct StationPedestrianExclusion {
     double first_along = 0., last_along = 0.;
@@ -108,6 +111,7 @@ struct StationPedestrianRoutes {
 [[nodiscard]] StationPedestrianPoint station_pedestrian_world_point(
     StationPedestrianPoint, const StationPedestrianTransform&) noexcept;
 [[nodiscard]] StationPedestrianRouteDefinition make_surface_local_station_pedestrian_routes(const RailStation&);
+[[nodiscard]] StationPedestrianRouteDefinition make_surface_central_station_pedestrian_routes(const RailStation&);
 [[nodiscard]] StationPedestrianPath resolve_station_pedestrian_path(
     const StationPedestrianRouteDefinition&, const StationPedestrianTransform&,
     std::uint32_t from, std::uint32_t to, double minimum_width_metres = .60);

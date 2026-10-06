@@ -16,6 +16,23 @@ struct RailStationInformationLocalAnchor {
     double roof_base_height = local_station_access::hall_floor - .08;
 };
 
+[[nodiscard]] inline RailStationInformationLocalAnchor rail_station_central_information_anchor(
+    const rail::RailStation& station,unsigned track) {
+    RailStationInformationLocalAnchor result{};
+    if(station.layout!=rail::RailStationLayout::CentralTenCar || track>=4 || station.document_revision.bound() ||
+        station.elevation_mode!=rail::RailElevationMode::Surface)return result;
+    const double length=rail::rail_station_spec(station).platform_length;
+    const double canopy=std::min(length-4.,length*.72);
+    const auto bays=std::max(2U,static_cast<unsigned>(std::ceil(canopy/9.)));
+    for(unsigned bay=1;bay<bays;++bay) {
+        const double first=canopy*((bay-.5)/bays-.5),last=canopy*((bay+.5)/bays-.5);
+        if(first<2.6 || last-first<4.4)continue;
+        result.valid=true;result.along=(first+last)*.5;result.width=3.70;break;
+    }
+    result.lateral=rail::rail_station_platform_offset(station.layout,track/2)+((track%2)==0?-1.3:1.3);
+    return result;
+}
+
 // The same authored clear roof bays drive both static housings and live text.
 [[nodiscard]] inline std::vector<double> rail_station_information_roof_posts(
     const rail::RailStation& station) {

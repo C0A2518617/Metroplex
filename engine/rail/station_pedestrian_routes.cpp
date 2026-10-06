@@ -238,6 +238,9 @@ bool validate_station_pedestrian_routes(const StationPedestrianRouteDefinition& 
             !std::isfinite(q.first_along) || !std::isfinite(q.last_along) || q.first_along>=q.last_along ||
             !std::isfinite(q.minimum_lateral) || !std::isfinite(q.maximum_lateral) || q.minimum_lateral>q.maximum_lateral ||
             !std::isfinite(q.floor_height) || !std::isfinite(q.aisle_lateral))return fail("Queue region is not a valid paid platform floor");
+        if(q.positive_aisle_via.size()>16)return fail("Too many aisle detour points");
+        for(const auto p:q.positive_aisle_via)if(!finite(p)||std::abs(p.y-q.floor_height)>.02)
+            return fail("Aisle detour has invalid supporting height");
     }
     for(const auto& e:d.queue_exclusions)if(!std::isfinite(e.first_along)||!std::isfinite(e.last_along)||
         !std::isfinite(e.minimum_lateral)||!std::isfinite(e.maximum_lateral)||
@@ -256,6 +259,88 @@ bool validate_station_pedestrian_routes(const StationPedestrianRouteDefinition& 
     }
     if(error)error->clear();
     return true;
+}
+
+StationPedestrianRouteDefinition make_surface_central_station_pedestrian_routes(const RailStation& station) {
+    StationPedestrianRouteDefinition d;
+    if(station.layout!=RailStationLayout::CentralTenCar || station.document_revision.bound() ||
+        station.elevation_mode!=RailElevationMode::Surface || station.platforms!=2U)return d;
+    d.key="station.surface-central.pedestrian";
+    using NodeKind=StationPedestrianNodeKind;
+    const auto node=[&](double u,double v,double y,Access access,NodeKind kind=NodeKind::Landing,int track=-1) {
+        d.nodes.push_back({{u,y,v},kind,access,track});return static_cast<unsigned>(d.nodes.size()-1);
+    };
+    const auto edge=[&](unsigned a,unsigned b,Kind kind=Kind::Walk) {
+        d.edges.push_back({a,b,kind,1.2,2.1,true,true,{}});return d.edges.size()-1;
+    };
+    const auto stairs=[&](unsigned a,unsigned b,unsigned steps) {
+        auto& e=d.edges[edge(a,b,Kind::Stairs)];const auto start=d.nodes[a].position,end=d.nodes[b].position;
+        for(unsigned i=0;i<steps;++i) {
+            const double t=double(i)/steps,next=double(i+1)/steps,y=std::lerp(start.y,end.y,next);
+            e.via.push_back({std::lerp(start.x,end.x,t),y,std::lerp(start.z,end.z,t)});
+            e.via.push_back({std::lerp(start.x,end.x,next),y,std::lerp(start.z,end.z,next)});
+        }
+    };
+    // Both entrances use stairs. Static lifts deliberately have no vertical edge.
+    const auto port=node(0,-22.1,.155,Access::Unpaid,NodeKind::Entrance);
+    d.sidewalk_ports.push_back(port);d.nodes[port].outward_z=-1;d.nodes[port].maximum_ground_approach_metres=2;
+    const auto bottom=node(0,-21.45,.155,Access::Unpaid);
+    const auto top=node(0,-12.5,5.74,Access::Unpaid);
+    const auto paid=node(0,-10.5,5.74,Access::Paid,NodeKind::Gate);
+    const auto bridge=node(-1.45,-10.5,5.74,Access::Paid,NodeKind::Bridge);
+    edge(port,bottom);stairs(bottom,top,32);edge(top,paid,Kind::Gate);edge(paid,bridge);
+    // Main forecourt -> original hall IC row -> three-flight west stair.
+    const auto front=node(.65,35.75,.155,Access::Unpaid,NodeKind::Entrance);
+    d.sidewalk_ports.insert(d.sidewalk_ports.begin(),front);
+    d.nodes[front].outward_z=1;d.nodes[front].maximum_ground_approach_metres=2;
+    const auto apron=node(.65,34.60,.178,Access::Unpaid);
+    const auto approach=node(.65,20.7,.178,Access::Unpaid);
+    const auto align=node(0,20.7,.178,Access::Unpaid);
+    const auto hall_entry=node(0,18.,.17,Access::Unpaid,NodeKind::Gate);
+    const auto hall_paid=node(0,15.8,.17,Access::Paid,NodeKind::Gate);
+    const auto hall_turn=node(-1.6,15.8,.17,Access::Paid);
+    const auto core_door=node(-1.6,15.3,.17,Access::Paid);
+    const auto core_entry=node(-4.15,15.3,.17,Access::Paid);
+    edge(front,apron,Kind::CurbStep);edge(apron,approach);edge(approach,align);edge(align,hall_entry);
+    edge(hall_entry,hall_paid,Kind::Gate);edge(hall_paid,hall_turn);edge(hall_turn,core_door);edge(core_door,core_entry);
+    auto previous=core_entry;
+    for(unsigned flight=0;flight<3;++flight) {
+        const double u=flight==1?-5.95:-4.15;
+        const double from=flight==1?18.60:15.90,to=flight==1?15.90:18.60;
+        const double base=.17+5.57*flight/3.,high=.17+5.57*(flight+1)/3.;
+        const auto lower=node(u,from,base,Access::Paid);
+        const auto upper=node(u,to,high,Access::Paid);
+        edge(previous,lower);stairs(lower,upper,11);
+        const double landing=flight==1?15.3:19.03;
+        const auto exit=node(u,landing,high,Access::Paid);edge(upper,exit);
+        if(flight<2) {
+            const auto cross=node(flight==0?-5.95:-4.15,landing,high,Access::Paid);
+            edge(exit,cross);previous=cross;
+        } else {
+            const auto gallery=node(-1.45,landing,5.74,Access::Paid,NodeKind::Bridge);
+            edge(exit,gallery);edge(gallery,bridge,Kind::Bridge);
+        }
+    }
+    const double floor=graphics::local_station_access::hall_floor;
+    const double half=rail_station_spec(station).platform_length*.5;
+    for(unsigned platform=0;platform<2;++platform) {
+        const double v=rail_station_platform_offset(station.layout,platform);
+        const auto junction=node(-1.45,v,5.74,Access::Paid,NodeKind::Bridge);
+        const auto upper=node(-2.20,v,5.74,Access::Paid);
+        const auto lower=node(-8.82,v,floor,Access::Paid);
+        const auto landing=node(-9.50,v,floor,Access::Paid);
+        edge(bridge,junction,Kind::Bridge);edge(junction,upper);stairs(lower,upper,26);edge(lower,landing);
+        for(unsigned side=0;side<2;++side) {
+            const unsigned track=platform*2+side;const double direction=side==0?-1.:1.;
+            const double bypass=v+direction*1.42,aisle=v+direction*.95,queue=v+direction*1.75;
+            const auto destination=node(-9.50,bypass,floor,Access::Paid,NodeKind::Platform,static_cast<int>(track));
+            edge(landing,destination);
+            d.queue_regions.push_back({track,destination,-half+.8,half-.8,queue,queue,floor,aisle,{{3.2,floor,bypass},{3.2,floor,aisle}}});
+        }
+        // Stair/lift zone is an aisle, never a door queue or transverse path.
+        d.queue_exclusions.push_back({-9.2,2.6,v-2.55,v+2.55});
+    }
+    return d;
 }
 
 StationPedestrianRouteDefinition make_surface_local_station_pedestrian_routes(const RailStation& station) {
@@ -331,7 +416,7 @@ StationPedestrianRouteDefinition make_surface_local_station_pedestrian_routes(co
         const auto platform=node(-3.8,v*4.55,hall_floor,Access::Paid,NodeKind::Platform,static_cast<int>(track));
         edge(junction,platform);
         const double half=rail_station_spec(station).platform_length*.5;
-        d.queue_regions.push_back({track,platform,-half+.8,half-.8,v*5.35,v*5.35,hall_floor,v*4.55});
+        d.queue_regions.push_back({track,platform,-half+.8,half-.8,v*5.35,v*5.35,hall_floor,v*4.55,{}});
         const auto exclude=[&](double a,double b,double c,double e){d.queue_exclusions.push_back({a,b,std::min(c,e),std::max(c,e)});};
         exclude(roof_well_first-.5,roof_well_last+.5,v*3.75,v*6.65);
         exclude(-1.5,1.5,v*5.0,v*6.65); // Bench and paid exit clear zone.
@@ -570,7 +655,8 @@ StationPedestrianRoutes make_station_pedestrian_routes(const RailStation& statio
     std::span<const building::ParcelFootprint> obstacles,const RailNetwork* rails,
     std::span<const graphics::RoadDrivewayAccess> driveways) {
     StationPedestrianRoutes result;
-    result.definition=make_surface_local_station_pedestrian_routes(station);
+    result.definition=station.layout==RailStationLayout::CentralTenCar?
+        make_surface_central_station_pedestrian_routes(station):make_surface_local_station_pedestrian_routes(station);
     result.transform={station.x,station.z,elevation,heading};
     if(result.definition.nodes.empty()){result.sidewalk.status=StationSidewalkStatus::UnsupportedStation;return result;}
     const auto spec=rail_station_spec(station);
@@ -609,6 +695,20 @@ StationPedestrianRoutes make_station_pedestrian_routes(const RailStation& statio
         for(const auto& box:layout.protected_footprints())if(near_station(box,station.x,station.z,query_radius))blocked.push_back({box});
     }
     if(roads)result.sidewalk=discover_sidewalk(result.definition,result.transform,*roads,terrain,bindings,blocked,driveways);
+    if(terrain && station.layout==RailStationLayout::CentralTenCar && result.sidewalk.connected()) {
+        // Civic paving uses its highest nine terrain probes. If it was raised
+        // above the authored landing, do not animate a flat route through the
+        // raised slab. Grading/approach rebuilding is a separate operation.
+        const auto site=rail_station_site_layout(station,heading);
+        const auto& paving=result.definition.nodes[result.sidewalk.entrance_node].position.z>0?
+            site.street_plaza:site.opposite_landing;
+        double ground=elevation;
+        for(double u:{-paving.width*.5,0.,paving.width*.5})for(double v:{-paving.depth*.5,0.,paving.depth*.5})
+            ground=std::max(ground,static_cast<double>(terrain->sample_render_height(
+                paving.center_x+std::cos(heading)*u-std::sin(heading)*v,
+                paving.center_z+std::sin(heading)*u+std::cos(heading)*v)));
+        if(ground-elevation>.02)result.sidewalk.status=StationSidewalkStatus::Blocked;
+    }
     if(roads && result.sidewalk.connected())if(const auto* source=roads->find_segment(result.sidewalk.segment_id)) {
         const auto props=graphics::query_road_pedestrian_obstacles(*roads,*source,terrain,bindings,driveways);
         if(props.complete)append_road_obstacles(blocked,props);else result.sidewalk.status=StationSidewalkStatus::Blocked;
@@ -654,6 +754,7 @@ StationPedestrianRoutes make_station_pedestrian_routes(const RailStation& statio
         hash(signature,q.track_index);hash(signature,q.platform_node);hash_double(signature,q.first_along);
         hash_double(signature,q.last_along);hash_double(signature,q.minimum_lateral);hash_double(signature,q.maximum_lateral);
         hash_double(signature,q.floor_height);hash_double(signature,q.aisle_lateral);
+        hash(signature,q.positive_aisle_via.size());for(const auto p:q.positive_aisle_via)hash_point(signature,p);
     }
     for(const auto& e:result.definition.queue_exclusions) {
         hash_double(signature,e.first_along);hash_double(signature,e.last_along);
@@ -700,6 +801,10 @@ StationPedestrianPath station_pedestrian_inbound_path(const StationPedestrianRou
     const auto internal=resolve_station_pedestrian_path(routes.definition,routes.transform,routes.sidewalk.entrance_node,region->platform_node,.72);
     if(!internal.valid())return result;
     append(result,routes.sidewalk.path);append(result,internal);
+    const auto junction=routes.definition.nodes[region->platform_node].position;
+    if(!region->positive_aisle_via.empty()&&queue.x>=region->positive_aisle_via.back().x)
+        for(const auto p:region->positive_aisle_via)append(result,station_pedestrian_world_point(p,routes.transform));
+    else append(result,station_pedestrian_world_point({junction.x,queue.y,region->aisle_lateral},routes.transform));
     append(result,station_pedestrian_world_point({queue.x,queue.y,region->aisle_lateral},routes.transform));
     append(result,station_pedestrian_world_point(queue,routes.transform));
     return safe_path(result,routes.obstacles)?result:StationPedestrianPath{};
@@ -713,6 +818,11 @@ StationPedestrianPath station_pedestrian_outbound_path(const StationPedestrianRo
     const auto internal=resolve_station_pedestrian_path(routes.definition,routes.transform,region->platform_node,routes.sidewalk.entrance_node,.72);
     if(!internal.valid())return result;
     append(result,station_pedestrian_world_point({door,queue.y,region->aisle_lateral},routes.transform));
+    const auto junction=routes.definition.nodes[region->platform_node].position;
+    if(!region->positive_aisle_via.empty()&&door>=region->positive_aisle_via.back().x)
+        for(auto p=region->positive_aisle_via.rbegin();p!=region->positive_aisle_via.rend();++p)
+            append(result,station_pedestrian_world_point(*p,routes.transform));
+    else append(result,station_pedestrian_world_point({junction.x,queue.y,region->aisle_lateral},routes.transform));
     append(result,internal);append(result,reverse_station_pedestrian_path(routes.sidewalk.path));
     return safe_path(result,routes.obstacles)?result:StationPedestrianPath{};
 }

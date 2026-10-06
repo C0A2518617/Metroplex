@@ -134,10 +134,12 @@ struct StationPedestrianRuntime::Impl {
         RailStationId id=0U;
         std::uint64_t authority_signature=0U;
         StationPedestrianRoutes routes;
-        std::array<graphics::StationBoardingMarks,2U> marks{};
+        RailStationLayout layout=RailStationLayout::LocalThreeCar;
+        unsigned tracks=2U;
+        std::array<graphics::StationBoardingMarks,4U> marks{};
         std::vector<Slot> slots;
         StationPedestrianSupport support=StationPedestrianSupport::UnsupportedLayout;
-        std::array<Exchange,2U> exchange{};
+        std::array<Exchange,4U> exchange{};
         bool initialized=false;
         std::uint64_t last_spawn_tick=0U;
         // Single-file stairs, bridge, gate and platform aisle: one stream may
@@ -145,9 +147,13 @@ struct StationPedestrianRuntime::Impl {
         // the current stream has cleared. This prevents opposing deadlocks.
         int narrow_direction=0;
         bool prefer_exit=false;
-        std::array<std::uint64_t,24U> queue_heads{};
-        std::array<bool,2U> uncleared_alighters{};
+        std::array<std::uint64_t,48U> queue_heads{};
+        std::array<bool,4U> uncleared_alighters{};
     };
+    static double aisle_lateral(const Station& s,unsigned track) {
+        for(const auto& region:s.routes.definition.queue_regions)if(region.track_index==track)return region.aisle_lateral;
+        return 0.;
+    }
     struct Agent {
         StationPedestrianAgent visual;
         std::size_t slot=0U,segment=0U;
@@ -295,9 +301,9 @@ struct StationPedestrianRuntime::Impl {
         // Materialize wholly behind the known generic opaque door recess,
         // then walk continuously across the open sill to the authored aisle.
         // The portal never becomes an interior route or authoritative person.
-        const double side=track==0U?-1.:1.;
+        const double side=rail_station_boarding_side(s.layout,track);
         const auto sill=station_pedestrian_world_point({slot.door_along,graphics::rail_station_boarding_height,
-            rail_station_track_offset(RailStationLayout::LocalThreeCar,track)+side*generic_door_portal_lateral_metres},s.routes.transform);
+            rail_station_track_offset(s.layout,track)+side*generic_door_portal_lateral_metres},s.routes.transform);
         if(!free_position(s.id,position(sill)))return false;
         Agent a;a.visual.previous_stride_scale=a.visual.stride_scale=.25;
         a.visual.id=next_id++;a.visual.station_id=s.id;a.visual.track_index=track;a.visual.door_index=slot.door;
@@ -392,7 +398,7 @@ struct StationPedestrianRuntime::Impl {
                     !std::isfinite(state.dwell_remaining_seconds)||state.dwell_remaining_seconds<=0.)continue;
                 if(std::find(found->generic_services.begin(),found->generic_services.end(),state.service_id)==found->generic_services.end())continue;
                 auto* s=station(state.dwelling_station_id);if(!s||s->support!=StationPedestrianSupport::Connected)continue;
-                for(unsigned track=0U;track<2U;++track) {
+                for(unsigned track=0U;track<s->tracks;++track) {
                     if(!s->marks[track].valid)continue;
                     const auto stop=network.station_stop(s->id,track);
                     if(!stop||std::hypot(stop->x-pose.x,stop->z-pose.z)>.10)continue;
@@ -450,7 +456,7 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
     bool changed=!was_valid;
     for(const auto& station:network.stations()) {
         if(r.stations.size()>=r.config.maximum_stations)break;
-        Impl::Station s;s.id=station.id;s.authority_signature=station_service_key(network,station.id);
+        Impl::Station s;s.id=station.id;s.layout=station.layout;s.tracks=rail_station_spec(station).tracks;s.authority_signature=station_service_key(network,station.id);
         const auto elevation=graphics::rail_station_information_formation_elevation(network,station,&terrain);
         s.routes=make_station_pedestrian_routes(station,network.station_heading_radians(station.id),elevation,&roads,&terrain,bindings,forbidden_obstacles,&network,driveway_accesses);
         if(s.routes.definition.nodes.empty())s.support=StationPedestrianSupport::UnsupportedLayout;
@@ -459,7 +465,7 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
         else s.support=s.routes.sidewalk.connected()?StationPedestrianSupport::Connected:
             (r.config.allow_unconnected_waiting_fallback?StationPedestrianSupport::WaitingFallback:StationPedestrianSupport::NoSidewalk);
         bool known=false;
-        for(unsigned track=0;track<2;++track) {
+        for(unsigned track=0;track<s.tracks;++track) {
             s.marks[track]=graphics::station_boarding_marks(network,station,track);
             mix(s.authority_signature,s.marks[track].valid);
             number(s.authority_signature,s.marks[track].center_offset);
@@ -482,9 +488,9 @@ void StationPedestrianRuntime::synchronize(const RailNetwork& network,const tran
             // dozens of queue paths. Distant edits commonly retain every
             // station; rebuilding those paths only to discard them stalls UI.
             ++r.stats.slot_rebuilds;
-            for(unsigned track=0;track<2U;++track) {
-                if(!s.marks[track].valid)continue;
-                for(unsigned ordinal=0;ordinal<slots_per_door;++ordinal)for(unsigned door=0;door<12U;++door) {
+            for(unsigned ordinal=0;ordinal<slots_per_door;++ordinal)for(unsigned door=0;door<12U;++door) {
+                for(unsigned track=0;track<s.tracks;++track) {
+                    if(!s.marks[track].valid)continue;
                     StationPedestrianPoint local;
                     const auto along=s.marks[track].door_offsets[door];
                     if(!station_pedestrian_queue_point(s.routes.definition,track,along,ordinal,local))continue;
@@ -525,7 +531,7 @@ void StationPedestrianRuntime::tick(const RailNetwork& network,std::span<const R
         // the authored paid exit. This is presentation retirement, never a
         // boarding/alighting event or an authoritative passenger subtraction.
         auto incoming=r.count(s.id,true);
-        for(auto person=r.agents.rbegin();person!=r.agents.rend()&&incoming>target;++person) {
+        for(auto person=r.agents.rbegin();person!=r.agents.rend()&&incoming>target&&(s.layout!=RailStationLayout::CentralTenCar||s.narrow_direction!=1);++person) {
             if(person->visual.station_id!=s.id||person->outbound||person->boarding||person->path.valid()||person->removed)continue;
             auto& waiting_slot=s.slots[person->slot];
             if(person->visual.fallback_waiting)person->removed=true;
@@ -535,7 +541,7 @@ void StationPedestrianRuntime::tick(const RailNetwork& network,std::span<const R
                 StationPedestrianPath path;append(path,point(person->visual.position));
                 StationPedestrianPoint queue;
                 if(!station_pedestrian_queue_point(s.routes.definition,waiting_slot.track,waiting_slot.door_along,waiting_slot.ordinal,queue))continue;
-                queue.z=waiting_slot.track==0U?-4.55:4.55;
+                queue.z=Impl::aisle_lateral(s,waiting_slot.track);
                 append(path,station_pedestrian_world_point(queue,s.routes.transform));
                 for(std::size_t i=0;i<exit.points.size();++i)append(path,exit.points[i],i>0U?exit.kinds[i-1U]:StationPedestrianEdgeKind::Walk);
                 person->path=std::move(path);person->segment=0U;person->progress=0.;person->outbound=true;
@@ -565,18 +571,18 @@ void StationPedestrianRuntime::tick(const RailNetwork& network,std::span<const R
                 if(r.agents.size()>before){s.last_spawn_tick=r.stats.ticks;break;}
             }
         }
-        for(unsigned track=0U;track<2U;++track) {
+        for(unsigned track=0U;track<s.tracks;++track) {
             auto& exchange=s.exchange[track];if(!exchange.present||!exchange.open)continue;
             if(!exchange.sampled) {
                 exchange.sampled=true;
                 double frequency=0.;for(const auto& service:network.services())if(service.id==exchange.service)frequency=finite_positive(service.frequency_per_hour);
                 const double flow=demand?finite_positive(demand->alightings):0.;
-                exchange.pending_alighters=flow>0.?static_cast<std::size_t>(std::clamp(std::ceil(flow/std::max(1.,frequency)*.08),1.,6.)):0U;
+                exchange.pending_alighters=flow>0.?static_cast<std::size_t>(std::clamp(std::ceil(flow/std::max(1.,frequency)*.08),1.,s.tracks>2?3.:6.)):0U;
             }
             // Leave enough real dwell time to clear the sill even with a
             // deliberately slow presentation walking speed.
             const double alight_window=std::max(3.,door_closing_margin_seconds+
-                (4.55-2.2-generic_door_portal_lateral_metres)/r.config.walking_speed_metres_per_second);
+                (std::abs(Impl::aisle_lateral(s,track)-rail_station_track_offset(s.layout,track))-generic_door_portal_lateral_metres)/r.config.walking_speed_metres_per_second);
             if(exchange.remaining>alight_window&&exchange.pending_alighters>0U&&s.narrow_direction!=1) {
                 for(std::size_t i=0;i<s.slots.size()&&exchange.pending_alighters>0U;++i)if(s.slots[i].track==track&&s.slots[i].ordinal==0U)
                     if(r.spawn_alighter(s,track,i))--exchange.pending_alighters;
@@ -619,13 +625,14 @@ void StationPedestrianRuntime::tick(const RailNetwork& network,std::span<const R
             if(head&&exchange.present&&exchange.open&&!alighters&&exchange.remaining>door_closing_margin_seconds) {
                 a.boarding=true;a.exchange_epoch=exchange.epoch;v.phase=StationPedestrianPhase::Boarding;
                 append(a.path,point(v.position));
-                const double side=v.track_index==0U?-1.:1.;
+                const double side=rail_station_boarding_side(s->layout,v.track_index);
+                const double aisle=Impl::aisle_lateral(*s,v.track_index);
                 StationPedestrianPoint local_queue;
                 if(!station_pedestrian_queue_point(s->routes.definition,v.track_index,slot.door_along,slot.ordinal,local_queue)){a.boarding=false;a.path={};continue;}
-                local_queue.z=side*4.55;append(a.path,station_pedestrian_world_point(local_queue,s->routes.transform));
-                append(a.path,station_pedestrian_world_point({slot.door_along,graphics::rail_station_boarding_height,side*4.55},s->routes.transform));
+                local_queue.z=aisle;append(a.path,station_pedestrian_world_point(local_queue,s->routes.transform));
+                append(a.path,station_pedestrian_world_point({slot.door_along,graphics::rail_station_boarding_height,aisle},s->routes.transform));
                 append(a.path,station_pedestrian_world_point({slot.door_along,graphics::rail_station_boarding_height,
-                    rail_station_track_offset(RailStationLayout::LocalThreeCar,v.track_index)+side*generic_door_portal_lateral_metres},s->routes.transform));
+                    rail_station_track_offset(s->layout,v.track_index)+side*generic_door_portal_lateral_metres},s->routes.transform));
                 if(exchange.remaining+1.e-8<a.path.length_metres/r.config.walking_speed_metres_per_second+door_closing_margin_seconds) {
                     a.path={};a.boarding=false;v.phase=StationPedestrianPhase::DoorQueue;
                 }
@@ -651,7 +658,7 @@ void StationPedestrianRuntime::tick(const RailNetwork& network,std::span<const R
         const auto kind=a.segment<a.path.kinds.size()?a.path.kinds[a.segment]:StationPedestrianEdgeKind::Walk;
         // Platform aisles are also single-file. An alighter may clear the
         // sill first, then waits before joining an opposing reserved stream.
-        const bool narrow=!a.boarding&&!a.retreating&&(!a.outbound||a.segment>=1U);
+        const bool narrow=!a.boarding&&!a.retreating&&(!a.outbound||a.segment>=1U||(s->layout==RailStationLayout::CentralTenCar&&a.door_cleared));
         if(narrow&&!a.in_narrow) {
             const int direction=a.outbound?-1:1;
             if((s->narrow_direction!=0&&s->narrow_direction!=direction)||(!a.outbound&&s->prefer_exit))continue;

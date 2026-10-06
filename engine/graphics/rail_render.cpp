@@ -1068,7 +1068,7 @@ void reserve_local_station_mesh(RoadRenderMesh& mesh, const rail::RailNetwork& n
 // Adjacent labels come only from a real active service using this platform.
 // An unserved platform still has a physical number, but no invented route.
 std::string station_adjacent_label(const rail::RailNetwork& network,
-    const rail::RailStation& station, unsigned platform) {
+    const rail::RailStation& station, unsigned platform, int track_index=-1) {
     const auto station_name=[&](rail::RailStationId id) -> std::string {
         const auto found=std::find_if(network.stations().begin(),network.stations().end(),
             [id](const auto& value){return value.id==id;});
@@ -1082,7 +1082,7 @@ std::string station_adjacent_label(const rail::RailNetwork& network,
                 (i<service.stopping_pattern.size() && !service.stopping_pattern[i])) continue;
             const unsigned served_platform=station.layout==rail::RailStationLayout::CentralTenCar?
                 stop.track_index/2:stop.track_index;
-            if (served_platform!=platform) continue;
+            if (served_platform!=platform || (track_index>=0 && stop.track_index!=static_cast<unsigned>(track_index))) continue;
             std::string previous,next;
             for(std::size_t k=i;k>0 && previous.empty();) {
                 --k;
@@ -1148,7 +1148,7 @@ void append_local_hanging_guide(RoadRenderMesh& mesh,const rail::RailStation& st
 void append_station_service_board(RoadRenderMesh& mesh, const rail::RailNetwork& network,
     const rail::RailStation& station, unsigned platform, double along, double lateral,
     double deck_y, double heading, CorridorRenderLod lod, double width_scale = 1.0,
-    bool static_information = true) {
+    bool static_information = true,int track_index=-1) {
     const auto first=mesh.vertices.size();
     const double original_c=std::cos(heading),original_s=std::sin(heading);
     const double board_x=station.x+original_c*along-original_s*lateral;
@@ -1157,7 +1157,7 @@ void append_station_service_board(RoadRenderMesh& mesh, const rail::RailNetwork&
     const double tx=std::cos(heading),tz=std::sin(heading),nx=-tz,nz=tx;
     const float metal[]{.20F,.22F,.23F,1}, black[]{.008F,.012F,.017F,1};
     const float white[]{.82F,.92F,.91F,1}, amber[]{1.F,.65F,.18F,1};
-    const bool local=local_station_access::enabled(station);
+    const bool local=local_station_access::enabled(station)||station.layout==rail::RailStationLayout::CentralTenCar;
     const double body_bottom=local?station_information_body_bottom:2.35;
     const double panel_bottom=local?station_information_panel_bottom:2.395;
     const double panel_top=local?station_information_panel_top:2.955;
@@ -1181,8 +1181,8 @@ void append_station_service_board(RoadRenderMesh& mesh, const rail::RailNetwork&
         part(0,face*.143,panel_bottom,3.56,.025,panel_top-panel_bottom,black,0U);
         part(0,face*.160,2.735,3.52,.012,.018,metal);
         if(lod!=CorridorRenderLod::Near) continue;
-        if(!static_information && local_station_access::enabled(station))continue;
-        const auto guide=rail_station_service_guide(network,station,platform);
+        if(!static_information && local)continue;
+        const auto guide=rail_station_service_guide(network,station,platform,track_index);
         const float stripe[]{guide.color[0],guide.color[1],guide.color[2],1};
         part(-1.69,face*.164,2.785,.045,.015,.125,stripe,rail_station_display_surface);
         const double x=board_x+nx*face*.18;
@@ -2711,7 +2711,7 @@ double RailTrainElevationResolver::formation_elevation(const rail::RailVehiclePo
 }
 
 RailStationServiceGuide rail_station_service_guide(const rail::RailNetwork& network,
-    const rail::RailStation& station, unsigned platform) {
+    const rail::RailStation& station, unsigned platform,int track_index) {
     RailStationServiceGuide guide;
     for (const auto& service : network.services()) {
         if (service.state != rail::RailOperatingState::Active || service.assigned_trainsets == 0U) continue;
@@ -2721,13 +2721,13 @@ RailStationServiceGuide rail_station_service_guide(const rail::RailNetwork& netw
                 (i<service.stopping_pattern.size() && !service.stopping_pattern[i])) continue;
             const unsigned served=station.layout==rail::RailStationLayout::CentralTenCar ?
                 stop.track_index/2U : stop.track_index;
-            if (served!=platform) continue;
+            if (served!=platform || (track_index>=0&&stop.track_index!=static_cast<unsigned>(track_index))) continue;
             guide.active=true;
             guide.line_name=service.name.empty()?"SERVICE":service.name;
             guide.color={static_cast<float>(std::clamp(service.color_r,0.,1.)),
                 static_cast<float>(std::clamp(service.color_g,0.,1.)),
                 static_cast<float>(std::clamp(service.color_b,0.,1.))};
-            guide.adjacent_stop=station_adjacent_label(network,station,platform);
+            guide.adjacent_stop=station_adjacent_label(network,station,platform,track_index);
             if (std::isfinite(service.headway_minutes) && service.headway_minutes>0.) {
                 const auto minutes=static_cast<unsigned>(std::clamp(std::ceil(service.headway_minutes),1.,999.));
                 guide.interval_label="~ "+std::to_string(minutes)+" MIN INTERVAL";
@@ -3657,7 +3657,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 const float bench_color[] = {0.25F, 0.27F, 0.26F, 1.0F};
                 const float bench_steel[] = {0.18F, 0.21F, 0.21F, 1.0F};
                 const float stop_board[] = {0.05F, 0.34F, 0.54F, 1.0F};
-                const double bench_lateral = offset +
+                const double bench_lateral = station.layout==rail::RailStationLayout::CentralTenCar ? offset : offset +
                     (modern_platform && !central_station ? (offset < 0.0 ? -.66 : .66) :
                         (offset < 0.0 ? .66 : -.66));
                 // A shortened island platform still has the same stair well.
@@ -3714,13 +3714,28 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         if(score<guide_score){guide_score=score;guide_along=middle;guide_width=width;}
                     }
                 }
-                if(guide_width>0.)append_station_service_board(mesh,network,station,platform,
+                const auto central_board=rail_station_central_information_anchor(station,platform*2);
+                if(central_board.valid) {
+                    for(unsigned track=platform*2;track<platform*2+2;++track) {
+                        const auto anchor=rail_station_central_information_anchor(station,track);
+                        append_station_service_board(mesh,network,station,platform,anchor.along,anchor.lateral,
+                            platform_elevation,heading,lod,anchor.width/3.70,static_station_information,static_cast<int>(track));
+                        // Physical edge identity survives absent service/runtime and fonts.
+                        const double v=anchor.lateral;
+                        oriented_prism(mesh,station.x+tx*anchor.along+nx*v,station.z+tz*anchor.along+nz*v,
+                            platform_elevation+3.02,heading,.45,.04,.18,sign_color,rail_station_visual_code);
+                        if(lod==CorridorRenderLod::Near)for(double face:{-1.,1.})
+                            station_equipment_text(mesh,std::to_string(track+1).c_str(),station.x+tx*anchor.along+nx*(v+face*.03),
+                                station.z+tz*anchor.along+nz*(v+face*.03),platform_elevation+3.04,
+                                heading+(face>0?std::numbers::pi:0.),.028);
+                    }
+                } else if(guide_width>0.)append_station_service_board(mesh,network,station,platform,
                     guide_along,guide_lateral,platform_elevation,heading,lod,guide_width/3.70,
                     static_station_information);
                 // Keep both feet off the tactile band while preserving a
                 // 1.20 m central pedestrian clearway, including panel depth.
                 const double board_offset=platform_half_width<=1.5?.75:1.00;
-                const double board_lateral = offset +
+                const double board_lateral = station.layout==rail::RailStationLayout::CentralTenCar ? offset : offset +
                     (modern_platform && !central_station ? (offset < 0.0 ? -board_offset : board_offset) :
                         (offset < 0.0 ? board_offset : -board_offset));
                 // The ordinary Local stair landing occupies [4.75,7.55].
@@ -3758,7 +3773,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 if (lod==CorridorRenderLod::Near) {
                     const std::string numbers=station.layout==rail::RailStationLayout::CentralTenCar?
                         (platform==0?"1 / 2":"3 / 4"):std::to_string(platform+1);
-                    const auto adjacent=station_adjacent_label(network,station,platform);
+                    const auto adjacent=station.layout==rail::RailStationLayout::CentralTenCar?std::string{}:
+                        station_adjacent_label(network,station,platform);
                     for(double face:{-1.,1.}) {
                         const double face_heading=heading+(face>0?std::numbers::pi:0.0);
                         rail_name_text(mesh,station_name_label(station.name),board_x+nx*face*.120,
@@ -3775,7 +3791,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                             paid_local?ui::WorldTextDetail::Fine:ui::WorldTextDetail::Coarse);
                     }
                     // One small litter bin, outboard of the clear walking aisle.
-                    const double bin_side=offset+(offset<0?-.85:.85);
+                    const double bin_side=station.layout==rail::RailStationLayout::CentralTenCar?offset:offset+(offset<0?-.85:.85);
                     double bin_along=central_station?canopy_length*.30:-canopy_length*.28;
                     if(paid_local && local_station_access::in_roof_well(bin_along,.25))
                         bin_along=local_station_access::roof_well_first-1.0;
@@ -3851,6 +3867,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 6.2 * std::sqrt(station_civic_scale) : 3.4;
             const double hall_x = central_layout.hall.center_x;
             const double hall_z = central_layout.hall.center_z;
+            const bool central_walking=station.layout==rail::RailStationLayout::CentralTenCar &&
+                station.elevation_mode==rail::RailElevationMode::Surface;
             const auto hall_floor_with_lift_opening=[&](double floor_y,double thickness,double length) {
                 // A true 2.1 x 2.3 m shaft opening in both intermediate and
                 // upper slabs, with continuous landings around all four sides.
@@ -3872,18 +3890,76 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 // Real six-metre-wide interior, not glazing laid over a solid
                 // cube. Side wings and the upper storey enclose an open lobby.
                 for (double side : {-1.0, 1.0}) {
-                    const double wing_length = (hall_length - 6.4) * 0.5;
-                    const double along = side * (3.2 + wing_length * 0.5);
+                    const double inner=central_walking&&side<0?7.0:3.2;
+                    const double wing_length = hall_length*.5-inner;
+                    const double along = side * (inner + wing_length * 0.5);
                     oriented_prism(mesh, hall_x + tx * along, hall_z + tz * along,
                         elevation + 0.06, heading, wing_length, hall_width, hall_height,
                         hall_color, rail_station_visual_code,
                         rail_station_concrete_surface << road_render_surface_shift);
                 }
                 hall_floor_with_lift_opening(elevation+3.15,.25,6.4);
-                for(double side:{-1.,1.})
-                    oriented_prism(mesh,hall_x+tx*side*2.75,hall_z+tz*side*2.75,
-                        elevation+3.40,heading,.9,hall_width,hall_height-3.34,
+                for(double side:{-1.,1.}) {
+                    const double first=-hall_width*.5,last=central_walking&&side<0?2.65:hall_width*.5;
+                    oriented_prism(mesh,hall_x+tx*side*2.75+nx*(first+last)*.5,hall_z+tz*side*2.75+nz*(first+last)*.5,
+                        elevation+3.40,heading,.9,last-first,hall_height-3.34,
                         hall_color,rail_station_visual_code);
+                }
+                if(central_walking) {
+                    // Three real flights fit in the existing west wing. The
+                    // sole ground doorway is behind the original ticket row.
+                    const auto part=[&](double u,double v,double y,double length,double width,double height,const float* color) {
+                        oriented_prism(mesh,hall_x+tx*u+nx*v,hall_z+tz*u+nz*v,elevation+y,heading,
+                            length,width,height,color,rail_station_visual_code,
+                            rail_station_concrete_surface<<road_render_surface_shift);
+                    };
+                    part(-5.1,0,.07,3.8,hall_width,.10,hall_color);
+                    part(-7.,0,.17,.12,hall_width,7.85,hall_color);
+                    for(double v:{-3.65,3.65})part(-5.1,v,.17,3.8,.10,7.85,hall_color);
+                    // Inner partition: paid door below, bridge portal above.
+                    part(-3.2,-2.525,.17,.10,2.35,7.85,hall_color);
+                    part(-3.2,-.625,2.37,.10,1.45,5.65,hall_color);
+                    part(-3.2,1.375,.17,.10,2.55,7.85,hall_color);
+                    part(-3.2,3.175,.17,.10,1.05,5.57,hall_color);
+                    part(-3.2,3.175,7.94,.10,1.05,.08,hall_color);
+                    part(-4.75,0,8.02,4.5,hall_width,.20,canopy_color);
+                    const auto guard=[&](double u,double v,double y,double length,double width) {
+                        part(u,v,y,length,width,1.05,support_color);
+                    };
+                    for(unsigned flight=0;flight<3;++flight) {
+                        const double u=flight==1?-5.95:-4.15;
+                        const double from=flight==1?2.60:-.10,to=flight==1?-.10:2.60;
+                        const double base=.17+5.57*flight/3.,top=.17+5.57*(flight+1)/3.;
+                        constexpr unsigned steps=11;
+                        for(unsigned step=0;step<steps;++step) {
+                            const double v=std::lerp(from,to,(step+.5)/steps);
+                            const double y=std::lerp(base,top,double(step+1)/steps);
+                            part(u,v,y-.17,1.60,std::abs(to-from)/steps,.17,hall_color);
+                        }
+                        const RailPathSample a{hall_x+tx*u+nx*from,hall_z+tz*u+nz*from,elevation+base-.14};
+                        const RailPathSample b{hall_x+tx*u+nx*to,hall_z+tz*u+nz*to,elevation+top-.14};
+                        offset_prism(mesh,a,b,0,.80,0,.14,hall_color,rail_station_visual_code);
+                        for(double side:{-1.,1.}) {
+                            offset_prism(mesh,a,b,side*.85,.035,.15,.80,support_color,rail_station_visual_code);
+                            offset_prism(mesh,a,b,side*.85,.045,.99,.055,hall_color,rail_station_visual_code);
+                        }
+                        if(flight==1) {
+                            part(-5.05,-.725,top-.14,3.4,1.25,.14,hall_color);
+                            guard(-5.05,-1.30,top,3.4,.08);
+                            for(double edge:{-6.75,-3.35})guard(edge,-.725,top,.08,1.25);
+                        } else {
+                            const double last=flight==2?-2.3:-3.35;
+                            part((-6.75+last)*.5,3.125,top-.14,last+6.75,1.05,.14,hall_color);
+                            guard(-6.75,3.125,top,.08,1.05);
+                            if(flight==0)guard(-3.35,3.125,top,.08,1.05);
+                            // Landing guard closes the well between flights.
+                            guard(-5.05,2.60,top,.18,.08);
+                            if(flight==2)guard(-5.90,2.60,top,1.70,.08);
+                        }
+                    }
+                    // Small supported threshold over the existing plaza/hall seam.
+                    part(0,3.725,.12,3.2,.15,.05,hall_color);
+                }
                 const auto interior_start = mesh.vertices.size();
                 const float floor_color[] = {0.49F,0.47F,0.41F,1.0F};
                 const float interior_wall[] = {0.22F,0.25F,0.26F,1.0F};
@@ -3928,6 +4004,11 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                             mesh.vertices[v].asset_material |= rail_station_gate_detail_marker;
                     }
                 }
+                // Join the outer gate bodies to the lobby walls; the old
+                // 0.605 m gaps formed two unmarked paid-area bypasses.
+                for(double u:{-2.90,2.90})
+                    oriented_prism(mesh,hall_x+tx*u+nx*.90,hall_z+tz*u+nz*.90,
+                        elevation+.17,heading,.62,.10,1.15,support_color,rail_station_visual_code);
                 // Recessed ceiling fixtures reveal the depth without making
                 // walls emissive. A rear ticket-area panel gives a focal point.
                 for (double lateral : {0.7,2.8})
@@ -3939,7 +4020,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     hall_z + nz * hall_side * 1.90, elevation + 2.43, heading,
                     4.5, 0.12, 0.53, canopy_color, rail_station_visual_code);
                 if (lod == CorridorRenderLod::Near)
-                    station_equipment_text(mesh,layout_spec.tracks > 2 ? "^ 1 2 3 4" : "^ 1 2",
+                    station_equipment_text(mesh,central_walking ? "< 1 2 3 4" : (layout_spec.tracks > 2 ? "^ 1 2 3 4" : "^ 1 2"),
                         hall_x+nx*hall_side*1.98,hall_z+nz*hall_side*1.98,
                         elevation+2.52,heading+std::numbers::pi_v<double>,0.047);
                 // Two ticket machines beside, never across, the open lobby.
@@ -3990,11 +4071,15 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             if (central_station) {
                 // Leave the footbridge portal open all the way through the hall.
                 const double wing=(hall_length+.8-5.0)*.5;
-                for(double side:{-1.,1.})
-                    oriented_prism(mesh,hall_x+tx*side*(2.5+wing*.5),
-                        hall_z+tz*side*(2.5+wing*.5),elevation+hall_height+.06,
-                        heading,wing,hall_width+.7,.25,canopy_color,rail_station_visual_code,
+                for(double side:{-1.,1.}) {
+                    const double inner=central_walking&&side<0?7.05:2.5;
+                    const double span=hall_length*.5+.4-inner;
+                    oriented_prism(mesh,hall_x+tx*side*(inner+span*.5),
+                        hall_z+tz*side*(inner+span*.5),elevation+hall_height+.06,
+                        heading,span,hall_width+.7,.25,canopy_color,rail_station_visual_code,
                         rail_station_painted_metal_surface << road_render_surface_shift);
+                }
+                (void)wing;
             } else oriented_prism(mesh, hall_x, hall_z, elevation + hall_height + 0.06,
                 heading, hall_length + .8, hall_width + .3, .25,
                 canopy_color, rail_station_visual_code,
@@ -4015,23 +4100,32 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     const bool above_entrance = central_station && face_side > 0.0 &&
                         std::abs(along) - facade_bay_length * 0.5 < 3.2;
                     const double glass_bottom = above_entrance ? 3.23 : 0.40;
-                    oriented_prism(mesh,
-                        hall_x + tx * along + nx * hall_side * face_side *
-                            (hall_width * 0.5 + 0.04),
-                        hall_z + tz * along + nz * hall_side * face_side *
-                            (hall_width * 0.5 + 0.04),
-                        elevation + glass_bottom, heading, facade_bay_length, 0.10,
-                        hall_height * 0.79 + 0.40 - glass_bottom, glass_color, rail_station_visual_code,
-                        rail_station_glazing_light_surface << road_render_surface_shift);
+                    const auto glass=[&](double first,double last,double low,double high) {
+                        if(last<=first || high<=low)return;
+                        oriented_prism(mesh,hall_x+tx*(first+last)*.5+nx*hall_side*face_side*(hall_width*.5+.04),
+                            hall_z+tz*(first+last)*.5+nz*hall_side*face_side*(hall_width*.5+.04),
+                            elevation+low,heading,last-first,.10,high-low,glass_color,rail_station_visual_code,
+                            rail_station_glazing_light_surface<<road_render_surface_shift);
+                    };
+                    const double first=along-facade_bay_length*.5,last=along+facade_bay_length*.5;
+                    const double high=hall_height*.79+.40;
+                    if(central_walking&&face_side<0&&first<2.3&&last>-2.3) {
+                        glass(first,last,glass_bottom,std::min(high,5.50));
+                        glass(first,std::min(last,-2.3),5.50,high);
+                        glass(std::max(first,2.3),last,5.50,high);
+                    } else glass(first,last,glass_bottom,high);
                 }
                 if (central_station) {
                     for (double level : {0.42, 2.85, hall_height * 0.84}) {
                         if (face_side > 0.0 && level < 3.15) continue;
-                        oriented_prism(mesh,
-                            hall_x + nx * hall_side * face_side * (hall_width * 0.5 + 0.11),
-                            hall_z + nz * hall_side * face_side * (hall_width * 0.5 + 0.11),
-                            elevation + level, heading, facade_span, 0.13, 0.13,
-                            support_color, rail_station_visual_code);
+                        const auto rail_span=[&](double a,double b) {
+                            oriented_prism(mesh,hall_x+tx*(a+b)*.5+nx*hall_side*face_side*(hall_width*.5+.11),
+                                hall_z+tz*(a+b)*.5+nz*hall_side*face_side*(hall_width*.5+.11),
+                                elevation+level,heading,b-a,.13,.13,support_color,rail_station_visual_code);
+                        };
+                        if(central_walking&&face_side<0&&level>5.50) {
+                            rail_span(-facade_span*.5,-2.3);rail_span(2.3,facade_span*.5);
+                        } else rail_span(-facade_span*.5,facade_span*.5);
                     }
                 }
             }
@@ -4107,6 +4201,68 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     hall_width*.5+.20);
                 const unsigned bridge_bays=static_cast<unsigned>(std::ceil(bridge_span/2.0));
                 const double bridge_pitch=bridge_span/bridge_bays;
+                // Real shaft voids. Both side aisles remain continuous; upper
+                // landing doors close the void until lift motion is implemented.
+                const auto bridge_part=[&](double u,double v,double y,double length,
+                    double width,double height,const float* color,unsigned surface=0U) {
+                    oriented_prism(mesh,station.x+tx*u+nx*v,station.z+tz*u+nz*v,
+                        elevation+y,heading,length,width,height,color,rail_station_visual_code,
+                        surface<<road_render_surface_shift);
+                };
+                if(central_walking) {
+                for(double u:{-1.55,1.55})bridge_part(u,0,bridge_floor,1.50,bridge_span,.24,hall_color);
+                double slab_begin=-bridge_span*.5;
+                for(unsigned platform=0;platform<platform_count;++platform) {
+                    const double v=rail::rail_station_platform_offset(station.layout,platform,platform_count);
+                    bridge_part(0,(slab_begin+v-.70)*.5,bridge_floor,1.60,v-.70-slab_begin,.24,hall_color);
+                    slab_begin=v+.70;
+                }
+                bridge_part(0,(slab_begin+bridge_span*.5)*.5,bridge_floor,1.60,bridge_span*.5-slab_begin,.24,hall_color);
+                bridge_part(0,0,8.02,5.,bridge_span+.5,.20,canopy_color);
+                // Clip glass AND rails to the same full-height stair portals.
+                const auto wall_spans=[&](double side,double first,double last,const auto& emit) {
+                    double cursor=first;
+                    if(side<0)for(unsigned platform=0;platform<platform_count;++platform) {
+                        const double v=rail::rail_station_platform_offset(station.layout,platform,platform_count);
+                        if(v+.80<=cursor||v-.80>=last)continue;
+                        if(v-.80>cursor)emit(cursor,std::min(last,v-.80));
+                        cursor=std::max(cursor,v+.80);
+                    }
+                    if(last>cursor)emit(cursor,last);
+                };
+                for(double side:{-1.,1.}) {
+                    for(unsigned bay=0;bay<bridge_bays;++bay) {
+                        const double v=-bridge_span*.5+(bay+.5)*bridge_pitch;
+                        wall_spans(side,v-(bridge_pitch-.15)*.5,v+(bridge_pitch-.15)*.5,[&](double a,double b) {
+                            bridge_part(side*2.28,(a+b)*.5,5.92,.08,b-a,1.93,glass_color,rail_station_glazing_light_surface);
+                        });
+                    }
+                    for(unsigned post=0;post<=bridge_bays;++post) {
+                        const double v=-bridge_span*.5+post*bridge_pitch;
+                        wall_spans(side,v-.06,v+.06,[&](double a,double b) {
+                            bridge_part(side*2.30,(a+b)*.5,5.74,.15,b-a,2.28,hall_color);
+                        });
+                    }
+                    for(double y:{5.77,7.12})wall_spans(side,-bridge_span*.5,bridge_span*.5,[&](double a,double b) {
+                        bridge_part(side*2.34,(a+b)*.5,y,.10,b-a,.12,support_color);
+                    });
+                }
+                if(station.layout==rail::RailStationLayout::CentralTenCar) {
+                    // Opposite stair arrives at a paid threshold, with closed
+                    // returns to both bridge walls and a real 1.24 m IC lane.
+                    for(double u:{-.8,.8}) {
+                        bridge_part(u,-11.5,5.74,.36,1.2,.84,support_color);
+                        bridge_part(u,-11.5,6.58,.39,1.24,.09,canopy_color);
+                        bridge_part(u,-12.0,6.68,.19,.24,.035,sign_color,rail_station_sign_light_surface);
+                    }
+                    for(double u:{-1.65,1.65})bridge_part(u,-11.5,5.74,1.30,.10,1.15,support_color);
+                    // Close exposed shoulders beside the narrower outside stair.
+                    for(double u:{-1.65,1.65})bridge_part(u,-bridge_span*.5,5.74,1.30,.10,1.15,support_color);
+                    if(lod==CorridorRenderLod::Near)for(double u:{-.8,.8})station_equipment_text(mesh,"IC",
+                        station.x+tx*u+nx*(-12.14),station.z+tz*u+nz*(-12.14),elevation+6.20,heading,.025);
+                }
+
+                } else {
                 oriented_prism(mesh, station.x, station.z, elevation + bridge_floor, heading,
                     4.6, bridge_span, 0.24, hall_color, rail_station_visual_code);
                 oriented_prism(mesh, station.x, station.z, elevation + 8.02, heading,
@@ -4135,15 +4291,18 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     }
                 }
 
+                }
+
+                const double core_roof_height=central_walking?std::max(hall_height,8.02):hall_height;
                 const double core_along = -5.8 * station_civic_scale;
                 const double core_x = hall_x + tx * core_along;
                 const double core_z = hall_z + tz * core_along;
-                oriented_prism(mesh, core_x, core_z, elevation + hall_height + 0.32,
+                oriented_prism(mesh, core_x, core_z, elevation + core_roof_height + 0.32,
                     heading, 4.8 * station_civic_scale,
                     5.0 * station_civic_scale, 2.75, hall_color,
                     rail_station_visual_code,
                     rail_station_concrete_surface << road_render_surface_shift);
-                oriented_prism(mesh, core_x, core_z, elevation + hall_height + 3.07,
+                oriented_prism(mesh, core_x, core_z, elevation + core_roof_height + 3.07,
                     heading, 5.25 * station_civic_scale,
                     5.45 * station_civic_scale, 0.28, canopy_color,
                     rail_station_visual_code, 0U);
@@ -4152,7 +4311,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         oriented_prism(mesh,
                             core_x + tx * end * (2.4 * station_civic_scale + 0.05) + nx * lateral,
                             core_z + tz * end * (2.4 * station_civic_scale + 0.05) + nz * lateral,
-                            elevation + hall_height + 0.80, heading,
+                            elevation + core_roof_height + 0.80, heading,
                             0.10, 1.94, 1.82, glass_color, rail_station_visual_code,
                             rail_station_glazing_light_surface << road_render_surface_shift);
                     }
@@ -4160,14 +4319,14 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 oriented_prism(mesh,
                     core_x + nx * hall_side * 2.54,
                     core_z + nz * hall_side * 2.54,
-                    elevation + hall_height + 0.92, heading,
+                    elevation + core_roof_height + 0.92, heading,
                     3.0, 0.12, 1.25, glass_color,
                     rail_station_visual_code,
                     rail_station_glazing_light_surface << road_render_surface_shift);
                 // A projecting civic clock replaces the anonymous roof box.
                 // A bounded set of geometry strokes needs no font/texture load.
                 const double clock_lateral = hall_side * (2.5 * station_civic_scale + 0.10);
-                const double clock_y = elevation + hall_height + 1.65;
+                const double clock_y = elevation + core_roof_height + 1.65;
                 const float clock_face[] = {0.87F, 0.88F, 0.80F, 1.0F};
                 oriented_prism(mesh, core_x + nx * clock_lateral,
                     core_z + nz * clock_lateral, clock_y - 0.85, heading,
@@ -4196,8 +4355,9 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     5.0,hall_width+.5,.20,canopy_color,rail_station_visual_code,
                     rail_station_painted_metal_surface<<road_render_surface_shift);
                 for(double end:{-1.,1.}) {
-                    oriented_prism(mesh,hall_x+tx*end*2.30,hall_z+tz*end*2.30,
-                        elevation+5.92,heading,.08,hall_width,1.93,
+                    const double first=-hall_width*.5,last=central_walking&&end<0?2.65:hall_width*.5;
+                    oriented_prism(mesh,hall_x+tx*end*2.30+nx*(first+last)*.5,hall_z+tz*end*2.30+nz*(first+last)*.5,
+                        elevation+5.92,heading,.08,last-first,1.93,
                         glass_color,rail_station_visual_code,
                         rail_station_glazing_light_surface<<road_render_surface_shift);
                     for(double lateral:{-hall_width*.5,0.0,hall_width*.5})
@@ -4205,6 +4365,10 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                             hall_z+tz*end*2.30+nz*lateral,elevation+5.74,
                             heading,.12,.12,2.28,hall_color,rail_station_visual_code);
                 }
+
+                if(central_walking)
+                    oriented_prism(mesh,hall_x+nx*hall_width*.5,hall_z+nz*hall_width*.5,
+                        elevation+5.74,heading,4.60,.08,1.10,support_color,rail_station_visual_code);
 
                 // A shared ground-to-concourse lift completes the access
                 // chain for civic corridor fixtures as well as four-track hubs.
@@ -4227,6 +4391,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     rail_station_glazing_light_surface);
                 lift_part(0,lift_front,2.35,1.60,.10,3.39,support_color);
                 lift_part(0,lift_front,7.90,1.60,.10,.12,support_color);
+                if(central_walking)for(double u:{-.40,.40})
+                    lift_part(u,lift_front,5.74,.79,.04,2.15,glass_color,rail_station_glazing_light_surface);
                 lift_part(0,-1.90,.17,1.80,2.10,.035,hall_color,
                     rail_station_tile_surface);
                 for(double floor:{.17,5.74}) {
@@ -4247,6 +4413,26 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 for (unsigned platform = 0; platform < platform_count; ++platform) {
                     const double platform_offset = rail::rail_station_platform_offset(
                         station.layout, platform, platform_count);
+                    if(central_walking) {
+                    const auto lift=[&](double u,double v,double y,double length,double width,
+                        double height,const float* color,unsigned surface=rail_station_painted_metal_surface) {
+                        bridge_part(u,platform_offset+v,y,length,width,height,color,surface);
+                    };
+                    // Static cabin at platform height. Hollow shaft, a real
+                    // lower doorway and closed upper landing safety doors.
+                    for(double v:{-.65,.65})lift(0,v,boarding,1.55,.10,7.95-boarding,glass_color,rail_station_glazing_light_surface);
+                    lift(-.735,0,boarding,.08,1.30,7.95-boarding,support_color);
+                    for(double v:{-.60,.60})lift(.735,v,boarding,.08,.12,7.95-boarding,support_color);
+                    lift(.735,0,boarding+2.15,.08,1.08,5.74-boarding-2.15,support_color);
+                    lift(.735,0,7.89,.08,1.08,.10,support_color);
+                    lift(0,0,boarding-.035,1.40,1.20,.035,hall_color,rail_station_tile_surface);
+                    for(double v:{-.265,.265})lift(.745,v,5.74,.04,.52,2.15,glass_color,rail_station_glazing_light_surface);
+                    lift(.772,0,5.74,.012,.025,2.15,support_color);
+                    for(double y:{boarding,5.74}) {
+                        lift(.79,.63,y+.95,.03,.12,.20,sign_color,rail_station_sign_light_surface);
+                        lift(.78,0,y+2.15,.04,1.18,.12,canopy_color);
+                    }
+                    } else {
                     oriented_prism(mesh,
                         station.x + nx * platform_offset,
                         station.z + nz * platform_offset,
@@ -4258,6 +4444,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         elevation + boarding+.25, heading, 0.07, 1.14, 5.30-boarding,
                         glass_color, rail_station_visual_code,
                         rail_station_glazing_light_surface << road_render_surface_shift);
+                    }
                     const RailPathSample stair_start{
                         station.x + nx * platform_offset - tx * 8.82,
                         station.z + nz * platform_offset - tz * 8.82, elevation + boarding-.14};
@@ -4266,19 +4453,19 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                         station.z + nz * platform_offset - tz * 2.20, elevation + 5.60};
                     // Continuous thin stair slab, parapets and handrails also
                     // remain in medium LOD; only individual treads disappear.
-                    offset_prism(mesh, stair_start, stair_end, 0.0, 0.57, 0.0, 0.14,
+                    offset_prism(mesh, stair_start, stair_end, 0.0, central_walking?.80:.57, 0.0, 0.14,
                         hall_color, rail_station_visual_code);
                     for (double side : {-1.0, 1.0}) {
-                        offset_prism(mesh, stair_start, stair_end, side * 0.60, 0.045,
+                        offset_prism(mesh, stair_start, stair_end, side * (central_walking?.85:.60), 0.045,
                             0.15, 0.72, support_color, rail_station_visual_code);
-                        offset_prism(mesh, stair_start, stair_end, side * 0.60, 0.055,
+                        offset_prism(mesh, stair_start, stair_end, side * (central_walking?.85:.60), 0.055,
                             0.88, 0.06, hall_color, rail_station_visual_code);
                     }
                     // A rising roof shelters the access flight without
                     // intersecting stairs or the lower platform canopies.
                     const RailPathSample roof_start{stair_start.x, stair_start.z, platform_elevation + 3.35};
-                    const RailPathSample roof_end{stair_end.x, stair_end.z, elevation + 8.02};
-                    offset_prism(mesh, roof_start, roof_end, 0.0, 0.83, 0.0, 0.16,
+                    const RailPathSample roof_end{stair_end.x, stair_end.z, elevation + (central_walking?8.42:8.02)};
+                    offset_prism(mesh, roof_start, roof_end, 0.0, central_walking?1.08:.83, 0.0, 0.16,
                         canopy_color, rail_station_visual_code);
                     for (double fraction : {0.02, 0.52}) {
                         for (double side : {-1.0, 1.0}) {
@@ -4287,13 +4474,13 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                             const double roof_y = roof_start.elevation +
                                 (roof_end.elevation - roof_start.elevation) * fraction;
                             oriented_prism(mesh,
-                                stair_start.x + (stair_end.x - stair_start.x) * fraction + nx * side * 0.73,
-                                stair_start.z + (stair_end.z - stair_start.z) * fraction + nz * side * 0.73,
+                                stair_start.x + (stair_end.x - stair_start.x) * fraction + nx * side * (central_walking?.98:.73),
+                                stair_start.z + (stair_end.z - stair_start.z) * fraction + nz * side * (central_walking?.98:.73),
                                 base_y, heading, 0.09, 0.09, roof_y - base_y,
                                 support_color, rail_station_visual_code);
                         }
                     }
-                    if (lod == CorridorRenderLod::Near) {
+                    if (lod == CorridorRenderLod::Near || (central_walking && lod==CorridorRenderLod::Medium)) {
                         // Compressed-scale flight, within the platform slab.
                         for (unsigned step = 0; step < 26; ++step) {
                             constexpr double tread=6.62/26.0;
@@ -4303,21 +4490,21 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                                 station.x + nx * platform_offset + tx * along,
                                 station.z + nz * platform_offset + tz * along,
                                 elevation + top-.09,
-                                heading, tread, 1.10, .09, hall_color,
+                                heading, tread, central_walking?1.60:1.10, .09, hall_color,
                                 rail_station_visual_code,
                                 rail_station_concrete_surface << road_render_surface_shift);
                             const double rise=(5.74-boarding)/26.0;
                             oriented_prism(mesh,
                                 station.x + nx * platform_offset + tx * (along-tread*.5+.0175),
                                 station.z + nz * platform_offset + tz * (along-tread*.5+.0175),
-                                elevation + top-rise,heading,.035,1.10,rise-.09,hall_color,
+                                elevation + top-rise,heading,.035,central_walking?1.60:1.10,rise-.09,hall_color,
                                 rail_station_visual_code,
                                 rail_station_concrete_surface << road_render_surface_shift);
                             const float rubber[]{.16F,.18F,.17F,1};
                             oriented_prism(mesh,
                                 station.x + nx * platform_offset + tx * (along-tread*.5+.042),
                                 station.z + nz * platform_offset + tz * (along-tread*.5+.042),
-                                elevation + top+.002,heading,.052,1.02,.004,rubber,
+                                elevation + top+.002,heading,.052,central_walking?1.50:1.02,.004,rubber,
                                 rail_station_visual_code,
                                 rail_station_painted_metal_surface << road_render_surface_shift);
                         }
@@ -4486,7 +4673,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                     const double far=-std::hypot(landing.center_x-station.x,
                         landing.center_z-station.z)-landing.depth*.5+.65;
                     const double ground_top=landing_elevation-elevation+.055;
-                    constexpr unsigned steps=30;
+                    constexpr unsigned steps=32;
                     const double run=(near-far)/steps;
                     for(unsigned step=0;step<steps;++step) {
                         const double v=far+(step+.5)*run;
@@ -4651,7 +4838,8 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
         if (!pedestrians || id == 0U) return false;
         const auto found = std::find_if(network.stations().begin(), network.stations().end(),
             [&](const auto& station) { return station.id == id; });
-        return found != network.stations().end() && rail::rail_station_supports_modules(*found);
+        return found != network.stations().end() && (rail::rail_station_supports_modules(*found) ||
+            (found->layout==rail::RailStationLayout::CentralTenCar && !found->document_revision.bound() && found->elevation_mode==rail::RailElevationMode::Surface));
     };
     const double interpolation = std::clamp(fixed_tick_interpolation, 0.0, 1.0);
     const auto smooth_fixed_tick_pose = [interpolation, &runtime](rail::RailVehiclePose& rendered,
@@ -4823,7 +5011,7 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     const double activity_seconds = (static_cast<double>(activity_tick) +
         interpolation - 1.0) * 0.05;
     for (const auto& station : network.stations()) {
-        if (pedestrians && rail::rail_station_supports_modules(station)) continue;
+        if (managed_station(station.id)) continue;
         if (!station_in_bounds(network,station,render_bounds)) continue;
         const auto count = rail_station_passenger_visual_count(
             station.usage, station.waiting_passengers);

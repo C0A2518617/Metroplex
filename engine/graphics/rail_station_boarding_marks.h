@@ -33,9 +33,13 @@ struct StationBoardingMarks {
     const rail::RailNetwork& network, const rail::RailStation& station,
     unsigned track_index) {
     StationBoardingMarks result;
-    if (station.layout != rail::RailStationLayout::LocalThreeCar ||
+    const bool central=station.layout==rail::RailStationLayout::CentralTenCar;
+    if ((!central && station.layout != rail::RailStationLayout::LocalThreeCar) ||
         station.document_revision.bound() || station.elevation_mode != rail::RailElevationMode::Surface ||
-        rail::rail_station_has_civic_concourse(station) || track_index >= 2U) return result;
+        (!central && rail::rail_station_has_civic_concourse(station)) || track_index >= (central?4U:2U)) return result;
+    const auto authority=std::find_if(network.stations().begin(),network.stations().end(),
+        [&](const auto& item){return item.id==station.id;});
+    if(authority==network.stations().end() || authority->layout!=station.layout)return result;
     const auto stop = network.station_stop(station.id, track_index);
     const auto a = network.station_port(station.id, track_index, 0U);
     const auto b = network.station_port(station.id, track_index, 1U);

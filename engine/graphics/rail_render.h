@@ -153,7 +153,7 @@ struct RailStationServiceGuide {
 };
 // Static service information, never a departure clock or live arrival estimate.
 [[nodiscard]] RailStationServiceGuide rail_station_service_guide(
-    const rail::RailNetwork& network, const rail::RailStation& station, unsigned platform);
+    const rail::RailNetwork& network, const rail::RailStation& station, unsigned platform, int track_index = -1);
 static_assert(((rail_station_boarding_deck_marker | rail_station_access_marker |
     rail_station_platform_furniture_marker | rail_station_equipment_marker |
     rail_station_sign_structure_marker | rail_station_boundary_marker |

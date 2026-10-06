@@ -168,6 +168,12 @@ struct RailStationLayoutSpec {
         static_cast<double>(platform_count - 1U) * 0.5) * spacing;
 }
 
+// Signed local lateral direction from each physical track into its platform.
+[[nodiscard]] constexpr double rail_station_boarding_side(RailStationLayout layout,unsigned track) noexcept {
+    if(layout==RailStationLayout::CentralTenCar)return track%2U==0U?1.:-1.;
+    return track==0U?-1.:1.;
+}
+
 // `oriented_platform` consumes a half-width. Keep that unit explicit here so
 // a seemingly harmless full-width value cannot cover a station track again.
 [[nodiscard]] constexpr double rail_station_platform_half_width(

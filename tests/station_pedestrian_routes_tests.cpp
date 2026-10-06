@@ -77,6 +77,7 @@ void graph_tests() {
     require(!rail::validate_station_pedestrian_routes(bad),"static lift became a valid entrance");
     bad=d;bad.key="custom.station.routes";bad.revision=8;require(rail::validate_station_pedestrian_routes(bad),"custom author key rejected");
     auto unsupported=stock();unsupported.layout=rail::RailStationLayout::CentralTenCar;
+    unsupported.elevation_mode=rail::RailElevationMode::Elevated;
     require(rail::make_station_pedestrian_routes(unsupported,0,0,nullptr).sidewalk.status==rail::StationSidewalkStatus::UnsupportedStation,"unsupported station invented graph");
 }
 void road_tests() {

@@ -32,6 +32,9 @@ struct RailStationInformationAnchor {
     unsigned platform = 0U;
     double x = 0.0, z = 0.0, elevation = 0.0, heading = 0.0;
     double along = 0.0, lateral = 0.0, width = 3.70;
+    // -1 keeps the existing platform-wide Local board contract.
+    int track_index = -1;
+    rail::RailStationLayout layout = rail::RailStationLayout::LocalThreeCar;
 };
 
 enum class RailStationInformationStatus : std::uint8_t {

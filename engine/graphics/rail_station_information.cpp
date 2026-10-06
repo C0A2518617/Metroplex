@@ -33,13 +33,13 @@ bool stopping_at(const rail::RailService& service, std::size_t index) {
         (index >= service.stopping_pattern.size() || service.stopping_pattern[index]);
 }
 bool serves_board(const rail::RailService& service, const rail::RailStation& station,
-    unsigned platform, std::size_t* stop_index = nullptr) {
+    unsigned platform, std::size_t* stop_index = nullptr, int track = -1) {
     if (service.type == rail::RailServiceType::Freight) return false;
     for (std::size_t i = 0; i < service.stop_points.size(); ++i) {
         const auto& stop = service.stop_points[i];
         const auto served_platform = station.layout == rail::RailStationLayout::CentralTenCar ?
             stop.track_index / 2U : stop.track_index;
-        if (stop.station_id == station.id && served_platform == platform && stopping_at(service, i)) {
+        if (stop.station_id == station.id && served_platform == platform && (track<0 || stop.track_index==static_cast<unsigned>(track)) && stopping_at(service, i)) {
             if (stop_index) *stop_index = i;
             return true;
         }
@@ -116,10 +116,10 @@ void append_boarding_information(RoadRenderMesh& mesh, const RailStationInformat
     if (!marks.valid) return;
     auto anchor = board.anchor;
     // Floor marks belong to the platform datum, independent of sign siting.
-    anchor.lateral=rail::rail_station_platform_offset(rail::RailStationLayout::LocalThreeCar,anchor.platform,2U);
-    const double side = anchor.lateral < 0.0 ? -1.0 : 1.0;
+    anchor.lateral=rail::rail_station_platform_offset(anchor.layout,anchor.platform,2U);
+    const double side = rail::rail_station_boarding_side(anchor.layout,anchor.track_index<0?anchor.platform:static_cast<unsigned>(anchor.track_index));
     const double deck = .08; // anchor.elevation is the platform/canopy base.
-    const double edge = anchor.lateral - side * rail::rail_station_platform_half_width(rail::RailStationLayout::LocalThreeCar);
+    const double edge = anchor.lateral - side * rail::rail_station_platform_half_width(anchor.layout);
     station_photo::Builder builder{mesh,anchor.x,anchor.elevation,anchor.z,anchor.heading,
         rail_station_platform_furniture_marker};
     const station_photo::Color paint{.84F,.85F,.75F,1}, ink{.045F,.065F,.060F,1};
@@ -162,6 +162,7 @@ void append_boarding_information(RoadRenderMesh& mesh, const RailStationInformat
         text(positive,door.offset,edge+side*1.06,.64,.11,read_direction);
         text(negative,door.offset,edge+side*1.23,.64,.11,read_direction);
     }
+    if(anchor.layout==rail::RailStationLayout::CentralTenCar)return; // No new upright posts in either island aisle.
     builder.marker=rail_station_equipment_marker;
     for (double end:{-1.,1.}) {
         const double u=marks.center_offset+end*marks.front_stop_offset;
@@ -188,7 +189,7 @@ void append_approach_information(RoadRenderMesh& mesh, const RailStationApproach
     anchor.x+=c*anchor.along-s*anchor.lateral;
     anchor.z+=s*anchor.along+c*anchor.lateral;
     anchor.along=anchor.lateral=0.;
-    anchor.heading+=std::numbers::pi*.5;
+    if(anchor.layout!=rail::RailStationLayout::CentralTenCar)anchor.heading+=std::numbers::pi*.5;
     station_photo::Builder builder{mesh,anchor.x,anchor.elevation,anchor.z,anchor.heading,
         rail_station_sign_structure_marker};
     const station_photo::Color black{.006F,.010F,.012F,1},amber{1.F,.57F,.09F,1};
@@ -275,11 +276,11 @@ RailStationInformationSnapshot build_rail_station_information(const rail::RailNe
                 board.approach.anchor.lateral=approach.lateral;
                 board.approach.anchor.width=approach.width;
             }
-            board.boarding_marks = station_boarding_marks(network, *found, anchors[i].platform);
+            board.boarding_marks = station_boarding_marks(network, *found, anchors[i].track_index<0?anchors[i].platform:static_cast<unsigned>(anchors[i].track_index));
             bool configured = false, active = false, suspended = false;
             rail::RailServiceId first_line = 0U;
             for (const auto& service : network.services()) {
-                if (!serves_board(service, *found, anchors[i].platform)) continue;
+                if (!serves_board(service, *found, anchors[i].platform,nullptr,anchors[i].track_index)) continue;
                 configured = true;
                 suspended = suspended || service.state == rail::RailOperatingState::Suspended;
                 active = active || (service.state == rail::RailOperatingState::Active && service.assigned_trainsets > 0U);
@@ -323,7 +324,7 @@ RailStationInformationSnapshot build_rail_station_information(const rail::RailNe
                 if(!display.enabled || encounter.station_id!=anchors[i].station_id) continue;
                 const auto platform=stations[i]->layout==rail::RailStationLayout::CentralTenCar ?
                     encounter.track_index/2U:encounter.track_index;
-                if(platform!=anchors[i].platform) continue;
+                if(platform!=anchors[i].platform || (anchors[i].track_index>=0&&encounter.track_index!=static_cast<unsigned>(anchors[i].track_index))) continue;
                 if(display.status!=RailStationApproachStatus::Quiet &&
                     std::abs(display.distance_metres)<=std::abs(encounter.distance_metres)) continue;
                 display.status=encounter.stopping?RailStationApproachStatus::Stopping:RailStationApproachStatus::Through;
@@ -352,7 +353,7 @@ RailStationInformationSnapshot build_rail_station_information(const rail::RailNe
             for (std::size_t i = 0; i < count; ++i) {
                 if (!serves[i]) continue;
                 if (!valid) {
-                    invalid_binding[i] = invalid_binding[i] || serves_board(service, *stations[i], anchors[i].platform);
+                    invalid_binding[i] = invalid_binding[i] || serves_board(service, *stations[i], anchors[i].platform,nullptr,anchors[i].track_index);
                     continue;
                 }
                 const auto& pose = poses[vehicle];
@@ -360,7 +361,7 @@ RailStationInformationSnapshot build_rail_station_information(const rail::RailNe
                     if (row.station_id != anchors[i].station_id || !row.track_index) return false;
                     const auto platform = stations[i]->layout == rail::RailStationLayout::CentralTenCar ?
                         *row.track_index / 2U : *row.track_index;
-                    return platform == anchors[i].platform;
+                    return platform == anchors[i].platform && (anchors[i].track_index<0 || *row.track_index==static_cast<unsigned>(anchors[i].track_index));
                 });
                 if (estimate == timeline.end()) continue;
                 live_binding[i] = true;
@@ -425,17 +426,19 @@ std::vector<RailStationInformationAnchor> rail_station_information_anchors(const
     for (const auto& station : network.stations()) {
         // These reference boards belong to the ordinary surface Local modules.
         // An authored or civic station owns a different physical sign layout.
-        if (station.layout != rail::RailStationLayout::LocalThreeCar || station.document_revision.bound() ||
-            station.elevation_mode != rail::RailElevationMode::Surface || rail::rail_station_has_civic_concourse(station)) continue;
+        const bool central=station.layout==rail::RailStationLayout::CentralTenCar;
+        if ((!central && station.layout != rail::RailStationLayout::LocalThreeCar) || station.document_revision.bound() ||
+            station.elevation_mode != rail::RailElevationMode::Surface || (!central && rail::rail_station_has_civic_concourse(station))) continue;
         const double reach = rail::rail_station_spec(station).platform_length * .5 + 12.0;
         if (bounds && (station.x + reach < bounds->minimum_x || station.x - reach > bounds->maximum_x ||
             station.z + reach < bounds->minimum_y || station.z - reach > bounds->maximum_y)) continue;
-        const auto platforms = std::min(station.platforms, rail::rail_station_spec(station).platforms);
+        const auto platforms = central?4U:std::min(station.platforms, rail::rail_station_spec(station).platforms);
         for (unsigned platform = 0; platform < platforms; ++platform) {
-            const auto local = rail_station_information_anchor(station, platform);
+            const auto local = central?rail_station_central_information_anchor(station,platform):rail_station_information_anchor(station, platform);
             if (!local.valid) continue;
             RailStationInformationAnchor anchor;
-            anchor.station_id = station.id; anchor.platform = platform;
+            anchor.station_id = station.id; anchor.platform = central?platform/2:platform;
+            anchor.layout=station.layout;anchor.track_index=central?static_cast<int>(platform):-1;
             anchor.x = station.x; anchor.z = station.z;
             anchor.elevation = rail_station_information_formation_elevation(network, station, terrain) + local.roof_base_height;
             anchor.heading = network.station_heading_radians(station.id);
@@ -461,7 +464,7 @@ RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationS
     anchor.x+=c*anchor.along-s*anchor.lateral;
     anchor.z+=s*anchor.along+c*anchor.lateral;
     anchor.along=anchor.lateral=0.;
-    anchor.heading+=std::numbers::pi*.5;
+    if(anchor.layout!=rail::RailStationLayout::CentralTenCar)anchor.heading+=std::numbers::pi*.5;
         if (!(anchor.width > 0.0) || !std::isfinite(anchor.width)) continue;
         station_photo::Builder builder{mesh,anchor.x,anchor.elevation,anchor.z,anchor.heading,
             rail_station_sign_structure_marker};
@@ -507,7 +510,7 @@ RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationS
             const station_photo::Color line{board.line_color[0],board.line_color[1],board.line_color[2],1};
             const double stripe_u=anchor.along+face*(width*.5-.055);
             builder.box(stripe_u,plane+face*.003,2.795,.035,.002,.13,line,rail_station_display_surface);
-            text(board.line_name,-width*.225,2.87,width*.47,.125,white);
+            text(anchor.track_index<0?board.line_name:std::to_string(anchor.track_index+1)+"番線 "+board.line_name,-width*.225,2.87,width*.47,.125,white);
             text(board.direction,width*.265,2.87,width*.45,.105,white);
             // Passenger-facing priorities: time, destination and platform.
             // Technical train IDs and remarks stay in the information UI.
