@@ -33,6 +33,8 @@ SM_CONST StationMaterialWord station_material_mirror = 15U;
 SM_CONST StationMaterialWord station_material_roof_panel = 16U;
 SM_CONST StationMaterialWord station_material_corrugated_steel = 17U;
 SM_CONST StationMaterialWord station_material_brushed_metal = 20U;
+// Dynamic departure lettering only; coordinates are integer LED cells.
+SM_CONST StationMaterialWord station_material_led_matrix = 21U;
 
 SM_INLINE bool is_station_photo_material(StationMaterialWord traffic,
     StationMaterialWord profile, StationMaterialWord flags, StationMaterialWord material) {
@@ -73,6 +75,14 @@ SM_INLINE float station_material_band(float metres, float spacing, float halfWid
         station_material_pulse_integral(phase + aa * .5f, period, width) -
         station_material_pulse_integral(phase - aa * .5f, period, width)) / aa);
 }
+// Square diode apertures occupy 72% of each axis. Exact box integration
+// preserves 0.5184 average coverage instead of shimmering at subpixel scale.
+// Shared with CPU checks/previews; these do not validate DX12 rasterization.
+SM_INLINE float station_led_cell_coverage(float u,float v,float du,float dv) {
+    return station_material_band(u-.5f,1.f,.36f,du)*
+        station_material_band(v-.5f,1.f,.36f,dv);
+}
+
 
 // Stable lattice values interpolated with zero slope at cell boundaries.
 // Integer hashing avoids a repeated sine/checker rhythm in coarse aggregate.

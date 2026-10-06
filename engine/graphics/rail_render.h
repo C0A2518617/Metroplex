@@ -82,6 +82,7 @@ inline constexpr std::uint32_t rail_station_seated_marker = 1U << 19U;
 inline constexpr std::uint32_t rail_station_exchange_marker = 1U << 18U;
 inline constexpr std::uint32_t rail_station_civic_detail_marker = 1U << 22U;
 inline constexpr std::uint32_t rail_station_display_surface = 8U;
+inline constexpr std::uint32_t rail_station_led_matrix_surface = station_material_led_matrix;
 inline constexpr std::uint32_t rail_station_painted_metal_surface = 9U;
 inline constexpr std::uint32_t rail_station_wood_surface = 10U;
 // Untextured, non-emissive sign paint keeps the rail shader's matte finish.

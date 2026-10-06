@@ -2,6 +2,7 @@
 #include "engine/graphics/rail_station_information_anchor.h"
 #include "engine/graphics/rail_station_photo_details.h"
 #include "engine/ui/world_text.h"
+#include "engine/ui/led_text.h"
 #include "engine/game/game_session.h"
 
 #include <algorithm>
@@ -448,7 +449,7 @@ std::vector<RailStationInformationAnchor> rail_station_information_anchors(const
 
 RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationSnapshot& snapshot) {
     RoadRenderMesh mesh;
-    thread_local ui::WorldTextShapeCache text_cache;
+    thread_local ui::LedTextShapeCache text_cache;
     std::size_t emitted_runs = 0U;
     const station_photo::Color white{.86F,.94F,.94F,1}, amber{1.F,.70F,.29F,1},
         muted{.57F,.67F,.69F,1}, black{.006F,.010F,.016F,1};
@@ -465,8 +466,8 @@ RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationS
         station_photo::Builder builder{mesh,anchor.x,anchor.elevation,anchor.z,anchor.heading,
             rail_station_sign_structure_marker};
         const double width = anchor.width - .16;
-        // Aligned six-column proportions, the same on both faces. Header and
-        // cells shrink to fit their own boxes; Japanese names never spill.
+        // Three passenger-facing columns, identical on both faces. Dedicated
+        // cell typography stays within each box without sub-cell shrinking.
 
         for (double face : {-1.,1.}) {
             const double plane = anchor.lateral + face * station_information_face_depth;
@@ -475,29 +476,31 @@ RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationS
             auto text = [&](std::string_view label, double horizontal, double center_y,
                 double box_width, double box_height, station_photo::Color color) {
                 if (label.empty() || emitted_runs >= maximum_station_information_glyph_runs) return;
-                const auto& shape = text_cache.shape(ui::UiFontSystem::thread_instance(),label,ui::WorldTextDetail::Fine);
-                if (!(shape.width > 0.0) || shape.runs.empty()) return;
-                double low = std::numeric_limits<double>::max(), high = -low;
-                for (const auto& run : shape.runs) { low = std::min(low,run.y); high = std::max(high,run.y+run.height); }
-                const double scale = std::min(box_width/shape.width, box_height/std::max(1.0,high-low));
-                for (const auto& run : shape.runs) {
-                    if (emitted_runs++ >= maximum_station_information_glyph_runs) break;
-                    const double weight=.0012;
-                    const double left = horizontal + (run.x-shape.width*.5)*scale-weight;
-                    const double right = left+run.width*scale+2.*weight;
-                    const double bottom = center_y+(run.y-(low+high)*.5)*scale-weight;
-                    // From +lateral the baseline reads toward -along.
-                    const double sign = -face, v = anchor.lateral+face*station_information_text_depth;
-                    const auto before = mesh.vertices.size();
+                // The complete face shares a 4 mm matrix. Fit by integer font
+                // sizes; long labels ellipsize at 16 cells instead of becoming
+                // arbitrarily small. Origins, glyph advances and UVs are cells.
+                constexpr double pitch=.004;
+                const int columns=static_cast<int>(std::floor(box_width/pitch));
+                const int rows=static_cast<int>(std::floor(box_height/pitch));
+                const auto& shape=text_cache.shape(ui::UiFontSystem::thread_instance(),label,columns,rows);
+                if(shape.runs.empty())return;
+                const int origin_x=static_cast<int>(std::lround((horizontal+width*.5)/pitch-shape.width*.5));
+                const int origin_y=static_cast<int>(std::lround((center_y-station_information_panel_bottom)/pitch-shape.height*.5));
+                for(const auto& run:shape.runs) {
+                    if(emitted_runs++>=maximum_station_information_glyph_runs)break;
+                    const double gx=origin_x+run.x,gy=origin_y+run.y;
+                    const double left=gx*pitch-width*.5,right=left+run.width*pitch;
+                    const double bottom=station_information_panel_bottom+gy*pitch,top=bottom+run.height*pitch;
+                    const double sign=-face,v=anchor.lateral+face*station_information_text_depth;
+                    const auto before=mesh.vertices.size();
                     builder.face({station_photo::Point{anchor.along+sign*left,bottom,v},
-                        {anchor.along+sign*right,bottom,v},{anchor.along+sign*right,bottom+run.height*scale+2.*weight,v},
-                        {anchor.along+sign*left,bottom+run.height*scale+2.*weight,v}}, color,rail_station_display_surface);
-                    // Text uses two sides like the existing world labels. No
-                    // packed actor normals or emissive sign-body material.
-                    if (mesh.vertices.size() == before+4U) {
-                        const auto base = static_cast<std::uint32_t>(before);
+                        {anchor.along+sign*right,bottom,v},{anchor.along+sign*right,top,v},
+                        {anchor.along+sign*left,top,v}},color,rail_station_led_matrix_surface,
+                        {{{gx,gy},{gx+run.width,gy},{gx+run.width,gy+run.height},{gx,gy+run.height}}});
+                    if(mesh.vertices.size()==before+4U) {
+                        const auto base=static_cast<std::uint32_t>(before);
                         mesh.indices.insert(mesh.indices.end(),{base+2U,base+1U,base,base+3U,base+2U,base});
-                        for (auto i=before;i<mesh.vertices.size();++i) mesh.vertices[i].asset_material |= rail_name_text_marker;
+                        for(auto i=before;i<mesh.vertices.size();++i)mesh.vertices[i].asset_material|=rail_name_text_marker;
                     }
                 }
             };
@@ -508,7 +511,7 @@ RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationS
             text(board.direction,width*.265,2.87,width*.45,.105,white);
             // Passenger-facing priorities: time, destination and platform.
             // Technical train IDs and remarks stay in the information UI.
-            constexpr std::array<double,4U> columns{0.,.32,.82,1.};
+            constexpr std::array<double,4U> columns{0.,.36,.82,1.};
             constexpr std::array<std::string_view,3U> headings{"発車見込","行先","番線"};
             for(std::size_t column=0;column<3U;++column) {
                 const double cw=(columns[column+1]-columns[column])*width;
@@ -523,7 +526,12 @@ RoadRenderMesh build_rail_station_information_mesh(const RailStationInformationS
                     continue;
                 }
                 const auto& row=board.rows[row_index];
-                const std::array<std::string_view,3U> cells{row.time,row.destination,row.track};
+                // Keep the complete estimate legible at the physical cell
+                // pitch. The detailed UI retains its original DEP/ARR fields.
+                std::string passenger_time=row.time;
+                if(passenger_time.starts_with("DEP "))passenger_time.replace(0U,4U,"発");
+                else if(passenger_time.starts_with("ARR "))passenger_time.replace(0U,4U,"着");
+                const std::array<std::string_view,3U> cells{passenger_time,row.destination,row.track};
                 for(std::size_t column=0;column<3U;++column) {
                     const double cw=(columns[column+1]-columns[column])*width;
                     const double u=(columns[column]+columns[column+1]-1.)*.5*width;

@@ -1402,6 +1402,74 @@ void station_equipment_text(RoadRenderMesh& mesh, const char* text,
 
 #include "engine/graphics/rail_station_static_equipment.inc"
 
+// Static wayfinding is sign ink, not another electronic display. Keep the
+// Japanese label on the source-font path and draw the two simple pictograms
+// explicitly, so arrow/stair coverage does not depend on a symbol font.
+enum class StationRouteArrow { Forward, TurnLeft, TurnRight };
+
+void station_platform_route_label(RoadRenderMesh& mesh, unsigned platform, bool stairs,
+    StationRouteArrow arrow, double x, double z, double y, double heading,
+    double width, double height, const float* ink) {
+    const double unit=std::min(height,width/5.5);
+    const double tx=std::cos(heading),tz=std::sin(heading);
+    const auto polygon=[&](std::span<const std::array<double,2>> points) {
+        const auto first=static_cast<std::uint32_t>(mesh.vertices.size());
+        for(const auto& p:points) {
+            mesh.vertices.push_back({{static_cast<float>(x+tx*p[0]*unit),
+                static_cast<float>(y+p[1]*unit),static_cast<float>(z+tz*p[0]*unit)},
+                {ink[0],ink[1],ink[2],ink[3]},
+                {static_cast<float>(p[0]*unit),static_cast<float>(p[1]*unit)},0U,
+                rail_station_matte_sign_surface<<road_render_surface_shift,rail_name_text_marker});
+            mesh.structural_values.push_back(rail_station_visual_code);
+        }
+        for(std::uint32_t i=1;i+1U<points.size();++i)
+            mesh.indices.insert(mesh.indices.end(),{first,first+i,first+i+1U,
+                first+i+1U,first+i,first});
+    };
+    const auto stroke=[&](double ax,double ay,double bx,double by,double weight) {
+        const double length=std::hypot(bx-ax,by-ay);
+        const double px=-(by-ay)*weight/(2.*length),py=(bx-ax)*weight/(2.*length);
+        polygon(std::array<std::array<double,2>,4>{{
+            {ax+px,ay+py},{ax-px,ay-py},{bx-px,by-py},{bx+px,by+py}}});
+    };
+    // Fixed columns keep both portal rows aligned. The direct route leaves
+    // the stair column empty; no change-of-line/transfer claim is implied.
+    rail_name_text(mesh,platform==1U?"1番線":"2番線",x-tx*1.15*unit,z-tz*1.15*unit,
+        y,heading,3.0*unit,unit,ink,rail_station_visual_code,
+        rail_station_matte_sign_surface,0.,ui::WorldTextDetail::Fine);
+    if(stairs) {
+        constexpr double left=.62;
+        const auto step=[&](double ax,double ay,double bx,double by) {
+            stroke(left+ax,ay,left+bx,by,.060);
+        };
+        step(.02,.08,.28,.08);step(.28,.08,.28,.27);
+        step(.28,.27,.52,.27);step(.52,.27,.52,.46);
+        step(.52,.46,.76,.46);step(.76,.46,.76,.65);
+        step(.76,.65,.99,.65);
+        // A walking figure distinguishes stairs from a bare stepped line.
+        polygon(std::array<std::array<double,2>,8>{{
+            {left+.28,.81},{left+.28,.87},{left+.33,.92},{left+.39,.92},
+            {left+.44,.87},{left+.44,.81},{left+.39,.76},{left+.33,.76}}});
+        step(.37,.70,.29,.48);step(.37,.66,.55,.60);step(.55,.60,.67,.70);
+        step(.36,.66,.18,.55);step(.29,.48,.47,.37);step(.47,.37,.65,.37);
+        step(.29,.48,.20,.18);
+    }
+    constexpr double arrow_x=2.17;
+    if(arrow==StationRouteArrow::Forward) {
+        stroke(arrow_x,.12,arrow_x,.62,.11);
+        polygon(std::array<std::array<double,2>,3>{{
+            {arrow_x-.28,.57},{arrow_x+.28,.57},{arrow_x,.92}}});
+    } else {
+        const double turn=arrow==StationRouteArrow::TurnLeft?-1.:1.;
+        // First pass through the portal, then turn along the platform. A
+        // plain sideways arrow would instead point into the hall wall.
+        stroke(arrow_x-turn*.20,.10,arrow_x-turn*.20,.64,.11);
+        stroke(arrow_x-turn*.20,.64,arrow_x+turn*.13,.64,.11);
+        polygon(std::array<std::array<double,2>,3>{{
+            {arrow_x+turn*.10,.39},{arrow_x+turn*.10,.89},{arrow_x+turn*.43,.64}}});
+    }
+}
+
 // A single raised ticket hall controls both side platforms. Only its street
 // approach reaches ground; every bridge stair starts inside the paid boundary.
 // This is physical presentation, not a payment processor or passenger router.
@@ -1602,14 +1670,16 @@ void append_local_paid_station_access(RoadRenderMesh& mesh, const rail::RailStat
         case_part(4.53,hall_side*8.90,hall_floor+2.50,.06,1.50,.30,.012,metal);
         hall_part(4.493,8.90,hall_floor+2.53,.008,1.40,.24,face,rail_station_matte_sign_surface);
         if(lod==CorridorRenderLod::Near) {
-            const std::array<const char*,2> routes=hall_side>0?
-                std::array<const char*,2>{"2 DIRECT","1 VIA STAIRS"}:
-                std::array<const char*,2>{"1 DIRECT","2 VIA STAIRS"};
+            const unsigned direct_platform=hall_side<0?1U:2U;
+            // The stair mouth is at smaller u than the portal. In the hall's
+            // existing reader-facing basis this is right on +v, left on -v.
             for(unsigned row=0;row<2;++row)
-                rail_name_text(mesh,routes[row],station.x+tx*portal_u+nx*hall_side*7.265,
+                station_platform_route_label(mesh,row==0U?direct_platform:3U-direct_platform,
+                    row!=0U,row==0U?StationRouteArrow::Forward:
+                        hall_side>0?StationRouteArrow::TurnRight:StationRouteArrow::TurnLeft,
+                    station.x+tx*portal_u+nx*hall_side*7.265,
                     station.z+tz*portal_u+nz*hall_side*7.265,elevation+hall_floor+2.655-row*.135,
-                    heading+(hall_side>0?std::numbers::pi:0.),1.52,.115,label,
-                    rail_station_visual_code,rail_station_matte_sign_surface,0.,ui::WorldTextDetail::Fine);
+                    heading+(hall_side>0?std::numbers::pi:0.),1.52,.115,label);
             rail_name_text(mesh,"EXIT",station.x+tx*4.485+nx*hall_side*8.90,
                 station.z+tz*4.485+nz*hall_side*8.90,elevation+hall_floor+2.57,
                 heading-std::numbers::pi*.5,1.26,.20,label,
@@ -1747,12 +1817,12 @@ void append_local_paid_station_access(RoadRenderMesh& mesh, const rail::RailStat
             case_part(stair_bottom,v,hall_floor+2.32,.08,1.36,.31,.012,metal);
             part(stair_bottom+.047,v,hall_floor+2.35,.008,1.24,.25,face,rail_station_matte_sign_surface);
             if(lod==CorridorRenderLod::Near) {
-                const char* destination=side<0?"2 VIA STAIRS":"1 VIA STAIRS";
-                rail_name_text(mesh,destination,
+                // Both flights ascend straight ahead toward decreasing u;
+                // they lead over the bridge to the opposite side platform.
+                station_platform_route_label(mesh,side<0?2U:1U,true,StationRouteArrow::Forward,
                     station.x+tx*(stair_bottom+.055)+nx*v,
                     station.z+tz*(stair_bottom+.055)+nz*v,elevation+hall_floor+2.40,
-                    heading+std::numbers::pi*.5,1.14,.18,label,
-                    rail_station_visual_code,rail_station_matte_sign_surface,0.,ui::WorldTextDetail::Fine);
+                    heading+std::numbers::pi*.5,1.14,.18,label);
             }
             for(auto i=sign_first;i<mesh.vertices.size();++i)
                 mesh.vertices[i].asset_material|=rail_station_sign_structure_marker;

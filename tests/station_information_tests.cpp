@@ -1,5 +1,6 @@
 #include "engine/graphics/rail_station_information.h"
 #include "engine/ui/font.h"
+#include "engine/ui/led_text.h"
 #include "station_geometry_probe.h"
 
 #include <algorithm>
@@ -54,6 +55,58 @@ const graphics::RailStationInformationBoard& board(const graphics::RailStationIn
     const auto found=std::find_if(snapshot.boards.begin(),snapshot.boards.end(),[&](const auto& b) {
         return b.anchor.station_id==station&&b.anchor.platform==platform;
     });require(found!=snapshot.boards.end(),"board missing");return *found;
+}
+void led_matrix_cases() {
+    auto& font=ui::UiFontSystem::thread_instance();
+    ui::LedTextShapeCache cache;
+    for(const auto label:{"中央線","発車見込","行先","番線","新宿高輪鬱駅","ÅÉgjpq"}) {
+        for(int rows:{16,24,32}) {
+            const auto& shape=cache.shape(font,label,360,rows);
+            require(!shape.runs.empty()&&shape.width<=360&&shape.height==rows,"LED glyph ink missing or clipped by metrics");
+            int low=rows,high=0;std::size_t cells=0;
+            for(const auto& r:shape.runs) {
+                require(r.x>=0&&r.y>=0&&r.width>0&&r.height>0&&r.x+r.width<=shape.width&&r.y+r.height<=rows,
+                    "LED run escaped integer-cell canvas");
+                low=std::min(low,r.y);high=std::max(high,r.y+r.height);
+                cells+=static_cast<std::size_t>(r.width*r.height);
+            }
+            require(low<=1&&high>=rows-1,"LED ink bounds lost upper/lower strokes");
+            require(shape.runs.size()<cells,"LED geometry emits every diode separately");
+            const auto* before=&shape;
+            require(&cache.shape(font,label,360,rows)==before,"LED label cache miss for identical content");
+        }
+    }
+    for(const auto time:{"発~0:20","着~125:45","発~6000:00","着--"})
+        require(!cache.shape(font,time,120,37).truncated,"passenger time was shortened by LED cell fitting");
+    const auto& long_label=cache.shape(font,"新中央国際空港連絡特別快速乗換案内東口南口北口終着駅",100,24);
+    require(long_label.truncated&&long_label.em==16&&long_label.width<=100,"LED long label shrinks below readable minimum or spills");
+    require(cache.shape(font,"中央",8,8).runs.empty(),"LED undersized cell box accepted unreadable glyphs");
+    for(int i=0;i<160;++i)(void)cache.shape(font,"中央"+std::to_string(i),180,24);
+    require(cache.retained_labels()<=ui::LedTextShapeCache::max_labels&&cache.retained_runs()<=ui::LedTextShapeCache::max_runs,
+        "LED shape cache unbounded");
+    using graphics::station_led_cell_coverage;
+    require(station_led_cell_coverage(.5F,.5F,.01F,.01F)>.99F,"LED center is dark");
+    require(station_led_cell_coverage(0.F,.5F,.01F,.01F)<.01F,"LED gap remains solid lettering");
+    require(std::abs(station_led_cell_coverage(.23F,.72F,2.F,3.F)-.5184F)<.0001F,"LED minification loses average coverage");
+    for(int i=-10;i<30;++i) {
+        const float u=static_cast<float>(i)*.13F;
+        require(std::abs(station_led_cell_coverage(u,.33F,.3F,.4F)-station_led_cell_coverage(u+1.F,.33F,.3F,.4F))<.00001F,
+            "LED filtering loses periodic cell phase");
+    }
+    Fixture f;auto b=board(f.snapshot(),f.ids[0]);b.approach.enabled=false;b.boarding_marks.valid=false;
+    graphics::RailStationInformationSnapshot isolated;isolated.boards.push_back(b);
+    const auto mesh=graphics::build_rail_station_information_mesh(isolated);
+    std::size_t matrix_vertices=0;
+    for(const auto& v:mesh.vertices)if(v.asset_material&graphics::rail_name_text_marker) {
+        require((v.road_flags>>graphics::road_render_surface_shift&255U)==graphics::rail_station_led_matrix_surface,
+            "departure glyph retained solid display material");
+        for(const float uv:v.road_coordinates)require(std::abs(uv-std::round(uv))<.0001F,"departure glyph UV not panel-cell aligned");
+        ++matrix_vertices;
+    }
+    require(matrix_vertices>0&&matrix_vertices<=4U*graphics::maximum_station_information_glyph_runs,"LED mesh run bound violated");
+    require(graphics::rail_station_information_anchors(f.network,nullptr,nullptr,graphics::CorridorRenderLod::Medium).empty(),
+        "LED detail leaked into Medium LOD");
+    std::cout<<"LED matrix: integer cells, Japanese/Latin ink bounds, merged runs, bounded cache, UV/material and filtered gaps passed\n";
 }
 void passenger_orientation_cases() {
     Fixture f;
@@ -412,6 +465,6 @@ void directional_mark_cases() {
     }
 }
 }
-int main() { try { passenger_orientation_cases();passenger_sightline_cases();prediction_cases();bounded_and_cache_cases();two_row_cases();accelerated_refresh_cases();legacy_track_cases();directional_mark_cases();
+int main() { try { led_matrix_cases();passenger_orientation_cases();passenger_sightline_cases();prediction_cases();bounded_and_cache_cases();two_row_cases();accelerated_refresh_cases();legacy_track_cases();directional_mark_cases();
     std::cout<<"Live station information and directional boarding marks passed\n";
 } catch(const std::exception& error) { std::cerr<<error.what()<<'\n';return 1; } }

@@ -28,6 +28,52 @@ Primitive member(const std::vector<Primitive>&parts,Box bounds,std::string label
     const Primitive* found=nullptr;for(const auto&p:parts)if(same_bounds(p.bounds,bounds)){require(!found,label+" is duplicated");found=&p;}
     require(found,label+" missing or does not have its physical cross-section");return *found;
 }
+void check_platform_route(const std::vector<Triangle>&ink,const std::string&text,bool stairs,int turn,
+    unsigned horizontal_axis,double horizontal_sign,double center,double baseline,double unit,
+    const std::string&label){
+    std::vector<Triangle> glyphs,pictogram;std::vector<std::array<Point,3>> screen;
+    for(const auto&t:ink){
+        std::array<Point,3> points{};double maximum_x=-1e9;
+        for(unsigned i=0;i<3;++i){
+            points[i]={(t.p[i][horizontal_axis]-center)*horizontal_sign/unit,
+                (t.p[i][1]-baseline)/unit,0.};maximum_x=std::max(maximum_x,points[i][0]);
+            require(std::abs(points[i][0])<2.75&&points[i][1]>-.10&&points[i][1]<1.,
+                label+" ink escaped its original sign inset");
+        }
+        if(maximum_x<.5)glyphs.push_back(t);
+        else if(maximum_x<1.70)pictogram.push_back(t);
+        screen.push_back(points);
+    }
+    // Preserve the source-atlas comparison, including asymmetric Japanese
+    // strokes and counters, independently of the new pictogram columns.
+    check_source_text(glyphs,text,horizontal_axis,horizontal_sign,label);
+    const auto painted=[&](double x,double y){
+        for(const auto&p:screen){
+            const double ax=p[0][0],ay=p[0][1],bx=p[1][0],by=p[1][1],cx=p[2][0],cy=p[2][1];
+            const double d=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);if(std::abs(d)<1e-10)continue;
+            const double a=((by-cy)*(x-cx)+(cx-bx)*(y-cy))/d,b=((cy-ay)*(x-cx)+(ax-cx)*(y-cy))/d;
+            if(a>=-1e-4&&b>=-1e-4&&a+b<=1.0001)return true;
+        }
+        return false;
+    };
+    if(stairs){
+        require(!pictogram.empty()&&painted(.76,.08)&&painted(1.02,.27)&&painted(1.26,.46)&&
+            painted(1.49,.65)&&painted(.98,.84)&&painted(.95,.59)&&
+            !painted(.70,.84)&&!painted(1.49,.30),label+" lost its upright walking/stair pictogram");
+    }else require(pictogram.empty(),label+" falsely sends the direct platform route up stairs");
+    constexpr double arrow_x=2.17;
+    if(turn==0){
+        require(painted(arrow_x,.20)&&painted(arrow_x,.88)&&painted(arrow_x+.18,.62)&&
+            !painted(arrow_x+.18,.20)&&!painted(arrow_x+.25,.85),
+            label+" forward/up arrow is missing, reversed or malformed");
+    }else{
+        const double direction=static_cast<double>(turn);
+        require(painted(arrow_x-direction*.20,.20)&&painted(arrow_x-direction*.20,.64)&&
+            painted(arrow_x+direction*.38,.64)&&!painted(arrow_x-direction*.38,.64)&&
+            !painted(arrow_x+direction*.20,.20),
+            label+" turn arrow does not pass through the portal then point toward the real stair mouth");
+    }
+}
 void check_wayfinding(const MeshProbe&probe,const rail::RailStation&s,graphics::CorridorRenderLod lod){
     if(lod==graphics::CorridorRenderLod::Far)return;
     const double side=(s.id&1U)?1.:-1.;
@@ -53,11 +99,15 @@ void check_wayfinding(const MeshProbe&probe,const rail::RailStation&s,graphics::
         if(std::abs(t.bounds.low[0]+5.545)<epsilon&&std::abs(t.bounds.high[0]+5.545)<epsilon)
             stairs[t.bounds.low[2]<0?0:1].push_back(t);
     }
-    check_source_text(portal[0],side>0?"2 DIRECT":"1 DIRECT",0,-side,"direct platform portal label");
-    check_source_text(portal[1],side>0?"1 VIA STAIRS":"2 VIA STAIRS",0,-side,"opposite platform portal label");
+    check_platform_route(portal[0],side>0?"2番線":"1番線",false,0,0,-side,-2.50,deck+2.655,.115,
+        "direct platform portal label");
+    check_platform_route(portal[1],side>0?"1番線":"2番線",true,side>0?1:-1,0,-side,-2.50,deck+2.520,.115,
+        "opposite platform portal label");
     check_source_text(exit,"EXIT",2,-1,"street exit label");
-    check_source_text(stairs[0],"2 VIA STAIRS",2,1,"negative platform stair destination");
-    check_source_text(stairs[1],"1 VIA STAIRS",2,1,"positive platform stair destination");
+    check_platform_route(stairs[0],"2番線",true,0,2,1.,-5.87,deck+2.40,.18,
+        "negative platform stair destination");
+    check_platform_route(stairs[1],"1番線",true,0,2,1.,5.87,deck+2.40,.18,
+        "positive platform stair destination");
 }
 void check_frame(const graphics::RoadRenderMesh&mesh,const rail::RailStation&s,double angle,graphics::CorridorRenderLod lod){
     const MeshProbe probe(mesh,s,angle);const auto parts=primitives(mesh,s,angle);check_wayfinding(probe,s,lod);

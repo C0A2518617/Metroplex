@@ -2487,6 +2487,15 @@ float4 shadeSurface(PixelInput input) {
             const float ledCoverage = lerp(ledDots, .72f, saturate(ledFootprint));
             lit += input.color.rgb * lerp(.38f, .62f, nightFactor) * ledCoverage;
         }
+        if (input.traffic == 29U && stationSurface == station_material_led_matrix &&
+                (input.assetMaterial & (1U << 16U)) != 0U) {
+            // Cell-aligned merged glyph spans carry panel-cell UVs. Dark gaps
+            // replace the solid stroke, not merely an additive dot overlay.
+            const float coverage=station_led_cell_coverage(input.roadCoordinates.x,
+                input.roadCoordinates.y,fwidth(input.roadCoordinates.x),fwidth(input.roadCoordinates.y));
+            lit=lerp(float3(.006f,.010f,.016f),
+                input.color.rgb*lerp(.85f,1.15f,nightFactor),coverage);
+        }
         if (input.traffic == 29U && nightFactor > 0.01f) {
             // Station lighting is deliberately component-scoped. Platform
             // strips, occupied glazing and civic signage carry distinct
