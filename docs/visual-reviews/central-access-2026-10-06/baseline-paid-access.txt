@@ -1,0 +1,1 @@
+length=65.000000 angle=0.000000 side=1 lod=0: IC reader label has no actual glyph triangles

@@ -1,0 +1,16 @@
+{
+  "before": [
+    "vertices=32176 triangles=37728 median_ms=0.819042 p95_ms=1.14333",
+    "vertices=32176 triangles=37728 median_ms=0.872702 p95_ms=1.82221",
+    "vertices=32176 triangles=37728 median_ms=0.885571 p95_ms=1.3585",
+    "vertices=32176 triangles=37728 median_ms=0.77719 p95_ms=1.2179",
+    "vertices=32176 triangles=37728 median_ms=0.914163 p95_ms=1.88187"
+  ],
+  "after": [
+    "vertices=33984 triangles=40440 median_ms=0.992459 p95_ms=1.36692",
+    "vertices=33984 triangles=40440 median_ms=0.978338 p95_ms=1.1942",
+    "vertices=33984 triangles=40440 median_ms=1.10005 p95_ms=3.82414",
+    "vertices=33984 triangles=40440 median_ms=0.998197 p95_ms=1.18673",
+    "vertices=33984 triangles=40440 median_ms=0.861244 p95_ms=1.15425"
+  ]
+}

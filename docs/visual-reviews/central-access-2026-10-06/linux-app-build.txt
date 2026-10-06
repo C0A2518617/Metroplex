@@ -1,0 +1,21 @@
+[0/2] Re-checking globbed directories...
+[1/11] cd /workspace/Metroplex/build/release && /workspace/build-tools/cmake/data/bin/cmake -E make_directory /workspace/Metroplex/build/release/bin/assets/models && /workspace/build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/models /workspace/Metroplex/build/release/bin/assets/models
+[2/11] cd /workspace/Metroplex/build/release && /workspace/build-tools/cmake/data/bin/cmake -DROOT=/workspace/Metroplex -DOUTPUT=/workspace/Metroplex/build/release/generated/build_identity.h -DEDITION=Full -DSTEAM=OFF -DWEB_UI=OFF -DCONFIGURATION=Release -P /workspace/Metroplex/scripts/write_build_identity.cmake
+[3/11] Linking CXX executable bin/metroplex_asset_compiler
+[4/11] Building CXX object CMakeFiles/metroplex_steam.dir/engine/platform/steam/steam_runtime.cpp.o
+[5/11] Linking CXX static library lib/libmetroplex_steam.a
+[6/11] Compiling selected Tabler SVGs into the Metroplex UI icon atlas
+compiled UI icon atlas /workspace/Metroplex/build/release/generated/assets/ui/icons/metroplex_ui_icons.masset
+icons=75 entries=375 atlas=512x1024 pages=1 pixel_bytes=524288 asset_bytes=530336 content_hash=14646205233663215287
+[7/11] Generating bin/assets/ui/icons/metroplex_ui_icons.masset
+[8/11] cd /workspace/Metroplex/build/release && /workspace/build-tools/cmake/data/bin/cmake -E make_directory /workspace/Metroplex/build/release/bin/assets && /workspace/build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/buildings /workspace/Metroplex/build/release/bin/assets/buildings && /workspace/build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/materials /workspace/Metroplex/build/release/bin/assets/materials && /workspace/build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/textures /workspace/Metroplex/build/release/bin/assets/textures && /workspace/build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/projects /workspace/Metroplex/build/release/bin/assets/projects && /workspace/build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/published /workspace/Metroplex/build/release/bin/assets/published && /workspace/build-tools/cmake/data/bin/cmake -DGEODATA_ROOT=/workspace/Metroplex/assets_source/geodata -DMANIFEST=/workspace/Metroplex/assets_source/geodata/required_runtime_files.txt -P /workspace/Metroplex/scripts/verify_required_geodata.cmake && /workspace/build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/geodata /workspace/Metroplex/build/release/bin/assets/geodata && /workspace/build-tools/cmake/data/bin/cmake -DGEODATA_ROOT=/workspace/Metroplex/build/release/bin/assets/geodata -DMANIFEST=/workspace/Metroplex/assets_source/geodata/required_runtime_files.txt -P /workspace/Metroplex/scripts/verify_required_geodata.cmake && /workspace/build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/audio /workspace/Metroplex/build/release/bin/assets/audio && /workspace/build-tools/cmake/data/bin/cmake -E copy_directory /workspace/Metroplex/assets_source/voicevox /workspace/Metroplex/build/release/bin/assets/voicevox
+[9/11] Building CXX object CMakeFiles/metroplex.dir/engine/app/main.cpp.o
+FAILED: [code=1] CMakeFiles/metroplex.dir/engine/app/main.cpp.o 
+/usr/bin/c++  -I/workspace/Metroplex/build/release/generated -I/workspace/Metroplex -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -MD -MT CMakeFiles/metroplex.dir/engine/app/main.cpp.o -MF CMakeFiles/metroplex.dir/engine/app/main.cpp.o.d -o CMakeFiles/metroplex.dir/engine/app/main.cpp.o -c /workspace/Metroplex/engine/app/main.cpp
+In file included from /workspace/Metroplex/engine/app/diagnostic_city_input.h:3,
+                 from /workspace/Metroplex/engine/app/main.cpp:10:
+/workspace/Metroplex/engine/platform/windows/win32_window.h:3:10: fatal error: Windows.h: No such file or directory
+    3 | #include <Windows.h>
+      |          ^~~~~~~~~~~
+compilation terminated.
+ninja: build stopped: subcommand failed.
