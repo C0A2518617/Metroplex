@@ -1,4 +1,5 @@
 #include "engine/building/direct_construction.h"
+#include "engine/graphics/townhouse_lot.h"
 #include "engine/app/direct_construction_tool.h"
 #include "engine/placement/placement_solver.h"
 #include "engine/persistence/building_save.h"
@@ -44,6 +45,57 @@ int main() { try {
             state.category != ui::BuildCategory::Zoning,"stale rail/utility/zoning assists remain active");
     }
     assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins();
+    const auto house_asset = std::find_if(catalog.assets().begin(),catalog.assets().end(),[](const auto& a) {
+        return a.revision.id == assets::make_test_asset_uuid(0x47524F5741424C45ULL+44ULL);
+    });
+    require(house_asset != catalog.assets().end(),"house44 exists");
+    const auto house = *building::direct_building_spec(*house_asset);
+    require(house.completed_townhouse && house.width == 8.2 && house.depth == 8.2 &&
+        std::abs(house.base_cost-73.964)<1e-6,"finished property pricing");
+    for (double rotation : {0.,std::numbers::pi*.5,std::numbers::pi,.37}) {
+        building::ParcelBuildingSystem lots(1); lots.set_growable_asset_catalog(&catalog);
+        const building::ParcelFootprint property{20,30,house.width,house.depth,rotation};
+        int paid=0;
+        const auto place=[&] { return building::commit_direct_building(lots,catalog,
+            building::direct_building_key(house.revision),property,0,1,1,1,house.base_cost,1000,1,
+            [] {return true;},[&](double cost){++paid;return cost==house.base_cost;}); };
+        const auto ref=place(); require(ref.id && paid==1 && lots.validate_invariants(),"compact commit");
+        require(!place().id && paid==1,"whole property duplicate rejection");
+        const auto entity=*lots.find(ref); const auto parcel=*lots.find(entity.parcel);
+        const auto binding=*lots.asset_binding(ref.id);
+        require(binding.scale==1 && binding.offset_x==-1.15F && binding.offset_z==.4F &&
+            entity.variation_seed==45,"finished layout identity");
+        graphics::ParcelLifeDressingContext ctx; ctx.building_mesh_present=true;
+        ctx.building_occupancy=building::fitted_building_occupancy_footprint(property,4.6,7.4,
+            binding.scale,binding.offset_x,binding.offset_z);
+        ctx.ground_boundary=graphics::parcel_ground::corners(property);
+        ctx.sample_ground_height=[](double,double){return 0.F;}; ctx.townhouse_house_height=0;
+        require(std::abs(ctx.building_occupancy->width-4.6)<1e-6,"unit scale house");
+        const auto plan=graphics::plan_townhouse_lot(parcel,ctx);
+        require(plan.approach && plan.shed && plan.shed_access && !plan.boundaries.empty() && !plan.parking,
+            "finished normal-game lot without fake vehicle access");
+        const auto r=*plan.shed;
+        const auto family=graphics::townhouse_household::plan(parcel,ctx,entity.variation_seed,
+            std::array<double,4>{r.x0,r.z0,r.x1,r.z1});
+        require(std::any_of(family.begin(),family.end(),[](const auto& p){
+            return p.kind==graphics::townhouse_household::Kind::Bicycle;}),"cycling household inside rotated property");
+        ctx.surface_only=true;
+        require(graphics::townhouse_household::plan(parcel,ctx,45,{}).empty(),"distance LOD preserved");
+        std::vector<std::uint8_t> encoded; building::ParcelBuildingPersistentState decoded;
+        require(persistence::encode_building_state(lots.capture_persistent_state(),encoded) &&
+            persistence::decode_building_state(encoded,decoded),"compact serialization");
+        building::ParcelBuildingSystem roundtrip(1);
+        require(roundtrip.restore_persistent_state(decoded) && roundtrip.validate_invariants() &&
+            roundtrip.asset_binding(ref.id)->offset_x==binding.offset_x &&
+            roundtrip.find(ref)->variation_seed==45 &&
+            roundtrip.find(roundtrip.find(ref)->parcel)->footprint.rotation==rotation,"compact save identity");
+        auto forged=decoded; forged.asset_bindings.front().player_placed=false; forged.metrics.state_hash=0;
+        require(!roundtrip.restore_persistent_state(forged),"compact exception requires paid binding");
+        require(roundtrip.demolish(ref) && roundtrip.validate_invariants(),"compact demolition");
+        const auto demolished=roundtrip.capture_persistent_state();
+        require(roundtrip.restore_persistent_state(demolished) && roundtrip.restore_persistent_state(decoded),
+            "compact demolished save and undo");
+    }
     const auto spec = *building::direct_building_spec(catalog.assets().front());
     const auto key = building::direct_building_key(spec.revision);
     building::ParcelBuildingSystem world(1); world.set_growable_asset_catalog(&catalog);

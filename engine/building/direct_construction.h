@@ -16,6 +16,9 @@ struct DirectBuildingSpec {
     double width = 0, depth = 0;
     std::uint16_t floors = 0;
     double base_cost = 0;
+    bool completed_townhouse = false;
+    float offset_x = 0, offset_z = 0;
+    std::uint64_t household_seed = 0;
 };
 inline std::string direct_building_key(const assets::AssetRevision& revision) {
     return assets::to_string(revision.id) + ":" + std::to_string(revision.revision);
@@ -39,6 +42,17 @@ inline std::optional<DirectBuildingSpec> direct_building_spec(const assets::Publ
     // Metres; preserve the authored body at scale 1 inside a minimum 120 m² lot.
     s.width = std::max(10.0, double(m.footprint_width));
     s.depth = std::max(12.0, double(m.footprint_depth));
+    // Existing finished house44 study: real-size house, full property bounds,
+    // left-aligned body and cycling household. Existing bindings persist these
+    // values; older placed houses retain their previous geometry and seed.
+    s.completed_townhouse = s.use == BuildingUse::Residential && s.density == DevelopmentDensity::Low &&
+        asset.revision.id == assets::make_test_asset_uuid(0x47524F5741424C45ULL + 44ULL) &&
+        asset.document.provenance.find("townhouse frontage v1") != std::string::npos &&
+        std::abs(m.footprint_width - 4.6) < .001 && std::abs(m.footprint_depth - 7.4) < .001;
+    if (s.completed_townhouse) {
+        s.width = s.depth = 8.2; s.offset_x = -1.15F; s.offset_z = .4F;
+        s.household_seed = 45; // nonzero, family 0 (bicycle), persisted verbatim
+    }
     // Same floor-area/density cost model as natural development, at neutral
     // materials availability. Units: game currency per m² of floor area.
     // Runtime applies the existing difficulty/event/economy multipliers once.
