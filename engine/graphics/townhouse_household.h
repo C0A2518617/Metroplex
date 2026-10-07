@@ -56,23 +56,53 @@ struct Builder {
     }
 };
 enum class Kind {Bicycle,Delivery,Umbrella,Water,Laundry,Pot,Can,Cleaning,Outlet,Key};
-struct Placement {Kind kind;P origin,lo,hi;};
+struct Placement {Kind kind;P origin,lo,hi;double anchor=0,support=0;};
 inline std::vector<Placement> plan(const building::ParcelRecord& parcel,const ParcelLifeDressingContext& ctx,
-    std::uint64_t seed,std::optional<std::array<double,4>> shed) {
+    std::uint64_t seed,std::optional<std::array<double,4>> shed,float ground_y=0) {
     std::vector<Placement> result;if(!ctx.building_occupancy||!ctx.building_mesh_present||ctx.surface_only||!std::isfinite(ctx.detail_density)||ctx.detail_density<=0)return result;
     const auto& f=*ctx.building_occupancy;
     // Physical-size fixed household study. Do not shrink real bicycles to fit scaled buildings.
     if(std::abs(f.width-4.6)>.01||std::abs(f.depth-7.4)>.01)return result;
     const double c=std::cos(f.rotation),s=std::sin(f.rotation);const auto boundary=parcel_ground::corners(parcel.footprint);
+    const auto height=[&](double x,double z) {
+        // Match the float world positions used by the actual terrain-following shed boxes.
+        return ctx.sample_ground_height ? static_cast<double>(ctx.sample_ground_height(
+            static_cast<float>(f.center_x+x*c-z*s),static_cast<float>(f.center_z+x*s+z*c))) : ground_y;
+    };
+    const double house=ctx.townhouse_house_height.value_or(ground_y);
+    // The shed is vertex-grounded. A rigid lock / clip cannot follow a warped wall;
+    // require its complete host and the adjacent tool support to be level to 1 mm.
+    std::optional<double> shed_height;
+    if(shed) {
+        const auto r=*shed;double low=1e30,high=-1e30;
+        for(int iz=0;iz<=8;++iz)for(int ix=0;ix<=8;++ix) {
+            const double y=height(r[0]-.15+(r[2]-r[0]+.15)*ix/8,r[1]+(r[3]-r[1]) * iz/8);
+            if(!std::isfinite(y)){low=-1e30;high=1e30;}else{low=std::min(low,y);high=std::max(high,y);}
+        }
+        if(high-low<=.001)shed_height=height((r[0]+r[2])*.5,r[3]);
+    }
     const auto put=[&](Kind kind,P o,P lo,P hi) {
         const auto minimum=add(o,lo),maximum=add(o,hi);
         double low=1e30,high=-1e30;
         for(int iz=0;iz<=4;++iz)for(int ix=0;ix<=4;++ix){double x=minimum[0]+(maximum[0]-minimum[0])*ix/4,z=minimum[2]+(maximum[2]-minimum[2])*iz/4;
             parcel_ground::Point p{f.center_x+x*c-z*s,f.center_z+x*s+z*c};
             if(!parcel_ground::contains(boundary,p)||(!ctx.ground_boundary.empty()&&!parcel_ground::contains(ctx.ground_boundary,p)))return;
-            if(ctx.sample_ground_height){const double y=ctx.sample_ground_height(p[0],p[1]);if(!std::isfinite(y))return;low=std::min(low,y);high=std::max(high,y);}}
+            if(ctx.sample_ground_height){const double y=height(x,z);if(!std::isfinite(y))return;low=std::min(low,y);high=std::max(high,y);}}
         if(ctx.sample_ground_height&&high-low>.035)return;
-        result.push_back({kind,o,minimum,maximum});
+        const bool shed_mounted=kind==Kind::Key||kind==Kind::Cleaning;
+        const bool ground_standing=kind==Kind::Pot||kind==Kind::Can;
+        const double support=height(o[0],o[2]);
+        double anchor=house;
+        if(shed_mounted) {if(!shed_height)return;anchor=*shed_height;}
+        else if(ground_standing) anchor=support;
+        else if(ctx.sample_ground_height&&!ctx.townhouse_house_height)return;
+        // Rigid ground supports (including the reel) do not conform to slopes.
+        if((ground_standing||kind==Kind::Water||kind==Kind::Cleaning)&&ctx.sample_ground_height&&high-low>.001)return;
+        if(!std::isfinite(anchor)||!std::isfinite(support))return;
+        if(kind==Kind::Cleaning && std::abs(support-anchor)>.001)return;
+        // The fixed hose has limited reach; omit this combined fixture on a tall plinth.
+        if(kind==Kind::Water && std::abs(support-anchor)>.10)return;
+        result.push_back({kind,o,minimum,maximum,anchor,support});
     };
     const auto family=seed%3;
     if(family==0)put(Kind::Bicycle,{.90,.08,3.36},{-.88,0,-.23},{.90,1.10,.23});
@@ -141,10 +171,12 @@ inline void umbrella(Builder& b) {
     for(unsigned i=0;i<6;++i){const double a=tau*i/6;b.tube({.025,.12,.015},{.025+.026*std::cos(a),.68,.015+.026*std::sin(a)},.009,{.29F,.35F,.40F,1});}
     b.ring({.025,.84,.015},{1,0,0},{0,1,0},.038,.009,dark,12,0,3.9);
 }
-inline void water(Builder& b) {
+inline void water(Builder& b,double support) {
+    const double house=b.ground;
     b.box({.013,.68,.22},{.026,.10,.10},metal);
     b.tube({.02,.68,.22},{.13,.68,.22},.019,silver);b.tube({.13,.68,.22},{.13,.62,.22},.019,silver);
     b.tube({.07,.69,.22},{.07,.77,.22},.010,silver);b.tube({.07,.77,.17},{.07,.77,.27},.009,silver);
+    b.ground=support;
     // Reel axle points out from wall. Open cheeks, coiled hose and crank.
     b.box({.21,.075,-.35},{.31,.045,.36},dark);
     for(double z:{-.49,-.21})b.tube({.21,.10,z},{.21,.32,-.35},.014,cream);
@@ -154,7 +186,8 @@ inline void water(Builder& b) {
     const unsigned turns=b.near?7:3;
     for(unsigned i=0;i<turns;++i)b.ring({.10+.21*i/std::max(1U,turns-1),.32,-.35},{0,1,0},{0,0,1},.155,.012,green,b.near?20:10);
     b.tube({.38,.32,-.35},{.38,.43,-.35},.012,silver);b.tube({.38,.43,-.35},{.45,.43,-.35},.021,dark);
-    for(auto ends:{std::array<P,2>{{{.13,.62,.22},{.15,.30,.18}}},{{{.15,.30,.18},{.14,.10,-.04}}},{{{.14,.10,-.04},{.10,.19,-.29}}}})b.tube(ends[0],ends[1],.012,green);
+    for(auto ends:{std::array<P,2>{{{.13,.62+house-support,.22},{.15,.30,.18}}},{{{.15,.30,.18},{.14,.10,-.04}}},{{{.14,.10,-.04},{.10,.19,-.29}}}})b.tube(ends[0],ends[1],.012,green);
+    b.ground=house;
     b.box({.027,.42,.23},{.038,.16,.09},dark); // clipped spray nozzle at tap
 }
 inline void laundry(Builder& b,bool clothes) {
@@ -207,12 +240,12 @@ inline void cleaning(Builder& b) {
 }
 inline std::size_t append(RoadRenderMesh& mesh,const building::ParcelRecord& parcel,const ParcelLifeDressingContext& ctx,
     float ground_y,std::uint64_t seed,std::optional<std::array<double,4>> shed) {
-    const auto placements=plan(parcel,ctx,seed,shed);if(placements.empty())return 0;
-    const auto& f=*ctx.building_occupancy;const double g=ctx.sample_ground_height?ctx.sample_ground_height(f.center_x,f.center_z):ground_y;
-    Builder b{mesh,f,g,{},0,ctx.detail_density>=.75F};
-    for(const auto& p:placements){b.origin=p.origin;switch(p.kind) {
+    const auto placements=plan(parcel,ctx,seed,shed,ground_y);if(placements.empty())return 0;
+    const auto& f=*ctx.building_occupancy;
+    Builder b{mesh,f,0,{},0,ctx.detail_density>=.75F};
+    for(const auto& p:placements){b.origin=p.origin;b.ground=p.anchor;switch(p.kind) {
         case Kind::Bicycle:bicycle(b);break;case Kind::Delivery:delivery(b);break;case Kind::Umbrella:umbrella(b);break;
-        case Kind::Water:water(b);break;case Kind::Laundry:laundry(b,seed%3==1);break;case Kind::Pot:pot(b);break;
+        case Kind::Water:water(b,p.support);break;case Kind::Laundry:laundry(b,seed%3==1);break;case Kind::Pot:pot(b);break;
         case Kind::Can:can(b);break;case Kind::Cleaning:cleaning(b);break;
         case Kind::Outlet:b.box({.015,.075,0},{.03,.15,.12},cream);b.box({.035,.09,0},{.04,.115,.135},metal);b.box({.043,.025,0},{.015,.018,.035},dark);break;
         case Kind::Key:b.box({0,.025,.0035},{.025,.042,.007},silver);b.box({0,.026,.0075},{.004,.012,.001},dark);break;

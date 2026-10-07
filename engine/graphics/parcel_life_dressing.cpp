@@ -2129,6 +2129,8 @@ const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
     mix(context.surface_only);
     mix(context.landscaped_backland);
     mix(context.townhouse_frontage);
+    mix(context.townhouse_house_height.has_value());
+    if(context.townhouse_house_height) mix(std::bit_cast<std::uint32_t>(*context.townhouse_house_height));
     mix(context.townhouse_vehicle_access);
     mix(context.building_occupancy.has_value());
     mix(context.entrance_local.has_value());

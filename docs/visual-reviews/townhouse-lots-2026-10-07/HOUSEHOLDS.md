@@ -145,3 +145,34 @@ supported Library writeback; this commit does not claim a new Library version.
   sets and closeups; CPU preview, static laundry, unit-scale layouts.
 
 The SHA-256 values above identify the exact published PNG bytes.
+
+
+## Terrain anchor correction
+
+Wall-mounted fittings and the bicycle/delivery/umbrella fixtures on the authored
+pad now share the actual house foundation placement, supplied by both runtime
+dressing paths using the fitted building footprint. Shed lock and tool clips use
+the shed plateau; gardening props and the hose reel use their local support. The
+tap stays on the house wall while its hose connects to the ground-supported reel.
+House placement changes invalidate the dressing cache.
+
+This remains a bounded fixed-layout prototype: rigid shed attachments and ground
+props require level support within 1 mm; unsupported slopes omit those items. A
+missing foundation anchor omits house-mounted props on terrain. The combined tap
+and reel is omitted when the support differs from the house by more than 100 mm.
+No parcel containment or clearance bound was relaxed.
+
+The seven existing test targets pass (13.52 seconds), including new unequal-height
+regressions across all four rotations, actual shed/lock/clip vertices, separately
+grounded reel and wall tap, unsupported slopes, and cache invalidation. Existing
+seed, saved placement, six-theme/material and LOD checks remain passing.
+
+All six exported flat production meshes (seeds 42/43/44, narrow/roomy) are
+byte-identical to the published image sources. Consequently the two CPU preview
+PNGs remain valid and were not regenerated or transferred again. Geometry cost
+is unchanged: roomy household sets 2172/2156/300 vertices and 3836/3844/468
+triangles; roomy complete lot 3308/3292/1436 vertices and 5540/5548/2172 triangles.
+The existing export/render scripts remain the reproduction path; run
+`metroplex_townhouse_lot_review assets_source OUTPUT current SEED` for each seed.
+`preview-evidence.json` records the unchanged mesh hashes and correction sources.
+Windows/native DX12/web-ui-release acceptance remains unverified.

@@ -4802,6 +4802,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             document->growable.footprint_width,
                             document->growable.footprint_depth,
                             binding->scale, binding->offset_x, binding->offset_z);
+                    if (context.townhouse_frontage) {
+                        const auto& f=*context.building_occupancy;
+                        const auto grounding=graphics::sample_building_grounding(&terrain_heightfield,
+                            f.center_x,f.center_z,f.rotation,f.width,f.depth);
+                        if (grounding.valid) context.townhouse_house_height=grounding.placement_height;
+                    }
                     // Follow the actual authored front landing, including
                     // off-centre walk-up entrances, rather than the body centre.
                     // Rear/side shop slabs are not street entrance anchors.

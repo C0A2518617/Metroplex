@@ -152,6 +152,8 @@ struct ParcelLifeDressingContext {
     bool townhouse_vehicle_access = false; // opt-in only after a real curb opening is verified
     bool townhouse_frontage = false; // exact built-in 44 revision owns its site
     std::optional<building::ParcelFootprint> building_occupancy{};
+    // Actual authored foundation placement; required for host-mounted townhouse props on terrain.
+    std::optional<float> townhouse_house_height{};
     float building_clearance = 0.25F;
     std::function<float(double world_x, double world_z)> sample_ground_height{};
     // Fitted parcel-local X/Z of the street-facing landing's outer edge.

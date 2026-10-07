@@ -1,4 +1,5 @@
 #include "engine/graphics/townhouse_lot.h"
+#include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/async_parcel_dressing.h"
 #include "engine/graphics/staged_building_geometry.h"
 #include "engine/graphics/authored_surface_tags.h"
@@ -77,6 +78,12 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
         context.building_occupancy=building::fitted_building_occupancy_footprint(parcel.footprint,
             document->growable.footprint_width,document->growable.footprint_depth,binding->scale,
             binding->offset_x,binding->offset_z);
+        if (context.townhouse_frontage) {
+            const auto& f=*context.building_occupancy;
+            const auto grounding=sample_building_grounding(&terrain,
+                f.center_x,f.center_z,f.rotation,f.width,f.depth);
+            if (grounding.valid) context.townhouse_house_height=grounding.placement_height;
+        }
         for (const auto& object:document->objects) {
             if (object.name!="Street entrance threshold" && object.name!="Entrance step" &&
                 object.name!="Reference lobby landing" &&

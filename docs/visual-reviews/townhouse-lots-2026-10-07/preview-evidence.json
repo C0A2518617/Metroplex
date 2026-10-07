@@ -88,5 +88,35 @@
         "bytes": 9297241
       }
     }
+  },
+  "terrain_anchor_followup": {
+    "base_commit": "f89887031e1123d66eced9d6763b234f756f9250",
+    "tests": "7/7 passed; 13.52 seconds",
+    "regressions": [
+      "Four rotations: house foundation +0.7 m, shed plateau +0.4 m, garden support +0.2 m",
+      "Actual shed rib/lock/tool clip vertices share plateau elevation",
+      "0.07 m raised wall tap with independently grounded hose reel",
+      "Slope rejects rigid unsupported attachments; missing host height omits house-mounted items",
+      "House placement height invalidates dressing cache"
+    ],
+    "flat_meshes_byte_identical": {
+      "42/townhouse-narrow.mesh": "6e9b8e939c454e5a23b8deb3162d8d8f06323a2656f4261027c5397a1d94e4ae",
+      "42/townhouse-roomy.mesh": "7a4fcd553d3503b89bf7ec0fcf68e0623369f5b4b6d4e83000c76fbd73b1f3c0",
+      "43/townhouse-narrow.mesh": "83d1e7bb23e276b98762b2552cad0a8b07910f5544846d8ec55d8c976a080d9f",
+      "43/townhouse-roomy.mesh": "169447b2a853147fadb35da82a3a78454ae02bfdf0316ba355f8e9a63c82b204",
+      "44/townhouse-narrow.mesh": "ba7b3c804834818dfa6ddd1caa7dbe1119272462febce19acd95348062c4ba99",
+      "44/townhouse-roomy.mesh": "d4fd8ff23bc806b037477cb113e0b9b06665f20832b4bebbcee53f43f09fe943"
+    },
+    "source_files": {
+      "engine/graphics/townhouse_household.h": "5545e0558aff19ae1f4dd5302c45f85b830ca3b83be79306100fc199adff34d6",
+      "engine/graphics/parcel_life_dressing.h": "d5fa520bbaf450ef4eb3f3dffc74e6a2ecc754c95a507c999cb8581c1a7547b0",
+      "engine/graphics/parcel_life_dressing.cpp": "703e6059da79849b796f06c507bf4df7d965ee36f70049032dd98a1563881bfe",
+      "engine/graphics/async_parcel_dressing.cpp": "460b637fc52fa75eee6ea82a93b27504ce427e6678d6d32077b1ba5d92b704b4",
+      "engine/app/main.cpp": "7d952397ec23017244cbd37ce516213e34c3753f7e20fc03564e57bd1adb315d",
+      "tools/townhouse_lot_review.cpp": "60e5b05fc3513ef3620a29942658316208a27e064c2e6ae40b5cafc2bacf82aa"
+    },
+    "images_regenerated": false,
+    "geometry_cost_change": "0 vertices / 0 triangles on all six flat fixtures",
+    "native_windows_acceptance": "unverified"
   }
 }

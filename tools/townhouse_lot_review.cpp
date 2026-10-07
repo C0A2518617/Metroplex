@@ -194,10 +194,88 @@ int main(int argc,char** argv)try {
                 graphics::townhouse_household::append(medium,parcel,mid,0,seed,shed);
                 check(medium.vertices.size()<=household.vertices.size(),"mid detail geometry never grows");
                 if(roomy)check(medium.vertices.size()<=household.vertices.size()*.75,"mid retains forms with materially reduced geometry");
-                auto elevated=ctx;elevated.sample_ground_height=[](double,double){return 3.F;};graphics::RoadRenderMesh raised;
+                auto elevated=ctx;elevated.townhouse_house_height=3.F;elevated.sample_ground_height=[](double,double){return 3.F;};graphics::RoadRenderMesh raised;
                 graphics::townhouse_household::append(raised,parcel,elevated,3,seed,shed);
                 check(raised.vertices.size()==household.vertices.size(),"flat elevated site keeps household selection");
                 for(std::size_t i=0;i<raised.vertices.size();++i)check(std::abs(raised.vertices[i].position[1]-household.vertices[i].position[1]-3.F)<.00001F,"props use actual site elevation");
+                if(shed) {
+                    using namespace graphics::townhouse_household;
+                    auto terrace=ctx;terrace.townhouse_house_height=.7F;
+                    const auto r=*shed;
+                    terrace.sample_ground_height=[&](double wx,double wz) {
+                        const double x=(wx-f.center_x)*c+(wz-f.center_z)*sn;
+                        const double z=-(wx-f.center_x)*sn+(wz-f.center_z)*c;
+                        if(x>=r[0]-.16)return .4F;
+                        if(x>1.97 && z<-1.9)return .2F;
+                        return 0.F;
+                    };
+                    const auto anchored=graphics::townhouse_household::plan(parcel,terrace,seed,shed);
+                    graphics::RoadRenderMesh terraced;
+                    graphics::townhouse_household::append(terraced,parcel,terrace,0,seed,shed);
+                    std::size_t vi=0;
+                    for(const auto& v:household.vertices) {
+                        const P local{(v.position[0]-f.center_x)*c+(v.position[2]-f.center_z)*sn,v.position[1],
+                            -(v.position[0]-f.center_x)*sn+(v.position[2]-f.center_z)*c};
+                        const Placement* owner=nullptr;
+                        for(const auto& p:placements) {
+                            bool inside=true;for(unsigned j=0;j<3;++j)inside=inside&&local[j]>=p.lo[j]-.0001&&local[j]<=p.hi[j]+.0001;
+                            if(inside){owner=&p;break;}
+                        }
+                        check(owner!=nullptr,"baseline household vertex has host");
+                        const auto found=std::find_if(anchored.begin(),anchored.end(),[&](const auto& p){return p.kind==owner->kind;});
+                        if(found==anchored.end())continue;
+                        const double expected=(owner->kind==Kind::Key||owner->kind==Kind::Cleaning)?.4:
+                            (owner->kind==Kind::Pot||owner->kind==Kind::Can)?.2:.7;
+                        check(vi<terraced.vertices.size(),"terrace keeps supported geometry");
+                        const auto& actual=terraced.vertices[vi++];
+                        check(std::abs(actual.position[0]-v.position[0])<.00001 && std::abs(actual.position[2]-v.position[2])<.00001 &&
+                            std::abs(actual.position[1]-v.position[1]-expected)<.00001,"actual vertices follow house, shed plateau or local ground host");
+                    }
+                    check(vi==terraced.vertices.size(),"terrace has no unverified vertices");
+                    check(std::any_of(anchored.begin(),anchored.end(),[](const auto& p){return p.kind==Kind::Key;}),"level elevated shed retains attached lock");
+                    // Compare actual shed front rib bottom with the actual lock plate bottom.
+                    graphics::RoadRenderMesh terraced_lot;
+                    auto terrace_entity=entity;terrace_entity.variation_seed=seed;
+                    (void)graphics::append_parcel_life_dressing(terraced_lot,parcel,terrace_entity,seed,{},0,terrace);
+                    bool rib=false,lock=false,clip=seed%3!=1;
+                    for(const auto& v:terraced_lot.vertices) {
+                        const double x=(v.position[0]-f.center_x)*c+(v.position[2]-f.center_z)*sn;
+                        const double z=-(v.position[0]-f.center_x)*sn+(v.position[2]-f.center_z)*c;
+                        if(std::abs(z-r[3])<.00001 && std::abs(v.position[1]-.57)<.00001)rib=true;
+                        if(std::abs(z-r[3])<.00001 && std::abs(v.position[1]-1.004)<.00001)lock=true;
+                        if(std::abs(x-(r[0]+.06))<.00001 && std::abs(v.position[1]-1.375)<.00001)clip=true;
+                    }
+                    check(rib&&lock&&clip,"actual elevated shed rib, lock plate and tool clips share host elevation");
+                    graphics::ParcelLifeDressingCache cache;
+                    (void)cache.get(parcel,terrace_entity,seed,{},0,terrace,1);
+                    const auto revision=cache.rebuilt();
+                    auto changed_anchor=terrace;changed_anchor.townhouse_house_height=.8F;
+                    (void)cache.get(parcel,terrace_entity,seed,{},0,changed_anchor,1);
+                    check(cache.rebuilt()==revision+1,"house placement change invalidates dressing cache");
+                    if(seed%3==1) {
+                        auto low_plinth=ctx;low_plinth.townhouse_house_height=.07F;
+                        low_plinth.sample_ground_height=[](double,double){return 0.F;};
+                        graphics::RoadRenderMesh watered;
+                        graphics::townhouse_household::append(watered,parcel,low_plinth,0,seed,shed);
+                        const auto has_vertex=[&](P p) {
+                            for(const auto& v:watered.vertices)if(std::abs(v.position[0]-(f.center_x+p[0]*c-p[2]*sn))<.00001 &&
+                                std::abs(v.position[2]-(f.center_z+p[0]*sn+p[2]*c))<.00001 && std::abs(v.position[1]-p[1])<.00001)return true;
+                            return false;
+                        };
+                        check(has_vertex({1.95,.70,-.13}),"tap flange follows raised house wall");
+                        check(has_vertex({2.005,.0525,-.83}),"reel base stays on its own ground support");
+                    }
+                    auto slope=terrace;slope.sample_ground_height=[&](double wx,double wz) {
+                        return static_cast<float>(.01*((wx-f.center_x)*c+(wz-f.center_z)*sn));
+                    };
+                    const auto tilted=graphics::townhouse_household::plan(parcel,slope,seed,shed);
+                    for(const auto& p:tilted)check(p.kind!=Kind::Key&&p.kind!=Kind::Cleaning&&p.kind!=Kind::Pot&&p.kind!=Kind::Can&&p.kind!=Kind::Water,
+                        "warped shed and sloping rigid ground supports omit unsupported props");
+                    check(std::any_of(tilted.begin(),tilted.end(),[](const auto& p){return p.kind==Kind::Outlet&&std::abs(p.anchor-.7)<.00001;}),"sloped ground does not detach house outlet");
+                    auto unknown=terrace;unknown.townhouse_house_height.reset();
+                    for(const auto& p:graphics::townhouse_household::plan(parcel,unknown,seed,shed))
+                        check(p.kind==Kind::Key||p.kind==Kind::Cleaning||p.kind==Kind::Pot||p.kind==Kind::Can,"unknown house foundation omits host-mounted props");
+                }
                 auto distant=ctx;distant.surface_only=true;graphics::RoadRenderMesh absent;
                 graphics::townhouse_household::append(absent,parcel,distant,0,seed,shed);
                 check(absent.vertices.empty(),"far residency removes small household props");
