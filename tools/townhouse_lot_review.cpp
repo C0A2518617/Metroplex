@@ -61,6 +61,10 @@ int main(int argc,char** argv)try {
             if(plan.shed) {
                 check(plan.shed_access.has_value(),"shed door apron");
                 check(plan.shed_access->z1-plan.shed_access->z0>=.949,"shed door clearance");
+                check(std::abs(plan.shed->z0-(-depth*.5-oz+.51))<.00001,"shed follows real rear edge with maintenance gap");
+                check(plan.shed_access->z1-plan.shed_access->z0>2.60,"compact fixture consolidates usable front apron");
+                for(const auto& wall:plan.boundaries)
+                    check(!graphics::townhouse_overlap(*plan.shed_access,wall.area),"handling pad avoids perimeter");
                 check(!graphics::townhouse_overlap(*plan.shed,*plan.parking,.1),"shed away from car bay");
                 check(!graphics::townhouse_overlap(*plan.shed_access,*plan.parking),"shed approach away from bay");
             }

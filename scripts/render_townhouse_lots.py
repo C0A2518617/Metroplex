@@ -7,12 +7,13 @@ import sys
 from pathlib import Path
 from mathutils import Vector
 root = Path(sys.argv[sys.argv.index('--') + 1])
+single = '--single' in sys.argv
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
-scene.cycles.samples = 32
+scene.cycles.samples = 64 if single else 32
 scene.cycles.use_denoising = False
 scene.cycles.seed = 44
 scene.render.resolution_x = 1000
@@ -44,6 +45,13 @@ scene.view_settings.view_transform = 'Standard'
 scene.view_settings.look = 'Medium High Contrast' if bpy.app.version < (4,0,0) else 'None'
 scene.view_settings.exposure = 0
 scene.view_settings.gamma = 1
+if single:
+    scene.render.resolution_x=1400
+    scene.render.resolution_y=1200
+    cam.location=(12,10,13)
+    cam.rotation_euler=(Vector((.6,.1,1.5))-cam.location).to_track_quat('-Z','Y').to_euler()
+    cam_data.ortho_scale=14.7
+
 for path in sorted(root.glob('townhouse-*.mesh')):
     with path.open() as f:
         n,k = map(int,f.readline().split())
@@ -98,7 +106,7 @@ for path in sorted(root.glob('townhouse-*.mesh')):
         poly.material_index = materials[key]
     scene.render.filepath = str(root/(path.stem+'.png'))
     bpy.ops.render.render(write_still=True)
-    if path.stem.endswith('roomy'):
+    if path.stem.endswith('roomy') and not single:
         original_location=cam.location.copy();original_rotation=cam.rotation_euler.copy()
         cam.location=(11,5,15)
         cam.rotation_euler=(Vector((2,-.6,.8))-cam.location).to_track_quat('-Z','Y').to_euler()

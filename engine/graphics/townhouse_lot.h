@@ -78,12 +78,13 @@ inline TownhouseLotPlan plan_townhouse_lot(const building::ParcelRecord& parcel,
     auto setback=bay;setback.x1+=.15;setback.z0-=.15;
     if(context.townhouse_vehicle_access && plan.approach && safe(setback))plan.parking=bay;
     const TownhouseLotRect services{-2.3*scale-.20,-3.7*scale-.35,2.3*scale+.20,3.7*scale};
-    // Sliding-door storage immediately behind the bay, with 0.95 m apron.
+    // Rear-aligned storage leaves 350 mm behind the shed beyond the rear wall
+    // and consolidates the remaining space into one useful door-side apron.
     // Keep a 0.70 m pedestrian route on the right of a left-aligned kei car.
-    TownhouseLotRect shed{left+.05,bay.z0-1.80,left+1.55,bay.z0-.95};
+    TownhouseLotRect shed{left+.05,rear+.51,left+1.55,rear+1.36};
     TownhouseLotRect apron{shed.x0,shed.z1,bay.x1,bay.z0};
     TownhouseLotRect aisle{bay.x1-.70,shed.z1,bay.x1,bay.z1};
-    if(plan.approach && safe(shed)&&safe(apron)&&safe(aisle) &&
+    if(plan.approach && apron.z1-apron.z0>=.95 && safe(shed)&&safe(apron)&&safe(aisle) &&
         !townhouse_overlap(shed,services) && !townhouse_overlap(apron,services) &&
         !townhouse_overlap(aisle,services)) {
         plan.shed=shed;plan.shed_access=apron;
@@ -113,7 +114,7 @@ inline TownhouseLotPlan plan_townhouse_lot(const building::ParcelRecord& parcel,
     const auto gravel=[&](TownhouseLotRect r) {
         if(r.x1-r.x0<.12 || r.z1-r.z0<.12 || !safe(r))return;
         std::vector<TownhouseLotRect> pieces{r};
-        for(const auto obstacle:{plan.parking,plan.shed})if(obstacle) {
+        for(const auto obstacle:{plan.parking,plan.shed,plan.shed_access})if(obstacle) {
             std::vector<TownhouseLotRect> next;
             for(const auto q:pieces) {
                 const auto b=*obstacle;
@@ -218,7 +219,8 @@ inline std::size_t append_townhouse_lot(RoadRenderMesh& mesh,const building::Par
             box({mid+.055,r.z1-.022,mid+.08,r.z1},.68F,.16F,metal);
         }
         const auto a=*plan.shed_access;
-        for(int i=0;i<2;++i)box({a.x0+.16,a.z0+.10+i*.40,a.x1-.16,a.z0+.40+i*.40},.028F,.022F,concrete);
+        // Continuous flat handling space rather than isolated stepping stones.
+        box(a,.005F,.045F,{.52F,.53F,.50F,1});
     }
     for(const auto r:plan.planting) {
         box(r,.027F,.06F,{.25F,.29F,.20F,1});

@@ -1,4 +1,4 @@
-# Two Tone Townhouse — compact kei-car lot, revision 4
+# Two Tone Townhouse — compact kei-car lot, revision 5
 
 Built-in 44 only. Baseline: `d0ea9874b83ea2980fec28a6d9ee58ae74414967`.
 House geometry, six palettes, protected materials, catalogue identity and saved
@@ -24,7 +24,9 @@ resizing operation or a general parking system.
   conservative mirror/bumper envelope is 1.667 × 3.48717 m. The previous
   2.7 × 5.4 m bay was reasonable for the 2.11 × 4.731 m production sedan,
   but visually long for this kei car. It must not be used for sedan/van parking.
-- A 1.50 × 0.85 m shed sits behind the bay with a 0.95 m sliding-door apron.
+- A 1.50 × 0.85 m shed now follows the actual rear boundary, retaining a
+  0.35 m gap behind it inside the wall. Its front becomes a continuous
+  2.45 × 2.605 m handling apron in the compact fixture (0.95 m minimum).
   A left-aligned kei leaves at least 0.70 m on its right for access from the
   street. Shed and apron avoid the conservative utility envelope. Two 380 ×
   150 × 60 mm wheel stops sit immediately behind the kei rear tyres, using its
@@ -44,22 +46,22 @@ is regenerated deterministically; there is no new save state.
 
 ## Evidence and delivery
 
-[CPU comparison in Library](https://chatgpt.com/api/library/files/libfile_d75fc51fd0288191af9a4654cdb3a13f/download)
+[Single CPU photo in Library](https://chatgpt.com/api/library/files/libfile_d75fc51fd0288191af9a4654cdb3a13f/download)
 
 - Same Library identity: `libfile_d75fc51fd0288191af9a4654cdb3a13f`.
-- Confirmed version **3**, replacing version 2 with an optimistic version guard.
-- File ID: `file_00000000dbc081f99f77a18a0a27b0ae`.
-- PNG: 2000 × 2500, 4,246,462 bytes.
-- SHA-256: `3d249d2fd21b9fb21b6487baa3ffade0e0517f1f913307b2c22acc27eaf778f2`.
-- Local inspected result: `/workspace/townhouse-block-comparison/townhouse-lot-comparison.png`.
+- Confirmed version **4**, replacing version 3 with an optimistic version guard.
+- File ID: `file_00000000273c81f6b52811f64c803a76`.
+- PNG: 1400 × 1200, 1,730,254 bytes.
+- SHA-256: `c91b01f04eded91cf2b5dda3ef929557fa07e1175d70c377b4315d1caae2ab1a`.
+- Local inspected result: `/workspace/townhouse-final-photo/townhouse-lot-comparison.png`.
 - `preview-evidence.json` records mesh/image/source hashes. No PNG added to Git.
 
-Actual production house, parcel dressing, road and kei triangles; identical
-camera/sun for each before/after pair. Blender 4.3.2 Cycles CPU, 32 samples,
+Actual production house, parcel dressing, road and kei triangles in one clean
+three-quarter view. Blender 4.3.2 Cycles CPU, 64 samples,
 seed 44; actual albedo textures, no missing textures. Road furniture density is
-zero in both review exports to expose the roof; runtime tuning is unchanged.
+zero in the review export to expose the roof; runtime tuning is unchanged.
 Road/car shader effects are approximated. This is not a native DX12 screenshot.
-The complete sheet was opened and inspected before Library replacement.
+The complete single photo was opened and inspected before Library replacement.
 
 Reference JPEG `libfile_fa1fe17d44148191a3572dcc1b65463f` could not be downloaded:
 fresh Library materialization and one bounded retry both returned download
@@ -71,7 +73,7 @@ modest joint correction follows that supplied description.
 
 ## Validation and geometry cost
 
-Release: all seven targeted CTest tests passed (10.84 seconds):
+Release: all seven targeted CTest tests passed (10.43 seconds):
 `metroplex_growable_physical_bounds_tests`, `metroplex_product_geometry_tests`,
 `metroplex_parcel_life_dressing_tests`, `metroplex_road_driveway_access_tests`,
 `metroplex_asset_preview_tests`, `metroplex_townhouse_theme_review`,
@@ -88,11 +90,11 @@ checks. Python scripts compile; `git diff --check` is clean.
 | Seed 44 | Before vertices / triangles | After vertices / triangles |
 |---|---:|---:|
 | Narrow lot only | 318 / 492 | 240 / 360 |
-| Roomy lot only | 1,438 / 2,172 | 1,144 / 1,716 |
+| Roomy lot only | 1,438 / 2,172 | 1,136 / 1,704 |
 | Narrow house + lot | 5,078 / 2,858 | 5,000 / 2,726 |
-| Roomy house + lot | 6,198 / 4,538 | 5,904 / 4,082 |
+| Roomy house + lot | 6,198 / 4,538 | 5,896 / 4,070 |
 
-After lot part counts are 30 narrow / 143 roomy. Road and review car excluded
+After lot part counts are 30 narrow / 142 roomy. Road and review car excluded
 from this table. The unchanged review kei adds 13,670 vertices / 18,408 triangles
 on both sides and incurs no new runtime cost. Max lot budget remains 1,800
 vertices, surface-only LOD 400 vertices.
@@ -112,3 +114,12 @@ Exporter: `tools/townhouse_lot_review.cpp`; renderer:
 
 Windows Debug/Release, native DX12 and `web-ui-release` acceptance remain
 unverified on this Linux executor. No evaluate/check BAT or Gemini API was run.
+
+
+Single-photo reproduction after exporting the current meshes:
+`python3 scripts/review_townhouse_photo.py --meshes /tmp/exports --textures /tmp/townhouse-review/comparison/textures --output /tmp/townhouse-photo`.
+The script uses the existing production albedo textures, renders the actual mesh
+with `render_townhouse_lots.py --single`, and adds only a small truthful CPU label.
+The render and packaging steps were run and visually inspected in this session.
+Additional assertions confirm actual rear-boundary alignment, the 2.605 m usable
+compact apron and separation from boundary walls. No saved parcel moved.
