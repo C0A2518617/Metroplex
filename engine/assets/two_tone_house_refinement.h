@@ -4,6 +4,47 @@
 #include <cmath>
 
 namespace metroplex::assets {
+// House-local authored appearances reuse the persisted-seed selector and all
+// existing LOD/template caches. No shader conversion or save fields are added.
+inline void add_two_tone_house_themes(AssetDocument& doc) {
+    struct Theme { const char* id; const char* name; std::array<float,3> upper,lower; };
+    constexpr std::array<Theme,6> themes{{
+        {"white-navy", "White / navy", {.92F,.93F,.91F}, {.15F,.21F,.29F}},
+        {"beige-brown", "Beige / brown", {.83F,.77F,.66F}, {.32F,.25F,.20F}},
+        {"gray-charcoal", "Gray / charcoal", {.72F,.75F,.75F}, {.22F,.25F,.27F}},
+        {"cream-mutedgreen", "Cream / muted green", {.90F,.87F,.75F}, {.32F,.40F,.34F}},
+        {"warmwhite-darkgray", "Warm white / dark gray", {.93F,.90F,.83F}, {.29F,.30F,.30F}},
+        {"weathered-lowchroma", "Weathered / low chroma", {.71F,.70F,.65F}, {.40F,.42F,.40F}},
+    }};
+    for (const auto& theme:themes) {
+        // Two tiny, bounded paint-batch values per theme fit the existing
+        // 16-appearance format limit. IDs are stable across ordering/load/LOD.
+        for (const bool micro:{false,true}) {
+            AssetAppearanceVariant variant;
+            variant.id=std::string("townhouse-")+theme.id+(micro?"-micro":"");
+            variant.name=std::string(theme.name)+(micro?" (subtle paint batch)":"");
+            variant.weight=1.F;
+            for(std::size_t slot=0;slot<doc.materials.size();++slot) {
+                const auto& base=doc.materials[slot];
+                const bool upper=(slot==0U || slot==1U) &&
+                    base.texture=="japan_house_refine_siding_warmwhite_v01";
+                const bool lower=base.name=="Charcoal siding";
+                const bool joint=base.name=="Siding sealant";
+                if(!upper && !lower && !joint)continue;
+                auto paint=base;
+                // Use the same pale siding relief for both painted regions:
+                // multiplying the original charcoal albedo cannot make brown
+                // or green coatings readable. Keep scale and surface response.
+                if(lower)paint.texture="japan_house_refine_siding_warmwhite_v01";
+                const auto& color=lower?theme.lower:theme.upper;
+                for(std::size_t c=0;c<3;++c)
+                    paint.base_color[c]=color[c]*(joint?.80F:1.F)*(micro?.99F:1.F);
+                variant.overrides.push_back({static_cast<std::uint16_t>(slot),std::move(paint)});
+            }
+            doc.appearances.push_back(std::move(variant));
+        }
+    }
+}
 // A single reference house, not a global palette override. Catalogue identity,
 // lot dimensions and the other seven narrow homes remain unchanged.
 inline void refine_two_tone_house(AssetDocument& doc) {
@@ -152,6 +193,7 @@ inline void refine_two_tone_house(AssetDocument& doc) {
     box("Domestic entry downlight",{-w*.28F,2.447F,front+.26F},{.10F,.008F,.065F},porch_light);
     box("Domestic living window shutter box",{w*.22F,2.09F,front+.075F},{w*.39F+.14F,.18F,.15F},4);
     box("Domestic living shutter guides",{w*.22F-w*.195F-.035F,1.42F,front+.025F},{.035F,1.12F,.07F},4,{2,1,1},{w*.39F+.07F,0,0});
+    add_two_tone_house_themes(doc);
     doc.provenance+="; researched reference townhouse 2026-10-06 v1";
 }
 } // namespace metroplex::assets
