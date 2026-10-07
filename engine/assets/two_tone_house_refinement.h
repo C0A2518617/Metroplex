@@ -7,14 +7,14 @@ namespace metroplex::assets {
 // House-local authored appearances reuse the persisted-seed selector and all
 // existing LOD/template caches. No shader conversion or save fields are added.
 inline void add_two_tone_house_themes(AssetDocument& doc) {
-    struct Theme { const char* id; const char* name; std::array<float,3> upper,lower; };
+    struct Theme { const char* id; const char* name; std::array<float,3> upper,lower,roof; };
     constexpr std::array<Theme,6> themes{{
-        {"white-navy", "White / navy", {.92F,.93F,.91F}, {.15F,.21F,.29F}},
-        {"beige-brown", "Beige / brown", {.83F,.77F,.66F}, {.32F,.25F,.20F}},
-        {"gray-charcoal", "Gray / charcoal", {.72F,.75F,.75F}, {.22F,.25F,.27F}},
-        {"cream-mutedgreen", "Cream / muted green", {.90F,.87F,.75F}, {.32F,.40F,.34F}},
-        {"warmwhite-darkgray", "Warm white / dark gray", {.93F,.90F,.83F}, {.29F,.30F,.30F}},
-        {"weathered-lowchroma", "Weathered / low chroma", {.71F,.70F,.65F}, {.40F,.42F,.40F}},
+        {"white-navy", "White / navy", {.92F,.93F,.91F}, {.15F,.21F,.29F}, {.08F,.12F,.18F}},
+        {"beige-brown", "Beige / brown", {.83F,.77F,.66F}, {.32F,.25F,.20F}, {.16F,.12F,.09F}},
+        {"gray-charcoal", "Gray / charcoal", {.72F,.75F,.75F}, {.22F,.25F,.27F}, {.11F,.12F,.13F}},
+        {"cream-mutedgreen", "Cream / muted green", {.90F,.87F,.75F}, {.32F,.40F,.34F}, {.15F,.20F,.16F}},
+        {"warmwhite-darkgray", "Warm white / dark gray", {.93F,.90F,.83F}, {.29F,.30F,.30F}, {.14F,.15F,.16F}},
+        {"weathered-lowchroma", "Weathered / low chroma", {.71F,.70F,.65F}, {.40F,.42F,.40F}, {.24F,.25F,.23F}},
     }};
     for (const auto& theme:themes) {
         // Two tiny, bounded paint-batch values per theme fit the existing
@@ -30,15 +30,19 @@ inline void add_two_tone_house_themes(AssetDocument& doc) {
                     base.texture=="japan_house_refine_siding_warmwhite_v01";
                 const bool lower=base.name=="Charcoal siding";
                 const bool joint=base.name=="Siding sealant";
-                if(!upper && !lower && !joint)continue;
+                // The legacy "Roof" slot is attic siding, not the metal roof.
+                // This dedicated coating also covers its seams, fascia and
+                // entrance canopy; shared Metal/equipment slots stay protected.
+                const bool roof=base.name=="Standing seam coated steel";
+                if(!upper && !lower && !joint && !roof)continue;
                 auto paint=base;
                 // Use the same pale siding relief for both painted regions:
                 // multiplying the original charcoal albedo cannot make brown
                 // or green coatings readable. Keep scale and surface response.
                 if(lower)paint.texture="japan_house_refine_siding_warmwhite_v01";
-                const auto& color=lower?theme.lower:theme.upper;
+                const auto& color=roof?theme.roof:lower?theme.lower:theme.upper;
                 for(std::size_t c=0;c<3;++c)
-                    paint.base_color[c]=color[c]*(joint?.80F:1.F)*(micro?.99F:1.F);
+                    paint.base_color[c]=color[c]*(joint?.80F:1.F)*(micro && !roof?.99F:1.F);
                 variant.overrides.push_back({static_cast<std::uint16_t>(slot),std::move(paint)});
             }
             doc.appearances.push_back(std::move(variant));

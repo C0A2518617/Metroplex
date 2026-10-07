@@ -4,12 +4,16 @@ Scope: built-in catalog index 44 only, based on the refined house at
 `5820390b498612017d68a0ed3f25284e2ce39893`. No region, land-value, citywide
 palette, shader, geometry, simulation or save-format changes.
 
-`two_tone_house_refinement.h` adds six paired paint palettes through the
+`two_tone_house_refinement.h` adds six coordinated wall/roof paint palettes through the
 existing `AssetAppearanceVariant` format: white/navy, beige/brown,
 gray/charcoal, cream/muted green, warm white/dark gray and weathered/low chroma.
 The attic infill (historically named Roof) follows the upper siding. The actual
-standing-seam roof, shared metal trim, foundation, wood door, glass, curtains,
-nameplates, equipment and emissive lights retain their authored materials.
+standing-seam roof uses its own coordinated coating: navy, brown, charcoal, muted
+green, dark gray or weathered gray-green. Its dedicated material also covers the
+roof seams/fascia and entrance canopy. Shared metal trim (including gutters),
+foundation, wood door, glass, curtains, nameplates, equipment and emissive lights
+retain their authored materials.
+The roof coating does not receive the micro paint-batch variation.
 The upper sealant follows the upper paint at 80% brightness; lower seals retain
 the existing separate dark metal material. Selection uses explicit material
 roles rather than vertex height or a blanket multiplication of all materials.
@@ -61,10 +65,12 @@ are not emulated. Images are artifacts, not new repository LFS objects.
 
 The focused regression validates the existing runtime document roundtrip,
 2,048 persisted-seed samples, appearance reorder stability, reachability of all
-twelve paint batches, six distinct high-contrast wall pairs, the <=1% micro
+twelve paint batches, six distinct high-contrast wall pairs and actual roof coatings, the <=1% micro
 bound, allowed material roles, unchanged surface response, identical full /
 compact / detail topology and positions, and explicit-appearance color
-preservation through the production gallery transform.
+preservation through the production gallery transform. Elevated roof vertices
+are checked against the dedicated coating in full and compact geometry;
+protected vertex colors/flags are checked unchanged in all detail modes.
 
 ## Validation in this checkpoint
 
@@ -75,3 +81,12 @@ Linux GCC 14.2 Release: the three targets above build successfully. CTest passes
 2,678 triangles. The five used albedo textures were retrieved through Git LFS;
 none were missing. Blender 4.3.2 Cycles CPU provides the comparison images.
 Native Windows DX12 smoke/capture, GPU timing and Debug builds were not run.
+
+## Roof-scope correction
+
+The first checkpoint (`0fcc6b8`) intentionally protected the visible metal roof,
+so its six previews varied walls only. This did not satisfy the clarified
+wall-and-roof theme scope. The correction targets `Standing seam coated steel`,
+not the misleading legacy `Roof` slot (attic siding), and changes no geometry or
+shared generic metal/equipment materials. The original comparison remains an
+unchanged historical artifact; the corrected comparison is rendered separately.

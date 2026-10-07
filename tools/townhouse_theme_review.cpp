@@ -33,14 +33,14 @@ int main(int argc,char** argv) try {
         selected.insert(a.id);
     }
     check(selected.size()==12,"all six themes and paint batches reachable");
-    std::set<std::array<float,4>> upper_colors,lower_colors;
+    std::set<std::array<float,4>> upper_colors,lower_colors,roof_colors;
     if(argc==3)std::filesystem::create_directories(argv[2]);
     for(const auto& appearance:source.appearances) {
         auto doc=source; doc.appearances.clear();
-        check(appearance.overrides.size()==4,"only attic/upper/lower/sealant may change");
+        check(appearance.overrides.size()==5,"only attic/upper/lower/sealant/dedicated roof coating may change");
         for(const auto& entry:appearance.overrides) {
             const auto& original=source.materials.at(entry.slot);
-            check(original.name=="Roof" || original.name=="Facade" || original.name=="Charcoal siding" || original.name=="Siding sealant","protected semantic material");
+            check(original.name=="Roof" || original.name=="Facade" || original.name=="Charcoal siding" || original.name=="Siding sealant" || original.name=="Standing seam coated steel","protected semantic material");
             check(entry.material.emission==0 && entry.material.roughness==original.roughness && entry.material.reflectivity==original.reflectivity && entry.material.texture_scale_m==original.texture_scale_m,"preserve surface response");
             check(entry.material.base_color[3]==original.base_color[3],"preserve alpha");
             doc.materials[entry.slot]=entry.material;
@@ -49,6 +49,12 @@ int main(int argc,char** argv) try {
         const auto lower=std::find_if(doc.materials.begin(),doc.materials.end(),[](const auto& m){return m.name=="Charcoal siding";});
         check(lower!=doc.materials.end(),"lower siding exists");
         for(unsigned c=0;c<3;++c)check(doc.materials[1].base_color[c]-lower->base_color[c]>.24F,"two-tone contrast");
+        const auto roof=std::find_if(doc.materials.begin(),doc.materials.end(),[](const auto& m){return m.name=="Standing seam coated steel";});
+        check(roof!=doc.materials.end(),"actual roof coating exists");
+        const auto roof_slot=static_cast<std::size_t>(std::distance(doc.materials.begin(),roof));
+        const auto& original_roof=source.materials[roof_slot];
+        check(roof->base_color!=doc.materials[0].base_color,"actual roof differs from attic siding");
+        check(roof->texture==original_roof.texture,"preserve roof texture identity");
         const bool micro=appearance.id.ends_with("-micro");
         if(micro) {
             const auto id=appearance.id.substr(0,appearance.id.size()-6);
@@ -57,7 +63,9 @@ int main(int argc,char** argv) try {
             for(std::size_t i=0;i<base->overrides.size();++i)
                 for(unsigned c=0;c<3;++c)
                     check(std::abs(base->overrides[i].material.base_color[c]-appearance.overrides[i].material.base_color[c])<=.01F,"micro bound");
-        } else {upper_colors.insert(doc.materials[1].base_color);lower_colors.insert(lower->base_color);}
+            const auto base_roof=std::find_if(base->overrides.begin(),base->overrides.end(),[&](const auto& entry){return entry.slot==roof_slot;});
+            check(base_roof!=base->overrides.end() && base_roof->material.base_color==roof->base_color,"microvariation remains wall-only");
+        } else {upper_colors.insert(doc.materials[1].base_color);lower_colors.insert(lower->base_color);roof_colors.insert(roof->base_color);}
         for(unsigned lod=0;lod<3;++lod) {
             graphics::AssetPreviewLimits limits;limits.compact_facade_panels=lod==1;limits.facade_detail_only=lod==2;
             graphics::RoadRenderMesh original,mesh;
@@ -66,13 +74,26 @@ int main(int argc,char** argv) try {
             check(original.indices==mesh.indices && original.vertices.size()==mesh.vertices.size(),"unchanged LOD topology");
             // Both siding textures are the only texture identities changed.
             std::set<std::uint32_t> siding_ids;
+            std::size_t roof_vertices=0,protected_vertices=0;
             for(std::size_t i=0;i<mesh.vertices.size();++i) {
                 const auto& a=original.vertices[i];const auto& b=mesh.vertices[i];
                 check(std::equal(std::begin(a.position),std::end(a.position),std::begin(b.position)),"unchanged geometry");
                 if(a.road_flags!=b.road_flags)siding_ids.insert((a.road_flags>>24U)&127U);
                 check(a.asset_material==b.asset_material,"unchanged emission/material flags");
+                const auto color_is=[&](const auto& color){return std::equal(color.begin(),color.end(),std::begin(a.color));};
+                const bool paintable=std::any_of(appearance.overrides.begin(),appearance.overrides.end(),[&](const auto& entry){return color_is(source.materials[entry.slot].base_color);});
+                if(!paintable) {
+                    ++protected_vertices;
+                    check(std::equal(std::begin(a.color),std::end(a.color),std::begin(b.color)) && a.road_flags==b.road_flags,"protected glass/trim/foundation/foliage/equipment/light vertices unchanged");
+                }
+                if(a.position[1]>5.F && color_is(original_roof.base_color) && ((a.road_flags>>24U)&127U)==0U) {
+                    ++roof_vertices;
+                    check(std::equal(roof->base_color.begin(),roof->base_color.end(),std::begin(b.color)),"actual elevated roof vertices receive theme coating");
+                }
             }
             check(siding_ids.size()<=1,"only lower siding texture changes");
+            check(protected_vertices>0,"protected vertices exercised in each LOD");
+            if(lod!=2)check(roof_vertices>=24,"actual roof surface/seam vertices exercised in full and compact modes");
             if(lod==0) {
                 graphics::RoadRenderMesh gallery;
                 check(graphics::build_growable_building_gallery_page_mesh(catalog,argv[1],44U,1U,gallery,nullptr,&error,false,appearance.id),error.c_str());
@@ -94,7 +115,7 @@ int main(int argc,char** argv) try {
             }
         }
     }
-    check(upper_colors.size()==6 && lower_colors.size()==6,"six distinct paired palettes");
-    std::cout<<"PASS: protected slots, six coherent themes, bounded microvariation, 2048 seeds, runtime roundtrip/reorder, full/compact/detail geometry\n";
+    check(upper_colors.size()==6 && lower_colors.size()==6 && roof_colors.size()==6,"six distinct upper/lower/actual-roof palettes");
+    std::cout<<"PASS: protected slots/vertices, six actual roof coatings, six coherent themes, bounded microvariation, 2048 seeds, runtime roundtrip/reorder, full/compact/detail geometry\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
