@@ -3,6 +3,7 @@
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/road_activity.h"
 #include "engine/graphics/city_detail_tuning.h"
+#include "engine/graphics/passenger_fleet_profiles.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <fstream>
 #include <iostream>
@@ -81,6 +82,27 @@ int main(int argc,char** argv)try {
             }
             auto closed=ctx;closed.townhouse_vehicle_access=false;
             check(!graphics::plan_townhouse_lot(parcel,closed).parking,"no bay behind unverified curb");
+            const auto normal=graphics::plan_townhouse_lot(parcel,closed);
+            check(normal.shed.has_value()==roomy,"normal placement retains safely fitted storage without driveway");
+            if(normal.shed) {
+                check(normal.shed_access && normal.approach,"normal storage has door apron and street access");
+                const auto b=*plan.parking;
+                graphics::TownhouseLotRect route{b.x1-.70,normal.shed->z1,b.x1,b.z1};
+                check(!graphics::townhouse_overlap(route,*normal.shed),"normal storage route avoids shed");
+                for(const auto& wall:normal.boundaries)
+                    check(!graphics::townhouse_overlap(route,wall.area),"normal storage route avoids walls");
+                const auto& kei=graphics::product::passenger_fleet::kei;
+                const double axle=b.z0+.35+car[1]*.5+kei.rear_axle;
+                for(double x:{b.x0+.10+car[0]*.5-kei.track,b.x0+.10+car[0]*.5+kei.track}) {
+                    graphics::TownhouseLotRect stop{x-.19,axle-.34,x+.19,axle-.19};
+                    check(!graphics::townhouse_overlap(stop,route) &&
+                        !graphics::townhouse_overlap(stop,*normal.shed_access),"wheel stops leave aisle and apron clear");
+                    check(stop.x0>=b.x0 && stop.x1<=b.x1 && stop.z0>=b.z0,"wheel stops inside bay");
+                    const double tyre_reach=std::sqrt(2*kei.radius*.06-.06*.06);
+                    check(stop.z1<axle-tyre_reach,"low stop avoids rear tyre volume");
+                    check(.06<.167,"stop is below production undertray");
+                }
+            }
             auto clipped=ctx;clipped.ground_boundary=graphics::parcel_ground::corners(*ctx.building_occupancy);
             check(!graphics::plan_townhouse_lot(parcel,clipped).parking,"clipped road/neighbor excludes bay");
             auto steep=ctx;steep.sample_ground_height=[](double x,double z){return static_cast<float>(x+z);};
@@ -90,6 +112,22 @@ int main(int argc,char** argv)try {
                 graphics::RoadRenderMesh lot;auto e=entity;e.variation_seed=seed;
                 auto metrics=graphics::append_parcel_life_dressing(lot,parcel,e,seed,{},0,ctx);
                 check(metrics.vertices>8 && metrics.vertices<=1800,"bounded furnished lot cost");
+                if(seed==44 && plan.parking) {
+                    const auto b=*plan.parking;unsigned stops=0;
+                    const auto& f=*ctx.building_occupancy;
+                    for(const auto& v:lot.vertices)if(v.color[0]==.57F && v.color[1]==.57F && v.color[2]==.54F) {
+                        ++stops;
+                        const double x=(v.position[0]-f.center_x)*c+(v.position[2]-f.center_z)*sn;
+                        const double z=-(v.position[0]-f.center_x)*sn+(v.position[2]-f.center_z)*c;
+                        check(x>=b.x0-.0001 && x<b.x1-.70 && z>b.z0 && z<b.z1,
+                            "actual rotated stop mesh avoids side route and shed apron");
+                        const auto& kei=graphics::product::passenger_fleet::kei;
+                        const double axle=b.z0+.35+car[1]*.5+kei.rear_axle;
+                        check(z<axle-std::sqrt(2*kei.radius*.06-.06*.06),"actual stop mesh avoids tyre volume");
+                        check(v.position[1]<.141F,"actual stops remain below undertray");
+                    }
+                    check(stops==16,"exactly two shared-vertex wheel stops survive production dressing");
+                }
                 graphics::RoadRenderMesh repeated;
                 (void)graphics::append_parcel_life_dressing(repeated,parcel,e,seed,{},0,ctx);
                 check(repeated.indices==lot.indices && repeated.vertices.size()==lot.vertices.size(),"same saved seed topology");

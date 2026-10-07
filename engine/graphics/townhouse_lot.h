@@ -83,7 +83,7 @@ inline TownhouseLotPlan plan_townhouse_lot(const building::ParcelRecord& parcel,
     TownhouseLotRect shed{left+.05,bay.z0-1.80,left+1.55,bay.z0-.95};
     TownhouseLotRect apron{shed.x0,shed.z1,bay.x1,bay.z0};
     TownhouseLotRect aisle{bay.x1-.70,shed.z1,bay.x1,bay.z1};
-    if(plan.parking && safe(shed)&&safe(apron)&&safe(aisle) &&
+    if(plan.approach && safe(shed)&&safe(apron)&&safe(aisle) &&
         !townhouse_overlap(shed,services) && !townhouse_overlap(apron,services) &&
         !townhouse_overlap(aisle,services)) {
         plan.shed=shed;plan.shed_access=apron;
@@ -166,8 +166,14 @@ inline std::size_t append_townhouse_lot(RoadRenderMesh& mesh,const building::Par
         box(r,.005F,.075F,{.49F,.50F,.47F,1});
         // A central expansion/drainage strip.
         box({r.x0+1.23,r.z0,r.x0+1.27,r.z1},.081F,.006F,{.25F,.28F,.26F,1});
-        // No wheel stops in the shared storage access: vehicle placement is
-        // review-only until an axle-aware runtime parking integration exists.
+        // Kei rear axle -1.26 m, half-track .6525 m (passenger_fleet_profiles).
+        // 60 mm stops sit just behind the rear tyres, below the body; neither
+        // their ends nor the tyres enter the reserved right-hand 700 mm route.
+        if(!context.surface_only) {
+            const double axle=r.z0+.35+3.48717*.5-1.26;
+            for(double x:{r.x0+.10+1.667*.5-.6525,r.x0+.10+1.667*.5+.6525})
+                box({x-.19,axle-.34,x+.19,axle-.19},.08F,.06F,{.57F,.57F,.54F,1});
+        }
     }
     const std::array<float,4> concrete{.48F,.49F,.46F,1},metal{.24F,.28F,.27F,1};
     for(const auto r:plan.gravel)box(r,.005F,.022F,{.70F,.71F,.66F,1},42U);
@@ -178,6 +184,19 @@ inline std::size_t append_townhouse_lot(RoadRenderMesh& mesh,const building::Par
         const float height=boundary.full_height?.79F:.24F;
         box(r,0,height,concrete);
         box(r,height,.035F,{.56F,.57F,.53F,1});
+        if(!context.surface_only && boundary.full_height) {
+            // Restrained 400 x 200 mm rectangular block joints on both faces.
+            // Thin surface relief, confined to the boundary setback; keep the
+            // continuous cap. Stack bond avoids extra per-block mesh topology.
+            const bool along_z=r.z1-r.z0>r.x1-r.x0;
+            const std::array<float,4> mortar{.33F,.34F,.32F,1};
+            for(float y:{.20F,.40F,.60F})
+                box({r.x0-.001,r.z0-.001,r.x1+.001,r.z1+.001},y,.008F,mortar);
+            const double start=along_z?r.z0:r.x0,end=along_z?r.z1:r.x1;
+            for(double t=std::ceil((start+.01)/.4)*.4;t<end-.01;t+=.4)
+                box(along_z?TownhouseLotRect{r.x0-.001,t-.004,r.x1+.001,t+.004}:
+                    TownhouseLotRect{t-.004,r.z0-.001,t+.004,r.z1+.001},.01F,height-.01F,mortar);
+        }
     }
     if(plan.shed) {
         const auto r=*plan.shed;
