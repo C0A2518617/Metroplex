@@ -5078,7 +5078,7 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
     car_templates.candidates.reserve(maximum_commuter_car_templates);
     car_templates.entries.reserve(maximum_commuter_car_templates);
     RailTrainElevationResolver train_elevations(network, terrain, render_bounds);
-    const auto& train_cant=rail_cant_profile(network);
+    const RailCantProfile* train_cant = nullptr;
     for (std::size_t vehicle = 0U; vehicle < poses.size(); ++vehicle) {
         const auto& pose = poses[vehicle];
         const auto status = states[vehicle].status;
@@ -5131,6 +5131,7 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             if (edge == network.edges().end() ||
                 edge->elevation_mode == rail::RailElevationMode::Underground ||
                 !point_in_bounds(car_pose->x, car_pose->z, render_bounds)) continue;
+            if (!train_cant) train_cant = &rail_cant_profile(network);
             car_pose->elevation = train_elevations.formation_elevation(*car_pose);
             const bool first = car_index == 0U;
             const bool last = car_index + 1U == visual_car_count;
@@ -5161,7 +5162,7 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
                     car_length, 3.0, 4.15});
             apply_train_rig(mesh,car_begin,car_ranges,car_pose->x,car_pose->z,car_pose->elevation,
                 car_pose->heading_radians,car_length,rail_vehicle_render_rig(network,runtime,vehicle,
-                    formation_offset,car_length,train_elevations,interpolation,&train_cant));
+                    formation_offset,car_length,train_elevations,interpolation,train_cant));
             if(car_index==visual_car_count/2 &&
                 !managed_station(states[vehicle].dwelling_station_id))
                 append_rail_platform_exchange(mesh,network,states[vehicle],*car_pose,

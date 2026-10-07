@@ -92,7 +92,22 @@ int main() {
     CHECK(live.runtime.restore_persistent_state(live.network,saved));
     const auto moving=graphics::rail_vehicle_render_rig(live.network,live.runtime,0,0.,19.35,elevations);
     CHECK(std::abs(moving.frames[0].roll-rig.frames[0].roll)<1.e-10);
+    const auto requests = graphics::rail_cant_profile_requests();
+    rail::RailVehicleRuntime empty_runtime;
+    CHECK(graphics::build_rail_service_train_visuals(network,empty_runtime).vertices.empty());
+    const graphics::RoadRenderBounds outside{10000.,10000.,10010.,10010.};
+    CHECK(graphics::build_rail_service_train_visuals(live.network,live.runtime,nullptr,&outside).vertices.empty());
+    CHECK(graphics::rail_cant_profile_requests() == requests);
+    // Passenger demand still renders when there are no runtime trains.
+    auto passenger_state = live.network.capture_persistent_state();
+    passenger_state.stations.front().waiting_passengers = 100.;
+    passenger_state.stations.front().usage = 100.;
+    auto passenger_network = cant_fixture::network(passenger_state);
+    CHECK(!graphics::build_rail_service_train_visuals(passenger_network,empty_runtime).vertices.empty());
+    CHECK(graphics::rail_cant_profile_requests() == requests);
     const auto trains=graphics::build_rail_service_train_visuals(live.network,live.runtime,nullptr,&bounds);
+    CHECK(graphics::rail_cant_profile_requests() == requests + 1U);
+
     CHECK(!trains.vertices.empty());
     for(const auto& v:trains.vertices) {
         for(float p:v.position)CHECK(std::isfinite(p));

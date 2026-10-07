@@ -8,6 +8,7 @@
 
 namespace metroplex::graphics {
 namespace {
+thread_local std::uint64_t profile_requests = 0U;
 struct Point { double s,x,z,speed,cant=0.; };
 double ease(double t) { t=std::clamp(t,0.,1.); return t*t*(3.-2.*t); }
 }
@@ -146,7 +147,9 @@ double RailCantProfile::cross_level(rail::RailEdgeId id,double fraction) const {
     const auto& lo=*(hi-1);
     return std::lerp(lo.cross_level,hi->cross_level,ease((fraction-lo.fraction)/(hi->fraction-lo.fraction)));
 }
+std::uint64_t rail_cant_profile_requests() noexcept { return profile_requests; }
 const RailCantProfile& rail_cant_profile(const rail::RailNetwork& network) {
+    ++profile_requests;
     std::uint64_t hash=1469598103934665603ULL;
     const auto mix=[&](std::uint64_t v){hash=(hash^v)*1099511628211ULL;};
     const auto number=[&](double v){mix(std::bit_cast<std::uint64_t>(v));};

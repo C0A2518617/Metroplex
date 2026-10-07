@@ -176,7 +176,9 @@ HistoryStore::HistoryStore(std::size_t capacity, std::uint64_t cadence) : capaci
 }
 
 bool HistoryStore::record(std::uint64_t tick, std::span<const double, HistoryMetricCount> values) {
-    if (has_tick_ && (tick <= last_tick_ || tick - last_tick_ < cadence_)) return false;
+    if ((has_tick_ && (tick <= last_tick_ || tick - last_tick_ < cadence_)) ||
+        std::any_of(values.begin(), values.end(),
+            [](double value) { return !std::isfinite(value); })) return false;
     HistorySnapshot snapshot{}; snapshot.tick = tick;
     std::copy(values.begin(), values.end(), snapshot.values.begin());
     if (samples_.size() == capacity_) samples_.erase(samples_.begin());
@@ -187,13 +189,13 @@ bool HistoryStore::record(std::uint64_t tick, std::span<const double, HistoryMet
 bool HistoryStore::record_month(std::uint64_t tick, std::uint64_t year,
     std::uint8_t month, std::span<const double, HistoryMetricCount> values) {
     if (year == 0U || month == 0U || month > 12U ||
-        (has_tick_ && tick < last_tick_)) return false;
-    if (!samples_.empty()) {
+        (has_tick_ && tick < last_tick_) ||
+        std::any_of(values.begin(), values.end(),
+            [](double value) { return !std::isfinite(value); })) return false;
+    if (!samples_.empty() && samples_.back().year != 0U) {
         auto& latest = samples_.back();
-        const auto latest_key = latest.year * 12U + static_cast<std::uint64_t>(latest.month - 1U);
-        const auto requested_key = year * 12U + static_cast<std::uint64_t>(month - 1U);
-        if (requested_key < latest_key) return false;
-        if (requested_key == latest_key) {
+        if (year < latest.year || (year == latest.year && month < latest.month)) return false;
+        if (year == latest.year && month == latest.month) {
             const bool changed = !std::equal(values.begin(),values.end(),latest.values.begin());
             latest.tick = tick;
             std::copy(values.begin(), values.end(), latest.values.begin());
@@ -222,19 +224,20 @@ HistoryPersistentState HistoryStore::capture_persistent_state() const {
 
 bool HistoryStore::restore_persistent_state(const HistoryPersistentState& state) {
     if (state.samples.size() > 2'400U) return false;
-    std::uint64_t previous_tick = 0U;
-    std::uint64_t previous_month_key = 0U;
-    bool has_previous = false;
+    const HistorySnapshot* previous = nullptr;
     for (const auto& sample : state.samples) {
-        if (sample.year == 0U || sample.month == 0U || sample.month > 12U ||
-            (has_previous && (sample.tick < previous_tick ||
-                sample.year * 12U + static_cast<std::uint64_t>(sample.month - 1U) <=
-                    previous_month_key)) ||
+        // record() uses the legacy undated sentinel. Calendar samples must have
+        // both fields set; compare lexicographically to avoid year overflow.
+        const bool undated = sample.year == 0U && sample.month == 0U;
+        if ((!undated && (sample.year == 0U || sample.month == 0U || sample.month > 12U)) ||
+            (previous && (sample.tick < previous->tick ||
+                (undated && sample.tick == previous->tick) ||
+                (!undated && previous->year != 0U &&
+                    (sample.year < previous->year ||
+                        (sample.year == previous->year && sample.month <= previous->month))))) ||
             std::any_of(sample.values.begin(), sample.values.end(),
                 [](double value) { return !std::isfinite(value); })) return false;
-        previous_tick = sample.tick;
-        previous_month_key = sample.year * 12U + static_cast<std::uint64_t>(sample.month - 1U);
-        has_previous = true;
+        previous = &sample;
     }
     samples_ = state.samples;
     if (samples_.size() > capacity_)

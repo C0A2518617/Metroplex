@@ -598,6 +598,22 @@ add_executable(metroplex_async_rail_mesh_tests tests/async_rail_mesh_tests.cpp)
 target_link_libraries(metroplex_async_rail_mesh_tests PRIVATE metroplex_engine)
 add_executable(metroplex_building_detail_tests tests/building_detail_tests.cpp)
 target_link_libraries(metroplex_building_detail_tests PRIVATE metroplex_engine)
+# Geometry tests resolve texture slots but never decode image payloads. Keep
+# their fixture isolated from runtime assets and independent of LFS/geodata.
+set(METROPLEX_BUILDING_DETAIL_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/fixtures/building_detail")
+add_custom_target(metroplex_building_detail_fixture
+    COMMAND ${CMAKE_COMMAND}
+        "-DMANIFEST=${CMAKE_SOURCE_DIR}/assets_source/textures/buildings/textures.manifest"
+        "-DDESTINATION=${METROPLEX_BUILDING_DETAIL_FIXTURE}"
+        -P "${CMAKE_SOURCE_DIR}/tests/stage_building_detail_fixture.cmake"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets_source/models/houses"
+        "${METROPLEX_BUILDING_DETAIL_FIXTURE}/models/houses"
+    VERBATIM)
+add_dependencies(metroplex_building_detail_tests metroplex_building_detail_fixture)
+target_compile_definitions(metroplex_building_detail_tests PRIVATE
+    METROPLEX_BUILDING_DETAIL_FIXTURE="${METROPLEX_BUILDING_DETAIL_FIXTURE}")
+
 add_executable(metroplex_building_base_tests tests/building_base_tests.cpp)
 target_link_libraries(metroplex_building_base_tests PRIVATE metroplex_engine)
 foreach(derived_test information_view building_pick_index city_derived_work async_road_network utility_coverage_cache hachiyo_shoreline_continuity lod_geometry_continuity growable_physical_bounds)
@@ -1046,6 +1062,13 @@ add_dependencies(metroplex_asset_command_tests metroplex_runtime_assets)
 add_dependencies(metroplex_terrain_render_staging_tests metroplex_runtime_assets)
 
 if(BUILD_TESTING)
+    add_test(NAME metroplex_asset_catalog_tests COMMAND metroplex_tests --asset-catalog-only)
+    add_test(NAME metroplex_asset_payload_tests COMMAND metroplex_tests --asset-payload-only)
+    add_test(NAME metroplex_data_history_tests COMMAND metroplex_tests --data-history-only)
+    set_tests_properties(metroplex_asset_payload_tests PROPERTIES LABELS "assets;payload")
+    # asset_tests uses shared temporary paths, including in metroplex_tests.
+    set_tests_properties(metroplex_asset_catalog_tests metroplex_asset_payload_tests
+        PROPERTIES RUN_SERIAL TRUE)
     add_test(NAME metroplex_async_transport_tests COMMAND metroplex_async_transport_tests)
     foreach(derived_test information_view building_pick_index city_derived_work async_road_network utility_coverage_cache hachiyo_shoreline_continuity lod_geometry_continuity growable_physical_bounds)
         add_test(NAME metroplex_${derived_test}_tests COMMAND metroplex_${derived_test}_tests)

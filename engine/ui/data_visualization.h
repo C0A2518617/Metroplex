@@ -213,6 +213,8 @@ struct GraphRange { double minimum = 0.0; double maximum = 1.0; };
 class HistoryStore {
 public:
     explicit HistoryStore(std::size_t capacity = 512U, std::uint64_t cadence = 8U);
+    // Finite values only. record() stores year/month = 0/0 (legacy undated).
+    // Calendar order applies to consecutive dated samples; ticks never decrease.
     bool record(std::uint64_t tick, std::span<const double, HistoryMetricCount> values);
     // Records one dated point per city month. Repeated calls in the current
     // month update that point so an open graph remains live without inventing

@@ -29,6 +29,8 @@ public:
 private:
     std::unordered_map<rail::RailEdgeId,RailCantEdge> edges_;
 };
+// Per-thread diagnostic count includes cache hits (which still hash the network).
+[[nodiscard]] std::uint64_t rail_cant_profile_requests() noexcept;
 // Thread-local, content-addressed cache; edits, restore and a different network
 // invalidate it, but passenger counters and simulation ticks do not.
 [[nodiscard]] const RailCantProfile& rail_cant_profile(const rail::RailNetwork&);

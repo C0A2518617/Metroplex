@@ -459,7 +459,7 @@ void utility_tests() {
     CHECK(!metroplex::simulation::should_update(1, metroplex::simulation::SimulationLod::Cold));
 }
 
-void asset_tests() {
+void asset_tests(bool check_payloads = true) {
     using namespace metroplex::assets;
     const auto path = std::filesystem::temp_directory_path() / "metroplex_test_asset.masset";
     const std::vector<std::byte> payload{std::byte{0x01}, std::byte{0x02}, std::byte{0x03}};
@@ -479,8 +479,10 @@ void asset_tests() {
     asset_root /= "assets_source";
     TextureRegistry textures; std::string message;
     CHECK(textures.load_manifest(asset_root / "textures/buildings/textures.manifest", &message));
-    // Manifest IDs 1..121 plus the registry fallback entry.
-    CHECK(textures.definitions().size() == 122U);
+    // Manifest IDs 1..126 plus the registry fallback entry.
+    constexpr std::size_t expected_texture_count = 127U;
+    CHECK(textures.definitions().size() == expected_texture_count);
+    for (TextureId id = 1U; id < expected_texture_count; ++id) CHECK(textures.find(id) != nullptr);
     struct RequiredGeneratedTexture {
         TextureId id;
         std::string_view name;
@@ -565,6 +567,11 @@ void asset_tests() {
         RequiredGeneratedTexture{119U,"rooftop_equipment_projection_bake","rooftop_equipment_projection_bake.png"},
         RequiredGeneratedTexture{120U,"sign_tenant_education","sign_tenant_education.png"},
         RequiredGeneratedTexture{121U,"parcel_prop_impostors_01","parcel_prop_impostors_01.png"},
+        RequiredGeneratedTexture{122U,"japan_house_refine_siding_warmwhite_v01","japan_house_refine_siding_warmwhite_v01.png"},
+        RequiredGeneratedTexture{123U,"japan_house_refine_siding_charcoal_v01","japan_house_refine_siding_charcoal_v01.png"},
+        RequiredGeneratedTexture{124U,"japan_house_refine_door_oak_v01","japan_house_refine_door_oak_v01.png"},
+        RequiredGeneratedTexture{125U,"cafe_refine_walnut_v01","cafe_refine_walnut_v01.png"},
+        RequiredGeneratedTexture{126U,"cafe_refine_floor_v01","cafe_refine_floor_v01.png"},
     };
     for (const auto& expected : required_urban_surface_textures) {
         const auto* texture=textures.find(expected.id);
@@ -575,43 +582,46 @@ void asset_tests() {
             asset_root/"textures/buildings"/expected.file));
         CHECK(textures.find(std::string(expected.name))==texture);
     }
-    for (const auto& texture : textures.definitions()) {
-        if (texture.id == fallback_texture_id) continue;
-        const bool requested = textures.request(texture.id, &message);
-        if (!requested) std::cerr << "texture load: " << texture.name << ": " << message << '\n';
-        CHECK(requested);
-        const auto* resident = textures.find(texture.id);
-        const bool sign=texture.name.starts_with("sign_");
-        const bool generated_window_light = texture.id == 16U || texture.id == 18U ||
-            texture.id == 20U || texture.id == 22U;
-        const bool vertical_sign=texture.name.starts_with("sign_vertical_");
-        const bool produce_price=texture.id>=110U&&texture.id<=115U;
-        const bool storefront_interior=texture.id>=74U&&texture.id<=77U;
-        const bool campaign_landscape=texture.id==104U||texture.id==108U;
-        const bool campaign_portrait=texture.id>=105U&&texture.id<=107U;
-        const bool campaign_program=texture.id==109U;
-        const bool equipment_or_prop_atlas=texture.id==118U||texture.id==119U||texture.id==121U;
-        const bool education_tenant_sign=texture.id==120U;
-        const auto expected_width = equipment_or_prop_atlas || education_tenant_sign ? 512U :
-            storefront_interior ? 1536U : vertical_sign ? 256U :
-            campaign_landscape ? 2048U : campaign_portrait || produce_price ? 512U :
-            campaign_program ? 768U :
-            sign || texture.name == "iron_fence" ? 1024U :
-            (texture.name == "iron_plate" || texture.id >= 31U || generated_window_light) ?
-                1254U : 256U;
-        CHECK(resident != nullptr && resident->width == expected_width &&
-            resident->height == (education_tenant_sign ? 128U : storefront_interior ? 1024U :
-                vertical_sign ? 1024U : campaign_portrait ? 2048U :
-                campaign_program ? 1024U : campaign_landscape ? 512U :
-                sign ? 256U : expected_width));
+    if (check_payloads) {
+        for (const auto& texture : textures.definitions()) {
+            if (texture.id == fallback_texture_id) continue;
+            const bool requested = textures.request(texture.id, &message);
+            if (!requested) std::cerr << "texture load: " << texture.name << ": " << message << '\n';
+            CHECK(requested);
+            if (!requested) continue;
+            const auto* resident = textures.find(texture.id);
+            const bool sign=texture.name.starts_with("sign_");
+            const bool generated_window_light = texture.id == 16U || texture.id == 18U ||
+                texture.id == 20U || texture.id == 22U;
+            const bool vertical_sign=texture.name.starts_with("sign_vertical_");
+            const bool produce_price=texture.id>=110U&&texture.id<=115U;
+            const bool storefront_interior=texture.id>=74U&&texture.id<=77U;
+            const bool campaign_landscape=texture.id==104U||texture.id==108U;
+            const bool campaign_portrait=texture.id>=105U&&texture.id<=107U;
+            const bool campaign_program=texture.id==109U;
+            const bool equipment_or_prop_atlas=texture.id==118U||texture.id==119U||texture.id==121U;
+            const bool education_tenant_sign=texture.id==120U;
+            const auto expected_width = equipment_or_prop_atlas || education_tenant_sign ? 512U :
+                storefront_interior ? 1536U : vertical_sign ? 256U :
+                campaign_landscape ? 2048U : campaign_portrait || produce_price ? 512U :
+                campaign_program ? 768U :
+                sign || texture.name == "iron_fence" ? 1024U :
+                (texture.name == "iron_plate" || texture.id >= 31U || generated_window_light) ?
+                    1254U : 256U;
+            CHECK(resident != nullptr && resident->width == expected_width &&
+                resident->height == (education_tenant_sign ? 128U : storefront_interior ? 1024U :
+                    vertical_sign ? 1024U : campaign_portrait ? 2048U :
+                    campaign_program ? 1024U : campaign_landscape ? 512U :
+                    sign ? 256U : expected_width));
+        }
+        CHECK(textures.metrics().resident == expected_texture_count);
+        CHECK(textures.evict(1U));
+        CHECK(textures.find(1U)->residency == TextureResidency::NonResident);
     }
-    CHECK(textures.metrics().resident == 122U);
     CHECK(textures.resolve(123456U, true) == fallback_texture_id);
     CHECK(textures.resolve(123456U, false) == 0U);
     TextureDefinition duplicate{}; duplicate.id = 1U; duplicate.name = "duplicate"; duplicate.source_path = "duplicate.jpg";
     CHECK(!textures.register_texture(duplicate, &message));
-    CHECK(textures.evict(1U));
-    CHECK(textures.find(1U)->residency == TextureResidency::NonResident);
 
     const auto boundary_root = std::filesystem::temp_directory_path() /
         "metroplex_texture_boundary_test";
@@ -8759,6 +8769,72 @@ void data_visualization_tests() {
     CHECK(monthly_restored.restore_persistent_state(monthly_state));
     CHECK(monthly_restored.samples().size() == 2U);
     CHECK(monthly_restored.samples().back().tick == 2'450U);
+    const auto same_samples = [](const auto& left, const auto& right) {
+        return left.size() == right.size() && std::equal(left.begin(), left.end(), right.begin(),
+            [](const auto& a, const auto& b) {
+                return a.tick == b.tick && a.year == b.year && a.month == b.month && a.values == b.values;
+            });
+    };
+    HistoryStore legacy(3U, 8U), roundtrip(3U, 8U);
+    CHECK(legacy.record(0U, sample));
+    CHECK(roundtrip.restore_persistent_state(legacy.capture_persistent_state()));
+    CHECK(same_samples(legacy.samples(), roundtrip.samples()));
+    CHECK(legacy.record(8U, sample));
+    CHECK(legacy.record(16U, sample));
+    CHECK(legacy.record(24U, sample)); // capacity eviction
+    CHECK(roundtrip.restore_persistent_state(legacy.capture_persistent_state()));
+    CHECK(same_samples(legacy.samples(), roundtrip.samples()));
+    CHECK(!roundtrip.record(25U, sample)); // restored cadence
+    CHECK(roundtrip.record(32U, sample));
+    // Both recording APIs can be used in one store without losing round-trip support.
+    CHECK(legacy.record_month(24U, 1950U, 1U, sample));
+    CHECK(legacy.record(32U, sample));
+    CHECK(legacy.record_month(32U, 1950U, 2U, sample));
+    CHECK(roundtrip.restore_persistent_state(legacy.capture_persistent_state()));
+    CHECK(same_samples(legacy.samples(), roundtrip.samples()));
+    for (const double invalid : {std::numeric_limits<double>::quiet_NaN(),
+            std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
+        auto bad_values = sample;
+        bad_values.back() = invalid;
+        const auto before = monthly.capture_persistent_state();
+        const auto revision = monthly.revision();
+        CHECK(!monthly.record(3'000U, bad_values));
+        CHECK(!monthly.record_month(2'451U, 1950U, 2U, bad_values)); // replacement
+        CHECK(!monthly.record_month(3'000U, 1950U, 3U, bad_values)); // append
+        CHECK(same_samples(monthly.samples(), before.samples));
+        CHECK(monthly.revision() == revision);
+        auto bad_state = before;
+        bad_state.samples.back().values = bad_values;
+        CHECK(!monthly.restore_persistent_state(bad_state));
+        CHECK(same_samples(monthly.samples(), before.samples));
+        CHECK(monthly.revision() == revision);
+        HistoryStore empty;
+        const auto empty_revision = empty.revision();
+        CHECK(!empty.record(0U, bad_values));
+        CHECK(!empty.record_month(0U, 1950U, 1U, bad_values));
+        CHECK(empty.samples().empty() && empty.revision() == empty_revision);
+        CHECK(empty.record(0U, sample)); // invalid writes did not advance last_tick
+    }
+    for (unsigned invalid_case = 0U; invalid_case < 5U; ++invalid_case) {
+        auto bad_state = monthly.capture_persistent_state();
+        auto& last = bad_state.samples.back();
+        if (invalid_case == 0U) last.year = 0U;
+        if (invalid_case == 1U) last.month = 0U;
+        if (invalid_case == 2U) last.month = 13U;
+        if (invalid_case == 3U) last.month = 1U; // duplicate month
+        if (invalid_case == 4U) last.tick = 0U; // backwards tick
+        const auto revision = monthly.revision();
+        CHECK(!monthly.restore_persistent_state(bad_state));
+        CHECK(same_samples(monthly.samples(), monthly_state.samples));
+        CHECK(monthly.revision() == revision);
+    }
+    HistoryStore distant_year;
+    CHECK(distant_year.record_month(1U, std::numeric_limits<std::uint64_t>::max(), 11U, sample));
+    CHECK(distant_year.record_month(2U, std::numeric_limits<std::uint64_t>::max(), 12U, sample));
+    CHECK(!distant_year.record_month(3U, 1U, 1U, sample));
+    CHECK(roundtrip.restore_persistent_state(distant_year.capture_persistent_state()));
+    CHECK(same_samples(distant_year.samples(), roundtrip.samples()));
+
 }
 
 void production_inspection_tests() {
@@ -16523,6 +16599,22 @@ void shipping_demo_save_tests() {
 }
 
 int main(int argc,char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--asset-catalog-only") {
+        asset_tests(false);
+        std::cout << "asset catalog regressions: " << failures << " failure(s)\n";
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc > 1 && std::string_view(argv[1]) == "--asset-payload-only") {
+        asset_tests();
+        std::cout << "asset payload regressions: " << failures << " failure(s)\n";
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc > 1 && std::string_view(argv[1]) == "--data-history-only") {
+        data_visualization_tests();
+        std::cout << "data history regressions: " << failures << " failure(s)\n";
+        return failures == 0 ? 0 : 1;
+    }
+
     if(argc==2 && std::string_view(argv[1])=="--terrain-edit-only") {
         terrain_edit_tests();
         std::cout<<"terrain edit regressions: "<<failures<<" failure(s)\n";

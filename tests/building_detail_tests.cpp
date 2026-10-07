@@ -85,7 +85,7 @@ int main() {
         const auto dark_wall = paint(88U, GrowableBuildingDensity::Medium, 2560U);
         require(light_wall[0] - dark_wall[0] > .35F,
             "midrise wall lightness contrast collapsed");
-        const auto root=std::filesystem::current_path()/"bin/assets";
+        const auto root=std::filesystem::path(METROPLEX_BUILDING_DETAIL_FIXTURE);
         assets::GrowableBuildingCatalog catalog;
         catalog.reset_to_builtins();
         require(catalog.assets()[0].document.appearances.empty(),
