@@ -341,7 +341,7 @@
     '前面展望 · 速度変更ではありません':'Cab View · Not a Speed Control',
     '朝':'Morning', '昼':'Day', '夕方':'Evening', '夜':'Night', '気温':'Temperature', '人口':'Population',
     '資金':'Cash', '収支':'Balance', '住宅':'Residential', '商業':'Commercial', '工業':'Industrial', 'オフィス':'Office',
-    '道路':'Roads', 'ゾーニング':'Zoning', '地形編集':'Terrain', '建築':'Buildings', '交通':'Transport',
+    '道路':'Roads', 'ゾーニング':'Zoning', '地形編集':'Terrain', '建築':'Buildings', '直接建築':'Direct Construction', '交通':'Transport',
     '選択対象の詳細':'Selection Details', '詳細を閉じる':'Close Details',
     'チュートリアルを閉じる':'Close Tutorial',
     '関連する情報ビューを開く':'Open Related Info View', '周辺を情報ビューで確認':'View Area in Info View',

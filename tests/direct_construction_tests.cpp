@@ -69,7 +69,7 @@ int main() { try {
         ctx.building_occupancy=building::fitted_building_occupancy_footprint(property,4.6,7.4,
             binding.scale,binding.offset_x,binding.offset_z);
         ctx.ground_boundary=graphics::parcel_ground::corners(property);
-        ctx.sample_ground_height=[](double,double){return 0.F;}; ctx.townhouse_house_height=0;
+        ctx.sample_ground_height=[](double,double){return 0.F;}; ctx.townhouse_house_height=0.F;
         require(std::abs(ctx.building_occupancy->width-4.6)<1e-6,"unit scale house");
         const auto plan=graphics::plan_townhouse_lot(parcel,ctx);
         require(plan.approach && plan.shed && plan.shed_access && !plan.boundaries.empty() && !plan.parking,

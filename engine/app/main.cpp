@@ -25098,7 +25098,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 });
                             if (placed.id) {
                                 push_infrastructure_history(std::move(history_before));
-                                runtime_completed_capacity.reset(); batch_job_capacity_installed = false;
+                                runtime_completed_capacity.reset();
                                 (void)refresh_utility_coverage();
                                 building_upload_required = true;
                                 (void)rebuild_authored_buildings(); append_visual_scene_building();
