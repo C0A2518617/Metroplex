@@ -3,24 +3,33 @@
   "renderer": "Blender Cycles CPU",
   "date": "2026-10-07",
   "missing_textures": [],
-  "source_base_commit": "3c913443247fe169454751944cd5846827f92039",
+  "source_base_commit": "d0ea9874b83ea2980fec28a6d9ee58ae74414967",
   "files": {
-    "townhouse-after-narrow.png": "5d6ff4cc441005a694cf0088c922e8d4578917482236d2a57e3444f3780b8cc8",
-    "townhouse-after-roomy-close.png": "8499c8cb47d5f4e3d8eef5b1169a0d69a380bdded3136fc69bc4fbcd00d65d53",
-    "townhouse-after-roomy.png": "724d4d75b5aa3cb4b3a41f054b2013290ad63d76543b82f5e388352949c780d6",
-    "townhouse-before-narrow.png": "44bf238b3d6c0123c0d6a518b930af1c86c484224338d47a26672c3a4958247b",
-    "townhouse-before-roomy-close.png": "32574002475d07a3a015f14aebe354a115021aeb4c011207324106c04e87740b",
-    "townhouse-before-roomy.png": "80dfe0579c2ca9b209d9218dc7a136038ada20d73ebcc8e08d449c36b0acea60",
-    "townhouse-lot-comparison.png": "1c47cc429615ef3eb65e4fe15f2a28d3d801da22dfe2f97001d222a98b3b4051"
+    "townhouse-after-narrow.png": "5670ef2ce1dc68ba08d624f7f5a818921e6a6d2575f0b108f7c7d71b70a0d1bf",
+    "townhouse-after-roomy-close.png": "642138673204525a9c519e59e25a4d6ade87d86f8238f8f350ede2519ddaeb80",
+    "townhouse-after-roomy.png": "f63595e6e16994afdbab47c179384f345ab5c58ee5b2ff139275d5ef06729f3d",
+    "townhouse-before-narrow.png": "936c91a754e0e17e0aabb446ba43635c29ecdb4607b7e40991e0f947e7258ae0",
+    "townhouse-before-roomy-close.png": "8dfa712ccc3c2a8545fc64bb26f513adcdf1dffc58a3883584cf136dfe8f8fba",
+    "townhouse-before-roomy.png": "205989541496b5330623a4ea4f3f93cc43e94cc5f91647d097b6f297d2f7cae7",
+    "townhouse-lot-comparison.png": "5eb05fb86fbcb161c21ffb0c10ed00143172ffcac22ba517fe252d101df9beb0"
   },
   "meshes": {
-    "townhouse-after-narrow.mesh": "49280a83802a507adc06a18bf8a17fc5c7e9eb4a2dd39991d8771fc88ea88848",
-    "townhouse-after-roomy.mesh": "66ef3070e03c4ba2bb002f9cc5c6f920a0840717a10e8a5f475797ca7f6f318a",
-    "townhouse-before-narrow.mesh": "29c9be93c6d9b7fef51e0cca203248295636483f6d48ff1544dd582c791bf30a",
-    "townhouse-before-roomy.mesh": "d80d06a5245d27fa7df30c194ea4e8fc48e84d9e747877f768fef6ea2149503b"
+    "townhouse-after-narrow.mesh": "b1eed1f9ed5a3afb3f9cba04b106116db9cab5a584e51896ef7c5ae10e6fadc4",
+    "townhouse-after-roomy.mesh": "6bb4a23cc836245247f6b4572cc233244dff58b984bcafdef12d40f52c8cc736",
+    "townhouse-before-narrow.mesh": "cb296b05f78386b10d4ba34ca1063d8a91789a78d8de8f64961ac4b3a9fe338f",
+    "townhouse-before-roomy.mesh": "1e23754d8bba208e993365f1f20238bce7120efe8722f5ab28f6abd221f9d92f"
   },
-  "baseline_commit": "3c913443247fe169454751944cd5846827f92039",
-  "library_file_id": "libfile_d75fc51fd0288191af9a4654cdb3a13f",
-  "file_id": "file_0000000077d881f589b3a82afa38a486",
-  "library_version": 1
+  "library": {
+    "library_file_id": "libfile_d75fc51fd0288191af9a4654cdb3a13f",
+    "file_id": "file_00000000372881f98eeffd821e83c363",
+    "version": 2,
+    "bytes": 4242300
+  },
+  "source_files": {
+    "engine/graphics/townhouse_lot.h": "223973245137b1c0244e8990a8e5f47e45efb0820f29473753cccb3f924ebefc",
+    "tools/townhouse_lot_review.cpp": "e3767b25308fdb0d5d5be1aded59ff4e241b62aaac325d24734040a8fb63774b",
+    "scripts/render_townhouse_lots.py": "ebe38caa6bc5d8d36ce0f513ba02a322d29e6a67c3cb6d1f574cf589f543a354",
+    "scripts/review_townhouse_lots.py": "63a7644938912d51c0c7a47190c3c01b1cd9daaf1c795a668100f2e4b648a80c",
+    "scripts/reproduce_townhouse_lot_review.py": "791c9dbcff480d584baabf458c12c0ff01d9cd4c02e1dffc994f5b3d4c1c5e5e"
+  }
 }

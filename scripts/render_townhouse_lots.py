@@ -1,5 +1,5 @@
 """Blender CPU comparison of production mesh exports; no native DX12 claim.
-blender -b -t 4 --python scripts/render_townhouse_themes.py -- OUTPUT_DIR
+blender -b -t 4 --python scripts/render_townhouse_lots.py -- OUTPUT_DIR
 Textures in OUTPUT_DIR/textures are optional. No missing image is invented.
 """
 import bpy
@@ -65,7 +65,9 @@ for path in sorted(root.glob('townhouse-*.mesh')):
         r = rows[poly.vertices[0]]
         color = tuple(float(x) for x in r[3:7])
         tex_id = (int(r[8])>>24)&127
-        if not int(r[8]) & 0x80000000:
+        is_car=len(r)>12 and float(r[12])==50
+        if is_car: tex_id=0
+        if not int(r[8]) & 0x80000000 and not is_car:
             tex_id = 0
             # Geometry is the production road; only its procedural shading
             # is approximated for Cycles, as disclosed on the contact sheet.
@@ -98,9 +100,9 @@ for path in sorted(root.glob('townhouse-*.mesh')):
     bpy.ops.render.render(write_still=True)
     if path.stem.endswith('roomy'):
         original_location=cam.location.copy();original_rotation=cam.rotation_euler.copy()
-        cam.location=(-12,9,10)
-        cam.rotation_euler=(Vector((-3,-2.5,.8))-cam.location).to_track_quat('-Z','Y').to_euler()
-        cam_data.ortho_scale=9.5
+        cam.location=(11,5,15)
+        cam.rotation_euler=(Vector((2,-.6,.8))-cam.location).to_track_quat('-Z','Y').to_euler()
+        cam_data.ortho_scale=12.5
         scene.render.filepath=str(root/(path.stem+'-close.png'))
         bpy.ops.render.render(write_still=True)
         cam.location=original_location;cam.rotation_euler=original_rotation;cam_data.ortho_scale=17.5

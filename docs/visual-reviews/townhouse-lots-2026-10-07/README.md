@@ -1,141 +1,103 @@
-# Two Tone Townhouse — compact multifunctional lot, revision 2
+# Two Tone Townhouse — compact kei-car lot, revision 3
 
-This supersedes the original frontage-only comparison. Built-in 44 only;
-current baseline is `3c913443247fe169454751944cd5846827f92039`. The house shell,
-windows, door, utilities, catalogue ID and all six palettes remain unchanged.
+Built-in 44 only. Baseline: `d0ea9874b83ea2980fec28a6d9ee58ae74414967`.
+House geometry, six palettes, protected materials, catalogue identity and saved
+parcel/binding data are unchanged. This is a fixed layout study, not a parcel
+resizing operation or a general parking system.
 
-## Confirmed integration defect and fix
+## Layout and measured clearances
 
-The earlier review used raw parcel corners. Production `parcel_ground::Plan::property`
-clips property 35 mm inside the road corridor, while the original planner
-required its whole path to reach the un-clipped parcel edge. Substituting the
-real production property reproduced `continuous road approach` failure;
-both lot sizes exported no extension at all (4,808 vertices / 2,390 triangles).
+- Replace exposed metal perimeter fencing with solid low masonry: 0.79 m body
+  plus 35 mm coping where there is room; retain 0.275 m drainage boundaries in
+  tight service spaces. The frontage remains open for entrance and cycles.
+- Compact comparison fixture: 8.2 × 8.2 m, house binding offset (-1.15, +0.4 m),
+  versus the previous 11.2 × 9.4 m with offset (0, +1 m). Parcel centers in the
+  exporter keep the house and road at the identical world positions. No saved
+  real parcel is resized or moved. Narrow fixture: 4.6 × 8.2 m, no car or shed.
+- Left and rear gardens are removed from the fixed study. Roughly 0.65 m left
+  equipment clearance and 0.64 m rear condenser clearance remain inside the
+  walls. Roof overhang, drainage and utility access are not forced to zero.
+- Parking is now explicitly **kei-only**, 2.5 × 4.2 m. Production style 0's
+  conservative mirror/bumper envelope is 1.667 × 3.48717 m. The previous
+  2.7 × 5.4 m bay was reasonable for the 2.11 × 4.731 m production sedan,
+  but visually long for this kei car. It must not be used for sedan/van parking.
+- A 1.50 × 0.85 m shed sits behind the bay with a 0.95 m sliding-door apron.
+  A left-aligned kei leaves at least 0.70 m on its right for access from the
+  street. Shed and apron avoid the conservative utility envelope. Wheel stops
+  are omitted until axle-aware runtime parking is integrated. No shrub bed.
+- Actual clipped property, original parcel bounds, conservative flatness and
+  building presence remain prerequisites. The production 35 mm road separation
+  fix is preserved. No generic citywide dressing or ownership inference changes.
 
-The corrected planner intersects the street end of each full-width strip with
-the convex property's half-planes. It retains the intentional 35 mm separation
-and keeps all original/neighbor/road bound checks. It does not enlarge a
-property or waive containment. Tests reject a genuine 20 cm road encroachment.
-A path reaches the legal street-facing edge, leaving only the existing drainage/
-render-separation seam rather than losing the entire approach.
+The vehicle is **review-only actual production geometry**, not newly spawned
+runtime parking. `townhouse_vehicle_access` remains false in normal placement.
+The review enables it only with a production-accepted curb opening. Storage is
+also omitted if the required bay and clear access do not fit. Runtime furniture
+is regenerated deterministically; there is no new save state.
 
-## Layout
+## Evidence and delivery
 
-- The entire frontage stays open for the 1.16 m entrance route and bicycle
-  handling. The existing 2.0 × 0.67 m bicycle pad and low locking rail remain.
-- Actual side/rear property edges receive 24 cm low block foundations with
-  3.5 cm copings. Where clearance permits, light metal fences reach 82.5 cm.
-  The fixed house-envelope side wall is removed so roomy parcels do not gain
-  a second interior dividing wall. Narrow left-side utility space is left open;
-  a rear boundary is omitted when rear service clearance is insufficient.
-- A 1.50 × 0.85 m residential shed, 1.575 m high, is conditional on a separate
-  0.95 m sliding-door work apron and a 0.90 m aisle to the open frontage. Its
-  left-rear placement must avoid the enlarged house/utility envelope, clipped
-  boundaries and parking. Compact lots omit it. Corrugated sliding panels,
-  a handle and two stepping stones make its orientation legible.
-- Spare side/rear strips receive actual curated gravel texture, not a raised
-  whole-lot plinth. A small rear bed with two or three faceted shrubs is added
-  only outside service and vehicle clearances. No tree blocks a window.
-- Saved building seed gives restrained warm/cool shed enamel and shrub-count
-  variation; it never shifts doors, fences, the walking route or parking.
-  Missing space causes omission, not scaled-down furniture.
+[CPU comparison in Library](https://chatgpt.com/api/library/files/libfile_d75fc51fd0288191af9a4654cdb3a13f/download)
 
-All furniture remains render-only and is regenerated from persisted parcel,
-binding and building-seed data. No save schema, simulation entity or citywide
-boundary/furniture algorithm changes. Conflicting generic dressing is still
-suppressed only for this house revision.
+- Same Library identity: `libfile_d75fc51fd0288191af9a4654cdb3a13f`.
+- Confirmed version **2**, replacing version 1 with an optimistic version guard.
+- File ID: `file_00000000372881f98eeffd821e83c363`.
+- PNG: 2000 × 2500, 4,242,300 bytes.
+- SHA-256: `5eb05fb86fbcb161c21ffb0c10ed00143172ffcac22ba517fe252d101df9beb0`.
+- Local inspected result: `/workspace/townhouse-compact-comparison/townhouse-lot-comparison.png`.
+- `preview-evidence.json` records mesh/image/source hashes. No PNG added to Git.
 
-## Vehicle-access limitation remains explicit
+Actual production house, parcel dressing, road and kei triangles; identical
+camera/sun for each before/after pair. Blender 4.3.2 Cycles CPU, 32 samples,
+seed 44; actual albedo textures, no missing textures. Road furniture density is
+zero in both review exports to expose the roof; runtime tuning is unchanged.
+Road/car shader effects are approximated. This is not a native DX12 screenshot.
+The complete sheet was opened and inspected before Library replacement.
 
-Normal placement still does NOT automatically create a car bay. The fixed
-roomy study opts in after the production road query accepts its real sidewalk/
-curb opening. The ordinary asynchronous context has no accepted driveway-ramp
-metadata; no normal caller sets `townhouse_vehicle_access`.
+Reference JPEG `libfile_fa1fe17d44148191a3572dcc1b65463f` could not be downloaded:
+fresh Library materialization and one bounded retry both returned download
+failure. No readable JPEG was obtained, so this work follows the user's written
+instructions and does not claim inspection of the attachment.
 
-The fixed 11.2 × 9.4 m study has one 2.7 × 5.4 m bay, two 50 × 15 × 8 cm rear
-wheel stops, and a drainage/expansion strip. It is separated from the house
-and shed apron. The production kei envelope, including mirrors/bumpers, is
-1.667 × 3.48717 m and is tested with another 0.60 m total width and 0.70 m length.
-Native road geometry lowers the matching curb and avoids the utility pole.
-The house-only work does not silently claim complete dynamic driveway hookup.
+## Validation and geometry cost
 
-## Geometry and LOD
+Release: all seven targeted CTest tests passed (16.88 seconds):
+`metroplex_growable_physical_bounds_tests`, `metroplex_product_geometry_tests`,
+`metroplex_parcel_life_dressing_tests`, `metroplex_road_driveway_access_tests`,
+`metroplex_asset_preview_tests`, `metroplex_townhouse_theme_review`,
+`metroplex_townhouse_lot_review`.
 
-| Actual house + lot, excluding road context | Vertices | Triangles |
-| --- | ---: | ---: |
-| Previous prototype with real clipped property, both sizes | 4,808 | 2,390 |
-| New narrow 4.6 × 9.4 m | 5,078 | 2,858 |
-| New fixed roomy 11.2 × 9.4 m | 6,198 | 4,538 |
+The lot test covers 150 production ground-plan size/scale/rotation/neighbor
+scenarios, 128 seeds × 2 fixtures × 4 rotations, clipped/original containment,
+road seam, real rotated vehicle vertices plus 70 cm clear route, shed/bay/wall
+separation, rejected slopes/encroachment, saved offsets and surface-only LOD.
+Theme review retains all six palettes over 2,048 seeds and serialization/LOD
+checks. Python scripts compile; `git diff --check` is clean.
 
-New lot geometry alone: narrow **318 vertices / 492 triangles / 36 parts**;
-roomy **1,438 / 2,172 / 176 parts**, at seed 44. The tested ceiling is 1,800
-lot vertices; each boundary run is limited to five subdivisions. Counts include
-all fence rails/pickets, shed details and shrubs, not only a parking rectangle.
-This adds useful detail; it is not presented as an optimization saving.
+| Seed 44 | Before vertices / triangles | After vertices / triangles |
+|---|---:|---:|
+| Narrow lot only | 318 / 492 | 112 / 168 |
+| Roomy lot only | 1,438 / 2,172 | 400 / 600 |
+| Narrow house + lot | 5,078 / 2,858 | 4,872 / 2,534 |
+| Roomy house + lot | 6,198 / 4,538 | 5,160 / 2,966 |
 
-Surface-only LOD retains paving, gravel, boundary foundations, shed silhouette
-and door apron, omitting fence upper detail, shed corrugation/handle, shrubs and
-wheel stops. Tests cap this layer at 400 lot vertices. Occupancy/layout remains
-identical across LOD. These are geometry costs, not GPU timings.
+After lot part counts are 14 narrow / 50 roomy. Road and review car excluded
+from this table. The unchanged review kei adds 13,670 vertices / 18,408 triangles
+on both sides and incurs no new runtime cost. Max lot budget remains 1,800
+vertices, surface-only LOD 400 vertices.
 
-## Validation
+## Reproduce
 
-Linux GCC Release: **7/7 CTest passed**:
+With CMake, Ninja, C++20, Blender, Pillow and Git LFS on PATH, from the committed
+repository, use `python3 scripts/reproduce_townhouse_lot_review.py --output /tmp/townhouse-review`.
+It archives HEAD into an isolated temporary tree, substitutes only the baseline
+lot header for the before export, restores the current header, and builds/renders
+both fixtures. The revised wrapper was syntax checked; the equivalent two
+header builds, exports and rendering were run directly in this session.
 
-- `metroplex_growable_physical_bounds_tests`
-- `metroplex_product_geometry_tests`
-- `metroplex_parcel_life_dressing_tests`
-- `metroplex_road_driveway_access_tests`
-- `metroplex_asset_preview_tests`
-- `metroplex_townhouse_theme_review`
-- `metroplex_townhouse_lot_review`
+Exporter: `tools/townhouse_lot_review.cpp`; renderer:
+`scripts/render_townhouse_lots.py`; comparison/hashes:
+`scripts/review_townhouse_lots.py`. Before exports use the `baseline` argument.
 
-The expanded lot review uses the actual production ground plan, adjacent
-neighbor parcel and road corridor in **150 combinations** of four parcel widths,
-three depths, five headings and three scales (excluding impossible fits).
-It checks original and clipped vertex bounds, exact 35 mm street separation,
-frontage openings, shed/parking separation, terrain rejection and real-road
-encroachment. Another 128 seeds × two sizes × four headings checks repeated
-saved-seed topology, positions and colors. The six-theme test continues to
-check 2,048 seeds, protected slots/vertices, serialization and full/compact/detail.
-Python rendering/reproduction scripts pass `python3 -m py_compile`.
-
-Windows `web-ui-release`, native DX12/GPU acceptance, Debug and full benchmarks
-remain unverified. The prior full application attempt stops at missing
-`Windows.h` here. No `evaluate*.bat`, `check.bat` or local Gemini API was used.
-
-## Image delivery
-
-The inspected contact sheet contains paired narrow/roomy road-front views and
-paired close views of the sliding-door apron, shed and service aisle.
-Blender 4.3.2 Cycles CPU, 32 samples, seed 44: each before/after pair uses the
-same daytime camera and lighting. **CPU preview, not native DX12.** All house,
-lot and road geometry comes from production exporters. All required textures
-are available. Road procedural shading is approximated; native glass,
-emission schedules and post-processing are not reproduced.
-
-- File: `/townhouse-lot-comparison.png`, 2000 × 2500, 4,260,089 bytes.
-- SHA-256: `1c47cc429615ef3eb65e4fe15f2a28d3d801da22dfe2f97001d222a98b3b4051`
-- Library ID: `libfile_d75fc51fd0288191af9a4654cdb3a13f`
-- Current file ID: `file_0000000077d881f589b3a82afa38a486`
-- Confirmed version **1**, replaced with expected-version **0**; prior image
-  remains in history. Library save and local identity writeback succeeded.
-- PNGs are not committed. The exact existing theme-image Git exception and
-  original six-theme evidence remain untouched. No LFS upload was attempted.
-
-`preview-evidence.json` contains hashes for all six rendered panels, the contact
-sheet and their input meshes. Scripts reproduce the baseline in an isolated
-archive by restoring the two old house/lot headers and matching adapter;
-both baseline and new exports use production clipped property geometry.
-
-```sh
-cmake --preset release
-cmake --build build/release --target metroplex_townhouse_lot_review metroplex_townhouse_theme_review metroplex_product_geometry_tests metroplex_asset_preview_tests metroplex_growable_physical_bounds_tests metroplex_parcel_life_dressing_tests metroplex_road_driveway_access_tests -j 4
-ctest --test-dir build/release -R 'metroplex_(townhouse_lot_review|townhouse_theme_review|product_geometry_tests|asset_preview_tests|growable_physical_bounds_tests|parcel_life_dressing_tests|road_driveway_access_tests)$' --output-on-failure
-python3 scripts/reproduce_townhouse_lot_review.py --output /tmp/townhouse-lot-reproduction
-```
-
-Dependencies: CMake/Ninja, C++20, Blender, Python 3/Pillow and normal authenticated
-Git LFS texture reads. The reproduction wrapper leaves the working checkout
-unchanged. The executed equivalent export/render steps produced this evidence;
-the whole isolated rebuild wrapper has been syntax-checked, not rerun end-to-end.
+Windows Debug/Release, native DX12 and `web-ui-release` acceptance remain
+unverified on this Linux executor. No evaluate/check BAT or Gemini API was run.

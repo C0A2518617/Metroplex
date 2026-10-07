@@ -12,7 +12,7 @@ struct TownhouseLotRect { double x0,z0,x1,z1; };
 inline bool townhouse_overlap(TownhouseLotRect a,TownhouseLotRect b,double gap=0) {
     return a.x0<b.x1+gap && a.x1>b.x0-gap && a.z0<b.z1+gap && a.z1>b.z0-gap;
 }
-struct TownhouseLotBoundary { TownhouseLotRect area; bool fence=false; };
+struct TownhouseLotBoundary { TownhouseLotRect area; bool full_height=false; };
 struct TownhouseLotPlan {
     std::optional<TownhouseLotRect> approach, parking, shed, shed_access;
     std::vector<TownhouseLotRect> gravel, planting;
@@ -69,28 +69,28 @@ inline TownhouseLotPlan plan_townhouse_lot(const building::ParcelRecord& parcel,
     TownhouseLotRect path{(-1.092-.58)*scale,3.59*scale,(-1.092+.58)*scale,street};
     path.z1=front_limit(path.x0,path.x1);
     if(path.z1>path.z0+.01 && safe(path))plan.approach=path;
-    // 2.7 x 5.4 m supports a 1.85 x 4.7 m car, mirrors and door clearance.
-    // The full-width open mouth reaches the road edge: no front wall, wheel
-    // stop, rack or decorative car occupies its straight reverse-in approach.
+    // Fixed kei-car study: measured production envelope 1.667 x 3.488 m.
+    // A 2.5 x 4.2 m bay is NOT a general passenger-car space. Vehicle access
+    // remains explicitly gated; existing parcels and saved placement never move.
     const double left=2.3*scale+.30;
-    const double bay_front=front_limit(left,left+2.85);
-    TownhouseLotRect bay{left,bay_front-5.4,left+2.7,bay_front};
+    const double bay_front=front_limit(left,left+2.65);
+    TownhouseLotRect bay{left,bay_front-4.2,left+2.5,bay_front};
     auto setback=bay;setback.x1+=.15;setback.z0-=.15;
     if(context.townhouse_vehicle_access && plan.approach && safe(setback))plan.parking=bay;
-    // Shed: only a roomy left side can supply an independent 0.95 m door
-    // apron AND a 0.9 m walking aisle all the way to the open street frontage.
-    // No shed is inserted in the narrow rear utility clearance.
-    TownhouseLotRect shed{left_edge+.26,rear+.28,left_edge+1.76,rear+1.13};
-    TownhouseLotRect apron{shed.x0,shed.z1,shed.x1,shed.z1+.95};
-    TownhouseLotRect aisle{shed.x1+.08,shed.z0,shed.x1+.98,front_limit(shed.x1+.08,shed.x1+.98)-.04};
     const TownhouseLotRect services{-2.3*scale-.20,-3.7*scale-.35,2.3*scale+.20,3.7*scale};
-    if(safe(shed)&&safe(apron)&&safe(aisle) && !townhouse_overlap(shed,services) &&
-        !townhouse_overlap(apron,services) && !townhouse_overlap(aisle,services)) {
+    // Sliding-door storage immediately behind the bay, with 0.95 m apron.
+    // Keep a 0.70 m pedestrian route on the right of a left-aligned kei car.
+    TownhouseLotRect shed{left+.05,bay.z0-1.80,left+1.55,bay.z0-.95};
+    TownhouseLotRect apron{shed.x0,shed.z1,bay.x1,bay.z0};
+    TownhouseLotRect aisle{bay.x1-.70,shed.z1,bay.x1,bay.z1};
+    if(plan.parking && safe(shed)&&safe(apron)&&safe(aisle) &&
+        !townhouse_overlap(shed,services) && !townhouse_overlap(apron,services) &&
+        !townhouse_overlap(aisle,services)) {
         plan.shed=shed;plan.shed_access=apron;
     }
     // Modest side/rear boundary runs; the entire front remains open. Tiny
     // left-side equipment clearances are not filled with a new wall.
-    const auto boundary_run=[&](TownhouseLotRect r,bool fence) {
+    const auto boundary_run=[&](TownhouseLotRect r,bool full_height) {
         const bool along_z=r.z1-r.z0>r.x1-r.x0;
         const double length=along_z?r.z1-r.z0:r.x1-r.x0;
         if(length<.5)return;
@@ -99,14 +99,14 @@ inline TownhouseLotPlan plan_townhouse_lot(const building::ParcelRecord& parcel,
             auto segment=r;
             if(along_z){segment.z0=r.z0+length*i/pieces;segment.z1=r.z0+length*(i+1)/pieces;}
             else {segment.x0=r.x0+length*i/pieces;segment.x1=r.x0+length*(i+1)/pieces;}
-            if(safe(segment))plan.boundaries.push_back({segment,fence});
+            if(safe(segment))plan.boundaries.push_back({segment,full_height});
         }
     };
-    const double fence_front=std::min(2.85*scale,street-.85);
+    const double wall_front=std::min(2.85*scale,street-.85);
     if(right_edge>=2.3*scale-.001)
-        boundary_run({right_edge-.16,rear+.12,right_edge-.04,fence_front},right_edge-2.3*scale>.6);
+        boundary_run({right_edge-.12,rear+.12,right_edge-.04,wall_front},right_edge-2.3*scale>.6);
     if(left_edge< -2.3*scale-.6)
-        boundary_run({left_edge+.04,rear+.12,left_edge+.16,fence_front},true);
+        boundary_run({left_edge+.04,rear+.12,left_edge+.16,wall_front},true);
     if(rear< -3.7*scale-.65)
         boundary_run({left_edge+.16,rear+.04,right_edge-.16,rear+.16},true);
     // Drainage gravel occupies bounded spare strips, not one raised lot slab.
@@ -131,12 +131,6 @@ inline TownhouseLotPlan plan_townhouse_lot(const building::ParcelRecord& parcel,
     gravel({left_edge+.18,rear+.18,right_edge-.18,-3.75*scale});
     gravel({left_edge+.18,-3.75*scale,-2.32*scale,2.85*scale});
     gravel({2.32*scale,-3.75*scale,right_edge-.18,2.85*scale});
-    // One small right-rear planted bed only when clear of equipment, parking
-    // and the shed route. No arbitrary seeds change occupancy or accessibility.
-    TownhouseLotRect bed{right_edge-.90,rear+.28,right_edge-.28,rear+1.05};
-    if(safe(bed)&&!townhouse_overlap(bed,services,.15)&&
-        (!plan.parking||!townhouse_overlap(bed,*plan.parking,.20)) &&
-        (!plan.shed||!townhouse_overlap(bed,*plan.shed,.95)))plan.planting.push_back(bed);
     return plan;
 }
 // Eight shared vertices / twelve triangles per box, authored material flags.
@@ -170,29 +164,20 @@ inline std::size_t append_townhouse_lot(RoadRenderMesh& mesh,const building::Par
     if(plan.parking) {
         const auto r=*plan.parking;
         box(r,.005F,.075F,{.49F,.50F,.47F,1});
-        // A central expansion/drainage strip and two modest rear wheel stops.
-        box({r.x0+1.33,r.z0,r.x0+1.37,r.z1},.081F,.006F,{.25F,.28F,.26F,1});
-        if(!context.surface_only)for(double x:{r.x0+.40,r.x1-.90})
-            box({x,r.z0+.35,x+.50,r.z0+.50},.08F,.08F,{.57F,.57F,.54F,1});
+        // A central expansion/drainage strip.
+        box({r.x0+1.23,r.z0,r.x0+1.27,r.z1},.081F,.006F,{.25F,.28F,.26F,1});
+        // No wheel stops in the shared storage access: vehicle placement is
+        // review-only until an axle-aware runtime parking integration exists.
     }
     const std::array<float,4> concrete{.48F,.49F,.46F,1},metal{.24F,.28F,.27F,1};
     for(const auto r:plan.gravel)box(r,.005F,.022F,{.70F,.71F,.66F,1},42U);
     for(const auto boundary:plan.boundaries) {
         const auto r=boundary.area;
-        box(r,0,.24F,concrete);
-        box(r,.24F,.035F,{.56F,.57F,.53F,1});
-        if(!context.surface_only&&boundary.fence) {
-            const bool along_z=r.z1-r.z0>r.x1-r.x0;
-            const double x=(r.x0+r.x1)*.5,z=(r.z0+r.z1)*.5;
-            for(float y:{.32F,.80F})box(along_z?TownhouseLotRect{x-.015,r.z0,x+.015,r.z1}:
-                TownhouseLotRect{r.x0,z-.015,r.x1,z+.015},y,.025F,metal);
-            for(int i=0;i<7;++i) {
-                const double t=(i+.3)/7.;
-                const double px=along_z?x:r.x0+(r.x1-r.x0)*t;
-                const double pz=along_z?r.z0+(r.z1-r.z0)*t:z;
-                box({px-.015,pz-.015,px+.015,pz+.015},.275F,.55F,metal);
-            }
-        }
+        // Solid low masonry replaces the exposed metal fence. Tight service
+        // boundaries retain a 275 mm curb; roomy runs use a modest 825 mm wall.
+        const float height=boundary.full_height?.79F:.24F;
+        box(r,0,height,concrete);
+        box(r,height,.035F,{.56F,.57F,.53F,1});
     }
     if(plan.shed) {
         const auto r=*plan.shed;
