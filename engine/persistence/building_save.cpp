@@ -81,7 +81,7 @@ bool read_buildings(Reader& reader, std::uint32_t version,
 bool read_asset_bindings(Reader& reader, std::uint32_t version,
     std::vector<building::BuildingAssetBinding>& bindings) {
     if (version < 2U) return true;
-    if (version >= 8U) return reader.vector(bindings);
+    if (version >= 13U) return reader.vector(bindings);
     // v2-v6 ended after scale; v7 ended after the position offsets. Both
     // records include trailing alignment padding, now reused by new fields.
     constexpr auto alignment = alignof(building::BuildingAssetBinding);
@@ -89,7 +89,10 @@ bool read_asset_bindings(Reader& reader, std::uint32_t version,
         offset_x) + alignment - 1U) / alignment * alignment;
     constexpr auto offset_binding_size = (offsetof(building::BuildingAssetBinding,
         surface_override) + alignment - 1U) / alignment * alignment;
-    const auto legacy_size = version >= 7U ? offset_binding_size : old_binding_size;
+    constexpr auto surface_binding_size = (offsetof(building::BuildingAssetBinding,
+        player_placed) + alignment - 1U) / alignment * alignment;
+    const auto legacy_size = version >= 8U ? surface_binding_size :
+        version >= 7U ? offset_binding_size : old_binding_size;
     std::uint64_t count = 0;
     if (!reader.pod(count) || count > MaximumRecords ||
         count > (reader.bytes.size() - reader.offset) / legacy_size) return false;
@@ -102,7 +105,8 @@ bool read_asset_bindings(Reader& reader, std::uint32_t version,
             binding.offset_x = 0.0F;
             binding.offset_z = 0.0F;
         }
-        binding.surface_override = building::ParcelSurfaceOverride::Auto;
+        if (version < 8U) binding.surface_override = building::ParcelSurfaceOverride::Auto;
+        binding.player_placed = false;
     }
     return true;
 }

@@ -90,6 +90,7 @@
 #include "engine/transport/goods_flow.h"
 #include "engine/building/building_development.h"
 #include "engine/building/parcel_building.h"
+#include "engine/building/direct_construction.h"
 #include "engine/building/zoned_parcel_bridge.h"
 #include "engine/corridor/corridor_save.h"
 #include "engine/corridor/road_builder.h"
@@ -5670,7 +5671,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         land_use::ZoningPlacementTool zoning_tool;
         bool zoning_pointer_active = false;
         placement::PlacementResult civic_placement_preview{};
-        const double civic_preview_cost = civic_facility_cost;
+        double civic_preview_cost = civic_facility_cost;
         double civic_placement_rotation = 0.0;
         std::vector<placement::PlacementObstacle> civic_obstacles;
         placement::PlacementResult rail_station_placement_preview{};
@@ -5718,6 +5719,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         land_use::LandValueUse land_value_use = land_use::LandValueUse::Residential;
         bool civic_view = false;
         bool civic_placement_mode = false;
+        std::string direct_building_selection;
+        double direct_building_quote = 0.0;
+        graphics::RoadRenderMesh direct_building_ghost;
         civic::CivicServiceType civic_service = civic::CivicServiceType::Fire;
         bool outcome_view = false;
         bool outcome_health_view = false;
@@ -10203,6 +10207,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             regional_access_mapping={};
             reset_async_terrain_generation();
             construction_anarchy = false;
+            direct_building_selection.clear(); direct_building_ghost = {};
+            civic_preview_cost = civic_facility_cost;
             civic_placement_rotation = 0.0;
             utility_facility_rotation = 0.0;
             rail_placement_rotation = 0.0;
@@ -10886,6 +10892,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             construction_receipt.cost = cost;
             construction_receipt.cash_after = visual_finance.cash_balance();
             return true;
+        };
+        const auto direct_building_preview = [&](const std::string& key, double x, double z,
+            double rotation) {
+            placement::PlacementResult preview{};
+            const auto spec = building::find_direct_building(growable_building_catalog, key);
+            if (!spec || !std::isfinite(rotation)) { preview.reason = "InvalidCatalogId"; return preview; }
+            const auto cost = scaled_construction_cost(spec->base_cost);
+            // Keep the player's explicit orientation; R/right-drag use the
+            // same rotation controls as public facilities. No terrain edits.
+            const placement::PlacementRequest request{x, z, rotation, spec->width, spec->depth,
+                cost, 0, 0, 0, 3.0, false, true, false};
+            preview = placement::solve(request, road_source, placement_obstacles(),
+                construction_anarchy ? placement::PlacementRules{false, false} : placement::PlacementRules{});
+            const building::ParcelFootprint footprint{x,z,spec->width,spec->depth,rotation};
+            const auto reject = [&](std::string_view reason) { preview.valid = false; preview.reason = reason; };
+            // A purchased lot cannot overwrite another paid/occupied lot even
+            // when Anarchy relaxes the existing facility placement rules.
+            for (const auto& parcel : parcel_buildings.parcels())
+                if ((parcel.building.id || parcel_buildings.can_sell_municipal_land({parcel.id,parcel.generation})) &&
+                    building::parcel_footprints_overlap(parcel.footprint, footprint)) reject("Collision");
+            if (!construction_anarchy) {
+                if (footprint_intersects_surface_road(road_source, footprint)) reject("RoadOccupied");
+                if (footprint_intersects_surface_rail(rail_network, footprint)) reject("RailOccupied");
+                if (!terrain_supports_parcel_facility(terrain_heightfield, footprint)) reject("TerrainUneven");
+            }
+            if (!utility_world.find_nearest_world_chunk(x,z,zoning.config().chunk_world_size)) reject("InvalidLocation");
+            if (cost > visual_finance.available_construction_cash() + 1e-6) reject("InsufficientFunds");
+            if (std::abs(cost - direct_building_quote) > 1e-6) reject("PriceChanged");
+            return preview;
         };
         const auto occupied_corridor_intersects = [&](std::span<const RailWorldPoint> path,
             double half_width) {
@@ -12881,6 +12916,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             pending_utility_start.reset();
             utility_facility_mode.reset(); utility_facility_preview = {};
             civic_view = false; civic_placement_mode = false;
+            direct_building_selection.clear(); direct_building_ghost = {};
+            civic_preview_cost = civic_facility_cost;
             land_value_view = false; outcome_view = false; housing_view = false;
             property_view = false; development_view = false; migration_view = false;
             transport_view = false; goods_view = false;
@@ -14319,7 +14356,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     player_ui.data_panel_open = true;
                     player_ui.context_panel_open = true;
                 }
-                if (control == Civic) { civic_placement_mode = true; civic_view = true; civic_service = civic::CivicServiceType::Fire; player_ui.overlay = ui::OverlayKind::Civic; }
+                if (control == Civic) { civic_placement_mode = true; direct_building_selection.clear(); civic_preview_cost = civic_facility_cost; civic_view = true; civic_service = civic::CivicServiceType::Fire; player_ui.overlay = ui::OverlayKind::Civic; }
                 if (control == Data) { development_view = true; player_ui.overlay = ui::OverlayKind::LandDevelopment; }
                 if (control == Data) (void)game_session.record_action(game::TutorialAction::DataViewOpened, utility_tick);
                 return;
@@ -14392,7 +14429,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 (void)game_session.record_action(
                     game::TutorialAction::DataViewOpened, utility_tick);
             } else if (control == CivicFire || control == CivicPolice || control == CivicHealthcare || control == CivicEducation) {
-                utility_facility_mode.reset(); civic_placement_mode = true; civic_view = true; player_ui.overlay = ui::OverlayKind::Civic;
+                utility_facility_mode.reset(); civic_placement_mode = true; direct_building_selection.clear(); civic_preview_cost = civic_facility_cost; civic_view = true; player_ui.overlay = ui::OverlayKind::Civic;
                 civic_service = control == CivicFire ? civic::CivicServiceType::Fire : control == CivicPolice ? civic::CivicServiceType::Police :
                     control == CivicHealthcare ? civic::CivicServiceType::Healthcare : civic::CivicServiceType::Education;
             } else {
@@ -18027,6 +18064,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     camera_velocity_x = camera_velocity_z = camera_zoom_velocity = 0.0;
                     player_ui.overview_active = false;
                     page_upload_required = preview_upload_required = true;
+                    continue;
+                }
+                if (*type == "directConstruction") {
+                    const auto key = web_json_string(message, "id").value_or("");
+                    const auto spec = building::find_direct_building(growable_building_catalog, key);
+                    const auto quote = web_json_number(message, "price").value_or(-1.0);
+                    clear_player_views();
+                    if (!game_active || !spec || !std::isfinite(quote) ||
+                        std::abs(quote - scaled_construction_cost(spec->base_cost)) > 1e-6) {
+                        notification_feed.push("建物または価格が更新されました。再選択してください", ui::NotificationSeverity::Warning, utility_tick);
+                        continue;
+                    }
+                    const auto* document = growable_building_catalog.resolve(spec->revision);
+                    std::string error;
+                    if (!document || !graphics::build_asset_preview_mesh(runtime_paths.asset_root,
+                        *document, direct_building_ghost, &error)) {
+                        notification_feed.push("建物モデルを読み込めません", ui::NotificationSeverity::Warning, utility_tick);
+                        continue;
+                    }
+                    direct_building_selection = key;
+                    direct_building_quote = quote;
+                    civic_placement_mode = true;
+                    civic_placement_rotation = 0;
+                    civic_preview_cost = spec->base_cost;
+                    player_ui.screen = ui::UiScreen::City;
+                    player_ui.tool = ui::PlayerTool::Civic;
+                    player_ui.context_panel_open = false;
+                    player_ui.data_panel_open = false;
                     continue;
                 }
                 if (*type == "propTool") {
@@ -22430,7 +22495,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     preview_upload_required = true;
                 }
                 civic_placement_preview = {};
-                if (civic_placement_mode) {
+                if (civic_placement_mode && !direct_building_selection.empty()) {
+                    civic_placement_preview = direct_building_preview(direct_building_selection,
+                        cursor.x, cursor.y, civic_placement_rotation);
+                    preview_upload_required = true;
+                } else if (civic_placement_mode) {
                     civic_obstacles = placement_obstacles();
                     const auto [width, depth] = civic_facility_dimensions(civic_service);
                     const bool civic_capture = !ui_icon_capture_path.empty() &&
@@ -22904,9 +22973,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (commercial_price_shortcut_pressed) { housing_view = false; land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Commercial; zoning_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F3)) { housing_view = false; land_value_view = true; civic_view = false; outcome_view = false; civic_placement_mode = false; land_value_use = land_use::LandValueUse::Industrial; zoning_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F4)) { housing_view = false; land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Mixed; zoning_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F6)) { housing_view = false; civic_view = true; civic_placement_mode = true; outcome_view = false; civic_service = civic::CivicServiceType::Police; zoning_view = false; land_value_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F7)) { housing_view = false; civic_view = true; civic_placement_mode = true; outcome_view = false; civic_service = civic::CivicServiceType::Healthcare; zoning_view = false; land_value_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F8)) { housing_view = false; civic_view = true; civic_placement_mode = true; outcome_view = false; civic_service = civic::CivicServiceType::Education; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F6)) { housing_view = false; civic_view = true; civic_placement_mode = true; direct_building_selection.clear(); civic_preview_cost = civic_facility_cost; outcome_view = false; civic_service = civic::CivicServiceType::Police; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F7)) { housing_view = false; civic_view = true; civic_placement_mode = true; direct_building_selection.clear(); civic_preview_cost = civic_facility_cost; outcome_view = false; civic_service = civic::CivicServiceType::Healthcare; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F8)) { housing_view = false; civic_view = true; civic_placement_mode = true; direct_building_selection.clear(); civic_preview_cost = civic_facility_cost; outcome_view = false; civic_service = civic::CivicServiceType::Education; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F9)) { housing_view = false; outcome_view = true; outcome_health_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F10)) { housing_view = false; outcome_view = true; outcome_health_view = true; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (housing_price_shortcut_pressed) { housing_view = true; housing_view_mode = 0U; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
@@ -23985,7 +24054,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 frame_phases.water_stream_cpu_ms = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - water_stream_started).count();
-                if (window.consume_key(VK_DELETE) && civic_placement_mode) {
+                if (window.consume_key(VK_DELETE) && civic_placement_mode && direct_building_selection.empty()) {
                     std::optional<civic::CivicFacilityId> nearest;
                     double nearest_distance = std::numeric_limits<double>::infinity();
                     for (const auto& facility : visual_civic.facilities()) {
@@ -24981,6 +25050,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 "施設を道路沿いの空き地へ配置してください" : utility_facility_preview.reason,
                                 ui::NotificationSeverity::Warning, utility_tick);
                         }
+                    } else if (civic_placement_mode && !direct_building_selection.empty()) {
+                        const auto& f = civic_placement_preview.footprint;
+                        const auto checked = direct_building_preview(direct_building_selection,f.x,f.z,f.rotation);
+                        const auto* chunk = utility_world.find_nearest_world_chunk(f.x,f.z,zoning.config().chunk_world_size);
+                        if (checked.valid && chunk) {
+                            auto history_before = capture_infrastructure_history(true);
+                            const auto index = static_cast<std::uint32_t>(chunk - utility_world.chunks().data());
+                            const auto placed = building::commit_direct_building(parcel_buildings,
+                                growable_building_catalog, direct_building_selection,
+                                {f.x,f.z,f.width,f.depth,f.rotation}, index, 1U, checked.road_id,
+                                scaled_construction_cost(1.0), direct_building_quote,
+                                visual_finance.available_construction_cash(), utility_tick,
+                                [&] { return direct_building_preview(direct_building_selection,f.x,f.z,f.rotation).valid; },
+                                [&](double cost) {
+                                    const auto before = visual_finance.capture_persistent_state();
+                                    auto receipt_before = construction_receipt;
+                                    try { return record_construction_expense("直接建築", cost); }
+                                    catch (...) {
+                                        (void)visual_finance.restore_persistent_state(before);
+                                        construction_receipt = std::move(receipt_before);
+                                        throw;
+                                    }
+                                });
+                            if (placed.id) {
+                                push_infrastructure_history(std::move(history_before));
+                                runtime_completed_capacity.reset(); batch_job_capacity_installed = false;
+                                (void)refresh_utility_coverage();
+                                building_upload_required = true;
+                                (void)rebuild_authored_buildings(); append_visual_scene_building();
+                                clear_player_views(); player_ui.tool = ui::PlayerTool::Select;
+                                notification_feed.push("選択した建物を建設しました", ui::NotificationSeverity::Info, utility_tick);
+                            } else notification_feed.push("価格または配置条件が変わりました。再選択してください", ui::NotificationSeverity::Warning, utility_tick);
+                        } else notification_feed.push(checked.reason, ui::NotificationSeverity::Warning, utility_tick);
                     } else if (civic_placement_mode) {
                         if (civic_placement_preview.valid) {
                             if (const auto* chunk = utility_world.find_nearest_world_chunk(
@@ -29377,6 +29479,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             }
                         }
                     }
+                    std::ostringstream direct_catalog;
+                    direct_catalog << "[";
+                    bool first_direct = true;
+                    for (const auto& asset : growable_building_catalog.assets()) {
+                        const auto spec = building::direct_building_spec(asset);
+                        if (!spec) continue;
+                        if (!first_direct) direct_catalog << ',';
+                        first_direct = false;
+                        direct_catalog << "{\"id\":\"" << json_escape(building::direct_building_key(asset.revision))
+                            << "\",\"name\":\"" << json_escape(asset.document.name)
+                            << "\",\"use\":" << static_cast<unsigned>(spec->use)
+                            << ",\"price\":" << std::setprecision(17) << scaled_construction_cost(spec->base_cost)
+                            << ",\"width\":" << spec->width << ",\"depth\":" << spec->depth << "}";
+                    }
+                    direct_catalog << ']';
                     std::ostringstream construction_catalog;
                     construction_catalog << "{\"revision\":" << utility_tick << ",\"items\":[";
                     bool first_catalog_item = true;
@@ -29564,6 +29681,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"externalConnected\":" << (visual_goods.metrics().connected_gateways > 0 ? "true" : "false")
                         << ",\"audioReady\":" << (audio_backend.ready() ? "true" : "false")
                         << ",\"capabilities\":{\"modularTransportUi\":true,\"constructionCatalog\":true}"
+                        << ",\"directConstruction\":{\"selectedId\":\"" << json_escape(direct_building_selection)
+                        << "\",\"items\":" << direct_catalog.str() << "}"
                         << ",\"constructionCatalog\":" << construction_catalog.str()
                         << ui::experience_snapshot_members(game_session)
                         << ",\"waste\":{\"generated\":" << web_waste_generated
@@ -30072,7 +30191,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"construction\":{\"active\":" << (road_tool.placing() || civic_placement_mode || utility_facility_mode || web_utility_line_active ? "true" : "false")
                         << ",\"kind\":\"" << (road_tool.placing() ? "Road" :
                             utility_facility_mode ? "UtilityFacility" : civic_placement_mode ?
-                                "Civic" : web_utility_line_active ? "UtilityLine" : "Idle") << "\""
+                                (direct_building_selection.empty() ? "Civic" : "DirectBuilding") : web_utility_line_active ? "UtilityLine" : "Idle") << "\""
                         << ",\"phase\":\"" << (road_tool.placing() ? "End" :
                             web_utility_line_active ? (!pending_utility_start ? "Start" : "End") :
                             "Place") << "\""
@@ -30340,7 +30459,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 } else {
                     road_feedback_storage.clear();
                 }
-                if (civic_placement_mode) {
+                if (civic_placement_mode && !direct_building_selection.empty()) {
+                    road_feedback_storage = std::format("{} FOOTPRINT {:.1f}x{:.1f} COST {:.2f}",
+                        civic_placement_preview.valid ? "VALID" : "INVALID",
+                        civic_placement_preview.footprint.width, civic_placement_preview.footprint.depth,
+                        direct_building_quote);
+                } else if (civic_placement_mode) {
                     road_feedback_storage = std::format("{} FOOTPRINT {:.1f}x{:.1f} ROT {:.0f} ROAD {:.1f}m COST {:.0f} UPKEEP 25 CAP 500 COVER {:.0f}%",
                         civic_placement_preview.valid ? "VALID" : "INVALID",
                         civic_placement_preview.footprint.width, civic_placement_preview.footprint.depth,
@@ -31338,6 +31462,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 std::chrono::duration<double, std::milli>(
                                     std::chrono::steady_clock::now() - facility_preview_started).count());
                         }
+                    } else if (civic_placement_mode && !direct_building_selection.empty()) {
+                        auto ghost = direct_building_ghost;
+                        for (auto& vertex : ghost.vertices) {
+                            vertex.color[0] = civic_placement_preview.valid ? .25F : .95F;
+                            vertex.color[1] = civic_placement_preview.valid ? .85F : .20F;
+                            vertex.color[2] = .35F;
+                        }
+                        renderer.set_preview_mesh(transform_asset_mesh(std::move(ghost),
+                            civic_placement_preview.footprint.x,civic_placement_preview.footprint.z,
+                            civic_placement_preview.footprint.rotation));
                     } else if (civic_placement_mode) {
                         if (!ui_icon_capture_path.empty() &&
                             is_civic_visual_capture_mode(ui_icon_capture_mode)) {

@@ -79,6 +79,8 @@ struct BuildingAssetBinding {
     float offset_x = 0.0F;
     float offset_z = 0.0F;
     ParcelSurfaceOverride surface_override = ParcelSurfaceOverride::Auto;
+    // Explicit player choice: retain mesh and orientation through zoning/growth.
+    bool player_placed = false;
 };
 
 struct ParcelRecord {
@@ -412,6 +414,9 @@ public:
     std::uint64_t rebuild_dirty(std::span<const ParcelFormationInput> inputs,
         std::uint32_t maximum_chunks = 256);
     BuildingReference create_building(ParcelReference parcel, BuildingEntity prototype);
+    BuildingReference create_direct_building(std::uint32_t chunk, regional::MunicipalityId municipality,
+        const ParcelFootprint& footprint, transport::RoadSegmentId road,
+        const assets::AssetRevision& revision, double paid_cost, std::uint64_t tick);
     // Fixture/import paths may author thousands of completed buildings at
     // once. Refreshing whole-city metrics after every insertion is quadratic;
     // this batch preserves create_building validation and refreshes once.

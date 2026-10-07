@@ -1,5 +1,6 @@
 #include "engine/building/parcel_building.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/building/direct_construction.h"
 
 #include <algorithm>
 #include <atomic>
@@ -572,7 +573,9 @@ std::uint64_t ParcelBuildingSystem::rebuild_dirty(std::span<const ParcelFormatio
                 if (match != formed.end()) {
                     // Keep the building/reference identity, but adopt the
                     // newly derived road-facing orientation immediately.
-                    existing.footprint.rotation = match->footprint.rotation;
+                    const auto* binding = asset_binding(existing.building.id);
+                    if (!binding || !binding->player_placed)
+                        existing.footprint.rotation = match->footprint.rotation;
                     formed.erase(match);
                 }
                 replacement.push_back(existing);
@@ -698,6 +701,53 @@ BuildingReference ParcelBuildingSystem::create_building(ParcelReference parcel_r
     parcel->building = {prototype.id, prototype.generation};
     parcel->development_state = prototype.lifecycle == BuildingLifecycleState::UnderConstruction ? ParcelDevelopmentState::UnderConstruction : ParcelDevelopmentState::Developed;
     if (!defer_metric_refresh_) refresh_metrics(); return parcel->building;
+}
+
+BuildingReference ParcelBuildingSystem::create_direct_building(std::uint32_t chunk,
+    regional::MunicipalityId municipality, const ParcelFootprint& footprint,
+    transport::RoadSegmentId road, const assets::AssetRevision& revision,
+    double paid_cost, std::uint64_t tick) {
+    if (!growable_assets_ || chunk >= dirty_chunks_.size() || municipality == 0 ||
+        !std::isfinite(footprint.center_x) || !std::isfinite(footprint.center_z) ||
+        !std::isfinite(footprint.rotation) || !std::isfinite(paid_cost) || paid_cost <= 0) return {};
+    const auto spec = find_direct_building(*growable_assets_, direct_building_key(revision));
+    if (!spec || footprint.width != spec->width || footprint.depth != spec->depth ||
+        footprint.width * footprint.depth < config_.minimum_area) return {};
+    for (const auto& parcel : parcels_) {
+        if ((parcel.building.id != 0 || can_sell_municipal_land({parcel.id, parcel.generation})) &&
+            parcel_footprints_overlap(parcel.footprint, footprint)) return {};
+    }
+    // Vacant zone-derived lots are replaced by the paid lot; occupied lots and
+    // municipal purchases cannot be overwritten, including in Anarchy mode.
+    std::erase_if(parcels_, [&](const ParcelRecord& p) {
+        return parcel_footprints_overlap(p.footprint, footprint);
+    });
+    ParcelRecord parcel{};
+    parcel.id = next_parcel_id_++; parcel.chunk_index = chunk; parcel.municipality = municipality;
+    parcel.footprint = footprint; parcel.area = footprint.width * footprint.depth;
+    parcel.road_id = road; parcel.road_access = road ? 1.0 : 0.0;
+    parcel.land_use = spec->use; parcel.maximum_density = spec->density;
+    parcels_.push_back(parcel); rebuild_chunk_index();
+    BuildingEntity entity{};
+    entity.asset_id = fallback_asset_for(spec->use, spec->density, next_building_id_);
+    entity.land_use = spec->use; entity.development_level = spec->density;
+    entity.floor_count = spec->floors; entity.floor_area = parcel.area * .55 * spec->floors;
+    entity.use_shares = {}; entity.use_shares[static_cast<std::size_t>(spec->use)] = 1.0;
+    entity.residential_capacity = double(physical_residential_dwelling_units(footprint,
+        entity.floor_count, entity.use_shares[0]));
+    entity.commercial_capacity = entity.floor_area * entity.use_shares[1] / 32.0;
+    entity.industrial_capacity = entity.floor_area * entity.use_shares[2] / 55.0;
+    entity.office_capacity = entity.floor_area * entity.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 38.0;
+    entity.employment_capacity = entity.commercial_capacity + entity.industrial_capacity + entity.office_capacity;
+    entity.lifecycle = BuildingLifecycleState::Active; entity.construction_cost = paid_cost;
+    entity.construction_started_tick = tick; entity.last_tenant_conversion_tick = tick;
+    const auto result = create_building({parcel.id, parcel.generation}, entity);
+    if (result.id) {
+        BuildingAssetBinding binding{result.id, revision, 1.0F};
+        binding.player_placed = true; asset_bindings_.push_back(binding);
+        refresh_metrics();
+    }
+    return result;
 }
 
 std::vector<BuildingReference> ParcelBuildingSystem::create_buildings(
@@ -860,6 +910,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
 
 bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
     const ParcelDevelopmentInput& input, std::uint64_t tick_value) {
+    if (const auto* binding = asset_binding(building.id); binding && binding->player_placed) return false;
     if (building.development_level == DevelopmentDensity::High ||
         !input.development_enabled || input.construction_material_availability < 0.25 ||
         !committed_market_can_expand(input, building.land_use)) return false;
@@ -1513,6 +1564,7 @@ void ParcelBuildingSystem::refresh_metrics(bool update_aggregates) {
         hash = mix(hash, std::bit_cast<std::uint32_t>(binding.offset_x));
         hash = mix(hash, std::bit_cast<std::uint32_t>(binding.offset_z));
         hash = mix(hash, static_cast<std::uint8_t>(binding.surface_override));
+        if (binding.player_placed) hash = mix(hash, 0x504C41594552ULL);
     }
     metrics_.state_hash = hash;
     const auto validation_start = std::chrono::steady_clock::now();
@@ -1772,6 +1824,7 @@ void ParcelBuildingSystem::recompute_hash() noexcept {
         hash = mix(hash, std::bit_cast<std::uint32_t>(binding.offset_x));
         hash = mix(hash, std::bit_cast<std::uint32_t>(binding.offset_z));
         hash = mix(hash, static_cast<std::uint8_t>(binding.surface_override));
+        if (binding.player_placed) hash = mix(hash, 0x504C41594552ULL);
     }
     for (const auto& fire : fires_) {
         hash = mix(hash, fire.building.id);

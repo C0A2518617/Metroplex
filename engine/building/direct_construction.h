@@ -1,0 +1,75 @@
+#pragma once
+#include "engine/assets/growable_buildings.h"
+#include "engine/building/parcel_building.h"
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <string>
+#include <type_traits>
+#include <utility>
+
+namespace metroplex::building {
+struct DirectBuildingSpec {
+    assets::AssetRevision revision{};
+    BuildingUse use{};
+    DevelopmentDensity density{};
+    double width = 0, depth = 0;
+    std::uint16_t floors = 0;
+    double base_cost = 0;
+};
+inline std::string direct_building_key(const assets::AssetRevision& revision) {
+    return assets::to_string(revision.id) + ":" + std::to_string(revision.revision);
+}
+inline std::optional<DirectBuildingSpec> direct_building_spec(const assets::PublishedBuildingAsset& asset) {
+    const auto& m = asset.document.growable;
+    if (!m.enabled || asset.document.asset_type != assets::AssetBuilderType::Building ||
+        !std::isfinite(m.footprint_width) || !std::isfinite(m.footprint_depth) ||
+        m.footprint_width <= 0 || m.footprint_depth <= 0) return {};
+    DirectBuildingSpec s; s.revision = asset.revision;
+    switch (m.use) {
+    case assets::GrowableBuildingUse::Residential: s.use = BuildingUse::Residential; break;
+    case assets::GrowableBuildingUse::Commercial: s.use = BuildingUse::Commercial; break;
+    case assets::GrowableBuildingUse::Industrial: s.use = BuildingUse::Industrial; break;
+    case assets::GrowableBuildingUse::Office: s.use = BuildingUse::Office; break;
+    default: return {}; // No invented use for unsupported or mixed metadata.
+    }
+    s.density = m.density == assets::GrowableBuildingDensity::High ? DevelopmentDensity::High :
+        m.density == assets::GrowableBuildingDensity::Medium ? DevelopmentDensity::Medium : DevelopmentDensity::Low;
+    s.floors = s.density == DevelopmentDensity::High ? 12 : s.density == DevelopmentDensity::Medium ? 5 : 2;
+    // Metres; preserve the authored body at scale 1 inside a minimum 120 m² lot.
+    s.width = std::max(10.0, double(m.footprint_width));
+    s.depth = std::max(12.0, double(m.footprint_depth));
+    // Same floor-area/density cost model as natural development, at neutral
+    // materials availability. Units: game currency per m² of floor area.
+    // Runtime applies the existing difficulty/event/economy multipliers once.
+    s.base_cost = s.width * s.depth * .55 * s.floors * (1.0 + double(s.density) * .35);
+    return s;
+}
+inline std::optional<DirectBuildingSpec> find_direct_building(
+    const assets::GrowableBuildingCatalog& catalog, const std::string& key) {
+    for (const auto& asset : catalog.assets())
+        if (direct_building_key(asset.revision) == key) return direct_building_spec(asset);
+    return {};
+}
+// Stage world mutation before charging. Validation and charge are supplied by
+// the authoritative application, never the Web UI. A failed charge discards it.
+template<class Validate, class Charge>
+BuildingReference commit_direct_building(ParcelBuildingSystem& world,
+    const assets::GrowableBuildingCatalog& catalog, const std::string& key,
+    const ParcelFootprint& footprint, std::uint32_t chunk, regional::MunicipalityId municipality,
+    transport::RoadSegmentId road, double multiplier, double quoted_cost, double cash,
+    std::uint64_t tick, Validate&& validate, Charge&& charge) {
+    const auto spec = find_direct_building(catalog, key);
+    if (!spec || !std::isfinite(multiplier) || multiplier <= 0) return {};
+    const double cost = spec->base_cost * multiplier;
+    if (!std::isfinite(cost) || !std::isfinite(quoted_cost) || !std::isfinite(cash) ||
+        std::abs(cost - quoted_cost) > 1e-6 || cash + 1e-6 < cost ||
+        footprint.width != spec->width || footprint.depth != spec->depth || !validate()) return {};
+    auto staged = world;
+    const auto result = staged.create_direct_building(chunk, municipality, footprint, road, spec->revision, cost, tick);
+    if (!result.id || !charge(cost)) return {};
+    static_assert(std::is_nothrow_move_assignable_v<ParcelBuildingSystem>);
+    world = std::move(staged);
+    return result;
+}
+} // namespace metroplex::building

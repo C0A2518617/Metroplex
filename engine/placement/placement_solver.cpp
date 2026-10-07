@@ -60,6 +60,7 @@ bool overlaps(const PlacementObstacle& left, const PlacementObstacle& right) noe
 }
 
 struct RoadCandidate {
+    transport::RoadSegmentId id = 0;
     bool found = false;
     double edge_distance = std::numeric_limits<double>::infinity();
     double center_distance = std::numeric_limits<double>::infinity();
@@ -126,7 +127,7 @@ PlacementResult solve(const PlacementRequest& request, const transport::RoadNetw
             const auto snap_movement = std::abs(projection.distance - desired_center_distance);
             const auto signed_side = (request.x - projection.x) * normal_x +
                 (request.z - projection.z) * normal_z;
-            const RoadCandidate candidate{true, edge_distance, projection.distance, snap_movement,
+            const RoadCandidate candidate{segment.id, true, edge_distance, projection.distance, snap_movement,
                 road_angle, projection.x, projection.z, normal_x, normal_z, perpendicular_extent,
                 road_half_width, signed_side < 0.0 ? -1.0 : 1.0};
             if (!nearest.found || edge_distance < nearest.edge_distance - 1.0e-9 ||
@@ -139,6 +140,7 @@ PlacementResult solve(const PlacementRequest& request, const transport::RoadNetw
     const auto can_snap = request.snap_to_road && snap_target.found &&
         snap_target.snap_movement <= request.road_snap_radius;
     const auto& selected = can_snap ? snap_target : nearest;
+    result.road_id = selected.id;
     result.aligned_to_road = request.align_to_road && selected.found;
     result.aligned_rotation = result.aligned_to_road ?
         wrapped_angle(selected.angle + request.rotation) : request.rotation;

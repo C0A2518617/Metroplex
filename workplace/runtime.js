@@ -1336,7 +1336,7 @@ window.enrichCityArticle = (source, locale) => {
   };
   send({ type: 'ready' });
   const controlMap = {
-    select: 'InspectTool', roads: 'Roads', zones: 'Zoning', build: 'InspectTool', transit: 'Rail', props: 'Props',
+    direct: 'InspectTool', select: 'InspectTool', roads: 'Roads', zones: 'Zoning', build: 'InspectTool', transit: 'Rail', props: 'Props',
     districts: 'MunicipalitiesScreen', demolish: 'Demolition',
     budget: 'FinanceScreen', stats: 'StatisticsScreen',
     routes: 'RailServicesScreen'

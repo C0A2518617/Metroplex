@@ -1495,3 +1495,7 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_townhouse_lot_review COMMAND metroplex_townhouse_lot_review "${CMAKE_SOURCE_DIR}/assets_source")
     set_tests_properties(metroplex_townhouse_lot_review PROPERTIES LABELS "asset-builder;graphics")
 endif()
+
+add_executable(metroplex_direct_construction_tests tests/direct_construction_tests.cpp)
+target_link_libraries(metroplex_direct_construction_tests PRIVATE metroplex_engine)
+add_test(NAME metroplex_direct_construction_tests COMMAND metroplex_direct_construction_tests)

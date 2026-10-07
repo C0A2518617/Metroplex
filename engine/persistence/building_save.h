@@ -12,7 +12,7 @@
 namespace metroplex::persistence {
 
 inline constexpr std::uint64_t BuildingSaveMagic = 0x4D504C584255494CULL; // MPLXBUIL
-inline constexpr std::uint32_t BuildingSaveVersion = 12U;
+inline constexpr std::uint32_t BuildingSaveVersion = 13U;
 
 enum class BuildingSaveErrorCode : std::uint8_t { None, Io, BadMagic, UnsupportedVersion, Truncated, Bounds, ChecksumMismatch, InvalidState };
 struct BuildingSaveError { BuildingSaveErrorCode code = BuildingSaveErrorCode::None; std::string message; };

@@ -248,7 +248,13 @@ export interface StationModuleState {
   installed: Array<{ id: number; kind: 0 | 1; slotId: number }>;
 }
 
+export interface DirectBuildingItem {
+  id: string; name: string; use: number; price: number; width: number; depth: number;
+  thumbnail?: string;
+}
+
 export interface PlayerSnapshot {
+  directConstruction?: { selectedId: string; items: DirectBuildingItem[] };
   type: "snapshot";
   stationExtension?: StationExtensionState;
   stationModules?: StationModuleState;

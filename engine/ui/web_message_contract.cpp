@@ -222,6 +222,7 @@ std::string_view allowed_keys(std::string_view type) noexcept {
     if (type == "financeDebt") return "type action amount bondId termYears haircut";
     if (type == "zoneStyle") return "type density";
     if (type == "utilityFacility") return "type kind";
+    if (type == "directConstruction") return "type id price";
     if (type == "propTool") return "type kind";
     if (type == "propSettings") return "type mode spacing align";
     if (type == "photoMode") return "type enabled";
@@ -355,6 +356,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
             type == "roadBuilder" || type == "assetBuilder" || type == "railService" ||
             type == "railLine" || type == "stationExtension" || type == "stationModule") return "action";
         if (type == "utilityFacility") return "kind";
+        if (type == "directConstruction") return "id price";
         if (type == "propTool") return "kind";
         if (type == "propSettings") return "mode spacing align";
         if (type == "photoMode") return "enabled";
@@ -467,6 +469,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
         number_is("id", 1, 9007199254740991.0, true) && number_is("generation", 0, 4294967295.0, true);
     else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
     else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator", "PocketPark", "StationPlaza", "MegaSolar", "WindTurbine", "LargeWindTurbine", "NuclearPowerPlant"});
+    else if (type == "directConstruction") valid = string_field("id") && number_is("price", .01, 1e15);
     else if (type == "propTool") valid = string_is("kind", {"VendingMachine", "Tree", "Bench", "RecyclingBins", "FlowerBed", "Remove"});
     else if (type == "propSettings") valid = string_is("mode", {"Single", "Row"}) &&
         number_is("spacing", .5, 30) && bool_is("align");

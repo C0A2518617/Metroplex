@@ -18,7 +18,7 @@ describe("unified two-row bottom bar", () => {
       'data-build-category="fire"', 'data-build-category="police"',
       'data-build-category="healthcare"', 'data-build-category="education"',
       'data-build-category="parks"', 'data-tool="terrain"',
-      'data-tool="demolish"',
+      'data-tool="demolish"', 'class="direct-construction-gap"', 'data-tool="direct"',
     ];
     let cursor = -1;
     for (const marker of markers) {

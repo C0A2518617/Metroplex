@@ -4775,3 +4775,8 @@ body.cab-mode #cityStatusHud { display:none; }
 .store-capture .native-help {
   display: none !important;
 }
+
+/* An intentionally empty toolbar slot between demolition and paid placement. */
+.bottom .direct-construction-gap { display:block; flex:0 0 40px; width:40px; height:40px; }
+.bottom .tool-direct-construction { width:70px; flex:0 0 70px; flex-direction:column; gap:1px; }
+.direct-construction-label { font-size:10px; line-height:12px; white-space:nowrap; }

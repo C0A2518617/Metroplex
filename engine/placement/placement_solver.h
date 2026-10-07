@@ -55,6 +55,7 @@ struct PlacementResult {
     bool road_connected = false;
     bool snapped_to_road = false;
     bool aligned_to_road = false;
+    transport::RoadSegmentId road_id = 0;
 };
 
 struct PlacementRules {

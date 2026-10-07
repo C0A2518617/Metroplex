@@ -4,6 +4,7 @@ import { useExternalStore } from "../state/externalStore";
 import { useEnglishUi } from "../features/shared/useLocale";
 
 const reasonsJa: Record<string, string> = {
+  PriceChanged:"価格が更新されました。建物を再選択してください",
   RoadTooShort:"道路幅に対して区間が短すぎます", RoadTooLong:"道路は1区間8 kmまでです", RoadJunctionTooClose:"交差点・端点が近すぎます",
   RoadConnectionTooSharp:"道路の接続角度が鋭すぎます（25°以上必要）",
   RoadCurveTooTight:"道路幅に対してカーブが急すぎます", RoadSelfIntersection:"道路が自己交差しています",
@@ -57,6 +58,7 @@ const reasonsJa: Record<string, string> = {
   GridTooLarge:"道路グリッドが大きすぎます", InvalidGridGeometry:"道路グリッドの形状が無効です",
 };
 const reasonsEn: Record<string, string> = {
+  PriceChanged:"Price changed; select the building again",
   RoadTooShort:"Section is too short for this road width", RoadTooLong:"Road sections are limited to 8 km", RoadJunctionTooClose:"Junctions or endpoints are too close",
   RoadConnectionTooSharp:"Road approaches need at least 25 degrees of separation",
   RoadCurveTooTight:"Curve is too tight for this road width", RoadSelfIntersection:"Road intersects itself",
@@ -166,6 +168,7 @@ export function formatPlacementHint(source: PlacementHintSource | null, english:
   const kind = source.kind === "Station" ? (english ? "Station" : "駅") :
     source.kind === "Depot" ? (english ? "Depot" : "車庫") :
     source.kind === "Track" ? (english ? "Track" : "線路") :
+    source.kind === "DirectBuilding" ? (english ? "Direct construction" : "直接建築") :
     source.kind === "Civic" ? (english ? "Civic facility" : "公共施設") :
     source.kind === "UtilityFacility" ? (english ? "Utility facility" : "インフラ施設") :
     source.kind === "UtilityLine" ? (english ? "Utility line" : "送電線・管路") :

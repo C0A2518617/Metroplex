@@ -33,6 +33,19 @@ describe("feature controller", () => {
     expect(window.MetroplexUI?.activeFeature()).toBeNull();
   });
 
+  it("supports direct catalog close, reopen and tool switching", () => {
+    installFeatureController();
+    expect(window.MetroplexUI?.openFeature("direct")).toBe(true);
+    cancelAndCloseConstructionFeature();
+    expect(window.MetroplexUI?.activeFeature()).toBeNull();
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ name:"CloseContext" }));
+    expect(window.MetroplexUI?.openFeature("direct")).toBe(true);
+    expect(window.MetroplexUI?.openFeature("demolish")).toBe(true);
+    expect(window.MetroplexUI?.activeFeature()).toBe("demolish");
+    expect(window.MetroplexUI?.openFeature("roads")).toBe(true);
+    expect(window.MetroplexUI?.activeFeature()).toBe("roads");
+  });
+
   it("keeps programmatic closes local so navigation controls retain ownership", () => {
     installFeatureController();
     expect(window.MetroplexUI?.openFeature("roads")).toBe(true);
