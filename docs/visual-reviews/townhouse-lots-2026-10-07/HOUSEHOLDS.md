@@ -128,3 +128,20 @@ alternate direct upload or Git/LFS policy bypass was attempted.
 - townhouse-lot-comparison.png: 1013726 bytes; SHA-256 `a1a6cdf25e985ba5e0899475d573fa4d1fa394e41701bb774ffb905a0d7fdb31`.
 
 - townhouse-household-details.png: 9297241 bytes; SHA-256 `c8a62342f7e5ba4d9f3d3e5b9d90fa250e5ca5ced1467d7b4e25e89a57e7888a`.
+
+
+## Approved Git image publication
+
+After the Library preflight failure, the user authorized necessary review-image
+exceptions, explicitly covering these two PNGs. Both are now checked in beside
+this document with exact-file `.gitattributes` overrides. All game-asset LFS
+patterns and the earlier six-theme image exception remain unchanged. No blocked
+Library batch was retried. The parent will use the published bytes for its
+supported Library writeback; this commit does not claim a new Library version.
+
+- [Household overview](townhouse-lot-comparison.png): CPU preview, static
+  saved-seed household, unit-scale layout; review-only car.
+- [Household detail sheet](townhouse-household-details.png): three coherent
+  sets and closeups; CPU preview, static laundry, unit-scale layouts.
+
+The SHA-256 values above identify the exact published PNG bytes.

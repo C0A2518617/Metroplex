@@ -15,3 +15,7 @@ assets_source/voicevox/**/*.bin filter=lfs diff=lfs merge=lfs -text
 
 # User-approved ordinary-Git exception for this one comparison image only.
 docs/visual-reviews/townhouse-themes-2026-10-07/townhouse-six-themes.png -filter -diff -merge -text
+
+# User-approved exact-file review PNG exceptions (2026-10-07); game assets remain LFS.
+docs/visual-reviews/townhouse-lots-2026-10-07/townhouse-lot-comparison.png -filter -diff -merge -text
+docs/visual-reviews/townhouse-lots-2026-10-07/townhouse-household-details.png -filter -diff -merge -text

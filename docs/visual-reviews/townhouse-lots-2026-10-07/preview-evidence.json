@@ -72,5 +72,21 @@
     "expected_existing_version": 4,
     "new_version": null,
     "details_library_file_id": null
+  },
+  "git_publication": {
+    "authorization": "User approved necessary exact-file ordinary-Git review-image exceptions on 2026-10-07",
+    "game_asset_lfs_unchanged": true,
+    "files": {
+      "townhouse-lot-comparison.png": {
+        "path": "docs/visual-reviews/townhouse-lots-2026-10-07/townhouse-lot-comparison.png",
+        "sha256": "a1a6cdf25e985ba5e0899475d573fa4d1fa394e41701bb774ffb905a0d7fdb31",
+        "bytes": 1013726
+      },
+      "townhouse-household-details.png": {
+        "path": "docs/visual-reviews/townhouse-lots-2026-10-07/townhouse-household-details.png",
+        "sha256": "c8a62342f7e5ba4d9f3d3e5b9d90fa250e5ca5ced1467d7b4e25e89a57e7888a",
+        "bytes": 9297241
+      }
+    }
   }
 }
