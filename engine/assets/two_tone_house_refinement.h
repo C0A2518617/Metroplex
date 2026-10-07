@@ -198,9 +198,11 @@ inline void refine_two_tone_house(AssetDocument& doc) {
     box("Domestic living window shutter box",{w*.22F,2.09F,front+.075F},{w*.39F+.14F,.18F,.15F},4);
     box("Domestic living shutter guides",{w*.22F-w*.195F-.035F,1.42F,front+.025F},{.035F,1.12F,.07F},4,{2,1,1},{w*.39F+.07F,0,0});
     // Open frontage: remove the display-like front barrier and its plants.
-    // Preserve side boundary, mailbox, utilities and the original house shell.
+    // Parcel dressing now owns the actual side/rear boundary. Preserve the
+    // mailbox, utilities and original house shell.
     std::erase_if(doc.objects,[](const auto& p) {
         return p.name=="House front garden wall" || p.name=="House front garden coping" ||
+            p.name=="House side boundary wall" || p.name=="House boundary coping" ||
             p.name=="Domestic terracotta pot" || p.name=="Domestic pot rim" || p.name=="Domestic potted plant";
     });
     for(auto& p:doc.objects) if(p.name=="Site gravel") {
@@ -215,7 +217,7 @@ inline void refine_two_tone_house(AssetDocument& doc) {
     box("Townhouse bicycle parking pad",{.90F,.04F,3.335F},{2.F,.08F,.67F},paving);
     box("Townhouse bicycle locking rail",{.90F,.53F,3.105F},{1.45F,.035F,.035F},6);
     box("Townhouse bicycle locking posts",{.20F,.30F,3.105F},{.035F,.46F,.035F},6,{2,1,1},{1.40F,0,0});
-    doc.provenance+="; townhouse frontage v1";
+    doc.provenance+="; townhouse frontage v1; parcel perimeter v2";
     add_two_tone_house_themes(doc);
     doc.provenance+="; researched reference townhouse 2026-10-06 v1";
 }

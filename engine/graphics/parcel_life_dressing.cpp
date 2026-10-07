@@ -653,14 +653,15 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         constexpr auto family=ParcelLifePropFamily::ResidentialDriveway;
         if(budget.family_filter && *budget.family_filter!=family)return metrics;
         RoadRenderMesh lot;
-        append_townhouse_lot(lot,original_parcel,context,ground_y);
-        if(lot.vertices.size()>budget.max_vertices || lot.indices.size()>budget.max_indices || lot.vertices.size()/8>budget.max_props)return metrics;
+        const auto parts=append_townhouse_lot(lot,original_parcel,context,ground_y,
+            building.variation_seed==0?building.id:building.variation_seed);
+        if(lot.vertices.size()>budget.max_vertices || lot.indices.size()>budget.max_indices || parts>budget.max_props)return metrics;
         const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
         mesh.vertices.insert(mesh.vertices.end(),lot.vertices.begin(),lot.vertices.end());
         mesh.structural_values.insert(mesh.structural_values.end(),lot.structural_values.begin(),lot.structural_values.end());
         for(auto i:lot.indices)mesh.indices.push_back(base+i);
         metrics.vertices=lot.vertices.size();metrics.indices=lot.indices.size();
-        metrics.props=lot.vertices.size()/8;
+        metrics.props=parts;
         const auto family_index=static_cast<std::size_t>(family);
         metrics.family_counts[family_index]=metrics.props;
         metrics.family_vertices[family_index]=metrics.vertices;

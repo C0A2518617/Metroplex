@@ -96,5 +96,13 @@ for path in sorted(root.glob('townhouse-*.mesh')):
         poly.material_index = materials[key]
     scene.render.filepath = str(root/(path.stem+'.png'))
     bpy.ops.render.render(write_still=True)
+    if path.stem.endswith('roomy'):
+        original_location=cam.location.copy();original_rotation=cam.rotation_euler.copy()
+        cam.location=(-12,9,10)
+        cam.rotation_euler=(Vector((-3,-2.5,.8))-cam.location).to_track_quat('-Z','Y').to_euler()
+        cam_data.ortho_scale=9.5
+        scene.render.filepath=str(root/(path.stem+'-close.png'))
+        bpy.ops.render.render(write_still=True)
+        cam.location=original_location;cam.rotation_euler=original_rotation;cam_data.ortho_scale=17.5
     bpy.data.objects.remove(obj,do_unlink=True)
     bpy.data.meshes.remove(mesh)

@@ -3,18 +3,24 @@
   "renderer": "Blender Cycles CPU",
   "date": "2026-10-07",
   "missing_textures": [],
-  "source_base_commit": "6519e5e34ba4333fd3c70949cc46b71e44b70bb4",
+  "source_base_commit": "3c913443247fe169454751944cd5846827f92039",
   "files": {
-    "townhouse-after-narrow.png": "4d78f5c5cacdefadf22e48a647554d392f4776fb1689f19c8660ede0e8738870",
-    "townhouse-after-roomy.png": "ecba7c4fecb6bccbd6cc206a43f9689136ddd0cc4c77d954919508e063b6c816",
-    "townhouse-before-narrow.png": "784ee7fea04aa0be5f53bf7c7356c8dd93c9fc729293f1ed0d3e6e00d30e3860",
-    "townhouse-before-roomy.png": "4948992ed65a9ac61c061b800fa0bef014da064dbcd7153c76eeef4c55f534f9",
-    "townhouse-lot-comparison.png": "886c04a1132c3bfeaa6711c42ff9c299e27ab91fa8de304238bcd5c3cce4c70f"
+    "townhouse-after-narrow.png": "5d6ff4cc441005a694cf0088c922e8d4578917482236d2a57e3444f3780b8cc8",
+    "townhouse-after-roomy-close.png": "8499c8cb47d5f4e3d8eef5b1169a0d69a380bdded3136fc69bc4fbcd00d65d53",
+    "townhouse-after-roomy.png": "724d4d75b5aa3cb4b3a41f054b2013290ad63d76543b82f5e388352949c780d6",
+    "townhouse-before-narrow.png": "44bf238b3d6c0123c0d6a518b930af1c86c484224338d47a26672c3a4958247b",
+    "townhouse-before-roomy-close.png": "32574002475d07a3a015f14aebe354a115021aeb4c011207324106c04e87740b",
+    "townhouse-before-roomy.png": "80dfe0579c2ca9b209d9218dc7a136038ada20d73ebcc8e08d449c36b0acea60",
+    "townhouse-lot-comparison.png": "1c47cc429615ef3eb65e4fe15f2a28d3d801da22dfe2f97001d222a98b3b4051"
   },
   "meshes": {
-    "townhouse-after-narrow.mesh": "79a2bc2a73131a7a972e68681ea008e2096d950d052a81babb0221736f658dc6",
-    "townhouse-after-roomy.mesh": "51518ae11f9539d70fa8c10883913a7d27f9c372d9154ea249dd7c63c4a96869",
-    "townhouse-before-narrow.mesh": "e363ff5901c6b701aa6ee934c9a10551a325b250aed4c06789e9a39e10462df2",
-    "townhouse-before-roomy.mesh": "3d94a4454e172d5ae79afebf539599241d3e80009fcd4b1b284a99a249bd04bd"
-  }
+    "townhouse-after-narrow.mesh": "49280a83802a507adc06a18bf8a17fc5c7e9eb4a2dd39991d8771fc88ea88848",
+    "townhouse-after-roomy.mesh": "66ef3070e03c4ba2bb002f9cc5c6f920a0840717a10e8a5f475797ca7f6f318a",
+    "townhouse-before-narrow.mesh": "29c9be93c6d9b7fef51e0cca203248295636483f6d48ff1544dd582c791bf30a",
+    "townhouse-before-roomy.mesh": "d80d06a5245d27fa7df30c194ea4e8fc48e84d9e747877f768fef6ea2149503b"
+  },
+  "baseline_commit": "3c913443247fe169454751944cd5846827f92039",
+  "library_file_id": "libfile_d75fc51fd0288191af9a4654cdb3a13f",
+  "file_id": "file_0000000077d881f589b3a82afa38a486",
+  "library_version": 1
 }

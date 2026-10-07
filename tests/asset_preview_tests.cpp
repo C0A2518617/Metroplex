@@ -912,8 +912,8 @@ int main() {
             };
             CHECK(has(terrace?"Reference entrance door":"Timber entrance door") && has("Side window glazing") &&
                 has("Rear kitchen window") && has("Rain downpipes") && has("Condenser grille"));
-            CHECK(has("House side boundary wall") && has(refined?"Townhouse bicycle parking pad":"House front garden wall") &&
-                has("House boundary coping"));
+            CHECK((refined?!has("House side boundary wall"):has("House side boundary wall")) && has(refined?"Townhouse bicycle parking pad":"House front garden wall") &&
+                (refined?!has("House boundary coping"):has("House boundary coping")));
             CHECK(has(refined?"Domestic graphite letterbox":"Domestic red letterbox") && has("Domestic camera intercom") &&
                 has("Domestic wall water heater") && has("Domestic water heater service pipe") &&
                 has("Domestic street corner rainwater pipe") && has("Domestic parted linen curtain"));
