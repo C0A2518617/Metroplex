@@ -2,6 +2,7 @@
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/parcel_ground_plan.h"
 #include "engine/assets/asset_builder.h"
+#include "engine/graphics/townhouse_household.h"
 
 namespace metroplex::graphics {
 inline bool owns_townhouse_lot(const assets::AssetDocument& doc) {
@@ -252,6 +253,9 @@ inline std::size_t append_townhouse_lot(RoadRenderMesh& mesh,const building::Par
         }
     }
 
+    std::optional<std::array<double,4>> shed;
+    if(plan.shed){const auto r=*plan.shed;shed=std::array<double,4>{r.x0,r.z0,r.x1,r.z1};}
+    parts+=townhouse_household::append(mesh,parcel,context,ground_y,seed,shed);
     return parts;
 }
 } // namespace metroplex::graphics

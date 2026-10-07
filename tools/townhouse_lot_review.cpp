@@ -1,4 +1,5 @@
 #include "engine/graphics/townhouse_lot.h"
+#include "engine/graphics/townhouse_household.h"
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/road_activity.h"
@@ -38,7 +39,7 @@ int main(int argc,char** argv)try {
         formation.candidates.push_back({{pcx*rc-pcz*rs,pcx*rs+pcz*rc,width,depth,rotation},1U,building::BuildingUse::Residential});
         check(base.rebuild_dirty(std::span{&formation,1U})==1 && base.parcels().size()==1,"parcel fixture");
         building::BuildingEntity entity;entity.asset_id=1;entity.floor_count=2;entity.floor_area=55;
-        entity.land_use=building::BuildingUse::Residential;entity.lifecycle=building::BuildingLifecycleState::Active;entity.variation_seed=44;
+        entity.land_use=building::BuildingUse::Residential;entity.lifecycle=building::BuildingLifecycleState::Active;entity.variation_seed=argc>4?static_cast<std::uint64_t>(std::stoull(argv[4])):44;
         const auto parcel=base.parcels().front();auto id=base.create_building({parcel.id,parcel.generation},entity);
         check(id.id!=0,"building fixture");
         auto saved=base.capture_persistent_state();saved.asset_bindings={{id.id,house.revision,1.F,static_cast<float>(ox),static_cast<float>(oz)}};saved.metrics.state_hash=0;
@@ -115,7 +116,7 @@ int main(int argc,char** argv)try {
             for(unsigned seed=0;seed<128;++seed) {
                 graphics::RoadRenderMesh lot;auto e=entity;e.variation_seed=seed;
                 auto metrics=graphics::append_parcel_life_dressing(lot,parcel,e,seed,{},0,ctx);
-                check(metrics.vertices>8 && metrics.vertices<=1800,"bounded furnished lot cost");
+                check(metrics.vertices>8 && metrics.vertices<=4000 && metrics.indices<=24000,"bounded furnished lot cost");
                 if(seed==44 && plan.parking) {
                     const auto b=*plan.parking;unsigned stops=0;
                     const auto& f=*ctx.building_occupancy;
@@ -141,14 +142,79 @@ int main(int argc,char** argv)try {
                 }
                 for(const auto& v:lot.vertices)check(graphics::parcel_ground::contains(ctx.ground_boundary,{v.position[0],v.position[2]}),"rotated lot stays in actual boundary");
             }
+            // Full geometry is checked against per-item volumes, window openings,
+            // protected utilities and the actual handling / vehicle routes.
+            unsigned household_kinds=0;
+            for(unsigned seed=42;seed<=44;++seed) {
+                std::optional<std::array<double,4>> shed;
+                if(plan.shed){const auto r=*plan.shed;shed=std::array<double,4>{r.x0,r.z0,r.x1,r.z1};}
+                const auto placements=graphics::townhouse_household::plan(parcel,ctx,seed,shed);
+                const auto intersects=[](const auto& p,std::array<double,6> q) {
+                    return p.lo[0]<q[3] && p.hi[0]>q[0] && p.lo[1]<q[4] && p.hi[1]>q[1] && p.lo[2]<q[5] && p.hi[2]>q[2];
+                };
+                for(const auto& p:placements) {
+                    household_kinds|=1U<<static_cast<unsigned>(p.kind);
+                    for(const auto& q:placements)if(&p!=&q)
+                        check(!intersects(p,{q.lo[0],q.lo[1],q.lo[2],q.hi[0],q.hi[1],q.hi[2]}),"household item volumes do not overlap");
+                    check(!intersects(p,{-1.672,0,2.85,-.512,2.4,3.70}),"household leaves entrance landing and approach open");
+                    check(!intersects(p,{-.1,0,3.605,1.9,1.3,3.665}),"bike long-side handling edge remains clear");
+                    for(double z:{-1.8,1.3})check(!intersects(p,{1.84,.97,z-.56,2.02,2.04,z+.56}),"side window opening clear");
+                    check(!intersects(p,{.70,0,-3.90,1.80,2.05,-3.35}),"rear condenser and inlet clear");
+                    check(!intersects(p,{-2.20,0,-.50,-1.94,1.8,0}),"heater access untouched");
+                    check(!intersects(p,{-1.99,0,3.30,-1.67,1.5,3.67}),"functional gatepost is clear");
+                    if(plan.parking){const auto b=*plan.parking;check(!intersects(p,{b.x0,0,b.z0,b.x1,2.2,b.z1}),"household avoids car bay and side route");}
+                    if(plan.shed_access && p.kind!=graphics::townhouse_household::Kind::Key){const auto a=*plan.shed_access;check(!intersects(p,{a.x0,0,a.z0,a.x1,1.9,a.z1}),"shed handling apron is not cluttered");}
+                }
+                graphics::RoadRenderMesh household;
+                graphics::townhouse_household::append(household,parcel,ctx,0,seed,shed);
+                const auto& f=*ctx.building_occupancy;
+                for(const auto& v:household.vertices) {
+                    const std::array<double,3> p{(v.position[0]-f.center_x)*c+(v.position[2]-f.center_z)*sn,v.position[1],-(v.position[0]-f.center_x)*sn+(v.position[2]-f.center_z)*c};
+                    bool contained=false;
+                    for(const auto& item:placements){bool in=true;for(unsigned j=0;j<3;++j)in=in&&p[j]>=item.lo[j]-.001&&p[j]<=item.hi[j]+.001;contained=contained||in;}
+                    if(!contained)std::cerr<<"Uncontained seed "<<seed<<" p "<<p[0]<<","<<p[1]<<","<<p[2]<<"\n";
+                    check(contained,"actual household geometry stays in its tested volumes");
+                }
+                for(std::size_t i=0;i<household.indices.size();i+=3) {
+                    const auto a=household.vertices[household.indices[i]],b=household.vertices[household.indices[i+1]],d=household.vertices[household.indices[i+2]];
+                    using namespace graphics::townhouse_household;
+                    const P u{b.position[0]-a.position[0],b.position[1]-a.position[1],b.position[2]-a.position[2]},v{d.position[0]-a.position[0],d.position[1]-a.position[1],d.position[2]-a.position[2]};
+                    const auto n=cross(u,v);check(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]>1e-18,"no degenerate household triangles");
+                }
+                if(shed)for(const auto& item:placements) {
+                    if(item.kind!=graphics::townhouse_household::Kind::Cleaning && item.kind!=graphics::townhouse_household::Kind::Key)continue;
+                    double wall_reach=-1e30,door_reach=1e30;
+                    for(const auto& v:household.vertices){const std::array<double,3> p{(v.position[0]-f.center_x)*c+(v.position[2]-f.center_z)*sn,v.position[1],-(v.position[0]-f.center_x)*sn+(v.position[2]-f.center_z)*c};
+                        bool in=true;for(unsigned j=0;j<3;++j)in=in&&p[j]>=item.lo[j]-.001&&p[j]<=item.hi[j]+.001;
+                        if(in){wall_reach=std::max(wall_reach,p[0]);door_reach=std::min(door_reach,p[2]);}}
+                    if(item.kind==graphics::townhouse_household::Kind::Cleaning)check(wall_reach>=(*shed)[0]+.04-.0001,"actual tool clips reach inset shed body");
+                    else check(std::abs(door_reach-(*shed)[3])<.0001,"actual lock plate meets raised sliding-door rib");
+                }
+                auto mid=ctx;mid.detail_density=.5F;graphics::RoadRenderMesh medium;
+                graphics::townhouse_household::append(medium,parcel,mid,0,seed,shed);
+                check(medium.vertices.size()<=household.vertices.size(),"mid detail geometry never grows");
+                if(roomy)check(medium.vertices.size()<=household.vertices.size()*.75,"mid retains forms with materially reduced geometry");
+                auto elevated=ctx;elevated.sample_ground_height=[](double,double){return 3.F;};graphics::RoadRenderMesh raised;
+                graphics::townhouse_household::append(raised,parcel,elevated,3,seed,shed);
+                check(raised.vertices.size()==household.vertices.size(),"flat elevated site keeps household selection");
+                for(std::size_t i=0;i<raised.vertices.size();++i)check(std::abs(raised.vertices[i].position[1]-household.vertices[i].position[1]-3.F)<.00001F,"props use actual site elevation");
+                auto distant=ctx;distant.surface_only=true;graphics::RoadRenderMesh absent;
+                graphics::townhouse_household::append(absent,parcel,distant,0,seed,shed);
+                check(absent.vertices.empty(),"far residency removes small household props");
+                if(rotation==0)std::cout<<"Household "<<seed%3<<" "<<(roomy?"roomy":"narrow")<<": "<<household.vertices.size()<<"v / "<<household.indices.size()/3<<"t; mid "<<medium.vertices.size()<<"v / "<<medium.indices.size()/3<<"t\n";
+            }
+            if(roomy)check(household_kinds==1023U,"all ten requested household prop types represented across three sets");
             auto far=ctx;far.surface_only=true;graphics::RoadRenderMesh lot;
             (void)graphics::append_parcel_life_dressing(lot,parcel,entity,44,{},0,far);
             check(lot.vertices.size()>8 && lot.vertices.size()<=400,"surface LOD retains ground, boundary foundations and shed silhouette");
+            if(rotation==0)std::cout<<"Far lot "<<(roomy?"roomy":"narrow")<<": "<<lot.vertices.size()<<"v / "<<lot.indices.size()/3<<"t\n";
         }
         graphics::RoadRenderMesh mesh;
         check(graphics::build_growable_building_mesh(system,catalog,argv[1],nullptr,0,mesh,nullptr,&error,{true,0,0,10000}),error.c_str());
-        auto metrics=graphics::append_parcel_life_dressing(mesh,parcel,entity,44,{},0,ctx);(void)metrics;
-        const auto after=system.capture_persistent_state();check(after.asset_bindings[0].revision==saved.asset_bindings[0].revision && after.asset_bindings[0].offset_z==static_cast<float>(oz) && after.asset_bindings[0].offset_x==static_cast<float>(ox),"render preserves saved placement");
+        auto metrics=graphics::append_parcel_life_dressing(mesh,parcel,entity,entity.variation_seed,{},0,ctx);(void)metrics;
+        const auto after=system.capture_persistent_state();
+        check(after.buildings.front().variation_seed==saved.buildings.front().variation_seed,"restore/render preserves saved household seed");
+        check(after.asset_bindings[0].revision==saved.asset_bindings[0].revision && after.asset_bindings[0].offset_z==static_cast<float>(oz) && after.asset_bindings[0].offset_x==static_cast<float>(ox),"render preserves saved placement");
         if(rotation==0) {
             std::cout<<"Lot only: "<<metrics.vertices<<" vertices / "<<metrics.indices/3<<" triangles / "<<metrics.props<<" parts\n";
             std::cout<<(roomy?"roomy":"narrow")<<" vertices="<<mesh.vertices.size()<<" triangles="<<mesh.indices.size()/3<<'\n';
@@ -216,7 +282,7 @@ int main(int argc,char** argv)try {
                 if(plan.parking)check(!graphics::townhouse_overlap(*plan.shed_access,*plan.parking),"shed door does not open into parking");
             }
             graphics::RoadRenderMesh mesh;graphics::append_townhouse_lot(mesh,parcel,ctx,0,44);
-            check(mesh.vertices.size()<=1800,"matrix lot geometry budget");
+            check(mesh.vertices.size()<=4000,"matrix lot geometry budget");
             const auto original=graphics::parcel_ground::corners(parcel.footprint);
             for(std::size_t vi=0;vi<mesh.vertices.size();++vi) {const auto& v=mesh.vertices[vi];
                 check(graphics::parcel_ground::contains(original,{v.position[0],v.position[2]}),"matrix stays inside original parcel");

@@ -1,4 +1,10 @@
-# Two Tone Townhouse — compact kei-car lot, revision 5
+# Two Tone Townhouse — compact kei-car lot
+
+Current implementation and evidence: [household detail review](HOUSEHOLDS.md).
+The revision-5 lot study below is retained as historical design context; its
+Library identity still serves the prior lot overview pending the household upload.
+
+## Historical lot study — revision 5
 
 Built-in 44 only. Baseline: `d0ea9874b83ea2980fec28a6d9ee58ae74414967`.
 House geometry, six palettes, protected materials, catalogue identity and saved

@@ -211,6 +211,14 @@ inline void refine_two_tone_house(AssetDocument& doc) {
         p.position[2]=-.39F;p.dimensions[2]=6.58F;
     }
     for(std::size_t i=0;i<doc.objects.size();++i)doc.objects[i].id=static_cast<std::uint32_t>(i+1);
+    // Refine the existing single vent, rather than duplicate another outlet.
+    for(auto& p:doc.objects)if(p.name=="Domestic wall vent cap") {
+        p.position={2.055F,2.37F,.15F};p.dimensions={.20F,.035F,.28F};p.rotation_degrees[2]=-15.F;
+    }
+    box("Domestic vent wall flange",{1.966F,2.30F,.15F},{.025F,.22F,.27F},4);
+    box("Domestic vent dark throat",{2.05F,2.29F,.15F},{.13F,.12F,.23F},6);
+    box("Domestic vent hood cheeks",{2.04F,2.30F,.02F},{.15F,.12F,.016F},4,{1,1,2},{0,0,.26F});
+    box("Domestic vent weather louvres",{2.12F,2.265F,.15F},{.015F,.014F,.23F},4,{1,3,1},{0,.03F,0});
     box("Townhouse entrance approach",{-1.092F,.04F,3.48F},{1.16F,.08F,.22F},paving);
     // A full bicycle envelope parallel to the facade, clear of the door and
     // the post at x=-1.833. Its street-facing long side remains open.

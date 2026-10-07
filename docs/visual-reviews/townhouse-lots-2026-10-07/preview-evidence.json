@@ -1,25 +1,76 @@
 {
   "renderer": "Blender Cycles CPU",
-  "samples": 64,
-  "seed": 44,
+  "samples": 32,
   "native_dx12": false,
-  "source_base_commit": "17e3063e78289abe437e546d431848cb4c32860d",
-  "image_sha256": "c91b01f04eded91cf2b5dda3ef929557fa07e1175d70c377b4315d1caae2ab1a",
-  "mesh_sha256": "ebd569d3943d59aab56dfce4ecf615828a9104066e1527574c78ec3294aedc3a",
-  "bytes": 1730254,
-  "dimensions": [
-    1400,
-    1200
+  "seeds": [
+    42,
+    43,
+    44
   ],
-  "library": {
-    "library_file_id": "libfile_d75fc51fd0288191af9a4654cdb3a13f",
-    "file_id": "file_00000000273c81f6b52811f64c803a76",
-    "version": 4
+  "source_base_commit": "efd68673934a5289feb4cdba14fc06e580f106e3",
+  "files": {
+    "townhouse-lot-comparison.png": {
+      "sha256": "a1a6cdf25e985ba5e0899475d573fa4d1fa394e41701bb774ffb905a0d7fdb31",
+      "bytes": 1013726
+    },
+    "townhouse-household-1-lock.png": {
+      "sha256": "a98eaf56f51b53ac9cfee8b6ae69bf68f8338009bcf59656453f93e3fd09dc25",
+      "bytes": 1466166
+    },
+    "townhouse-household-details.png": {
+      "sha256": "c8a62342f7e5ba4d9f3d3e5b9d90fa250e5ca5ced1467d7b4e25e89a57e7888a",
+      "bytes": 9297241
+    },
+    "townhouse-household-2.png": {
+      "sha256": "a5b475832217e9a64a7a54d83029e384a0c229b93858e009ea209783bedb659b",
+      "bytes": 1221299
+    },
+    "townhouse-household-1.png": {
+      "sha256": "09dce5c97188ba17edde79b457dc68a1006db510922f114994017c813820b29a",
+      "bytes": 1255272
+    },
+    "townhouse-household-0-entry.png": {
+      "sha256": "9a10214f935e432e93cd48ea7c981beee5c89fdf358fed915df931c933e4fb27",
+      "bytes": 1392877
+    },
+    "townhouse-household-0.png": {
+      "sha256": "d05dc51ec2030e407bcb9533f067203da1f5a1b611f07187ecc59e4d2ee40a28",
+      "bytes": 1246867
+    },
+    "townhouse-household-1-storage.png": {
+      "sha256": "dbbcc25157bbefc52dccbf2d3b916b5205cb8dc237ff0ba60a1573d846d062a2",
+      "bytes": 1408780
+    },
+    "townhouse-household-1-cleaning.png": {
+      "sha256": "c8d2e7f713b844ea2864adb80a98000380c372049f4777527195cbdffa5948ac",
+      "bytes": 1337100
+    },
+    "townhouse-household-1-utility.png": {
+      "sha256": "49d67ec28ca2bd8a954923142f35fde65901c51567b3fd05aa3ef0a02b61b5c5",
+      "bytes": 1437659
+    }
+  },
+  "meshes": {
+    "townhouse-household-1.mesh": "169447b2a853147fadb35da82a3a78454ae02bfdf0316ba355f8e9a63c82b204",
+    "townhouse-household-2.mesh": "d4fd8ff23bc806b037477cb113e0b9b06665f20832b4bebbcee53f43f09fe943",
+    "townhouse-household-0.mesh": "7a4fcd553d3503b89bf7ec0fcf68e0623369f5b4b6d4e83000c76fbd73b1f3c0"
   },
   "source_files": {
-    "engine/graphics/townhouse_lot.h": "da8f630b9a76e2b288714b7e23d4ed119fee4d690a686a68d05a21f9cd8126c2",
-    "tools/townhouse_lot_review.cpp": "b717233278c64e16eb47d102e319eb42f231ad65953a8a278b97c96631f2c62f",
-    "scripts/render_townhouse_lots.py": "1d6c013fff25eafaefdcf7162cf7cc3fbe41db3c28ed4955f4e0c91f5ccd6f69",
-    "scripts/review_townhouse_photo.py": "41ed40ef3e0673ef136d58e0a2c1180b0733fece8d13da893c1ff82954491894"
+    "engine/assets/two_tone_house_refinement.h": "59c34604fcbc9bc765d9bf6c2f0af1394c3f55707fbab18e3e0ef19a268ed2ab",
+    "engine/graphics/townhouse_household.h": "edde74133cf5078d61a24991a5a6269a9057d5500ab01b9410f49eca6e4df8c5",
+    "engine/graphics/townhouse_lot.h": "eace49deadbf246b5b0760a6bbcd8c943c8521569691aac03724425b3be8c001",
+    "tools/townhouse_lot_review.cpp": "2d5370adf40f271e546a943eeae9403b19df5b9747a81be584ccb0c402c00437",
+    "scripts/render_townhouse_lots.py": "7902c280804bbd257caf2c0b8f756bb5da63864c6448fadea0827750f36ae3e0",
+    "scripts/review_townhouse_households.py": "0a1de05939c4daa76235cee5f49c850fcc82c084a856c01aa023eb2bc0330955",
+    "scripts/reproduce_townhouse_lot_review.py": "95b88ca452e1c598fb07d23930ffb57147e0d97336793f1dd96ada8358a0be2c"
+  },
+  "library_delivery": {
+    "status": "blocked_before_transfer",
+    "error": "hosted apps tools/list request failed: network",
+    "attempts": 2,
+    "existing_overview_library_file_id": "libfile_d75fc51fd0288191af9a4654cdb3a13f",
+    "expected_existing_version": 4,
+    "new_version": null,
+    "details_library_file_id": null
   }
 }
