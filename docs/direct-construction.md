@@ -93,7 +93,9 @@ the new building section, as with other forward-versioned sections.
   `scripts/verify_direct_construction_ui.cjs` records native commands against
   a test-injected snapshot; it does not claim native placement execution.
 - Local evidence: `out/direct-construction-ui/direct-construction.png` and
-  `result.json`. Icons were exported from the generated atlas using a temporary
+  `result.json`. The final evidence snapshot shows treasury 100,000, cost 132,
+  active direct construction and a valid placement; the normal startup help
+  has faded before capture. Icons were exported from the generated atlas using a temporary
   Linux helper because the existing PNG export uses Windows Imaging Component.
 - Windows/DX12 full application and `web-ui-release` remain untested here.
   The native `wWinMain` integration requires that build and a live placement

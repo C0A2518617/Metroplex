@@ -37,14 +37,22 @@ const items = JSON.parse(fs.readFileSync(catalogPath,'utf8'));
     await page.locator('.mp-direct-card').first().click();
     const selection=await page.evaluate(()=>window.__sent.findLast(m=>m.type==='directConstruction'));
     assert.equal(selection.id,items[0].id); assert.equal(selection.price,items[0].price);
-    await page.evaluate(item=>window.__emit({directConstruction:{selectedId:item.id,items:window.__snapshot.directConstruction.items},
+    await page.evaluate(item=>window.__emit({activeTool:'Civic',cash:50,directConstruction:{selectedId:item.id,items:window.__snapshot.directConstruction.items},
       construction:{active:true,kind:'DirectBuilding',valid:false,reason:'InsufficientFunds',cost:item.price}}),items[0]);
     await page.getByRole('button',{name:'↻ 90° 回転'}).click();
     assert(await page.evaluate(()=>window.__sent.some(m=>m.type==='assist'&&m.name==='Rotate')));
     assert(await page.locator('.mp-direct-placement').getByText('資金が不足しています',{exact:true}).isVisible());
     await page.getByRole('textbox',{name:'建物を検索'}).fill('');
-    await page.mouse.move(20,200);
-    await page.waitForTimeout(350);
+    // Capture a coherent affordable/ready state, separate from the insufficient
+    // funds assertion above. Let the normal startup help finish fading rather
+    // than hiding product elements just for the evidence image.
+    await page.evaluate(item=>window.__emit({activeTool:'Civic',cash:100000,
+      construction:{active:true,kind:'DirectBuilding',valid:true,reason:'Ready',cost:item.price}}),items[0]);
+    assert.equal(await page.locator('[data-tool="direct"].selected').count(),1);
+    await page.getByRole('textbox',{name:'建物を検索'}).blur();
+    await page.mouse.move(300,200);
+    await page.waitForFunction(()=>{const help=document.querySelector('.native-help');return !help || Number(getComputedStyle(help).opacity)===0;});
+    assert(await page.locator('.mp-direct-placement').getByText('配置可能・地面をクリックして建設',{exact:true}).isVisible());
     await page.screenshot({path:path.join(output,'direct-construction.png'),fullPage:true});
     await page.locator('.mp-direct-construction .mp-close').click();
     assert(await page.evaluate(()=>window.__sent.some(m=>m.type==='control'&&m.name==='CloseContext')));
@@ -63,7 +71,7 @@ const items = JSON.parse(fs.readFileSync(catalogPath,'utf8'));
     const compact = await box('[data-tool="direct"]');
     assert(compact.x>=0 && compact.x+compact.width<=1280,'direct button visible at 1280px');
     assert.deepEqual(errors,[]);
-    const report={catalogItems:items.length,passed:['toolbar order and 40px gap','open','filter','search','selection identity and quote','rotate','funds feedback','close/cancel','reopen','Escape from search','bulldozer and road switching','1280px visibility'],scope:'Chromium UI with C++ catalog snapshot; native placement not exercised'};
+    const report={catalogItems:items.length,passed:['toolbar order and 40px gap','open','filter','search','selection identity and quote','rotate','funds feedback','close/cancel','reopen','Escape from search','bulldozer and road switching','1280px visibility'],screenshot:{cash:100000,cost:items[0].price,valid:true,activeTool:'Civic',feature:'direct',startupHelpFaded:true},scope:'Chromium UI with C++ catalog snapshot; native placement not exercised'};
     fs.writeFileSync(path.join(output,'result.json'),JSON.stringify(report,null,2));
     console.log(JSON.stringify(report));
   } finally { await browser.close(); }
