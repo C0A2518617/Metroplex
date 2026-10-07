@@ -1,2 +1,0 @@
-Reference formation: 52980 vertices, 155076 indices
-FAIL /workspace/Metroplex/tests/asset_station_train_tests.cpp:2019: alignedDisplayVertices > 0U

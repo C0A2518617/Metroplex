@@ -1,1 +1,0 @@
-LED glyph ink missing or clipped by metrics
