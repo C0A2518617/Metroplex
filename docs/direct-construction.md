@@ -56,6 +56,9 @@ The selected `BuildingAssetBinding` persists UUID, revision and scale; the parce
 persists orientation. Its new `player_placed` flag prevents automatic
 redevelopment and road-facing rotation changes on zoning rebuild. Other
 simulation updates continue normally, including occupancy, condition and tenants.
+Pinned buildings cannot enter the redevelopment-candidate state. A pinned
+candidate saved by the initial implementation resumes normal lifecycle updates
+on its next evaluation; fire-destroyed shells retain their usual fire policy.
 
 The building save section advances **v12 → v13** to explicitly define that flag.
 Readers still accept v1–v12 and explicitly initialize the flag to false instead
@@ -72,6 +75,10 @@ the new building section, as with other forward-versioned sections.
   ID/price/funds/freeze/footprint/rotation, no mutation on failed validation or
   payment, single charging, duplicate collision, chosen binding/orientation,
   finance restore, v12 initialization, zoning rebuild/growth and undo snapshots.
+  Long-run regression adds 900 evaluations for both low and medium residential
+  models under high redevelopment pressure, changing vacancy/service to verify
+  ongoing occupancy, viability, condition decline and recovery. It also restores
+  an existing pinned candidate and checks immediate simulation recovery.
 - Aggregate `metroplex_tests`: aborted with missing LFS texture data and missing
   staged UI icon asset. A clean `4a58f22` worktree produced exactly the same 937
   failure/texture/error lines after normalizing checkout paths. These are baseline

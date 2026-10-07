@@ -68,6 +68,59 @@ int main() { try {
     entity = restored.find(built);
     require(entity && restored.asset_binding(built.id)->revision == spec.revision &&
         restored.find(entity->parcel)->footprint.rotation == footprint.rotation,"growth/rebuild pin");
+    // More than 256 *evaluations*, under enough pressure to redevelop a
+    // normal low/medium building. A pinned asset must keep receiving market
+    // and condition updates rather than getting stuck as a candidate.
+    for (const auto density : {building::DevelopmentDensity::Low, building::DevelopmentDensity::Medium}) {
+        std::optional<building::DirectBuildingSpec> chosen;
+        for (const auto& asset : catalog.assets()) {
+            const auto candidate = building::direct_building_spec(asset);
+            if (candidate && candidate->density == density && candidate->use == building::BuildingUse::Residential) {
+                chosen = candidate; break;
+            }
+        }
+        require(chosen.has_value(),"long-run fixture catalog");
+        building::ParcelBuildingSystem aged(1); aged.set_growable_asset_catalog(&catalog);
+        const auto ref = aged.create_direct_building(0,1,{0,0,chosen->width,chosen->depth,.7},1,
+            chosen->revision,chosen->base_cost,0);
+        require(ref.id != 0,"long-run placement");
+        std::array<building::ParcelDevelopmentInput,1> pressure{};
+        pressure[0].demand.fill(1); pressure[0].vacancy.fill(0);
+        pressure[0].land_value = pressure[0].accessibility = pressure[0].rail_accessibility = 1;
+        pressure[0].utility_service.fill(1);
+        for (std::uint64_t evaluation=1;evaluation<=600;++evaluation) aged.tick(evaluation*20,pressure,true);
+        const auto healthy = *aged.find(ref);
+        require(healthy.age_ticks == 600 && healthy.lifecycle == building::BuildingLifecycleState::Active,
+            "paid building stuck in redevelopment after 256 evaluations");
+        require(healthy.residential_occupancy > 0 && healthy.condition > .99,"healthy market update");
+        pressure[0].vacancy.fill(1); pressure[0].utility_service.fill(0);
+        for (std::uint64_t evaluation=601;evaluation<=680;++evaluation) aged.tick(evaluation*20,pressure,true);
+        const auto declining = *aged.find(ref);
+        require(declining.residential_occupancy < healthy.residential_occupancy*.01 &&
+            declining.condition < healthy.condition && declining.operating_viability < healthy.operating_viability,
+            "paid building occupancy/condition/viability froze under changed market");
+        require(declining.lifecycle == building::BuildingLifecycleState::Declining,"paid building must still decline");
+        // Repair a pinned candidate saved by the initial implementation and
+        // continue ordinary simulation on the very next evaluation.
+        auto stuck = aged.capture_persistent_state();
+        stuck.buildings.front().lifecycle = building::BuildingLifecycleState::RedevelopmentCandidate;
+        stuck.parcels.front().development_state = building::ParcelDevelopmentState::RedevelopmentCandidate;
+        stuck.metrics.state_hash = 0;
+        require(aged.restore_persistent_state(stuck),"restore old pinned candidate");
+        aged.tick(681*20,pressure,true);
+        require(aged.find(ref)->condition < declining.condition &&
+            aged.find(ref)->lifecycle == building::BuildingLifecycleState::Declining,
+            "saved pinned candidate must resume ordinary updates immediately");
+        pressure[0].vacancy.fill(0); pressure[0].utility_service.fill(1);
+        for (std::uint64_t evaluation=682;evaluation<=900;++evaluation) aged.tick(evaluation*20,pressure,true);
+        require(aged.find(ref)->condition > declining.condition &&
+            aged.find(ref)->residential_occupancy > declining.residential_occupancy &&
+            aged.find(ref)->lifecycle == building::BuildingLifecycleState::Active,"paid building recovery");
+        require(aged.asset_binding(ref.id)->revision == chosen->revision &&
+            aged.find(aged.find(ref)->parcel)->footprint.rotation == .7 &&
+            aged.find(ref)->development_level == density && aged.metrics().redevelopment_count == 0,
+            "long-run choice/orientation/density retention");
+    }
     require(restored.restore_persistent_state(empty),"undo buildings");
     require(restored_finance.restore_persistent_state(opening),"undo finance");
     require(restored.buildings().empty() && restored_finance.cash_balance() == cash,"undo cannot leave free building");

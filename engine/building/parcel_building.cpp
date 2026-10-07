@@ -988,9 +988,20 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
         }
         return;
     }
+    const auto* binding = asset_binding(building.id);
+    const bool player_placed = binding && binding->player_placed;
     if (building.lifecycle == BuildingLifecycleState::RedevelopmentCandidate) {
-        (void)start_redevelopment(building, input, tick_value);
-        return;
+        if (!player_placed) {
+            (void)start_redevelopment(building, input, tick_value);
+            return;
+        }
+        // A pinned candidate can exist in a save made before the transition
+        // guard below. Resume normal market/condition updates immediately;
+        // pinning preserves architecture, never occupancy or economic health.
+        building.lifecycle = building.condition <= config_.abandonment_condition ?
+            BuildingLifecycleState::Abandoned : BuildingLifecycleState::Active;
+        if (auto* parcel = find_mutable(building.parcel))
+            parcel->development_state = ParcelDevelopmentState::Developed;
     }
     if (building.land_use == BuildingUse::Mixed &&
         (building.lifecycle == BuildingLifecycleState::Active ||
@@ -1081,7 +1092,7 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
         if ((building.lifecycle == BuildingLifecycleState::Declining || building.lifecycle == BuildingLifecycleState::Abandoned) && occupancy_ratio >= config_.recovery_occupancy) building.lifecycle = BuildingLifecycleState::Active;
     }
     const double redevelopment = input.land_value_for(building.land_use) * 0.40 + input.accessibility * 0.30 + input.rail_accessibility * 0.20 + (1.0 - building.condition) * 0.10;
-    if (redevelopment >= config_.redevelopment_threshold && building.development_level != DevelopmentDensity::High && building.age_ticks > 256U) {
+    if (!player_placed && redevelopment >= config_.redevelopment_threshold && building.development_level != DevelopmentDensity::High && building.age_ticks > 256U) {
         building.lifecycle = BuildingLifecycleState::RedevelopmentCandidate;
         if (auto* parcel = find_mutable(building.parcel)) parcel->development_state = ParcelDevelopmentState::RedevelopmentCandidate;
     }
