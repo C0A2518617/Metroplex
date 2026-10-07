@@ -12,3 +12,6 @@ assets_source/voicevox/**/*.dll filter=lfs diff=lfs merge=lfs -text
 assets_source/voicevox/**/*.vvm filter=lfs diff=lfs merge=lfs -text
 assets_source/voicevox/**/*.dic filter=lfs diff=lfs merge=lfs -text
 assets_source/voicevox/**/*.bin filter=lfs diff=lfs merge=lfs -text
+
+# User-approved ordinary-Git exception for this one comparison image only.
+docs/visual-reviews/townhouse-themes-2026-10-07/townhouse-six-themes.png -filter -diff -merge -text
