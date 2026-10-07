@@ -79,6 +79,10 @@ the new building section, as with other forward-versioned sections.
   models under high redevelopment pressure, changing vacancy/service to verify
   ongoing occupancy, viability, condition decline and recovery. It also restores
   an existing pinned candidate and checks immediate simulation recovery.
+  Tool regression covers rail station/depot → retained Inspect state → direct
+  activation. Category and option reset immediately; Rotate, R and right-drag
+  use the same native rotation function, invalidate the ghost and preserve the
+  rotated placement footprint. Rail/utility/zoning assist categories are cleared.
 - Aggregate `metroplex_tests`: aborted with missing LFS texture data and missing
   staged UI icon asset. A clean `4a58f22` worktree produced exactly the same 937
   failure/texture/error lines after normalizing checkout paths. These are baseline

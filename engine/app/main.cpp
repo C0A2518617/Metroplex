@@ -91,6 +91,7 @@
 #include "engine/building/building_development.h"
 #include "engine/building/parcel_building.h"
 #include "engine/building/direct_construction.h"
+#include "engine/app/direct_construction_tool.h"
 #include "engine/building/zoned_parcel_bridge.h"
 #include "engine/corridor/corridor_save.h"
 #include "engine/corridor/road_builder.h"
@@ -18085,13 +18086,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     direct_building_selection = key;
                     direct_building_quote = quote;
-                    civic_placement_mode = true;
-                    civic_placement_rotation = 0;
                     civic_preview_cost = spec->base_cost;
-                    player_ui.screen = ui::UiScreen::City;
-                    player_ui.tool = ui::PlayerTool::Civic;
-                    player_ui.context_panel_open = false;
-                    player_ui.data_panel_open = false;
+                    app::activate_direct_construction_tool(player_ui, civic_placement_mode,
+                        civic_placement_rotation, preview_upload_required);
                     continue;
                 }
                 if (*type == "propTool") {
@@ -19556,7 +19553,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         else if (*name == "Fill") zoning_tool.set_mode(land_use::ZoningToolMode::Fill);
                         else if (*name == "Rotate") {
                             bool rotated = false;
-                            if (prop_mode) {
+                            if (civic_placement_mode && !direct_building_selection.empty()) {
+                                app::rotate_direct_construction(std::numbers::pi_v<double> * .5,
+                                    civic_placement_rotation, preview_upload_required);
+                                rotated = true;
+                            }
+                            else if (prop_mode) {
                                 prop_rotation = std::remainder(prop_rotation + std::numbers::pi_v<double>*.5,
                                     std::numbers::pi_v<double>*2);
                                 rotated = true;
@@ -23315,7 +23317,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     rail_station_active || rail_depot_active;
                 if (rotatable_placement && window.consume_key('R')) {
                     constexpr double quarter_turn = std::numbers::pi_v<double> * 0.5;
-                    if (utility_facility_mode)
+                    if (civic_placement_mode && !direct_building_selection.empty())
+                        app::rotate_direct_construction(quarter_turn,
+                            civic_placement_rotation, preview_upload_required);
+                    else if (utility_facility_mode)
                         utility_facility_rotation = std::remainder(
                             utility_facility_rotation + quarter_turn,
                             std::numbers::pi_v<double> * 2.0);
@@ -23341,7 +23346,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('X')) { camera.yaw += 0.18; if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick); }
                 std::int32_t drag_x = 0; std::int32_t drag_y = 0;
                 if (window.consume_right_drag(drag_x, drag_y)) {
-                    if (prop_mode || rotatable_placement) {
+                    if (civic_placement_mode && !direct_building_selection.empty()) {
+                        app::rotate_direct_construction(static_cast<double>(drag_x) * .010,
+                            civic_placement_rotation, preview_upload_required);
+                    } else if (prop_mode || rotatable_placement) {
                         double& angle = prop_mode ? prop_rotation : utility_facility_mode ?
                             utility_facility_rotation : (rail_station_active || rail_depot_active) ?
                                 rail_placement_rotation : civic_placement_rotation;

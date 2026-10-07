@@ -1,4 +1,6 @@
 #include "engine/building/direct_construction.h"
+#include "engine/app/direct_construction_tool.h"
+#include "engine/placement/placement_solver.h"
 #include "engine/persistence/building_save.h"
 #include "engine/finance/municipal_finance.h"
 #include "engine/ui/web_message_contract.h"
@@ -9,6 +11,38 @@
 using namespace metroplex;
 void require(bool value, const char* label) { if (!value) throw std::runtime_error(label); }
 int main() { try {
+    for (const auto previous : {ui::UiControlId::RailStationLocal, ui::UiControlId::RailStationCentral,
+        ui::UiControlId::RailStationSurface, ui::UiControlId::RailStationElevated,
+        ui::UiControlId::RailStationUnderground, ui::UiControlId::RailDepot}) {
+        ui::PlayerUiState state;
+        state.category = ui::BuildCategory::Rail; state.active_option = previous;
+        state.tool = ui::PlayerTool::Rail;
+        // Mirrors InspectTool: retaining the old category/option exposed the
+        // old native assist branch before the next frame synchronized them.
+        state.tool = ui::PlayerTool::Inspect;
+        bool civic_mode = false, ghost_dirty = false;
+        double direct_rotation = .8;
+        app::activate_direct_construction_tool(state,civic_mode,direct_rotation,ghost_dirty);
+        require(state.category == ui::BuildCategory::Civic && state.tool == ui::PlayerTool::Civic &&
+            state.active_option == ui::UiControlId::CaptureOnly && civic_mode && direct_rotation == 0,
+            "rail-inspect-direct activation leaves stale tool state");
+        require(ghost_dirty,"direct activation invalidates ghost");
+        ghost_dirty = false;
+        // Rotate button and R both supply one quarter turn; right-drag supplies
+        // pixels * .010. This is the shared native implementation used by all.
+        app::rotate_direct_construction(std::numbers::pi*.5,direct_rotation,ghost_dirty);
+        require(ghost_dirty && std::abs(direct_rotation-std::numbers::pi*.5)<1e-12,"Rotate button targets direct ghost");
+        placement::PlacementRequest request{0,0,direct_rotation,10,30,132,0,0,0,3,false,false,false};
+        const auto ghost = placement::solve(request,transport::RoadNetworkSource{});
+        require(ghost.valid && ghost.footprint.rotation == direct_rotation,"rotated direct preview footprint");
+        app::rotate_direct_construction(std::numbers::pi*.5,direct_rotation,ghost_dirty);
+        require(std::abs(direct_rotation-std::numbers::pi)<1e-12,"R matches button rotation");
+        app::rotate_direct_construction(25*.010,direct_rotation,ghost_dirty);
+        require(std::abs(direct_rotation-std::remainder(std::numbers::pi+.25,2*std::numbers::pi))<1e-12,
+            "right-drag matches direct rotation convention");
+        require(state.category != ui::BuildCategory::Rail && state.category != ui::BuildCategory::Utilities &&
+            state.category != ui::BuildCategory::Zoning,"stale rail/utility/zoning assists remain active");
+    }
     assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins();
     const auto spec = *building::direct_building_spec(catalog.assets().front());
     const auto key = building::direct_building_key(spec.revision);
