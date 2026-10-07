@@ -34,7 +34,8 @@ Moving the staged world into authority is required to be non-throwing.
 The neutral construction formula matches natural development:
 
 - Lot dimensions in metres: `max(authored width, 10) × max(authored depth, 12)`.
-  The minimum lot is 120 m²; the authored model remains at scale 1.
+  The generic minimum lot is 120 m²; the authored model remains at scale 1.
+  House44 uses the finished compact property described below.
 - Low/medium/high simulation storeys: 2/5/12, as in natural development.
 - Floor area: `lot m² × 0.55 × storeys`.
 - Base game currency: `floor area × (1 + density enum × 0.35)`.
@@ -100,3 +101,38 @@ the new building section, as with other forward-versioned sections.
 - Windows/DX12 full application and `web-ui-release` remain untested here.
   The native `wWinMain` integration requires that build and a live placement
   smoke test on Windows before treating this as fully verified in-game.
+
+## Finished Two Tone Townhouse property
+
+New direct placements of house44 (`Two Tone Townhouse（完成敷地・自転車付き）`)
+use its authored compact study: **8.2 × 8.2 m** property, unchanged **4.6 × 7.4 m**
+house at scale 1, local building offset **(-1.15, +0.4) m**, household seed **45**
+(cycling family). Existing saved houses are not repositioned. The same catalog
+revision, existing binding offsets and existing variation seed persist the choice;
+there is no additional save-format change. The authored palette uses existing
+variation behavior; no new palette selector is introduced.
+
+The shared formula uses the complete 67.24 m² property: neutral price **73.964**
+game currency before existing multipliers. Ghost geometry includes the shifted
+house and existing lot/household planner; placement collision and road/terrain
+validation use the whole property at its chosen rotation. All prior payment
+validation remains shared. The generic minimum-area policy is unchanged for
+natural growth and other catalog entries. This exact paid compact house has a
+narrow invariant exception, including its vacant demolition remnant so saves and
+undo remain valid. An occupied compact parcel requires the matching pinned
+house44 binding, unit scale and exact offsets.
+
+Normal close-view rendering now has room for the existing shed, apron, boundary
+walls, bicycle and household details. Existing terrain-support/clipped-property
+checks can still omit details where physically unsupported, and distance LOD
+still removes household props. Vehicle access remains unvalidated/off: this preset
+does **not** promise the study's parking bay, wheel stops or a functional parked
+car. No asset artwork or global LOD behavior changed.
+
+Regression coverage exercises four rotations, full-property duplicate rejection,
+price, fixed-size occupancy, shed/apron/boundary and bicycle planning with ordinary
+vehicle access disabled, distance LOD, compact save/load identity, invalid unpaid
+binding rejection, demolition save and undo. Native Windows/DX12 visual placement
+remains unverified in this Linux environment. The supplied Library screenshot
+could not be materialized here; diagnosis used production geometry and the
+parent reviewer's screenshot observations.

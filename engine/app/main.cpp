@@ -18084,6 +18084,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         notification_feed.push("建物モデルを読み込めません", ui::NotificationSeverity::Warning, utility_tick);
                         continue;
                     }
+                    for (auto& vertex : direct_building_ghost.vertices) {
+                        vertex.position[0] += spec->offset_x;
+                        vertex.position[2] += spec->offset_z;
+                    }
+                    if (spec->completed_townhouse) {
+                        building::ParcelRecord lot;
+                        lot.footprint = {0,0,spec->width,spec->depth,0};
+                        graphics::ParcelLifeDressingContext context;
+                        context.building_mesh_present = true;
+                        context.building_occupancy = building::fitted_building_occupancy_footprint(
+                            lot.footprint,4.6,7.4,1,spec->offset_x,spec->offset_z);
+                        // Same lot/household planner as normal close-view dressing.
+                        // No unvalidated driveway or parked car is enabled.
+                        graphics::append_townhouse_lot(direct_building_ghost,lot,context,0,spec->household_seed);
+                    }
                     direct_building_selection = key;
                     direct_building_quote = quote;
                     civic_preview_cost = spec->base_cost;
@@ -29496,7 +29511,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (!first_direct) direct_catalog << ',';
                         first_direct = false;
                         direct_catalog << "{\"id\":\"" << json_escape(building::direct_building_key(asset.revision))
-                            << "\",\"name\":\"" << json_escape(asset.document.name)
+                            << "\",\"name\":\"" << json_escape(asset.document.name + (spec->completed_townhouse ? "（完成敷地・自転車付き）" : ""))
                             << "\",\"use\":" << static_cast<unsigned>(spec->use)
                             << ",\"price\":" << std::setprecision(17) << scaled_construction_cost(spec->base_cost)
                             << ",\"width\":" << spec->width << ",\"depth\":" << spec->depth << "}";

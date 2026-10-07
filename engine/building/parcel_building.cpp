@@ -35,7 +35,16 @@ auto spatial_key(const BuildingEntity& building) noexcept {
     return std::tuple{building.asset_id, building.land_use, building.development_level,
         building.floor_count, bits(building.floor_area), building.lifecycle, building.variation_seed};
 }
-bool valid_parcel_record(const ParcelRecord& parcel, std::size_t chunk_count, double minimum_area) noexcept {
+bool valid_parcel_record(const ParcelRecord& parcel, std::size_t chunk_count, double minimum_area,
+    const BuildingAssetBinding* binding = nullptr) noexcept {
+    // Explicit compact preset only. Its vacant demolition remnant must remain
+    // loadable/undoable; natural development still applies config.minimum_area.
+    const bool compact = parcel.footprint.width == 8.2 && parcel.footprint.depth == 8.2 &&
+        std::abs(parcel.area - 8.2 * 8.2) < 1e-8 && parcel.land_use == BuildingUse::Residential &&
+        (parcel.building.id == 0 || (binding && binding->player_placed &&
+         binding->revision.id == assets::make_test_asset_uuid(0x47524F5741424C45ULL + 44ULL) &&
+         binding->scale == 1.F && binding->offset_x == -1.15F && binding->offset_z == .4F));
+    if (compact) minimum_area = std::min(minimum_area, 8.2 * 8.2);
     return parcel.id != 0U && parcel.generation != 0U && parcel.chunk_index < chunk_count && parcel.municipality != 0U &&
         finite_nonnegative(parcel.area) && parcel.area >= minimum_area &&
         finite_nonnegative(parcel.road_access) && parcel.road_access <= 1.0 &&
@@ -712,7 +721,7 @@ BuildingReference ParcelBuildingSystem::create_direct_building(std::uint32_t chu
         !std::isfinite(footprint.rotation) || !std::isfinite(paid_cost) || paid_cost <= 0) return {};
     const auto spec = find_direct_building(*growable_assets_, direct_building_key(revision));
     if (!spec || footprint.width != spec->width || footprint.depth != spec->depth ||
-        footprint.width * footprint.depth < config_.minimum_area) return {};
+        (!spec->completed_townhouse && footprint.width * footprint.depth < config_.minimum_area)) return {};
     for (const auto& parcel : parcels_) {
         if ((parcel.building.id != 0 || can_sell_municipal_land({parcel.id, parcel.generation})) &&
             parcel_footprints_overlap(parcel.footprint, footprint)) return {};
@@ -739,11 +748,12 @@ BuildingReference ParcelBuildingSystem::create_direct_building(std::uint32_t chu
     entity.industrial_capacity = entity.floor_area * entity.use_shares[2] / 55.0;
     entity.office_capacity = entity.floor_area * entity.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 38.0;
     entity.employment_capacity = entity.commercial_capacity + entity.industrial_capacity + entity.office_capacity;
+    entity.variation_seed = spec->household_seed;
     entity.lifecycle = BuildingLifecycleState::Active; entity.construction_cost = paid_cost;
     entity.construction_started_tick = tick; entity.last_tenant_conversion_tick = tick;
     const auto result = create_building({parcel.id, parcel.generation}, entity);
     if (result.id) {
-        BuildingAssetBinding binding{result.id, revision, 1.0F};
+        BuildingAssetBinding binding{result.id, revision, 1.0F, spec->offset_x, spec->offset_z};
         binding.player_placed = true; asset_bindings_.push_back(binding);
         refresh_metrics();
     }
@@ -1485,7 +1495,7 @@ void ParcelBuildingSystem::refresh_metrics(bool update_aggregates) {
     // record load. The standalone recompute_hash() remains for rename/restore.
     auto hash = Offset; hash = mix(hash, next_parcel_id_); hash = mix(hash, next_building_id_); hash = mix(hash, parcel_cursor_); hash = mix(hash, building_cursor_); hash = mix(hash, last_update_tick_); hash = mix(hash, has_update_tick_ ? 1U : 0U);
     for (const auto& parcel : parcels_) {
-        records_valid = valid_parcel_record(parcel, dirty_chunks_.size(), config_.minimum_area) && records_valid;
+        records_valid = valid_parcel_record(parcel, dirty_chunks_.size(), config_.minimum_area, asset_binding(parcel.building.id)) && records_valid;
         if (parcel.building.id == 0U) ++metrics_.vacant_parcels; else ++metrics_.developed_parcels;
         hash = mix(hash, parcel.id); hash = mix(hash, parcel.generation); hash = mix(hash, parcel.chunk_index); hash = mix(hash, parcel.municipality); hash = mix(hash, bits(parcel.footprint.center_x)); hash = mix(hash, bits(parcel.footprint.center_z)); hash = mix(hash, bits(parcel.footprint.width)); hash = mix(hash, bits(parcel.footprint.depth)); hash = mix(hash, bits(parcel.area)); hash = mix(hash, bits(parcel.road_access)); hash = mix(hash, parcel.road_id); hash = mix(hash, static_cast<std::uint8_t>(parcel.land_use)); hash = mix(hash, static_cast<std::uint8_t>(parcel.development_state)); hash = mix(hash, parcel.building.id); hash = mix(hash, parcel.building.generation);
     }
@@ -1673,7 +1683,7 @@ bool ParcelBuildingSystem::validate_invariants_impl(bool records_checked) const 
     std::unordered_set<ParcelId> parcel_ids; std::unordered_set<BuildingId> building_ids;
     std::uint32_t previous_chunk = 0U; ParcelId previous_parcel = 0U;
     for (const auto& parcel : parcels_) {
-        if ((!records_checked && !valid_parcel_record(parcel, dirty_chunks_.size(), config_.minimum_area)) ||
+        if ((!records_checked && !valid_parcel_record(parcel, dirty_chunks_.size(), config_.minimum_area, asset_binding(parcel.building.id))) ||
             (!indexed_parcels && !parcel_ids.insert(parcel.id).second) ||
             (parcel.chunk_index == previous_chunk && parcel.id <= previous_parcel)) return false;
         previous_chunk = parcel.chunk_index; previous_parcel = parcel.id;
