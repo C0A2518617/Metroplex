@@ -912,7 +912,7 @@ int main() {
             };
             CHECK(has(terrace?"Reference entrance door":"Timber entrance door") && has("Side window glazing") &&
                 has("Rear kitchen window") && has("Rain downpipes") && has("Condenser grille"));
-            CHECK(has("House side boundary wall") && has("House front garden wall") &&
+            CHECK(has("House side boundary wall") && has(refined?"Townhouse bicycle parking pad":"House front garden wall") &&
                 has("House boundary coping"));
             CHECK(has(refined?"Domestic graphite letterbox":"Domestic red letterbox") && has("Domestic camera intercom") &&
                 has("Domestic wall water heater") && has("Domestic water heater service pipe") &&
@@ -920,7 +920,7 @@ int main() {
             const auto pot_count=std::count_if(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
                 return o.name=="Domestic terracotta pot";
             });
-            CHECK(pot_count==3U);
+            CHECK(pot_count==(refined?0U:3U));
             for(const auto& o:doc.objects)if(o.name.starts_with("Domestic ")) {
                 CHECK(std::abs(o.position[0])+o.dimensions[0]*.5F<=doc.growable.footprint_width*.5F+.025F);
                 const float rx=o.rotation_degrees[0]*.01745329252F;

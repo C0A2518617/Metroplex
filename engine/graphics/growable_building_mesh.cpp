@@ -1,3 +1,4 @@
+#include "engine/graphics/townhouse_lot.h"
 #include "engine/graphics/staged_building_geometry.h"
 #include "engine/graphics/rooftop_equipment.h"
 #include "engine/graphics/tenant_storefront.h"
@@ -755,6 +756,15 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             ++phase2_metrics->industrial_pipe_bridge_props;
     };
 
+    if(owns_townhouse_lot(document) && completed) {
+        // Keep slope support beneath the house, not a display base outside
+        // the lot. Authored site gravel remains a thin drainage layer.
+        foundation_depth=std::max(.18F,foundation_depth);
+        add_ground_box(0,ground_height-foundation_depth,-.25F*scale,
+            3.98F*scale,foundation_depth+.02F,6.28F*scale,
+            {.40F,.41F,.39F,1},authored_material_flags(.03F,.90F));
+        return;
+    }
     // A slightly oversized plinth removes the floating-box look and gives a
     // stable material transition even when the terrain slopes between samples.
     const auto plinth_color = use == assets::GrowableBuildingUse::Industrial ?

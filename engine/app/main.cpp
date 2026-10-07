@@ -1,3 +1,4 @@
+#include "engine/graphics/townhouse_lot.h"
 #ifdef _WIN32
 #include <Windows.h>
 #include <shellapi.h>
@@ -4791,6 +4792,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto* document = binding != nullptr ?
                     growable_building_catalog.resolve(binding->revision) : nullptr;
                 if (document != nullptr) {
+                    context.townhouse_frontage=graphics::owns_townhouse_lot(*document);
                     context.surface_override = binding->surface_override;
                     context.building_mesh_present =
                         rendered_authored_buildings.contains(building.id);

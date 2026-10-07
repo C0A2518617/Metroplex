@@ -149,6 +149,8 @@ struct ParcelLifeDressingContext {
     // Terrace houses retain planted backland. Urban buildings keep paved
     // forecourts and entrances within the bounded property instead.
     bool landscaped_backland = false;
+    bool townhouse_vehicle_access = false; // opt-in only after a real curb opening is verified
+    bool townhouse_frontage = false; // exact built-in 44 revision owns its site
     std::optional<building::ParcelFootprint> building_occupancy{};
     float building_clearance = 0.25F;
     std::function<float(double world_x, double world_z)> sample_ground_height{};

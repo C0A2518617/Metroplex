@@ -1,0 +1,20 @@
+{
+  "native_dx12": false,
+  "renderer": "Blender Cycles CPU",
+  "date": "2026-10-07",
+  "missing_textures": [],
+  "source_base_commit": "6519e5e34ba4333fd3c70949cc46b71e44b70bb4",
+  "files": {
+    "townhouse-after-narrow.png": "4d78f5c5cacdefadf22e48a647554d392f4776fb1689f19c8660ede0e8738870",
+    "townhouse-after-roomy.png": "ecba7c4fecb6bccbd6cc206a43f9689136ddd0cc4c77d954919508e063b6c816",
+    "townhouse-before-narrow.png": "784ee7fea04aa0be5f53bf7c7356c8dd93c9fc729293f1ed0d3e6e00d30e3860",
+    "townhouse-before-roomy.png": "4948992ed65a9ac61c061b800fa0bef014da064dbcd7153c76eeef4c55f534f9",
+    "townhouse-lot-comparison.png": "886c04a1132c3bfeaa6711c42ff9c299e27ab91fa8de304238bcd5c3cce4c70f"
+  },
+  "meshes": {
+    "townhouse-after-narrow.mesh": "79a2bc2a73131a7a972e68681ea008e2096d950d052a81babb0221736f658dc6",
+    "townhouse-after-roomy.mesh": "51518ae11f9539d70fa8c10883913a7d27f9c372d9154ea249dd7c63c4a96869",
+    "townhouse-before-narrow.mesh": "e363ff5901c6b701aa6ee934c9a10551a325b250aed4c06789e9a39e10462df2",
+    "townhouse-before-roomy.mesh": "3d94a4454e172d5ae79afebf539599241d3e80009fcd4b1b284a99a249bd04bd"
+  }
+}

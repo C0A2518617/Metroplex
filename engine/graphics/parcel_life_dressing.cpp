@@ -1,4 +1,5 @@
 #include "engine/graphics/parcel_life_dressing.h"
+#include "engine/graphics/townhouse_lot.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/graphics/road_activity.h"
@@ -647,6 +648,25 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         !std::isfinite(ground_y) ||
         parcel.footprint.width <= 0.0 || parcel.footprint.depth <= 0.0)
         return metrics;
+
+    if(context.townhouse_frontage) {
+        constexpr auto family=ParcelLifePropFamily::ResidentialDriveway;
+        if(budget.family_filter && *budget.family_filter!=family)return metrics;
+        RoadRenderMesh lot;
+        append_townhouse_lot(lot,original_parcel,context,ground_y);
+        if(lot.vertices.size()>budget.max_vertices || lot.indices.size()>budget.max_indices || lot.vertices.size()/8>budget.max_props)return metrics;
+        const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
+        mesh.vertices.insert(mesh.vertices.end(),lot.vertices.begin(),lot.vertices.end());
+        mesh.structural_values.insert(mesh.structural_values.end(),lot.structural_values.begin(),lot.structural_values.end());
+        for(auto i:lot.indices)mesh.indices.push_back(base+i);
+        metrics.vertices=lot.vertices.size();metrics.indices=lot.indices.size();
+        metrics.props=lot.vertices.size()/8;
+        const auto family_index=static_cast<std::size_t>(family);
+        metrics.family_counts[family_index]=metrics.props;
+        metrics.family_vertices[family_index]=metrics.vertices;
+        metrics.family_indices[family_index]=metrics.indices;
+        return metrics; // no competing random fences, vehicles or garden props
+    }
 
     const auto original_seed=seed;
     seed = splitmix64(seed ^ parcel.id ^ (building.id << 1U) ^
@@ -2107,6 +2127,8 @@ const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
     mix(context.building_mesh_present); mix(static_cast<bool>(context.sample_ground_height));
     mix(context.surface_only);
     mix(context.landscaped_backland);
+    mix(context.townhouse_frontage);
+    mix(context.townhouse_vehicle_access);
     mix(context.building_occupancy.has_value());
     mix(context.entrance_local.has_value());
     mix(static_cast<std::uint8_t>(context.surface_override));

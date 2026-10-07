@@ -1,3 +1,4 @@
+#include "engine/graphics/townhouse_lot.h"
 #include "engine/graphics/async_parcel_dressing.h"
 #include "engine/graphics/staged_building_geometry.h"
 #include "engine/graphics/authored_surface_tags.h"
@@ -71,6 +72,7 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     const auto* document=binding ? catalog.resolve(binding->revision) : nullptr;
     if (binding)context.surface_override=binding->surface_override;
     if (document) {
+        context.townhouse_frontage=owns_townhouse_lot(*document);
         context.building_mesh_present=membership.authored.contains(building.id);
         context.building_occupancy=building::fitted_building_occupancy_footprint(parcel.footprint,
             document->growable.footprint_width,document->growable.footprint_depth,binding->scale,
