@@ -23,6 +23,7 @@
 #include "engine/assets/piloti_house.h"
 #include "engine/assets/older_neighborhood.h"
 #include "engine/assets/photo_detached_houses.h"
+#include "engine/assets/photo_house_0.h"
 
 namespace metroplex::assets {
 namespace {
@@ -1448,6 +1449,8 @@ static void replace_photo_detached_buildings(std::vector<PublishedBuildingAsset>
         auto document=photo_detached_houses::document(index);
         assets[index]={{document.id,3U},std::move(document)};
     }
+    auto kawara=photo_house_0::document();
+    assets[0]={{kawara.id,2U},std::move(kawara)};
 }
 
 static void append_older_neighborhood_buildings(std::vector<PublishedBuildingAsset>& catalog) {
@@ -1467,6 +1470,7 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
 void GrowableBuildingCatalog::reset_to_builtins() {
     assets_ = make_legacy_builtin_buildings();
     legacy_revisions_.clear();
+    legacy_revisions_.push_back(assets_[0]);
     for(const auto index:photo_detached_houses::indices) {
         legacy_revisions_.push_back(assets_[index]);
         auto charcoal=photo_detached_houses::revision2_document(index);

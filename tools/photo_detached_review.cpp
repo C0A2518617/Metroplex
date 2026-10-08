@@ -1,4 +1,5 @@
 #include "engine/assets/photo_detached_houses.h"
+#include "tools/builtin_review_hashes.h"
 #include "engine/building/direct_construction.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/async_parcel_dressing.h"
@@ -169,7 +170,7 @@ void catalog_and_archives(const assets::GrowableBuildingCatalog& catalog) {
         const auto& a=catalog.assets()[slot];
         check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot),"stable catalog order and UUID");
         check(a.revision.id==a.document.id,"catalog/document UUID agreement");
-        if(!replaced(slot))check(assets::deterministic_hash(a.document)==original_hashes[slot],
+        if(!replaced(slot))check(assets::deterministic_hash(slot==0?*catalog.resolve({a.revision.id,1}):a.document)==review::baseline_hash(slot,original_hashes[slot]),
             "untouched asset hash changed at slot "+std::to_string(slot));
     }
     for(const auto& h:houses) {
@@ -311,7 +312,7 @@ void natural_fitted_mesh(const assets::GrowableBuildingCatalog& catalog,const Ho
 }
 graphics::ParcelLifeDressingContext context(const House& h,const building::ParcelFootprint& f) {
     graphics::ParcelLifeDressingContext c;c.photo_detached_index=static_cast<int>(h.slot);
-    c.photo_detached_house_height=0;c.building_occupancy=f;
+    c.photo_detached_house_height=0.F;c.building_occupancy=f;
     c.ground_boundary=graphics::parcel_ground::corners(f);
     c.sample_ground_height=[](double,double){return 0.F;};
     return c;
@@ -354,7 +355,7 @@ void props(const House& h,const building::ParcelBuildingSystem& world,const asse
     const float y=first.mesh.vertices.front().position[1];
     (void)cache.get(lot,entity,entity.variation_seed,{},0,ctx,1);
     check(cache.reused()==1,"unchanged household cache reuse");
-    auto raised=ctx;raised.photo_detached_house_height=2;raised.sample_ground_height=[](double,double){return 2.F;};
+    auto raised=ctx;raised.photo_detached_house_height=2.F;raised.sample_ground_height=[](double,double){return 2.F;};
     const auto& higher=cache.get(lot,entity,entity.variation_seed,{},0,raised,1);
     check(cache.rebuilt()==2 && !higher.mesh.vertices.empty() &&
         std::abs(higher.mesh.vertices.front().position[1]-y-2)<1e-5,"host support height independently invalidates household cache");

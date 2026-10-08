@@ -46,8 +46,12 @@ inline constexpr std::array<Item,2> ochre_house{{
     {rp::Kind::Pot,{4.18,.08,3.38},0},
     {rp::Kind::Cleaning,{.81,.08,2.98},0},
 }};
+inline constexpr std::array<Item,1> kawara_house{{
+    {rp::Kind::Pot,{3.85,.07,5.65},0},
+}};
 inline std::span<const Item> layout(int index) {
     switch(index) {
+    case 0:return kawara_house;
     case 37:return broad_house;
     case 1:return stair_house;
     case 38:return balcony_house;

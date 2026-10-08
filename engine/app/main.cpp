@@ -2640,7 +2640,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool quality_rear = arguments.find(L"--quality-rear") != std::wstring::npos;
         const bool quality_close = arguments.find(L"--quality-close") != std::wstring::npos;
         const bool quality_audit_fit = arguments.find(L"--quality-audit-fit") != std::wstring::npos;
-        const bool quality_house_eye = quality_kind==L"growable" && quality_index==44 &&
+        const bool quality_house_eye = quality_kind==L"growable" &&
+            (quality_index==44 || (quality_index==0 && arguments.find(L"--quality-house-eye")!=std::wstring::npos)) &&
             (arguments.find(L"--quality-house-eye")!=std::wstring::npos ||
              arguments.find(L"--quality-house-equipment")!=std::wstring::npos);
         const bool quality_shop_eye = quality_kind==L"growable" && quality_index==9 &&
@@ -18126,7 +18127,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         building::ParcelRecord lot; lot.footprint={0,0,spec->width,spec->depth,0};
                         graphics::ParcelLifeDressingContext context;
                         context.photo_detached_index=spec->completed_photo_detached;
-                        context.photo_detached_house_height=0;
+                        context.photo_detached_house_height=0.F;
                         context.building_occupancy=lot.footprint;
                         direct_building_ghost.structural_values.resize(direct_building_ghost.vertices.size(),0);
                         graphics::photo_detached_lot::append(direct_building_ghost,lot,context,0,visual_seed);

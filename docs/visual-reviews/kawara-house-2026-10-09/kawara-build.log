@@ -1,0 +1,139 @@
+**********************************************************************
+** Visual Studio 2022 Developer Command Prompt v17.14.37
+** Copyright (c) 2025 Microsoft Corporation
+**********************************************************************
+[Metroplex] Configuring the mandatory web-ui-release preset...
+Preset CMake variables:
+
+  CMAKE_BUILD_TYPE="Release"
+  CMAKE_EXPORT_COMPILE_COMMANDS="ON"
+  METROPLEX_ENABLE_DX12_DEBUG_LAYER="OFF"
+  METROPLEX_ENABLE_TRACY="OFF"
+  METROPLEX_ENABLE_WEB_UI="ON"
+
+-- DXC: C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64/dxc.exe
+-- Configuring done (0.5s)
+-- Generating done (0.4s)
+-- Build files have been written to: C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+[Metroplex] Building every web-ui-release target...
+[0/2] Re-checking globbed directories...
+[1/117] C:\WINDOWS\system32\cmd.exe /C "cd /D C:\Users\toru3700X\Desktop\Metroplex\build\web-ui-release && "C:\Program Files\CMake\bin\cmake.exe" -E make_directory C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/models && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/assets_source/models C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/models"
+[2/117] C:\WINDOWS\system32\cmd.exe /C "cd /D C:\Users\toru3700X\Desktop\Metroplex\build\web-ui-release && "C:\Program Files\CMake\bin\cmake.exe" -E make_directory C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/Download/steamworks_sdk_165/sdk/redistributable_bin/win64/steam_api64.dll C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/steam_api64.dll"
+[3/117] C:\WINDOWS\system32\cmd.exe /C "cd /D C:\Users\toru3700X\Desktop\Metroplex\build\web-ui-release && "C:\Program Files\CMake\bin\cmake.exe" -DROOT=C:/Users/toru3700X/Desktop/Metroplex -DOUTPUT=C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/generated/build_identity.h -DEDITION=Full -DSTEAM=ON -DWEB_UI=ON -DCONFIGURATION=Release -P C:/Users/toru3700X/Desktop/Metroplex/scripts/write_build_identity.cmake"
+[4/117] C:\WINDOWS\system32\cmd.exe /C "cd /D C:\Users\toru3700X\Desktop\Metroplex\build\web-ui-release && "C:\Program Files\CMake\bin\cmake.exe" -DMANIFEST=C:/Users/toru3700X/Desktop/Metroplex/assets_source/textures/buildings/textures.manifest -DDESTINATION=C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/fixtures/building_detail -P C:/Users/toru3700X/Desktop/Metroplex/tests/stage_building_detail_fixture.cmake && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/assets_source/models/houses C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/fixtures/building_detail/models/houses"
+[5/117] Exporting the semantic UI icon atlas for WebView2
+exported Web UI icon atlas C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/generated/web_ui/icons/metroplex_ui_icons.png and metadata C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/generated/web_ui/icons/metroplex_ui_icons.js
+[6/117] Generating bin/assets/ui/icons/metroplex_ui_icons.masset
+[7/117] Linking CXX executable bin\metroplex_junction_traffic_control_tests.exe
+[8/117] Linking CXX executable bin\metroplex_kansa_building_rebuild_tests.exe
+[9/117] Linking CXX executable bin\metroplex_logging_tests.exe
+[10/117] Linking CXX executable bin\metroplex_startup_loading_tests.exe
+[11/117] Linking CXX executable bin\metroplex_lod_geometry_continuity_tests.exe
+[12/117] Linking CXX executable bin\metroplex_road_statistics_tests.exe
+[13/117] Linking CXX executable bin\metroplex_parcel_dressing_worker_tests.exe
+[14/117] Linking CXX executable bin\metroplex_commuter_mesh_review.exe
+[15/117] Linking CXX executable bin\metroplex_growable_physical_bounds_tests.exe
+[16/117] Linking CXX executable bin\metroplex_central_station_mesh_review.exe
+[17/117] Linking CXX executable bin\metroplex_central_station_access_tests.exe
+[18/117] Linking CXX executable bin\metroplex_central_station_runtime_tests.exe
+[19/117] Linking CXX executable bin\metroplex_commuter_body_geometry_tests.exe
+[20/117] Linking CXX executable bin\metroplex_product_geometry_tests.exe
+[21/117] Linking CXX executable bin\metroplex_japanese_road_sign_tests.exe
+[22/117] Linking CXX executable bin\metroplex_train_announcements_tests.exe
+[23/117] Linking CXX executable bin\metroplex_parcel_life_dressing_tests.exe
+[24/117] Linking CXX executable bin\metroplex_road_driveway_access_tests.exe
+[25/117] Linking CXX executable bin\metroplex_rail_upgrade_tests.exe
+[26/117] Linking CXX executable bin\metroplex_core_simulation_tests.exe
+[27/117] Linking CXX executable bin\metroplex_metropolitan_building_tests.exe
+[28/117] Linking CXX executable bin\metroplex_hachiyo_fixture_tests.exe
+[29/117] C:\WINDOWS\system32\cmd.exe /C "cd /D C:\Users\toru3700X\Desktop\Metroplex\build\web-ui-release && "C:\Program Files\CMake\bin\cmake.exe" -E make_directory C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/icons C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/app C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/styles C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/legacy && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different C:/Users/toru3700X/Desktop/Metroplex/workplace/final.html C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/final.html && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different C:/Users/toru3700X/Desktop/Metroplex/workplace/bg.jpg C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/bg.jpg && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different C:/Users/toru3700X/Desktop/Metroplex/workplace/runtime.js C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/runtime.js && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different C:/Users/toru3700X/Desktop/Metroplex/workplace/localization.js C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/localization.js && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different C:/Users/toru3700X/Desktop/Metroplex/workplace/web_icons.js C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/web_icons.js && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/workplace/styles C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/styles && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/workplace/legacy C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/legacy && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/generated/web_ui/app/metroplex-ui.js C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/app/metroplex-ui.js && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/generated/web_ui/app/metroplex-ui.css C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/app/metroplex-ui.css && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different C:/Users/toru3700X/Desktop/Metroplex/third_party/react/LICENSE C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/REACT-LICENSE.txt && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/generated/web_ui/icons/metroplex_ui_icons.png C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/icons/metroplex_ui_icons.png && "C:\Program Files\CMake\bin\cmake.exe" -E copy_if_different C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/generated/web_ui/icons/metroplex_ui_icons.js C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/web_ui/icons/metroplex_ui_icons.js"
+[30/117] Linking CXX executable bin\metroplex_population_city_fixture_tests.exe
+[31/117] Linking CXX executable bin\metroplex_station_boarding_geometry_tests.exe
+[32/117] Linking CXX executable bin\metroplex_station_equipment_tests.exe
+[33/117] Linking CXX executable bin\metroplex_rail_station_extension_tests.exe
+[34/117] Linking CXX executable bin\metroplex_station_site_reservation_tests.exe
+[35/117] Linking CXX executable bin\metroplex_station_civic_save_tests.exe
+[36/117] CMakeFiles\metroplex_runtime_shaders-690861c.bat e5c3265154a77d37
+[37/117] Linking CXX executable bin\metroplex_station_expansion_geometry_tests.exe
+[38/117] Linking CXX executable bin\metroplex_station_boarding_marks_tests.exe
+[39/117] Linking CXX executable bin\metroplex_station_boundary_tests.exe
+[40/117] Linking CXX executable bin\metroplex_train_formation_clearance_tests.exe
+[41/117] Linking CXX executable bin\metroplex_station_extension_preview_tests.exe
+[42/117] Linking CXX executable bin\metroplex_new200k_parking_access_tests.exe
+[43/117] Linking CXX executable bin\metroplex_station_catenary_detail_tests.exe
+[44/117] Linking CXX executable bin\metroplex_station_polish_geometry_tests.exe
+[45/117] Linking CXX executable bin\metroplex_station_module_tests.exe
+[46/117] Linking CXX executable bin\metroplex_station_steel_detail_tests.exe
+[47/117] Linking CXX executable bin\metroplex_station_paid_access_tests.exe
+[48/117] Linking CXX executable bin\metroplex_station_module_integration_tests.exe
+[49/117] Linking CXX executable bin\metroplex_station_photo_details_tests.exe
+[50/117] Linking CXX executable bin\metroplex_system_font_rasterization_tests.exe
+[51/117] Linking CXX executable bin\metroplex_station_approach_tests.exe
+[52/117] Linking CXX executable bin\metroplex_station_static_equipment_tests.exe
+[53/117] Linking CXX executable bin\metroplex_station_mesh_allocation_tests.exe
+[54/117] Linking CXX executable bin\metroplex_terrain_footprint_tests.exe
+[55/117] Linking CXX executable bin\metroplex_station_module_geometry_tests.exe
+[56/117] Linking CXX executable bin\metroplex_road_upgrade_tests.exe
+[57/117] Linking CXX executable bin\metroplex_station_pedestrian_routes_tests.exe
+[58/117] Linking CXX executable bin\metroplex_station_information_tests.exe
+[59/117] Linking CXX executable bin\metroplex_station_pedestrian_geometry_tests.exe
+[60/117] Linking CXX executable bin\metroplex_station_equipment_clearance_tests.exe
+[61/117] Linking CXX executable bin\metroplex_station_pedestrian_render_tests.exe
+[62/117] Linking CXX executable bin\metroplex_terrain_rocks_tests.exe
+[63/117] Linking CXX executable bin\metroplex_terrain_blueprint_tests.exe
+[64/117] Linking CXX executable bin\metroplex_pv_city_map_tests.exe
+[65/117] Linking CXX executable bin\metroplex_newworld_shoreline_tests.exe
+[66/117] Linking CXX executable bin\metroplex_station_pedestrian_runtime_tests.exe
+[67/117] Linking CXX executable bin\metroplex_riparian_props_tests.exe
+[68/117] Linking CXX executable bin\metroplex_riparian_dressing_tests.exe
+[69/117] Linking CXX executable bin\metroplex_color_space_tests.exe
+[70/117] Linking CXX executable bin\metroplex_forest_lod_tests.exe
+[71/117] Linking CXX executable bin\metroplex_japan_playable_dem_tests.exe
+[72/117] Linking CXX executable bin\metroplex_population_utility_cadence_tests.exe
+[73/117] Linking CXX executable bin\metroplex_station_pedestrian_integration_tests.exe
+[74/117] Linking CXX executable bin\metroplex_product_service_snapshot_tests.exe
+[75/117] Linking CXX executable bin\metroplex_vegetation_visibility_tests.exe
+[76/117] Linking CXX executable bin\metroplex_world_visual_geometry_tests.exe
+[77/117] Linking CXX executable bin\metroplex_building_benchmark.exe
+[78/117] Linking CXX executable bin\metroplex_asset_cli.exe
+[79/117] Linking CXX executable bin\metroplex_web_ui_probe.exe
+[80/117] Linking CXX executable bin\metroplex_residential_props_tests.exe
+[81/117] Linking CXX executable bin\metroplex_road_distribution_tests.exe
+[82/117] Linking CXX executable bin\metroplex_core_benchmark.exe
+[83/117] Linking CXX executable bin\metroplex_save_recovery_tests.exe
+[84/117] Linking CXX executable bin\metroplex_rail_cant_mesh_review.exe
+[85/117] Linking CXX executable bin\metroplex_rail_cant_tests.exe
+[86/117] Linking CXX executable bin\metroplex_direct_construction_tests.exe
+[87/117] Linking CXX executable bin\metroplex_townhouse_lot_review.exe
+[88/117] Linking CXX executable bin\metroplex_townhouse_theme_review.exe
+[89/117] Linking CXX executable bin\metroplex_kawara_house_review.exe
+[90/117] Linking CXX executable bin\metroplex_benchmark.exe
+[91/117] Linking CXX executable bin\metroplex_shipping_probe.exe
+[92/117] C:\WINDOWS\system32\cmd.exe /C "cd /D C:\Users\toru3700X\Desktop\Metroplex\build\web-ui-release && "C:\Program Files\CMake\bin\cmake.exe" -E make_directory C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/assets_source/buildings C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/buildings && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/assets_source/materials C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/materials && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/assets_source/textures C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/textures && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/assets_source/projects C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/projects && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/assets_source/published C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/published && "C:\Program Files\CMake\bin\cmake.exe" -DGEODATA_ROOT=C:/Users/toru3700X/Desktop/Metroplex/assets_source/geodata -DMANIFEST=C:/Users/toru3700X/Desktop/Metroplex/assets_source/geodata/required_runtime_files.txt -P C:/Users/toru3700X/Desktop/Metroplex/scripts/verify_required_geodata.cmake && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/assets_source/geodata C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/geodata && "C:\Program Files\CMake\bin\cmake.exe" -DGEODATA_ROOT=C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/geodata -DMANIFEST=C:/Users/toru3700X/Desktop/Metroplex/assets_source/geodata/required_runtime_files.txt -P C:/Users/toru3700X/Desktop/Metroplex/scripts/verify_required_geodata.cmake && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/assets_source/audio C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/audio && "C:\Program Files\CMake\bin\cmake.exe" -E copy_directory C:/Users/toru3700X/Desktop/Metroplex/assets_source/voicevox C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release/bin/assets/voicevox"
+[93/117] Linking CXX executable bin\metroplex_voicevox_runtime_smoke.exe
+[94/117] Linking CXX executable bin\metroplex_rail_line_builder_tests.exe
+[95/117] Linking CXX executable bin\metroplex_civic_facility_render_tests.exe
+[96/117] Linking CXX executable bin\metroplex_render_benchmark_rail_fixture_tests.exe
+[97/117] Linking CXX executable bin\metroplex_utility_facility_render_tests.exe
+[98/117] Linking CXX executable bin\metroplex_asset_command_tests.exe
+[99/117] Linking CXX executable bin\metroplex_rail_vehicle_runtime_tests.exe
+[100/117] Linking CXX executable bin\metroplex_terrain_render_staging_tests.exe
+[101/117] Linking CXX executable bin\metroplex_asset_preview_tests.exe
+[102/117] Linking CXX executable bin\metroplex_fallback_building_mesh_tests.exe
+[103/117] Linking CXX executable bin\metroplex_asset_station_train_tests.exe
+[104/117] Linking CXX executable bin\metroplex_tests.exe
+[105/117] Building CXX object CMakeFiles\metroplex_photo_palette_review.dir\tools\photo_palette_review.cpp.obj
+[106/117] Linking CXX executable bin\metroplex_photo_palette_review.exe
+[107/117] Building CXX object CMakeFiles\metroplex_photo_detached_review.dir\tools\photo_detached_review.cpp.obj
+[108/117] Building CXX object CMakeFiles\metroplex_piloti_house_review.dir\tools\piloti_house_review.cpp.obj
+[109/117] Linking CXX executable bin\metroplex_photo_detached_review.exe
+[110/117] Linking CXX executable bin\metroplex_piloti_house_review.exe
+[111/117] Building CXX object CMakeFiles\metroplex_older_neighborhood_review.dir\tools\older_neighborhood_review.cpp.obj
+[112/117] Linking CXX executable bin\metroplex_older_neighborhood_review.exe
+[113/117] Building CXX object CMakeFiles\metroplex_render_benchmark.dir\engine\app\main.cpp.obj
+[114/117] Linking CXX executable bin\metroplex_render_benchmark.exe
+[115/117] Building CXX object CMakeFiles\metroplex.dir\engine\app\main.cpp.obj
+[116/117] Linking CXX executable bin\metroplex.exe
+[Metroplex] Verifying the staged Web UI...
+Web UI verification passed: 75 semantic icons, 28 referenced, atlas 512x1024, no SVG/XML runtime files
+[Metroplex] web-ui-release build passed.

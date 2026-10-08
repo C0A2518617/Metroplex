@@ -1,0 +1,5 @@
+editable objects=509 near=29184 compact=3540
+near vertices=29372 triangles=13404
+compact vertices=3728 triangles=1886
+far vertices=6528 triangles=3088
+PASS: archive, editable/runtime roundtrips, growth, payment rollback, rotated placement/save, routes, bounds, LOD, prop support

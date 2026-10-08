@@ -49,6 +49,7 @@ include(CTest)
 include(cmake/MetroplexShaders.cmake)
 
 set(METROPLEX_ENGINE_SOURCES
+    engine/assets/photo_house_0.cpp
     engine/assets/older_neighborhood.cpp
     engine/app/population_city_fixture.cpp
     engine/app/rail_vertical_slice.cpp
@@ -1534,4 +1535,11 @@ target_link_libraries(metroplex_older_neighborhood_review PRIVATE metroplex_engi
 if(BUILD_TESTING)
     add_test(NAME metroplex_older_neighborhood_review COMMAND metroplex_older_neighborhood_review "${CMAKE_SOURCE_DIR}/assets_source")
     set_tests_properties(metroplex_older_neighborhood_review PROPERTIES LABELS "asset-builder;graphics;regression")
+endif()
+
+add_executable(metroplex_kawara_house_review tools/kawara_house_review.cpp)
+target_link_libraries(metroplex_kawara_house_review PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_kawara_house_review COMMAND metroplex_kawara_house_review "${CMAKE_SOURCE_DIR}/assets_source")
+    set_tests_properties(metroplex_kawara_house_review PROPERTIES LABELS "asset-builder;graphics;regression")
 endif()

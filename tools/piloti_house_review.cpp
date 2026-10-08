@@ -257,7 +257,7 @@ int main(int argc,char** argv)try {
         check(!loaded.restore_persistent_state(forged),"compact exception requires paid binding");
         check(loaded.demolish(ref) && loaded.restore_persistent_state(loaded.capture_persistent_state()),"demolition remnant reload");
         graphics::ParcelLifeDressingContext ctx;ctx.piloti_frontage=true;ctx.building_occupancy=parcel;
-        ctx.piloti_house_height=0;ctx.sample_ground_height=[](double,double){return 0.F;};
+        ctx.piloti_house_height=0.F;ctx.sample_ground_height=[](double,double){return 0.F;};
         ctx.ground_boundary=graphics::parcel_ground::corners(parcel);
         for(float density:{1.F,.5F})for(std::uint64_t seed=0;seed<12;++seed) {
             ctx.detail_density=density;graphics::RoadRenderMesh a,b;
@@ -271,7 +271,7 @@ int main(int argc,char** argv)try {
         ctx.detail_density=1;
         graphics::RoadRenderMesh none;ctx.surface_only=true;
         check(graphics::append_parcel_life_dressing(none,lot,entity,81,{},0,ctx).props==0 && none.vertices.empty(),"far household suppression");ctx.surface_only=false;
-        ctx.piloti_house_height.reset();check(graphics::piloti_lot::append(none,lot,ctx,0,81)==0,"missing host support rejected");ctx.piloti_house_height=0;
+        ctx.piloti_house_height.reset();check(graphics::piloti_lot::append(none,lot,ctx,0,81)==0,"missing host support rejected");ctx.piloti_house_height=0.F;
         ctx.sample_ground_height=[](double x,double){return float(x*.05);};check(graphics::piloti_lot::append(none,lot,ctx,0,81)==0,"sloping property rejects rigid props");
         ctx.sample_ground_height=[](double,double){return 0.F;};
         ctx.ground_boundary={{-1,-1},{1,-1},{1,1},{-1,1}};check(graphics::piloti_lot::append(none,lot,ctx,0,81)==0,"clipped property rejected");
@@ -285,7 +285,7 @@ int main(int argc,char** argv)try {
             const float first_y=first.mesh.vertices.front().position[1];
             (void)cache.get(lot,entity,81,{},0,ctx,1);
             check(cache.reused()==1,"unchanged piloti cache reused");
-            auto raised=ctx;raised.piloti_house_height=2;
+            auto raised=ctx;raised.piloti_house_height=2.F;
             raised.sample_ground_height=[](double,double){return 2.F;};
             const auto& higher=cache.get(lot,entity,81,{},0,raised,1);
             check(cache.rebuilt()==2 && std::abs(higher.mesh.vertices.front().position[1]-first_y-2)<1e-5,

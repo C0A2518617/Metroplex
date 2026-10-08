@@ -2514,7 +2514,7 @@ bool build_growable_building_gallery_range_mesh(
             0.18F, gallery_building);
         if(photo_index>=0) {
             ParcelLifeDressingContext context;
-            context.photo_detached_index=photo_index;context.photo_detached_house_height=0;
+            context.photo_detached_index=photo_index;context.photo_detached_house_height=0.F;
             context.building_occupancy=parcel.footprint;
             photo_detached_lot::append(generated,parcel,context,0,gallery_seed);
         }

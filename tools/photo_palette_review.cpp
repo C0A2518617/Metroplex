@@ -180,7 +180,7 @@ Mesh production(const building::ParcelBuildingSystem& world,const assets::Growab
         const auto& lot=*world.find(entity.parcel);const auto& binding=*world.asset_binding(entity.id);
         const auto* doc=catalog.resolve(binding.revision);check(doc!=nullptr,"production prop document");
         graphics::ParcelLifeDressingContext ctx;
-        ctx.photo_detached_index=assets::photo_detached_houses::index(*doc);ctx.photo_detached_house_height=0;
+        ctx.photo_detached_index=assets::photo_detached_houses::index(*doc);ctx.photo_detached_house_height=0.F;
         ctx.detail_density=layer==Layer::Combined?1.F:.5F;
         ctx.building_occupancy=building::fitted_building_occupancy_footprint(lot.footprint,
             doc->growable.footprint_width,doc->growable.footprint_depth,binding.scale,binding.offset_x,binding.offset_z);
@@ -300,10 +300,10 @@ std::vector<StreetItem> street(const assets::GrowableBuildingCatalog& catalog,co
     }
     return items;
 }
-void manifest(const std::filesystem::path& output,const std::vector<Result>& houses,const std::vector<StreetItem>& street) {
+void manifest(const std::filesystem::path& output,const std::vector<Result>& results,const std::vector<StreetItem>& street) {
     std::ofstream out(output/"palettes.json");out<<"{\"houses\":[";
-    for(std::size_t h=0;h<houses.size();++h) {
-        const auto& house=houses[h];if(h)out<<',';
+    for(std::size_t h=0;h<results.size();++h) {
+        const auto& house=results[h];if(h)out<<',';
         out<<"{\"slot\":"<<house.slot<<",\"name\":"<<std::quoted(house.name)<<",\"variants\":[";
         for(std::size_t v=0;v<house.variants.size();++v) {
             const auto& variant=house.variants[v];if(v)out<<',';

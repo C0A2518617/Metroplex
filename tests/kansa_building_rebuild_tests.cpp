@@ -151,7 +151,12 @@ int main() {
             require(valid,d.name+": "+validation_error);
             require(catalog[i].revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+i),"stable asset ID");
             const bool replaced_house=i==1U || i==37U || i==38U || i==43U;
-            require(catalog[i].revision.revision==(replaced_house?3U:1U),"expected immutable published revision");
+            require(catalog[i].revision.revision==(i==0?2U:replaced_house?3U:1U),"expected immutable published revision");
+            if(i==0) {
+                const auto* previous=revisions.resolve({d.id,1});
+                require(previous && previous->name=="Maple Detached" &&
+                    d.provenance.starts_with("Metroplex photo kawara v2"),"kawara replacement retains original archive");
+            }
             if(replaced_house) {
                 require(d.provenance.find("photo detached v2")!=std::string::npos,
                     "palette revision retains the completed photo-house geometry contract");

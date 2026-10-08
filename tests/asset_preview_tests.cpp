@@ -357,6 +357,10 @@ int main() {
     metroplex::assets::GrowableBuildingCatalog builtin_revisions;
     builtin_revisions.reset_to_builtins();
     auto preview_assets=builtins;
+    const metroplex::assets::AssetRevision original_maple{builtins[0].revision.id,1};
+    const auto* maple_archive=builtin_revisions.resolve(original_maple);
+    CHECK(maple_archive && maple_archive->name=="Maple Detached");
+    preview_assets.push_back({original_maple,*maple_archive});
     // Also compile both archived geometries below. Their exact material, roof
     // and aperture contracts still matter to saved revision1/2 buildings.
     for(const std::size_t index:{1U,37U,38U,43U}) {
@@ -939,6 +943,17 @@ int main() {
             RoadRenderMesh piloti;
             CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,piloti,&error));
             CHECK(!piloti.indices.empty() && piloti.vertices.size()<20000);
+            continue;
+        }
+        if(catalog_index==0 && builtin.revision.revision==2) {
+            // Slot 0 is now the complete photographic kawara site; its older
+            // narrow-house grammar remains accessible through revision 1.
+            const auto& doc=builtin.document;
+            CHECK(builtin.revision.revision==2 && doc.provenance.starts_with("Metroplex photo kawara v2"));
+            CHECK(metroplex::assets::validate(doc,&error));
+            RoadRenderMesh kawara;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,kawara,&error));
+            CHECK(!kawara.indices.empty() && kawara.vertices.size()<50000);
             continue;
         }
         const bool narrow_house = builtin.document.growable.use ==

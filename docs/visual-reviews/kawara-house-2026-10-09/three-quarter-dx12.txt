@@ -1,0 +1,12 @@
+mode=asset-utility-gallery
+file=asset_utilities_6_noon.png
+asset_count=1
+layout=single_specimen
+width=1920
+height=1080
+hour=12
+specimen_index=0
+rear=0
+pixel_hash=dd28a413aebcce77
+document_name=Shirakabe Kawara House
+assets=growable:0
