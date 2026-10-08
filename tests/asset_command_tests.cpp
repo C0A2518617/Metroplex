@@ -221,6 +221,22 @@ int main() {
     CHECK(empty_catalog.resolve({}) == nullptr);
     auto copied_catalog = growables;
     auto moved_catalog = std::move(copied_catalog);
+    // Replacements keep their UUID and expose only revision2 in the picker;
+    // exact revision1 documents remain resolvable for existing saved bindings.
+    constexpr std::array<std::pair<std::size_t,std::uint64_t>,4> archived_houses{{
+        {1U,6387909984142891562ULL},{37U,14406818115872951891ULL},
+        {38U,13062094649383375358ULL},{43U,16145363173018888701ULL}}};
+    for(const auto [index,hash]:archived_houses) {
+        const auto current=growables.assets()[index].revision;
+        CHECK(current.revision==2U && current.id==make_test_asset_uuid(0x47524F5741424C45ULL+index));
+        const AssetRevision previous{current.id,1U};
+        const auto* legacy=growables.resolve(previous);
+        const auto* moved_legacy=moved_catalog.resolve(previous);
+        CHECK(legacy && moved_legacy && validate(*legacy,&error));
+        CHECK(deterministic_hash(*legacy)==hash && deterministic_hash(*moved_legacy)==hash);
+        CHECK(std::none_of(growables.assets().begin(),growables.assets().end(),
+            [&](const auto& asset){return asset.revision==previous;}));
+    }
     for (std::size_t i = 0; i < growables.size(); ++i) {
         const auto revision = growables.assets()[i].revision;
         CHECK(growables.resolve(revision) == &growables.assets()[i].document);
@@ -233,6 +249,10 @@ int main() {
     moved_catalog.reset_to_builtins();
     for (const auto& asset : moved_catalog.assets())
         CHECK(moved_catalog.resolve(asset.revision) == &asset.document);
+    for(const auto [index,hash]:archived_houses) {
+        const auto* legacy=moved_catalog.resolve({growables.assets()[index].revision.id,1U});
+        CHECK(legacy && deterministic_hash(*legacy)==hash);
+    }
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office}) {
         for (std::uint64_t seed = 0; seed < 64U; ++seed) {
             const auto pick = growables.select(use, GrowableBuildingDensity::Low, 1U, 15.0F, 11.0F, seed);
@@ -244,8 +264,10 @@ int main() {
         }
     }
     std::array<std::array<std::size_t, 3>, 4> coverage{};
-    for (const auto& asset : growables.assets()) {
-        CHECK(asset.revision.revision == 1U && validate(asset.document, &error));
+    for (std::size_t index=0;index<growables.size();++index) {
+        const auto& asset=growables.assets()[index];
+        const bool replaced_house=index==1U || index==37U || index==38U || index==43U;
+        CHECK(asset.revision.revision == (replaced_house?2U:1U) && validate(asset.document, &error));
         const auto use = asset.document.growable.use == GrowableBuildingUse::Residential ? 0U :
             asset.document.growable.use == GrowableBuildingUse::Commercial ? 1U :
             asset.document.growable.use == GrowableBuildingUse::Industrial ? 2U : 3U;

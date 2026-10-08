@@ -175,7 +175,10 @@ inline AssetDocument document() {
     for(int i=0;i<32;++i) {
         const float a=-2.28F+4.02F*float(i)/32.F,b=-2.28F+4.02F*float(i+1)/32.F;
         const float top=std::max(roof_y(a),roof_y(b));
-        for(float z:{-3.95F,1.78F})box("Loggia asymmetric roof front and rear infill",{(a+b)*.5F,(8.96F+top)*.5F,z},
+        // Explicit face tags are essential: these 12.7 cm-wide wall strips
+        // must keep their Z-facing gable face when Compact reduces panels.
+        for(float z:{-3.95F,1.78F})box(z>0?"Loggia asymmetric roof front infill [face +Z]":
+            "Loggia asymmetric roof rear infill [face -Z]",{(a+b)*.5F,(8.96F+top)*.5F,z},
             {b-a+.001F,top-8.96F,.22F},wall);
     }
     for(const auto ends:std::array<std::array<float,2>,2>{{{roof_left,ridge},{ridge,roof_right}}}) {
@@ -249,7 +252,7 @@ inline AssetDocument distant_document(const AssetDocument& source) {
             n.find("boundary")!=std::string::npos || n.find("gravel")!=std::string::npos ||
             n=="Loggia bicycle side concrete route" || n=="Loggia entry stepping stone" ||
             n=="Loggia porch first step" || n=="Loggia low roof gutter" ||
-            n=="Loggia asymmetric roof front and rear infill")continue;
+            n.starts_with("Loggia asymmetric roof "))continue;
         if(n.starts_with("Loggia side ") || n.starts_with("Loggia rear "))continue;
         if(n.find("glass stile")!=std::string::npos || n.find("glass leaf rail")!=std::string::npos ||
             n=="Loggia balcony horizontal rail" || n=="Loggia balcony guard post" ||
@@ -257,18 +260,29 @@ inline AssetDocument distant_document(const AssetDocument& source) {
             n=="Loggia door threshold" || n=="Loggia sliding door track" ||
             n=="Loggia sloped roof edge flashing" || n=="Loggia ridge folded flashing")continue;
         doc.objects.push_back(o);
+        if(n=="Loggia ground floor") {
+            // Its upper edge overlaps the distant opaque body. Keep the slab
+            // inside that body so their side faces cannot self-shadow black.
+            doc.objects.back().dimensions[0]=4.32F;
+            doc.objects.back().dimensions[2]=5.02F;
+        }
         if(n=="Loggia asymmetric metal roof plane") {
-            // Thicken inward along the roof normal so the exact top planes
-            // also cap the coarse body. Charcoal front/back faces replace
-            // the near model's many editable infill strips without changing
-            // the roof silhouette or exposing a gap above the upper wall.
-            auto& roof=doc.objects.back();
-            const float angle=roof.rotation_degrees[2]*3.14159265358979323846F/180.F;
-            const float shift=(1.50F-roof.dimensions[1])*.5F;
-            roof.position[0]+=std::sin(angle)*shift;
-            roof.position[1]-=std::cos(angle)*shift;
-            roof.dimensions[1]=1.50F;
-            roof.face_materials[0]=roof.face_materials[1]=0;
+            // Keep the thin roof and its overhang intact. Separate charcoal
+            // infill volumes stop behind the wall faces, so their hidden
+            // lower portions cannot project down in front of the window.
+            // Stagger the two front/back planes by 5 mm: intersecting sloped
+            // boxes must not leave coplanar faces that self-shadow black.
+            auto closure=o;
+            closure.name="Loggia far internal sloped roof closure";
+            const float angle=o.rotation_degrees[2]*3.14159265358979323846F/180.F;
+            const float thickness=.82F,shift=(thickness+o.dimensions[1])*.5F;
+            closure.position[0]+=std::sin(angle)*shift;
+            closure.position[1]-=std::cos(angle)*shift;
+            closure.position[2]=-1.045F;
+            closure.dimensions[1]=thickness;
+            closure.dimensions[2]=o.rotation_degrees[2]>0?5.850F:5.840F;
+            closure.face_materials.fill(0);
+            doc.objects.push_back(closure);
         }
     }
     const auto mass=[&](const char* name,std::array<float,3> p,std::array<float,3> s) {

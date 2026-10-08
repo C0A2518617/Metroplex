@@ -354,6 +354,19 @@ int main() {
     auto caps = AssetPreviewLimits{}; caps.max_input_bytes = 1U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 4U; CHECK(!loads(root, document("models/quad.obj"), mesh, nullptr, caps)); caps = {}; caps.max_indices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 0U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps));
     const auto packaged_assets = std::filesystem::current_path()/"bin"/"assets";
     const auto builtins = metroplex::assets::make_builtin_growable_buildings();
+    metroplex::assets::GrowableBuildingCatalog builtin_revisions;
+    builtin_revisions.reset_to_builtins();
+    auto preview_assets=builtins;
+    // Also compile the four archived geometries below. Their exact material,
+    // roof and aperture contracts still matter to saved revision1 buildings.
+    for(const std::size_t index:{1U,37U,38U,43U}) {
+        const auto& current=builtins[index];
+        CHECK(current.revision.revision==2U);
+        const metroplex::assets::AssetRevision previous{current.revision.id,1U};
+        const auto* legacy=builtin_revisions.resolve(previous);
+        CHECK(legacy && legacy->id==current.document.id);
+        preview_assets.push_back({previous,*legacy});
+    }
     CHECK(builtins.size() == 82U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     CHECK(builtins[42U].document.name == "Split Atrium Offices");
     CHECK(builtins[44U].document.name == "Two Tone Townhouse");
@@ -384,7 +397,9 @@ int main() {
         CHECK(doc.materials[6].texture.empty() && doc.materials[6].emission<.2F);
     }
     for (std::size_t i = 0; i < 2; ++i) {
-        const auto& objects = builtins[i].document.objects;
+        const auto* original=builtin_revisions.resolve({builtins[i].revision.id,1U});
+        CHECK(original!=nullptr);
+        const auto& objects = original->objects;
         for (const auto name : {"Cottage rain shutter pocket", "Cottage shutter slats"}) {
             const auto found = std::find_if(objects.begin(), objects.end(),
                 [&](const auto& object) { return object.name == name; });
@@ -392,7 +407,7 @@ int main() {
             if (found != objects.end()) {
                 CHECK(found->position[1] - found->dimensions[1] * .5F > .18F);
                 CHECK(found->position[0] + found->dimensions[0] * .5F <
-                    builtins[i].document.growable.footprint_width * .5F);
+                    original->growable.footprint_width * .5F);
             }
         }
         const auto hood = std::find_if(objects.begin(), objects.end(),
@@ -403,8 +418,8 @@ int main() {
                 [](const auto& object) { return object.name == "Entrance canopy"; });
             CHECK(canopy != objects.end());
             if (canopy != objects.end()) {
-                const auto wall_width=builtins[i].document.growable.footprint_width-.70F;
-                const auto wall_depth=builtins[i].document.growable.footprint_depth-1.20F;
+                const auto wall_width=original->growable.footprint_width-.70F;
+                const auto wall_depth=original->growable.footprint_depth-1.20F;
                 const auto front=-.25F+wall_depth*.5F;
                 CHECK(std::abs(canopy->dimensions[0]-(wall_width+.12F)) < 1.e-6F);
                 CHECK(std::abs(canopy->position[0]) < 1.e-6F);
@@ -417,8 +432,8 @@ int main() {
         } else {
             CHECK(hood != objects.end());
             if (hood != objects.end()) {
-                const auto wall_width=builtins[i].document.growable.footprint_width-.70F;
-                const auto wall_depth=builtins[i].document.growable.footprint_depth-1.20F;
+                const auto wall_width=original->growable.footprint_width-.70F;
+                const auto wall_depth=original->growable.footprint_depth-1.20F;
                 const auto front=-.25F+wall_depth*.5F;
                 CHECK(std::abs(hood->position[0]-wall_width*.22F) < 1.e-6F &&
                     std::abs(hood->position[1]-2.08F) < 1.e-6F &&
@@ -630,8 +645,43 @@ int main() {
     bool industrial_clerestory=false;
     std::array<bool, 3U> industrial_roof_palette_seen{};
     std::size_t rebuilt_buildings=0U;
-    for (const auto& builtin : builtins) {
-        const auto catalog_index=static_cast<std::size_t>(&builtin-builtins.data());
+    std::size_t photo_houses=0U,archived_houses=0U;
+    for (const auto& builtin : preview_assets) {
+        const auto current=std::find_if(builtins.begin(),builtins.end(),[&](const auto& asset) {
+            return asset.revision.id==builtin.revision.id;
+        });
+        CHECK(current!=builtins.end());
+        const auto catalog_index=static_cast<std::size_t>(current-builtins.begin());
+        const bool replaced_house=catalog_index==1U || catalog_index==37U ||
+            catalog_index==38U || catalog_index==43U;
+        if(replaced_house && builtin.revision.revision==2U) {
+            ++photo_houses;
+            const auto& doc=builtin.document;
+            CHECK(metroplex::assets::validate(doc,&error));
+            CHECK(doc.provenance.find("photo detached v2")!=std::string::npos &&
+                doc.growable.minimum_scale==1.F && doc.growable.maximum_scale==1.F);
+            RoadRenderMesh full,compact,detail;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,full,&error));
+            AssetPreviewLimits compact_limits;compact_limits.compact_facade_panels=true;
+            AssetPreviewLimits detail_limits;detail_limits.facade_detail_only=true;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,compact,&error,compact_limits));
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,detail,&error,detail_limits));
+            CHECK(!full.vertices.empty() && full.vertices.size()<=20000U &&
+                !compact.vertices.empty() && compact.vertices.size()<10000U);
+            CHECK(compact.vertices.size()+detail.vertices.size()==full.vertices.size());
+            CHECK(compact.indices.size()+detail.indices.size()==full.indices.size());
+            for(const auto& v:full.vertices) {
+                for(float p:v.position)CHECK(std::isfinite(p));
+                CHECK(std::abs(v.position[0])<=doc.growable.footprint_width*.5F+.001F &&
+                    std::abs(v.position[2])<=doc.growable.footprint_depth*.5F+.001F);
+            }
+            continue;
+        }
+        if(replaced_house) {
+            CHECK(builtin.revision.revision==1U &&
+                builtin.document.provenance.find("photo detached v2")==std::string::npos);
+            ++archived_houses;
+        }
         if(metroplex::assets::is_kansa_building(catalog_index)) {
             // Built-ins 8 and 9 own their greengrocer and kissaten documents.
             // Keep the old Kansa contract for every other counted member.
@@ -1839,6 +1889,9 @@ int main() {
     CHECK(medium_l_shaped_assets==0U);
     CHECK(medium_stepped_assets==0U); // Ordinary office walls no longer form tiered towers.
     CHECK(broad_high_density_assets==10U);
+    CHECK(photo_houses==4U && archived_houses==4U);
+    // Original house taxonomy includes resolved revision1 specimens; the four
+    // selectable revision2 photo houses were compiled separately above.
     CHECK(pitched_low_residential==7U);
     CHECK(terrace_low_residential==1U && two_tone_low_residential==1U);
     CHECK(gable_low_residential==3U);

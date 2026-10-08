@@ -114,13 +114,19 @@ doors, floors and wall-mounted equipment aligned.
 |Actual production output, vertices|Near including props|Compact including reduced props|Far|
 |---|---:|---:|---:|
 |37|9,214|1,826|1,160|
-|1|9,712|1,428|1,232|
-|38|11,266|3,306|1,184|
+|1|9,712|1,428|1,400|
+|38|11,266|3,306|1,232|
 |43|12,232|2,960|1,484|
 
 The focused regression bounds bodies below 20,000 vertices, Compact below
 10,000, shared props below 6,000, and Far below 1,500. These are geometry budgets,
 not measured DX12 frame-time claims.
+
+The final LOD review corrected coincident opaque-core/side-wall faces in
+house1's distant mesh, retained its stair-rail supports, explicitly preserved
+house38's narrow gable infill faces in Compact, and moved its distant roof
+closures behind the upper facade. The Near production mesh hashes did not
+change during these LOD corrections.
 
 ## Reproduction and evidence
 
@@ -137,8 +143,8 @@ python3 scripts/review_photo_detached.py --output out/photo-detached/production
 
 The Python review requires Blender, Pillow and checked-out existing LFS
 textures. It exports actual production Near/Compact/Far meshes and editable
-projects, then renders matched front, three-quarter, rear, LOD, lineup and
-house43 night views. The renderer is **Blender Cycles CPU**, with production UVs,
+projects, then renders matched front, three-quarter, rear, LOD, lineup,
+perspective street views and house43 night views. The renderer is **Blender Cycles CPU**, with production UVs,
 albedo and material flags. Night illustrates the encoded emission with warm
 light; it does not reproduce DX12 room scheduling, reflections or postprocessing.
 

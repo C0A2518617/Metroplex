@@ -241,22 +241,31 @@ inline AssetDocument distant_document(const AssetDocument& source) {
         const auto& n=o.name;
         if(n.starts_with("Domestic ") || n.starts_with("Raised low edge gutter") ||
             n=="Raised rear corner rain downpipe" || n=="Raised upper ceiling" ||
-            n=="Raised ground floor slab" || n=="Raised intermediate floor slab")continue;
+            n=="Raised intermediate floor slab")continue;
         if(n.find(" side ")!=std::string::npos || n.find(" rear ")!=std::string::npos)continue;
         if(n.find(" black jamb")!=std::string::npos || n.find(" black sill")!=std::string::npos ||
-            n.find("sash mullion")!=std::string::npos || n=="Raised entry suspended canopy rod" ||
-            n=="Raised entry stair guard post" || n=="Raised entry landing guard post")continue;
+            n.find("sash mullion")!=std::string::npos || n=="Raised entry suspended canopy rod")continue;
         doc.objects.push_back(o);
     }
-    AssetObject core;core.name="Raised distant charcoal shell";core.position={0,3.865F,-1.415F};
-    core.dimensions={5.16F,5.49F,5.77F};core.face_materials.fill(0);doc.objects.push_back(core);
+    // The opaque interior volume must stay inside the enclosure. Matching its
+    // X faces to the side-wall exterior made coincident surfaces shade black.
+    AssetObject core;core.name="Raised distant interior core";core.position={0,3.865F,-1.30F};
+    core.dimensions={4.76F,5.49F,5.60F};core.face_materials.fill(0);doc.objects.push_back(core);
     for(float x:{-2.49F,2.49F}) {
         const float top=x<0?6.70F:6.935F;
         AssetObject side;side.name="Raised distant continuous side wall";
         side.position={x,(1.12F+top)*.5F,-1.30F};side.dimensions={.18F,top-1.12F,5.64F};
         side.face_materials.fill(0);doc.objects.push_back(side);
     }
-    // The coarse body ends behind the retained front aperture wall/glazing.
+    AssetObject rear;rear.name="Raised distant continuous rear wall";
+    rear.position={0,3.865F,-4.21F};rear.dimensions={5.16F,5.49F,.18F};
+    rear.face_materials.fill(0);doc.objects.push_back(rear);
+    // Close the omitted slab's front edge without reinstating full-width slab
+    // side faces that would coincide with the continuous distant side walls.
+    AssetObject band;band.name="Raised distant front floor edge";
+    band.position={0,3.87F,1.61F};band.dimensions={5.16F,.16F,.18F};
+    band.face_materials.fill(0);doc.objects.push_back(band);
+    // The coarse interior ends behind the retained front aperture wall/glazing.
     // Keep the distinctive four tall panes and separate right wooden entry.
     for(std::size_t i=0;i<doc.objects.size();++i)doc.objects[i].id=static_cast<std::uint32_t>(i+1);
     return doc;

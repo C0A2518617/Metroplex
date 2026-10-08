@@ -109,7 +109,7 @@ def load_mesh(slot, layer='near', offset=0, night=False):
         poly.material_index = materials[key]
     return obj
 
-def render(name, objects, eye, target, scale, night=False, wide=False):
+def render(name, objects, eye, target, scale, night=False, wide=False, perspective=False):
     bg.inputs['Color'].default_value = (.16,.22,.36,1) if night else (.65,.72,.80,1)
     bg.inputs['Strength'].default_value = .20 if night else .65
     sun_data.energy = .08 if night else 2
@@ -118,6 +118,8 @@ def render(name, objects, eye, target, scale, night=False, wide=False):
     scene.render.resolution_y = 820 if wide else 1100
     cam.location = eye
     cam.rotation_euler = (Vector(target)-cam.location).to_track_quat('-Z','Y').to_euler()
+    cam_data.type = 'PERSP' if perspective else 'ORTHO'
+    cam_data.lens = 60
     cam_data.ortho_scale = scale
     scene.render.filepath = str(root/f'{name}-cpu.png')
     bpy.ops.render.render(write_still=True)
@@ -133,9 +135,9 @@ for slot in ids:
         layer = view if view in ('compact','far') else 'near'
         obj = load_mesh(slot, layer, night=view=='night')
         # All four use identical scale, target and view vectors for comparison.
-        eye = (0,25,5.1) if view=='front' else (6.5,25,3.5) if view=='street' else (-16,-23,14) if view=='rear' else (16,24,15)
+        eye = (0,25,5.1) if view=='front' else (6.5,25,2.5) if view=='street' else (-16,-23,14) if view=='rear' else (16,24,15)
         render(f'house-{slot}-{view}',[obj],eye,(0,0,4.2 if view=='street' else 4.5),
-               13.4 if view=='street' else 16,night=view=='night')
+               13.4 if view=='street' else 16,night=view=='night',perspective=view=='street')
 if 'lineup' in views:
     # The front-facing camera's screen X runs opposite this scene's X.
     offsets = (14.5,4.2,-4.5,-12.7)
