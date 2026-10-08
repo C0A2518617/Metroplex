@@ -140,3 +140,19 @@ Review evidence is stored under `docs/visual-reviews/older-neighborhood-2026-10-
 Only exact generated review-image paths receive ordinary-Git exceptions. Game
 asset LFS rules remain unchanged. The test logs and evidence file record actual
 results and any remaining platform blockers.
+
+Final Linux verification built 162 CPU executable targets. CTest ran 180 cases:
+166 passed, 13 failed and one was not run. Clean baseline `6b07324` had 165 passed,
+the **same 13 failed names** and the same one not-run case among 179 cases.
+No new failing or not-run names remain. The suite is not fully green; this is a
+baseline comparison, not a waiver of the existing failures. Both the dedicated
+older-neighborhood review and the aggregate asset-preview test passed.
+See [test comparison](visual-reviews/older-neighborhood-2026-10-08/test-comparison.json)
+and the adjacent complete CTest logs/XML. The 12 canonical mesh exports and four
+native documents are byte-identical to the renderer inputs, recorded in
+`canonical-mesh-verification.json`.
+
+The [parent contact sheet](visual-reviews/older-neighborhood-2026-10-08/older-buildings-parent-qa.jpg)
+is 804,109 bytes for GitHub connector reads under 1 MB. Full views, the LOD sheet,
+matched-scale comparison and two editable projects are adjacent. The full view
+sheet is also Library `libfile_04b149e405588191abf74258187fb34e`, version 0.

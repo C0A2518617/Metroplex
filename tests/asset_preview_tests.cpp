@@ -656,13 +656,20 @@ int main() {
         const auto catalog_index=static_cast<std::size_t>(current-builtins.begin());
         const bool replaced_house=catalog_index==1U || catalog_index==37U ||
             catalog_index==38U || catalog_index==43U;
-        if(replaced_house && (builtin.revision.revision==2U || builtin.revision.revision==3U)) {
-            if(builtin.revision.revision==3U)++photo_houses;
-            else ++archived_photo_houses;
+        const bool older_site=catalog_index==82U || catalog_index==83U;
+        if(older_site || (replaced_house && (builtin.revision.revision==2U || builtin.revision.revision==3U))) {
             const auto& doc=builtin.document;
+            if(older_site) {
+                CHECK(builtin.revision.revision==1U &&
+                    doc.provenance.starts_with("Metroplex older neighborhood v1;"));
+                CHECK(doc.materials.size()==(catalog_index==82U?18U:17U));
+            } else {
+                if(builtin.revision.revision==3U)++photo_houses;
+                else ++archived_photo_houses;
+                CHECK(doc.provenance.find("photo detached v2")!=std::string::npos);
+            }
             CHECK(metroplex::assets::validate(doc,&error));
-            CHECK(doc.provenance.find("photo detached v2")!=std::string::npos &&
-                doc.growable.minimum_scale==1.F && doc.growable.maximum_scale==1.F);
+            CHECK(doc.growable.minimum_scale==1.F && doc.growable.maximum_scale==1.F);
             RoadRenderMesh full,compact,detail;
             CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,full,&error));
             AssetPreviewLimits compact_limits;compact_limits.compact_facade_panels=true;

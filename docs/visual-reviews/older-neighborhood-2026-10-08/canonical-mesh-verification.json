@@ -1,0 +1,105 @@
+{
+  "source_commit": "0f92908062b3029a91da2ddda830175a7be7a7ad",
+  "canonical_target": "build/web-ui-release/bin/metroplex_older_neighborhood_review",
+  "render_input_directory": "out/older-neighborhood",
+  "canonical_export_directory": "out/older-canonical",
+  "all_16_inputs_match": true,
+  "files": [
+    {
+      "file": "house-37-compact.mesh",
+      "sha256": "e145d0b8da8250ca09ec4b30ea24c52435a4c18ff0d7d9d0813fd0ccd027ebd2",
+      "render_input_sha256": "e145d0b8da8250ca09ec4b30ea24c52435a4c18ff0d7d9d0813fd0ccd027ebd2",
+      "matches": true
+    },
+    {
+      "file": "house-37-far.mesh",
+      "sha256": "7f5bee1f0936c0e323dded20b95ead57c88379072e25235aea94a14c7b9ec283",
+      "render_input_sha256": "7f5bee1f0936c0e323dded20b95ead57c88379072e25235aea94a14c7b9ec283",
+      "matches": true
+    },
+    {
+      "file": "house-37-near.mesh",
+      "sha256": "05f8fff22e3eb24a44b0d103653b4e4fa706d4634fb3081e24f586a826504314",
+      "render_input_sha256": "05f8fff22e3eb24a44b0d103653b4e4fa706d4634fb3081e24f586a826504314",
+      "matches": true
+    },
+    {
+      "file": "house-37.massetproj",
+      "sha256": "3cfe6639b7c77ec9c896b90ebc12ec17178f1228c4751f1d296f45785a455124",
+      "render_input_sha256": "3cfe6639b7c77ec9c896b90ebc12ec17178f1228c4751f1d296f45785a455124",
+      "matches": true
+    },
+    {
+      "file": "house-43-compact.mesh",
+      "sha256": "a7c7d685df6fb4206fba23ceb45773f0fc793559c07cf22f3eeed47fcfee395b",
+      "render_input_sha256": "a7c7d685df6fb4206fba23ceb45773f0fc793559c07cf22f3eeed47fcfee395b",
+      "matches": true
+    },
+    {
+      "file": "house-43-far.mesh",
+      "sha256": "d955512e67605200200f4f969bd89dd4142e4459c6498c5473b20d4fccb4afbc",
+      "render_input_sha256": "d955512e67605200200f4f969bd89dd4142e4459c6498c5473b20d4fccb4afbc",
+      "matches": true
+    },
+    {
+      "file": "house-43-near.mesh",
+      "sha256": "e25bf194fee9c269bb79d48b405af369e4e7641dedb9ce2c61945a9f63582697",
+      "render_input_sha256": "e25bf194fee9c269bb79d48b405af369e4e7641dedb9ce2c61945a9f63582697",
+      "matches": true
+    },
+    {
+      "file": "house-43.massetproj",
+      "sha256": "b197957ce40ad130224e1866e4a3f0b9ed3d9a16b4da33b92f8f773e7d4465b7",
+      "render_input_sha256": "b197957ce40ad130224e1866e4a3f0b9ed3d9a16b4da33b92f8f773e7d4465b7",
+      "matches": true
+    },
+    {
+      "file": "house-82-compact.mesh",
+      "sha256": "ae68c1d0037d6f7198173ed02b8a9852dc0f5a62a3659726f463468c3943835e",
+      "render_input_sha256": "ae68c1d0037d6f7198173ed02b8a9852dc0f5a62a3659726f463468c3943835e",
+      "matches": true
+    },
+    {
+      "file": "house-82-far.mesh",
+      "sha256": "509fc83b3d6edada1633e260de22fa35925927bceecdc74b3fa434b1b558002f",
+      "render_input_sha256": "509fc83b3d6edada1633e260de22fa35925927bceecdc74b3fa434b1b558002f",
+      "matches": true
+    },
+    {
+      "file": "house-82-near.mesh",
+      "sha256": "dc733a7b407c09f529cad5eb1deac2dcdbefa3ae67b0a7f035fa300d798899d4",
+      "render_input_sha256": "dc733a7b407c09f529cad5eb1deac2dcdbefa3ae67b0a7f035fa300d798899d4",
+      "matches": true
+    },
+    {
+      "file": "house-82.massetproj",
+      "sha256": "0fa8c6f0ff2e962e37709c3955ec5597a007d5011648193a7f1deb46290682b3",
+      "render_input_sha256": "0fa8c6f0ff2e962e37709c3955ec5597a007d5011648193a7f1deb46290682b3",
+      "matches": true
+    },
+    {
+      "file": "house-83-compact.mesh",
+      "sha256": "47e5b5f56b3dc044246e575e7f98e0a88b8c7f3c9e72ff831a4553a20ea6ef30",
+      "render_input_sha256": "47e5b5f56b3dc044246e575e7f98e0a88b8c7f3c9e72ff831a4553a20ea6ef30",
+      "matches": true
+    },
+    {
+      "file": "house-83-far.mesh",
+      "sha256": "208d2c253ac66cc2f41748cabbd0fc147c22a21e0cfd41e80db205581aa1c068",
+      "render_input_sha256": "208d2c253ac66cc2f41748cabbd0fc147c22a21e0cfd41e80db205581aa1c068",
+      "matches": true
+    },
+    {
+      "file": "house-83-near.mesh",
+      "sha256": "3740c40ff9c99da9e5d1e02b54384db7189913e388b9ea06b063143e53425b38",
+      "render_input_sha256": "3740c40ff9c99da9e5d1e02b54384db7189913e388b9ea06b063143e53425b38",
+      "matches": true
+    },
+    {
+      "file": "house-83.massetproj",
+      "sha256": "2f9e1629b30b07edfd0c802e4e523ad6ea3f76d7e6ce0a0d8ececf38652e199f",
+      "render_input_sha256": "2f9e1629b30b07edfd0c802e4e523ad6ea3f76d7e6ce0a0d8ececf38652e199f",
+      "matches": true
+    }
+  ]
+}

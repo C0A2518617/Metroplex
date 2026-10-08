@@ -1,0 +1,58 @@
+{
+  "baseline_commit": "6b07324a2301afc9d8e2c90f3526b3180f45e4e5",
+  "geometry_commit": "0f92908062b3029a91da2ddda830175a7be7a7ad",
+  "baseline": {
+    "tests": 179,
+    "passed": 165,
+    "failed": [
+      "metroplex_asset_station_train_tests",
+      "metroplex_building_detail_tests",
+      "metroplex_parcel_dressing_worker_tests",
+      "metroplex_station_approach_tests",
+      "metroplex_station_equipment_tests",
+      "metroplex_station_information_tests",
+      "metroplex_station_mesh_allocation_tests",
+      "metroplex_station_paid_access_tests",
+      "metroplex_station_photo_details_tests",
+      "metroplex_station_polish_geometry_tests",
+      "metroplex_station_static_equipment_tests",
+      "metroplex_station_steel_detail_tests",
+      "metroplex_tests"
+    ],
+    "not_run": [
+      "metroplex_demo_transfer_executable_validate"
+    ]
+  },
+  "current": {
+    "tests": 180,
+    "passed": 166,
+    "failed": [
+      "metroplex_asset_station_train_tests",
+      "metroplex_building_detail_tests",
+      "metroplex_parcel_dressing_worker_tests",
+      "metroplex_station_approach_tests",
+      "metroplex_station_equipment_tests",
+      "metroplex_station_information_tests",
+      "metroplex_station_mesh_allocation_tests",
+      "metroplex_station_paid_access_tests",
+      "metroplex_station_photo_details_tests",
+      "metroplex_station_polish_geometry_tests",
+      "metroplex_station_static_equipment_tests",
+      "metroplex_station_steel_detail_tests",
+      "metroplex_tests"
+    ],
+    "not_run": [
+      "metroplex_demo_transfer_executable_validate"
+    ]
+  },
+  "new_failures": [],
+  "new_not_run": [],
+  "cpu_executable_targets_built": 162,
+  "native_windows_acceptance": "unrun on Linux",
+  "excluded_windows_executables": [
+    "metroplex",
+    "metroplex_render_benchmark"
+  ],
+  "environment": "Linux GCC 14.2 Release; existing building and road LFS textures checked out; Fontconfig development library unavailable",
+  "method": "Full CTest after canonical CPU-target build and asset-preview contract fix. Final mesh exports exactly match renderer inputs."
+}
