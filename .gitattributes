@@ -32,3 +32,6 @@ docs/visual-reviews/piloti-house-2026-10-08/piloti-far-cpu.png -filter -diff -me
 docs/visual-reviews/piloti-house-2026-10-08/piloti-wall-profile-cpu.png -filter -diff -merge -text
 docs/visual-reviews/piloti-house-2026-10-08/piloti-rear-services-cpu.png -filter -diff -merge -text
 docs/visual-reviews/piloti-house-2026-10-08/piloti-boundary-review.jpg -filter -diff -merge -text
+
+# User-authorized exact review-image exception; game asset LFS remains unchanged.
+docs/visual-reviews/photo-detached-2026-10-08/four-houses-lineup-cpu.jpg -filter -diff -merge -text
