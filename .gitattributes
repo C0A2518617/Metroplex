@@ -76,3 +76,4 @@ docs/visual-reviews/older-neighborhood-2026-10-08/older-modern-street-cpu.png -f
 docs/visual-reviews/older-neighborhood-2026-10-08/older-buildings-lod.jpg -filter -diff -merge -text
 docs/visual-reviews/older-neighborhood-2026-10-08/older-buildings-review.jpg -filter -diff -merge -text
 docs/visual-reviews/older-neighborhood-2026-10-08/older-modern-street.jpg -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/older-buildings-parent-qa.jpg -filter -diff -merge -text

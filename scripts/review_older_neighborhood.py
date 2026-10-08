@@ -45,6 +45,7 @@ def sheet(views, name, title):
     image.save(out/name, quality=94, subsampling=0)
 
 sheet(('front', 'three-quarter', 'rear'), 'older-buildings-review.jpg', 'Two appended older neighborhood buildings | revision 1')
+sheet(('front', 'three-quarter'), 'older-buildings-parent-qa.jpg', 'Older buildings | front and three-quarter | revision 1')
 sheet(('compact', 'far'), 'older-buildings-lod.jpg', 'Ordinary and distant production geometry')
 street = Image.new('RGB', (2100, 955), '#e9edef')
 draw = ImageDraw.Draw(street)
