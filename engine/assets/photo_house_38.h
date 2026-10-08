@@ -23,7 +23,9 @@ inline AssetDocument document() {
         doc.materials.push_back({name,tex,.04F,rough,0,color,1.82F});return slot;
     };
     const auto wall=material("Loggia charcoal siding","japan_house_refine_siding_charcoal_v01",{.40F,.43F,.45F,1});
-    const auto white=material("Warm white recessed plaster","wall_mortar_light_01",{.93F,.93F,.87F,1});
+    // The reference lining is white. The shared beige mortar texture would
+    // multiply this into brown-grey in the shaded outdoor room.
+    const auto white=material("Clean white recessed plaster","",{.96F,.97F,.97F,1});
     const auto concrete=material("Pale cast concrete","wall_mortar_light_01",{.66F,.67F,.63F,1});
     const auto black=material("Graphite roof and rail enamel","",{.045F,.055F,.062F,1},.50F);
     const auto glass=material("Recessed blue grey glass","",{.19F,.29F,.34F,1},.24F);
@@ -34,6 +36,7 @@ inline AssetDocument document() {
     const auto service=material("Service appliance enamel","",{.75F,.77F,.71F,1});
     const auto interior=material("Interior shadow plaster","",{.35F,.36F,.33F,1});
     const auto lamp=material("Entry warm light","",{1,.79F,.49F,1});doc.materials[lamp].emission=.65F;
+    const auto rail=material("Thin black balcony guard","",{.018F,.025F,.028F,1},.46F);
     const auto box=[&](const char* name,std::array<float,3> p,std::array<float,3> size,std::uint16_t mat,
         std::array<std::uint32_t,3> count={1,1,1},std::array<float,3> spacing={0,0,0}) -> AssetObject& {
         AssetObject o;o.id=static_cast<std::uint32_t>(doc.objects.size()+1);o.name=name;
@@ -67,9 +70,9 @@ inline AssetDocument document() {
     box("Loggia ground floor",{-.22F,.25F,-1.43F},{4.36F,.14F,5.06F},concrete);
     box("Loggia ground front left floor",{-1.15F,.25F,1.90F},{2.50F,.14F,1.60F},concrete);
     box("Loggia middle floor",{-.22F,3.18F,-.63F},{4.36F,.20F,6.66F},concrete);
-    box("Loggia white balcony deck",{-.22F,3.285F,1.90F},{3.78F,.03F,1.44F},white);
+    box("Loggia white balcony deck",{-.22F,3.285F,1.80F},{3.78F,.03F,1.64F},white);
     box("Loggia upper floor",{-.22F,6.10F,-.63F},{4.36F,.20F,6.66F},concrete);
-    box("Loggia white balcony ceiling",{-.22F,5.982F,1.92F},{3.80F,.036F,1.58F},white);
+    box("Loggia white balcony ceiling",{-.22F,5.982F,1.82F},{3.80F,.036F,1.78F},white);
     box("Loggia ground solid left front",{-1.15F,1.70F,2.58F},{2.50F,2.76F,.24F},wall);
     box("Loggia porch left white return",{.17F,1.66F,1.91F},{.14F,2.84F,1.58F},white);
     box("Loggia porch right bearing pier",{1.84F,1.66F,2.49F},{.24F,2.84F,.42F},wall);
@@ -94,36 +97,37 @@ inline AssetDocument document() {
     box("Domestic loggia black mailbox",{-.01F,1.09F,2.738F},{.22F,.37F,.08F},black);
     box("Domestic loggia mailbox slot",{-.01F,1.205F,2.782F},{.17F,.018F,.012F},seal);
     // Middle storey balcony: charcoal bearing cheeks outside, uninterrupted
-    // white lining on both 1.5 m returns and the soffit, thin black guard.
-    for(float x:{-2.27F,1.83F})box("Loggia middle bearing cheek",{x,4.64F,1.89F},{.26F,2.72F,1.62F},wall);
-    for(float x:{-2.125F,1.685F})box("Loggia deep white balcony return",{x,4.64F,1.89F},{.025F,2.72F,1.62F},white);
+    // white lining on both full-depth returns and the soffit. Glazing is
+    // >1.58 m behind the inner face of the thin black front guard.
+    for(float x:{-2.27F,1.83F})box("Loggia middle bearing cheek",{x,4.64F,1.79F},{.26F,2.72F,1.82F},wall);
+    for(float x:{-2.125F,1.685F})box("Loggia deep white balcony return",{x,4.64F,1.79F},{.025F,2.72F,1.82F},white);
     box("Loggia charcoal balcony head",{-.22F,6.105F,2.625F},{4.36F,.23F,.15F},wall);
     box("Loggia white balcony front edge",{-.22F,3.185F,2.632F},{3.80F,.20F,.07F},white);
-    box("Loggia balcony rear left jamb",{-1.90F,4.64F,1.10F},{.45F,2.72F,.20F},white);
-    box("Loggia balcony rear right jamb",{1.40F,4.64F,1.10F},{.55F,2.72F,.20F},white);
-    box("Loggia balcony rear header",{-.27F,5.72F,1.10F},{2.81F,.56F,.20F},white);
+    box("Loggia balcony rear left jamb",{-1.90F,4.64F,.90F},{.45F,2.72F,.20F},white);
+    box("Loggia balcony rear right jamb",{1.40F,4.64F,.90F},{.55F,2.72F,.20F},white);
+    box("Loggia balcony rear header",{-.27F,5.72F,.90F},{2.81F,.56F,.20F},white);
     for(int i=0;i<3;++i) {
-        const float x=-1.20F+.94F*float(i),z=1.117F+.025F*float(i%2);
+        const float x=-1.20F+.94F*float(i),z=.917F+.025F*float(i%2);
         box("Loggia recessed sliding glass leaf",{x,4.365F,z},{.895F,2.07F,.024F},glass);
         for(float xx:{x-.457F,x+.457F})box("Loggia sliding glass stile",{xx,4.365F,z+.025F},{.030F,2.12F,.05F},silver);
         for(float yy:{3.318F,5.412F})box("Loggia sliding glass leaf rail",{x,yy,z+.025F},{.94F,.033F,.05F},silver);
     }
-    box("Loggia sliding door track",{-.26F,3.316F,1.195F},{2.88F,.032F,.15F},silver);
-    box("Loggia sliding shutter housing",{-.26F,5.585F,1.239F},{2.97F,.22F,.20F},white);
-    box("Domestic loggia shutter underside slot",{-.26F,5.476F,1.304F},{2.83F,.012F,.025F},black);
-    for(float x:{-.70F,.23F})box("Domestic loggia sliding door handle",{x,4.35F,1.19F},{.019F,.19F,.033F},black);
+    box("Loggia sliding door track",{-.26F,3.316F,.995F},{2.88F,.032F,.15F},silver);
+    box("Loggia sliding shutter housing",{-.26F,5.585F,1.039F},{2.97F,.22F,.20F},white);
+    box("Domestic loggia shutter underside slot",{-.26F,5.476F,1.104F},{2.83F,.012F,.025F},black);
+    for(float x:{-.70F,.23F})box("Domestic loggia sliding door handle",{x,4.35F,.99F},{.019F,.19F,.033F},black);
     for(float x:{-2.02F,-1.11F,-.20F,.71F,1.59F})
-        box("Loggia balcony guard post",{x,3.835F,2.56F},{.034F,1.07F,.034F},black);
+        box("Loggia balcony guard post",{x,3.835F,2.56F},{.034F,1.07F,.034F},rail);
     for(float y:{3.44F,3.76F,4.06F})
-        box("Loggia balcony horizontal rail",{-.215F,y,2.56F},{3.64F,.023F,.028F},black);
-    box("Loggia balcony handrail",{-.215F,4.385F,2.56F},{3.70F,.040F,.048F},black);
+        box("Loggia balcony horizontal rail",{-.215F,y,2.56F},{3.64F,.023F,.028F},rail);
+    box("Loggia balcony handrail",{-.215F,4.385F,2.56F},{3.70F,.040F,.048F},rail);
     // Side/rear window bands are actual wall apertures. These concealed
     // elevations are original assumptions, not claims about the photograph.
     for(int storey=0;storey<3;++storey) {
         const float base=storey==0?.32F:storey==1?3.28F:6.20F;
         const float top=storey==0?3.08F:storey==1?6.0F:8.98F;
         const float xl=storey==2?-2.16F:-2.28F,xr=storey==2?1.62F:1.84F;
-        const float front=storey==2?2.17F:1.09F;
+        const float front=storey==2?1.78F:storey==1?.89F:1.09F;
         const float back=-3.95F,zc=-1.66F,ww=.76F,wh=.74F,wy=base+1.73F;
         for(float x:{xl,xr}) {
             box("Loggia side wall below aperture",{x,(base+wy-wh*.5F)*.5F,(back+front)*.5F},
@@ -155,14 +159,14 @@ inline AssetDocument document() {
     box("Loggia porch rear interior backing",{-.84F,1.70F,-.31F},{2.86F,2.76F,.12F},interior);
     // Third storey steps in on both sides and back from the balcony front.
     // One white framed window establishes the photo's sparse upper rhythm.
-    box("Loggia top front lower wall",{-.27F,6.795F,2.17F},{4.02F,1.19F,.22F},wall);
-    box("Loggia top front header",{-.27F,8.665F,2.17F},{4.02F,.63F,.22F},wall);
-    box("Loggia top front left pier",{-1.575F,7.87F,2.17F},{1.41F,.96F,.22F},wall);
-    box("Loggia top front right pier",{.865F,7.87F,2.17F},{1.75F,.96F,.22F},wall);
-    box("Loggia top single window glass",{-.44F,7.87F,2.177F},{.83F,.87F,.025F},glass);
-    for(float x:{-.89F,.01F})box("Loggia top white window jamb",{x,7.87F,2.273F},{.065F,1.02F,.085F},white);
-    for(float y:{7.39F,8.35F})box("Loggia top white window sill",{-.44F,y,2.273F},{.96F,.065F,.085F},white);
-    box("Domestic loggia top window opening handle",{-.80F,7.86F,2.322F},{.013F,.11F,.017F},black);
+    box("Loggia top front lower wall",{-.27F,6.795F,1.78F},{4.02F,1.19F,.22F},wall);
+    box("Loggia top front header",{-.27F,8.665F,1.78F},{4.02F,.63F,.22F},wall);
+    box("Loggia top front left pier",{-1.575F,7.87F,1.78F},{1.41F,.96F,.22F},wall);
+    box("Loggia top front right pier",{.865F,7.87F,1.78F},{1.75F,.96F,.22F},wall);
+    box("Loggia top single window glass",{-.44F,7.87F,1.787F},{.83F,.87F,.025F},glass);
+    for(float x:{-.89F,.01F})box("Loggia top white window jamb",{x,7.87F,1.883F},{.065F,1.02F,.085F},white);
+    for(float y:{7.39F,8.35F})box("Loggia top white window sill",{-.44F,y,1.883F},{.96F,.065F,.085F},white);
+    box("Domestic loggia top window opening handle",{-.80F,7.86F,1.932F},{.013F,.11F,.017F},black);
     // Deliberately asymmetric clipped roof: short steep left pitch and a
     // broad shallow right pitch. Thin infill strips meet the two roof planes.
     const float roof_left=-2.30F,ridge=-1.38F,roof_right=1.82F;
@@ -171,27 +175,27 @@ inline AssetDocument document() {
     for(int i=0;i<32;++i) {
         const float a=-2.28F+4.02F*float(i)/32.F,b=-2.28F+4.02F*float(i+1)/32.F;
         const float top=std::max(roof_y(a),roof_y(b));
-        for(float z:{-3.95F,2.17F})box("Loggia asymmetric roof front and rear infill",{(a+b)*.5F,(8.96F+top)*.5F,z},
+        for(float z:{-3.95F,1.78F})box("Loggia asymmetric roof front and rear infill",{(a+b)*.5F,(8.96F+top)*.5F,z},
             {b-a+.001F,top-8.96F,.22F},wall);
     }
     for(const auto ends:std::array<std::array<float,2>,2>{{{roof_left,ridge},{ridge,roof_right}}}) {
         const float dx=ends[1]-ends[0],dy=roof_y(ends[1])-roof_y(ends[0]);
         const float cx=(ends[0]+ends[1])*.5F,cy=(roof_y(ends[0])+roof_y(ends[1]))*.5F;
         const float angle=std::atan2(dy,dx)*180.F/3.14159265358979323846F;
-        box("Loggia asymmetric metal roof plane",{cx,cy+.045F,-.89F},{std::hypot(dx,dy)+.04F,.09F,6.46F},black).rotation_degrees[2]=angle;
-        for(float z:{-4.12F,2.34F})
+        box("Loggia asymmetric metal roof plane",{cx,cy+.045F,-1.085F},{std::hypot(dx,dy)+.04F,.09F,6.07F},black).rotation_degrees[2]=angle;
+        for(float z:{-4.12F,1.95F})
             box("Loggia sloped roof edge flashing",{cx,cy+.015F,z},{std::hypot(dx,dy)+.04F,.12F,.045F},black).rotation_degrees[2]=angle;
         for(int j=0;j<13;++j)
-            box("Domestic loggia roof standing seam",{cx,cy+.098F,-4.09F+.53F*float(j)},
+            box("Domestic loggia roof standing seam",{cx,cy+.098F,-4.09F+.50F*float(j)},
                 {std::hypot(dx,dy)+.02F,.027F,.021F},black).rotation_degrees[2]=angle;
     }
-    box("Loggia ridge folded flashing",{ridge,9.754F,-.89F},{.13F,.045F,6.50F},black);
-    for(float z:{-4.125F,2.355F})
+    box("Loggia ridge folded flashing",{ridge,9.754F,-1.085F},{.13F,.045F,6.11F},black);
+    for(float z:{-4.125F,1.965F})
         box("Domestic loggia ridge end weather closure",{ridge,9.715F,z},{.16F,.13F,.055F},black);
     // Closed gutters run along the low roof edges to connected rear pipes.
     for(float x:{-2.31F,1.84F}) {
         const float y=x<0?9.15F:9.0F;
-        box("Loggia low roof gutter",{x,y,-.90F},{.14F,.09F,6.53F},black);
+        box("Loggia low roof gutter",{x,y,-1.095F},{.14F,.09F,6.14F},black);
         box("Domestic loggia rainwater downpipe",{x,(y+.11F)*.5F,-4.15F},{.060F,y-.11F,.060F},black);
         box("Domestic loggia gutter outlet",{x,y-.08F,-4.15F},{.086F,.12F,.086F},black);
         for(float yy:{.54F,2.41F,4.28F,6.15F,8.02F})
@@ -203,13 +207,13 @@ inline AssetDocument document() {
     box("Domestic loggia balcony drain pipe",{-2.49F,1.76F,2.22F},{.055F,3.30F,.055F},black);
     box("Domestic loggia balcony drain connector",{-2.35F,3.36F,2.22F},{.30F,.055F,.055F},black);
     // Satellite dish and flat terrestrial antenna share a modest upper mount.
-    box("Domestic loggia satellite bracket",{1.25F,8.19F,2.345F},{.06F,.49F,.27F},silver);
-    auto& dish=box("Domestic loggia satellite dish",{1.25F,8.30F,2.515F},{.50F,.055F,.50F},service);
+    box("Domestic loggia satellite bracket",{1.25F,8.19F,1.955F},{.06F,.49F,.27F},silver);
+    auto& dish=box("Domestic loggia satellite dish",{1.25F,8.30F,2.125F},{.50F,.055F,.50F},service);
     dish.kind=AssetObjectKind::Cylinder;dish.segments=16;dish.rotation_degrees[0]=73.F;
-    box("Domestic loggia satellite feed arm",{1.25F,8.135F,2.65F},{.030F,.030F,.30F},silver).rotation_degrees[0]=25.F;
-    box("Domestic loggia satellite feed",{1.25F,8.09F,2.77F},{.075F,.07F,.07F},white);
-    box("Domestic loggia flat aerial bracket",{.51F,8.47F,2.345F},{.045F,.41F,.20F},silver);
-    box("Domestic loggia flat terrestrial antenna",{.51F,8.59F,2.473F},{.25F,.38F,.07F},white);
+    box("Domestic loggia satellite feed arm",{1.25F,8.135F,2.26F},{.030F,.030F,.30F},silver).rotation_degrees[0]=25.F;
+    box("Domestic loggia satellite feed",{1.25F,8.09F,2.38F},{.075F,.07F,.07F},white);
+    box("Domestic loggia flat aerial bracket",{.51F,8.47F,1.955F},{.045F,.41F,.20F},silver);
+    box("Domestic loggia flat terrestrial antenna",{.51F,8.59F,2.083F},{.25F,.38F,.07F},white);
     // Services are placed behind the home, outside all window apertures and
     // the right bicycle route. The shallow rear gap is not a pedestrian door.
     box("Domestic loggia rear water heater",{1.23F,1.32F,-4.13F},{.42F,.70F,.16F},service);
@@ -270,9 +274,12 @@ inline AssetDocument distant_document(const AssetDocument& source) {
     const auto mass=[&](const char* name,std::array<float,3> p,std::array<float,3> s) {
         AssetObject o;o.name=name;o.position=p;o.dimensions=s;o.face_materials.fill(0);doc.objects.push_back(o);
     };
-    // Cores end at z=.96, behind the glazed rear of the loggia and porch.
-    mass("Loggia far lower rear body",{-.22F,3.16F,-1.50F},{4.36F,5.88F,4.92F});
-    mass("Loggia far upper rear body",{-.27F,7.59F,-.98F},{4.02F,2.78F,6.0F});
+    // Separate ground/middle cores join their respective side cheeks while
+    // stopping behind the porch door and newly recessed balcony glazing.
+    // The upper core follows the stronger setback without masking its window.
+    mass("Loggia far ground rear body",{-.22F,1.66F,-1.435F},{4.36F,2.84F,5.03F});
+    mass("Loggia far middle rear body",{-.22F,4.64F,-1.535F},{4.36F,2.72F,4.83F});
+    mass("Loggia far upper rear body",{-.27F,7.59F,-1.175F},{4.02F,2.78F,5.61F});
     for(std::size_t i=0;i<doc.objects.size();++i)doc.objects[i].id=static_cast<std::uint32_t>(i+1);
     return doc;
 }

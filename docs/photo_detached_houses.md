@@ -50,6 +50,14 @@ model. No decorative vehicle or functional driveway/curb opening is introduced.
   skylight aperture, three narrow upper panes plus a separate vertical pane,
   middle three-pane window, deep timber entry and warm emissive window material.
 
+Parent photo review widened house1's four upper openings to .64 × 1.65 m and
+extended its lower sliding glazing to 2.12 × 1.93 m, from Y=1.22 to 3.15 m.
+House38's glazed balcony rear moved back to provide 1.466 m clear floor depth
+between the projecting track and guard (1.582 m guard-to-glass), clean white
+returns and soffit, and a .81 m upper-front setback. Its Far cores follow these
+recesses so they do not conceal glazing. These revisions keep the entry paths,
+shared-prop coordinates and occupied lot dimensions unchanged.
+
 All are editable Asset Builder primitives with bounded per-object arrays; no
 new image texture, shader or draw pass is required. Doors/windows occupy actual
 wall apertures. Roof/weather closures, porch surfaces and overlapping floor
@@ -107,7 +115,7 @@ doors, floors and wall-mounted equipment aligned.
 |---|---:|---:|---:|
 |37|9,214|1,826|1,160|
 |1|9,712|1,428|1,232|
-|38|11,266|3,306|1,160|
+|38|11,266|3,306|1,184|
 |43|12,232|2,960|1,484|
 
 The focused regression bounds bodies below 20,000 vertices, Compact below

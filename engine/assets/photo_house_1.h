@@ -102,16 +102,18 @@ inline AssetDocument document() {
     box("Raised upper ceiling",{0,6.56F,-1.30F},{4.80F,.14F,5.64F},plaster);
 
     constexpr float front=1.61F,back=-4.21F;
+    // The lower opening is a tall sliding glazed door just above the raised
+    // foundation, while the four upper rectangles retain their paired rhythm.
     panel("Raised ground front aperture wall",false,front,-2.58F,2.58F,1.12F,3.79F,
-        {{-1.64F,.48F,1.85F,3.13F},{1.11F,2.05F,1.12F,3.26F}});
+        {{-1.64F,.48F,1.22F,3.15F},{1.11F,2.05F,1.12F,3.26F}});
     std::vector<Rect> upper_holes;
-    for(float x:{-1.82F,-.91F,.73F,1.64F})upper_holes.push_back({x-.25F,x+.25F,4.48F,6.13F});
+    for(float x:{-1.82F,-.91F,.73F,1.64F})upper_holes.push_back({x-.32F,x+.32F,4.48F,6.13F});
     panel("Raised upper front aperture wall",false,front,-2.58F,2.58F,3.95F,6.66F,upper_holes);
-    for(float x:{-1.82F,-.91F,.73F,1.64F})window("Raised tall paired upper window",false,front,x,5.305F,.50F,1.65F,false);
-    window("Raised lower sliding window",false,front,-.58F,2.49F,2.12F,1.28F,true);
-    box("Raised lower window shutter housing",{-.58F,3.245F,1.82F},{2.26F,.23F,.28F},black);
-    box("Domestic raised shutter housing lower slot",{-.58F,3.145F,1.97F},{2.08F,.018F,.016F},joint);
-    for(float x:{-.67F,-.49F})box("Domestic raised sliding window pull",{x,2.46F,1.734F},{.018F,.17F,.026F},silver);
+    for(float x:{-1.82F,-.91F,.73F,1.64F})window("Raised tall paired upper window",false,front,x,5.305F,.64F,1.65F,false);
+    window("Raised lower sliding glazed door",false,front,-.58F,2.185F,2.12F,1.93F,true);
+    box("Raised lower window shutter housing",{-.58F,3.265F,1.82F},{2.26F,.23F,.28F},black);
+    box("Domestic raised shutter housing lower slot",{-.58F,3.165F,1.97F},{2.08F,.018F,.016F},joint);
+    for(float x:{-.67F,-.49F})box("Domestic raised sliding door pull",{x,2.22F,1.734F},{.018F,.25F,.026F},silver);
     // The door is recessed 75 mm behind the front face and has a threshold at
     // the raised landing height. The doorway has no wall cube behind it.
     box("Raised honey timber entry door",{1.58F,2.18F,1.625F},{.87F,2.10F,.055F},oak);

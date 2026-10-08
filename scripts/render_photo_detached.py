@@ -13,7 +13,7 @@ from mathutils import Vector
 p = argparse.ArgumentParser()
 p.add_argument('output', type=Path)
 p.add_argument('--ids', default='37,1,38,43')
-p.add_argument('--views', default='front,three-quarter,rear,compact,far,night,lineup')
+p.add_argument('--views', default='front,three-quarter,street,rear,compact,far,night,lineup')
 p.add_argument('--samples', type=int, default=40)
 args = p.parse_args(sys.argv[sys.argv.index('--') + 1:])
 root = args.output.resolve()
@@ -127,16 +127,17 @@ def render(name, objects, eye, target, scale, night=False, wide=False):
         bpy.data.meshes.remove(mesh)
 
 for slot in ids:
-    for view in ('front','three-quarter','rear','compact','far','night'):
+    for view in ('front','three-quarter','street','rear','compact','far','night'):
         if view not in views or (view=='night' and slot!=43):
             continue
         layer = view if view in ('compact','far') else 'near'
         obj = load_mesh(slot, layer, night=view=='night')
         # All four use identical scale, target and view vectors for comparison.
-        eye = (0,25,5.1) if view=='front' else (-16,-23,14) if view=='rear' else (16,24,15)
-        render(f'house-{slot}-{view}',[obj],eye,(0,0,4.5),16,night=view=='night')
+        eye = (0,25,5.1) if view=='front' else (6.5,25,3.5) if view=='street' else (-16,-23,14) if view=='rear' else (16,24,15)
+        render(f'house-{slot}-{view}',[obj],eye,(0,0,4.2 if view=='street' else 4.5),
+               13.4 if view=='street' else 16,night=view=='night')
 if 'lineup' in views:
     # The front-facing camera's screen X runs opposite this scene's X.
     offsets = (14.5,4.2,-4.5,-12.7)
     objects = [load_mesh(slot,offset=x) for slot,x in zip((37,1,38,43),offsets)]
-    render('four-houses-lineup',objects,(0,45,21),(0,0,4),40,wide=True)
+    render('four-houses-lineup',objects,(0,50,11),(0,0,4.4),40,wide=True)
