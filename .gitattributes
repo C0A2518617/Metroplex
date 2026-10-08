@@ -49,3 +49,9 @@ docs/visual-reviews/photo-detached-2026-10-08/house-38-rear-cpu.png -filter -dif
 docs/visual-reviews/photo-detached-2026-10-08/house-43-front-cpu.png -filter -diff -merge -text
 docs/visual-reviews/photo-detached-2026-10-08/house-43-three-quarter-cpu.png -filter -diff -merge -text
 docs/visual-reviews/photo-detached-2026-10-08/house-43-rear-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/four-houses-street.jpg -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/four-houses-lod.jpg -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-37-street-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-1-street-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-38-street-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-43-street-cpu.png -filter -diff -merge -text

@@ -1,0 +1,1276 @@
+Test project /workspace/Metroplex/build/web-ui-release
+        Start  44: metroplex_station_equipment_tests
+        Start  46: metroplex_station_steel_detail_tests
+        Start  50: metroplex_station_paid_access_tests
+        Start  52: metroplex_station_photo_details_tests
+  1/178 Test  #46: metroplex_station_steel_detail_tests .............***Failed    0.02 sec
+Local heading=0.000000 id=1 lod=0: actual number lettering missing on one longitudinal-facing side
+
+        Start  54: metroplex_station_polish_geometry_tests
+  2/178 Test  #50: metroplex_station_paid_access_tests ..............***Failed    0.03 sec
+length=65.000000 angle=0.000000 side=1 lod=0: IC reader label has no actual glyph triangles
+
+        Start  55: metroplex_station_mesh_allocation_tests
+  3/178 Test  #54: metroplex_station_polish_geometry_tests ..........***Failed    0.02 sec
+length=65.000000 angle=0.000000 parity=1 lod=0: direct platform portal label has no actual glyph triangles
+
+        Start  59: metroplex_station_information_tests
+  4/178 Test  #59: metroplex_station_information_tests ..............***Failed    0.00 sec
+LED glyph ink missing or clipped by metrics
+
+        Start  60: metroplex_station_approach_tests
+  5/178 Test  #55: metroplex_station_mesh_allocation_tests ..........***Failed    0.02 sec
+FAIL: warm name reserve increased retained capacity
+
+        Start  61: metroplex_station_static_equipment_tests
+  6/178 Test  #61: metroplex_station_static_equipment_tests .........***Failed    0.03 sec
+Near truthful lettering missing
+
+        Start  91: metroplex_building_detail_tests
+  7/178 Test  #44: metroplex_station_equipment_tests ................***Failed    0.10 sec
+layout=1 civic=0 heading=0 id=1 near equipment=6264 signs=1520 text=224 medium equipment=1352
+layout=1 civic=0 heading=0 id=2 near equipment=6264 signs=1520 text=224 medium equipment=1352
+layout=1 civic=0 heading=0.63 id=1 near equipment=6264 signs=1520 text=224 medium equipment=1352
+layout=1 civic=0 heading=0.63 id=2 near equipment=6264 signs=1520 text=224 medium equipment=1352
+layout=1 civic=0 heading=1.5708 id=1 near equipment=6264 signs=1520 text=224 medium equipment=1352
+layout=1 civic=0 heading=1.5708 id=2 near equipment=6264 signs=1520 text=224 medium equipment=1352
+suspended display body intersects support/brace bay
+
+        Start  93: metroplex_parcel_dressing_worker_tests
+  8/178 Test  #93: metroplex_parcel_dressing_worker_tests ...........***Failed    0.02 sec
+completed residential parcels lost durable ground surfaces
+
+        Start 100: metroplex_tests
+  9/178 Test  #91: metroplex_building_detail_tests ..................***Failed    0.03 sec
+boundary variation replaces four existing pieces without adding props
+
+        Start 113: metroplex_asset_station_train_tests
+ 10/178 Test #113: metroplex_asset_station_train_tests ..............***Failed    0.15 sec
+Reference formation: 63678 vertices, 174000 indices
+FAIL /workspace/Metroplex/tests/asset_station_train_tests.cpp:2019: alignedDisplayVertices > 0U
+
+        Start 156: metroplex_standard_acceptance_normal_create
+ 11/178 Test  #60: metroplex_station_approach_tests .................***Failed    0.23 sec
+amber LED face absent
+
+        Start 154: metroplex_standard_acceptance_easy_create
+ 12/178 Test #156: metroplex_standard_acceptance_normal_create ......   Passed    0.04 sec
+        Start 158: metroplex_standard_acceptance_hard_create
+ 13/178 Test #154: metroplex_standard_acceptance_easy_create ........   Passed    0.04 sec
+        Start 145: metroplex_demo_transfer_create
+ 14/178 Test #158: metroplex_standard_acceptance_hard_create ........   Passed    0.04 sec
+        Start 150: metroplex_corridor_save_v2_create
+ 15/178 Test #150: metroplex_corridor_save_v2_create ................   Passed    0.00 sec
+        Start 143: metroplex_fresh_process_save_create
+ 16/178 Test #143: metroplex_fresh_process_save_create ..............   Passed    0.00 sec
+        Start 152: metroplex_road_builder_e2e_create
+ 17/178 Test #152: metroplex_road_builder_e2e_create ................   Passed    0.00 sec
+        Start 107: metroplex_population_city_fixture_tests
+ 18/178 Test #145: metroplex_demo_transfer_create ...................   Passed    0.04 sec
+        Start 148: metroplex_demo_transfer_executable_validate
+Could not find executable /workspace/Metroplex/build/web-ui-release/bin/metroplex
+Looked in the following places:
+/workspace/Metroplex/build/web-ui-release/bin/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/Release/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/Release/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/Debug/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/Debug/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/MinSizeRel/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/MinSizeRel/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/RelWithDebInfo/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/RelWithDebInfo/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/Deployment/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/Deployment/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/Development/metroplex
+/workspace/Metroplex/build/web-ui-release/bin/Development/metroplex
+workspace/Metroplex/build/web-ui-release/bin/metroplex
+workspace/Metroplex/build/web-ui-release/bin/metroplex
+workspace/Metroplex/build/web-ui-release/bin/Release/metroplex
+workspace/Metroplex/build/web-ui-release/bin/Release/metroplex
+workspace/Metroplex/build/web-ui-release/bin/Debug/metroplex
+workspace/Metroplex/build/web-ui-release/bin/Debug/metroplex
+workspace/Metroplex/build/web-ui-release/bin/MinSizeRel/metroplex
+workspace/Metroplex/build/web-ui-release/bin/MinSizeRel/metroplex
+workspace/Metroplex/build/web-ui-release/bin/RelWithDebInfo/metroplex
+workspace/Metroplex/build/web-ui-release/bin/RelWithDebInfo/metroplex
+workspace/Metroplex/build/web-ui-release/bin/Deployment/metroplex
+workspace/Metroplex/build/web-ui-release/bin/Deployment/metroplex
+workspace/Metroplex/build/web-ui-release/bin/Development/metroplex
+workspace/Metroplex/build/web-ui-release/bin/Development/metroplex
+Unable to find executable: /workspace/Metroplex/build/web-ui-release/bin/metroplex
+ 19/178 Test #148: metroplex_demo_transfer_executable_validate ......***Not Run   0.00 sec
+        Start  80: metroplex_hachiyo_shoreline_continuity_tests
+ 20/178 Test #100: metroplex_tests ..................................Subprocess aborted***Exception:   0.86 sec
+[2026-10-08 06:42:25.704818828] [Warning] UI icon atlas unavailable; using built-in neutral fallback: failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
+UI icon atlas load: failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
+FAIL: loaded
+FAIL: atlas->entries.size() == semantic_count * ui_icon_raster_sizes.size()
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size && entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: system.resolve(UiIcon::Roads, 17.0F).pixel_width == 20U
+FAIL: system.resolve(UiIcon::Roads, 25.0F).pixel_width == 32U
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: decode_ui_icon_atlas_payload(encoded, decoded, &message)
+FAIL: decoded.valid()
+FAIL: encode_ui_icon_atlas_payload(decoded, &message) == encoded
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
+
+        Start 162: metroplex_water_streaming_tests
+ 21/178 Test  #52: metroplex_station_photo_details_tests ............***Failed    1.48 sec
+length=65.000000 heading=0.000000 side=1 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=0.000000 side=1 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.000000 side=1 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=0.000000 side=2 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=0.000000 side=2 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.000000 side=2 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=0.630000 side=1 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=0.630000 side=1 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.630000 side=1 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=0.630000 side=2 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=0.630000 side=2 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.630000 side=2 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=1.570796 side=1 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=1.570796 side=1 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=1.570796 side=1 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=1.570796 side=2 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=1.570796 side=2 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=1.570796 side=2 LOD=2 station_triangles=1708 track_triangles=0
+length=165.000000 heading=0.000000 side=1 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=0.000000 side=1 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.000000 side=1 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=0.000000 side=2 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=0.000000 side=2 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.000000 side=2 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=0.630000 side=1 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=0.630000 side=1 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.630000 side=1 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=0.630000 side=2 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=0.630000 side=2 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.630000 side=2 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=1.570796 side=1 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=1.570796 side=1 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=1.570796 side=1 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=1.570796 side=2 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=1.570796 side=2 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=1.570796 side=2 LOD=2 station_triangles=2428 track_triangles=0
+length=205.000000 heading=0.000000 side=1 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=0.000000 side=1 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.000000 side=1 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=0.000000 side=2 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=0.000000 side=2 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.000000 side=2 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=0.630000 side=1 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=0.630000 side=1 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.630000 side=1 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=0.630000 side=2 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=0.630000 side=2 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.630000 side=2 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=1.570796 side=1 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=1.570796 side=1 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=1.570796 side=1 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=1.570796 side=2 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=1.570796 side=2 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=1.570796 side=2 LOD=2 station_triangles=2764 track_triangles=0
+length=245.000000 heading=0.000000 side=1 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=0.000000 side=1 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.000000 side=1 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=0.000000 side=2 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=0.000000 side=2 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.000000 side=2 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=0.630000 side=1 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=0.630000 side=1 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.630000 side=1 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=0.630000 side=2 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=0.630000 side=2 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.630000 side=2 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=1.570796 side=1 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=1.570796 side=1 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=1.570796 side=1 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=1.570796 side=2 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=1.570796 side=2 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=1.570796 side=2 LOD=2 station_triangles=3052 track_triangles=0
+length=305.000000 heading=0.000000 side=1 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=0.000000 side=1 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.000000 side=1 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=0.000000 side=2 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=0.000000 side=2 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.000000 side=2 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=0.630000 side=1 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=0.630000 side=1 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.630000 side=1 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=0.630000 side=2 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=0.630000 side=2 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.630000 side=2 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=1.570796 side=1 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=1.570796 side=1 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=1.570796 side=1 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=1.570796 side=2 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=1.570796 side=2 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=1.570796 side=2 LOD=2 station_triangles=3460 track_triangles=0
+Photo detail geometry cases=90 (counts are not FPS measurements)
+live generic markers length=65.000000: numeric detail LOD reduction changed
+
+        Start 128: metroplex_terrain_blueprint_tests
+ 22/178 Test #128: metroplex_terrain_blueprint_tests ................   Passed   16.27 sec
+        Start 129: metroplex_newworld_shoreline_tests
+ 23/178 Test #162: metroplex_water_streaming_tests ..................   Passed   24.06 sec
+        Start  84: metroplex_persistent_road_activity_work_tests
+ 24/178 Test #129: metroplex_newworld_shoreline_tests ...............   Passed   12.45 sec
+        Start 165: metroplex_growth_economy_tests
+ 25/178 Test #107: metroplex_population_city_fixture_tests ..........   Passed   30.62 sec
+        Start 109: metroplex_parcel_life_dressing_tests
+ 26/178 Test #165: metroplex_growth_economy_tests ...................   Passed   11.21 sec
+        Start  85: metroplex_local_road_traffic_tests
+ 27/178 Test  #84: metroplex_persistent_road_activity_work_tests ....   Passed   17.16 sec
+        Start  83: metroplex_async_road_activity_tests
+ 28/178 Test  #80: metroplex_hachiyo_shoreline_continuity_tests .....   Passed   47.35 sec
+        Start  62: metroplex_station_equipment_clearance_tests
+ 29/178 Test #109: metroplex_parcel_life_dressing_tests .............   Passed   19.92 sec
+        Start 108: metroplex_hachiyo_fixture_tests
+ 30/178 Test  #83: metroplex_async_road_activity_tests ..............   Passed   14.29 sec
+        Start  66: metroplex_station_pedestrian_geometry_tests
+ 31/178 Test #108: metroplex_hachiyo_fixture_tests ..................   Passed    8.92 sec
+        Start  11: metroplex_new200k_city_tests
+ 32/178 Test  #62: metroplex_station_equipment_clearance_tests ......   Passed   15.36 sec
+        Start  57: metroplex_station_module_geometry_tests
+ 33/178 Test  #11: metroplex_new200k_city_tests .....................   Passed    6.41 sec
+        Start 112: metroplex_new200k_parking_access_tests
+ 34/178 Test  #85: metroplex_local_road_traffic_tests ...............   Passed   25.67 sec
+        Start  95: metroplex_metropolitan_building_tests
+ 35/178 Test  #66: metroplex_station_pedestrian_geometry_tests ......   Passed   13.84 sec
+        Start  38: central_station_access
+ 36/178 Test #112: metroplex_new200k_parking_access_tests ...........   Passed    6.70 sec
+        Start  23: metroplex_maintenance_cover_tests
+ 37/178 Test  #57: metroplex_station_module_geometry_tests ..........   Passed   10.13 sec
+        Start 126: metroplex_terrain_render_staging_tests
+ 38/178 Test  #38: central_station_access ...........................   Passed    3.94 sec
+        Start 141: metroplex_building_long_smoke
+ 39/178 Test #126: metroplex_terrain_render_staging_tests ...........   Passed    2.51 sec
+        Start 105: metroplex_ui_icon_asset_verify
+ 40/178 Test  #95: metroplex_metropolitan_building_tests ............   Passed    8.62 sec
+        Start 120: metroplex_asset_preview_tests
+ 41/178 Test #141: metroplex_building_long_smoke ....................   Passed    1.81 sec
+        Start 172: metroplex_rail_cant_tests
+ 42/178 Test  #23: metroplex_maintenance_cover_tests ................   Passed    3.97 sec
+        Start  39: central_station_runtime
+ 43/178 Test #172: metroplex_rail_cant_tests ........................   Passed    2.10 sec
+        Start  53: metroplex_station_catenary_detail_tests
+ 44/178 Test  #39: central_station_runtime ..........................   Passed    2.21 sec
+        Start 142: metroplex_lifecycle_smoke
+ 45/178 Test  #53: metroplex_station_catenary_detail_tests ..........   Passed    1.19 sec
+        Start 133: metroplex_riparian_dressing_tests
+ 46/178 Test #120: metroplex_asset_preview_tests ....................   Passed    3.79 sec
+        Start  47: metroplex_station_expansion_geometry_tests
+ 47/178 Test #105: metroplex_ui_icon_asset_verify ...................   Passed    3.86 sec
+        Start 115: metroplex_rail_vehicle_runtime_tests
+ 48/178 Test #142: metroplex_lifecycle_smoke ........................   Passed    0.99 sec
+        Start  36: metroplex_junction_walkway_clearance_tests
+ 49/178 Test #115: metroplex_rail_vehicle_runtime_tests .............   Passed    1.34 sec
+        Start  63: metroplex_station_pedestrian_routes_tests
+ 50/178 Test  #36: metroplex_junction_walkway_clearance_tests .......   Passed    1.32 sec
+        Start  88: metroplex_async_terrain_vegetation_tests
+ 51/178 Test  #63: metroplex_station_pedestrian_routes_tests ........   Passed    0.65 sec
+        Start 106: metroplex_core_simulation_tests
+ 52/178 Test #133: metroplex_riparian_dressing_tests ................   Passed    2.23 sec
+        Start 173: metroplex_townhouse_theme_review
+ 53/178 Test  #47: metroplex_station_expansion_geometry_tests .......   Passed    2.45 sec
+        Start 176: metroplex_townhouse_lot_review
+ 54/178 Test #106: metroplex_core_simulation_tests ..................   Passed    0.69 sec
+        Start  67: metroplex_station_pedestrian_integration_tests
+ 55/178 Test #173: metroplex_townhouse_theme_review .................   Passed    0.87 sec
+        Start  49: metroplex_station_extension_preview_tests
+ 56/178 Test  #88: metroplex_async_terrain_vegetation_tests .........   Passed    1.13 sec
+        Start  40: metroplex_station_boarding_geometry_tests
+ 57/178 Test #176: metroplex_townhouse_lot_review ...................   Passed    0.63 sec
+        Start 175: metroplex_photo_detached_review
+ 58/178 Test  #49: metroplex_station_extension_preview_tests ........   Passed    0.33 sec
+        Start  45: metroplex_station_boundary_tests
+ 59/178 Test  #67: metroplex_station_pedestrian_integration_tests ...   Passed    0.74 sec
+        Start  94: metroplex_kansa_building_rebuild_tests
+ 60/178 Test  #40: metroplex_station_boarding_geometry_tests ........   Passed    0.59 sec
+        Start 134: metroplex_forest_lod_tests
+ 61/178 Test  #45: metroplex_station_boundary_tests .................   Passed    0.49 sec
+        Start 130: metroplex_japan_playable_dem_tests
+ 62/178 Test  #94: metroplex_kansa_building_rebuild_tests ...........   Passed    0.52 sec
+        Start  64: metroplex_station_pedestrian_runtime_tests
+ 63/178 Test #130: metroplex_japan_playable_dem_tests ...............   Passed    0.25 sec
+        Start  41: metroplex_station_site_reservation_tests
+ 64/178 Test #134: metroplex_forest_lod_tests .......................   Passed    0.50 sec
+        Start  70: metroplex_world_visual_geometry_tests
+ 65/178 Test #175: metroplex_photo_detached_review ..................   Passed    1.17 sec
+        Start  96: metroplex_product_geometry_tests
+ 66/178 Test  #64: metroplex_station_pedestrian_runtime_tests .......   Passed    0.35 sec
+        Start 171: metroplex_city_load_safety
+ 67/178 Test  #96: metroplex_product_geometry_tests .................   Passed    0.21 sec
+        Start  87: metroplex_road_junction_wire_work_tests
+ 68/178 Test  #41: metroplex_station_site_reservation_tests .........   Passed    0.48 sec
+        Start 123: metroplex_utility_facility_render_tests
+ 69/178 Test  #70: metroplex_world_visual_geometry_tests ............   Passed    0.46 sec
+        Start 174: metroplex_piloti_house_review
+ 70/178 Test #171: metroplex_city_load_safety .......................   Passed    0.21 sec
+        Start   7: metroplex_gridlock_safety_tests
+ 71/178 Test  #87: metroplex_road_junction_wire_work_tests ..........   Passed    0.22 sec
+        Start  92: metroplex_building_base_tests
+ 72/178 Test #174: metroplex_piloti_house_review ....................   Passed    0.13 sec
+        Start   6: metroplex_citizen_appearance_tests
+ 73/178 Test #123: metroplex_utility_facility_render_tests ..........   Passed    0.27 sec
+        Start 101: metroplex_news_feed_ui
+ 74/178 Test   #7: metroplex_gridlock_safety_tests ..................   Passed    0.21 sec
+        Start 102: metroplex_chart_transform_ui
+ 75/178 Test   #6: metroplex_citizen_appearance_tests ...............   Passed    0.18 sec
+        Start  90: metroplex_async_rail_mesh_tests
+ 76/178 Test #102: metroplex_chart_transform_ui .....................   Passed    0.11 sec
+        Start  24: metroplex_road_surface_offset_tests
+ 77/178 Test  #92: metroplex_building_base_tests ....................   Passed    0.20 sec
+        Start 122: metroplex_civic_facility_render_tests
+ 78/178 Test #101: metroplex_news_feed_ui ...........................   Passed    0.14 sec
+        Start 124: metroplex_terrain_footprint_tests
+ 79/178 Test #122: metroplex_civic_facility_render_tests ............   Passed    0.13 sec
+        Start  51: metroplex_station_boarding_marks_tests
+ 80/178 Test  #90: metroplex_async_rail_mesh_tests ..................   Passed    0.20 sec
+        Start 136: metroplex_vegetation_visibility_tests
+ 81/178 Test #124: metroplex_terrain_footprint_tests ................   Passed    0.18 sec
+        Start 178: metroplex_residential_props_tests
+ 82/178 Test  #24: metroplex_road_surface_offset_tests ..............   Passed    0.23 sec
+        Start 161: metroplex_mesh_visibility_tests
+ 83/178 Test #136: metroplex_vegetation_visibility_tests ............   Passed    0.12 sec
+        Start  10: metroplex_train_selection_tests
+ 84/178 Test #161: metroplex_mesh_visibility_tests ..................   Passed    0.10 sec
+        Start   4: metroplex_environment_visual_tests
+ 85/178 Test  #51: metroplex_station_boarding_marks_tests ...........   Passed    0.21 sec
+        Start  74: metroplex_async_transport_tests
+ 86/178 Test #178: metroplex_residential_props_tests ................   Passed    0.16 sec
+        Start  35: metroplex_junction_signal_display_tests
+ 87/178 Test  #10: metroplex_train_selection_tests ..................   Passed    0.10 sec
+        Start  82: metroplex_growable_physical_bounds_tests
+ 88/178 Test  #82: metroplex_growable_physical_bounds_tests .........   Passed    0.07 sec
+        Start 127: metroplex_terrain_rocks_tests
+ 89/178 Test  #74: metroplex_async_transport_tests ..................   Passed    0.14 sec
+        Start 147: metroplex_demo_ending_create
+ 90/178 Test  #35: metroplex_junction_signal_display_tests ..........   Passed    0.12 sec
+        Start 103: metroplex_performance_speed_ui
+ 91/178 Test   #4: metroplex_environment_visual_tests ...............   Passed    0.16 sec
+        Start  43: metroplex_station_civic_save_tests
+ 92/178 Test  #43: metroplex_station_civic_save_tests ...............   Passed    0.04 sec
+        Start  58: metroplex_station_module_integration_tests
+ 93/178 Test #147: metroplex_demo_ending_create .....................   Passed    0.14 sec
+        Start 104: metroplex_stage1_ui
+ 94/178 Test #103: metroplex_performance_speed_ui ...................   Passed    0.13 sec
+        Start 125: metroplex_asset_command_tests
+ 95/178 Test  #58: metroplex_station_module_integration_tests .......   Passed    0.09 sec
+ 96/178 Test #127: metroplex_terrain_rocks_tests ....................   Passed    0.16 sec
+        Start  65: metroplex_station_pedestrian_render_tests
+        Start 132: metroplex_riparian_props_tests
+ 97/178 Test  #65: metroplex_station_pedestrian_render_tests ........   Passed    0.05 sec
+        Start  89: metroplex_async_zoning_overlay_tests
+ 98/178 Test #132: metroplex_riparian_props_tests ...................   Passed    0.05 sec
+        Start  48: metroplex_rail_station_extension_tests
+ 99/178 Test  #48: metroplex_rail_station_extension_tests ...........   Passed    0.02 sec
+        Start  81: metroplex_lod_geometry_continuity_tests
+100/178 Test  #89: metroplex_async_zoning_overlay_tests .............   Passed    0.04 sec
+        Start   5: metroplex_fire_smoke_visual_tests
+101/178 Test #104: metroplex_stage1_ui ..............................   Passed    0.16 sec
+102/178 Test  #81: metroplex_lod_geometry_continuity_tests ..........   Passed    0.06 sec
+        Start  68: metroplex_station_photo_material_tests
+        Start 163: metroplex_upload_delta_tests
+103/178 Test #125: metroplex_asset_command_tests ....................   Passed    0.16 sec
+        Start  42: metroplex_train_formation_clearance_tests
+104/178 Test #163: metroplex_upload_delta_tests .....................   Passed    0.02 sec
+        Start 170: metroplex_session_recovery_tests
+105/178 Test  #68: metroplex_station_photo_material_tests ...........   Passed    0.03 sec
+        Start 137: metroplex_save_recovery_tests
+106/178 Test #170: metroplex_session_recovery_tests .................   Passed    0.01 sec
+        Start 135: metroplex_color_space_tests
+107/178 Test #135: metroplex_color_space_tests ......................   Passed    0.01 sec
+        Start 144: metroplex_fresh_process_save_load
+108/178 Test   #5: metroplex_fire_smoke_visual_tests ................   Passed    0.09 sec
+        Start 166: metroplex_progression_experience_tests
+109/178 Test #144: metroplex_fresh_process_save_load ................   Passed    0.01 sec
+        Start 139: metroplex_road_distribution_tests
+110/178 Test #166: metroplex_progression_experience_tests ...........   Passed    0.01 sec
+        Start  69: metroplex_system_font_rasterization_tests
+111/178 Test #137: metroplex_save_recovery_tests ....................   Passed    0.03 sec
+112/178 Test #139: metroplex_road_distribution_tests ................   Passed    0.01 sec
+        Start 119: metroplex_render_benchmark_rail_fixture_tests
+        Start  77: metroplex_city_derived_work_tests
+113/178 Test  #42: metroplex_train_formation_clearance_tests ........   Passed    0.10 sec
+        Start 153: metroplex_road_builder_e2e_load
+114/178 Test  #77: metroplex_city_derived_work_tests ................   Passed    0.05 sec
+        Start 157: metroplex_standard_acceptance_normal_load
+115/178 Test #153: metroplex_road_builder_e2e_load ..................   Passed    0.01 sec
+        Start 177: metroplex_direct_construction_tests
+116/178 Test  #69: metroplex_system_font_rasterization_tests ........   Passed    0.06 sec
+117/178 Test #119: metroplex_render_benchmark_rail_fixture_tests ....   Passed    0.06 sec
+        Start 159: metroplex_standard_acceptance_hard_load
+        Start  22: metroplex_road_earthwork_transition_tests
+118/178 Test  #22: metroplex_road_earthwork_transition_tests ........   Passed    0.01 sec
+        Start  19: metroplex_economy_extensions_tests
+119/178 Test #157: metroplex_standard_acceptance_normal_load ........   Passed    0.02 sec
+120/178 Test #177: metroplex_direct_construction_tests ..............   Passed    0.02 sec
+121/178 Test #159: metroplex_standard_acceptance_hard_load ..........   Passed    0.02 sec
+        Start 117: metroplex_rail_upgrade_tests
+        Start  75: metroplex_information_view_tests
+        Start  86: metroplex_junction_traffic_control_tests
+122/178 Test #117: metroplex_rail_upgrade_tests .....................   Passed    0.01 sec
+        Start 167: metroplex_rail_experience_tests
+123/178 Test  #19: metroplex_economy_extensions_tests ...............   Passed    0.02 sec
+        Start  56: metroplex_station_module_tests
+124/178 Test #167: metroplex_rail_experience_tests ..................   Passed    0.01 sec
+125/178 Test  #86: metroplex_junction_traffic_control_tests .........   Passed    0.02 sec
+        Start  78: metroplex_async_road_network_tests
+        Start  97: metroplex_commuter_body_geometry_tests
+126/178 Test  #75: metroplex_information_view_tests .................   Passed    0.02 sec
+        Start 155: metroplex_standard_acceptance_easy_load
+127/178 Test  #56: metroplex_station_module_tests ...................   Passed    0.04 sec
+128/178 Test  #78: metroplex_async_road_network_tests ...............   Passed    0.03 sec
+        Start 121: metroplex_fallback_building_mesh_tests
+        Start   9: metroplex_environment_tests
+129/178 Test  #97: metroplex_commuter_body_geometry_tests ...........   Passed    0.04 sec
+        Start  79: metroplex_utility_coverage_cache_tests
+130/178 Test #155: metroplex_standard_acceptance_easy_load ..........   Passed    0.05 sec
+131/178 Test   #9: metroplex_environment_tests ......................   Passed    0.02 sec
+132/178 Test #121: metroplex_fallback_building_mesh_tests ...........   Passed    0.02 sec
+        Start   8: metroplex_city_news_desk_tests
+        Start 114: metroplex_rail_line_builder_tests
+        Start 131: metroplex_pv_city_map_tests
+133/178 Test #114: metroplex_rail_line_builder_tests ................   Passed    0.00 sec
+        Start 111: metroplex_road_driveway_access_tests
+134/178 Test #131: metroplex_pv_city_map_tests ......................   Passed    0.00 sec
+        Start 140: metroplex_product_service_snapshot_tests
+135/178 Test   #8: metroplex_city_news_desk_tests ...................   Passed    0.01 sec
+        Start  21: metroplex_terrain_cutout_geometry_tests
+136/178 Test #140: metroplex_product_service_snapshot_tests .........   Passed    0.01 sec
+137/178 Test  #21: metroplex_terrain_cutout_geometry_tests ..........   Passed    0.00 sec
+        Start 146: metroplex_demo_transfer_validate
+        Start  31: metroplex_water_source_accounting_tests
+138/178 Test  #79: metroplex_utility_coverage_cache_tests ...........   Passed    0.02 sec
+139/178 Test #111: metroplex_road_driveway_access_tests .............   Passed    0.01 sec
+140/178 Test  #31: metroplex_water_source_accounting_tests ..........   Passed    0.00 sec
+        Start 168: metroplex_interaction_experience_tests
+        Start  33: metroplex_staged_building_geometry_tests
+        Start 138: metroplex_population_utility_cadence_tests
+141/178 Test #168: metroplex_interaction_experience_tests ...........   Passed    0.00 sec
+        Start  14: metroplex_music_player_tests
+142/178 Test  #33: metroplex_staged_building_geometry_tests .........   Passed    0.00 sec
+        Start  30: metroplex_chiba_road_fixture_tests
+143/178 Test #138: metroplex_population_utility_cadence_tests .......   Passed    0.00 sec
+        Start  98: metroplex_road_statistics_tests
+144/178 Test  #14: metroplex_music_player_tests .....................   Passed    0.00 sec
+145/178 Test #146: metroplex_demo_transfer_validate .................   Passed    0.01 sec
+        Start   1: metroplex_achievement_tests
+        Start  37: metroplex_actor_geometry_diagnostics_tests
+146/178 Test  #30: metroplex_chiba_road_fixture_tests ...............   Passed    0.01 sec
+        Start  12: metroplex_visual_inspector_tests
+147/178 Test  #98: metroplex_road_statistics_tests ..................   Passed    0.01 sec
+        Start 164: metroplex_web_message_contract_tests
+148/178 Test  #37: metroplex_actor_geometry_diagnostics_tests .......   Passed    0.00 sec
+149/178 Test   #1: metroplex_achievement_tests ......................   Passed    0.01 sec
+150/178 Test  #12: metroplex_visual_inspector_tests .................   Passed    0.00 sec
+        Start  17: metroplex_nuclear_facility_tests
+        Start 118: metroplex_road_upgrade_tests
+        Start 151: metroplex_corridor_save_v2_load
+151/178 Test #164: metroplex_web_message_contract_tests .............   Passed    0.00 sec
+152/178 Test #118: metroplex_road_upgrade_tests .....................   Passed    0.00 sec
+        Start  18: metroplex_disaster_tests
+        Start 169: metroplex_input_experience_tests
+153/178 Test #169: metroplex_input_experience_tests .................   Passed    0.00 sec
+        Start 116: metroplex_train_announcements_tests
+154/178 Test #151: metroplex_corridor_save_v2_load ..................   Passed    0.00 sec
+155/178 Test  #17: metroplex_nuclear_facility_tests .................   Passed    0.01 sec
+156/178 Test #116: metroplex_train_announcements_tests ..............   Passed    0.00 sec
+        Start  26: metroplex_parcel_material_classification_tests
+        Start   2: metroplex_steam_runtime_tests
+        Start  34: metroplex_sparse_hydrology_tests
+157/178 Test  #26: metroplex_parcel_material_classification_tests ...   Passed    0.00 sec
+        Start  16: metroplex_statistics_consistency_tests
+158/178 Test  #18: metroplex_disaster_tests .........................   Passed    0.01 sec
+159/178 Test  #34: metroplex_sparse_hydrology_tests .................   Passed    0.00 sec
+        Start  29: metroplex_tenant_appearance_tests
+        Start  73: metroplex_data_history_tests
+160/178 Test  #16: metroplex_statistics_consistency_tests ...........   Passed    0.01 sec
+161/178 Test  #29: metroplex_tenant_appearance_tests ................   Passed    0.00 sec
+        Start  99: metroplex_logging_tests
+        Start  25: metroplex_building_placement_tests
+162/178 Test   #2: metroplex_steam_runtime_tests ....................   Passed    0.01 sec
+163/178 Test  #73: metroplex_data_history_tests .....................   Passed    0.01 sec
+164/178 Test  #25: metroplex_building_placement_tests ...............   Passed    0.00 sec
+        Start  28: metroplex_disaster_water_mesh_tests
+        Start  76: metroplex_building_pick_index_tests
+        Start 160: metroplex_performance_statistics_tests
+165/178 Test  #28: metroplex_disaster_water_mesh_tests ..............   Passed    0.00 sec
+        Start  32: metroplex_interchange_access_tests
+166/178 Test  #99: metroplex_logging_tests ..........................   Passed    0.00 sec
+167/178 Test  #76: metroplex_building_pick_index_tests ..............   Passed    0.00 sec
+        Start 110: metroplex_japanese_road_sign_tests
+        Start 149: metroplex_utility_node_allocation_probe
+168/178 Test #160: metroplex_performance_statistics_tests ...........   Passed    0.00 sec
+169/178 Test  #32: metroplex_interchange_access_tests ...............   Passed    0.00 sec
+        Start  13: metroplex_building_debris_tests
+        Start  15: metroplex_population_demography_tests
+170/178 Test #110: metroplex_japanese_road_sign_tests ...............   Passed    0.00 sec
+171/178 Test #149: metroplex_utility_node_allocation_probe ..........   Passed    0.00 sec
+        Start  20: metroplex_business_cycle_news_tests
+        Start   3: metroplex_steam_standalone_tests
+172/178 Test  #13: metroplex_building_debris_tests ..................   Passed    0.01 sec
+173/178 Test  #15: metroplex_population_demography_tests ............   Passed    0.00 sec
+        Start  27: metroplex_rooftop_equipment_tests
+174/178 Test  #20: metroplex_business_cycle_news_tests ..............   Passed    0.00 sec
+175/178 Test   #3: metroplex_steam_standalone_tests .................   Passed    0.00 sec
+176/178 Test  #27: metroplex_rooftop_equipment_tests ................   Passed    0.00 sec
+        Start  72: metroplex_asset_payload_tests
+177/178 Test  #72: metroplex_asset_payload_tests ....................   Passed    0.02 sec
+        Start  71: metroplex_asset_catalog_tests
+178/178 Test  #71: metroplex_asset_catalog_tests ....................   Passed    0.01 sec
+
+92% tests passed, 14 tests failed out of 178
+
+Label Time Summary:
+acceptance       =   0.20 sec*proc (6 tests)
+actors           =   0.18 sec*proc (1 test)
+asset-builder    =  16.20 sec*proc (10 tests)
+assets           =   3.89 sec*proc (2 tests)
+async            =  16.04 sec*proc (8 tests)
+blueprint        =  16.27 sec*proc (1 test)
+building         =  21.74 sec*proc (3 tests)
+charts           =   0.11 sec*proc (1 test)
+city             =  39.54 sec*proc (2 tests)
+civic            =   0.13 sec*proc (1 test)
+cli              =   0.16 sec*proc (1 test)
+concurrency      =   0.21 sec*proc (1 test)
+corridor         =   0.02 sec*proc (2 tests)
+culling          =   0.12 sec*proc (1 test)
+demo             =   0.19 sec*proc (4 tests)
+determinism      =  85.77 sec*proc (15 tests)
+diagnostics      =   0.00 sec*proc (1 test)
+e2e              =   0.01 sec*proc (1 test)
+easy             =   0.09 sec*proc (2 tests)
+economy          =  11.21 sec*proc (1 test)
+effects          =   0.09 sec*proc (1 test)
+environment      =   0.16 sec*proc (1 test)
+experience       =   0.04 sec*proc (5 tests)
+fresh-process    =   0.30 sec*proc (10 tests)
+geodata          =   0.26 sec*proc (2 tests)
+geometry         =   0.56 sec*proc (2 tests)
+graphics         = 166.89 sec*proc (65 tests)
+growth           =  11.21 sec*proc (1 test)
+hard             =   0.06 sec*proc (2 tests)
+lifecycle        =   0.99 sec*proc (1 test)
+logging          =   0.00 sec*proc (1 test)
+long             =   1.81 sec*proc (1 test)
+materials        =   0.01 sec*proc (1 test)
+new-game         =   0.20 sec*proc (6 tests)
+news             =   0.14 sec*proc (1 test)
+normal           =   0.06 sec*proc (2 tests)
+payload          =   0.02 sec*proc (1 test)
+performance      =  65.20 sec*proc (11 tests)
+placement        =   2.41 sec*proc (2 tests)
+pv               =   0.00 sec*proc (1 test)
+rail             =  49.36 sec*proc (31 tests)
+recovery         =   0.03 sec*proc (1 test)
+regression       = 155.34 sec*proc (75 tests)
+road-builder     =   0.01 sec*proc (1 test)
+roads            =  18.70 sec*proc (3 tests)
+save             =   1.01 sec*proc (15 tests)
+shipping         =   0.03 sec*proc (2 tests)
+shoreline        =  12.45 sec*proc (1 test)
+standard         =   0.20 sec*proc (6 tests)
+terrain          =  32.52 sec*proc (9 tests)
+transport        =   0.35 sec*proc (3 tests)
+ui               =   4.03 sec*proc (3 tests)
+unit             =   0.12 sec*proc (2 tests)
+utilities        =   0.28 sec*proc (2 tests)
+web-ui           =   0.54 sec*proc (4 tests)
+
+Total Test time (real) =  85.47 sec
+
+The following tests FAILED:
+	 44 - metroplex_station_equipment_tests (Failed)        graphics rail regression
+	 46 - metroplex_station_steel_detail_tests (Failed)     graphics rail regression
+	 50 - metroplex_station_paid_access_tests (Failed)      graphics rail regression
+	 52 - metroplex_station_photo_details_tests (Failed)    graphics rail regression
+	 54 - metroplex_station_polish_geometry_tests (Failed)  graphics rail regression
+	 55 - metroplex_station_mesh_allocation_tests (Failed)  graphics rail regression
+	 59 - metroplex_station_information_tests (Failed)      graphics rail regression
+	 60 - metroplex_station_approach_tests (Failed)         graphics rail regression
+	 61 - metroplex_station_static_equipment_tests (Failed) graphics rail regression
+	 91 - metroplex_building_detail_tests (Failed)          async graphics regression
+	 93 - metroplex_parcel_dressing_worker_tests (Failed)   async graphics regression
+	100 - metroplex_tests (Subprocess aborted)
+	113 - metroplex_asset_station_train_tests (Failed)      asset-builder rail
+	148 - metroplex_demo_transfer_executable_validate (Not Run) demo fresh-process save
+Errors while running CTest

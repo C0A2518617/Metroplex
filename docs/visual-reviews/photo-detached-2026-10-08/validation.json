@@ -1,0 +1,164 @@
+{
+  "source_commit": "fe5019cf83f9e4acc41efc5b8ed2c2e3f948e061",
+  "baseline_commit": "2e7cea8046b64e3c5fd823bc7afd8a0ccb542361",
+  "environment": "Linux, GCC 14.2; web-ui-release CMake preset",
+  "build": {
+    "current_cpu_executables": 160,
+    "baseline_cpu_executables": 159,
+    "both_cpu_builds_passed": true,
+    "native_executables_not_built": [
+      "metroplex",
+      "metroplex_render_benchmark"
+    ],
+    "default_build_failure_on_both": "engine/app/main.cpp includes Windows.h, unavailable on Linux"
+  },
+  "focused_review": "PASS: 78 unchanged hashes, four exact legacy archives, catalog identity, editor/runtime roundtrips, save/fitting, selection/natural binding, direct price/overlap/save, rotations, terrain/support/clipping, prop budget/cache/worker parity, all production LODs and construction stages",
+  "legacy_test_updates": "Four obsolete current-catalog expectations updated for revision2; all original archived geometry checks retained; all four tests pass.",
+  "baseline_aggregate": {
+    "total": 177,
+    "passed": 163,
+    "failed": 13,
+    "not_run": 1,
+    "failures": [
+      {
+        "name": "metroplex_station_equipment_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_steel_detail_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_paid_access_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_photo_details_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_polish_geometry_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_mesh_allocation_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_information_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_approach_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_static_equipment_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_building_detail_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_parcel_dressing_worker_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_tests",
+        "status": "Subprocess aborted"
+      },
+      {
+        "name": "metroplex_asset_station_train_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_demo_transfer_executable_validate",
+        "status": "Not Run"
+      }
+    ]
+  },
+  "current_aggregate": {
+    "total": 178,
+    "passed": 164,
+    "failed": 13,
+    "not_run": 1,
+    "failures": [
+      {
+        "name": "metroplex_station_equipment_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_steel_detail_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_paid_access_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_photo_details_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_polish_geometry_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_mesh_allocation_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_information_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_approach_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_station_static_equipment_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_building_detail_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_parcel_dressing_worker_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_tests",
+        "status": "Subprocess aborted"
+      },
+      {
+        "name": "metroplex_asset_station_train_tests",
+        "status": "Failed"
+      },
+      {
+        "name": "metroplex_demo_transfer_executable_validate",
+        "status": "Not Run"
+      }
+    ]
+  },
+  "new_failures": [],
+  "image_review": {
+    "renderer": "Blender Cycles CPU",
+    "native_dx12": false,
+    "parent_photo_identity": "Parent accepted revised fab0c31 identities for this iteration.",
+    "independent_source_review": "Pending parent review of final code."
+  },
+  "ci_at_source_commit": {
+    "reported_status_checks": 0,
+    "reported_pull_request_workflow_runs": 0,
+    "limitation": "workflow connector only reports PR-triggered first-page runs; no CI pass is claimed"
+  },
+  "unrun": [
+    "Windows/MSVC web-ui-release acceptance",
+    "DX12/WebView2 runtime",
+    "GPU frame-time/performance acceptance"
+  ],
+  "reference_transfer": "Two supported attempts failed; executor and authors did not personally view originals. Used parent-inspected verified descriptions.",
+  "library_preview_save": "Supported helper failed before creating Library file; exact-path Git review images used instead."
+}

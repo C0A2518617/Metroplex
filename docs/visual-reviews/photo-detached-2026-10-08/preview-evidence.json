@@ -1,0 +1,107 @@
+{
+  "base_commit": "2e7cea8046b64e3c5fd823bc7afd8a0ccb542361",
+  "renderer": "Blender Cycles CPU",
+  "native_dx12": false,
+  "reference_access": "Original image transfer failed twice. Parent-inspected visual descriptions used; executor did not view originals.",
+  "replacements": [
+    {
+      "slot": 37,
+      "revision": 2,
+      "name": "Broad Charcoal Deck",
+      "lot": "9.2 x 13.4 m"
+    },
+    {
+      "slot": 1,
+      "revision": 2,
+      "name": "Raised Entry Charcoal",
+      "lot": "6.4 x 10.2 m"
+    },
+    {
+      "slot": 38,
+      "revision": 2,
+      "name": "White Loggia Charcoal",
+      "lot": "5.8 x 9.4 m"
+    },
+    {
+      "slot": 43,
+      "revision": 2,
+      "name": "Lantern Gable",
+      "lot": "5.4 x 9.4 m"
+    }
+  ],
+  "catalog_count": 82,
+  "legacy_revision_1": "Exact prior documents retained for saved bindings, excluded from new selection.",
+  "night": "Production emissive material flags illustrated with warm emission; DX12 room scheduler, reflections and postprocessing are not reproduced.",
+  "limitations": [
+    "Dimensions and unseen elevations/plans are authored assumptions.",
+    "Game exterior geometry review, not building-code certification.",
+    "No functional driveway or vehicle route is introduced."
+  ],
+  "meshes": {
+    "house-1-compact.mesh": "ea8d3c95e88aa95c91edfd9afe07d8f81986e30fb424a55ea67d7844c8d4e766",
+    "house-1-far.mesh": "702157a76c464b930575dde1af264dbe92f70c3c3afe5e1d069b86a45bcfce17",
+    "house-1-near.mesh": "65325b0e53d2f6fa3e3c71eec8cc8aa6528f4cdb60d265f2534876125ebba9a9",
+    "house-37-compact.mesh": "4715ba7d287ea0109f42a3326ee534f4eb75dae7481378a2badf137f6249b85f",
+    "house-37-far.mesh": "25c904c104cbf13d5431c15bab5f94b5d94a6304fc695459bf90f57f83e1e37c",
+    "house-37-near.mesh": "f8917fbc9334856453319974fb9feb2927530a3c7ae8bd8a1a92e80438dfae9c",
+    "house-38-compact.mesh": "2dd956376e52dcf29a5562b30634bfbc10b5a45c52fa67d9c665cb7d8f14b0bf",
+    "house-38-far.mesh": "a5f836a9faab95ffe449248a78e0a57e84faaabfbda74874d1173f7de05aec6b",
+    "house-38-near.mesh": "396236ff5053efe82a3557f41f8c5f3b18a5ee33892490f57547e3023cfad2d1",
+    "house-43-compact.mesh": "d10a1a4667ce61dbcba50b035a6e226fc3526ef9461217ff9e816d4f95253a82",
+    "house-43-far.mesh": "636b6de1e56cc7abfe8fee8b7cdd6843a3afd2e334d57c1c36ad79f632562a32",
+    "house-43-near.mesh": "ceb55410a5c753701f75ed5539de27db13b474b3d2f9bdbd92a0d9687fef64d1"
+  },
+  "images": {
+    "four-houses-lineup-cpu.png": "80cd6a8ee05d7b493cd298578a52b05deef2926a1c1f47cd6e923caf140b8736",
+    "house-1-compact-cpu.png": "f4f8d0eda0bc35c261fb13fe2aa41f9d0228e71e560788f357394d7d7f982373",
+    "house-1-far-cpu.png": "83862e3a29019ba27603446615f7cab324936d50f4b25506c89bbbd2b2ac5fde",
+    "house-1-front-cpu.png": "674e3e821dfcddf4689652ae695abe42f338cae64f1c05f8dd0efe098a66a8df",
+    "house-1-rear-cpu.png": "2ec3ebb31fae95f97770d501714aac5e0d8dc8baf93716de78ec57fbf946fdef",
+    "house-1-street-cpu.png": "fdab9cf1a7db2461c329a5cff0512a38315f761366351d76424f998768f4fb7d",
+    "house-1-three-quarter-cpu.png": "5ffdf195fd72b694655eda368c666b90ddc14da0e7f7ccb6bd909e87903334d9",
+    "house-37-compact-cpu.png": "86b3fa34e9d03081d5f80f5ee37d854704c41cbc8471f9acd292bd6a07be4faa",
+    "house-37-far-cpu.png": "8c3508857fd6d81dcfbfeaa9921d93dad6dee6ca7aca153635aac0e3541da75e",
+    "house-37-front-cpu.png": "d740aad23c747d324e44198137f564c8a87e912b14c32d0ff6135df07c6dc307",
+    "house-37-rear-cpu.png": "6805e4f15c47a61f77787c3d6b6b97018da85062e0ade25d3e6da1a7829fce0d",
+    "house-37-street-cpu.png": "d969e10e1f11b69a7681ece8bcf3eb6b8110446684da9010a7fbb5bc113bcf90",
+    "house-37-three-quarter-cpu.png": "13d4f231a77c59e96bf8622e9c34ae0c9d27650e83dd06610b1d77bdc93af041",
+    "house-38-compact-cpu.png": "7d1bb923e89021b035e54fa976f2a1d5ad65a4256c3eba6ab1151deefc9e1457",
+    "house-38-far-cpu.png": "507710e73e29b80ff5350c790c60256591bdd2196974098a98ebfde56a8c8aaf",
+    "house-38-front-cpu.png": "d101145af3d22e1d8aeb7aa628394230332b4712905573ddadbbcddd649497e4",
+    "house-38-rear-cpu.png": "864056f67f3116cb17786ad14e66dd3370881c527ef723da48ef5bb071c15b73",
+    "house-38-street-cpu.png": "7612ffae3ea0a614d5292139d1a152a77a0d51fa212ac901ba51bb1e6f04f284",
+    "house-38-three-quarter-cpu.png": "ca1c63f57911c0b11d677263bef6a11bede4cdf8d33a108ab4d3b1c0fb6b8540",
+    "house-43-compact-cpu.png": "d3044ec3bcfa329a51e7672672fa72a503db0d695cb3f25048f9308c54349a20",
+    "house-43-far-cpu.png": "609bdc180d57446a224f30b647c3727304856f236d3291c00abf5be94eae9d05",
+    "house-43-front-cpu.png": "0ee0b71202277834f24020869614ff365bd7e359f4e112ce753c7e859c1dcdfb",
+    "house-43-night-cpu.png": "700efd74c127f2eb8e239555d5c2a770cbd08461f373affef8dadaa6280f5899",
+    "house-43-rear-cpu.png": "44e2d5ac8ff2070a10e7975279c4f2640d5732f7ee6e84fc4646cf80fa0df3bf",
+    "house-43-street-cpu.png": "ea7aad48d91988339647a8737f16ad26d256c6cdf6c06f6096632137434eb2ce",
+    "house-43-three-quarter-cpu.png": "854cd1954a05a0e2250a3dfe19d4be82db488fa0bd05cef1d545cb6b3ea562d1"
+  },
+  "source_commit": "fe5019cf83f9e4acc41efc5b8ed2c2e3f948e061",
+  "delivered_images": {
+    "four-houses-lineup-cpu.jpg": "dec26f200440f7f96e32e437d8c88beeab3efe2a471a568d0eff1a0af95866e0",
+    "four-houses-lod.jpg": "06b015545204a902893d1e428d51e8b4a43d0f57c4f4ba1bb2b80b2f0d4e671b",
+    "four-houses-review.jpg": "905bf868fb7664d12e159611713864e75afe26de226e85b8f7104d2f62e081d5",
+    "four-houses-street.jpg": "90ad59a9605437f6e187990750a69fc8e7955b379b021036d706bab0c4611488",
+    "house-1-front-cpu.png": "674e3e821dfcddf4689652ae695abe42f338cae64f1c05f8dd0efe098a66a8df",
+    "house-1-rear-cpu.png": "2ec3ebb31fae95f97770d501714aac5e0d8dc8baf93716de78ec57fbf946fdef",
+    "house-1-street-cpu.png": "fdab9cf1a7db2461c329a5cff0512a38315f761366351d76424f998768f4fb7d",
+    "house-1-three-quarter-cpu.png": "5ffdf195fd72b694655eda368c666b90ddc14da0e7f7ccb6bd909e87903334d9",
+    "house-37-front-cpu.png": "d740aad23c747d324e44198137f564c8a87e912b14c32d0ff6135df07c6dc307",
+    "house-37-rear-cpu.png": "6805e4f15c47a61f77787c3d6b6b97018da85062e0ade25d3e6da1a7829fce0d",
+    "house-37-street-cpu.png": "d969e10e1f11b69a7681ece8bcf3eb6b8110446684da9010a7fbb5bc113bcf90",
+    "house-37-three-quarter-cpu.png": "13d4f231a77c59e96bf8622e9c34ae0c9d27650e83dd06610b1d77bdc93af041",
+    "house-38-front-cpu.png": "d101145af3d22e1d8aeb7aa628394230332b4712905573ddadbbcddd649497e4",
+    "house-38-rear-cpu.png": "864056f67f3116cb17786ad14e66dd3370881c527ef723da48ef5bb071c15b73",
+    "house-38-street-cpu.png": "7612ffae3ea0a614d5292139d1a152a77a0d51fa212ac901ba51bb1e6f04f284",
+    "house-38-three-quarter-cpu.png": "ca1c63f57911c0b11d677263bef6a11bede4cdf8d33a108ab4d3b1c0fb6b8540",
+    "house-43-front-cpu.png": "0ee0b71202277834f24020869614ff365bd7e359f4e112ce753c7e859c1dcdfb",
+    "house-43-night-cpu.png": "700efd74c127f2eb8e239555d5c2a770cbd08461f373affef8dadaa6280f5899",
+    "house-43-rear-cpu.png": "44e2d5ac8ff2070a10e7975279c4f2640d5732f7ee6e84fc4646cf80fa0df3bf",
+    "house-43-street-cpu.png": "ea7aad48d91988339647a8737f16ad26d256c6cdf6c06f6096632137434eb2ce",
+    "house-43-three-quarter-cpu.png": "854cd1954a05a0e2250a3dfe19d4be82db488fa0bd05cef1d545cb6b3ea562d1"
+  },
+  "parent_photo_review": "Revised fab0c31 identities accepted for this iteration; independent final source review pending."
+}

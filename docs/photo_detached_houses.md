@@ -26,8 +26,10 @@ house44/81 rebuilds. Their UUIDs are respectively
 The parent inspected all four original photographs and supplied verified visual
 descriptions. Two supported image-transfer attempts failed in this executor;
 neither this executor nor its model authors personally viewed those originals.
-The actual production meshes were rendered and inspected locally. Final
-comparison with the original photographs remains the parent's acceptance step.
+The actual production meshes were rendered and inspected locally. The parent
+compared the revised `fab0c31` Near images with the originals and accepted their
+photo identities for this iteration. Independent source acceptance remains
+with the parent; Windows/DX12 acceptance remains unrun here.
 
 Dimensions, concealed plans, rear/side openings and equipment placement are
 authored assumptions. Models depict plausible exterior support, entry paths,
@@ -155,6 +157,17 @@ overlap rejection, save/reload, four rotations, fitted offsets, terrain,
 entrance/step clearance, prop bounds, cache invalidation, worker parity and
 construction-stage Far behavior. Hash evidence is a same-compiler comparison,
 not a separate cross-compiler determinism certification.
+
+The final aggregate has **164 passed, 13 failed, 1 not run** out of 178 tests.
+Untouched upstream has **163 passed, 13 failed, 1 not run** out of 177 tests in
+the same environment. The failed/not-run test names and statuses match exactly;
+there are no new aggregate failures. The four outdated current-catalog
+expectations now exercise revision 2 and retain their original geometry checks
+against the archived revision-1 documents. Both CPU-target builds succeeded
+(160 current executables, 159 baseline). The default aggregate build cannot
+compile `metroplex` or `metroplex_render_benchmark` here because their shared
+application source includes `Windows.h`; the baseline fails identically.
+These results do not substitute for native Windows acceptance.
 
 Final images and aggregate test evidence are stored under
 `docs/visual-reviews/photo-detached-2026-10-08/`. Review-image-only ordinary Git
