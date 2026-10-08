@@ -18,6 +18,8 @@ Windows 11 / C++20 / DirectX 12 の都市建設シミュレーション。プレ
 
 プレイヤー向け: [docs/SUPPORT.md](docs/SUPPORT.md)、[docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)。ライセンス: [THIRD_PARTY.md](THIRD_PARTY.md)。
 
+建物の制作: [建物制作教科書](docs/make_building.md) → [事例集](docs/make_building_cases.md)・[記入テンプレート](docs/make_building_templates.md)。API・寸法・検証履歴は [現行実装リファレンス](docs/make_building_implementation.md)。
+
 フィクスチャ名の意味は `docs/00_PROJECT.md` を参照。
 
 ## 必須ビルド

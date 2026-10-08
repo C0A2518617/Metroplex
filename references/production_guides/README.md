@@ -2,6 +2,8 @@
 
 Reusable, specialized production notes live here so they do not compete with the current project specifications in `docs/`.
 
+Start with the [building production textbook](../../docs/make_building.md) for the shared workflow, [case studies](../../docs/make_building_cases.md) for verified lessons, and [brief/review templates](../../docs/make_building_templates.md) for a new asset. Dated Metroplex API details remain in the [implementation reference](../../docs/make_building_implementation.md).
+
 - `BUILDING_TYPES.md`: reusable commercial-building taxonomy.
 - `GREENGROCER_AGENT_PROMPT.md`: worked example and reusable prompt for building authoring.
 - `JAPANESE_LARGE_FACILITIES.md`: two-model design case study.

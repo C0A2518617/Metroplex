@@ -2,6 +2,8 @@
 
 描画パイプラインの位置づけは `02_TECHNICAL.md`。プレイヤーが何を置くかは `01_GAME_DESIGN.md`。
 
+建物の制作手順は [建物制作教科書](make_building.md)、修正の根拠は [事例集](make_building_cases.md)、着手・引渡しは [記入テンプレート](make_building_templates.md)。住宅小物APIと既存実装の詳細は [現行実装リファレンス](make_building_implementation.md)。
+
 ランタイムが読むのは実行ファイル横の `assets/`（CMake が `assets_source/` からステージ）。ソース SVG や `assets_source/audio_sources/` の原音はパッケージに入れない。
 
 ## 何が手作業で、何が生成か
