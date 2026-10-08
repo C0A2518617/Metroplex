@@ -164,8 +164,8 @@ void export_mesh(const graphics::RoadRenderMesh& mesh,const std::filesystem::pat
     check(bool(out),"production mesh export");
 }
 void catalog_and_archives(const assets::GrowableBuildingCatalog& catalog) {
-    check(catalog.size()==82,"four replacements must not append catalog entries");
-    for(std::size_t slot=0;slot<catalog.size();++slot) {
+    check(catalog.size()==84,"catalog includes two appended older buildings");
+    for(std::size_t slot=0;slot<original_hashes.size();++slot) {
         const auto& a=catalog.assets()[slot];
         check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot),"stable catalog order and UUID");
         check(a.revision.id==a.document.id,"catalog/document UUID agreement");

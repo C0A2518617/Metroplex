@@ -1125,7 +1125,7 @@ void player_growable_bridge_scenario_tests() {
     building::ParcelBuildingSystem buildings(world.chunks().size(), config);
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
-    CHECK(catalog.size() == 82U);
+    CHECK(catalog.size() == 84U);
 
     // Older saves may contain the same rectangular parcel facing 180 degrees
     // away from its road. Rebuilding must migrate the occupied parcel in place,
@@ -1946,7 +1946,7 @@ void japan_commercial_growth_tests() {
     using namespace metroplex;
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
-    CHECK(catalog.size()==82U);
+    CHECK(catalog.size()==84U);
     struct AnchorCase {
         std::size_t catalog_index;
         const char* name;

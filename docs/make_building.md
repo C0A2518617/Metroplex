@@ -191,3 +191,7 @@ python3 scripts/verify_residential_props_equivalence.py --cxx g++
 資産読込テストにはGit LFSの実画像が必要で、pointerテキストのままでは画像署名検証等に失敗する。テスト失敗は対象名とログを残し、変更前で再現するか切り分ける。
 
 LinuxのCPU検証やOBJはWindows/MSVC受け入れ、WebView2起動、DXC、DX12実画面・影・GPU性能の確認を代替しない。ここで新たなDX12確認済みとは扱わない。`evaluate*.bat`、`check.bat`、ローカルGemini APIはこの手順では実行しない。Pythonを使う補助作業は `python3` で呼ぶ。生成物は `out/` に保存し、削除済みレビュー資料は復元しない。
+
+追加2棟の旧来街並み資産（82 / 83、商業 / 住宅の単一ゲーム用途）は
+[older_neighborhood_buildings.md](older_neighborhood_buildings.md) を参照。
+既存82棟とその保存revision・配色を保持して末尾追加し、計84棟とする。

@@ -77,8 +77,8 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     if (document) {
         context.townhouse_frontage=owns_townhouse_lot(*document);
         context.piloti_frontage=assets::piloti_house::owns_lot(*document);
-        context.photo_detached_index=binding->revision.revision>=2 ?
-            assets::photo_detached_houses::index(*document) : -1;
+        context.photo_detached_index=binding->revision.revision>=1 ?
+            assets::photo_building_sites::index(*document) : -1;
         context.building_mesh_present=membership.authored.contains(building.id);
         context.building_occupancy=building::fitted_building_occupancy_footprint(parcel.footprint,
             document->growable.footprint_width,document->growable.footprint_depth,binding->scale,

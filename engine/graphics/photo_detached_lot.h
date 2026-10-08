@@ -1,5 +1,5 @@
 #pragma once
-#include "engine/assets/photo_detached_houses.h"
+#include "engine/assets/photo_building_sites.h"
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/parcel_ground_plan.h"
 #include "engine/graphics/residential_props.h"
@@ -38,12 +38,22 @@ inline constexpr std::array<Item,3> gable_house{{
     {rp::Kind::Pot,{-1.12,.10,4.16},0},
     {rp::Kind::Umbrella,{1.48,.24,2.80},0},
 }};
+inline constexpr std::array<Item,2> teal_house{{
+    {rp::Kind::Pot,{-3.86,.08,3.65},0},
+    {rp::Kind::Umbrella,{1.91,.08,3.06},0},
+}};
+inline constexpr std::array<Item,2> ochre_house{{
+    {rp::Kind::Pot,{4.18,.08,3.38},0},
+    {rp::Kind::Cleaning,{.81,.08,2.98},0},
+}};
 inline std::span<const Item> layout(int index) {
     switch(index) {
     case 37:return broad_house;
     case 1:return stair_house;
     case 38:return balcony_house;
     case 43:return gable_house;
+    case 82:return teal_house;
+    case 83:return ochre_house;
     default:return {};
     }
 }
@@ -66,10 +76,10 @@ inline std::vector<Placement> plan(const building::ParcelRecord& parcel,
     // doubles; a finite but unrepresentable world position is not drawable.
     if(std::abs(f.center_x)>std::numeric_limits<float>::max() ||
         std::abs(f.center_z)>std::numeric_limits<float>::max())return result;
-    const auto& indices=assets::photo_detached_houses::indices;
+    const auto& indices=assets::photo_building_sites::indices;
     const auto found=std::find(indices.begin(),indices.end(),static_cast<std::size_t>(context.photo_detached_index));
     if(found==indices.end())return result;
-    const auto dimensions=assets::photo_detached_houses::footprints[static_cast<std::size_t>(found-indices.begin())];
+    const auto dimensions=assets::photo_building_sites::footprints[static_cast<std::size_t>(found-indices.begin())];
     if(std::abs(f.width-dimensions[0])>.001 || std::abs(f.depth-dimensions[1])>.001)return result;
     if(context.sample_ground_height && !context.photo_detached_house_height)return result;
     const double support=context.photo_detached_house_height.value_or(ground_y);

@@ -1,7 +1,7 @@
 #pragma once
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/piloti_house.h"
-#include "engine/assets/photo_detached_houses.h"
+#include "engine/assets/photo_building_sites.h"
 #include "engine/building/parcel_building.h"
 #include <algorithm>
 #include <cmath>
@@ -21,7 +21,7 @@ struct DirectBuildingSpec {
     bool completed_townhouse = false;
     bool completed_piloti = false;
     int completed_photo_detached = -1; // actual built-in slot, not an ordinal
-    bool photo_palette_variation = false; // revision 3+ weighted photo materials only
+    bool photo_palette_variation = false; // weighted materials on complete photographic sites
     float offset_x = 0, offset_z = 0;
     std::uint64_t household_seed = 0;
 };
@@ -69,17 +69,17 @@ inline std::optional<DirectBuildingSpec> direct_building_spec(const assets::Publ
         // Existing economic defaults count the two residential levels; the
         // parking storey does not introduce a new capacity/save parameter.
     }
-    const auto photo_index=assets::photo_detached_houses::index(asset.document);
-    if (photo_index>=0 && asset.revision.revision>=2 && asset.revision.id==asset.document.id &&
-        s.use==BuildingUse::Residential && s.density==DevelopmentDensity::Low &&
+    const auto photo_index=assets::photo_building_sites::index(asset.document);
+    if (photo_index>=0 && asset.revision.revision>=assets::photo_building_sites::minimum_revision(photo_index) && asset.revision.id==asset.document.id &&
+        (s.use==BuildingUse::Residential || s.use==BuildingUse::Commercial) && s.density==DevelopmentDensity::Low &&
         m.minimum_scale==1 && m.maximum_scale==1) {
         // Canonical complete sites are reserved at original scale. Older saved
         // revisions keep their original occupancy through catalog resolution.
-        for (std::size_t i=0;i<assets::photo_detached_houses::indices.size();++i) {
-            if (assets::photo_detached_houses::indices[i]!=static_cast<std::size_t>(photo_index))continue;
-            const auto dimensions=assets::photo_detached_houses::footprints[i];
+        for (std::size_t i=0;i<assets::photo_building_sites::indices.size();++i) {
+            if (assets::photo_building_sites::indices[i]!=static_cast<std::size_t>(photo_index))continue;
+            const auto dimensions=assets::photo_building_sites::footprints[i];
             s.completed_photo_detached=photo_index;
-            s.photo_palette_variation=asset.revision.revision>=3 && asset.document.appearances.size()>1;
+            s.photo_palette_variation=(photo_index>=82 || asset.revision.revision>=3) && asset.document.appearances.size()>1;
             s.width=dimensions[0];s.depth=dimensions[1];
             s.household_seed=static_cast<std::uint64_t>(photo_index);
             break;

@@ -21,6 +21,7 @@
 #include "engine/assets/japanese_home_life.h"
 #include "engine/assets/two_tone_house_refinement.h"
 #include "engine/assets/piloti_house.h"
+#include "engine/assets/older_neighborhood.h"
 #include "engine/assets/photo_detached_houses.h"
 
 namespace metroplex::assets {
@@ -1449,9 +1450,17 @@ static void replace_photo_detached_buildings(std::vector<PublishedBuildingAsset>
     }
 }
 
+static void append_older_neighborhood_buildings(std::vector<PublishedBuildingAsset>& catalog) {
+    for(const auto slot:older_neighborhood::indices) {
+        auto document=older_neighborhood::document(slot);
+        catalog.push_back({{document.id,1U},std::move(document)});
+    }
+}
+
 std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     auto result=make_legacy_builtin_buildings();
     replace_photo_detached_buildings(result);
+    append_older_neighborhood_buildings(result);
     return result;
 }
 
@@ -1464,6 +1473,7 @@ void GrowableBuildingCatalog::reset_to_builtins() {
         legacy_revisions_.push_back({{charcoal.id,2U},std::move(charcoal)});
     }
     replace_photo_detached_buildings(assets_);
+    append_older_neighborhood_buildings(assets_);
     rebuild_revision_index();
 }
 

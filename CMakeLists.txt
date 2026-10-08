@@ -49,6 +49,7 @@ include(CTest)
 include(cmake/MetroplexShaders.cmake)
 
 set(METROPLEX_ENGINE_SOURCES
+    engine/assets/older_neighborhood.cpp
     engine/app/population_city_fixture.cpp
     engine/app/rail_vertical_slice.cpp
     engine/app/render_benchmark_rail_fixture.cpp
@@ -1526,4 +1527,11 @@ target_link_libraries(metroplex_residential_props_tests PRIVATE metroplex_engine
 if(BUILD_TESTING)
     add_test(NAME metroplex_residential_props_tests COMMAND metroplex_residential_props_tests "${CMAKE_SOURCE_DIR}/assets_source")
     set_tests_properties(metroplex_residential_props_tests PROPERTIES LABELS "asset-builder;graphics;regression")
+endif()
+
+add_executable(metroplex_older_neighborhood_review tools/older_neighborhood_review.cpp)
+target_link_libraries(metroplex_older_neighborhood_review PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_older_neighborhood_review COMMAND metroplex_older_neighborhood_review "${CMAKE_SOURCE_DIR}/assets_source")
+    set_tests_properties(metroplex_older_neighborhood_review PROPERTIES LABELS "asset-builder;graphics;regression")
 endif()

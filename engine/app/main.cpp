@@ -4798,8 +4798,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (document != nullptr) {
                     context.townhouse_frontage=graphics::owns_townhouse_lot(*document);
                     context.piloti_frontage=assets::piloti_house::owns_lot(*document);
-                    context.photo_detached_index=binding->revision.revision>=2 ?
-                        assets::photo_detached_houses::index(*document) : -1;
+                    context.photo_detached_index=binding->revision.revision>=1 ?
+                        assets::photo_building_sites::index(*document) : -1;
                     context.surface_override = binding->surface_override;
                     context.building_mesh_present =
                         rendered_authored_buildings.contains(building.id);

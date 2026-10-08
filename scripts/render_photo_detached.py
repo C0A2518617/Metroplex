@@ -15,6 +15,10 @@ p.add_argument('output', type=Path)
 p.add_argument('--ids', default='37,1,38,43')
 p.add_argument('--views', default='front,three-quarter,street,rear,compact,far,night,lineup')
 p.add_argument('--samples', type=int, default=40)
+p.add_argument('--lineup-ids', default='37,1,38,43')
+p.add_argument('--lineup-offsets', default='14.5,4.2,-4.5,-12.7')
+p.add_argument('--lineup-name', default='four-houses-lineup')
+p.add_argument('--lineup-scale', type=float, default=40)
 args = p.parse_args(sys.argv[sys.argv.index('--') + 1:])
 root = args.output.resolve()
 ids = [int(x) for x in args.ids.split(',')]
@@ -140,6 +144,9 @@ for slot in ids:
                13.4 if view=='street' else 16,night=view=='night',perspective=view=='street')
 if 'lineup' in views:
     # The front-facing camera's screen X runs opposite this scene's X.
-    offsets = (14.5,4.2,-4.5,-12.7)
-    objects = [load_mesh(slot,offset=x) for slot,x in zip((37,1,38,43),offsets)]
-    render('four-houses-lineup',objects,(0,50,11),(0,0,4.4),40,wide=True)
+    offsets = tuple(float(x) for x in args.lineup_offsets.split(','))
+    lineup_ids = tuple(int(x) for x in args.lineup_ids.split(','))
+    if len(offsets) != len(lineup_ids):
+        raise ValueError('Lineup offsets must match lineup ids')
+    objects = [load_mesh(slot,offset=x) for slot,x in zip(lineup_ids,offsets)]
+    render(args.lineup_name,objects,(0,50,11),(0,0,4.4),args.lineup_scale,wide=True)

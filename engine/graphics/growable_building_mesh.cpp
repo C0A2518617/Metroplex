@@ -322,7 +322,7 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
     foundation.id = 1U;
     foundation.name = "Foundation";
     foundation.position = {0.0F, 0.15F, 0.0F};
-    const bool photo_site=assets::photo_detached_houses::owns_lot(source);
+    const bool photo_site=assets::photo_building_sites::owns_lot(source);
     foundation.dimensions = {photo_site ? source.growable.footprint_width-.04F : source.growable.footprint_width * 1.04F, 0.3F,
         photo_site ? source.growable.footprint_depth-.04F : source.growable.footprint_depth * 1.04F};
     foundation.face_materials.fill(0U);
@@ -762,7 +762,7 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             ++phase2_metrics->industrial_pipe_bridge_props;
     };
 
-    if(assets::photo_detached_houses::owns_lot(document)) {
+    if(assets::photo_building_sites::owns_lot(document)) {
         foundation_depth=std::max(.18F,foundation_depth);
         add_ground_box(0,ground_height-foundation_depth,0,
             (document.growable.footprint_width-.04F)*scale,foundation_depth+.02F,
@@ -1924,7 +1924,7 @@ bool capture_growable_building_physical_bounds(
             local->authored_height,scale,variation.height_factor,
             document->provenance.starts_with("Metroplex metropolitan architecture "),
             (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document) ||
-                assets::photo_detached_houses::owns_lot(*document)));
+                assets::photo_building_sites::owns_lot(*document)));
         const auto ground = grounding.placement_height;
         float bottom = std::numeric_limits<float>::infinity(), top = -bottom;
         if (std::isfinite(local->min_y)) {
@@ -2085,14 +2085,14 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             }
         }
         if(layer==GrowableMeshLayer::FarBase) {
-            if((assets::piloti_house::owns_lot(*document) || assets::photo_detached_houses::owns_lot(*document)) &&
+            if((assets::piloti_house::owns_lot(*document) || assets::photo_building_sites::owns_lot(*document)) &&
                 building.lifecycle!=building::BuildingLifecycleState::UnderConstruction) {
                 const auto found=templates.appearance_far.find(appearance_key);
                 if(found!=templates.appearance_far.end())mesh=found->second;
                 else {
                     const auto resolved=assets::resolve_asset_appearance(*document,visual_seed);
-                    const auto distant=assets::photo_detached_houses::owns_lot(*document) ?
-                        assets::photo_detached_houses::distant_document(resolved.document) :
+                    const auto distant=assets::photo_building_sites::owns_lot(*document) ?
+                        assets::photo_building_sites::distant_document(resolved.document) :
                         assets::piloti_house::distant_document(resolved.document);
                     if(!build_asset_preview_mesh(asset_root,distant,mesh,error))return false;
                     templates.retain_appearance(templates.appearance_far,appearance_key,mesh);
@@ -2137,7 +2137,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             building_visual_variation(visual_seed,document->growable.use).height_factor,
             document->provenance.starts_with("Metroplex metropolitan architecture "),
             (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document) ||
-                assets::photo_detached_houses::owns_lot(*document)));
+                assets::photo_building_sites::owns_lot(*document)));
         const auto vertex_budget = growable_combined_body_vertex_budget(
             building_count, detail_focus.enabled);
         const auto append_body=[&]() {
@@ -2360,7 +2360,7 @@ bool build_growable_building_data_overlay_mesh(
             building_visual_variation(visual_seed,document->growable.use).height_factor,
             document->provenance.starts_with("Metroplex metropolitan architecture "),
             (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document) ||
-                assets::photo_detached_houses::owns_lot(*document)));
+                assets::photo_building_sites::owns_lot(*document)));
         const auto use = use_override.value_or(parcel->land_use);
         const auto use_index = std::min<std::size_t>(
             static_cast<std::size_t>(use), building::BuildingUseCount - 1U);
@@ -2488,8 +2488,8 @@ bool build_growable_building_gallery_range_mesh(
         if (repeated_street) parcel.footprint.rotation = row==0 ? 0.0 : std::numbers::pi;
         const auto gallery_seed = static_cast<std::uint64_t>((repeated_street ? local_index : asset_index) + 1U) *
             0x9E3779B97F4A7C15ULL;
-        const auto photo_index=asset.revision.revision>=2 ?
-            assets::photo_detached_houses::index(*display_document) : -1;
+        const auto photo_index=asset.revision.revision>=1 ?
+            assets::photo_building_sites::index(*display_document) : -1;
         const auto gallery_vertical=photo_index>=0 ? growable_authored_vertical_scale(2,1.F,1.F,
             building_visual_variation(gallery_seed,asset.document.growable.use).height_factor,false,true) : 1.F;
         if (!append_transformed(generated, mesh, parcel, 1.0F, 0.0F,

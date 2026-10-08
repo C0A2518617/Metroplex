@@ -150,7 +150,7 @@ struct ParcelLifeDressingContext {
     // forecourts and entrances within the bounded property instead.
     bool landscaped_backland = false;
     bool townhouse_vehicle_access = false; // opt-in only after a real curb opening is verified
-    int photo_detached_index = -1; // exact revision 2 of built-ins 37, 1, 38 or 43 owns its site
+    int photo_detached_index = -1; // complete photo sites: 37/1/38/43 revision 2+, 82/83 revision 1+
     std::optional<float> photo_detached_house_height{};
     bool piloti_frontage = false; // separate built-in 81 owns its complete site
     std::optional<float> piloti_house_height{};
