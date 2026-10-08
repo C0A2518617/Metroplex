@@ -1,0 +1,25 @@
+Test project /workspace/Metroplex/build/web-ui-release
+    Start  94: metroplex_kansa_building_rebuild_tests
+1/7 Test  #94: metroplex_kansa_building_rebuild_tests ...   Passed    0.32 sec
+    Start  96: metroplex_product_geometry_tests
+2/7 Test  #96: metroplex_product_geometry_tests .........   Passed    0.15 sec
+    Start 120: metroplex_asset_preview_tests
+3/7 Test #120: metroplex_asset_preview_tests ............   Passed    1.32 sec
+    Start 125: metroplex_asset_command_tests
+4/7 Test #125: metroplex_asset_command_tests ............   Passed    0.04 sec
+    Start 175: metroplex_photo_detached_review
+5/7 Test #175: metroplex_photo_detached_review ..........   Passed    0.33 sec
+    Start 176: metroplex_photo_palette_review
+6/7 Test #176: metroplex_photo_palette_review ...........   Passed    1.12 sec
+    Start 178: metroplex_direct_construction_tests
+7/7 Test #178: metroplex_direct_construction_tests ......   Passed    0.02 sec
+
+100% tests passed out of 7
+
+Label Time Summary:
+asset-builder    =   3.12 sec*proc (5 tests)
+cli              =   0.04 sec*proc (1 test)
+graphics         =   3.08 sec*proc (4 tests)
+regression       =   1.76 sec*proc (3 tests)
+
+Total Test time (real) =   3.29 sec

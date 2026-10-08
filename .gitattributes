@@ -56,3 +56,7 @@ docs/visual-reviews/photo-detached-2026-10-08/house-1-street-cpu.png -filter -di
 docs/visual-reviews/photo-detached-2026-10-08/house-38-street-cpu.png -filter -diff -merge -text
 docs/visual-reviews/photo-detached-2026-10-08/house-43-street-cpu.png -filter -diff -merge -text
 docs/visual-reviews/photo-palettes-2026-10-08/house-37-palettes-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/photo-palettes-2026-10-08/house-1-palettes-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/photo-palettes-2026-10-08/house-38-palettes-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/photo-palettes-2026-10-08/house-43-palettes-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/photo-palettes-2026-10-08/palette-street-comparison-cpu.jpg -filter -diff -merge -text

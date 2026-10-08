@@ -82,3 +82,14 @@ charcoal comparisons remain exact. This does not represent a shape change.
 The existing integrity checks retain all 78 untouched asset hashes and verify
 the eight exact historical revision-1/2 documents, including after catalog
 copy/move/reset. Geometry vertex budgets are unchanged.
+
+All 161 Linux-compatible CPU executables built. The aggregate CTest run has
+**165 passed, 13 failed and 1 unrun out of 179**, compared with **164 passed,
+13 failed and 1 unrun out of 178** at baseline `060a1a9`. The failing/unrun
+test names and statuses are identical; the new palette test is the sole added
+result. Existing failures concern station/parcel geometry fixtures and the
+runtime atlas path; the executable transfer validation needs the unavailable
+Windows executable. This is not a passing aggregate or native runtime acceptance.
+
+The [visual review and verification evidence](visual-reviews/photo-palettes-2026-10-08/README.md)
+includes per-house sheets, a matched street comparison and the full result logs.

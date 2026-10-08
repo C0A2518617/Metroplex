@@ -1,0 +1,15 @@
+house 37 photo-charcoal-37 target=52% observed=52.085% seed=2
+house 37 broad-warm-stone target=26% observed=25.945% seed=1
+house 37 broad-clay-taupe target=16% observed=15.915% seed=28
+house 37 broad-warm-white target=6% observed=6.055% seed=13
+house 1 photo-charcoal-1 target=64% observed=64.065% seed=1
+house 1 raised-navy-slate target=24% observed=23.635% seed=2
+house 1 raised-warm-gray target=12% observed=12.3% seed=27
+house 38 charcoal-white-loggia target=72% observed=72.115% seed=1
+house 38 loggia-steel-blue target=18% observed=17.99% seed=8
+house 38 loggia-greige target=10% observed=9.895% seed=4
+house 43 photo-charcoal-43 target=58% observed=58.335% seed=1
+house 43 lantern-umber-gray target=27% observed=26.77% seed=4
+house 43 lantern-midnight-blue target=15% observed=14.895% seed=2
+Maximum seed-dependent production position rounding=1.90734863e-06 m
+PASS:13 weighted palettes,80,000 deterministic samples,protected finishes,all3LOD geometry/UV,charcoal equivalence,saved colors,rotation,cache isolation,and identical-placement street comparison

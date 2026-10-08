@@ -1,0 +1,312 @@
+{
+  "renderer": "Blender Cycles CPU",
+  "native_dx12": false,
+  "geometry": "Exact exported production meshes; no renderer-side palette recoloring.",
+  "palette_manifest_sha256": "dd24df9cdf5231a0f90a099b76954688c4f858e490b55a34a7fdf998e9282f82",
+  "palette_manifest": {
+    "houses": [
+      {
+        "slot": 37,
+        "name": "Broad Charcoal Deck House",
+        "variants": [
+          {
+            "id": "photo-charcoal-37",
+            "name": "Photo charcoal",
+            "weight": 52,
+            "seed": 2,
+            "mesh_slot": "37-palette0"
+          },
+          {
+            "id": "broad-warm-stone",
+            "name": "Warm stone gray",
+            "weight": 26,
+            "seed": 1,
+            "mesh_slot": "37-palette1"
+          },
+          {
+            "id": "broad-clay-taupe",
+            "name": "Clay taupe",
+            "weight": 16,
+            "seed": 28,
+            "mesh_slot": "37-palette2"
+          },
+          {
+            "id": "broad-warm-white",
+            "name": "Warm white / oak",
+            "weight": 6,
+            "seed": 13,
+            "mesh_slot": "37-palette3"
+          }
+        ]
+      },
+      {
+        "slot": 1,
+        "name": "Raised Entry Charcoal House",
+        "variants": [
+          {
+            "id": "photo-charcoal-1",
+            "name": "Photo charcoal",
+            "weight": 64,
+            "seed": 1,
+            "mesh_slot": "1-palette0"
+          },
+          {
+            "id": "raised-navy-slate",
+            "name": "Navy slate / honey oak",
+            "weight": 24,
+            "seed": 2,
+            "mesh_slot": "1-palette1"
+          },
+          {
+            "id": "raised-warm-gray",
+            "name": "Warm gray / walnut",
+            "weight": 12,
+            "seed": 27,
+            "mesh_slot": "1-palette2"
+          }
+        ]
+      },
+      {
+        "slot": 38,
+        "name": "White Loggia Charcoal House",
+        "variants": [
+          {
+            "id": "charcoal-white-loggia",
+            "name": "Photo charcoal",
+            "weight": 72,
+            "seed": 1,
+            "mesh_slot": "38-palette0"
+          },
+          {
+            "id": "loggia-steel-blue",
+            "name": "Steel blue / white loggia",
+            "weight": 18,
+            "seed": 8,
+            "mesh_slot": "38-palette1"
+          },
+          {
+            "id": "loggia-greige",
+            "name": "Greige / white loggia",
+            "weight": 10,
+            "seed": 4,
+            "mesh_slot": "38-palette2"
+          }
+        ]
+      },
+      {
+        "slot": 43,
+        "name": "Lantern Gable House",
+        "variants": [
+          {
+            "id": "photo-charcoal-43",
+            "name": "Photo charcoal",
+            "weight": 58,
+            "seed": 1,
+            "mesh_slot": "43-palette0"
+          },
+          {
+            "id": "lantern-umber-gray",
+            "name": "Umber gray / warm timber",
+            "weight": 27,
+            "seed": 4,
+            "mesh_slot": "43-palette1"
+          },
+          {
+            "id": "lantern-midnight-blue",
+            "name": "Midnight blue / walnut",
+            "weight": 15,
+            "seed": 2,
+            "mesh_slot": "43-palette2"
+          }
+        ]
+      }
+    ],
+    "street": [
+      {
+        "slot": 37,
+        "x": -25,
+        "z": 0,
+        "seed": 1,
+        "charcoal_seed": 2,
+        "palette_id": "broad-warm-stone"
+      },
+      {
+        "slot": 1,
+        "x": -16.4,
+        "z": 1.6,
+        "seed": 2,
+        "charcoal_seed": 1,
+        "palette_id": "raised-navy-slate"
+      },
+      {
+        "slot": 38,
+        "x": -9.5,
+        "z": 2,
+        "seed": 3,
+        "charcoal_seed": 1,
+        "palette_id": "charcoal-white-loggia"
+      },
+      {
+        "slot": 43,
+        "x": -3.1,
+        "z": 2,
+        "seed": 4,
+        "charcoal_seed": 1,
+        "palette_id": "lantern-umber-gray"
+      },
+      {
+        "slot": 37,
+        "x": 5,
+        "z": 0,
+        "seed": 5,
+        "charcoal_seed": 2,
+        "palette_id": "photo-charcoal-37"
+      },
+      {
+        "slot": 1,
+        "x": 13.6,
+        "z": 1.6,
+        "seed": 6,
+        "charcoal_seed": 1,
+        "palette_id": "photo-charcoal-1"
+      },
+      {
+        "slot": 38,
+        "x": 20.5,
+        "z": 2,
+        "seed": 7,
+        "charcoal_seed": 1,
+        "palette_id": "charcoal-white-loggia"
+      },
+      {
+        "slot": 43,
+        "x": 26.9,
+        "z": 2,
+        "seed": 8,
+        "charcoal_seed": 1,
+        "palette_id": "lantern-midnight-blue"
+      }
+    ]
+  },
+  "variant_camera": {
+    "eye": [
+      16,
+      24,
+      15
+    ],
+    "target": [
+      0,
+      0,
+      4.5
+    ],
+    "orthographic_scale": 16
+  },
+  "street_camera": {
+    "eye": [
+      12,
+      60,
+      26
+    ],
+    "target": [
+      0,
+      0,
+      4
+    ],
+    "orthographic_scale": 64
+  },
+  "textures": {
+    "34": {
+      "source": "wall_mortar_light_01.png",
+      "sha256": "57a5c00c88fe58fe41d1fbcc2eaeea08a1cabf6a17099f2d5519c8c57898de79"
+    },
+    "42": {
+      "source": "../roads/ground_gravel_mixed_01.png",
+      "sha256": "9453aff1e5ab812015360c5e1dc8dfe8fb6bacafd27d21bf10e74e968d4dc6ca"
+    },
+    "88": {
+      "source": "wall_sprayed_mortar_japan_02.png",
+      "sha256": "4ce1d69d2b1960a45888a376b5b23ba9a03e9795514ba629dd9a49a0f1f082a6"
+    },
+    "122": {
+      "source": "japan_house_refine_siding_warmwhite_v01.png",
+      "sha256": "de1f9c84e2196278ff92eddc9fd2e7aef15ab7d035b108963b533321fa8119b6"
+    },
+    "123": {
+      "source": "japan_house_refine_siding_charcoal_v01.png",
+      "sha256": "1c6969618043da6167837d5ba8a2ef0118e2583176f4b250022fe1a8186edca3"
+    },
+    "124": {
+      "source": "japan_house_refine_door_oak_v01.png",
+      "sha256": "9038256c71ea8ff6c40453db59207bbce5387212daa96f82e323464ac7778abe"
+    }
+  },
+  "meshes": {
+    "house-1-palette0-compact.mesh": "ea8d3c95e88aa95c91edfd9afe07d8f81986e30fb424a55ea67d7844c8d4e766",
+    "house-1-palette0-far.mesh": "702157a76c464b930575dde1af264dbe92f70c3c3afe5e1d069b86a45bcfce17",
+    "house-1-palette0-near.mesh": "65325b0e53d2f6fa3e3c71eec8cc8aa6528f4cdb60d265f2534876125ebba9a9",
+    "house-1-palette1-compact.mesh": "3cef8ed5fce6c9ee04ff65aa7edced8a1fdbdb54885d7c8aa251b4a0d59a103d",
+    "house-1-palette1-far.mesh": "38ea15c8199ab0ac10e71cb419ba7f78e5f41c4a293193949442a464ab697474",
+    "house-1-palette1-near.mesh": "a625b5275be1fd69796ef30006d107b0aa8145e75c4167412c753f606b6fb38f",
+    "house-1-palette2-compact.mesh": "ca3bf829cbe00ec89a2dee2d3bea1fda2f118c27472b8ecdc610256b1ba72133",
+    "house-1-palette2-far.mesh": "b5f7ebc9acd7381b2a82e6400e22f0f9ba33193692dbda81ea18cd78770bed87",
+    "house-1-palette2-near.mesh": "fb524a8d94cd813a4dd6a76f5540e59bab506bab4ca20071a1633a2b05e3cc68",
+    "house-37-palette0-compact.mesh": "26509ad07f9313167507f1f4dc2f90ee1ec705d9f74e35ca922da29da0d8289b",
+    "house-37-palette0-far.mesh": "fd7c29e946eef54bf7a0c7aaa59254eab4df6dd570fab12330b838ec362aa17a",
+    "house-37-palette0-near.mesh": "ba3b5166f576f6a02664b0a53e51da1518710b0a65bc73939d62af2b950a2f01",
+    "house-37-palette1-compact.mesh": "6ca3c34d7a73f0ffe54216027ee3212a2354253c5c05ef227a499fe626cfa0c2",
+    "house-37-palette1-far.mesh": "647a8e9c3e737afdff0ba13f750112f00b140c441bc449e9c8fa30eefa7353f1",
+    "house-37-palette1-near.mesh": "35a4d5ce69cf6182ae6e2950530a7152619ae04c4a9da08c4068d55696a52113",
+    "house-37-palette2-compact.mesh": "d25c0057fa7a3af28d12a725a5b92a2f775ecbc6b64d1b2ff2b0c30bb44e5856",
+    "house-37-palette2-far.mesh": "e48e6121f5f6225994dc18957c92e06b84f013b0ea3a457673b8065639b5e617",
+    "house-37-palette2-near.mesh": "3a0c2149b0e8f1f7e81d33e5eca7ca2a4403cf786f9d5831315c2be72c97a4a7",
+    "house-37-palette3-compact.mesh": "ba38db2acc7bb9a2a654828ab16b7b9529b090689415c8c7fc88ed9af088bed9",
+    "house-37-palette3-far.mesh": "f60b937dab9f0c4ddfc478be971d8f4efab686f65f7aa16eae5198cb7c9f39e8",
+    "house-37-palette3-near.mesh": "db8cb67c640c09b9d4200c7de036afbd0110c45a32fd66b7c34c684695ebd43d",
+    "house-38-palette0-compact.mesh": "135485bf2da4cfe59b1ad0ab02e216b3f47daf3f966b4d3b9170904862d6195c",
+    "house-38-palette0-far.mesh": "02ab8c0af510956b8f80550a90e272714041483c52321b5b9365283bf99a1f2b",
+    "house-38-palette0-near.mesh": "3a656fc711bd714c6441324cb0d9017e5edc5b807fbadf1fc00cb86a5c46e559",
+    "house-38-palette1-compact.mesh": "33cf4e90efc08500c6216886c91d3c0ad1880a154b2fe74f23739b2a58a3cfd7",
+    "house-38-palette1-far.mesh": "2c9a2bf6ad2603cd4bc1344cb9c0f6876d16bfe45a23c673e40d6eebec61763b",
+    "house-38-palette1-near.mesh": "15aae7ecb0e6fbd1a6d0d46ef940c2fe2b84057fe3390f2e7cb489e1962b2a3e",
+    "house-38-palette2-compact.mesh": "3b6769c8277bedf616e3b90120b8a006516a9d77570da4e6b230bebd633e2bfb",
+    "house-38-palette2-far.mesh": "24b7388bb0cbf2440d488060347df126808b9ffeac698fa2d29b304ca9bf748b",
+    "house-38-palette2-near.mesh": "935737c86881046d7877088d4eefc4af4c338993759941a640e1764b5bccf972",
+    "house-43-palette0-compact.mesh": "fd134b6bce60a964031327212697ad9a545c31d56058f5ce730e3820252be6d0",
+    "house-43-palette0-far.mesh": "1bec85e0c83a4b8da351ce95d6ce73c315957c2e31afec0ab8dcdbe888050b36",
+    "house-43-palette0-near.mesh": "4c93cf1175565a75681874f60293f3c513958f63d1eef036287ba6f9e8e107a3",
+    "house-43-palette1-compact.mesh": "168e69aa6ee08825b8b9631534452029f8e3d313b1617abee4e33fd117b1ec75",
+    "house-43-palette1-far.mesh": "d9de9da61900a058bedd64d9667399ad8b6ef1a95110ecdf5cd4b01c7a535953",
+    "house-43-palette1-near.mesh": "4d2c351ffb9cc0da587d3b6a8a81445407b179246ea90e4c543f3eab77cc9adc",
+    "house-43-palette2-compact.mesh": "9539b61be34819c201e8d7d3a7df088b60adfc4d8cd5d5961e6ca294056120d2",
+    "house-43-palette2-far.mesh": "16b8247ec2fa86d144c74d5c8d92e7bb9a3176cee660999cb0ec65c246cbec9e",
+    "house-43-palette2-near.mesh": "057e347880267fd83330f39e3ddf6e14b8f978b67314fc3f2dc5476893f9e2fc",
+    "house-charcoal-street-near.mesh": "e4c6715fb9b7fc71db3acfce5cec4ccc3fe21d8ec06c78c73a7abc631a40f4b9",
+    "house-mixed-street-near.mesh": "f962ff5dbfeab7d9449f5885b593b28e4fa3a29fe2bbfee281ae45fe7896f3ba"
+  },
+  "images": {
+    "house-37-palette0-three-quarter-cpu.png": "90a8e6f97cfdc90d0c914c0a87c414090826e1b519888951d30bb019debab5e1",
+    "house-37-palette1-three-quarter-cpu.png": "e0eb124784181c30d75f79c9b8dd3f49befdeeec7758306c46a7e01698de440e",
+    "house-37-palette2-three-quarter-cpu.png": "c885e4c1b6af869f6fbae87018e411ae17c2d2213c033147b35037661f1c57f3",
+    "house-37-palette3-three-quarter-cpu.png": "8a5771ed5220d8643db62c488e38e247bc670c7ab84d1dd6ac4cf8ca63a88082",
+    "house-1-palette0-three-quarter-cpu.png": "4ac1ee817db2cb9014002ca4088589c79b87379edd412f38adfebfe19c4e4e5a",
+    "house-1-palette1-three-quarter-cpu.png": "cb91742a4870becdbf9d366b100188e9c7f2972decc3c129f40e5ec3ac1a203e",
+    "house-1-palette2-three-quarter-cpu.png": "61f9c8f2045f3836fc372b0226c7e1855e971988527e60378e596088dea3ff13",
+    "house-38-palette0-three-quarter-cpu.png": "0a0fd0e2a5bc023cd2c5eb5e3b9a8fbf8a70d5a350abbb80509fc6400c3ed817",
+    "house-38-palette1-three-quarter-cpu.png": "6fd7f0011e8aeba4d754cd51483f3957cfc13c598134d5033ec1baf505c789b4",
+    "house-38-palette2-three-quarter-cpu.png": "c5db98f4caf75a5b9a5d7610e00b09941a56689246c6f9bb1420afc9105e93ca",
+    "house-43-palette0-three-quarter-cpu.png": "ae9b212042eb805387fba82fe4fdcda372598dc875716ef8893301c41f4554d2",
+    "house-43-palette1-three-quarter-cpu.png": "9c2812fcd179547e7f45062fb3dcc454f0d348555aad87a8339b0446a0e0f56e",
+    "house-43-palette2-three-quarter-cpu.png": "50ed6416dcc86f37fec8014b2f75b07e650c513c5bfc38ec47994140869797de",
+    "palette-charcoal-street-cpu.png": "b411eac2b4d728ce84e7a3594b3e0c067664e285eeb11a6ca84157502ab5017e",
+    "palette-mixed-street-cpu.png": "4d0c9e732310addf1756c33cef3a0bf2f0dfda6607640d06d75deb7d2217bfa4",
+    "house-37-palettes-cpu.jpg": "8e94a6c8d7f9abbcf3b24da9755556d53466e7490fa2e3adf951efa03d1baaec",
+    "house-1-palettes-cpu.jpg": "5e9076d696f38469d08c1a4c592df77539c8d2c809d4f7a4a0dd942cad468b25",
+    "house-38-palettes-cpu.jpg": "2888250fce5c3416bae2a1c87a549dd955bc9b6f5b772dd260b125a94b141a38",
+    "house-43-palettes-cpu.jpg": "78c9f788598f3f604a052f19080eea14cc502eb68afa679e19221b024f3dbb8d",
+    "palette-street-comparison-cpu.jpg": "a8d13b4564ae71682b2bc16abac1348f0549c9e35f160c094255e84656faf43d"
+  },
+  "limitations": [
+    "CPU illustration of production geometry and material flags; Windows / DX12 unrun.",
+    "The existing CPU rig does not reproduce DX12 reflections or postprocessing."
+  ]
+}
