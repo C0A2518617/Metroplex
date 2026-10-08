@@ -551,6 +551,17 @@ int main(int argc,char** argv)try {
         limits.compact_facade_panels=false;limits.facade_detail_only=true;
         check(graphics::build_asset_preview_mesh(root,a.document,detail,&error,limits),error);
         inspect(full,h);inspect(compact,h);if(!detail.vertices.empty())inspect(detail,h);
+        if(h.slot==82) {
+            auto roof=a.document;
+            std::erase_if(roof.objects,[](const auto& o){return o.name.find("hipped roof course")==std::string::npos;});
+            graphics::RoadRenderMesh roof_mesh;graphics::AssetPreviewLimits roof_limits;
+            roof_limits.compact_facade_panels=true;
+            check(graphics::build_asset_preview_mesh(root,roof,roof_mesh,&error,roof_limits),error);
+            for(double z:{-3.0,-2.0,-1.0,.60,1.60,2.60}) {
+                const double y=headroom(roof_mesh,-.05,0,z-.02,.05,z+.02);
+                check(std::isfinite(y) && y>9.0 && y<10.0,"Compact retains continuous pitched roof surfaces");
+            }
+        }
         routes(full,h);
         check(full.indices.size()==compact.indices.size()+detail.indices.size(),"compact and detail complementary topology");
         check(full.vertices.size()<=20000 && compact.vertices.size()<10000,"body near/compact budgets");

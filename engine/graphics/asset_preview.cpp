@@ -297,9 +297,12 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                     }
                     return middle.x * middle.x + middle.z * middle.z;
                 };
+                // Thin pitched roof courses explicitly retain their top face.
                 // Inner court elevations face the void, not away from the
                 // asset origin. Authored local-face tags survive wing rotation.
-                const auto outward = object.name.ends_with(" [face +Z]") ? 0U :
+                const auto outward = object.name.ends_with(" [face +Y]") ? 4U :
+                    object.name.ends_with(" [face -Y]") ? 5U :
+                    object.name.ends_with(" [face +Z]") ? 0U :
                     object.name.ends_with(" [face -Z]") ? 1U :
                     face_distance(positive) >= face_distance(negative) ? positive : negative;
                 if (limits.facade_detail_only ? face == outward : face != outward) continue;

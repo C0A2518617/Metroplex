@@ -209,7 +209,7 @@ inline AssetDocument teal_document() {
     const float roof_angle=std::atan2(.84F,3.76F)*57.2957795F;
     for(float side:{-1.F,1.F})for(unsigned row=0;row<30;++row) {
         const float t=(float(row)+.5F)/30.F;
-        auto& strip=b.box("Site hipped roof course",{0,9.015F+t*.84F,-.30F+side*3.76F*(1-t)},
+        auto& strip=b.box("Site hipped roof course [face +Y]",{0,9.015F+t*.84F,-.30F+side*3.76F*(1-t)},
             {7.92F-2.F*t*2.8F,.065F,std::hypot(3.76F,.84F)/30.F},b.roof);
         strip.rotation_degrees[0]=side*roof_angle;
     }

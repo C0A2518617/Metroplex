@@ -399,7 +399,7 @@ int main() {
         for(unsigned id=1;id<=5;++id) require(materials[id]>0,"all five materials reach live actor mesh");
         const auto assets=assets::make_builtin_growable_buildings();
         assets::GrowableBuildingCatalog building_revisions;building_revisions.reset_to_builtins();
-        require(assets.size()==82 && building_revisions.size()==82,"replacement catalogue keeps82 selectable entries");
+        require(assets.size()==84 && building_revisions.size()==84,"append-only catalogue has84 selectable entries");
         auto geometry_assets=assets;
         // Keep the exact legacy roof UV, aperture and reference-taxonomy
         // regressions alive for revision1 buildings already present in saves.

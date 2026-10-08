@@ -66,3 +66,13 @@ docs/visual-reviews/older-neighborhood-2026-10-08/house-82-front-cpu.png -filter
 docs/visual-reviews/older-neighborhood-2026-10-08/house-82-three-quarter-cpu.png -filter -diff -merge -text
 docs/visual-reviews/older-neighborhood-2026-10-08/house-83-front-cpu.png -filter -diff -merge -text
 docs/visual-reviews/older-neighborhood-2026-10-08/house-83-three-quarter-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/house-82-compact-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/house-82-far-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/house-82-rear-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/house-83-compact-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/house-83-far-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/house-83-rear-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/older-modern-street-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/older-buildings-lod.jpg -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/older-buildings-review.jpg -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/older-modern-street.jpg -filter -diff -merge -text

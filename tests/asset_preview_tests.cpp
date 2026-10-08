@@ -369,7 +369,7 @@ int main() {
             preview_assets.push_back({previous,*legacy});
         }
     }
-    CHECK(builtins.size() == 82U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
+    CHECK(builtins.size() == 84U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     CHECK(builtins[42U].document.name == "Split Atrium Offices");
     CHECK(builtins[44U].document.name == "Two Tone Townhouse");
     CHECK(builtins[48U].document.name == "Business Street Slab");

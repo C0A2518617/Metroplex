@@ -77,12 +77,39 @@ lot using the canonical cost calculation. Save restoration of occupied compact
 lots checks the paid binding, matching UUID/revision/use, dimensions, scale and
 offset; demolition remnants remain reloadable. No save-schema change is needed.
 
-Near retains grout, lattice, service fixtures and props. Compact uses the existing
+Near retains grout, lattice, service fixtures and props. The final LOD review
+explicitly tags the hipped roof courses with `[face +Y]` so Compact retains their
+sloped top faces. The Near mesh is byte-identical before/after that face-selection
+fix. Compact uses the existing
 complementary facade/detail split and reduced shared props. Far drops fine
 equipment and household items, retaining large volumes, roof silhouette, primary
 window patches, cyan fascia and the open workshop bay. Fixed vertical dimensions
 keep fixtures aligned. Under-construction Far rendering retains the existing
 progressive proxy instead of the completed asset silhouette.
+
+## Geometry checks and production budgets
+
+Both pedestrian doors use full-size 2.08 m leaves, low thresholds and independent
+clear approaches. The mesh-triangle clipping test checks at least 2.0 m headroom
+along the selected entrance routes and slot82's balcony standing strip. Slot83's
+work-bay sweep reserves X=[-3.22,-.98] m from the interior to the street, with
+at least 2.40 m clearance, outside the folded gate and service conduit. Lower
+piers/partitions and continuous floor slabs support the upper mass. The garage
+is visually open; these checks do not create a traffic or vehicle parking route.
+
+|Production output|82 vertices / triangles|83 vertices / triangles|
+|---|---:|---:|
+|Near, including full-size shared props|19,976 / 10,472|13,972 / 7,324|
+|Compact, including reduced shared props|2,148 / 1,472|1,730 / 1,100|
+|Far box silhouette, props omitted|800 / 408|740 / 372|
+
+Near bodies alone are 19,524 and 13,636 vertices. Tests bound bodies below 20,000,
+Compact below 10,000, Far below 1,500 and shared props below 6,000 vertices.
+These are geometry checks, not measured frame-time budgets. Reference review
+images use seed2 for slot82 (`teal-reference`) and seed83 for slot83
+(`ochre-reference`); each is resolved through the production appearance selector.
+A 10,000-seed sample per building selected the reference appearances 8,174 and
+8,578 times, respectively, consistent with their authored 82% and 86% weights.
 
 ## Reproduction and acceptance boundary
 

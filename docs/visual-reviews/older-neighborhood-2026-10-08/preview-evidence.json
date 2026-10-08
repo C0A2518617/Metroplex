@@ -1,0 +1,53 @@
+{
+  "base_commit": "6b07324a2301afc9d8e2c90f3526b3180f45e4e5",
+  "renderer": "Blender Cycles CPU",
+  "native_dx12": false,
+  "reference_access": "Two transfer attempts failed per original. Parent-verified visual descriptions used; executor did not view original pixels. Parent owns source-photo acceptance.",
+  "reference_palette_seeds": {
+    "82": 2,
+    "83": 83
+  },
+  "catalog_count": 84,
+  "preserved_documents": 82,
+  "new_slots": [
+    82,
+    83
+  ],
+  "use": {
+    "82": "Commercial / Low; residential-looking upper floors are decorative",
+    "83": "Residential / Low; workshop-looking bay is decorative"
+  },
+  "assumptions": "Dimensions, hidden plans and secondary elevations. No exact era, building-code or real-world use claim. No vehicle or simulated driveway.",
+  "sha256": {
+    "house-37-compact.mesh": "e145d0b8da8250ca09ec4b30ea24c52435a4c18ff0d7d9d0813fd0ccd027ebd2",
+    "house-37-far.mesh": "7f5bee1f0936c0e323dded20b95ead57c88379072e25235aea94a14c7b9ec283",
+    "house-37-near.mesh": "05f8fff22e3eb24a44b0d103653b4e4fa706d4634fb3081e24f586a826504314",
+    "house-43-compact.mesh": "a7c7d685df6fb4206fba23ceb45773f0fc793559c07cf22f3eeed47fcfee395b",
+    "house-43-far.mesh": "d955512e67605200200f4f969bd89dd4142e4459c6498c5473b20d4fccb4afbc",
+    "house-43-near.mesh": "e25bf194fee9c269bb79d48b405af369e4e7641dedb9ce2c61945a9f63582697",
+    "house-82-compact.mesh": "ae68c1d0037d6f7198173ed02b8a9852dc0f5a62a3659726f463468c3943835e",
+    "house-82-far.mesh": "509fc83b3d6edada1633e260de22fa35925927bceecdc74b3fa434b1b558002f",
+    "house-82-near.mesh": "dc733a7b407c09f529cad5eb1deac2dcdbefa3ae67b0a7f035fa300d798899d4",
+    "house-83-compact.mesh": "47e5b5f56b3dc044246e575e7f98e0a88b8c7f3c9e72ff831a4553a20ea6ef30",
+    "house-83-far.mesh": "208d2c253ac66cc2f41748cabbd0fc147c22a21e0cfd41e80db205581aa1c068",
+    "house-83-near.mesh": "3740c40ff9c99da9e5d1e02b54384db7189913e388b9ea06b063143e53425b38",
+    "house-82-compact-cpu.png": "9c3f839a652acf00642436e69fa3ba5821c332c34960a0bcd1c6c778759d808b",
+    "house-82-far-cpu.png": "4d7120769a23f393a74b0f52d3323d565ba37462364aa4204704e614753035e8",
+    "house-82-front-cpu.png": "6e9f356da14c0d378a7d9c3ac69cac700d67a2cac4c3f35bd4b7726f0b06702d",
+    "house-82-rear-cpu.png": "324cb68b1eba91461546f1ba8af52228a7a9060c6a175a4912fe87857ebbf66e",
+    "house-82-three-quarter-cpu.png": "5c4edb93b0379adccbfb7372abb6b75bf8b835cf9403253a12b769a22f70c535",
+    "house-83-compact-cpu.png": "d858f9ffce64efa2aaf2031c71664c307d8dc1840963e686aa91adc87d638a0e",
+    "house-83-far-cpu.png": "0645ea04d4ec6bc67882e01e1b65b31e2b0d85eb1244862b7fc01679eb3f3a68",
+    "house-83-front-cpu.png": "dc2be1c686a2da0d3054ab9b9313b51a072efaa33c5638504d4576e5bf194a99",
+    "house-83-rear-cpu.png": "94b72a809332b947b8cc3fdad3276f930195861ec6273853b9b6bf6dd0da447f",
+    "house-83-three-quarter-cpu.png": "c0f3848555e2b1175eefee3581d51e7805ca505f737c775ab25ec51071842660",
+    "older-modern-street-cpu.png": "8793b24f68ae50a10c78de91191313009834319a839c9ac7041108dc0fea1125",
+    "older-buildings-lod.jpg": "79bcf3445107656a1fa432d40fe7d397b31302c9631b2553e1a0da7a5ad80100",
+    "older-buildings-review.jpg": "229c6677131abe00fac531ba98110a91231def880840873e45ada070726e6bd2",
+    "older-modern-street.jpg": "64dca6f780a315d04eb700eedf054ed58d677827f61ce663ffaafa611d49eb32",
+    "house-37.massetproj": "3cfe6639b7c77ec9c896b90ebc12ec17178f1228c4751f1d296f45785a455124",
+    "house-43.massetproj": "b197957ce40ad130224e1866e4a3f0b9ed3d9a16b4da33b92f8f773e7d4465b7",
+    "house-82.massetproj": "0fa8c6f0ff2e962e37709c3955ec5597a007d5011648193a7f1deb46290682b3",
+    "house-83.massetproj": "2f9e1629b30b07edfd0c802e4e523ad6ea3f76d7e6ce0a0d8ececf38652e199f"
+  }
+}
