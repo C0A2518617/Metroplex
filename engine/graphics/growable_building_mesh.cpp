@@ -2488,7 +2488,7 @@ bool build_growable_building_gallery_range_mesh(
         if (repeated_street) parcel.footprint.rotation = row==0 ? 0.0 : std::numbers::pi;
         const auto gallery_seed = static_cast<std::uint64_t>((repeated_street ? local_index : asset_index) + 1U) *
             0x9E3779B97F4A7C15ULL;
-        const auto photo_index=asset.revision.revision==2 ?
+        const auto photo_index=asset.revision.revision>=2 ?
             assets::photo_detached_houses::index(*display_document) : -1;
         const auto gallery_vertical=photo_index>=0 ? growable_authored_vertical_scale(2,1.F,1.F,
             building_visual_variation(gallery_seed,asset.document.growable.use).height_factor,false,true) : 1.F;

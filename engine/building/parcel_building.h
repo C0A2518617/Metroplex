@@ -414,9 +414,13 @@ public:
     std::uint64_t rebuild_dirty(std::span<const ParcelFormationInput> inputs,
         std::uint32_t maximum_chunks = 256);
     BuildingReference create_building(ParcelReference parcel, BuildingEntity prototype);
+    // Freeze this seed with the direct-placement ghost. Intervening growth
+    // must not change the palette when that preview is committed.
+    [[nodiscard]] std::uint64_t direct_building_variation_seed(const assets::AssetRevision& revision) const;
     BuildingReference create_direct_building(std::uint32_t chunk, regional::MunicipalityId municipality,
         const ParcelFootprint& footprint, transport::RoadSegmentId road,
-        const assets::AssetRevision& revision, double paid_cost, std::uint64_t tick);
+        const assets::AssetRevision& revision, double paid_cost, std::uint64_t tick,
+        std::uint64_t visual_seed = 0);
     // Fixture/import paths may author thousands of completed buildings at
     // once. Refreshing whole-city metrics after every insertion is quadratic;
     // this batch preserves create_building validation and refreshes once.

@@ -357,15 +357,17 @@ int main() {
     metroplex::assets::GrowableBuildingCatalog builtin_revisions;
     builtin_revisions.reset_to_builtins();
     auto preview_assets=builtins;
-    // Also compile the four archived geometries below. Their exact material,
-    // roof and aperture contracts still matter to saved revision1 buildings.
+    // Also compile both archived geometries below. Their exact material, roof
+    // and aperture contracts still matter to saved revision1/2 buildings.
     for(const std::size_t index:{1U,37U,38U,43U}) {
         const auto& current=builtins[index];
-        CHECK(current.revision.revision==2U);
-        const metroplex::assets::AssetRevision previous{current.revision.id,1U};
-        const auto* legacy=builtin_revisions.resolve(previous);
-        CHECK(legacy && legacy->id==current.document.id);
-        preview_assets.push_back({previous,*legacy});
+        CHECK(current.revision.revision==3U);
+        for(const std::uint64_t revision:{1U,2U}) {
+            const metroplex::assets::AssetRevision previous{current.revision.id,revision};
+            const auto* legacy=builtin_revisions.resolve(previous);
+            CHECK(legacy && legacy->id==current.document.id);
+            preview_assets.push_back({previous,*legacy});
+        }
     }
     CHECK(builtins.size() == 82U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     CHECK(builtins[42U].document.name == "Split Atrium Offices");
@@ -645,7 +647,7 @@ int main() {
     bool industrial_clerestory=false;
     std::array<bool, 3U> industrial_roof_palette_seen{};
     std::size_t rebuilt_buildings=0U;
-    std::size_t photo_houses=0U,archived_houses=0U;
+    std::size_t photo_houses=0U,archived_houses=0U,archived_photo_houses=0U;
     for (const auto& builtin : preview_assets) {
         const auto current=std::find_if(builtins.begin(),builtins.end(),[&](const auto& asset) {
             return asset.revision.id==builtin.revision.id;
@@ -654,8 +656,9 @@ int main() {
         const auto catalog_index=static_cast<std::size_t>(current-builtins.begin());
         const bool replaced_house=catalog_index==1U || catalog_index==37U ||
             catalog_index==38U || catalog_index==43U;
-        if(replaced_house && builtin.revision.revision==2U) {
-            ++photo_houses;
+        if(replaced_house && (builtin.revision.revision==2U || builtin.revision.revision==3U)) {
+            if(builtin.revision.revision==3U)++photo_houses;
+            else ++archived_photo_houses;
             const auto& doc=builtin.document;
             CHECK(metroplex::assets::validate(doc,&error));
             CHECK(doc.provenance.find("photo detached v2")!=std::string::npos &&
@@ -1889,9 +1892,10 @@ int main() {
     CHECK(medium_l_shaped_assets==0U);
     CHECK(medium_stepped_assets==0U); // Ordinary office walls no longer form tiered towers.
     CHECK(broad_high_density_assets==10U);
-    CHECK(photo_houses==4U && archived_houses==4U);
+    CHECK(photo_houses==4U && archived_houses==4U && archived_photo_houses==4U);
     // Original house taxonomy includes resolved revision1 specimens; the four
-    // selectable revision2 photo houses were compiled separately above.
+    // selectable revision3 and archived revision2 photo houses were compiled
+    // separately above.
     CHECK(pitched_low_residential==7U);
     CHECK(terrace_low_residential==1U && two_tone_low_residential==1U);
     CHECK(gable_low_residential==3U);

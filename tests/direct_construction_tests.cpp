@@ -9,8 +9,116 @@
 #include <numbers>
 #include <limits>
 #include <stdexcept>
+#include <set>
 using namespace metroplex;
 void require(bool value, const char* label) { if (!value) throw std::runtime_error(label); }
+void verify_photo_direct_variation(const assets::GrowableBuildingCatalog& catalog) {
+    for(const auto slot:assets::photo_detached_houses::indices) {
+        const auto id=assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot);
+        const auto asset=std::find_if(catalog.assets().begin(),catalog.assets().end(),
+            [&](const auto& candidate){return candidate.revision.id==id;});
+        require(asset!=catalog.assets().end(),"photo direct asset exists");
+        const auto spec=*building::direct_building_spec(*asset);
+        require(spec.revision.revision>=3 && spec.photo_palette_variation && spec.household_seed==slot,
+            "only current photo palettes opt into per-placement visual identity");
+        const auto* old_document=catalog.resolve({id,2});
+        require(old_document!=nullptr,"revision2 photo archive resolves");
+        const auto old_spec=*building::direct_building_spec({{id,2},*old_document});
+        require(!old_spec.photo_palette_variation && old_spec.completed_photo_detached==static_cast<int>(slot) &&
+            building::direct_building_variation_seed(old_spec,1)==slot &&
+            building::direct_building_variation_seed(old_spec,99)==slot,"revision2 retains fixed household seed");
+        require(old_spec.width==spec.width && old_spec.depth==spec.depth && old_spec.base_cost==spec.base_cost &&
+            old_spec.floors==spec.floors,"palette revision keeps dimensions floors and price");
+        require(!building::find_direct_building(catalog,building::direct_building_key({id,2})),
+            "archived charcoal revision is not an extra direct palette card");
+        const auto* original=catalog.resolve({id,1});
+        require(original!=nullptr,"revision1 photo archive resolves");
+        require(!building::direct_building_spec({{id,1},*original})->photo_palette_variation,
+            "original legacy house excluded from palette seed changes");
+
+        building::ParcelBuildingSystem sequence(1);sequence.set_growable_asset_catalog(&catalog);
+        std::set<std::uint64_t> seeds;std::set<std::string> appearances;
+        double residential_capacity=0;
+        for(unsigned i=0;i<24;++i) {
+            const auto seed=sequence.direct_building_variation_seed(spec.revision);
+            require(seed!=0 && seed==sequence.direct_building_variation_seed(spec.revision),
+                "palette seed read is deterministic and side-effect free");
+            const auto ref=sequence.create_direct_building(0,1,{30.*i,0,spec.width,spec.depth,0},1,
+                spec.revision,spec.base_cost,1);
+            require(ref.id && sequence.find(ref)->variation_seed==seed,"default direct placement uses next identity seed");
+            seeds.insert(seed);
+            const auto* appearance=assets::select_asset_appearance(asset->document,seed);
+            require(appearance!=nullptr,"weighted photo appearance selected");appearances.insert(appearance->id);
+            const auto& entity=*sequence.find(ref);
+            if(i==0)residential_capacity=entity.residential_capacity;
+            require(entity.residential_capacity==residential_capacity && entity.construction_cost==spec.base_cost &&
+                entity.floor_count==spec.floors,"palette leaves capacity price and floors unchanged");
+        }
+        require(seeds.size()==24 && appearances.size()>1,"repeated placements produce distinct seeds and multiple palettes");
+        require(sequence.validate_invariants(),"palette placements preserve parcel invariants");
+
+        // A genuine natural start advances the ID after the card/ghost freezes
+        // its seed; the paid building must still use the already shown palette.
+        building::ParcelBuildingSystem pending(1);pending.set_growable_asset_catalog(&catalog);
+        const auto frozen=pending.direct_building_variation_seed(spec.revision);
+        const auto ghost=assets::resolve_asset_appearance(asset->document,frozen);
+        std::array<building::ParcelFormationInput,1> formation{};
+        formation[0].use_explicit_candidates=true;
+        formation[0].candidates.push_back({{300,200,20,20,0},1,building::BuildingUse::Residential,1,1,1,0,
+            building::DevelopmentDensity::Low});
+        pending.rebuild_dirty(formation);
+        std::array<building::ParcelDevelopmentInput,1> growth{};
+        growth[0].demand.fill(1);growth[0].starter_bootstrap=true;
+        pending.tick(20,growth,true);
+        require(pending.buildings().size()==1 && pending.direct_building_variation_seed(spec.revision)!=frozen,
+            "natural growth advances prospective visual identity");
+        const auto before=pending.capture_persistent_state();
+        const auto next_seed=pending.direct_building_variation_seed(spec.revision);
+        const building::ParcelFootprint footprint{0,0,spec.width,spec.depth,.37};
+        int charges=0;
+        const auto commit=[&](bool paid) {
+            return building::commit_direct_building(pending,catalog,building::direct_building_key(spec.revision),
+                footprint,0,1,1,1,spec.base_cost,10000,40,[]{return true;},
+                [&](double cost){++charges;return paid && cost==spec.base_cost;},frozen);
+        };
+        require(!commit(false).id && pending.metrics().state_hash==before.metrics.state_hash &&
+            pending.direct_building_variation_seed(spec.revision)==next_seed,"failed payment consumes no palette identity");
+        const auto placed=commit(true);
+        require(placed.id && charges==2 && pending.find(placed)->variation_seed==frozen,
+            "commit retains frozen ghost seed after intervening natural growth");
+        const auto finished=assets::resolve_asset_appearance(asset->document,pending.find(placed)->variation_seed);
+        require(finished.id==ghost.id && assets::deterministic_hash(finished.document)==assets::deterministic_hash(ghost.document),
+            "ghost and committed material palette match exactly");
+        const auto built_state=pending.capture_persistent_state();
+        std::vector<std::uint8_t> encoded;building::ParcelBuildingPersistentState decoded;
+        require(persistence::encode_building_state(built_state,encoded) && persistence::decode_building_state(encoded,decoded),
+            "photo palette seed uses existing save format");
+        building::ParcelBuildingSystem loaded(1);
+        require(loaded.restore_persistent_state(decoded) && loaded.find(placed)->variation_seed==frozen,
+            "save load preserves selected palette seed");
+        require(loaded.restore_persistent_state(before) && !loaded.find(placed) &&
+            loaded.restore_persistent_state(built_state) && loaded.find(placed)->variation_seed==frozen,
+            "undo and redo preserve frozen palette identity");
+        auto archived=built_state;
+        for(auto& binding:archived.asset_bindings)if(binding.building_id==placed.id)binding.revision.revision=2;
+        for(auto& entity:archived.buildings)if(entity.id==placed.id)entity.variation_seed=slot;
+        archived.metrics.state_hash=0;
+        require(loaded.restore_persistent_state(archived) && loaded.find(placed)->variation_seed==slot &&
+            loaded.asset_binding(placed.id)->revision.revision==2,"existing revision2 seed and binding survive restore");
+    }
+    // The optional frozen seed cannot alter legacy or unrelated households.
+    for(const auto slot:std::array<std::size_t,3>{0,44,81}) {
+        const auto spec=*building::direct_building_spec(catalog.assets()[slot]);
+        require(!spec.photo_palette_variation,"unrelated asset remains outside palette feature");
+        building::ParcelBuildingSystem normal(1),frozen(1);
+        normal.set_growable_asset_catalog(&catalog);frozen.set_growable_asset_catalog(&catalog);
+        const building::ParcelFootprint footprint{0,0,spec.width,spec.depth,0};
+        const auto a=normal.create_direct_building(0,1,footprint,1,spec.revision,spec.base_cost,1);
+        const auto b=frozen.create_direct_building(0,1,footprint,1,spec.revision,spec.base_cost,1,123456);
+        require(a.id && b.id && normal.find(a)->variation_seed==frozen.find(b)->variation_seed,
+            "frozen seed override ignored for untouched assets");
+    }
+}
 int main() { try {
     for (const auto previous : {ui::UiControlId::RailStationLocal, ui::UiControlId::RailStationCentral,
         ui::UiControlId::RailStationSurface, ui::UiControlId::RailStationElevated,
@@ -45,6 +153,7 @@ int main() { try {
             state.category != ui::BuildCategory::Zoning,"stale rail/utility/zoning assists remain active");
     }
     assets::GrowableBuildingCatalog catalog; catalog.reset_to_builtins();
+    verify_photo_direct_variation(catalog);
     const auto house_asset = std::find_if(catalog.assets().begin(),catalog.assets().end(),[](const auto& a) {
         return a.revision.id == assets::make_test_asset_uuid(0x47524F5741424C45ULL+44ULL);
     });

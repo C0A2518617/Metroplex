@@ -1445,7 +1445,7 @@ static void replace_photo_detached_buildings(std::vector<PublishedBuildingAsset>
     // particular, do not grow old occupied parcels to the new site dimensions.
     for(const auto index:photo_detached_houses::indices) {
         auto document=photo_detached_houses::document(index);
-        assets[index]={{document.id,2U},std::move(document)};
+        assets[index]={{document.id,3U},std::move(document)};
     }
 }
 
@@ -1458,8 +1458,11 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
 void GrowableBuildingCatalog::reset_to_builtins() {
     assets_ = make_legacy_builtin_buildings();
     legacy_revisions_.clear();
-    for(const auto index:photo_detached_houses::indices)
+    for(const auto index:photo_detached_houses::indices) {
         legacy_revisions_.push_back(assets_[index]);
+        auto charcoal=photo_detached_houses::revision2_document(index);
+        legacy_revisions_.push_back({{charcoal.id,2U},std::move(charcoal)});
+    }
     replace_photo_detached_buildings(assets_);
     rebuild_revision_index();
 }

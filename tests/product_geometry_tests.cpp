@@ -403,13 +403,17 @@ int main() {
         auto geometry_assets=assets;
         // Keep the exact legacy roof UV, aperture and reference-taxonomy
         // regressions alive for revision1 buildings already present in saves.
+        // Compile the first photo geometry (revision2) alongside its palette
+        // revision as well, without adding either archive to selection.
         for(const std::size_t index:{1U,37U,38U,43U}) {
             const auto& current=assets[index];
-            require(current.revision.revision==2,"photo replacement publishes revision2");
-            const assets::AssetRevision previous{current.revision.id,1};
-            const auto* legacy=building_revisions.resolve(previous);
-            require(legacy && legacy->id==current.document.id,"archived house geometry remains resolvable");
-            geometry_assets.push_back({previous,*legacy});
+            require(current.revision.revision==3,"photo palette update publishes revision3");
+            for(const std::uint64_t revision:{1U,2U}) {
+                const assets::AssetRevision previous{current.revision.id,revision};
+                const auto* legacy=building_revisions.resolve(previous);
+                require(legacy && legacy->id==current.document.id,"archived house geometry remains resolvable");
+                geometry_assets.push_back({previous,*legacy});
+            }
         }
         {
             assets::GrowableBuildingCatalog anchor_catalog;anchor_catalog.reset_to_builtins();
@@ -480,13 +484,15 @@ int main() {
             }
         }
         unsigned detailed_references=0,frontage_references=0,lobby_references=0,rebuilt_references=0;
-        unsigned dedicated_small_shops=0,photo_references=0;
+        unsigned dedicated_small_shops=0,photo_references=0,archived_photo_references=0;
         for(const auto& asset:geometry_assets) {
             const auto& doc=asset.document;std::string error;
             require(assets::validate(doc,&error),error.c_str());
             if(doc.provenance.find("photo detached v2")!=std::string::npos) {
-                ++photo_references;
-                require(asset.revision.revision==2 && doc.growable.minimum_scale==1 &&
+                require(asset.revision.revision==2 || asset.revision.revision==3,"known photo-house revision");
+                if(asset.revision.revision==3)++photo_references;
+                else ++archived_photo_references;
+                require(doc.growable.minimum_scale==1 &&
                     doc.growable.maximum_scale==1 && doc.growable.use==assets::GrowableBuildingUse::Residential &&
                     doc.growable.density==assets::GrowableBuildingDensity::Low,
                     "photo houses retain fixed-size residential selection");
@@ -766,9 +772,9 @@ int main() {
                 require(cafe_canopy->position[1]+cafe_canopy->dimensions[1]*.5F<cafe_sign->position[1]-cafe_sign->dimensions[1]*.5F,"cafe fascia clear of canopy");
             }
         }
-        require(photo_references==4 && rebuilt_references==21 && dedicated_small_shops==2 &&
+        require(photo_references==4 && archived_photo_references==4 && rebuilt_references==21 && dedicated_small_shops==2 &&
             detailed_references==1 && frontage_references==1 && lobby_references==2,
-            "reference taxonomy: four photo houses, 21 generic rebuilds, two dedicated small shops, archived roof terrace, tenant frontage and two supported lobbies");
+            "reference taxonomy: four palette houses and four archived photo houses, 21 generic rebuilds, two dedicated small shops, archived roof terrace, tenant frontage and two supported lobbies");
         terrain::TerrainConfig config; config.fixture=terrain::TerrainFixture::Flat;
         config.water_level=-100;
         terrain::TerrainHeightfield ground(config);

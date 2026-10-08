@@ -220,22 +220,32 @@ int main() {
     GrowableBuildingCatalog empty_catalog;
     CHECK(empty_catalog.resolve({}) == nullptr);
     auto copied_catalog = growables;
+    // Palette updates keep their UUID and expose only revision3 in the picker;
+    // exact revision1/2 documents remain resolvable for existing saved bindings.
+    struct ArchivedHouse {std::size_t index;std::array<std::uint64_t,2> hashes;};
+    // Revision2 hashes captured from unmodified 060a1a9 before palette edits.
+    constexpr std::array<ArchivedHouse,4> archived_houses{{
+        {1U,{6387909984142891562ULL,5895486130984675465ULL}},
+        {37U,{14406818115872951891ULL,17101151481054151630ULL}},
+        {38U,{13062094649383375358ULL,4252795690468855582ULL}},
+        {43U,{16145363173018888701ULL,18137321280000089508ULL}}}};
+    for(const auto& archive:archived_houses) {
+        const auto current=growables.assets()[archive.index].revision;
+        CHECK(current.revision==3U && current.id==make_test_asset_uuid(0x47524F5741424C45ULL+archive.index));
+        for(std::size_t r=0;r<archive.hashes.size();++r) {
+            const AssetRevision previous{current.id,r+1U};
+            const auto* legacy=growables.resolve(previous);
+            const auto* copied_legacy=copied_catalog.resolve(previous);
+            CHECK(legacy && copied_legacy && legacy!=copied_legacy && validate(*legacy,&error));
+            CHECK(deterministic_hash(*legacy)==archive.hashes[r] && deterministic_hash(*copied_legacy)==archive.hashes[r]);
+            CHECK(std::none_of(growables.assets().begin(),growables.assets().end(),
+                [&](const auto& asset){return asset.revision==previous;}));
+        }
+    }
     auto moved_catalog = std::move(copied_catalog);
-    // Replacements keep their UUID and expose only revision2 in the picker;
-    // exact revision1 documents remain resolvable for existing saved bindings.
-    constexpr std::array<std::pair<std::size_t,std::uint64_t>,4> archived_houses{{
-        {1U,6387909984142891562ULL},{37U,14406818115872951891ULL},
-        {38U,13062094649383375358ULL},{43U,16145363173018888701ULL}}};
-    for(const auto [index,hash]:archived_houses) {
-        const auto current=growables.assets()[index].revision;
-        CHECK(current.revision==2U && current.id==make_test_asset_uuid(0x47524F5741424C45ULL+index));
-        const AssetRevision previous{current.id,1U};
-        const auto* legacy=growables.resolve(previous);
-        const auto* moved_legacy=moved_catalog.resolve(previous);
-        CHECK(legacy && moved_legacy && validate(*legacy,&error));
-        CHECK(deterministic_hash(*legacy)==hash && deterministic_hash(*moved_legacy)==hash);
-        CHECK(std::none_of(growables.assets().begin(),growables.assets().end(),
-            [&](const auto& asset){return asset.revision==previous;}));
+    for(const auto& archive:archived_houses)for(std::size_t r=0;r<archive.hashes.size();++r) {
+        const auto* legacy=moved_catalog.resolve({growables.assets()[archive.index].revision.id,r+1U});
+        CHECK(legacy && deterministic_hash(*legacy)==archive.hashes[r]);
     }
     for (std::size_t i = 0; i < growables.size(); ++i) {
         const auto revision = growables.assets()[i].revision;
@@ -249,9 +259,9 @@ int main() {
     moved_catalog.reset_to_builtins();
     for (const auto& asset : moved_catalog.assets())
         CHECK(moved_catalog.resolve(asset.revision) == &asset.document);
-    for(const auto [index,hash]:archived_houses) {
-        const auto* legacy=moved_catalog.resolve({growables.assets()[index].revision.id,1U});
-        CHECK(legacy && deterministic_hash(*legacy)==hash);
+    for(const auto& archive:archived_houses)for(std::size_t r=0;r<archive.hashes.size();++r) {
+        const auto* legacy=moved_catalog.resolve({growables.assets()[archive.index].revision.id,r+1U});
+        CHECK(legacy && deterministic_hash(*legacy)==archive.hashes[r]);
     }
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office}) {
         for (std::uint64_t seed = 0; seed < 64U; ++seed) {
@@ -267,7 +277,7 @@ int main() {
     for (std::size_t index=0;index<growables.size();++index) {
         const auto& asset=growables.assets()[index];
         const bool replaced_house=index==1U || index==37U || index==38U || index==43U;
-        CHECK(asset.revision.revision == (replaced_house?2U:1U) && validate(asset.document, &error));
+        CHECK(asset.revision.revision == (replaced_house?3U:1U) && validate(asset.document, &error));
         const auto use = asset.document.growable.use == GrowableBuildingUse::Residential ? 0U :
             asset.document.growable.use == GrowableBuildingUse::Commercial ? 1U :
             asset.document.growable.use == GrowableBuildingUse::Industrial ? 2U : 3U;
@@ -275,6 +285,21 @@ int main() {
         ++coverage[use][density];
     }
     for (const auto& uses : coverage) for (const auto count : uses) CHECK(count >= 2U);
+    for(const auto& archive:archived_houses) {
+        const auto& lot=growables.assets()[archive.index].document.growable;
+        bool current_selected=false;
+        for(std::uint64_t seed=0;seed<1024;++seed) {
+            const auto selected=growables.select(lot.use,lot.density,lot.level,
+                lot.footprint_width,lot.footprint_depth,seed);
+            CHECK(selected.has_value());
+            for(const auto& photo:archived_houses) {
+                if(selected->revision.id==growables.assets()[photo.index].revision.id)
+                    CHECK(selected->revision.revision==3U && selected->scale==1.F);
+            }
+            current_selected|=selected->revision==growables.assets()[archive.index].revision;
+        }
+        CHECK(current_selected);
+    }
     const auto selected = growables.select(GrowableBuildingUse::Office,
         GrowableBuildingDensity::Medium, 2U, 7.0F, 9.0F, 42U);
     const auto repeated = growables.select(GrowableBuildingUse::Office,

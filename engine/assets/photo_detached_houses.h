@@ -3,6 +3,7 @@
 #include "engine/assets/photo_house_1.h"
 #include "engine/assets/photo_house_38.h"
 #include "engine/assets/photo_house_43.h"
+#include "engine/assets/photo_detached_palettes.h"
 #include <array>
 #include <cmath>
 
@@ -10,7 +11,7 @@ namespace metroplex::assets::photo_detached_houses {
 inline constexpr std::array<std::size_t,4> indices{37,1,38,43};
 inline constexpr std::array<std::array<double,2>,4> footprints{{
     {9.2,13.4},{6.4,10.2},{5.8,9.4},{5.4,9.4}}};
-// Only revision-2 documents carry this provenance and fixed, complete site.
+// Revision-2 and later documents carry this provenance and fixed, complete site.
 // Archived revision-1 geometry retains its original dimensions and fitting.
 inline int index(const AssetDocument& doc) {
     if(doc.asset_type!=AssetBuilderType::Building ||
@@ -26,7 +27,7 @@ inline int index(const AssetDocument& doc) {
     return -1;
 }
 inline bool owns_lot(const AssetDocument& doc) { return index(doc)>=0; }
-inline AssetDocument document(std::size_t slot) {
+inline AssetDocument revision2_document(std::size_t slot) {
     switch(slot) {
     case 37:return photo_house_37::document();
     case 1:return photo_house_1::document();
@@ -34,6 +35,11 @@ inline AssetDocument document(std::size_t slot) {
     case 43:return photo_house_43::document();
     default:return {};
     }
+}
+inline AssetDocument document(std::size_t slot) {
+    auto doc=revision2_document(slot);
+    if(index(doc)>=0)photo_detached_palettes::apply(doc,slot);
+    return doc;
 }
 inline AssetDocument distant_document(const AssetDocument& doc) {
     switch(index(doc)) {

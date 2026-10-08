@@ -6,6 +6,11 @@ house81 Charcoal Piloti House are preserved, along with the other 76 untouched
 AssetDocuments. This is an exterior asset update; no luxury/economy feature or
 new save field is introduced.
 
+The later [individual palette update](photo_detached_palettes.md) publishes
+revision 3 with the same geometry and dimensions, retains revision 2 for
+existing charcoal buildings, and adds stable per-placement color selection.
+The images and geometry validation below document the revision-2 delivery.
+
 |Reference order|Slot / old name|New name|Revision-1 footprint|Revision-2 complete lot|
 |---|---|---|---|---|
 |IMG_3412.JPG|37 / Compact Hipped House|Broad Charcoal Deck House|5.4 × 6.8 m|9.2 × 13.4 m|
@@ -65,19 +70,21 @@ new image texture, shader or draw pass is required. Doors/windows occupy actual
 wall apertures. Roof/weather closures, porch surfaces and overlapping floor
 edges were refined after CPU renders exposed accidental black seams.
 
-Published revisions are **2**, while editable `AssetDocument.revision` remains
-**0**, as required by the existing builder validation contract. UUIDs and slots
-are unchanged. `GrowableBuildingCatalog::resolve()` retains the exact four
-revision-1 documents in a separate archive; those historical revisions are not
+The geometry delivery published revision **2**; the current palette update is
+revision **3**, while editable `AssetDocument.revision` remains **0**, as required
+by the existing builder validation contract. UUIDs and slots are unchanged.
+`GrowableBuildingCatalog::resolve()` retains the exact four revision-1 and four
+revision-2 documents in a separate archive; those historical revisions are not
 extra palette or natural-growth entries. Existing saved bindings keep their
-original mesh, scale, offsets and footprint. They are never silently enlarged
-to the new lot sizes. The revision-2 key gives geometry caches a distinct input.
+original mesh, appearance, scale, offsets and footprint. They are never silently
+enlarged to the new lot sizes. Published revision keys distinguish cached content.
 
 ## Placement, props and LOD
 
 The new complete sites use scale 1 only. Natural selection rejects smaller
 sites and uses the normal fitted occupancy on larger parcels. Direct placement
-uses the canonical dimensions above, offset 0, and saved seed equal to the slot.
+uses the canonical dimensions above and offset 0. Revision 2 saved the slot as
+its seed; revision 3 freezes a per-placement seed as described in the palette update.
 Price comes from `direct_building_spec()`'s existing floor-area formula; the
 existing Low residential simulation default of two floors remains unchanged,
 including for the three-storey exterior silhouettes. No independent UI pricing

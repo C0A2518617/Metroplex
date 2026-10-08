@@ -174,7 +174,7 @@ void catalog_and_archives(const assets::GrowableBuildingCatalog& catalog) {
     }
     for(const auto& h:houses) {
         const auto& a=catalog.assets()[h.slot];
-        check(a.revision.revision==2 && a.document.revision==0,"published revision2 with editable revision0");
+        check(a.revision.revision==3 && a.document.revision==0,"published revision3 with editable revision0");
         check(assets::photo_detached_houses::index(a.document)==static_cast<int>(h.slot),"distinct completed-lot identity");
         const auto* legacy=catalog.resolve({a.revision.id,1});
         check(legacy && assets::deterministic_hash(*legacy)==original_hashes[h.slot],"archived revision1 exact original document");
@@ -241,12 +241,12 @@ void natural_selection(const assets::GrowableBuildingCatalog& catalog,const Hous
     for(std::uint64_t seed=0;seed<1024;++seed) {
         const auto pick=catalog.select(assets::GrowableBuildingUse::Residential,assets::GrowableBuildingDensity::Low,1,h.width,h.depth,seed);
         if(pick && pick->revision.id==id) {
-            check(pick->scale==1 && pick->revision.revision==2,"natural growth uses full-size replacement revision2");reachable=true;
+            check(pick->scale==1 && pick->revision.revision==3,"natural growth uses full-size replacement revision3");reachable=true;
         }
         for(const auto shape:std::array<std::array<float,2>,3>{{{h.width-.05F,h.depth},{h.width,h.depth-.05F},{20,20}}}) {
             const auto choice=catalog.select(assets::GrowableBuildingUse::Residential,assets::GrowableBuildingDensity::Low,1,shape[0],shape[1],seed);
             if(choice)for(const auto& other:houses)if(choice->revision.id==catalog.assets()[other.slot].revision.id)
-                check(choice->revision.revision==2,"archived geometry excluded from natural selection");
+                check(choice->revision.revision==3,"archived geometry excluded from natural selection");
             if(shape[0]<h.width || shape[1]<h.depth)check(!choice || choice->revision.id!=id,"too-small lot cannot shrink completed site");
         }
     }
@@ -280,7 +280,7 @@ void natural_fitted_mesh(const assets::GrowableBuildingCatalog& catalog,const Ho
     // bind_asset path used by natural development.
     world.set_growable_asset_catalog(&catalog);
     check(ref.id!=0 && world.asset_binding(ref.id) && world.asset_binding(ref.id)->revision==expected,
-        "natural binding path selects revision2");
+        "natural binding path selects revision3");
     const auto binding=*world.asset_binding(ref.id);
     check(binding.scale==1 && !binding.player_placed,"natural binding remains full-size and unpinned");
     const auto fitted=building::fitted_building_occupancy_footprint(footprint,h.width,h.depth,

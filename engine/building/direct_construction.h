@@ -21,6 +21,7 @@ struct DirectBuildingSpec {
     bool completed_townhouse = false;
     bool completed_piloti = false;
     int completed_photo_detached = -1; // actual built-in slot, not an ordinal
+    bool photo_palette_variation = false; // revision 3+ weighted photo materials only
     float offset_x = 0, offset_z = 0;
     std::uint64_t household_seed = 0;
 };
@@ -69,7 +70,7 @@ inline std::optional<DirectBuildingSpec> direct_building_spec(const assets::Publ
         // parking storey does not introduce a new capacity/save parameter.
     }
     const auto photo_index=assets::photo_detached_houses::index(asset.document);
-    if (photo_index>=0 && asset.revision.revision==2 && asset.revision.id==asset.document.id &&
+    if (photo_index>=0 && asset.revision.revision>=2 && asset.revision.id==asset.document.id &&
         s.use==BuildingUse::Residential && s.density==DevelopmentDensity::Low &&
         m.minimum_scale==1 && m.maximum_scale==1) {
         // Canonical complete sites are reserved at original scale. Older saved
@@ -78,6 +79,7 @@ inline std::optional<DirectBuildingSpec> direct_building_spec(const assets::Publ
             if (assets::photo_detached_houses::indices[i]!=static_cast<std::size_t>(photo_index))continue;
             const auto dimensions=assets::photo_detached_houses::footprints[i];
             s.completed_photo_detached=photo_index;
+            s.photo_palette_variation=asset.revision.revision>=3 && asset.document.appearances.size()>1;
             s.width=dimensions[0];s.depth=dimensions[1];
             s.household_seed=static_cast<std::uint64_t>(photo_index);
             break;
@@ -88,6 +90,21 @@ inline std::optional<DirectBuildingSpec> direct_building_spec(const assets::Publ
     // Runtime applies the existing difficulty/event/economy multipliers once.
     s.base_cost = s.width * s.depth * .55 * s.floors * (1.0 + double(s.density) * .35);
     return s;
+}
+// The same pure identity function is used at card selection and by callers
+// which place immediately. Revision 1/2 and every other asset keep their seeds.
+inline std::uint64_t direct_building_variation_seed(const DirectBuildingSpec& spec,
+    BuildingId next_building_id) noexcept {
+    if(!spec.photo_palette_variation)return spec.household_seed;
+    const auto mix=[](std::uint64_t value) {
+        value+=0x9E3779B97F4A7C15ULL;
+        value=(value^(value>>30U))*0xBF58476D1CE4E5B9ULL;
+        value=(value^(value>>27U))*0x94D049BB133111EBULL;
+        return value^(value>>31U);
+    };
+    auto seed=mix(next_building_id^0x50484F544F50414CULL);
+    for(const auto word:spec.revision.id.words)seed=mix(seed^word);
+    return seed ? seed : 1U; // zero has legacy fallback semantics in create_building
 }
 inline std::optional<DirectBuildingSpec> find_direct_building(
     const assets::GrowableBuildingCatalog& catalog, const std::string& key) {
@@ -102,7 +119,7 @@ BuildingReference commit_direct_building(ParcelBuildingSystem& world,
     const assets::GrowableBuildingCatalog& catalog, const std::string& key,
     const ParcelFootprint& footprint, std::uint32_t chunk, regional::MunicipalityId municipality,
     transport::RoadSegmentId road, double multiplier, double quoted_cost, double cash,
-    std::uint64_t tick, Validate&& validate, Charge&& charge) {
+    std::uint64_t tick, Validate&& validate, Charge&& charge, std::uint64_t visual_seed=0) {
     const auto spec = find_direct_building(catalog, key);
     if (!spec || !std::isfinite(multiplier) || multiplier <= 0) return {};
     const double cost = spec->base_cost * multiplier;
@@ -110,7 +127,7 @@ BuildingReference commit_direct_building(ParcelBuildingSystem& world,
         std::abs(cost - quoted_cost) > 1e-6 || cash + 1e-6 < cost ||
         footprint.width != spec->width || footprint.depth != spec->depth || !validate()) return {};
     auto staged = world;
-    const auto result = staged.create_direct_building(chunk, municipality, footprint, road, spec->revision, cost, tick);
+    const auto result = staged.create_direct_building(chunk, municipality, footprint, road, spec->revision, cost, tick, visual_seed);
     if (!result.id || !charge(cost)) return {};
     static_assert(std::is_nothrow_move_assignable_v<ParcelBuildingSystem>);
     world = std::move(staged);

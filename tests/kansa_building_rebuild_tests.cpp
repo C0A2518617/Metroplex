@@ -151,16 +151,19 @@ int main() {
             require(valid,d.name+": "+validation_error);
             require(catalog[i].revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+i),"stable asset ID");
             const bool replaced_house=i==1U || i==37U || i==38U || i==43U;
-            require(catalog[i].revision.revision==(replaced_house?2U:1U),"expected immutable published revision");
+            require(catalog[i].revision.revision==(replaced_house?3U:1U),"expected immutable published revision");
             if(replaced_house) {
-                const auto* previous=revisions.resolve({catalog[i].revision.id,1});
-                require(previous!=nullptr && previous->id==d.id,"replaced house retains original revision");
-                require(d.provenance.find("photo detached v2")!=std::string::npos &&
-                    previous->provenance.find("photo detached v2")==std::string::npos,
-                    "new photo geometry and original Kansa-exempt house remain distinct");
-                auto original=*previous;assets::rebuild_kansa_building(original,i);
-                require(assets::deterministic_hash(original)==assets::deterministic_hash(*previous),
-                    "archived approved model remains an exact Kansa no-op");
+                require(d.provenance.find("photo detached v2")!=std::string::npos,
+                    "palette revision retains the completed photo-house geometry contract");
+                for(const std::uint64_t revision:{1U,2U}) {
+                    const auto* previous=revisions.resolve({catalog[i].revision.id,revision});
+                    require(previous!=nullptr && previous->id==d.id,"replaced house retains both saved revisions");
+                    require((previous->provenance.find("photo detached v2")!=std::string::npos)==(revision==2U),
+                        "original legacy and first photo-house revisions remain distinct");
+                    auto original=*previous;assets::rebuild_kansa_building(original,i);
+                    require(assets::deterministic_hash(original)==assets::deterministic_hash(*previous),
+                        "archived approved model remains an exact Kansa no-op");
+                }
             }
             const bool dedicated_shop=i==8U || i==9U;
             require(d.provenance.starts_with("Metroplex kansa architecture rebuild ")==

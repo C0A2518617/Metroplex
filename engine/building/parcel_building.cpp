@@ -59,7 +59,7 @@ bool valid_parcel_record(const ParcelRecord& parcel, std::size_t chunk_count, do
         const bool photo=parcel.footprint.width==size[0] && parcel.footprint.depth==size[1] &&
             std::abs(parcel.area-size[0]*size[1])<1e-8 && parcel.land_use==BuildingUse::Residential &&
             (parcel.building.id==0 || (binding && binding->player_placed &&
-                binding->revision.id==id && binding->revision.revision==2 && binding->scale==1.F &&
+                binding->revision.id==id && binding->revision.revision>=2 && binding->scale==1.F &&
                 binding->offset_x==0.F && binding->offset_z==0.F));
         if(photo)minimum_area=std::min(minimum_area,size[0]*size[1]);
     }
@@ -730,10 +730,16 @@ BuildingReference ParcelBuildingSystem::create_building(ParcelReference parcel_r
     if (!defer_metric_refresh_) refresh_metrics(); return parcel->building;
 }
 
+std::uint64_t ParcelBuildingSystem::direct_building_variation_seed(const assets::AssetRevision& revision) const {
+    if(!growable_assets_)return 0;
+    const auto spec=find_direct_building(*growable_assets_,direct_building_key(revision));
+    return spec ? building::direct_building_variation_seed(*spec,next_building_id_) : 0;
+}
+
 BuildingReference ParcelBuildingSystem::create_direct_building(std::uint32_t chunk,
     regional::MunicipalityId municipality, const ParcelFootprint& footprint,
     transport::RoadSegmentId road, const assets::AssetRevision& revision,
-    double paid_cost, std::uint64_t tick) {
+    double paid_cost, std::uint64_t tick, std::uint64_t visual_seed) {
     if (!growable_assets_ || chunk >= dirty_chunks_.size() || municipality == 0 ||
         !std::isfinite(footprint.center_x) || !std::isfinite(footprint.center_z) ||
         !std::isfinite(footprint.rotation) || !std::isfinite(paid_cost) || paid_cost <= 0) return {};
@@ -767,7 +773,8 @@ BuildingReference ParcelBuildingSystem::create_direct_building(std::uint32_t chu
     entity.industrial_capacity = entity.floor_area * entity.use_shares[2] / 55.0;
     entity.office_capacity = entity.floor_area * entity.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 38.0;
     entity.employment_capacity = entity.commercial_capacity + entity.industrial_capacity + entity.office_capacity;
-    entity.variation_seed = spec->household_seed;
+    entity.variation_seed = spec->photo_palette_variation && visual_seed!=0 ? visual_seed :
+        building::direct_building_variation_seed(*spec,next_building_id_);
     entity.lifecycle = BuildingLifecycleState::Active; entity.construction_cost = paid_cost;
     entity.construction_started_tick = tick; entity.last_tenant_conversion_tick = tick;
     const auto result = create_building({parcel.id, parcel.generation}, entity);
