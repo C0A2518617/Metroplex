@@ -39,6 +39,7 @@ inline AssetDocument document() {
     const auto led=material("Porch LED","",{1,.79F,.49F,1},.5F); doc.materials[led].emission=.6F;
     const auto roof=material("Roof waterproofing","",{.25F,.28F,.29F,1});
     const auto gravel=material("Dark aggregate","",{.28F,.30F,.28F,1});
+    const auto loggia=material("Recessed loggia lining","",{.075F,.085F,.095F,1},.94F);
     const auto box=[&](std::string name,std::array<float,3> p,std::array<float,3> size,std::uint16_t mat,
         std::array<std::uint32_t,3> count=std::array<std::uint32_t,3>{1,1,1},
         std::array<float,3> spacing=std::array<float,3>{0,0,0}) {
@@ -72,7 +73,7 @@ inline AssetDocument document() {
         box("Piloti residential floor front",{0,y,1.23F},{5.56F,.24F,5.72F},concrete);
         box("Piloti stair floor east strip",{2.315F,y,-2.93F},{.93F,.24F,2.60F},concrete);
         box("Piloti stair floor west strip",{-2.215F,y,-2.93F},{1.13F,.24F,2.60F},concrete);
-        box("Piloti stair rear landing",{-.57F,y,-4.08F},{3.58F,.24F,.30F},concrete);
+        box("Piloti stair rear landing",{.10F,y,-4.08F},{3.50F,.24F,.30F},concrete);
         box("Piloti balcony deck",{0,y+.13F,3.19F},{4.94F,.025F,1.72F},concrete);
         box("Piloti front floor fascia",{0,y,4.08F},{y>4.F?4.76F:5.56F,.24F,.16F},wall);
     }
@@ -117,38 +118,73 @@ inline AssetDocument document() {
     box("Piloti pedestrian entry door",{-1.98F,1.16F,-1.69F},{.88F,2.04F,.06F},oak);
     box("Domestic piloti entry pull",{-1.65F,1.16F,-1.64F},{.026F,.40F,.04F},silver);
     box("Street entrance threshold",{-1.98F,.145F,-1.51F},{.94F,.03F,.26F},concrete);
-    // Compact U flights, 18 x 169--176 mm rises, 250 mm goings, 0.95 m clear
-    // width. Same geometry connects each level; hidden arrangement is assumed.
+    // Open U flights: thin treads on paired sloping stringers. Solid stacks
+    // below each upper tread would intrude into the lower flight's headroom.
+    // 18 rises, 250 mm goings, 950 mm clear tread width; assumed hidden plan.
     for(const auto flight:std::array<std::array<float,2>,2>{{{.13F,3.17F},{3.30F,3.04F}}}) {
-        const float base=flight[0],rise=flight[1],half=rise*.5F;
+        const float base=flight[0],rise=flight[1],half=rise*.5F,step=rise/18.F;
         for(int i=0;i<9;++i) {
-            const float h=float(i+1)*rise/18.F;
-            box("Piloti rear stair lower tread",{-1.52F+float(i)*.25F,base+h*.5F,-2.25F},{.25F,h,.95F},concrete);
-            box("Piloti rear stair upper tread",{.48F-float(i)*.25F,base+half+h*.5F,-3.38F},{.25F,h,.95F},concrete);
+            const float h=float(i+1)*step;
+            box("Piloti rear stair lower tread",{-1.525F+float(i)*.25F,base+h-.035F,-2.25F},{.25F,.07F,.95F},concrete);
+            box("Piloti rear stair upper tread",{.475F-float(i)*.25F,base+half+h-.035F,-3.38F},{.25F,.07F,.95F},concrete);
         }
-        box("Piloti stair turning landing",{1.205F,base+half-.06F,-2.81F},{1.20F,.12F,2.08F},concrete);
-        box("Piloti stair landing support",{1.70F,base+(half-.06F)*.5F,-2.81F},{.14F,half-.06F,2.08F},interior);
+        const float length=std::hypot(2.25F,half),angle=std::atan2(half,2.25F)*57.2957795F;
+        for(float z:{-2.69F,-1.81F,-3.82F,-2.94F}) {
+            const bool upper=z<-2.8F;
+            box("Piloti sloping stair stringer",{-.525F,base+(upper?half:0.F)+(step+half)*.5F-.11F,z},
+                {length,.08F,.065F},silver);
+            doc.objects.back().rotation_degrees[2]=upper?-angle:angle;
+        }
+        box("Piloti stair turning landing",{1.20F,base+half-.06F,-2.81F},{1.20F,.12F,2.08F},concrete);
+        // The support is beyond the walking platform (east), not a solid
+        // box suspended over the lower flight's landing.
+        box("Piloti stair landing edge beam",{2.175F,base+half-.09F,-2.81F},{.75F,.18F,2.08F},silver);
+        box("Piloti stair landing side support",{2.48F,base+(half-.18F)*.5F,-2.81F},{.14F,half-.18F,2.08F},interior);
         box("Domestic piloti stair landing guard",{1.78F,base+half+.53F,-2.81F},{.04F,1.06F,2.08F},silver);
-        box("Domestic piloti stair inner guard",{-.50F,base+half+1.10F,-2.81F},{2.30F,.04F,.04F},silver);
-        doc.objects.back().rotation_degrees[2]=-34.1F;
+        for(float z:{-2.76F,-2.89F}) {
+            const bool upper=z<-2.8F;
+            box("Domestic piloti sloping stair handrail",{-.525F,base+(upper?half:0.F)+(step+half)*.5F+.92F,z},
+                {length,.04F,.04F},silver);
+            doc.objects.back().rotation_degrees[2]=upper?-angle:angle;
+            for(int i:{0,4,8}) {
+                const float x=upper?.475F-float(i)*.25F:-1.525F+float(i)*.25F;
+                box("Domestic piloti stair guard post",{x,base+(upper?half:0.F)+float(i+1)*step+.45F,z},
+                    {.03F,.90F,.03F},silver);
+            }
+        }
     }
     // Living-room fronts are behind the balconies; four real glass leaves and
     // independent tracks, gaskets and handles establish the recess depth.
-    const auto glazing=[&](float base,float z) {
-        box("Piloti front room header",{0,base+2.54F,z},{5.10F,.76F,.22F},interior);
-        for(float x:{-2.41F,2.41F})box("Piloti front room jamb pier",{x,base+1.08F,z},{.30F,2.16F,.22F},interior);
+    const auto glazing=[&](float base,float z,bool upper=false) {
+        const float pitch=upper?.95F:1.11F,height=upper?2.04F:2.15F;
+        const float opening=4.F*pitch+.10F;
+        const auto back_wall=upper?loggia:interior;
+        box("Piloti front room header",{0,base+height+(2.92F-height)*.5F,z},
+            {5.10F,2.92F-height,.22F},back_wall);
+        const float pier_width=(5.10F-opening)*.5F;
+        for(float sign:{-1.F,1.F})box("Piloti front room jamb pier",
+            {sign*(2.55F-pier_width*.5F),base+height*.5F,z},{pier_width,height,.22F},back_wall);
         for(int i=0;i<4;++i) {
-            const float x=-1.665F+float(i)*1.11F,zz=z+.045F+float(i%2)*.035F;
-            box("Piloti living glass leaf",{x,base+1.075F,zz},{1.055F,2.05F,.028F},glass);
-            for(float xx:{x-.54F,x+.54F})box("Piloti sliding silver stile",{xx,base+1.075F,zz+.04F},{.044F,2.05F,.060F},silver);
-            for(float yy:{base+.025F,base+2.125F})box("Piloti sliding leaf rails",{x,yy,zz+.04F},{1.10F,.05F,.060F},silver);
+            const float x=-1.5F*pitch+float(i)*pitch,zz=z+.045F+float(i%2)*.035F;
+            box("Piloti living glass leaf",{x,base+height*.5F,zz},{pitch-.055F,height-.10F,.028F},glass);
+            for(float xx:{x-(pitch-.03F)*.5F,x+(pitch-.03F)*.5F})
+                box("Piloti sliding silver stile",{xx,base+height*.5F,zz+.04F},{.044F,height-.10F,.060F},silver);
+            for(float yy:{base+.025F,base+height-.025F})
+                box("Piloti sliding leaf rails",{x,yy,zz+.04F},{pitch-.01F,.05F,.060F},silver);
         }
-        box("Piloti sliding door bottom track",{0,base+.025F,z+.14F},{4.54F,.05F,.15F},silver);
-        box("Piloti sliding door shutter box",{0,base+2.29F,z+.17F},{4.57F,.24F,.28F},silver);
-        box("Domestic piloti shutter underside slot",{0,base+2.176F,z+.27F},{4.41F,.014F,.025F},seal);
+        box("Piloti sliding door bottom track",{0,base+.025F,z+.14F},{opening,.05F,.15F},silver);
+        const float shutter_height=upper?.16F:.24F;
+        const float shutter_y=base+height+.02F+shutter_height*.5F;
+        box("Piloti sliding door shutter box",{0,shutter_y,z+.17F},{opening+.03F,shutter_height,.28F},silver);
+        box("Domestic piloti shutter underside slot",{0,shutter_y-shutter_height*.5F+.006F,z+.27F},{opening-.13F,.014F,.025F},seal);
         for(float x:{-.58F,.58F})box("Domestic piloti sliding pull",{x,base+1.03F,z+.12F},{.024F,.21F,.035F},seal);
     };
-    glazing(3.32F,2.22F);glazing(6.36F,2.22F);
+    glazing(3.32F,2.22F);glazing(6.36F,2.10F,true);
+    // The upper doors sit at the rear of a 1.72 m usable standing depth.
+    // Dark back-wall headspace and side/ceiling returns make this a shaded
+    // outdoor room. The silver shutter housing stays on the recessed wall.
+    for(float x:{-2.543F,2.543F})
+        box("Piloti dark upper loggia side return",{x,7.65F,3.085F},{.012F,2.59F,1.95F},loggia);
     // A high pale horizontal screen is the reference's dominant middle band.
     for(int i=0;i<14;++i) {
         // Rotate the existing vertical oak grain with the board, so the
@@ -163,7 +199,8 @@ inline AssetDocument document() {
         box("Piloti upper balustrade post",{x,6.90F,4.055F},{.045F,1.10F,.045F},silver);
     for(int i=0;i<6;++i)box("Piloti upper horizontal rail",{0,6.48F+float(i)*.18F,4.08F},{4.74F,.035F,.042F},silver);
     box("Piloti upper handrail",{0,7.47F,4.08F},{4.82F,.05F,.07F},silver);
-    for(float y:{6.065F,8.99F})box("Piloti balcony soffit",{0,y,3.18F},{4.96F,.07F,1.75F},soffit);
+    box("Piloti balcony soffit",{0,6.065F,3.18F},{4.96F,.07F,1.75F},soffit);
+    box("Piloti dark upper loggia soffit",{0,8.99F,3.085F},{5.08F,.07F,1.95F},loggia);
     for(float fy:{3.16F,6.22F})box("Piloti rear floor edge cladding",{0,fy,-4.26F},{5.10F,.28F,.025F},wall);
     // Rear elevation: upstairs utility windows in actual apertures.
     for(float base:{3.30F,6.34F}) {

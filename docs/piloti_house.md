@@ -23,6 +23,8 @@ house44を含む既存81棟のAssetDocumentは変更していない。
 |梁下／床上|梁下2.71、床上.13 m、約2.58 mの有効高さ|
 |歩行通路の検証空間|X=-2.37〜-1.39、Z=-1.50〜5.18、Y=.16〜2.20 m|
 |階段|2つのU字階段、各18段、踏面250 mm、幅950 mm、蹴上169〜176 mm|
+|階段の頭上空間|実三角形に対する51領域のsweepで最小2.78 m（対象の歩行領域内）|
+|3階ロッジア|戸のレール前端〜手摺内側1.7175 m、シャッター箱上の暗い余白375 mm|
 |住居床高|3.30 / 6.34 m|
 |既存メタデータ|Residential / Low / level 1 / theme japan / scale 1のみ|
 
@@ -58,15 +60,16 @@ house44を含む既存81棟のAssetDocumentは変更していない。
 
 |実際のproduction出力|頂点|三角形|
 |---|---:|---:|
-|Near（基礎＋共通小物込み、車両なし）|10,314|5,568|
-|Compact（小物なし）|3,184|1,600|
+|Near（基礎＋共通小物込み、車両なし）|10,938|5,880|
+|Compact（小物なし）|3,272|1,644|
 |Far（専用シルエット＋基礎）|776|396|
 
-本体のfull / compact / detailは9,936 / 3,176 / 6,760頂点。
+本体のfull / compact / detailは10,560 / 3,264 / 7,296頂点。
 薄い外装面のcompact/detailは相補で、Nearだけのサービス部品は既存 `Domestic ` 分類を使う。
 小物はdetail_density .75未満で簡略化し、Farのsurface_onlyでは省略する。
 Farは細かいサッシ・家財・内部階段を省略し、開放車庫と濃色の躯体、淡いバルコニーを保持する。
 銀色の笠木を壁へ引き延ばさない専用形状を既存のrevision／appearanceキャッシュに保存する。
+建設中はこの完成シルエットを使用せず、既存の段階別construction proxyをFarでも維持する。
 回帰上限は本体20,000頂点・compact 10,000頂点、世帯小物6,000頂点／30,000indices、Far 1,000頂点。
 既存の `ParcelLifeDressingBudget` も適用し、超過時は小物を一括不採用とする。
 GPU時間・大量配置時のDX12性能は未計測。
@@ -85,13 +88,23 @@ python3 scripts/review_piloti_house.py --output out/piloti-house
 
 レビュー用PythonはPillowとBlenderを必要とする。3種類のLFS実画像を先にcheckoutする。
 出力には編集用 `charcoal-piloti-house.massetproj`、production mesh、front / three-quarter /
-rear / garage / compact / farのPNG、比較JPEGとハッシュ入り証拠JSONを含む。
+rear / garage / compact / far / stair-cutawayのPNG、比較JPEGとハッシュ入り証拠JSONを含む。
 Blender Cycles **CPU**で実メッシュ・UV・既存アルベドを描画し、DX12の反射・発光・ポスト処理は再現しない。
-原画像自体はリポジトリへ複製しない。
+stair-cutawayは実モデルから外壁・屋根・住居前半の床などを非表示にした透視用切出しであり、
+階段の形状や階高を別途作り替えた図ではない。原画像自体はリポジトリへ複製しない。
 
 専用検証はカタログ到達性、小敷地への縮小拒否、編集データroundtrip、三角形の非退化と境界、
-車路・通路、4方向の配置、有償配置と二重課金拒否、セーブ／解体、支持・クリップ・予算、
+車路・通路、床・踊場・端梁の重複面拒否、4方向の配置、有償配置と二重課金拒否、セーブ／解体、支持・クリップ・予算、
 小物seedとLOD、支持高キャッシュ、production workerと直接小物生成の一致を扱う。
+
+階段は70 mmの薄い段板と傾斜した2本の側桁を各flightに持ち、上階の段板を基準床まで
+埋めた旧形状を廃止した。支持壁は折返し踊場の東側へ置き、下階の頭上に垂らさない。
+36段・折返し・西側の床開口接続に計51個の歩行矩形を定義し、実メッシュの三角形を
+矩形へclipした全領域の最低高さを検査する。内側手摺の端を避けた折返し経路も接続する。
+中央の歩行帯を検証するもので、法規上の有効幅や全ての身体動作の認証ではない。
+旧式の上階段板を意図的に床まで埋める負例が1.60 m未満で検出されることも回帰検査する。
+3階の物干しは窓より前・天井と手摺の内側、ロッジア中央の立位空間は非干渉と検証する。
+完成Farキャッシュ作成後の建設開始／中間段階でも高さが段階的に変わることを検証する。
 
 重点11件中10件成功。成功: piloti_house_review、townhouse_lot_review、townhouse_theme_review、
 residential_props_tests、direct_construction_tests、parcel_life_dressing_tests、asset_command_tests、

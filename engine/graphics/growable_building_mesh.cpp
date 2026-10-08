@@ -2072,7 +2072,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             }
         }
         if(layer==GrowableMeshLayer::FarBase) {
-            if(assets::piloti_house::owns_lot(*document)) {
+            if(assets::piloti_house::owns_lot(*document) &&
+                building.lifecycle!=building::BuildingLifecycleState::UnderConstruction) {
                 const auto found=templates.appearance_far.find(appearance_key);
                 if(found!=templates.appearance_far.end())mesh=found->second;
                 else {

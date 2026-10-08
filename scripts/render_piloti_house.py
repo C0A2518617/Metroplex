@@ -54,6 +54,7 @@ scene.view_settings.look = 'Medium High Contrast' if bpy.app.version < (4,0,0) e
 scene.view_settings.exposure = .35
 scene.view_settings.gamma = 1
 views = [
+    ('piloti-stair-cutaway','stair-cutaway',(8,-12,8),(.1,-2.7,3.5),8.6),
     ('piloti-with-van','front',(0,22,4.7),(0,0,4.7),11.0),
     ('piloti-with-van','three-quarter',(13,20,12),(0,0,4.3),13.6),
     ('piloti-near','rear',(-12,-20,11),(0,-.5,4.2),13.6),

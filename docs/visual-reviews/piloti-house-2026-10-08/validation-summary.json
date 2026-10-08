@@ -3,12 +3,12 @@
   "existing_asset_documents_identical": 81,
   "house44_hash": "4842624744975224464",
   "cpu_near": {
-    "vertices": 10314,
-    "triangles": 5568
+    "vertices": 10938,
+    "triangles": 5880
   },
   "cpu_compact": {
-    "vertices": 3184,
-    "triangles": 1600
+    "vertices": 3272,
+    "triangles": 1644
   },
   "cpu_far": {
     "vertices": 776,
@@ -22,5 +22,24 @@
     "failed": 1,
     "failure": "metroplex_parcel_dressing_worker_tests: completed residential parcels lost durable ground surfaces",
     "comparison": "Same failure with fd0fd6c growable, dressing and async sources linked against same current library; not a clean baseline suite"
-  }
+  },
+  "stair_headroom": {
+    "method": "Production triangles clipped to 51 connected tread and landing walking rectangles",
+    "swept_regions": 51,
+    "minimum_m": 2.78,
+    "requirement_m": 2.0,
+    "former_solid_tread_negative_fixture_detected": true,
+    "certification": false
+  },
+  "upper_loggia": {
+    "usable_track_to_guard_depth_m": 1.7175,
+    "dark_headspace_above_shutter_m": 0.375,
+    "standing_zone_clear": true,
+    "laundry_in_front_of_glass_and_within_ceiling_guard": true
+  },
+  "far_under_construction": {
+    "start_and_midpoint_staged_proxies_checked": true,
+    "completed_silhouette_not_substituted": true
+  },
+  "floor_and_landing_overlap_regression": true
 }

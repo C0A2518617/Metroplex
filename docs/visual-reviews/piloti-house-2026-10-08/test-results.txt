@@ -1,42 +1,56 @@
+Linux GCC 14.2, web-ui-release configure preset. Native Windows / DX12 unrun.
+
+stair swept regions=51 minimum headroom=2.78 m
+body near=10560 compact=3264 detail=7296 vertices
+production near vertices=10938 triangles=5880
+production compact vertices=3272 triangles=1644
+production far vertices=776 triangles=396
+PASS: catalogue, editable roundtrip, real-size selection, routes/clearance, bounds, compact save, rotations, support/clipping, shared props, LOD and budgets
+
 Test project /workspace/Metroplex/build/web-ui-release
       Start  93: metroplex_parcel_dressing_worker_tests
- 1/11 Test  #93: metroplex_parcel_dressing_worker_tests ...***Failed    0.01 sec
+ 1/11 Test  #93: metroplex_parcel_dressing_worker_tests ...***Failed    0.02 sec
 completed residential parcels lost durable ground surfaces
 
       Start  94: metroplex_kansa_building_rebuild_tests
- 2/11 Test  #94: metroplex_kansa_building_rebuild_tests ...   Passed    0.24 sec
+ 2/11 Test  #94: metroplex_kansa_building_rebuild_tests ...   Passed    0.27 sec
       Start 106: metroplex_core_simulation_tests
- 3/11 Test #106: metroplex_core_simulation_tests ..........   Passed    0.28 sec
+ 3/11 Test #106: metroplex_core_simulation_tests ..........   Passed    0.29 sec
       Start 109: metroplex_parcel_life_dressing_tests
- 4/11 Test #109: metroplex_parcel_life_dressing_tests .....   Passed   10.68 sec
+ 4/11 Test #109: metroplex_parcel_life_dressing_tests .....   Passed   13.64 sec
       Start 120: metroplex_asset_preview_tests
- 5/11 Test #120: metroplex_asset_preview_tests ............   Passed    1.04 sec
+ 5/11 Test #120: metroplex_asset_preview_tests ............   Passed    1.54 sec
       Start 125: metroplex_asset_command_tests
- 6/11 Test #125: metroplex_asset_command_tests ............   Passed    0.03 sec
+ 6/11 Test #125: metroplex_asset_command_tests ............   Passed    0.09 sec
       Start 173: metroplex_townhouse_theme_review
- 7/11 Test #173: metroplex_townhouse_theme_review .........   Passed    0.34 sec
+ 7/11 Test #173: metroplex_townhouse_theme_review .........   Passed    0.85 sec
       Start 174: metroplex_piloti_house_review
- 8/11 Test #174: metroplex_piloti_house_review ............   Passed    0.07 sec
+ 8/11 Test #174: metroplex_piloti_house_review ............   Passed    0.12 sec
       Start 175: metroplex_townhouse_lot_review
- 9/11 Test #175: metroplex_townhouse_lot_review ...........   Passed    0.33 sec
+ 9/11 Test #175: metroplex_townhouse_lot_review ...........   Passed    0.90 sec
       Start 176: metroplex_direct_construction_tests
-10/11 Test #176: metroplex_direct_construction_tests ......   Passed    0.01 sec
+10/11 Test #176: metroplex_direct_construction_tests ......   Passed    0.03 sec
       Start 177: metroplex_residential_props_tests
-11/11 Test #177: metroplex_residential_props_tests ........   Passed    0.05 sec
+11/11 Test #177: metroplex_residential_props_tests ........   Passed    0.16 sec
 
 91% tests passed, 1 tests failed out of 11
 
 Label Time Summary:
-asset-builder    =   2.09 sec*proc (7 tests)
-async            =   0.01 sec*proc (1 test)
-building         =  10.68 sec*proc (1 test)
-cli              =   0.03 sec*proc (1 test)
-determinism      =  10.68 sec*proc (1 test)
-graphics         =  12.76 sec*proc (8 tests)
-regression       =   0.36 sec*proc (4 tests)
+asset-builder    =   3.93 sec*proc (7 tests)
+async            =   0.02 sec*proc (1 test)
+building         =  13.64 sec*proc (1 test)
+cli              =   0.09 sec*proc (1 test)
+determinism      =  13.64 sec*proc (1 test)
+graphics         =  17.50 sec*proc (8 tests)
+regression       =   0.57 sec*proc (4 tests)
 
-Total Test time (real) =  13.09 sec
+Total Test time (real) =  17.91 sec
 
 The following tests FAILED:
 	 93 - metroplex_parcel_dressing_worker_tests (Failed)   async graphics regression
 Errors while running CTest
+
+All 81 original AssetDocument hashes match the fd0fd6c generator.
+House44: 4842624744975224464.
+Editable .massetproj reload/hash matches the final generator.
+Known worker failure was also reproduced with base fd0fd6c growable/dressing/async sources linked against the same library; not a clean baseline full-suite run.

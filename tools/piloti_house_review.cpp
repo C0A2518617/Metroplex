@@ -20,6 +20,72 @@ static bool overlap(Box a,Box b) {
     return a[0]<b[3]-1e-5 && a[3]>b[0]+1e-5 && a[1]<b[4]-1e-5 &&
         a[4]>b[1]+1e-5 && a[2]<b[5]-1e-5 && a[5]>b[2]+1e-5;
 }
+// Clip every production triangle to a walking rectangle, then inspect its
+// complete vertical range. This checks whole tread/landing areas, including
+// sloped undersides, rather than a few point rays that can miss a low beam.
+static double headroom(const graphics::RoadRenderMesh& mesh,Box walking) {
+    using P=std::array<double,3>;
+    double clearance=std::numeric_limits<double>::infinity();
+    for(std::size_t i=0;i<mesh.indices.size();i+=3) {
+        std::vector<P> polygon;
+        for(unsigned j=0;j<3;++j) {
+            const auto& p=mesh.vertices[mesh.indices[i+j]].position;
+            polygon.push_back({p[0],p[1],p[2]});
+        }
+        for(unsigned axis:{0U,2U})for(bool upper:{false,true}) {
+            const double edge=walking[axis+(upper?3:0)];
+            std::vector<P> clipped;
+            for(std::size_t j=0;j<polygon.size();++j) {
+                const auto& a=polygon[j];const auto& b=polygon[(j+1)%polygon.size()];
+                const double da=(upper?-1.:1.)*(a[axis]-edge);
+                const double db=(upper?-1.:1.)*(b[axis]-edge);
+                if(da>=0)clipped.push_back(a);
+                if((da<0)!=(db<0)) {
+                    const double t=da/(da-db);
+                    clipped.push_back({a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]),a[2]+t*(b[2]-a[2])});
+                }
+            }
+            polygon=std::move(clipped);
+        }
+        if(polygon.empty())continue;
+        double lo=1e20,hi=-1e20;
+        for(const auto& p:polygon){lo=std::min(lo,p[1]);hi=std::max(hi,p[1]);}
+        if(hi<=walking[1]+.015)continue; // supporting surface / float tolerance
+        clearance=std::min(clearance,std::max(lo,walking[1])-walking[1]);
+    }
+    return clearance;
+}
+static double inspect_stair_headroom(const graphics::RoadRenderMesh& mesh) {
+    double minimum=1e20;unsigned regions=0;
+    const auto sweep=[&](double x0,double x1,double z0,double z1,double floor) {
+        const double value=headroom(mesh,{x0,floor,z0,x1,floor+2.,z1});
+        check(value>=2.0,"stair swept headroom below 2m at floor="+std::to_string(floor)+
+            " x="+std::to_string(x0)+" z="+std::to_string(z0)+" clearance="+std::to_string(value));
+        minimum=std::min(minimum,value);++regions;
+    };
+    for(const auto flight:std::array<std::array<double,2>,2>{{{.13,3.17},{3.30,3.04}}}) {
+        const auto base=flight[0],rise=flight[1],half=rise*.5;
+        for(int i=0;i<9;++i) {
+            const auto h=double(i+1)*rise/18.;
+            const double lower=-1.525+i*.25,upper=.475-i*.25;
+            sweep(lower-.12,lower+.12,-2.63,-1.87,base+h);
+            sweep(upper-.12,upper+.12,-3.76,-3.00,base+half+h);
+        }
+        // Turn beyond the inner handrail ends, retaining both tread-to-
+        // landing connections at the platform's western edge.
+        sweep(.65,1.72,-3.76,-1.87,base+half);
+        sweep(.605,.65,-2.63,-1.87,base+half);
+        sweep(.605,.65,-3.76,-3.00,base+half);
+    }
+    // Entry, floor openings, and the west landing joining successive U flights.
+    for(double floor:{.13,3.30,6.34}) {
+        sweep(-2.37,-1.72,-3.76,-1.80,floor);
+        sweep(-1.72,-1.655,-2.63,-1.87,floor);
+        sweep(-1.72,-1.655,-3.76,-3.00,floor);
+    }
+    std::cout<<"stair swept regions="<<regions<<" minimum headroom="<<minimum<<" m\n";
+    return minimum;
+}
 static void inspect(const graphics::RoadRenderMesh& mesh,bool routes=true) {
     check(!mesh.vertices.empty() && mesh.indices.size()%3==0,"drawable triangles");
     for(const auto& v:mesh.vertices) {
@@ -37,6 +103,7 @@ static void inspect(const graphics::RoadRenderMesh& mesh,bool routes=true) {
         if(routes) {
             check(!overlap(b,{-.98,.16,-1.50,2.30,2.68,5.18}),"garage/drive route obstructed");
             check(!overlap(b,{-2.37,.16,-1.50,-1.39,2.20,5.18}),"pedestrian route obstructed");
+            check(!overlap(b,{-1.55,6.39,2.72,1.55,8.30,3.92}),"upper loggia standing zone obstructed");
         }
         const auto& a=mesh.vertices[mesh.indices[i]].position;
         const auto& c=mesh.vertices[mesh.indices[i+1]].position;
@@ -78,6 +145,35 @@ int main(int argc,char** argv)try {
         check(!small || small->revision.id!=house.revision.id,"small lots cannot shrink clearances");
     }
     check(selectable,"natural selection can reach piloti");
+    const auto& objects=house.document.objects;
+    std::vector<Box> floor_slabs;
+    for(const auto& o:objects)if(o.name=="Piloti residential floor front" ||
+        o.name=="Piloti stair floor east strip" || o.name=="Piloti stair floor west strip" ||
+        o.name=="Piloti stair rear landing" || o.name=="Piloti stair turning landing" ||
+        o.name=="Piloti stair landing edge beam") {
+        Box bounds{};
+        for(unsigned k=0;k<3;++k) {
+            bounds[k]=o.position[k]-o.dimensions[k]*.5;
+            bounds[k+3]=o.position[k]+o.dimensions[k]*.5;
+        }
+        for(const auto& slab:floor_slabs)check(!overlap(bounds,slab),"floor slab corner overlap causes coplanar seams");
+        floor_slabs.push_back(bounds);
+    }
+    float track_front=0,rail_back=10,glass_front=0,shutter_top=0;
+    for(const auto& o:objects)if(o.position[1]>6) {
+        if(o.name=="Piloti sliding door bottom track")track_front=o.position[2]+o.dimensions[2]*.5F;
+        if(o.name=="Piloti upper balustrade post")rail_back=std::min(rail_back,o.position[2]-o.dimensions[2]*.5F);
+        if(o.name=="Piloti living glass leaf")glass_front=std::max(glass_front,o.position[2]+o.dimensions[2]*.5F);
+        if(o.name=="Piloti sliding door shutter box")shutter_top=o.position[1]+o.dimensions[1]*.5F;
+    }
+    check(rail_back-track_front>1.70F && 8.955F-shutter_top>.35F,"deep loggia with dark headspace");
+    const auto laundry=std::find_if(graphics::piloti_lot::layout.begin(),graphics::piloti_lot::layout.end(),
+        [](const auto& item){return item.kind==graphics::residential_props::Kind::Laundry;});
+    check(laundry!=graphics::piloti_lot::layout.end(),"upper laundry arms present");
+    const auto laundry_bounds=graphics::residential_props::bounds(laundry->kind);
+    check(laundry->origin[2]+laundry_bounds.lo[2]>glass_front+.15 &&
+        laundry->origin[2]+laundry_bounds.hi[2]<rail_back &&
+        laundry->origin[1]+laundry_bounds.hi[1]<8.955,"laundry arms in front of glazing under soffit");
     graphics::RoadRenderMesh full,compact,detail;
     check(graphics::build_asset_preview_mesh(argv[1],house.document,full,&error),error);
     graphics::AssetPreviewLimits limits;limits.compact_facade_panels=true;
@@ -85,10 +181,31 @@ int main(int argc,char** argv)try {
     limits.compact_facade_panels=false;limits.facade_detail_only=true;
     check(graphics::build_asset_preview_mesh(argv[1],house.document,detail,&error,limits),error);
     inspect(full);inspect(compact);inspect(detail);
+    check(inspect_stair_headroom(full)>2.7,"continuous stair headroom margin");
+    auto blocked=house.document;
+    for(auto& o:blocked.objects)if(o.name=="Piloti rear stair lower tread" && o.position[1]>3.3F) {
+        const float top=o.position[1]+o.dimensions[1]*.5F;
+        o.dimensions[1]=top-3.30F;o.position[1]=3.30F+o.dimensions[1]*.5F;
+    }
+    graphics::RoadRenderMesh blocked_mesh;
+    check(graphics::build_asset_preview_mesh(argv[1],blocked,blocked_mesh,&error),error);
+    check(headroom(blocked_mesh,{.355,1.715,-2.63,.595,3.715,-1.87})<1.60,
+        "headroom regression detects former solid upper treads");
     check(full.indices.size()==compact.indices.size()+detail.indices.size(),"compact/detail complementary topology");
     check(full.vertices.size()<20000 && compact.vertices.size()<10000,"explicit body budget");
     std::cout<<"body near="<<full.vertices.size()<<" compact="<<compact.vertices.size()<<" detail="<<detail.vertices.size()<<" vertices\n";
-    if(argc==3){std::filesystem::create_directories(argv[2]);check(assets::save_document(std::filesystem::path(argv[2])/"charcoal-piloti-house.massetproj",house.document,&error),error);}
+    if(argc==3){
+        std::filesystem::create_directories(argv[2]);
+        check(assets::save_document(std::filesystem::path(argv[2])/"charcoal-piloti-house.massetproj",house.document,&error),error);
+        auto cutaway=house.document;
+        std::erase_if(cutaway.objects,[](const auto& o){
+            return (o.name.find("stair")==std::string::npos || o.name=="Piloti stair hall garage partition") &&
+                o.name!="Piloti garage and pedestrian floor";
+        });
+        graphics::RoadRenderMesh stair_mesh;
+        check(graphics::build_asset_preview_mesh(argv[1],cutaway,stair_mesh,&error),error);
+        export_mesh(stair_mesh,std::filesystem::path(argv[2])/"piloti-stair-cutaway.mesh");
+    }
     for(double rotation:{0.,.37,std::numbers::pi*.5,std::numbers::pi}) {
         building::ParcelBuildingSystem world(1);world.set_growable_asset_catalog(&catalog);
         const building::ParcelFootprint parcel{0,0,spec.width,spec.depth,rotation};
@@ -193,6 +310,29 @@ int main(int argc,char** argv)try {
                         export_mesh(placed,std::filesystem::path(argv[2])/"piloti-with-van.mesh");
                     }
                 }
+            }
+        }
+        if(rotation==0) {
+            // The finished Far appearance may already be cached. It must never
+            // replace lifecycle-owned construction geometry at any later tick.
+            auto building_state=restored;
+            building_state.buildings.front().lifecycle=building::BuildingLifecycleState::UnderConstruction;
+            building_state.buildings.front().construction_started_tick=1;
+            building_state.buildings.front().construction_duration=160;
+            building_state.parcels.front().development_state=building::ParcelDevelopmentState::UnderConstruction;
+            building_state.metrics.state_hash=0;
+            building::ParcelBuildingSystem site(1);site.set_growable_asset_catalog(&catalog);
+            check(site.restore_persistent_state(building_state),"construction review fixture restore");
+            double previous_height=0;
+            for(std::uint64_t tick:{1,81}) {
+                graphics::RoadRenderMesh mesh;graphics::GrowableBuildingMeshMetrics metrics;
+                check(graphics::build_growable_building_mesh(site,catalog,argv[1],nullptr,tick,mesh,
+                    &metrics,&error,{},graphics::GrowableMeshLayer::FarBase),error);
+                double height=0;for(const auto& v:mesh.vertices)height=std::max(height,double(v.position[1]));
+                check(metrics.construction_proxies==1 && !mesh.vertices.empty(),"Far keeps construction proxy");
+                check(height>(tick==1?1.:previous_height+1.) && height<(tick==1?2.:7.),
+                    "Far staged construction height, not complete piloti silhouette");
+                previous_height=height;
             }
         }
     }

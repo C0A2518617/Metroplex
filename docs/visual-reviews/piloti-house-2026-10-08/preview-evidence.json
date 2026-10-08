@@ -5,6 +5,10 @@
   "asset_id": "41424c96-47524f57-87563e66-820e0504",
   "reference": "Parent inspected original IMG_3403.webp; this workspace used verified parent direction.",
   "reference_measurements": false,
+  "stair_cutaway": "Actual stair and landing components; outer walls, roof and front residential floors intentionally omitted.",
+  "swept_stair_regions": 51,
+  "minimum_stair_headroom_m": 2.78,
+  "upper_loggia_depth_m": 1.7175,
   "vehicle": "Existing production style 4 tall van, review only; not part of the saved building or parking simulation.",
   "textures": "Existing production charcoal siding, oak and mortar albedo; no substituted generated textures.",
   "limitations": [
@@ -13,17 +17,19 @@
     "No curb opening or vehicle route is registered by this asset"
   ],
   "meshes": {
-    "piloti-compact.mesh": "33613f434f77f6deec56c748a83c151d3a61f5e957301a94cbb51aee54bb27ca",
-    "piloti-far.mesh": "195e1fb546e5e3d164577bef3bb0a379bfb6e1485cc247db8ca74a75dce4d289",
-    "piloti-near.mesh": "ef6647d76f45d63b7d1f4109f039cbb1460d1d895df48536ad58bacd1fc3f872",
-    "piloti-with-van.mesh": "eea5ff17894efbe907e70c34e7ef98d412bb9b11b2eff9233f8f562539d15399"
+    "piloti-compact.mesh": "f5b5e28c6d647e607051435dc8af1806575f6df38cae11f88ff28bb2b510ccb5",
+    "piloti-far.mesh": "0cabbb2cec3d6dbd38ece7d479d9df76aff38d5e29172bae7af6c54e28dd1b03",
+    "piloti-near.mesh": "5924da598aee1e44b68e699e740ffce4bbf77d3ab054229648105bdaeade1226",
+    "piloti-stair-cutaway.mesh": "e32e7f0ad39b2c44813348e7363bd39af707ef07cca26a0cfd4924358c43529e",
+    "piloti-with-van.mesh": "7f2a3350fe94d51f8bbb4d50868845c6f7a4a11a5a15046211a0853eefd29ea4"
   },
   "images": {
-    "piloti-compact-cpu.png": "11dcb761f668fb0f7a93b962045fea61e405f7a0b5b5892b86ee19e611e1353f",
-    "piloti-far-cpu.png": "2e12c402fd42ead372859d40ddaf8f8d7f8faebacdcba970b87f6c35c4ea53d3",
-    "piloti-front-cpu.png": "9d3a9090b3b39e826ffe5d1d17b317c22591b922a29bf3d5f42172f9640518cf",
-    "piloti-garage-cpu.png": "0dd74059f4c5a62339c0dcdc88e46e4b386c92dee18f17f3b0a342bd951c28b5",
-    "piloti-rear-cpu.png": "61d28ab31e079030e664ce73b91e3c56eea1b4538f465940c20316a35a982d3c",
-    "piloti-three-quarter-cpu.png": "2e95dee1d0f5e639d04c3020c83e18f8d26027e21db346450191625f5eb3f41f"
+    "piloti-compact-cpu.png": "8e8b7e43fecd48998379059b35064ce01f9b211a894e530938bdc04487919949",
+    "piloti-far-cpu.png": "3b3730eee52d7137ebc87ea33973afb6e90682d57986f638efda567f800f9b64",
+    "piloti-front-cpu.png": "6e7af696d48f55d3d72486613cb0952f612ef1e41080508bc7a6c4216ed3a108",
+    "piloti-garage-cpu.png": "cb26e2ebb13ba848bb73da0db843cfb19f80b5ce66695947ea538df44a5196ed",
+    "piloti-rear-cpu.png": "ad352dd8bc0cbd377d6f97a03f3aef786b10c1ac633d2a9e1f52d885dcff9ac1",
+    "piloti-stair-cutaway-cpu.png": "522eb836dc381ac59199fc7f204d450940b7ac49f12b2683155b12376f38c561",
+    "piloti-three-quarter-cpu.png": "d0555153f93cf6987d1285a2bb79957a0b7b7cc93f86663e160722177fc36bab"
   }
 }
