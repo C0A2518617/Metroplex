@@ -51,15 +51,20 @@ X/Zの回転式は `x'=x*cos(a)-z*sin(a), z'=x*sin(a)+z*cos(a)`。`heading=0` �
 
 ```cpp
 #include "engine/graphics/residential_props.h"
+#include <iostream>
 namespace rp = metroplex::graphics::residential_props;
 
-metroplex::graphics::RoadRenderMesh mesh;
-metroplex::building::ParcelFootprint frame{20,30,6,5,.37};
-// 支持高さ2 mのデッキと必要な余白を呼び出し側で検証済みとする。
-rp::Builder b{mesh,frame,2.0,{1.6,0,3.05},0,true};
-b.heading=0; // 建物に対する小物自身の向き
-const auto volume=rp::bounds(rp::Kind::Bicycle);
-const auto primitive_count=rp::append(b,rp::Kind::Bicycle,2.0);
+int main() {
+    metroplex::graphics::RoadRenderMesh mesh;
+    metroplex::building::ParcelFootprint frame{20,30,6,5,.37};
+    // 支持高さ2 mのデッキと必要な余白を呼び出し側で検証済みとする。
+    rp::Builder b{mesh,frame,2.0,{1.6,0,3.05},0,true};
+    b.heading=0; // 建物に対する小物自身の向き
+    const auto volume=rp::bounds(rp::Kind::Bicycle);
+    const auto primitive_count=rp::append(b,rp::Kind::Bicycle,2.0);
+    std::cout << primitive_count << " primitives, envelope width "
+              << volume.hi[0]-volume.lo[0] << " m\n";
+}
 ```
 
 `append(Builder&, Kind, double support_height, bool clothes=false)` は既存meshの末尾へ追加し、追加した**プリミティブ数**を返す。小物の個数とは異なる。`b.parts` は累積する。`support_height` はWaterのリールを載せる絶対ワールドYで、他の種類では使わない。`clothes` はLaundryのタオル／シャツだけを切り替える。Waterは蛇口を `b.ground` に固定し、リールだけ支持高さへ置き、接続ホースを合わせ、最後に `b.ground` を戻す。
@@ -121,7 +126,7 @@ Windowsの受け入れ構成は **web-ui-release**。Developer PowerShellから�
 
 ```powershell
 ./build.bat test
-ctest --test-dir build/web-ui-release -C Release --output-on-failure -R 'metroplex_(residential_props_tests|townhouse_lot_review|parcel_life_dressing_tests|parcel_dressing_worker_tests|direct_construction_tests)$'
+ctest --test-dir build/web-ui-release -C Release --output-on-failure -R 'metroplex_(residential_props_tests|townhouse_lot_review|townhouse_theme_review|parcel_life_dressing_tests|direct_construction_tests)$'
 New-Item -ItemType Directory -Force out/residential-props
 ./build/web-ui-release/bin/metroplex_residential_props_tests.exe assets_source out/residential-props/courtyard.obj
 ```
@@ -130,15 +135,25 @@ LinuxでCPU側を確認する場合（CMake/Ninja/GCC等をPATHへ設定済み�
 
 ```sh
 cmake --preset web-ui-release
-cmake --build build/web-ui-release --target metroplex_residential_props_tests metroplex_townhouse_lot_review metroplex_parcel_life_dressing_tests metroplex_parcel_dressing_worker_tests metroplex_direct_construction_tests -j 4
-ctest --test-dir build/web-ui-release --output-on-failure -R 'metroplex_(residential_props_tests|townhouse_lot_review|parcel_life_dressing_tests|parcel_dressing_worker_tests|direct_construction_tests)$'
+cmake --build build/web-ui-release --target metroplex_residential_props_tests metroplex_townhouse_lot_review metroplex_townhouse_theme_review metroplex_parcel_life_dressing_tests metroplex_direct_construction_tests -j 4
+ctest --test-dir build/web-ui-release --output-on-failure -R 'metroplex_(residential_props_tests|townhouse_lot_review|townhouse_theme_review|parcel_life_dressing_tests|direct_construction_tests)$'
 mkdir -p out/residential-props
 build/web-ui-release/bin/metroplex_residential_props_tests assets_source out/residential-props/courtyard.obj
 ```
 
+上の正規表現は切り出し時に成功した重点5件と同じ。追加の非同期敷地回帰は `cmake --build build/web-ui-release --target metroplex_parcel_dressing_worker_tests` と `ctest --test-dir build/web-ui-release --output-on-failure -R '^metroplex_parcel_dressing_worker_tests$'` で確認できるが、切り出し時のLinux環境では変更前ヘッダーでも地表数のアサーションに失敗したため、成功5件には含めていない。
+
 新テストは10種類を単独で検査し、近／中景、洗濯物有無、4方向の建物回転×3方向の小物回転、頂点属性の再現性、原寸、境界箱、非退化三角形、追加時のindex補正、Waterの分離支持、別住宅の本体／入口／敷地とLOD省略を確認する。既存 `townhouse_lot_review` は128seed、回転、地形、境界、支持、道路、駐車経路等を検証する。
 
-切り出し時は変更前 `4c4c3d046c8b042663f4326b56f3e659204ad396` のヘッダーと変更後をGCC 14.2で同時にコンパイルし、4回転×4密度×128seed×5地形条件（物置あり／なしを含む）の10,240ケースを比較した。配置、部品数、indices、structural_values、5,946,968頂点の全属性が完全一致。浮動小数点演算の異なるコンパイラ間のバイト一致を保証するものではない。
+切り出し時は変更前 `4c4c3d046c8b042663f4326b56f3e659204ad396` のヘッダーと変更後をGCC 14.2で同時にコンパイルし、4回転×4密度×128seed×5地形条件の10,240ケースを比較した。物置は奇数seedであり、偶数seedでなしとする（独立した組合せ軸ではない）。5,946,968頂点のposition/color/road_coordinatesは `memcmp`、整数属性は厳密な等値比較で検証し、**頂点属性はビット単位で一致**した。配置のorigin/lo/hi/anchor/supportは通常の数値比較であり、配置についてのビット一致検査ではない。部品数、indices、structural_valuesも一致した。浮動小数点演算の異なるコンパイラ間のバイト一致を保証するものではない。
+
+この比較は [`scripts/verify_residential_props_equivalence.py`](../scripts/verify_residential_props_equivalence.py) と [`tests/residential_props_equivalence.cpp`](../tests/residential_props_equivalence.cpp) で再実行できる。ローカルGit履歴に上記コミットが必要。スクリプトは `git show` で旧ヘッダーを一時ディレクトリへ取り出し、名前空間だけ変えて現行ヘッダーと比較する。旧実装はリポジトリへ複製せず、作業ツリーのヘッダーも差し替えない。C++20対応のGCC/Clang系コンパイラを使うLinux向けの比較コマンドで、Windows受け入れや通常CTestの代替ではない。
+
+```sh
+python3 scripts/verify_residential_props_equivalence.py --cxx g++
+```
+
+切り出しコミット `62c1918` のLinux全176件では161件成功、14件失敗、1件未実行。14件は元の `townhouse_household.h` を同じ作業ツリーへ一時的に差し戻し、対象実行ファイルを再ビルドして失敗14件だけを再実行するとすべて再現した。**別のclean checkoutで全基準スイートを実行した結果ではない**。未実行は `metroplex_demo_transfer_executable_validate` で、Linuxビルドツリーにゲーム実行ファイル `bin/metroplex` がなかったため。全176件の実行後には文書だけを追記し、現行ヘッダー復元後にCPUターゲット153件を再ビルド、重点5件を再実行して成功した。復元後・文書追記後の全176件の再実行は行っていない。
 
 資産読込テストにはGit LFSの実画像が必要で、pointerテキストのままでは画像署名検証等に失敗する。テスト失敗は対象名とログを残し、変更前で再現するか切り分ける。
 
