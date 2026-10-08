@@ -60,3 +60,9 @@ docs/visual-reviews/photo-palettes-2026-10-08/house-1-palettes-cpu.jpg -filter -
 docs/visual-reviews/photo-palettes-2026-10-08/house-38-palettes-cpu.jpg -filter -diff -merge -text
 docs/visual-reviews/photo-palettes-2026-10-08/house-43-palettes-cpu.jpg -filter -diff -merge -text
 docs/visual-reviews/photo-palettes-2026-10-08/palette-street-comparison-cpu.jpg -filter -diff -merge -text
+
+# User-authorized exact older-neighborhood review images; game assets remain LFS.
+docs/visual-reviews/older-neighborhood-2026-10-08/house-82-front-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/house-82-three-quarter-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/house-83-front-cpu.png -filter -diff -merge -text
+docs/visual-reviews/older-neighborhood-2026-10-08/house-83-three-quarter-cpu.png -filter -diff -merge -text

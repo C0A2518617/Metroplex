@@ -111,6 +111,7 @@ struct House {std::size_t slot;float width,depth;};
 constexpr std::array<House,2> houses{{{82,8.6F,8.6F},{83,10.4F,8.6F}}};
 assets::GrowableBuildingUse use(const House& h) {return assets::photo_building_sites::use(static_cast<int>(h.slot));}
 building::BuildingUse game_use(const House& h) {return h.slot==82?building::BuildingUse::Commercial:building::BuildingUse::Residential;}
+std::uint64_t reference_seed(const House& h) {return h.slot==82?2:83;}
 void same_mesh(const graphics::RoadRenderMesh& a,const graphics::RoadRenderMesh& b,
     const std::string& label) {
     check(a.indices==b.indices && a.structural_values==b.structural_values &&
@@ -399,6 +400,26 @@ void palette_and_undo(const assets::GrowableBuildingCatalog& catalog) {
         const auto spec=*building::direct_building_spec(*asset);
         check(spec.revision.revision==1 && spec.photo_palette_variation && spec.household_seed==slot,
             "only current photo palettes opt into per-placement visual identity");
+        check(asset->document.appearances.size()==2,"two restrained authored palettes");
+        auto reordered=asset->document;
+        std::reverse(reordered.appearances.begin(),reordered.appearances.end());
+        unsigned reference_count=0;
+        std::set<std::uint16_t> protected_slots;
+        for(std::uint16_t i=0;i<asset->document.materials.size();++i) {
+            const auto& name=asset->document.materials[i].name;
+            if(name.find("glass")!=std::string::npos || name.find("glazing")!=std::string::npos ||
+               name.find("Service")!=std::string::npos || name.find("concrete")!=std::string::npos ||
+               name.find("leaves")!=std::string::npos)protected_slots.insert(i);
+        }
+        for(const auto& appearance:asset->document.appearances)
+            for(const auto& change:appearance.overrides)check(!protected_slots.contains(change.slot),"protected service/glass/ground/plant colors");
+        for(std::uint64_t seed=0;seed<10000;++seed) {
+            const auto* choice=assets::select_asset_appearance(asset->document,seed);
+            check(choice && choice->id==assets::select_asset_appearance(reordered,seed)->id,"palette stable to list order");
+            reference_count+=choice->id==asset->document.appearances.front().id;
+        }
+        const double expected=slot==82?.82:.86;
+        check(std::abs(double(reference_count)/10000.-expected)<.02,"authored palette weight distribution");
         building::ParcelBuildingSystem sequence(1);sequence.set_growable_asset_catalog(&catalog);
         std::set<std::uint64_t> seeds;std::set<std::string> appearances;
         double residential_capacity=0;
@@ -474,7 +495,7 @@ void export_production(const assets::GrowableBuildingCatalog& catalog,const std:
         const auto& a=catalog.assets()[h.slot];const auto spec=*building::direct_building_spec(a);
         building::ParcelBuildingSystem world(1);world.set_growable_asset_catalog(&catalog);
         const building::ParcelFootprint footprint{0,0,spec.width,spec.depth,0};
-        const auto ref=world.create_direct_building(0,1,footprint,1,a.revision,spec.base_cost,1,83);
+        const auto ref=world.create_direct_building(0,1,footprint,1,a.revision,spec.base_cost,1,reference_seed(h));
         check(ref.id!=0,"production export placement");
         const auto& entity=*world.find(ref);const auto& lot=*world.find(entity.parcel);
         std::string error;
@@ -539,7 +560,7 @@ int main(int argc,char** argv)try {
             int charges=0;double charged=0;
             const auto commit=[&](double quote,bool pay=true) {return building::commit_direct_building(world,catalog,
                 building::direct_building_key(a.revision),footprint,0,1,1,1,quote,10000,1,
-                []{return true;},[&](double cost){++charges;charged=cost;return pay;},83);};
+                []{return true;},[&](double cost){++charges;charged=cost;return pay;},reference_seed(h));};
             check(!commit(spec.base_cost+1).id && charges==0 && world.buildings().empty(),"stale price rejected before charge");
             check(!commit(spec.base_cost,false).id && charges==1 && world.buildings().empty(),"failed charge rolls back complete placement");
             charges=0;
