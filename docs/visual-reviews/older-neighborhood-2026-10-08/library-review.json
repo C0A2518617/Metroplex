@@ -1,9 +1,9 @@
 {
   "file": "older-buildings-review.jpg",
   "library_file_id": "libfile_04b149e405588191abf74258187fb34e",
-  "file_id": "file_000000003e9882098177421995036f89",
-  "version": 0,
-  "size_bytes": 1132750,
+  "file_id": "file_000000004d9c82099f2f5a2a67c689bd",
+  "version": 1,
+  "size_bytes": 1129065,
   "renderer": "Blender Cycles CPU",
-  "reference_access": "Parent descriptions; original transfer failed; parent source-photo QA pending."
+  "reference_access": "Parent descriptions and parent source-photo QA corrections; executor did not view originals; final parent acceptance pending."
 }

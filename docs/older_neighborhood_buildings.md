@@ -28,12 +28,14 @@ parent-verified descriptions, and final source-photo comparison belongs to the
 parent. The original photographs are not copied into Git or uploaded elsewhere.
 
 Slot82 uses two sand-colored shutters, a broad unlettered faded cyan fascia,
-small-square teal tiling and a projecting aluminum window, an ivory upper
-storey, dark hipped roof, a shallow iron balcony, rain shutters, exposed services,
+small-square dark blue-green tiling with continuous side returns and a projecting
+aluminum window, an ivory upper storey, dark hipped roof, a shallow iron balcony,
+rain shutters, exposed services,
 a small dish, generic red/white vending machine and open stackable crates.
 
-Slot83 uses a wide cream/ochre mortar frontage, shallow red-brown clay roof and
-deep timber eaves, two broad upper sliding windows with shallow iron guards,
+Slot83 uses a wide cream/ochre mortar frontage, shallow red-brown clay roof with a
+front triangular gable and a front-to-back ridge, deep timber eaves, two broad
+upper sliding windows with shallow iron guards,
 a narrow projecting center bay, and a real lower-left open garage/work bay.
 Its partly folded blue-gray accordion gate has explicit diagonal lattice.
 A separate dark timber door, barred lower window, wall condenser and bracket,
@@ -48,12 +50,13 @@ There are no copied commercial logos, address labels or invented era claims.
 ## Editing, palettes and integration
 
 `engine/assets/older_neighborhood.cpp` authors the AssetDocuments from editable
-boxes and cylinders. `document()` returns editor revision 0; the catalog publishes
+boxes, cylinders and surface planes. `document()` returns editor revision 0; the catalog publishes
 revision 1. The review exports native `.massetproj` files. Existing mortar texture
 and semantic materials separate tile, fascia, plaster, roofing, glass, metal,
 wood, concrete and services. Arrays stay within the Asset Builder limits.
 
-Each building has two restrained weighted appearances: teal/ivory 82%, soft sage
+Each building has two restrained weighted appearances: dark blue-green tile/ivory
+82%, soft sage
 tile/ivory 18%; warm ochre/red clay 86%, pale cream/red clay 14%. The existing
 UUID + saved-seed selection and frozen direct-preview seed apply. Variants change
 only architectural colors and corresponding plaster rain traces; appliances,
@@ -77,10 +80,11 @@ lot using the canonical cost calculation. Save restoration of occupied compact
 lots checks the paid binding, matching UUID/revision/use, dimensions, scale and
 offset; demolition remnants remain reloadable. No save-schema change is needed.
 
-Near retains grout, lattice, service fixtures and props. The final LOD review
-explicitly tags the hipped roof courses with `[face +Y]` so Compact retains their
-sloped top faces. The Near mesh is byte-identical before/after that face-selection
-fix. Compact uses the existing
+Near retains grout, lattice, service fixtures and props. Slot82's hipped roof
+courses use `[face +Y]` so Compact retains their sloped top faces. Slot83's front
+gable and front-to-back ridge remain consistent in Near, Compact and Far.
+Flat grout ribbons continue around both tile-clad side returns while reducing
+Near vertices. Compact uses the existing
 complementary facade/detail split and reduced shared props. Far drops fine
 equipment and household items, retaining large volumes, roof silhouette, primary
 window patches, cyan fascia and the open workshop bay. Fixed vertical dimensions
@@ -99,11 +103,11 @@ is visually open; these checks do not create a traffic or vehicle parking route.
 
 |Production output|82 vertices / triangles|83 vertices / triangles|
 |---|---:|---:|
-|Near, including full-size shared props|19,976 / 10,472|13,972 / 7,324|
-|Compact, including reduced shared props|2,148 / 1,472|1,730 / 1,100|
+|Near, including full-size shared props|16,136 / 8,552|14,548 / 7,612|
+|Compact, including reduced shared props|2,148 / 1,472|1,754 / 1,112|
 |Far box silhouette, props omitted|800 / 408|740 / 372|
 
-Near bodies alone are 19,524 and 13,636 vertices. Tests bound bodies below 20,000,
+Near bodies alone are 15,684 and 14,212 vertices. Tests bound bodies below 20,000,
 Compact below 10,000, Far below 1,500 and shared props below 6,000 vertices.
 These are geometry checks, not measured frame-time budgets. Reference review
 images use seed2 for slot82 (`teal-reference`) and seed83 for slot83
@@ -153,6 +157,6 @@ native documents are byte-identical to the renderer inputs, recorded in
 `canonical-mesh-verification.json`.
 
 The [parent contact sheet](visual-reviews/older-neighborhood-2026-10-08/older-buildings-parent-qa.jpg)
-is 804,109 bytes for GitHub connector reads under 1 MB. Full views, the LOD sheet,
+stays under 1 MB for GitHub connector reads. Full views, the LOD sheet,
 matched-scale comparison and two editable projects are adjacent. The full view
-sheet is also Library `libfile_04b149e405588191abf74258187fb34e`, version 0.
+sheet is also Library `libfile_04b149e405588191abf74258187fb34e`, version 1.

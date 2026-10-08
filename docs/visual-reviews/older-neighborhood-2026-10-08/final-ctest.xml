@@ -5,31 +5,31 @@
 	disabled="0"
 	skipped="1"
 	hostname="15d0d048a4fa"
-	time="58"
-	timestamp="2026-10-08T12:50:34"
+	time="55"
+	timestamp="2026-10-08T13:24:14"
 	>
-	<testcase name="metroplex_achievement_tests" classname="metroplex_achievement_tests" time="0.00206953" status="run">
+	<testcase name="metroplex_achievement_tests" classname="metroplex_achievement_tests" time="0.00248816" status="run">
 		<properties/>
 		<system-out>Achievement eligibility, thresholds, save migration and Steam outbox passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_steam_runtime_tests" classname="metroplex_steam_runtime_tests" time="0.00216209" status="run">
+	<testcase name="metroplex_steam_runtime_tests" classname="metroplex_steam_runtime_tests" time="0.00205573" status="run">
 		<properties/>
 		<system-out>Steam disabled lifecycle and unavailable achievements passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_steam_standalone_tests" classname="metroplex_steam_standalone_tests" time="0.00304506" status="run">
+	<testcase name="metroplex_steam_standalone_tests" classname="metroplex_steam_standalone_tests" time="0.00175929" status="run">
 		<properties/>
 		<system-out>Steam disabled lifecycle and unavailable achievements passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_environment_visual_tests" classname="metroplex_environment_visual_tests" time="0.0725039" status="run">
+	<testcase name="metroplex_environment_visual_tests" classname="metroplex_environment_visual_tests" time="0.0535338" status="run">
 		<properties>
 			<property name="cmake_labels" value="environment;graphics;regression"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_fire_smoke_visual_tests" classname="metroplex_fire_smoke_visual_tests" time="0.0346235" status="run">
+	<testcase name="metroplex_fire_smoke_visual_tests" classname="metroplex_fire_smoke_visual_tests" time="0.0335638" status="run">
 		<properties>
 			<property name="cmake_labels" value="effects;graphics;regression"/>
 		</properties>
@@ -37,43 +37,43 @@
 Fire/smoke native geometry, anchors, lifecycle, LOD and determinism passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_citizen_appearance_tests" classname="metroplex_citizen_appearance_tests" time="0.0842764" status="run">
+	<testcase name="metroplex_citizen_appearance_tests" classname="metroplex_citizen_appearance_tests" time="0.110771" status="run">
 		<properties>
 			<property name="cmake_labels" value="actors;graphics;regression"/>
 		</properties>
 		<system-out>Ten citizen appearances: closed silhouettes, gait, LOD identity, normal road integration and cache reuse passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_gridlock_safety_tests" classname="metroplex_gridlock_safety_tests" time="0.113906" status="run">
+	<testcase name="metroplex_gridlock_safety_tests" classname="metroplex_gridlock_safety_tests" time="0.174617" status="run">
 		<properties>
 			<property name="cmake_labels" value="performance;regression;save;transport"/>
 		</properties>
 		<system-out>one-way dead-end retained 4 stopped cars and their IDs for 60 seconds
-gridlock scaling nodes=64 edges=224 low_ms=0.164719 jam_ms=0.136927 searches=32 settled=1970 relaxed=3512
-gridlock scaling nodes=256 edges=960 low_ms=0.644144 jam_ms=0.790725 searches=32 settled=7908 relaxed=14983
-gridlock scaling nodes=1024 edges=3968 low_ms=2.39567 jam_ms=2.88242 searches=32 settled=32538 relaxed=63183
+gridlock scaling nodes=64 edges=224 low_ms=0.20542 jam_ms=0.176637 searches=32 settled=1970 relaxed=3512
+gridlock scaling nodes=256 edges=960 low_ms=0.787831 jam_ms=0.91283 searches=32 settled=7908 relaxed=14983
+gridlock scaling nodes=1024 edges=3968 low_ms=3.02592 jam_ms=3.61769 searches=32 settled=32538 relaxed=63183
 gridlock numerical, bounded-work, persistence, economy and local-route tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_city_news_desk_tests" classname="metroplex_city_news_desk_tests" time="0.00644873" status="run">
+	<testcase name="metroplex_city_news_desk_tests" classname="metroplex_city_news_desk_tests" time="0.00540366" status="run">
 		<properties/>
 		<system-out>City desk: monthly pacing, 12-month comparison, frozen evidence, satire cooldown, missing/zero baseline, reset and bounded determinism passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_environment_tests" classname="metroplex_environment_tests" time="0.00669837" status="run">
+	<testcase name="metroplex_environment_tests" classname="metroplex_environment_tests" time="0.0056587" status="run">
 		<properties/>
-		<system-out>Environment 4096 source tiles: 3.19209 ms, 5040 field tiles
+		<system-out>Environment 4096 source tiles: 2.85958 ms, 5040 field tiles
 Air/noise attenuation, downstream flow, cleanup, determinism, mixed drinking water, health and overlay tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_train_selection_tests" classname="metroplex_train_selection_tests" time="0.060799" status="run">
+	<testcase name="metroplex_train_selection_tests" classname="metroplex_train_selection_tests" time="0.0500484" status="run">
 		<properties>
 			<property name="cmake_labels" value="rail;regression;ui"/>
 		</properties>
 		<system-out>train selection tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_new200k_city_tests" classname="metroplex_new200k_city_tests" time="5.67442" status="run">
+	<testcase name="metroplex_new200k_city_tests" classname="metroplex_new200k_city_tests" time="5.43767" status="run">
 		<properties/>
 		<system-out>Initial demographic households=80007
 Physical housing: dwellings=91810 residents=200000 detached=6925 expansion flats=1196
@@ -83,58 +83,58 @@ Dense neighbourhoods: low houses=6925 compact=6925 parcel area=1.8261e+06 / 1638
 New200K: buildings=8679 roads=1874 connected_nodes=1216 high_rises=1
 </system-out>
 	</testcase>
-	<testcase name="metroplex_visual_inspector_tests" classname="metroplex_visual_inspector_tests" time="0.00228234" status="run">
+	<testcase name="metroplex_visual_inspector_tests" classname="metroplex_visual_inspector_tests" time="0.0023556" status="run">
 		<properties/>
 		<system-out>Visual Inspector validation, persistence and command boundary passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_building_debris_tests" classname="metroplex_building_debris_tests" time="0.00228149" status="run">
+	<testcase name="metroplex_building_debris_tests" classname="metroplex_building_debris_tests" time="0.0026291" status="run">
 		<properties/>
 		<system-out>Connected debris clusters, rigid deterministic collapse, grounded rubble and budgets PASS
 </system-out>
 	</testcase>
-	<testcase name="metroplex_music_player_tests" classname="metroplex_music_player_tests" time="0.00247565" status="run">
+	<testcase name="metroplex_music_player_tests" classname="metroplex_music_player_tests" time="0.00199465" status="run">
 		<properties/>
 		<system-out>Music player, pause, mute and new gameplay command boundaries passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_population_demography_tests" classname="metroplex_population_demography_tests" time="0.00200309" status="run">
+	<testcase name="metroplex_population_demography_tests" classname="metroplex_population_demography_tests" time="0.00207744" status="run">
 		<properties/>
 		<system-out>Population demography regressions passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_statistics_consistency_tests" classname="metroplex_statistics_consistency_tests" time="0.00298541" status="run">
+	<testcase name="metroplex_statistics_consistency_tests" classname="metroplex_statistics_consistency_tests" time="0.0020982" status="run">
 		<properties/>
 		<system-out>Statistics consistency regressions passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_nuclear_facility_tests" classname="metroplex_nuclear_facility_tests" time="0.00335946" status="run">
+	<testcase name="metroplex_nuclear_facility_tests" classname="metroplex_nuclear_facility_tests" time="0.00306718" status="run">
 		<properties/>
 		<system-out>Nuclear facility construction and asset-free rendering PASS
 </system-out>
 	</testcase>
-	<testcase name="metroplex_disaster_tests" classname="metroplex_disaster_tests" time="0.00390501" status="run">
+	<testcase name="metroplex_disaster_tests" classname="metroplex_disaster_tests" time="0.00280615" status="run">
 		<properties/>
 		<system-out>Generator ageing, nuclear meltdown and disaster progression PASS
 </system-out>
 	</testcase>
-	<testcase name="metroplex_economy_extensions_tests" classname="metroplex_economy_extensions_tests" time="0.0129154" status="run">
+	<testcase name="metroplex_economy_extensions_tests" classname="metroplex_economy_extensions_tests" time="0.0128637" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_business_cycle_news_tests" classname="metroplex_business_cycle_news_tests" time="0.00210888" status="run">
+	<testcase name="metroplex_business_cycle_news_tests" classname="metroplex_business_cycle_news_tests" time="0.0028789" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_terrain_cutout_geometry_tests" classname="metroplex_terrain_cutout_geometry_tests" time="0.00336447" status="run">
+	<testcase name="metroplex_terrain_cutout_geometry_tests" classname="metroplex_terrain_cutout_geometry_tests" time="0.00424839" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_road_earthwork_transition_tests" classname="metroplex_road_earthwork_transition_tests" time="0.00362005" status="run">
+	<testcase name="metroplex_road_earthwork_transition_tests" classname="metroplex_road_earthwork_transition_tests" time="0.00289931" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_maintenance_cover_tests" classname="metroplex_maintenance_cover_tests" time="3.33932" status="run">
+	<testcase name="metroplex_maintenance_cover_tests" classname="metroplex_maintenance_cover_tests" time="2.92544" status="run">
 		<properties/>
 		<system-out>angle=0 curved=0 terrain=0 slope=0 gap_m=0.004,0.011
 angle=0 curved=0 terrain=0 slope=1 gap_m=0.00399995,0.0109999
@@ -156,57 +156,57 @@ angle=1.5 curved=1 terrain=0 slope=1 gap_m=0.00399995,0.0109...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_road_surface_offset_tests" classname="metroplex_road_surface_offset_tests" time="0.0601954" status="run">
+	<testcase name="metroplex_road_surface_offset_tests" classname="metroplex_road_surface_offset_tests" time="0.0938118" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_building_placement_tests" classname="metroplex_building_placement_tests" time="0.00177329" status="run">
+	<testcase name="metroplex_building_placement_tests" classname="metroplex_building_placement_tests" time="0.00202754" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_parcel_material_classification_tests" classname="metroplex_parcel_material_classification_tests" time="0.00153112" status="run">
+	<testcase name="metroplex_parcel_material_classification_tests" classname="metroplex_parcel_material_classification_tests" time="0.00106588" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_rooftop_equipment_tests" classname="metroplex_rooftop_equipment_tests" time="0.00173679" status="run">
+	<testcase name="metroplex_rooftop_equipment_tests" classname="metroplex_rooftop_equipment_tests" time="0.00177151" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_disaster_water_mesh_tests" classname="metroplex_disaster_water_mesh_tests" time="0.00232527" status="run">
+	<testcase name="metroplex_disaster_water_mesh_tests" classname="metroplex_disaster_water_mesh_tests" time="0.00180883" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_tenant_appearance_tests" classname="metroplex_tenant_appearance_tests" time="0.00146958" status="run">
+	<testcase name="metroplex_tenant_appearance_tests" classname="metroplex_tenant_appearance_tests" time="0.00211049" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_chiba_road_fixture_tests" classname="metroplex_chiba_road_fixture_tests" time="0.00442255" status="run">
+	<testcase name="metroplex_chiba_road_fixture_tests" classname="metroplex_chiba_road_fixture_tests" time="0.00438161" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_water_source_accounting_tests" classname="metroplex_water_source_accounting_tests" time="0.00346313" status="run">
+	<testcase name="metroplex_water_source_accounting_tests" classname="metroplex_water_source_accounting_tests" time="0.00237119" status="run">
 		<properties/>
 		<system-out>Water source allocation conserves public extraction and groundwater remainder
 </system-out>
 	</testcase>
-	<testcase name="metroplex_interchange_access_tests" classname="metroplex_interchange_access_tests" time="0.00275117" status="run">
+	<testcase name="metroplex_interchange_access_tests" classname="metroplex_interchange_access_tests" time="0.00159832" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_staged_building_geometry_tests" classname="metroplex_staged_building_geometry_tests" time="0.00216333" status="run">
+	<testcase name="metroplex_staged_building_geometry_tests" classname="metroplex_staged_building_geometry_tests" time="0.00253977" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_sparse_hydrology_tests" classname="metroplex_sparse_hydrology_tests" time="0.00200878" status="run">
+	<testcase name="metroplex_sparse_hydrology_tests" classname="metroplex_sparse_hydrology_tests" time="0.0023581" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_junction_signal_display_tests" classname="metroplex_junction_signal_display_tests" time="0.0480087" status="run">
+	<testcase name="metroplex_junction_signal_display_tests" classname="metroplex_junction_signal_display_tests" time="0.0481608" status="run">
 		<properties/>
 		<system-out>signal phases, clock parity and 18 rotated/reversed T/4/5-arm mesh cases passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_junction_walkway_clearance_tests" classname="metroplex_junction_walkway_clearance_tests" time="0.802097" status="run">
+	<testcase name="metroplex_junction_walkway_clearance_tests" classname="metroplex_junction_walkway_clearance_tests" time="0.761703" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;regression;roads"/>
 		</properties>
@@ -223,26 +223,26 @@ sloped cabinet footings: passed
 clipped cabinet relocation: passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_actor_geometry_diagnostics_tests" classname="metroplex_actor_geometry_diagnostics_tests" time="0.00210266" status="run">
+	<testcase name="metroplex_actor_geometry_diagnostics_tests" classname="metroplex_actor_geometry_diagnostics_tests" time="0.00194784" status="run">
 		<properties>
 			<property name="cmake_labels" value="diagnostics;graphics;regression"/>
 		</properties>
 		<system-out>Actor geometry diagnostics tests passed
 </system-out>
 	</testcase>
-	<testcase name="central_station_access" classname="central_station_access" time="3.00209" status="run">
+	<testcase name="central_station_access" classname="central_station_access" time="3.24937" status="run">
 		<properties/>
 		<system-out>central access: rotations, 10/12/15-car lengths, extension and restore passed
 </system-out>
 	</testcase>
-	<testcase name="central_station_runtime" classname="central_station_runtime" time="1.30533" status="run">
+	<testcase name="central_station_runtime" classname="central_station_runtime" time="1.4906" status="run">
 		<properties/>
 		<system-out>support=0
-representative_mesh agents=36 vertices=22264 triangles=38344 cold_build_ms=10.2029 warm_median_ms=1.31852 warm_p95_ms=2.08254
-four-track queues, exact service boards, correct sill direction, aggregate isolation, extension passed; agents=0 tick_mean_ms=0.04372 boarded=100 alighted=24
+representative_mesh agents=36 vertices=22264 triangles=38344 cold_build_ms=11.9459 warm_median_ms=1.89892 warm_p95_ms=2.58298
+four-track queues, exact service boards, correct sill direction, aggregate isolation, extension passed; agents=0 tick_mean_ms=0.0695743 boarded=100 alighted=24
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_boarding_geometry_tests" classname="metroplex_station_boarding_geometry_tests" time="0.222491" status="run">
+	<testcase name="metroplex_station_boarding_geometry_tests" classname="metroplex_station_boarding_geometry_tests" time="0.357765" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
@@ -261,27 +261,27 @@ layout=2 heading=1.5708 lod=2 vertices=88 deck_top=1.24
 Station boarding geometry tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_site_reservation_tests" classname="metroplex_station_site_reservation_tests" time="0.177271" status="run">
+	<testcase name="metroplex_station_site_reservation_tests" classname="metroplex_station_site_reservation_tests" time="0.21139" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out>station site reservation checks passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_train_formation_clearance_tests" classname="metroplex_train_formation_clearance_tests" time="0.0356584" status="run">
+	<testcase name="metroplex_train_formation_clearance_tests" classname="metroplex_train_formation_clearance_tests" time="0.0375059" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_station_civic_save_tests" classname="metroplex_station_civic_save_tests" time="0.0513901" status="run">
+	<testcase name="metroplex_station_civic_save_tests" classname="metroplex_station_civic_save_tests" time="0.03797" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out>Station civic-concourse save and migration tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_equipment_tests" classname="metroplex_station_equipment_tests" time="0.0936905" status="fail">
+	<testcase name="metroplex_station_equipment_tests" classname="metroplex_station_equipment_tests" time="0.131402" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
@@ -295,7 +295,7 @@ layout=1 civic=0 heading=1.5708 id=2 near equipment=6264 signs=1520 text=224 med
 suspended display body intersects support/brace bay
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_boundary_tests" classname="metroplex_station_boundary_tests" time="0.2584" status="run">
+	<testcase name="metroplex_station_boundary_tests" classname="metroplex_station_boundary_tests" time="0.269492" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
@@ -314,7 +314,7 @@ layout=2 heading=1.5708 id=2 boundary vertices near/medium/far=0/0/0
 Station boundary geometry tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_steel_detail_tests" classname="metroplex_station_steel_detail_tests" time="0.0204691" status="fail">
+	<testcase name="metroplex_station_steel_detail_tests" classname="metroplex_station_steel_detail_tests" time="0.0277609" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
@@ -322,7 +322,7 @@ Station boundary geometry tests passed
 		<system-out>Local heading=0.000000 id=1 lod=0: actual number lettering missing on one longitudinal-facing side
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_expansion_geometry_tests" classname="metroplex_station_expansion_geometry_tests" time="0.976966" status="run">
+	<testcase name="metroplex_station_expansion_geometry_tests" classname="metroplex_station_expansion_geometry_tests" time="0.970068" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
@@ -340,21 +340,21 @@ layout=1 length=165.000000 angle=0.000000 lod=1 vertices=28164 lights=16 bolts=0
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_rail_station_extension_tests" classname="metroplex_rail_station_extension_tests" time="0.0206179" status="run">
+	<testcase name="metroplex_rail_station_extension_tests" classname="metroplex_rail_station_extension_tests" time="0.0195503" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out>rail station extension: independent presets, identity, atomic safety and restore passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_extension_preview_tests" classname="metroplex_station_extension_preview_tests" time="0.240278" status="run">
+	<testcase name="metroplex_station_extension_preview_tests" classname="metroplex_station_extension_preview_tests" time="0.215292" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out>Station extension preview tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_paid_access_tests" classname="metroplex_station_paid_access_tests" time="0.0461415" status="fail">
+	<testcase name="metroplex_station_paid_access_tests" classname="metroplex_station_paid_access_tests" time="0.0361744" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
@@ -362,14 +362,14 @@ layout=1 length=165.000000 angle=0.000000 lod=1 vertices=28164 lights=16 bolts=0
 		<system-out>length=65.000000 angle=0.000000 side=1 lod=0: IC reader label has no actual glyph triangles
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_boarding_marks_tests" classname="metroplex_station_boarding_marks_tests" time="0.0663551" status="run">
+	<testcase name="metroplex_station_boarding_marks_tests" classname="metroplex_station_boarding_marks_tests" time="0.0846682" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out>Truthful generic boarding marks passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_photo_details_tests" classname="metroplex_station_photo_details_tests" time="1.37861" status="fail">
+	<testcase name="metroplex_station_photo_details_tests" classname="metroplex_station_photo_details_tests" time="1.61289" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
@@ -468,7 +468,7 @@ Photo detail geometry cases=90 (counts are not FPS measurements)
 live generic markers length=65.000000: numeric detail LOD reduction changed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_catenary_detail_tests" classname="metroplex_station_catenary_detail_tests" time="0.881062" status="run">
+	<testcase name="metroplex_station_catenary_detail_tests" classname="metroplex_station_catenary_detail_tests" time="0.917472" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
@@ -488,7 +488,7 @@ length=...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_polish_geometry_tests" classname="metroplex_station_polish_geometry_tests" time="0.0227982" status="fail">
+	<testcase name="metroplex_station_polish_geometry_tests" classname="metroplex_station_polish_geometry_tests" time="0.0330312" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
@@ -496,7 +496,7 @@ length=...
 		<system-out>length=65.000000 angle=0.000000 parity=1 lod=0: direct platform portal label has no actual glyph triangles
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_mesh_allocation_tests" classname="metroplex_station_mesh_allocation_tests" time="0.0245707" status="fail">
+	<testcase name="metroplex_station_mesh_allocation_tests" classname="metroplex_station_mesh_allocation_tests" time="0.0255077" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
@@ -504,21 +504,21 @@ length=...
 		<system-out>FAIL: warm name reserve increased retained capacity
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_module_tests" classname="metroplex_station_module_tests" time="0.00799512" status="run">
+	<testcase name="metroplex_station_module_tests" classname="metroplex_station_module_tests" time="0.0094566" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out>Station module authoring, transactions and occupied-union tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_module_geometry_tests" classname="metroplex_station_module_geometry_tests" time="6.66349" status="run">
+	<testcase name="metroplex_station_module_geometry_tests" classname="metroplex_station_module_geometry_tests" time="6.6307" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out>Module geometry passed 270 rotation/parity/module/length/LOD cases; actual triangles, 2.10m headroom, 1.20m door/lobby routes. Elevator vertical transport remains static/unsimulated.
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_module_integration_tests" classname="metroplex_station_module_integration_tests" time="0.0384934" status="run">
+	<testcase name="metroplex_station_module_integration_tests" classname="metroplex_station_module_integration_tests" time="0.0460418" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
@@ -527,7 +527,7 @@ Extension Anarchy passed: spatial collision waived, funds and rail grade still e
 Module integration passed: installed-only occupancy, spatial bypass, structural rejection, ID continuity and Rail16 roundtrip. Headless module authority covered; Windows UI dispatch remains separate.
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_information_tests" classname="metroplex_station_information_tests" time="0.00445012" status="fail">
+	<testcase name="metroplex_station_information_tests" classname="metroplex_station_information_tests" time="0.00449226" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
@@ -535,7 +535,7 @@ Module integration passed: installed-only occupancy, spatial bypass, structural 
 		<system-out>LED glyph ink missing or clipped by metrics
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_approach_tests" classname="metroplex_station_approach_tests" time="0.302346" status="fail">
+	<testcase name="metroplex_station_approach_tests" classname="metroplex_station_approach_tests" time="0.278956" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
@@ -543,7 +543,7 @@ Module integration passed: installed-only occupancy, spatial bypass, structural 
 		<system-out>amber LED face absent
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_static_equipment_tests" classname="metroplex_station_static_equipment_tests" time="0.0289444" status="fail">
+	<testcase name="metroplex_station_static_equipment_tests" classname="metroplex_station_static_equipment_tests" time="0.0447508" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
@@ -551,7 +551,7 @@ Module integration passed: installed-only occupancy, spatial bypass, structural 
 		<system-out>Near truthful lettering missing
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_equipment_clearance_tests" classname="metroplex_station_equipment_clearance_tests" time="9.94086" status="run">
+	<testcase name="metroplex_station_equipment_clearance_tests" classname="metroplex_station_equipment_clearance_tests" time="9.94342" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
@@ -565,30 +565,30 @@ equipment clearance length=65.000000 angle=0.000000 parity=1 modules=2 lod=0 equ
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_pedestrian_routes_tests" classname="metroplex_station_pedestrian_routes_tests" time="0.460638" status="run">
+	<testcase name="metroplex_station_pedestrian_routes_tests" classname="metroplex_station_pedestrian_routes_tests" time="0.453894" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
-		<system-out>Road furniture cold query 0.759017ms, 199 bounds from 4515 actual vertices; cache hit verified
+		<system-out>Road furniture cold query 0.502029ms, 199 bounds from 4515 actual vertices; cache hit verified
 Rotated arterial thin-fence bounds retain every actual vertex and unchanged .36m clearance
 Station pedestrian route authoring and real sidewalk tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_pedestrian_runtime_tests" classname="metroplex_station_pedestrian_runtime_tests" time="0.206758" status="run">
+	<testcase name="metroplex_station_pedestrian_runtime_tests" classname="metroplex_station_pedestrian_runtime_tests" time="0.294795" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out>Station pedestrian deterministic runtime tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_pedestrian_render_tests" classname="metroplex_station_pedestrian_render_tests" time="0.0362242" status="run">
+	<testcase name="metroplex_station_pedestrian_render_tests" classname="metroplex_station_pedestrian_render_tests" time="0.0531294" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out>Station pedestrian renderer passed stable identity/order, interpolation, normals, LOD/bounds/caps and idle pose checks
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_pedestrian_geometry_tests" classname="metroplex_station_pedestrian_geometry_tests" time="6.85515" status="run">
+	<testcase name="metroplex_station_pedestrian_geometry_tests" classname="metroplex_station_pedestrian_geometry_tests" time="7.38187" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
@@ -604,7 +604,7 @@ pedestrian geometry length=65.000000 angle=0.000000 parity=2 module...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_pedestrian_integration_tests" classname="metroplex_station_pedestrian_integration_tests" time="0.527836" status="run">
+	<testcase name="metroplex_station_pedestrian_integration_tests" classname="metroplex_station_pedestrian_integration_tests" time="0.427507" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
@@ -619,14 +619,14 @@ Complete stable-ID journey normal_ground_placement=1 id=12 sidewalk=2122 gate=25
 Station pedestrian integration tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_station_photo_material_tests" classname="metroplex_station_photo_material_tests" time="0.0195682" status="run">
+	<testcase name="metroplex_station_photo_material_tests" classname="metroplex_station_photo_material_tests" time="0.0190908" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;rail;regression"/>
 		</properties>
 		<system-out>Station material scalar bounds, coverage and shader routing passed; DX12 visual QA is separate
 </system-out>
 	</testcase>
-	<testcase name="metroplex_system_font_rasterization_tests" classname="metroplex_system_font_rasterization_tests" time="0.0127147" status="run">
+	<testcase name="metroplex_system_font_rasterization_tests" classname="metroplex_system_font_rasterization_tests" time="0.0168474" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;regression;ui"/>
 		</properties>
@@ -639,73 +639,73 @@ World text 南千住国際空港駅: Near runs=0, Medium runs=0
 System font rasterization regression tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_world_visual_geometry_tests" classname="metroplex_world_visual_geometry_tests" time="0.184878" status="run">
+	<testcase name="metroplex_world_visual_geometry_tests" classname="metroplex_world_visual_geometry_tests" time="0.224997" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;regression;terrain"/>
 		</properties>
 		<system-out>World visual geometry: plate/sign projection, shore/LOD/edit, junction overlap and wire payload passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_asset_catalog_tests" classname="metroplex_asset_catalog_tests" time="0.00512882" status="run">
+	<testcase name="metroplex_asset_catalog_tests" classname="metroplex_asset_catalog_tests" time="0.00483035" status="run">
 		<properties/>
 		<system-out>asset catalog regressions: 0 failure(s)
 </system-out>
 	</testcase>
-	<testcase name="metroplex_asset_payload_tests" classname="metroplex_asset_payload_tests" time="0.00630459" status="run">
+	<testcase name="metroplex_asset_payload_tests" classname="metroplex_asset_payload_tests" time="0.00662304" status="run">
 		<properties>
 			<property name="cmake_labels" value="assets;payload"/>
 		</properties>
 		<system-out>asset payload regressions: 0 failure(s)
 </system-out>
 	</testcase>
-	<testcase name="metroplex_data_history_tests" classname="metroplex_data_history_tests" time="0.00214838" status="run">
+	<testcase name="metroplex_data_history_tests" classname="metroplex_data_history_tests" time="0.00236406" status="run">
 		<properties/>
 		<system-out>data history regressions: 0 failure(s)
 </system-out>
 	</testcase>
-	<testcase name="metroplex_async_transport_tests" classname="metroplex_async_transport_tests" time="0.0376557" status="run">
+	<testcase name="metroplex_async_transport_tests" classname="metroplex_async_transport_tests" time="0.0395104" status="run">
 		<properties>
 			<property name="cmake_labels" value="async;regression;transport"/>
 		</properties>
 		<system-out>asynchronous transport snapshot/publication/cadence tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_information_view_tests" classname="metroplex_information_view_tests" time="0.00628543" status="run">
+	<testcase name="metroplex_information_view_tests" classname="metroplex_information_view_tests" time="0.00787956" status="run">
 		<properties>
 			<property name="cmake_labels" value="performance;regression"/>
 		</properties>
 		<system-out>Information palette world coverage, sparse indexing and update tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_building_pick_index_tests" classname="metroplex_building_pick_index_tests" time="0.0019589" status="run">
+	<testcase name="metroplex_building_pick_index_tests" classname="metroplex_building_pick_index_tests" time="0.00166674" status="run">
 		<properties>
 			<property name="cmake_labels" value="performance;regression"/>
 		</properties>
 		<system-out>Building pick/cache tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_city_derived_work_tests" classname="metroplex_city_derived_work_tests" time="0.0126866" status="run">
+	<testcase name="metroplex_city_derived_work_tests" classname="metroplex_city_derived_work_tests" time="0.0133825" status="run">
 		<properties>
 			<property name="cmake_labels" value="performance;regression"/>
 		</properties>
 		<system-out>city derived work tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_async_road_network_tests" classname="metroplex_async_road_network_tests" time="0.0103891" status="run">
+	<testcase name="metroplex_async_road_network_tests" classname="metroplex_async_road_network_tests" time="0.0113573" status="run">
 		<properties>
 			<property name="cmake_labels" value="performance;regression"/>
 		</properties>
 		<system-out>Async road network tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_utility_coverage_cache_tests" classname="metroplex_utility_coverage_cache_tests" time="0.00715737" status="run">
+	<testcase name="metroplex_utility_coverage_cache_tests" classname="metroplex_utility_coverage_cache_tests" time="0.00589147" status="run">
 		<properties>
 			<property name="cmake_labels" value="performance;regression"/>
 		</properties>
 		<system-out>Utility topology identity and retained parcel broad phase passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_hachiyo_shoreline_continuity_tests" classname="metroplex_hachiyo_shoreline_continuity_tests" time="23.6514" status="run">
+	<testcase name="metroplex_hachiyo_shoreline_continuity_tests" classname="metroplex_hachiyo_shoreline_continuity_tests" time="22.2167" status="run">
 		<properties>
 			<property name="cmake_labels" value="performance;regression"/>
 		</properties>
@@ -741,21 +741,21 @@ band=BLOCK coars...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_lod_geometry_continuity_tests" classname="metroplex_lod_geometry_continuity_tests" time="0.0209773" status="run">
+	<testcase name="metroplex_lod_geometry_continuity_tests" classname="metroplex_lod_geometry_continuity_tests" time="0.0227661" status="run">
 		<properties>
 			<property name="cmake_labels" value="performance;regression"/>
 		</properties>
 		<system-out>LOD geometry continuity passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_growable_physical_bounds_tests" classname="metroplex_growable_physical_bounds_tests" time="0.0433713" status="run">
+	<testcase name="metroplex_growable_physical_bounds_tests" classname="metroplex_growable_physical_bounds_tests" time="0.0433284" status="run">
 		<properties>
 			<property name="cmake_labels" value="performance;regression"/>
 		</properties>
 		<system-out>Physical authored bounds match renderer transforms and warm cache reuse
 </system-out>
 	</testcase>
-	<testcase name="metroplex_async_road_activity_tests" classname="metroplex_async_road_activity_tests" time="9.59669" status="run">
+	<testcase name="metroplex_async_road_activity_tests" classname="metroplex_async_road_activity_tests" time="10.0029" status="run">
 		<properties>
 			<property name="cmake_labels" value="async;graphics;regression"/>
 		</properties>
@@ -764,23 +764,23 @@ Reference liftback LOD 1: 8954 vertices, 9525 triangles
 Reference liftback LOD 2: 1608 vertices, 1499 triangles
 retained-mesh digest V6 pass=0 before=c44696b6307101e4,256e8197e5d434f0,50375405ba5ab0b9 after=c44696b6307101e4,256e8197e5d434f0,50375405ba5ab0b9 changed=0
 parity V6 pass=0 cars=0/0 people=0/0 rejected=0/0 identities=4953163356653287321/4953163356653287321 vertices=2448/2448
-V6 activity parity pass=0 cached_ms=3.34347 reference_ms=2.66125 candidate_ms=0.006069 separation_ms=0.000541 geometry_ms=3.32917
+V6 activity parity pass=0 cached_ms=4.5418 reference_ms=3.54179 candidate_ms=0.007041 separation_ms=0.000981 geometry_ms=4.5228
   cars=0 people=0 vertices=2448
 retained-mesh digest V6 pass=1 before=a3080fcc188d7420,79291a5c27c3b527,fd002b4819fc8129 after=a3080fcc188d7420,79291a5c27c3b527,fd002b4819fc8129 changed=0
 parity V6 pass=1 cars=64/64 people=64/64 rejected=0/0 identities=17245239648995169165/17245239648995169165 vertices=888155/888155
-V6 activity parity pass=1 cached_ms=505.083 reference_ms=501.273 candidate_ms=6.92262 separation_ms=1.4455 geometry_ms=496.698
-  c...
+V6 activity parity pass=1 cached_ms=512.86 reference_ms=563.412 candidate_ms=6.70964 separation_ms=1.36314 geometry_ms=504.768
+  car...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_persistent_road_activity_work_tests" classname="metroplex_persistent_road_activity_work_tests" time="13.2057" status="run">
+	<testcase name="metroplex_persistent_road_activity_work_tests" classname="metroplex_persistent_road_activity_work_tests" time="12.9951" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;performance;regression;roads"/>
 		</properties>
 		<system-out>Persistent separation prefix snapshot=9e92c81fdff1e8f
 </system-out>
 	</testcase>
-	<testcase name="metroplex_local_road_traffic_tests" classname="metroplex_local_road_traffic_tests" time="11.0139" status="run">
+	<testcase name="metroplex_local_road_traffic_tests" classname="metroplex_local_road_traffic_tests" time="10.2494" status="run">
 		<properties/>
 		<system-out>dense initial cars=27 peds=0
 dense grid moving samples per signal cycle: 5551,5706,6272,6348,5855,7241
@@ -802,46 +802,46 @@ Short link: 27.5 m, 4 cars, 300 seconds, one-way=1, shallow bend=0, forwa...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_junction_traffic_control_tests" classname="metroplex_junction_traffic_control_tests" time="0.00852811" status="run">
+	<testcase name="metroplex_junction_traffic_control_tests" classname="metroplex_junction_traffic_control_tests" time="0.00801467" status="run">
 		<properties/>
 		<system-out>junction traffic control tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_road_junction_wire_work_tests" classname="metroplex_road_junction_wire_work_tests" time="0.122735" status="run">
+	<testcase name="metroplex_road_junction_wire_work_tests" classname="metroplex_road_junction_wire_work_tests" time="0.132257" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;performance;regression;roads"/>
 		</properties>
-		<system-out>direct straight hash=3649308539516466574 vertices=16868 indices=26742 poles=0 spans=1 small_allocations=14 large_allocations=14 small_bytes=488 large_bytes=488 cold_ms=0.015393 warm_ms=0.010481
-direct different_nodes hash=6680452997018457463 vertices=16388 indices=24582 poles=0 spans=0 small_allocations=7 large_allocations=7 small_bytes=328 large_bytes=328 cold_ms=0.00022 warm_ms=0.000576
-direct height_gap hash=6680452997018457463 vertices=16388 indices=24582 poles=0 spans=0 small_allocations=7 large_allocations=7 small_bytes=328 large_bytes=328 cold_ms=0.00022 warm_ms=0.000684875
-direct far_corner hash=6680452997018457463 vertices=16388 indices=24582 poles=0 spans=0 small_allocations=7 large_allocations=7 small_bytes=328 large_bytes=328 cold_ms=0.00022 warm_ms=0.000691125
-direct bend hash=4118372661983915376 vertices=17428 indices=29310 poles=1 spans=2 small_allocations=33 large_allocations=46 small_bytes=1632 large_bytes=394800 cold_ms=0.108604 warm_ms=0.0669661
-direct blocked hash=7667290976056585300 verti...
+		<system-out>direct straight hash=3649308539516466574 vertices=16868 indices=26742 poles=0 spans=1 small_allocations=14 large_allocations=14 small_bytes=488 large_bytes=488 cold_ms=0.016655 warm_ms=0.00897612
+direct different_nodes hash=6680452997018457463 vertices=16388 indices=24582 poles=0 spans=0 small_allocations=7 large_allocations=7 small_bytes=328 large_bytes=328 cold_ms=0.00017 warm_ms=0.0008915
+direct height_gap hash=6680452997018457463 vertices=16388 indices=24582 poles=0 spans=0 small_allocations=7 large_allocations=7 small_bytes=328 large_bytes=328 cold_ms=0.00019 warm_ms=0.000853875
+direct far_corner hash=6680452997018457463 vertices=16388 indices=24582 poles=0 spans=0 small_allocations=7 large_allocations=7 small_bytes=328 large_bytes=328 cold_ms=0.00016 warm_ms=0.000872625
+direct bend hash=4118372661983915376 vertices=17428 indices=29310 poles=1 spans=2 small_allocations=33 large_allocations=46 small_bytes=1632 large_bytes=394800 cold_ms=0.197098 warm_ms=0.0819839
+direct blocked hash=7667290976056585300 ve...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_async_terrain_vegetation_tests" classname="metroplex_async_terrain_vegetation_tests" time="0.495352" status="run">
+	<testcase name="metroplex_async_terrain_vegetation_tests" classname="metroplex_async_terrain_vegetation_tests" time="0.437319" status="run">
 		<properties>
 			<property name="cmake_labels" value="async;graphics;regression"/>
 		</properties>
 		<system-out>async vegetation: immutable snapshots, population parity, cache reuse, bounded queue, stale rejection, reset PASS
 </system-out>
 	</testcase>
-	<testcase name="metroplex_async_zoning_overlay_tests" classname="metroplex_async_zoning_overlay_tests" time="0.0246466" status="run">
+	<testcase name="metroplex_async_zoning_overlay_tests" classname="metroplex_async_zoning_overlay_tests" time="0.0307874" status="run">
 		<properties>
 			<property name="cmake_labels" value="async;graphics;regression"/>
 		</properties>
 		<system-out>Async zoning ownership, parity, residency, occupancy, epochs and bounded queue PASS
 </system-out>
 	</testcase>
-	<testcase name="metroplex_async_rail_mesh_tests" classname="metroplex_async_rail_mesh_tests" time="0.108865" status="run">
+	<testcase name="metroplex_async_rail_mesh_tests" classname="metroplex_async_rail_mesh_tests" time="0.105844" status="run">
 		<properties>
 			<property name="cmake_labels" value="async;graphics;regression"/>
 		</properties>
 		<system-out>async rail mesh: all checks passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_building_detail_tests" classname="metroplex_building_detail_tests" time="0.0263706" status="fail">
+	<testcase name="metroplex_building_detail_tests" classname="metroplex_building_detail_tests" time="0.0285194" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="async;graphics;regression"/>
@@ -849,14 +849,14 @@ direct blocked hash=7667290976056585300 verti...
 		<system-out>boundary variation replaces four existing pieces without adding props
 </system-out>
 	</testcase>
-	<testcase name="metroplex_building_base_tests" classname="metroplex_building_base_tests" time="0.123344" status="run">
+	<testcase name="metroplex_building_base_tests" classname="metroplex_building_base_tests" time="0.140995" status="run">
 		<properties>
 			<property name="cmake_labels" value="async;graphics;regression"/>
 		</properties>
 		<system-out>incremental building base geometry, reuse, terrain, deletion and async tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_parcel_dressing_worker_tests" classname="metroplex_parcel_dressing_worker_tests" time="0.0152486" status="fail">
+	<testcase name="metroplex_parcel_dressing_worker_tests" classname="metroplex_parcel_dressing_worker_tests" time="0.0176961" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="async;graphics;regression"/>
@@ -864,7 +864,7 @@ direct blocked hash=7667290976056585300 verti...
 		<system-out>completed residential parcels lost durable ground surfaces
 </system-out>
 	</testcase>
-	<testcase name="metroplex_kansa_building_rebuild_tests" classname="metroplex_kansa_building_rebuild_tests" time="0.314925" status="run">
+	<testcase name="metroplex_kansa_building_rebuild_tests" classname="metroplex_kansa_building_rebuild_tests" time="0.29582" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
 		</properties>
@@ -889,7 +889,7 @@ direct blocked hash=7667290976056585300 verti...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_metropolitan_building_tests" classname="metroplex_metropolitan_building_tests" time="3.23854" status="run">
+	<testcase name="metroplex_metropolitan_building_tests" classname="metroplex_metropolitan_building_tests" time="3.32268" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
 		</properties>
@@ -906,7 +906,7 @@ direct blocked hash=7667290976056585300 verti...
 80 Sora Terrace Residence: 292 objects, 13152 vertices, 72 solid letter strokes
 </system-out>
 	</testcase>
-	<testcase name="metroplex_product_geometry_tests" classname="metroplex_product_geometry_tests" time="0.188547" status="run">
+	<testcase name="metroplex_product_geometry_tests" classname="metroplex_product_geometry_tests" time="0.200901" status="run">
 		<properties/>
 		<system-out>Mitsuba Department Store objects=99 vertices=3656 indices=5424
 Family Restaurant Hoshino objects=75 vertices=2904 indices=4284
@@ -922,35 +922,35 @@ Narrow Mono House roof OBJ width=3.86 declared=3.86
 Product geometry: normals, winding, wheels, reference buildings, dwell doors and demand-based exchange passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_commuter_body_geometry_tests" classname="metroplex_commuter_body_geometry_tests" time="0.00643725" status="run">
+	<testcase name="metroplex_commuter_body_geometry_tests" classname="metroplex_commuter_body_geometry_tests" time="0.00647898" status="run">
 		<properties/>
 		<system-out>Recesses, open doors, tucked section, winding and clearance pass
 </system-out>
 	</testcase>
-	<testcase name="metroplex_road_statistics_tests" classname="metroplex_road_statistics_tests" time="0.00324114" status="run">
+	<testcase name="metroplex_road_statistics_tests" classname="metroplex_road_statistics_tests" time="0.00414816" status="run">
 		<properties>
 			<property name="cmake_labels" value="regression;transport"/>
 		</properties>
 		<system-out>road statistics equivalence tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_logging_tests" classname="metroplex_logging_tests" time="0.00246833" status="run">
+	<testcase name="metroplex_logging_tests" classname="metroplex_logging_tests" time="0.00474493" status="run">
 		<properties>
 			<property name="cmake_labels" value="logging;regression"/>
 		</properties>
-		<system-out>[2026-10-08 12:51:31.336749550] [Info] visible-before-shutdown
-[2026-10-08 12:51:31.336900999] [Trace] trace-before-shutdown
-[2026-10-08 12:51:31.336904735] [Warning] warning-before-shutdown
-[2026-10-08 12:51:31.336906948] [Error] error-before-shutdown
-[2026-10-08 12:51:31.336914490] [Fatal] fatal-before-shutdown
-[2026-10-08 12:51:31.336937925] [Info] replacement-written
+		<system-out>[2026-10-08 13:25:09.850940474] [Info] visible-before-shutdown
+[2026-10-08 13:25:09.851008577] [Trace] trace-before-shutdown
+[2026-10-08 13:25:09.851011721] [Warning] warning-before-shutdown
+[2026-10-08 13:25:09.851013384] [Error] error-before-shutdown
+[2026-10-08 13:25:09.851020985] [Fatal] fatal-before-shutdown
+[2026-10-08 13:25:09.851041867] [Info] replacement-written
 logging visibility tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_tests" classname="metroplex_tests" time="0.834406" status="fail">
+	<testcase name="metroplex_tests" classname="metroplex_tests" time="1.05198" status="fail">
 		<failure message="Subprocess aborted"/>
 		<properties/>
-		<system-out>[2026-10-08 12:51:32.292924533] [Warning] UI icon atlas unavailable; using built-in neutral fallback: failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
+		<system-out>[2026-10-08 13:24:15.326485672] [Warning] UI icon atlas unavailable; using built-in neutral fallback: failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
 UI icon atlas load: failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
 FAIL: loaded
 FAIL: atlas-&gt;entries.size() == semantic_count * ui_icon_raster_sizes.size()
@@ -1639,7 +1639,7 @@ terminate called after throwing an instance of 'std::runtime_error'
   what():  failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
 </system-out>
 	</testcase>
-	<testcase name="metroplex_news_feed_ui" classname="metroplex_news_feed_ui" time="0.0710384" status="run">
+	<testcase name="metroplex_news_feed_ui" classname="metroplex_news_feed_ui" time="0.0638915" status="run">
 		<properties>
 			<property name="cmake_labels" value="news;regression;web-ui"/>
 		</properties>
@@ -1651,7 +1651,7 @@ Challenge refresh cannot abort downstream news updates
 City demand and missing-land diagnosis remain independent
 </system-out>
 	</testcase>
-	<testcase name="metroplex_chart_transform_ui" classname="metroplex_chart_transform_ui" time="0.0779767" status="run">
+	<testcase name="metroplex_chart_transform_ui" classname="metroplex_chart_transform_ui" time="0.0974449" status="run">
 		<properties>
 			<property name="cmake_labels" value="charts;regression;web-ui"/>
 		</properties>
@@ -1661,14 +1661,14 @@ City demand and missing-land diagnosis remain independent
 Camera-frame world-anchor projection, clipping and hidden overlays passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_performance_speed_ui" classname="metroplex_performance_speed_ui" time="0.0395549" status="run">
+	<testcase name="metroplex_performance_speed_ui" classname="metroplex_performance_speed_ui" time="0.042625" status="run">
 		<properties>
 			<property name="cmake_labels" value="regression;web-ui"/>
 		</properties>
 		<system-out>Performance speed HUD checks passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_stage1_ui" classname="metroplex_stage1_ui" time="0.0352288" status="run">
+	<testcase name="metroplex_stage1_ui" classname="metroplex_stage1_ui" time="0.0382629" status="run">
 		<properties>
 			<property name="cmake_labels" value="regression;web-ui"/>
 		</properties>
@@ -1676,7 +1676,7 @@ Camera-frame world-anchor projection, clipping and hidden overlays passed
 Utility contract UI: cost, capacity, suspend/resume messages, legacy and hidden-HUD handling passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_ui_icon_asset_verify" classname="metroplex_ui_icon_asset_verify" time="1.2867" status="run">
+	<testcase name="metroplex_ui_icon_asset_verify" classname="metroplex_ui_icon_asset_verify" time="1.56908" status="run">
 		<properties>
 			<property name="cmake_labels" value="assets;determinism;ui"/>
 		</properties>
@@ -1684,7 +1684,7 @@ Utility contract UI: cost, capacity, suspend/resume messages, legacy and hidden-
 icons=75 entries=375 atlas=512x1024 pages=1 pixel_bytes=524288 asset_bytes=530336 content_hash=14646205233663215287
 </system-out>
 	</testcase>
-	<testcase name="metroplex_core_simulation_tests" classname="metroplex_core_simulation_tests" time="0.396181" status="run">
+	<testcase name="metroplex_core_simulation_tests" classname="metroplex_core_simulation_tests" time="0.38948" status="run">
 		<properties/>
 		<system-out>core: parcel foundation
 core: player growable bridge
@@ -1704,7 +1704,7 @@ core: regional/save
 metroplex_core_simulation_tests: all checks passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_population_city_fixture_tests" classname="metroplex_population_city_fixture_tests" time="24.9712" status="run">
+	<testcase name="metroplex_population_city_fixture_tests" classname="metroplex_population_city_fixture_tests" time="22.3942" status="run">
 		<properties>
 			<property name="cmake_labels" value="city;determinism;graphics"/>
 		</properties>
@@ -1726,7 +1726,7 @@ Shinkyo: residents=10610421 jobs=4484638 buildings=11868
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_hachiyo_fixture_tests" classname="metroplex_hachiyo_fixture_tests" time="7.77495" status="run">
+	<testcase name="metroplex_hachiyo_fixture_tests" classname="metroplex_hachiyo_fixture_tests" time="7.9063" status="run">
 		<properties>
 			<property name="cmake_labels" value="city;determinism"/>
 		</properties>
@@ -1745,7 +1745,7 @@ Hachiyo adaptive ground: vertices=515280 triangles=905429 lane_prob...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_parcel_life_dressing_tests" classname="metroplex_parcel_life_dressing_tests" time="12.8153" status="run">
+	<testcase name="metroplex_parcel_life_dressing_tests" classname="metroplex_parcel_life_dressing_tests" time="11.6982" status="run">
 		<properties>
 			<property name="cmake_labels" value="building;determinism;graphics"/>
 		</properties>
@@ -1753,17 +1753,17 @@ Hachiyo adaptive ground: vertices=515280 triangles=905429 lane_prob...
 Parcel-life families=34 natural_samples=2560 average_props=5.42 max_props=14 max_vertices=38383 max_indices=158556 budget_rejections=0
 </system-out>
 	</testcase>
-	<testcase name="metroplex_japanese_road_sign_tests" classname="metroplex_japanese_road_sign_tests" time="0.00283057" status="run">
+	<testcase name="metroplex_japanese_road_sign_tests" classname="metroplex_japanese_road_sign_tests" time="0.00237858" status="run">
 		<properties/>
 		<system-out>Japanese road signs: 96 front/rear projection cases passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_road_driveway_access_tests" classname="metroplex_road_driveway_access_tests" time="0.0055147" status="run">
+	<testcase name="metroplex_road_driveway_access_tests" classname="metroplex_road_driveway_access_tests" time="0.00532429" status="run">
 		<properties/>
 		<system-out>Driveway ramps preserve road lanes, opposite sidewalks and cache invalidation
 </system-out>
 	</testcase>
-	<testcase name="metroplex_new200k_parking_access_tests" classname="metroplex_new200k_parking_access_tests" time="5.87855" status="run">
+	<testcase name="metroplex_new200k_parking_access_tests" classname="metroplex_new200k_parking_access_tests" time="5.43316" status="run">
 		<properties/>
 		<system-out>Parking capture seed=22031288989921355 x=134.1 z=638.5 rotation=3.14159 width=3.1 depth=5.6 road=411
 Parking capture seed=22031288989921355 x=592.898 z=629.716 rotation=2.63875 width=3.1 depth=5.6 road=425
@@ -1776,7 +1776,7 @@ New200K parking seed=200000 parking_lots=73 road_accesses=73
 Parking driveway checks=136 failures=0
 </system-out>
 	</testcase>
-	<testcase name="metroplex_asset_station_train_tests" classname="metroplex_asset_station_train_tests" time="0.135383" status="fail">
+	<testcase name="metroplex_asset_station_train_tests" classname="metroplex_asset_station_train_tests" time="0.142727" status="fail">
 		<failure message="Failed"/>
 		<properties>
 			<property name="cmake_labels" value="asset-builder;rail"/>
@@ -1785,34 +1785,34 @@ Parking driveway checks=136 failures=0
 FAIL /workspace/Metroplex/tests/asset_station_train_tests.cpp:2019: alignedDisplayVertices &gt; 0U
 </system-out>
 	</testcase>
-	<testcase name="metroplex_rail_line_builder_tests" classname="metroplex_rail_line_builder_tests" time="0.00213354" status="run">
+	<testcase name="metroplex_rail_line_builder_tests" classname="metroplex_rail_line_builder_tests" time="0.00206648" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_rail_vehicle_runtime_tests" classname="metroplex_rail_vehicle_runtime_tests" time="0.81988" status="run">
+	<testcase name="metroplex_rail_vehicle_runtime_tests" classname="metroplex_rail_vehicle_runtime_tests" time="0.805563" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_train_announcements_tests" classname="metroplex_train_announcements_tests" time="0.00223435" status="run">
+	<testcase name="metroplex_train_announcements_tests" classname="metroplex_train_announcements_tests" time="0.0020044" status="run">
 		<properties/>
 		<system-out>train announcement sequence passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_rail_upgrade_tests" classname="metroplex_rail_upgrade_tests" time="0.00990435" status="run">
+	<testcase name="metroplex_rail_upgrade_tests" classname="metroplex_rail_upgrade_tests" time="0.00661184" status="run">
 		<properties/>
 		<system-out>rail upgrade: curves, station ports, service/depot protection, elevations and stale plans passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_road_upgrade_tests" classname="metroplex_road_upgrade_tests" time="0.0022321" status="run">
+	<testcase name="metroplex_road_upgrade_tests" classname="metroplex_road_upgrade_tests" time="0.00226049" status="run">
 		<properties/>
 		<system-out>road upgrade: replacement, curves, elevations, custom routing, no-op, stale plans, rollback and widening clearance passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_render_benchmark_rail_fixture_tests" classname="metroplex_render_benchmark_rail_fixture_tests" time="0.0100681" status="run">
+	<testcase name="metroplex_render_benchmark_rail_fixture_tests" classname="metroplex_render_benchmark_rail_fixture_tests" time="0.0144985" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_asset_preview_tests" classname="metroplex_asset_preview_tests" time="1.23233" status="run">
+	<testcase name="metroplex_asset_preview_tests" classname="metroplex_asset_preview_tests" time="1.51556" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;graphics"/>
 		</properties>
@@ -1842,14 +1842,14 @@ Shopping Str...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_fallback_building_mesh_tests" classname="metroplex_fallback_building_mesh_tests" time="0.00622772" status="run">
+	<testcase name="metroplex_fallback_building_mesh_tests" classname="metroplex_fallback_building_mesh_tests" time="0.00596468" status="run">
 		<properties>
 			<property name="cmake_labels" value="building;determinism;graphics"/>
 		</properties>
 		<system-out>fallback building atlas: 23 distinct archetypes, 24598 vertices, 12218 triangles
 </system-out>
 	</testcase>
-	<testcase name="metroplex_civic_facility_render_tests" classname="metroplex_civic_facility_render_tests" time="0.058859" status="run">
+	<testcase name="metroplex_civic_facility_render_tests" classname="metroplex_civic_facility_render_tests" time="0.0700451" status="run">
 		<properties>
 			<property name="cmake_labels" value="civic;determinism;graphics"/>
 		</properties>
@@ -1863,21 +1863,21 @@ civic service=3 major=0 vertices=13844 height=10.05
 civic service=3 major=1 vertices=20276 height=15.87
 </system-out>
 	</testcase>
-	<testcase name="metroplex_utility_facility_render_tests" classname="metroplex_utility_facility_render_tests" time="0.116576" status="run">
+	<testcase name="metroplex_utility_facility_render_tests" classname="metroplex_utility_facility_render_tests" time="0.127023" status="run">
 		<properties>
 			<property name="cmake_labels" value="determinism;graphics;utilities"/>
 		</properties>
 		<system-out>utility facility render vertices=6666 14028 13990 5436 12684 3040 3972 5568 10440 13800 4554 
 </system-out>
 	</testcase>
-	<testcase name="metroplex_terrain_footprint_tests" classname="metroplex_terrain_footprint_tests" time="0.0662852" status="run">
+	<testcase name="metroplex_terrain_footprint_tests" classname="metroplex_terrain_footprint_tests" time="0.0571536" status="run">
 		<properties>
 			<property name="cmake_labels" value="determinism;placement;terrain"/>
 		</properties>
 		<system-out>terrain footprint extrema tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_asset_command_tests" classname="metroplex_asset_command_tests" time="0.0536765" status="run">
+	<testcase name="metroplex_asset_command_tests" classname="metroplex_asset_command_tests" time="0.0484116" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;cli"/>
 		</properties>
@@ -1885,16 +1885,16 @@ civic service=3 major=1 vertices=20276 height=15.87
 Medium street-wall selection use=8 calm=921/1024
 </system-out>
 	</testcase>
-	<testcase name="metroplex_terrain_render_staging_tests" classname="metroplex_terrain_render_staging_tests" time="1.77392" status="run">
+	<testcase name="metroplex_terrain_render_staging_tests" classname="metroplex_terrain_render_staging_tests" time="1.83268" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_terrain_rocks_tests" classname="metroplex_terrain_rocks_tests" time="0.0675176" status="run">
+	<testcase name="metroplex_terrain_rocks_tests" classname="metroplex_terrain_rocks_tests" time="0.0730552" status="run">
 		<properties/>
 		<system-out>terrain rock geometry and placement contracts passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_terrain_blueprint_tests" classname="metroplex_terrain_blueprint_tests" time="15.5932" status="run">
+	<testcase name="metroplex_terrain_blueprint_tests" classname="metroplex_terrain_blueprint_tests" time="14.4164" status="run">
 		<properties>
 			<property name="cmake_labels" value="blueprint;determinism;terrain"/>
 		</properties>
@@ -1904,7 +1904,7 @@ Alpine final cross section q=0.66 min=197.497 max=468.571 grade=0.538096 gullies
 metroplex_terrain_blueprint_tests: all checks passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_newworld_shoreline_tests" classname="metroplex_newworld_shoreline_tests" time="10.7902" status="run">
+	<testcase name="metroplex_newworld_shoreline_tests" classname="metroplex_newworld_shoreline_tests" time="9.70548" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;shoreline;terrain"/>
 		</properties>
@@ -1916,35 +1916,35 @@ v12_confluence_faces=145 deepest_main_overlap_m=-0.386515
 edited_bank_samples=5 nearest_edited_bank_m=13.983 edited_bank_intersection_error_m=0.0219841
 </system-out>
 	</testcase>
-	<testcase name="metroplex_japan_playable_dem_tests" classname="metroplex_japan_playable_dem_tests" time="0.227236" status="run">
+	<testcase name="metroplex_japan_playable_dem_tests" classname="metroplex_japan_playable_dem_tests" time="0.211229" status="run">
 		<properties>
 			<property name="cmake_labels" value="geodata;save;terrain"/>
 		</properties>
 		<system-out>Japan playable DEM, ocean, preview and edited save passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_pv_city_map_tests" classname="metroplex_pv_city_map_tests" time="0.00199994" status="run">
+	<testcase name="metroplex_pv_city_map_tests" classname="metroplex_pv_city_map_tests" time="0.00250961" status="run">
 		<properties>
 			<property name="cmake_labels" value="geodata;graphics;pv"/>
 		</properties>
 		<system-out>PV model families, dimensions, and landmark envelopes passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_riparian_props_tests" classname="metroplex_riparian_props_tests" time="0.00851543" status="run">
+	<testcase name="metroplex_riparian_props_tests" classname="metroplex_riparian_props_tests" time="0.0100797" status="run">
 		<properties>
 			<property name="cmake_labels" value="determinism;geometry;graphics;terrain"/>
 		</properties>
 		<system-out>Riparian prop models passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_riparian_dressing_tests" classname="metroplex_riparian_dressing_tests" time="0.822491" status="run">
+	<testcase name="metroplex_riparian_dressing_tests" classname="metroplex_riparian_dressing_tests" time="1.03087" status="run">
 		<properties>
 			<property name="cmake_labels" value="determinism;graphics;placement;terrain"/>
 		</properties>
 		<system-out>Riparian dressing placement passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_forest_lod_tests" classname="metroplex_forest_lod_tests" time="0.183047" status="run">
+	<testcase name="metroplex_forest_lod_tests" classname="metroplex_forest_lod_tests" time="0.171146" status="run">
 		<properties>
 			<property name="cmake_labels" value="determinism;geometry;graphics;terrain"/>
 		</properties>
@@ -1963,84 +1963,84 @@ Tree 3 pitch 80 Near/Mid/Far 12.3414/15.0646/11.591
 Forest LOD prototypes passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_color_space_tests" classname="metroplex_color_space_tests" time="0.00339706" status="run">
+	<testcase name="metroplex_color_space_tests" classname="metroplex_color_space_tests" time="0.00376016" status="run">
 		<properties>
 			<property name="cmake_labels" value="graphics;materials;unit"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_vegetation_visibility_tests" classname="metroplex_vegetation_visibility_tests" time="0.0395304" status="run">
+	<testcase name="metroplex_vegetation_visibility_tests" classname="metroplex_vegetation_visibility_tests" time="0.041703" status="run">
 		<properties>
 			<property name="cmake_labels" value="culling;graphics;terrain;unit"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_save_recovery_tests" classname="metroplex_save_recovery_tests" time="0.0141789" status="run">
+	<testcase name="metroplex_save_recovery_tests" classname="metroplex_save_recovery_tests" time="0.0135874" status="run">
 		<properties>
 			<property name="cmake_labels" value="recovery;save;shipping"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_population_utility_cadence_tests" classname="metroplex_population_utility_cadence_tests" time="0.00214837" status="run">
+	<testcase name="metroplex_population_utility_cadence_tests" classname="metroplex_population_utility_cadence_tests" time="0.00176151" status="run">
 		<properties/>
 		<system-out>population_utility_cadence_tests: all checks passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_road_distribution_tests" classname="metroplex_road_distribution_tests" time="0.00256852" status="run">
+	<testcase name="metroplex_road_distribution_tests" classname="metroplex_road_distribution_tests" time="0.00231108" status="run">
 		<properties/>
 		<system-out>Road districts, isolation, direction, independent networks and contract messages passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_product_service_snapshot_tests" classname="metroplex_product_service_snapshot_tests" time="0.00228818" status="run">
+	<testcase name="metroplex_product_service_snapshot_tests" classname="metroplex_product_service_snapshot_tests" time="0.00466526" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_building_long_smoke" classname="metroplex_building_long_smoke" time="1.2287" status="run">
+	<testcase name="metroplex_building_long_smoke" classname="metroplex_building_long_smoke" time="1.53063" status="run">
 		<properties>
 			<property name="cmake_labels" value="building;determinism;long"/>
 		</properties>
-		<system-out>{"requested_buildings":1000,"buildings":1000,"parcels":1000,"ticks":10000,"simulation_ms":1224.8,"batch_ms":0.109846,"memory_bytes":476814,"bytes_per_building":476.814,"visible_instances":750,"draw_calls":42,"lod_near":333,"lod_medium":334,"lod_far":333,"texture_memory_bytes":7340032,"state_hash":10833777298892112680,"stable":true}
+		<system-out>{"requested_buildings":1000,"buildings":1000,"parcels":1000,"ticks":10000,"simulation_ms":1527.62,"batch_ms":0.097167,"memory_bytes":476814,"bytes_per_building":476.814,"visible_instances":750,"draw_calls":42,"lod_near":333,"lod_medium":334,"lod_far":333,"texture_memory_bytes":7340032,"state_hash":10833777298892112680,"stable":true}
 </system-out>
 	</testcase>
-	<testcase name="metroplex_lifecycle_smoke" classname="metroplex_lifecycle_smoke" time="0.789131" status="run">
+	<testcase name="metroplex_lifecycle_smoke" classname="metroplex_lifecycle_smoke" time="0.745329" status="run">
 		<properties>
 			<property name="cmake_labels" value="determinism;lifecycle"/>
 		</properties>
-		<system-out>{"workload":"lifecycle","scenario":"Baseline Growth","population":100000,"chunks":64,"ticks":64,"runtime_ms":39.269425,"population_growth":0.000000000,"peak_unemployment":0.261625,"peak_housing_vacancy":0.130556,"peak_road_vc":37.497825,"peak_freight_cost":14.775905,"peak_water_unmet":0.000000,"peak_power_unserved":0.000000,"peak_fiscal_stress":0.000000,"minimum_cash":10000.000000,"regional_value_gap":0.009775,"construction_starts":0,"construction_completions":0,"redevelopments":0,"abandonments":0,"demolitions":0,"memory_bytes":550456,"stable":true,"deterministic":true,"save_continuation":true,"trigger_observed":true,"pass":true,"failure_tick":0,"final_state_hash":"3353f98cdba8c6f5","replay_state_hash":"3353f98cdba8c6f5","failure_reason":""}
-{"workload":"lifecycle","scenario":"Mature Stable City","population":100000,"chunks":64,"ticks":64,"runtime_ms":38.368083,"population_growth":0.000000000,"peak_unemployment":0.261625,"peak_housing_vacancy":0.130556,"peak_road_vc":37.497825,"peak_freight_cost":14.775905,"p...
+		<system-out>{"workload":"lifecycle","scenario":"Baseline Growth","population":100000,"chunks":64,"ticks":64,"runtime_ms":31.106334,"population_growth":0.000000000,"peak_unemployment":0.261625,"peak_housing_vacancy":0.130556,"peak_road_vc":37.497825,"peak_freight_cost":14.775905,"peak_water_unmet":0.000000,"peak_power_unserved":0.000000,"peak_fiscal_stress":0.000000,"minimum_cash":10000.000000,"regional_value_gap":0.009775,"construction_starts":0,"construction_completions":0,"redevelopments":0,"abandonments":0,"demolitions":0,"memory_bytes":550456,"stable":true,"deterministic":true,"save_continuation":true,"trigger_observed":true,"pass":true,"failure_tick":0,"final_state_hash":"3353f98cdba8c6f5","replay_state_hash":"3353f98cdba8c6f5","failure_reason":""}
+{"workload":"lifecycle","scenario":"Mature Stable City","population":100000,"chunks":64,"ticks":64,"runtime_ms":30.402099,"population_growth":0.000000000,"peak_unemployment":0.261625,"peak_housing_vacancy":0.130556,"peak_road_vc":37.497825,"peak_freight_cost":14.775905,"p...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_fresh_process_save_create" classname="metroplex_fresh_process_save_create" time="0.00245828" status="run">
+	<testcase name="metroplex_fresh_process_save_create" classname="metroplex_fresh_process_save_create" time="0.00193951" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_fresh_process_save_load" classname="metroplex_fresh_process_save_load" time="0.00208157" status="run">
+	<testcase name="metroplex_fresh_process_save_load" classname="metroplex_fresh_process_save_load" time="0.00203569" status="run">
 		<properties>
 			<property name="cmake_labels" value="fresh-process;save"/>
 		</properties>
 		<system-out>validated build=1.0.0 mode=2 tick=8
 </system-out>
 	</testcase>
-	<testcase name="metroplex_demo_transfer_create" classname="metroplex_demo_transfer_create" time="0.0406408" status="run">
+	<testcase name="metroplex_demo_transfer_create" classname="metroplex_demo_transfer_create" time="0.0434874" status="run">
 		<properties>
 			<property name="cmake_labels" value="demo;fresh-process;save"/>
 		</properties>
-		<system-out>demo-transfer-created difficulty=normal population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=11659455798826062409
+		<system-out>demo-transfer-created difficulty=normal population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=753467499742518135
 </system-out>
 	</testcase>
-	<testcase name="metroplex_demo_transfer_validate" classname="metroplex_demo_transfer_validate" time="0.00393327" status="run">
+	<testcase name="metroplex_demo_transfer_validate" classname="metroplex_demo_transfer_validate" time="0.00385983" status="run">
 		<properties>
 			<property name="cmake_labels" value="demo;fresh-process;save"/>
 		</properties>
-		<system-out>demo-transfer-validated population=14 world_hash=11659455798826062409
+		<system-out>demo-transfer-validated population=14 world_hash=753467499742518135
 </system-out>
 	</testcase>
-	<testcase name="metroplex_demo_ending_create" classname="metroplex_demo_ending_create" time="0.053515" status="run">
+	<testcase name="metroplex_demo_ending_create" classname="metroplex_demo_ending_create" time="0.0522184" status="run">
 		<properties>
 			<property name="cmake_labels" value="demo;fresh-process;save"/>
 		</properties>
-		<system-out>demo-transfer-created difficulty=normal population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=10875016189060566257
+		<system-out>demo-transfer-created difficulty=normal population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=4021768949320925716
 </system-out>
 	</testcase>
 	<testcase name="metroplex_demo_transfer_executable_validate" classname="metroplex_demo_transfer_executable_validate" time="0" status="notrun">
@@ -2050,104 +2050,104 @@ Forest LOD prototypes passed
 		</properties>
 		<system-out>Unable to find executable: /workspace/Metroplex/build/web-ui-release/bin/metroplex</system-out>
 	</testcase>
-	<testcase name="metroplex_utility_node_allocation_probe" classname="metroplex_utility_node_allocation_probe" time="0.00243072" status="run">
+	<testcase name="metroplex_utility_node_allocation_probe" classname="metroplex_utility_node_allocation_probe" time="0.0044327" status="run">
 		<properties>
 			<property name="cmake_labels" value="regression;shipping;utilities"/>
 		</properties>
 		<system-out>validated aggregate=1 facility=2 next=3
 </system-out>
 	</testcase>
-	<testcase name="metroplex_corridor_save_v2_create" classname="metroplex_corridor_save_v2_create" time="0.0024032" status="run">
+	<testcase name="metroplex_corridor_save_v2_create" classname="metroplex_corridor_save_v2_create" time="0.0021569" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_corridor_save_v2_load" classname="metroplex_corridor_save_v2_load" time="0.00289336" status="run">
+	<testcase name="metroplex_corridor_save_v2_load" classname="metroplex_corridor_save_v2_load" time="0.00203001" status="run">
 		<properties>
 			<property name="cmake_labels" value="corridor;determinism;fresh-process;save"/>
 		</properties>
 		<system-out>validated corridor save v2 rev1=11364949972641588844 rev2=11823998967939118914
 </system-out>
 	</testcase>
-	<testcase name="metroplex_road_builder_e2e_create" classname="metroplex_road_builder_e2e_create" time="0.00315328" status="run">
+	<testcase name="metroplex_road_builder_e2e_create" classname="metroplex_road_builder_e2e_create" time="0.00261745" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_road_builder_e2e_load" classname="metroplex_road_builder_e2e_load" time="0.00329559" status="run">
+	<testcase name="metroplex_road_builder_e2e_load" classname="metroplex_road_builder_e2e_load" time="0.00345234" status="run">
 		<properties>
 			<property name="cmake_labels" value="corridor;e2e;fresh-process;road-builder;save"/>
 		</properties>
 		<system-out>validated road builder rev1=16352594357855566862 rev2=17061958550408099467 custom_segments=2
 </system-out>
 	</testcase>
-	<testcase name="metroplex_standard_acceptance_easy_create" classname="metroplex_standard_acceptance_easy_create" time="0.0397448" status="run">
+	<testcase name="metroplex_standard_acceptance_easy_create" classname="metroplex_standard_acceptance_easy_create" time="0.0505342" status="run">
 		<properties>
 			<property name="cmake_labels" value="acceptance;easy;new-game;standard"/>
 		</properties>
-		<system-out>acceptance-created difficulty=easy population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=5453643543521546874
+		<system-out>acceptance-created difficulty=easy population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=734220464793083057
 </system-out>
 	</testcase>
-	<testcase name="metroplex_standard_acceptance_easy_load" classname="metroplex_standard_acceptance_easy_load" time="0.0124944" status="run">
+	<testcase name="metroplex_standard_acceptance_easy_load" classname="metroplex_standard_acceptance_easy_load" time="0.0135506" status="run">
 		<properties>
 			<property name="cmake_labels" value="acceptance;easy;fresh-process;new-game;save;standard"/>
 		</properties>
-		<system-out>acceptance-validated difficulty=easy population=14 revenue=12.0389 stations=2 services=1 tutorial=complete hash=5453643543521546874
+		<system-out>acceptance-validated difficulty=easy population=14 revenue=12.0389 stations=2 services=1 tutorial=complete hash=734220464793083057
 </system-out>
 	</testcase>
-	<testcase name="metroplex_standard_acceptance_normal_create" classname="metroplex_standard_acceptance_normal_create" time="0.0409393" status="run">
+	<testcase name="metroplex_standard_acceptance_normal_create" classname="metroplex_standard_acceptance_normal_create" time="0.0415707" status="run">
 		<properties>
 			<property name="cmake_labels" value="acceptance;new-game;normal;standard"/>
 		</properties>
-		<system-out>acceptance-created difficulty=normal population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=5141123259530478538
+		<system-out>acceptance-created difficulty=normal population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=13765364874893507184
 </system-out>
 	</testcase>
-	<testcase name="metroplex_standard_acceptance_normal_load" classname="metroplex_standard_acceptance_normal_load" time="0.0114842" status="run">
+	<testcase name="metroplex_standard_acceptance_normal_load" classname="metroplex_standard_acceptance_normal_load" time="0.0142754" status="run">
 		<properties>
 			<property name="cmake_labels" value="acceptance;fresh-process;new-game;normal;save;standard"/>
 		</properties>
-		<system-out>acceptance-validated difficulty=normal population=14 revenue=12.0389 stations=2 services=1 tutorial=complete hash=5141123259530478538
+		<system-out>acceptance-validated difficulty=normal population=14 revenue=12.0389 stations=2 services=1 tutorial=complete hash=13765364874893507184
 </system-out>
 	</testcase>
-	<testcase name="metroplex_standard_acceptance_hard_create" classname="metroplex_standard_acceptance_hard_create" time="0.045778" status="run">
+	<testcase name="metroplex_standard_acceptance_hard_create" classname="metroplex_standard_acceptance_hard_create" time="0.052252" status="run">
 		<properties>
 			<property name="cmake_labels" value="acceptance;hard;new-game;standard"/>
 		</properties>
-		<system-out>acceptance-created difficulty=hard population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=11957792217184720949
+		<system-out>acceptance-created difficulty=hard population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=12612628309332646092
 </system-out>
 	</testcase>
-	<testcase name="metroplex_standard_acceptance_hard_load" classname="metroplex_standard_acceptance_hard_load" time="0.00971" status="run">
+	<testcase name="metroplex_standard_acceptance_hard_load" classname="metroplex_standard_acceptance_hard_load" time="0.0117457" status="run">
 		<properties>
 			<property name="cmake_labels" value="acceptance;fresh-process;hard;new-game;save;standard"/>
 		</properties>
-		<system-out>acceptance-validated difficulty=hard population=14 revenue=12.0389 stations=2 services=1 tutorial=complete hash=11957792217184720949
+		<system-out>acceptance-validated difficulty=hard population=14 revenue=12.0389 stations=2 services=1 tutorial=complete hash=12612628309332646092
 </system-out>
 	</testcase>
-	<testcase name="metroplex_performance_statistics_tests" classname="metroplex_performance_statistics_tests" time="0.00271933" status="run">
+	<testcase name="metroplex_performance_statistics_tests" classname="metroplex_performance_statistics_tests" time="0.00365403" status="run">
 		<properties/>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_mesh_visibility_tests" classname="metroplex_mesh_visibility_tests" time="0.0498938" status="run">
+	<testcase name="metroplex_mesh_visibility_tests" classname="metroplex_mesh_visibility_tests" time="0.048245" status="run">
 		<properties/>
 		<system-out>mesh visibility and Hi-Res passed
 prepared frustum equivalence: 192000 bounds passed
 cascaded sun coverage, metric depth and texel stability passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_water_streaming_tests" classname="metroplex_water_streaming_tests" time="23.4608" status="run">
+	<testcase name="metroplex_water_streaming_tests" classname="metroplex_water_streaming_tests" time="20.2012" status="run">
 		<properties/>
-		<system-out>water streaming parity: 96 wet, 66 dry; reference 1139.88 ms, streamed 749.961 ms
+		<system-out>water streaming parity: 96 wet, 66 dry; reference 966.911 ms, streamed 638.393 ms
 </system-out>
 	</testcase>
-	<testcase name="metroplex_upload_delta_tests" classname="metroplex_upload_delta_tests" time="0.00672216" status="run">
+	<testcase name="metroplex_upload_delta_tests" classname="metroplex_upload_delta_tests" time="0.00611634" status="run">
 		<properties/>
 		<system-out>upload delta tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_web_message_contract_tests" classname="metroplex_web_message_contract_tests" time="0.00236979" status="run">
+	<testcase name="metroplex_web_message_contract_tests" classname="metroplex_web_message_contract_tests" time="0.00246789" status="run">
 		<properties/>
 		<system-out>web message contract passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_growth_economy_tests" classname="metroplex_growth_economy_tests" time="8.45379" status="run">
+	<testcase name="metroplex_growth_economy_tests" classname="metroplex_growth_economy_tests" time="8.7892" status="run">
 		<properties>
 			<property name="cmake_labels" value="economy;growth;regression"/>
 		</properties>
@@ -2160,14 +2160,14 @@ normal stabilized rural: pop=212 ca...
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_progression_experience_tests" classname="metroplex_progression_experience_tests" time="0.0022819" status="run">
+	<testcase name="metroplex_progression_experience_tests" classname="metroplex_progression_experience_tests" time="0.00208512" status="run">
 		<properties>
 			<property name="cmake_labels" value="experience;regression"/>
 		</properties>
 		<system-out>progression experience tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_rail_experience_tests" classname="metroplex_rail_experience_tests" time="0.00760144" status="run">
+	<testcase name="metroplex_rail_experience_tests" classname="metroplex_rail_experience_tests" time="0.00755242" status="run">
 		<properties>
 			<property name="cmake_labels" value="experience;regression"/>
 		</properties>
@@ -2175,26 +2175,26 @@ normal stabilized rural: pop=212 ca...
 rail monthly balance: fares=13655.4 costs=5768.88 city revenue=91448
 </system-out>
 	</testcase>
-	<testcase name="metroplex_interaction_experience_tests" classname="metroplex_interaction_experience_tests" time="0.00194715" status="run">
+	<testcase name="metroplex_interaction_experience_tests" classname="metroplex_interaction_experience_tests" time="0.00225973" status="run">
 		<properties>
 			<property name="cmake_labels" value="experience;regression"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_input_experience_tests" classname="metroplex_input_experience_tests" time="0.0021408" status="run">
+	<testcase name="metroplex_input_experience_tests" classname="metroplex_input_experience_tests" time="0.00136054" status="run">
 		<properties>
 			<property name="cmake_labels" value="experience;regression"/>
 		</properties>
 		<system-out></system-out>
 	</testcase>
-	<testcase name="metroplex_session_recovery_tests" classname="metroplex_session_recovery_tests" time="0.00807779" status="run">
+	<testcase name="metroplex_session_recovery_tests" classname="metroplex_session_recovery_tests" time="0.00606439" status="run">
 		<properties>
 			<property name="cmake_labels" value="experience;regression;save"/>
 		</properties>
 		<system-out>session recovery tests passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_city_load_safety" classname="metroplex_city_load_safety" time="0.148201" status="run">
+	<testcase name="metroplex_city_load_safety" classname="metroplex_city_load_safety" time="0.120443" status="run">
 		<properties>
 			<property name="cmake_labels" value="concurrency;regression;save"/>
 		</properties>
@@ -2202,21 +2202,21 @@ rail monthly balance: fares=13655.4 costs=5768.88 city revenue=91448
 160 concurrent reads + corrupt/truncated/trailing inputs: failures=0
 </system-out>
 	</testcase>
-	<testcase name="metroplex_rail_cant_tests" classname="metroplex_rail_cant_tests" time="1.06903" status="run">
+	<testcase name="metroplex_rail_cant_tests" classname="metroplex_rail_cant_tests" time="1.50859" status="run">
 		<properties/>
 		<system-out>largest actual wheel/rail triangle gap m=0.00306113
-100k samples ms=0.720269 checksum=-8000
+100k samples ms=0.829604 checksum=-8000
 cant geometry, reversal, S bend, station, grade, save and LOD checks passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_townhouse_theme_review" classname="metroplex_townhouse_theme_review" time="0.350125" status="run">
+	<testcase name="metroplex_townhouse_theme_review" classname="metroplex_townhouse_theme_review" time="0.410169" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;graphics"/>
 		</properties>
 		<system-out>PASS: protected slots/vertices, six actual roof coatings, six coherent themes, bounded microvariation, 2048 seeds, runtime roundtrip/reorder, full/compact/detail geometry
 </system-out>
 	</testcase>
-	<testcase name="metroplex_piloti_house_review" classname="metroplex_piloti_house_review" time="0.098907" status="run">
+	<testcase name="metroplex_piloti_house_review" classname="metroplex_piloti_house_review" time="0.120781" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
 		</properties>
@@ -2229,7 +2229,7 @@ production far vertices=776 triangles=396
 PASS: catalogue, editable roundtrip, real-size selection, routes/clearance, bounds, compact save, rotations, support/clipping, shared props, LOD and budgets
 </system-out>
 	</testcase>
-	<testcase name="metroplex_photo_detached_review" classname="metroplex_photo_detached_review" time="0.332319" status="run">
+	<testcase name="metroplex_photo_detached_review" classname="metroplex_photo_detached_review" time="0.383601" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
 		</properties>
@@ -2252,7 +2252,7 @@ house-43 far body=1484 total=1484 triangles=744
 PASS: 78 unchanged hashes, four exact archives, catalog identity, editable roundtrips, legacy fitting, natural selection, price/overlap/save, rotations, support/clipping, cache/worker parity, production LOD and construction stages
 </system-out>
 	</testcase>
-	<testcase name="metroplex_photo_palette_review" classname="metroplex_photo_palette_review" time="1.1155" status="run">
+	<testcase name="metroplex_photo_palette_review" classname="metroplex_photo_palette_review" time="1.26133" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
 		</properties>
@@ -2274,7 +2274,7 @@ PASS:13 weighted palettes,80,000 deterministic samples,protected finishes,all3LO
 [This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
 </system-out>
 	</testcase>
-	<testcase name="metroplex_townhouse_lot_review" classname="metroplex_townhouse_lot_review" time="0.404489" status="run">
+	<testcase name="metroplex_townhouse_lot_review" classname="metroplex_townhouse_lot_review" time="0.363416" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;graphics"/>
 		</properties>
@@ -2295,29 +2295,29 @@ Production ground-plan matrix: 150 lot/scale/rotation/neighbor scenarios passed
 PASS: production placement/road edge, rotations, seeded determinism, original/clipped bounds, car envelope, slope rejection, save placement, surface LOD
 </system-out>
 	</testcase>
-	<testcase name="metroplex_direct_construction_tests" classname="metroplex_direct_construction_tests" time="0.0218517" status="run">
+	<testcase name="metroplex_direct_construction_tests" classname="metroplex_direct_construction_tests" time="0.020088" status="run">
 		<properties/>
 		<system-out>Direct construction validation, payment, collision, rotation, save/load, legacy and growth passed
 </system-out>
 	</testcase>
-	<testcase name="metroplex_residential_props_tests" classname="metroplex_residential_props_tests" time="0.060707" status="run">
+	<testcase name="metroplex_residential_props_tests" classname="metroplex_residential_props_tests" time="0.0604382" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
 		</properties>
 		<system-out>PASS: ten prop kinds, canonical bounds, rigid transforms, split supports, materials, LOD, second building and OBJ export
 </system-out>
 	</testcase>
-	<testcase name="metroplex_older_neighborhood_review" classname="metroplex_older_neighborhood_review" time="0.158557" status="run">
+	<testcase name="metroplex_older_neighborhood_review" classname="metroplex_older_neighborhood_review" time="0.239807" status="run">
 		<properties>
 			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
 		</properties>
 		<system-out>review house 82 Teal Tile Shutter House
-house-82 near body=19524 total=19976 triangles=10472
+house-82 near body=15684 total=16136 triangles=8552
 house-82 compact body=1796 total=2148 triangles=1472
 house-82 far body=800 total=800 triangles=408
 review house 83 Ochre Workshop House
-house-83 near body=13636 total=13972 triangles=7324
-house-83 compact body=1500 total=1730 triangles=1100
+house-83 near body=14212 total=14548 triangles=7612
+house-83 compact body=1524 total=1754 triangles=1112
 house-83 far body=740 total=740 triangles=372
 PASS: 82 unchanged document hashes, two append-only identities, editable roundtrips, natural fitting, paid placement/save, rotations, open routes, support/clipping, cache/worker parity, production LOD and construction stages
 </system-out>

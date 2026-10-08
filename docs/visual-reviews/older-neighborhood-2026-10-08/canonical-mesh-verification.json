@@ -1,8 +1,14 @@
 {
-  "source_commit": "0f92908062b3029a91da2ddda830175a7be7a7ad",
+  "source_base_commit": "5467482c930886f85f941ae53dacf37ab655cef1",
+  "geometry_sources_sha256": {
+    "engine/assets/older_neighborhood.cpp": "446e784cd132f2a800aea75174bbb5929ecbdb61d804aa2b87b6174a39aac5ae",
+    "engine/assets/older_neighborhood.h": "f2f51c58af1135c749da0326eca5a8309c4cdde3f554b0849e29d5fc96bf576b",
+    "engine/graphics/asset_preview.cpp": "ad37a8d63992354b02d4dfdc8dcd6a12caad5f2a079092887d364ff0043c5f8d",
+    "tools/older_neighborhood_review.cpp": "80713f975971ef62e042fa7026eb3dc550937ace5b2a4958001dc3650f0dc4e0"
+  },
   "canonical_target": "build/web-ui-release/bin/metroplex_older_neighborhood_review",
   "render_input_directory": "out/older-neighborhood",
-  "canonical_export_directory": "out/older-canonical",
+  "canonical_export_directory": "out/older-canonical-photo-qa",
   "all_16_inputs_match": true,
   "files": [
     {
@@ -55,50 +61,50 @@
     },
     {
       "file": "house-82-compact.mesh",
-      "sha256": "ae68c1d0037d6f7198173ed02b8a9852dc0f5a62a3659726f463468c3943835e",
-      "render_input_sha256": "ae68c1d0037d6f7198173ed02b8a9852dc0f5a62a3659726f463468c3943835e",
+      "sha256": "83eb623acd00ec731b123c33cf0cbe853efbbb4220e4cc338c9af92495b81908",
+      "render_input_sha256": "83eb623acd00ec731b123c33cf0cbe853efbbb4220e4cc338c9af92495b81908",
       "matches": true
     },
     {
       "file": "house-82-far.mesh",
-      "sha256": "509fc83b3d6edada1633e260de22fa35925927bceecdc74b3fa434b1b558002f",
-      "render_input_sha256": "509fc83b3d6edada1633e260de22fa35925927bceecdc74b3fa434b1b558002f",
+      "sha256": "c0a0b2fe298c8b5c4627874f23a62fda718d59956130f3882e64890ee25badd7",
+      "render_input_sha256": "c0a0b2fe298c8b5c4627874f23a62fda718d59956130f3882e64890ee25badd7",
       "matches": true
     },
     {
       "file": "house-82-near.mesh",
-      "sha256": "dc733a7b407c09f529cad5eb1deac2dcdbefa3ae67b0a7f035fa300d798899d4",
-      "render_input_sha256": "dc733a7b407c09f529cad5eb1deac2dcdbefa3ae67b0a7f035fa300d798899d4",
+      "sha256": "8e8ab7f07f45a8894b98ee3efb7339b2562e13f4df58c352156701443f2d8a4f",
+      "render_input_sha256": "8e8ab7f07f45a8894b98ee3efb7339b2562e13f4df58c352156701443f2d8a4f",
       "matches": true
     },
     {
       "file": "house-82.massetproj",
-      "sha256": "0fa8c6f0ff2e962e37709c3955ec5597a007d5011648193a7f1deb46290682b3",
-      "render_input_sha256": "0fa8c6f0ff2e962e37709c3955ec5597a007d5011648193a7f1deb46290682b3",
+      "sha256": "7182c3df616a63bc0ca4a4471e341870e89d64b2b54c148c4ee1de9bc5ed3214",
+      "render_input_sha256": "7182c3df616a63bc0ca4a4471e341870e89d64b2b54c148c4ee1de9bc5ed3214",
       "matches": true
     },
     {
       "file": "house-83-compact.mesh",
-      "sha256": "47e5b5f56b3dc044246e575e7f98e0a88b8c7f3c9e72ff831a4553a20ea6ef30",
-      "render_input_sha256": "47e5b5f56b3dc044246e575e7f98e0a88b8c7f3c9e72ff831a4553a20ea6ef30",
+      "sha256": "ed539ab8bbaa20dac01c20bc74f70f6e3a62eda8e7aae04596f975f1be02690d",
+      "render_input_sha256": "ed539ab8bbaa20dac01c20bc74f70f6e3a62eda8e7aae04596f975f1be02690d",
       "matches": true
     },
     {
       "file": "house-83-far.mesh",
-      "sha256": "208d2c253ac66cc2f41748cabbd0fc147c22a21e0cfd41e80db205581aa1c068",
-      "render_input_sha256": "208d2c253ac66cc2f41748cabbd0fc147c22a21e0cfd41e80db205581aa1c068",
+      "sha256": "efab39d3f398400662330f6698a8db300c6d1ee5f35d1b55af22032c57fea888",
+      "render_input_sha256": "efab39d3f398400662330f6698a8db300c6d1ee5f35d1b55af22032c57fea888",
       "matches": true
     },
     {
       "file": "house-83-near.mesh",
-      "sha256": "3740c40ff9c99da9e5d1e02b54384db7189913e388b9ea06b063143e53425b38",
-      "render_input_sha256": "3740c40ff9c99da9e5d1e02b54384db7189913e388b9ea06b063143e53425b38",
+      "sha256": "2ffad9d1df84e137788dbca21a3615761faf8fae5d2cc1a60511d3183a1f64d2",
+      "render_input_sha256": "2ffad9d1df84e137788dbca21a3615761faf8fae5d2cc1a60511d3183a1f64d2",
       "matches": true
     },
     {
       "file": "house-83.massetproj",
-      "sha256": "2f9e1629b30b07edfd0c802e4e523ad6ea3f76d7e6ce0a0d8ececf38652e199f",
-      "render_input_sha256": "2f9e1629b30b07edfd0c802e4e523ad6ea3f76d7e6ce0a0d8ececf38652e199f",
+      "sha256": "15055abc0f30ee451f36e64b1946a2a8ea05534338e92f11aa6caef7de83e372",
+      "render_input_sha256": "15055abc0f30ee451f36e64b1946a2a8ea05534338e92f11aa6caef7de83e372",
       "matches": true
     }
   ]

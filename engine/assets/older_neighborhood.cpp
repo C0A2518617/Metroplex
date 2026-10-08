@@ -16,7 +16,7 @@ struct Builder {
         doc.growable={true,teal?GrowableBuildingUse::Commercial:GrowableBuildingUse::Residential,
             GrowableBuildingDensity::Low,1,float(size[0]),float(size[1]),float(size[0]),1,1,"japan"};
         plaster=material("Maintained mineral plaster",teal?std::array<float,4>{.80F,.78F,.69F,1}:std::array<float,4>{.79F,.69F,.46F,1},.94F,"wall_mortar_light_01");
-        tile=material("Glazed teal square tile",{.22F,.46F,.43F,1},.42F);
+        tile=material("Glazed teal square tile",{.14F,.245F,.255F,1},.42F);
         roof=material(teal?"Dark weathered roof":"Red brown clay roof",teal?std::array<float,4>{.13F,.145F,.14F,1}:std::array<float,4>{.36F,.17F,.105F,1},.83F);
         metal=material("Black painted iron",{.10F,.115F,.11F,1},.62F);
         silver=material("Satin aged aluminum",{.53F,.55F,.51F,1},.39F);
@@ -138,7 +138,7 @@ inline AssetDocument teal_document() {
     constexpr float front=2.91F,back=-3.51F;
     const auto shutter=b.material("Sand beige rolling shutter",{.65F,.62F,.49F,1},.77F);
     const auto fascia=b.material("Faded cyan enamel fascia",{.33F,.62F,.61F,1},.68F);
-    const auto grout=b.material("Teal tile recessed grout",{.29F,.40F,.36F,1},.88F);
+    const auto grout=b.material("Teal tile recessed grout",{.18F,.235F,.23F,1},.88F);
     const auto red=b.material("Generic vending machine red",{.55F,.085F,.06F,1},.53F);
     const auto white=b.material("Generic vending machine white",{.88F,.86F,.77F,1},.58F);
     b.box("Site ground structural slab",{0,.10F,-.30F},{7.F,.04F,6.60F},b.concrete);
@@ -167,22 +167,32 @@ inline AssetDocument teal_document() {
     b.window("Site right sliding window",false,front,1.895F,4.71F,2.27F,1.58F);
     const auto darker=b.material("Middle right shaded glazing",{.115F,.17F,.175F,1},.31F);
     for(auto& object:b.doc.objects)if(object.name=="Site right sliding window glazing")object.face_materials.fill(darker);
-    // Grout is clipped to solid wall spans; it never crosses a window pane.
-    const auto wall_parts=b.doc.objects;
-    for(const auto& o:wall_parts)if(o.name=="Site teal middle aperture wall") {
-        const float x0=o.position[0]-o.dimensions[0]*.5F,x1=o.position[0]+o.dimensions[0]*.5F;
+    // Flat grout ribbons share the same tile module around both corners.
+    // They are clipped to solid wall spans and remain editable Near detail.
+    const auto tile_grid=[&](const AssetObject& o,bool side) {
+        const unsigned u=side?2U:0U;
+        const float x0=o.position[u]-o.dimensions[u]*.5F,x1=o.position[u]+o.dimensions[u]*.5F;
         const float y0=o.position[1]-o.dimensions[1]*.5F,y1=o.position[1]+o.dimensions[1]*.5F;
         const float gx=-3.42F+std::ceil((x0+.008F+3.42F)/.145F)*.145F;
         const float gy=3.24F+std::ceil((y0+.008F-3.24F)/.145F)*.145F;
+        const auto ribbon=[&](const char* name,float x,float y,float w,float h) {
+            auto& line=b.box(name,side?Builder::P{std::copysign(3.505F,o.position[0]),y,x}:Builder::P{x,y,3.005F},
+                side?Builder::P{h,.004F,w}:Builder::P{w,.004F,h},grout);
+            line.kind=AssetObjectKind::Plane;
+            line.rotation_degrees=side?Builder::P{0,0,o.position[0]>0?-90.F:90.F}:Builder::P{90,0,0};
+        };
         if(gx<x1-.008F && o.dimensions[1]>.025F) {
-            b.box("Domestic teal vertical tile grout",{gx,o.position[1],3.003F},{.007F,o.dimensions[1]-.01F,.004F},grout);
-            b.repeat(static_cast<unsigned>(std::floor((x1-.008F-gx)/.145F))+1,1,1,{.145F,0,0});
+            ribbon("Domestic teal vertical tile grout",gx,o.position[1],.007F,o.dimensions[1]-.01F);
+            const auto n=static_cast<unsigned>(std::floor((x1-.008F-gx)/.145F))+1;
+            b.repeat(side?1:n,1,side?n:1,side?Builder::P{0,0,.145F}:Builder::P{.145F,0,0});
         }
-        if(gy<y1-.008F && o.dimensions[0]>.025F) {
-            b.box("Domestic teal horizontal tile grout",{o.position[0],gy,3.003F},{o.dimensions[0]-.01F,.007F,.004F},grout);
+        if(gy<y1-.008F && o.dimensions[u]>.025F) {
+            ribbon("Domestic teal horizontal tile grout",o.position[u],gy,o.dimensions[u]-.01F,.007F);
             b.repeat(1,static_cast<unsigned>(std::floor((y1-.008F-gy)/.145F))+1,1,{0,.145F,0});
         }
-    }
+    };
+    const auto wall_parts=b.doc.objects;
+    for(const auto& o:wall_parts)if(o.name=="Site teal middle aperture wall")tile_grid(o,false);
     b.panel("Site upper ivory aperture wall",false,front,-3.5F,3.5F,6.20F,8.86F,b.plaster,
         {{-3.10F,-.56F,6.46F,8.27F},{.54F,2.79F,6.94F,8.30F}});
     b.window("Site upper balcony sliding window",false,front,-1.83F,7.365F,2.54F,1.81F);
@@ -198,6 +208,8 @@ inline AssetDocument teal_document() {
         b.panel("Site side aperture wall",true,side,-3.42F,2.82F,y0,y1,floor==1?b.tile:b.plaster,{{-2.50F,-1.28F,wy-.51F,wy+.51F}});
         b.window("Site side aluminum window",true,side,-1.89F,wy,1.22F,1.02F);
     }
+    const auto side_parts=b.doc.objects;
+    for(const auto& o:side_parts)if(o.name=="Site side aperture wall" && o.face_materials[0]==b.tile)tile_grid(o,true);
     for(int floor=0;floor<3;++floor) {
         const float y0=floor==0?.12F:floor==1?3.20F:6.20F,y1=floor==0?3.04F:floor==1?6.04F:8.86F;
         const float wy=y0+1.55F;
@@ -322,33 +334,55 @@ inline AssetDocument ochre_document() {
             {{-3.23F,-1.77F,wy-.49F,wy+.49F},{1.70F,3.30F,wy-.49F,wy+.49F}});
         for(float x:{-2.50F,2.50F})b.window("Site rear aluminum window",false,back,x,wy,x<0?1.46F:1.60F,.98F);
     }
-    // Shallow gable ridge runs along the wide frontage. Eaves stay deep and
-    // expose discrete timber rafter ends; fine ribs suggest individual tiles.
-    const float angle=std::atan2(.94F,3.58F)*57.2957795F;
-    for(float s:{-1.F,1.F}) {
-        auto& slope=b.box("Site shallow clay roof slope",{0,6.19F,-.30F+s*1.79F},{9.96F,.13F,std::hypot(3.58F,.94F)},b.roof);
-        slope.rotation_degrees[0]=s*angle;
-        b.box("Site timber eave fascia",{0,5.68F,-.30F+s*3.53F},{9.96F,.17F,.11F},b.wood);
-        b.box("Site front and rear rain gutter",{0,5.66F,-.30F+s*3.65F},{10.04F,.11F,.13F},b.pipe);
-        for(unsigned row=0;row<9;++row) {
-            const float t=(float(row)+.20F)/9.F;
-            b.box("Domestic clay tile overlapping course",{0,5.79F+t*.94F,-.30F+s*3.58F*(1-t)},{9.93F,.027F,.055F},b.roof).rotation_degrees[0]=s*angle;
+    // Front and rear triangular gables; the ridge runs along the street-depth
+    // axis. Deep side eaves and front bargeboards expose the timber roof framing.
+    const float run=4.98F,rise=.94F,angle=std::atan2(rise,run)*57.2957795F;
+    for(float side:{-1.F,1.F}) {
+        auto& slope=b.box("Site shallow clay roof slope",{side*run*.5F,6.19F,-.30F},
+            {std::hypot(run,rise),.13F,7.16F},b.roof);
+        slope.rotation_degrees[2]=-side*angle;
+        b.box("Site timber eave fascia",{side*4.94F,5.68F,-.30F},{.11F,.17F,7.16F},b.wood);
+        b.box("Site side rain gutter",{side*5.035F,5.66F,-.30F},{.13F,.11F,7.24F},b.pipe);
+        for(unsigned row=0;row<12;++row) {
+            const float t=(float(row)+.20F)/12.F;
+            b.box("Domestic clay tile overlapping course",{side*run*(1-t),5.79F+t*rise,-.30F},
+                {.055F,.027F,7.13F},b.roof).rotation_degrees[2]=-side*angle;
         }
-        for(unsigned col=0;col<31;++col) {
-            const float x=-4.83F+float(col)*.322F;
-            b.box("Domestic clay tile raised roll",{x,6.27F,-.30F+s*1.79F},{.037F,.043F,std::hypot(3.58F,.94F)},b.roof).rotation_degrees[0]=s*angle;
+        for(unsigned col=0;col<23;++col) {
+            const float z=-3.79F+float(col)*.317F;
+            b.box("Domestic clay tile raised roll",{side*run*.5F,6.27F,z},
+                {std::hypot(run,rise),.043F,.037F},b.roof).rotation_degrees[2]=-side*angle;
         }
-        for(unsigned i=0;i<17;++i)b.box("Domestic exposed timber rafter end",{-4.64F+float(i)*.58F,5.64F,-.30F+s*3.27F},{.075F,.105F,.65F},b.wood).rotation_degrees[0]=s*angle;
+        for(unsigned i=0;i<13;++i)b.box("Domestic exposed timber side rafter end",
+            {side*4.69F,5.67F,-3.60F+float(i)*.55F},{.65F,.105F,.075F},b.wood).rotation_degrees[2]=-side*angle;
+        for(float z:{3.23F,-3.83F}) {
+            b.box("Site front and rear sloping bargeboard",{side*run*.5F,6.14F,z},
+                {std::hypot(run,rise),.15F,.12F},b.wood).rotation_degrees[2]=-side*angle;
+            // Short exposed ends beneath the overhanging gable roof, attached
+            // to the wall and bargeboard rather than floating decoration.
+            for(unsigned i=0;i<9;++i) {
+                const float x=side*(.28F+float(i)*.54F),y=6.66F-std::abs(x)/run*rise-.11F;
+                b.box("Domestic exposed front gable rafter end",{x,y,z>0?3.00F:-3.60F},
+                    {.075F,.105F,.54F},b.wood);
+            }
+        }
     }
-    for(float x:{-4.47F,4.47F}) {
-        auto& gable=b.box("Site shallow triangular gable closure",{x,5.77F+.83F/3.F,-.30F},
-            {6.22F*1.154701F,.14F,.83F*1.333333F},b.plaster);
-        gable.kind=AssetObjectKind::Cylinder;gable.segments=3;gable.rotation_degrees={-90,90,0};
-        b.box("Site side gable sill closure",{x,5.73F,-.30F},{.14F,.12F,6.22F},b.plaster);
+    for(float z:{2.71F,-3.31F}) {
+        auto& gable=b.box("Site shallow triangular gable closure",{0,5.77F+.83F/3.F,z},
+            {9.F*1.154701F,.18F,.83F*1.333333F},b.plaster);
+        gable.kind=AssetObjectKind::Cylinder;gable.segments=3;gable.rotation_degrees={-90,0,0};
+        // Project the sill slightly beyond the ceiling edge: coincident front
+        // faces produced a dark seam where the triangular infill meets the slab.
+        b.box("Site front and rear gable sill closure",{0,5.745F,z+(z>0?.16F:-.16F)},
+            {9.08F,.20F,.16F},b.plaster);
     }
-    b.box("Site clay ridge cap",{0,6.73F,-.30F},{10.01F,.14F,.20F},b.roof);
-    for(int i=0;i<5;++i)b.box("Domestic occasional replaced clay tile",{-4.05F+float(i)*1.69F,6.31F+float(i%2)*.23F,1.37F-float(i%2)*.90F},{.285F,.026F,.34F},tilelight).rotation_degrees[0]=angle;
+    b.box("Site clay ridge cap",{0,6.73F,-.30F},{.20F,.14F,7.21F},b.roof);
+    for(int i=0;i<5;++i)b.box("Domestic occasional replaced clay tile",
+        {2.15F-float(i%2)*1.10F,6.31F+float(i%2)*.21F,-3.0F+float(i)*1.35F},
+        {.34F,.026F,.285F},tilelight).rotation_degrees[2]=-angle;
     b.downpipe(-4.65F,3.08F,5.67F);b.downpipe(4.64F,-3.43F,5.66F);
+    b.box("Site front gutter outlet elbow",{-4.84F,5.64F,3.08F},{.43F,.075F,.075F},b.pipe);
+    b.box("Site rear gutter outlet elbow",{4.84F,5.64F,-3.43F},{.43F,.075F,.075F},b.pipe);
     // Services cross just below the floor band, away from pedestrian headroom.
     b.box("Site faded blue facade service pipe",{.13F,2.73F,2.87F},{8.51F,.05F,.05F},b.pipe);
     b.box("Site service pipe descent",{.55F,1.41F,2.87F},{.05F,2.65F,.05F},b.pipe);

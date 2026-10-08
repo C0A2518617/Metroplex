@@ -59,6 +59,7 @@ evidence = {
     'base_commit': '6b07324a2301afc9d8e2c90f3526b3180f45e4e5',
     'renderer': 'Blender Cycles CPU', 'native_dx12': False,
     'reference_access': 'Two transfer attempts failed per original. Parent-verified visual descriptions used; executor did not view original pixels. Parent owns source-photo acceptance.',
+    'parent_photo_qa': 'Applied front-to-back ridge and front triangular gable to83; darkened82 default tile and continued grout around side returns. Final parent acceptance pending.',
     'reference_palette_seeds': {'82': 2, '83': 83},
     'catalog_count': 84, 'preserved_documents': 82, 'new_slots': [82, 83],
     'use': {'82': 'Commercial / Low; residential-looking upper floors are decorative',

@@ -1,6 +1,5 @@
 {
   "baseline_commit": "6b07324a2301afc9d8e2c90f3526b3180f45e4e5",
-  "geometry_commit": "0f92908062b3029a91da2ddda830175a7be7a7ad",
   "baseline": {
     "tests": 179,
     "passed": 165,
@@ -54,5 +53,12 @@
     "metroplex_render_benchmark"
   ],
   "environment": "Linux GCC 14.2 Release; existing building and road LFS textures checked out; Fontconfig development library unavailable",
-  "method": "Full CTest after canonical CPU-target build and asset-preview contract fix. Final mesh exports exactly match renderer inputs."
+  "method": "Full CTest after canonical build of all162 CPU targets, including parent photo-QA roof/tile corrections and gable-sill refinement. Dedicated canonical review passes and all16 canonical exports exactly match renderer inputs.",
+  "geometry_sources_sha256": {
+    "engine/assets/older_neighborhood.cpp": "446e784cd132f2a800aea75174bbb5929ecbdb61d804aa2b87b6174a39aac5ae",
+    "engine/assets/older_neighborhood.h": "f2f51c58af1135c749da0326eca5a8309c4cdde3f554b0849e29d5fc96bf576b",
+    "engine/graphics/asset_preview.cpp": "ad37a8d63992354b02d4dfdc8dcd6a12caad5f2a079092887d364ff0043c5f8d",
+    "tools/older_neighborhood_review.cpp": "80713f975971ef62e042fa7026eb3dc550937ace5b2a4958001dc3650f0dc4e0"
+  },
+  "source_base_commit": "5467482c930886f85f941ae53dacf37ab655cef1"
 }

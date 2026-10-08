@@ -3,11 +3,13 @@
 Two entries appended to the existing 82. Slot82 is **Teal Tile Shutter House**
 (Commercial / Low / level1); slot83 is **Ochre Workshop House**
 (Residential / Low / level1). Both publish revision1 and retain scale1.
+Parent photo QA corrections give slot83 a front gable with a front-to-back ridge,
+and slot82 darker blue-green tiles with continuous side grout.
 Residential-looking upper floors and the workshop-looking bay are decorative
 under these single game classifications.
 
 - [Front and three-quarter contact sheet](older-buildings-parent-qa.jpg):
-  **804,109 bytes**, suitable for the GitHub connector's sub-1MB base64 read.
+  **786,566 bytes**, suitable for the GitHub connector's sub-1MB base64 read.
 - [Front, three-quarter and rear](older-buildings-review.jpg).
 - [Compact and Far LOD](older-buildings-lod.jpg).
 - [Matched-scale modern/older comparison](older-modern-street.jpg): slots37/82/83/43.
@@ -30,7 +32,7 @@ not-run case out of 179. `test-comparison.json` and both full CTest logs/XML ret
 the evidence. The suite is not fully green. The 162 CPU executable targets built;
 the Windows-facing app and render benchmark were excluded on Linux.
 
-Full-view Library copy: `libfile_04b149e405588191abf74258187fb34e`, version0,
-file `file_000000003e9882098177421995036f89`. Metadata is in `library-review.json`.
+Full-view Library copy: `libfile_04b149e405588191abf74258187fb34e`, version1,
+file `file_000000004d9c82099f2f5a2a67c689bd`. Metadata is in `library-review.json`.
 Reproduction, fitting/support policy and authored assumptions are documented in
 [the building guide](../../older_neighborhood_buildings.md).

@@ -552,6 +552,15 @@ int main(int argc,char** argv)try {
         check(graphics::build_asset_preview_mesh(root,a.document,detail,&error,limits),error);
         inspect(full,h);inspect(compact,h);if(!detail.vertices.empty())inspect(detail,h);
         if(h.slot==82) {
+            const auto& tile=a.document.materials[1].base_color;
+            const auto fascia=std::find_if(a.document.materials.begin(),a.document.materials.end(),
+                [](const auto& m){return m.name=="Faded cyan enamel fascia";});
+            check(tile[1]<.30F && tile[2]>tile[1] && fascia!=a.document.materials.end() &&
+                fascia->base_color[1]>tile[1]*2.F,"reference dark blue-green tile is distinct from faded cyan fascia");
+            for(float side:{-1.F,1.F})check(std::any_of(a.document.objects.begin(),a.document.objects.end(),
+                [side](const auto& o){return o.name=="Domestic teal horizontal tile grout" &&
+                    o.kind==assets::AssetObjectKind::Plane && o.position[0]*side>3.5F;}),
+                "tile module continues around both side returns");
             auto roof=a.document;
             std::erase_if(roof.objects,[](const auto& o){return o.name.find("hipped roof course")==std::string::npos;});
             graphics::RoadRenderMesh roof_mesh;graphics::AssetPreviewLimits roof_limits;
@@ -561,6 +570,24 @@ int main(int argc,char** argv)try {
                 const double y=headroom(roof_mesh,-.05,0,z-.02,.05,z+.02);
                 check(std::isfinite(y) && y>9.0 && y<10.0,"Compact retains continuous pitched roof surfaces");
             }
+        } else {
+            for(unsigned lod=0;lod<3;++lod) {
+                auto roof=lod==2?assets::older_neighborhood::distant_document(a.document):a.document;
+                std::erase_if(roof.objects,[](const auto& o){return o.name!="Site shallow clay roof slope";});
+                graphics::RoadRenderMesh roof_mesh;graphics::AssetPreviewLimits roof_limits;
+                roof_limits.compact_facade_panels=lod==1;
+                check(graphics::build_asset_preview_mesh(root,roof,roof_mesh,&error,roof_limits),error);
+                const auto top=[&](double x,double z){return headroom(roof_mesh,x-.02,0,z-.02,x+.02,z+.02);};
+                const double center=top(.08,0),left=top(-4.,0),right=top(4.,0);
+                check(std::isfinite(center) && center>left+.6 && center>right+.6,
+                    "gable roof descends toward left/right eaves in every LOD");
+                check(std::abs(top(.08,2.95)-top(.08,-3.55))<.01,
+                    "gable ridge runs continuously front-to-back in every LOD");
+            }
+            const auto front_gable=std::find_if(a.document.objects.begin(),a.document.objects.end(),
+                [](const auto& o){return o.name=="Site shallow triangular gable closure" && o.position[2]>2.7F;});
+            check(front_gable!=a.document.objects.end() && front_gable->dimensions[0]>10.F &&
+                front_gable->rotation_degrees[1]==0,"triangular gable closes the front elevation");
         }
         routes(full,h);
         check(full.indices.size()==compact.indices.size()+detail.indices.size(),"compact and detail complementary topology");
