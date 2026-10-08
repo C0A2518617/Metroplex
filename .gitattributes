@@ -19,3 +19,10 @@ docs/visual-reviews/townhouse-themes-2026-10-07/townhouse-six-themes.png -filter
 # User-approved exact-file review PNG exceptions (2026-10-07); game assets remain LFS.
 docs/visual-reviews/townhouse-lots-2026-10-07/townhouse-lot-comparison.png -filter -diff -merge -text
 docs/visual-reviews/townhouse-lots-2026-10-07/townhouse-household-details.png -filter -diff -merge -text
+
+# User-approved exact review-image exceptions; game-asset LFS rules stay intact.
+docs/visual-reviews/piloti-house-2026-10-08/piloti-house-review.jpg -filter -diff -merge -text
+docs/visual-reviews/piloti-house-2026-10-08/piloti-front-cpu.png -filter -diff -merge -text
+docs/visual-reviews/piloti-house-2026-10-08/piloti-three-quarter-cpu.png -filter -diff -merge -text
+docs/visual-reviews/piloti-house-2026-10-08/piloti-rear-cpu.png -filter -diff -merge -text
+docs/visual-reviews/piloti-house-2026-10-08/piloti-garage-cpu.png -filter -diff -merge -text

@@ -45,6 +45,14 @@ bool valid_parcel_record(const ParcelRecord& parcel, std::size_t chunk_count, do
          binding->revision.id == assets::make_test_asset_uuid(0x47524F5741424C45ULL + 44ULL) &&
          binding->scale == 1.F && binding->offset_x == -1.15F && binding->offset_z == .4F));
     if (compact) minimum_area = std::min(minimum_area, 8.2 * 8.2);
+    const bool piloti = parcel.footprint.width == assets::piloti_house::lot_width &&
+        parcel.footprint.depth == assets::piloti_house::lot_depth &&
+        std::abs(parcel.area-assets::piloti_house::lot_width*assets::piloti_house::lot_depth)<1e-8 &&
+        parcel.land_use == BuildingUse::Residential &&
+        (parcel.building.id==0 || (binding && binding->player_placed &&
+            binding->revision.id==assets::piloti_house::id() && binding->scale==1.F &&
+            binding->offset_x==0.F && binding->offset_z==0.F));
+    if(piloti)minimum_area=std::min(minimum_area,assets::piloti_house::lot_width*assets::piloti_house::lot_depth);
     return parcel.id != 0U && parcel.generation != 0U && parcel.chunk_index < chunk_count && parcel.municipality != 0U &&
         finite_nonnegative(parcel.area) && parcel.area >= minimum_area &&
         finite_nonnegative(parcel.road_access) && parcel.road_access <= 1.0 &&
@@ -721,7 +729,7 @@ BuildingReference ParcelBuildingSystem::create_direct_building(std::uint32_t chu
         !std::isfinite(footprint.rotation) || !std::isfinite(paid_cost) || paid_cost <= 0) return {};
     const auto spec = find_direct_building(*growable_assets_, direct_building_key(revision));
     if (!spec || footprint.width != spec->width || footprint.depth != spec->depth ||
-        (!spec->completed_townhouse && footprint.width * footprint.depth < config_.minimum_area)) return {};
+        (!spec->completed_townhouse && !spec->completed_piloti && footprint.width * footprint.depth < config_.minimum_area)) return {};
     for (const auto& parcel : parcels_) {
         if ((parcel.building.id != 0 || can_sell_municipal_land({parcel.id, parcel.generation})) &&
             parcel_footprints_overlap(parcel.footprint, footprint)) return {};

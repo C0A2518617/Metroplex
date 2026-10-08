@@ -354,7 +354,7 @@ int main() {
     auto caps = AssetPreviewLimits{}; caps.max_input_bytes = 1U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 4U; CHECK(!loads(root, document("models/quad.obj"), mesh, nullptr, caps)); caps = {}; caps.max_indices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 0U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps));
     const auto packaged_assets = std::filesystem::current_path()/"bin"/"assets";
     const auto builtins = metroplex::assets::make_builtin_growable_buildings();
-    CHECK(builtins.size() == 81U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
+    CHECK(builtins.size() == 82U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     CHECK(builtins[42U].document.name == "Split Atrium Offices");
     CHECK(builtins[44U].document.name == "Two Tone Townhouse");
     CHECK(builtins[48U].document.name == "Business Street Slab");
@@ -866,6 +866,19 @@ int main() {
             CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,metropolitan_mesh,&error));
             CHECK(!metropolitan_mesh.vertices.empty() && metropolitan_mesh.vertices.size()<36000U);
             CHECK(!metropolitan_mesh.indices.empty());
+            continue;
+        }
+        if (builtin.revision.id == metroplex::assets::make_test_asset_uuid(0x47524F5741424C45ULL+81ULL)) {
+            // Separate piloti grammar; the legacy eight homes below retain
+            // their exact material/part contracts. Dedicated piloti review
+            // checks route clearance, storeys, bounds and every production LOD.
+            const auto& doc=builtin.document;
+            CHECK(metroplex::assets::validate(doc,&error));
+            CHECK(doc.name=="Charcoal Piloti House" && doc.growable.theme=="japan");
+            CHECK(doc.growable.minimum_scale==1 && doc.growable.maximum_scale==1);
+            RoadRenderMesh piloti;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,piloti,&error));
+            CHECK(!piloti.indices.empty() && piloti.vertices.size()<20000);
             continue;
         }
         const bool narrow_house = builtin.document.growable.use ==

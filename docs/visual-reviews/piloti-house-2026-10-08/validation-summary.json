@@ -1,0 +1,26 @@
+{
+  "base": "fd0fd6c068d27df3767b13ed2225c869790b3ac3",
+  "existing_asset_documents_identical": 81,
+  "house44_hash": "4842624744975224464",
+  "cpu_near": {
+    "vertices": 10314,
+    "triangles": 5568
+  },
+  "cpu_compact": {
+    "vertices": 3184,
+    "triangles": 1600
+  },
+  "cpu_far": {
+    "vertices": 776,
+    "triangles": 396
+  },
+  "native_windows_dx12_run": false,
+  "library_upload": "Failed before preparation: hosted apps tools/list request failed: network",
+  "ci_query": "GitHub API Forbidden",
+  "focused_tests": {
+    "passed": 10,
+    "failed": 1,
+    "failure": "metroplex_parcel_dressing_worker_tests: completed residential parcels lost durable ground surfaces",
+    "comparison": "Same failure with fd0fd6c growable, dressing and async sources linked against same current library; not a clean baseline suite"
+  }
+}

@@ -1,4 +1,5 @@
 #include "engine/graphics/townhouse_lot.h"
+#include "engine/graphics/piloti_lot.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/async_parcel_dressing.h"
 #include "engine/graphics/staged_building_geometry.h"
@@ -74,15 +75,19 @@ ParcelLifeDressingContext context_for(const building::ParcelRecord& parcel,
     if (binding)context.surface_override=binding->surface_override;
     if (document) {
         context.townhouse_frontage=owns_townhouse_lot(*document);
+        context.piloti_frontage=assets::piloti_house::owns_lot(*document);
         context.building_mesh_present=membership.authored.contains(building.id);
         context.building_occupancy=building::fitted_building_occupancy_footprint(parcel.footprint,
             document->growable.footprint_width,document->growable.footprint_depth,binding->scale,
             binding->offset_x,binding->offset_z);
-        if (context.townhouse_frontage) {
+        if (context.townhouse_frontage || context.piloti_frontage) {
             const auto& f=*context.building_occupancy;
             const auto grounding=sample_building_grounding(&terrain,
                 f.center_x,f.center_z,f.rotation,f.width,f.depth);
-            if (grounding.valid) context.townhouse_house_height=grounding.placement_height;
+            if (grounding.valid) {
+                if(context.townhouse_frontage)context.townhouse_house_height=grounding.placement_height;
+                if(context.piloti_frontage)context.piloti_house_height=grounding.placement_height;
+            }
         }
         for (const auto& object:document->objects) {
             if (object.name!="Street entrance threshold" && object.name!="Entrance step" &&

@@ -150,6 +150,8 @@ struct ParcelLifeDressingContext {
     // forecourts and entrances within the bounded property instead.
     bool landscaped_backland = false;
     bool townhouse_vehicle_access = false; // opt-in only after a real curb opening is verified
+    bool piloti_frontage = false; // separate built-in 81 owns its complete site
+    std::optional<float> piloti_house_height{};
     bool townhouse_frontage = false; // exact built-in 44 revision owns its site
     std::optional<building::ParcelFootprint> building_occupancy{};
     // Actual authored foundation placement; required for host-mounted townhouse props on terrain.

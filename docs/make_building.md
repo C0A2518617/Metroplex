@@ -118,7 +118,11 @@ house44の通路、窓、給湯器、室外機、物置の戸前、駐車・搬�
 5. 現行の通常描画は `async_parcel_dressing.cpp` と `engine/app/main.cpp` の同期経路が `ParcelLifeDressingContext` を構成する。両方から同じ建物別planを使い、支持高は実際のgrounding結果から渡す。house44の `owns_townhouse_lot()` フラグを他棟へ流用しない。
 6. 直接建設の正本は [`direct_construction.h`](../engine/building/direct_construction.h)。`direct_building_spec()` が公開済みBuildingメタデータを読み、`direct_building_key()` はUUID:revision、`commit_direct_building()` が配置検証と課金成功後にworldを確定する。UI側に費用や建設可否の別計算を作らない。
 
-一般の直接建設は最小10×12 mの敷地を取り、本体をscale1で配置する。現行house44のみ8.2×8.2 m、offset=(-1.15,.4)、保存seed45の完成敷地を持つ。この特例とWindows／日本語化修正は維持する。別住宅の固定小物を出すには上記の建物別描画接続が必要で、共通API追加だけで直接建設の全建物を変えない。
+一般の直接建設は最小10×12 mの敷地を取り、本体をscale1で配置する。house44は8.2×8.2 m、offset=(-1.15,.4)、保存seed45の完成敷地を持つ。この特例とWindows／日本語化修正は維持する。別住宅の固定小物を出すには上記の建物別描画接続が必要で、共通API追加だけで直接建設の全建物を変えない。
+
+追加の実装例は [Charcoal Piloti House](piloti_house.md)（新規81）。6.2×10.4 mの固有敷地と専用plannerで
+共通小物4種類を使用し、自然選択・直接建設・通常／非同期描画へ接続する。house44の完成敷地フラグやIDは流用しない。
+この棟も原寸固定の完成敷地として直接建設の最小面積規則に個別対応する。
 
 ## 検証コマンドと範囲
 

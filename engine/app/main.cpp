@@ -1,4 +1,5 @@
 #include "engine/graphics/townhouse_lot.h"
+#include "engine/graphics/piloti_lot.h"
 #ifdef _WIN32
 #include <Windows.h>
 #include <shellapi.h>
@@ -4795,6 +4796,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     growable_building_catalog.resolve(binding->revision) : nullptr;
                 if (document != nullptr) {
                     context.townhouse_frontage=graphics::owns_townhouse_lot(*document);
+                    context.piloti_frontage=assets::piloti_house::owns_lot(*document);
                     context.surface_override = binding->surface_override;
                     context.building_mesh_present =
                         rendered_authored_buildings.contains(building.id);
@@ -4804,11 +4806,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             document->growable.footprint_width,
                             document->growable.footprint_depth,
                             binding->scale, binding->offset_x, binding->offset_z);
-                    if (context.townhouse_frontage) {
+                    if (context.townhouse_frontage || context.piloti_frontage) {
                         const auto& f=*context.building_occupancy;
                         const auto grounding=graphics::sample_building_grounding(&terrain_heightfield,
                             f.center_x,f.center_z,f.rotation,f.width,f.depth);
-                        if (grounding.valid) context.townhouse_house_height=grounding.placement_height;
+                        if (grounding.valid) {
+                            if(context.townhouse_frontage)context.townhouse_house_height=grounding.placement_height;
+                            if(context.piloti_frontage)context.piloti_house_height=grounding.placement_height;
+                        }
                     }
                     // Follow the actual authored front landing, including
                     // off-centre walk-up entrances, rather than the body centre.
@@ -18098,6 +18103,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         // Same lot/household planner as normal close-view dressing.
                         // No unvalidated driveway or parked car is enabled.
                         graphics::append_townhouse_lot(direct_building_ghost,lot,context,0,spec->household_seed);
+                    }
+                    if (spec->completed_piloti) {
+                        building::ParcelRecord lot; lot.footprint={0,0,spec->width,spec->depth,0};
+                        graphics::ParcelLifeDressingContext context;
+                        context.building_occupancy=lot.footprint;
+                        direct_building_ghost.structural_values.resize(direct_building_ghost.vertices.size(),0);
+                        graphics::piloti_lot::append(direct_building_ghost,lot,context,0,spec->household_seed);
                     }
                     direct_building_selection = key;
                     direct_building_quote = quote;

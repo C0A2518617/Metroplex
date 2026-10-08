@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/piloti_house.h"
 #include "engine/building/parcel_building.h"
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,7 @@ struct DirectBuildingSpec {
     std::uint16_t floors = 0;
     double base_cost = 0;
     bool completed_townhouse = false;
+    bool completed_piloti = false;
     float offset_x = 0, offset_z = 0;
     std::uint64_t household_seed = 0;
 };
@@ -52,6 +54,17 @@ inline std::optional<DirectBuildingSpec> direct_building_spec(const assets::Publ
     if (s.completed_townhouse) {
         s.width = s.depth = 8.2; s.offset_x = -1.15F; s.offset_z = .4F;
         s.household_seed = 45; // nonzero, family 0 (bicycle), persisted verbatim
+    }
+    s.completed_piloti = assets::piloti_house::owns_lot(asset.document) &&
+        s.use == BuildingUse::Residential && s.density == DevelopmentDensity::Low &&
+        std::abs(m.footprint_width-assets::piloti_house::lot_width)<.001 &&
+        std::abs(m.footprint_depth-assets::piloti_house::lot_depth)<.001 &&
+        m.minimum_scale==1 && m.maximum_scale==1;
+    if (s.completed_piloti) {
+        s.width=assets::piloti_house::lot_width;s.depth=assets::piloti_house::lot_depth;
+        s.household_seed=81;
+        // Existing economic defaults count the two residential levels; the
+        // parking storey does not introduce a new capacity/save parameter.
     }
     // Same floor-area/density cost model as natural development, at neutral
     // materials availability. Units: game currency per m² of floor area.

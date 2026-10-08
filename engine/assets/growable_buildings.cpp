@@ -20,6 +20,7 @@
 #include "engine/assets/retro_cafe.h"
 #include "engine/assets/japanese_home_life.h"
 #include "engine/assets/two_tone_house_refinement.h"
+#include "engine/assets/piloti_house.h"
 
 namespace metroplex::assets {
 namespace {
@@ -1381,7 +1382,7 @@ void apply_builtin_appearance_presets(AssetDocument& document) {
 
 std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     std::vector<PublishedBuildingAsset> result;
-    result.reserve(definitions.size()+23U);
+    result.reserve(definitions.size()+24U);
     for (std::size_t index = 0U; index < definitions.size(); ++index) {
         auto document = make_document(definitions[index], index);
         if (index == 8U) {
@@ -1428,8 +1429,12 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
         apply_metropolitan_material_expression(document);
         result.push_back({{document.id,1U},std::move(document)});
     }
+    {
+        auto document=piloti_house::document();
+        result.push_back({{document.id,1U},std::move(document)});
+    }
     for (auto& asset:result)
-        if (asset.document.name != "Corner Grocery")
+        if (asset.document.name != "Corner Grocery" && !piloti_house::owns_lot(asset.document))
             apply_builtin_appearance_presets(asset.document);
     return result;
 }

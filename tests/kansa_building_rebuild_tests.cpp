@@ -54,7 +54,7 @@ int main() {
     try {
         using namespace metroplex;
         auto catalog=assets::make_builtin_growable_buildings();
-        require(catalog.size()==81,"catalog remains append-only");
+        require(catalog.size()==82,"catalog remains append-only");
         std::size_t wall_condensers=0,street_sleeves=0,header_tanks=0;
         for (const auto& asset:catalog) {
             const auto& d=asset.document;
