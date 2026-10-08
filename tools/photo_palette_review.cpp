@@ -68,6 +68,27 @@ Mesh preview(const assets::AssetDocument& doc,Layer layer,const std::filesystem:
         layer==Layer::CompactBase?10000U:20001U),"unchanged per-house body budget");
     return result;
 }
+void inspect_rooflight_lod(const assets::AssetDocument& resolved,const std::filesystem::path& root) {
+    auto near_doc=resolved;
+    auto far_doc=assets::photo_detached_houses::distant_document(resolved);
+    const auto near_curb=std::find_if(near_doc.objects.begin(),near_doc.objects.end(),
+        [](const auto& o){return o.name=="Lantern skylight curb side";});
+    const auto far_curb=std::find_if(far_doc.objects.begin(),far_doc.objects.end(),
+        [](const auto& o){return o.name=="Lantern distant rooflight curb";});
+    check(near_curb!=near_doc.objects.end() && far_curb!=far_doc.objects.end(),"Near/Far rooflight curbs exist");
+    check(near_curb->face_materials==far_curb->face_materials,"Far rooflight curb inherits resolved Near palette slots");
+    const auto near_object=*near_curb,far_object=*far_curb;
+    near_doc.objects={near_object};far_doc.objects={far_object};
+    const auto near_mesh=preview(near_doc,Layer::Combined,root);
+    const auto far_mesh=preview(far_doc,Layer::Combined,root);
+    check(near_mesh.vertices.size()==far_mesh.vertices.size(),"Near/Far curb material samples match");
+    for(std::size_t i=0;i<near_mesh.vertices.size();++i) {
+        const auto& a=near_mesh.vertices[i];const auto& b=far_mesh.vertices[i];
+        check(std::equal(std::begin(a.color),std::end(a.color),std::begin(b.color)) &&
+            a.road_flags==b.road_flags && a.asset_material==b.asset_material,
+            "Near/Far rooflight curb palette colors and material flags match");
+    }
+}
 bool appliance(std::string_view name) {
     for(auto word:{"condenser"," AC ","meter","intercom","letterbox","mailbox","water heater","antenna","dish"})
         if(name.find(word)!=name.npos)return true;
@@ -190,6 +211,7 @@ Result review(const House& h,const assets::GrowableBuildingCatalog& catalog,cons
     for(const auto& variant:result.variants) {
         const auto resolved=assets::resolve_asset_appearance(doc,variant.seed);
         check(resolved.id==variant.id,"saved seed resolves expected palette");
+        if(h.slot==43)inspect_rooflight_lod(resolved.document,root);
         for(std::size_t slot=0;slot<previous->materials.size();++slot)
             if(slot!=0 && std::find(h.wood.begin(),h.wood.end(),slot)==h.wood.end())
                 check(material_equal(resolved.document.materials[slot],previous->materials[slot]),"protected original material unchanged after palette resolution");

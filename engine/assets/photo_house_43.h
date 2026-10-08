@@ -305,11 +305,12 @@ inline AssetDocument distant_document(const AssetDocument& source) {
         doc.objects.push_back(west);
     }
     auto skylight=std::find_if(source.objects.begin(),source.objects.end(),[](const auto& o){return o.name=="Lantern small roof skylight";});
-    if(skylight!=source.objects.end()) {
+    auto source_curb=std::find_if(source.objects.begin(),source.objects.end(),[](const auto& o){return o.name=="Lantern skylight curb side";});
+    if(skylight!=source.objects.end() && source_curb!=source.objects.end()) {
         auto curb=*skylight;curb.name="Lantern distant rooflight curb";
         const float angle=curb.rotation_degrees[2]*.01745329252F;
         curb.position[0]+=.063F*std::sin(angle);curb.position[1]-=.063F*std::cos(angle);
-        curb.dimensions={.79F,.12F,1.08F};curb.face_materials.fill(2);doc.objects.push_back(curb);
+        curb.dimensions={.79F,.12F,1.08F};curb.face_materials=source_curb->face_materials;doc.objects.push_back(curb);
     }
     for(std::size_t i=0;i<doc.objects.size();++i)doc.objects[i].id=static_cast<std::uint32_t>(i+1);
     return doc;
