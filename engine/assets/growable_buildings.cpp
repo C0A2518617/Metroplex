@@ -21,6 +21,7 @@
 #include "engine/assets/japanese_home_life.h"
 #include "engine/assets/two_tone_house_refinement.h"
 #include "engine/assets/piloti_house.h"
+#include "engine/assets/photo_detached_houses.h"
 
 namespace metroplex::assets {
 namespace {
@@ -1380,7 +1381,7 @@ void apply_builtin_appearance_presets(AssetDocument& document) {
 
 } // namespace
 
-std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
+static std::vector<PublishedBuildingAsset> make_legacy_builtin_buildings() {
     std::vector<PublishedBuildingAsset> result;
     result.reserve(definitions.size()+24U);
     for (std::size_t index = 0U; index < definitions.size(); ++index) {
@@ -1439,8 +1440,27 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     return result;
 }
 
+static void replace_photo_detached_buildings(std::vector<PublishedBuildingAsset>& assets) {
+    // Reuse the four stable slots/UUIDs with a new immutable revision. In
+    // particular, do not grow old occupied parcels to the new site dimensions.
+    for(const auto index:photo_detached_houses::indices) {
+        auto document=photo_detached_houses::document(index);
+        assets[index]={{document.id,2U},std::move(document)};
+    }
+}
+
+std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
+    auto result=make_legacy_builtin_buildings();
+    replace_photo_detached_buildings(result);
+    return result;
+}
+
 void GrowableBuildingCatalog::reset_to_builtins() {
-    assets_ = make_builtin_growable_buildings();
+    assets_ = make_legacy_builtin_buildings();
+    legacy_revisions_.clear();
+    for(const auto index:photo_detached_houses::indices)
+        legacy_revisions_.push_back(assets_[index]);
+    replace_photo_detached_buildings(assets_);
     rebuild_revision_index();
 }
 
@@ -1448,6 +1468,12 @@ void GrowableBuildingCatalog::append(const PublishedAssetCatalog& catalog) {
     for (const auto revision : catalog.revisions()) {
         const auto* document = catalog.resolve(revision);
         if (document == nullptr || !document->growable.enabled) continue;
+        const auto historical=std::find_if(legacy_revisions_.begin(),legacy_revisions_.end(),
+            [&](const auto& item){return item.revision==revision;});
+        if(historical!=legacy_revisions_.end()) {
+            historical->document=*document;
+            continue;
+        }
         const auto existing = std::find_if(assets_.begin(), assets_.end(), [&](const auto& item) {
             return item.revision == revision;
         });
@@ -1618,8 +1644,11 @@ const AssetDocument* GrowableBuildingCatalog::resolve(const AssetRevision& revis
         [&](std::size_t index, const AssetRevision& key) {
         return revision_less(assets_[index].revision, key);
     });
-    return found == revision_index_.end() || assets_[*found].revision != revision ?
-        nullptr : &assets_[*found].document;
+    if(found!=revision_index_.end() && assets_[*found].revision==revision)
+        return &assets_[*found].document;
+    const auto historical=std::find_if(legacy_revisions_.begin(),legacy_revisions_.end(),
+        [&](const auto& item){return item.revision==revision;});
+    return historical==legacy_revisions_.end()?nullptr:&historical->document;
 }
 
 } // namespace metroplex::assets

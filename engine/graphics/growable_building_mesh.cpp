@@ -1,5 +1,6 @@
 #include "engine/graphics/townhouse_lot.h"
 #include "engine/assets/piloti_house.h"
+#include "engine/graphics/photo_detached_lot.h"
 #include "engine/graphics/staged_building_geometry.h"
 #include "engine/graphics/rooftop_equipment.h"
 #include "engine/graphics/tenant_storefront.h"
@@ -321,8 +322,9 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
     foundation.id = 1U;
     foundation.name = "Foundation";
     foundation.position = {0.0F, 0.15F, 0.0F};
-    foundation.dimensions = {source.growable.footprint_width * 1.04F, 0.3F,
-        source.growable.footprint_depth * 1.04F};
+    const bool photo_site=assets::photo_detached_houses::owns_lot(source);
+    foundation.dimensions = {photo_site ? source.growable.footprint_width-.04F : source.growable.footprint_width * 1.04F, 0.3F,
+        photo_site ? source.growable.footprint_depth-.04F : source.growable.footprint_depth * 1.04F};
     foundation.face_materials.fill(0U);
     proxy.objects.push_back(foundation);
     const auto built_height = phase == 0U ? std::min(1.1F, full_height * 0.10F) :
@@ -345,8 +347,10 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
     };
     const auto half_x = frame_width * 0.5F - column_width * 0.5F;
     const auto half_z = frame_depth * 0.5F - column_width * 0.5F;
-    const auto site_half_x = source.growable.footprint_width * 0.54F;
-    const auto site_half_z = source.growable.footprint_depth * 0.54F;
+    // Complete sites reserve the full lot already; their temporary works also
+    // remain inside that reservation throughout all construction phases.
+    const auto site_half_x = photo_site ? source.growable.footprint_width*.5F-.06F : source.growable.footprint_width * 0.54F;
+    const auto site_half_z = photo_site ? source.growable.footprint_depth*.5F-.06F : source.growable.footprint_depth * 0.54F;
     // A compact Japanese-style temporary perimeter gives the construction
     // footprint a readable boundary without paving the complete parcel.
     // The street-facing gate must remain open throughout construction. A
@@ -758,6 +762,14 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             ++phase2_metrics->industrial_pipe_bridge_props;
     };
 
+    if(assets::photo_detached_houses::owns_lot(document)) {
+        foundation_depth=std::max(.18F,foundation_depth);
+        add_ground_box(0,ground_height-foundation_depth,0,
+            (document.growable.footprint_width-.04F)*scale,foundation_depth+.02F,
+            (document.growable.footprint_depth-.04F)*scale,
+            {.40F,.41F,.39F,1},authored_material_flags(.03F,.90F));
+        return; // completed site or construction proxy owns its bounded entries
+    }
     if(assets::piloti_house::owns_lot(document) && completed) {
         foundation_depth=std::max(.18F,foundation_depth);
         add_ground_box(0,ground_height-foundation_depth,0,
@@ -1911,7 +1923,8 @@ bool capture_growable_building_physical_bounds(
         const auto vertical = growable_authored_vertical_scale(entity.floor_count,
             local->authored_height,scale,variation.height_factor,
             document->provenance.starts_with("Metroplex metropolitan architecture "),
-            (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document)));
+            (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document) ||
+                assets::photo_detached_houses::owns_lot(*document)));
         const auto ground = grounding.placement_height;
         float bottom = std::numeric_limits<float>::infinity(), top = -bottom;
         if (std::isfinite(local->min_y)) {
@@ -2072,13 +2085,15 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             }
         }
         if(layer==GrowableMeshLayer::FarBase) {
-            if(assets::piloti_house::owns_lot(*document) &&
+            if((assets::piloti_house::owns_lot(*document) || assets::photo_detached_houses::owns_lot(*document)) &&
                 building.lifecycle!=building::BuildingLifecycleState::UnderConstruction) {
                 const auto found=templates.appearance_far.find(appearance_key);
                 if(found!=templates.appearance_far.end())mesh=found->second;
                 else {
                     const auto resolved=assets::resolve_asset_appearance(*document,visual_seed);
-                    const auto distant=assets::piloti_house::distant_document(resolved.document);
+                    const auto distant=assets::photo_detached_houses::owns_lot(*document) ?
+                        assets::photo_detached_houses::distant_document(resolved.document) :
+                        assets::piloti_house::distant_document(resolved.document);
                     if(!build_asset_preview_mesh(asset_root,distant,mesh,error))return false;
                     templates.retain_appearance(templates.appearance_far,appearance_key,mesh);
                 }
@@ -2121,7 +2136,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             authored_height,effective_scale,
             building_visual_variation(visual_seed,document->growable.use).height_factor,
             document->provenance.starts_with("Metroplex metropolitan architecture "),
-            (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document)));
+            (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document) ||
+                assets::photo_detached_houses::owns_lot(*document)));
         const auto vertex_budget = growable_combined_body_vertex_budget(
             building_count, detail_focus.enabled);
         const auto append_body=[&]() {
@@ -2343,7 +2359,8 @@ bool build_growable_building_data_overlay_mesh(
             authored_height,effective_scale,
             building_visual_variation(visual_seed,document->growable.use).height_factor,
             document->provenance.starts_with("Metroplex metropolitan architecture "),
-            (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document)));
+            (document->provenance.ends_with("Japanese large facilities") || assets::piloti_house::owns_lot(*document) ||
+                assets::photo_detached_houses::owns_lot(*document)));
         const auto use = use_override.value_or(parcel->land_use);
         const auto use_index = std::min<std::size_t>(
             static_cast<std::size_t>(use), building::BuildingUseCount - 1U);
@@ -2471,10 +2488,14 @@ bool build_growable_building_gallery_range_mesh(
         if (repeated_street) parcel.footprint.rotation = row==0 ? 0.0 : std::numbers::pi;
         const auto gallery_seed = static_cast<std::uint64_t>((repeated_street ? local_index : asset_index) + 1U) *
             0x9E3779B97F4A7C15ULL;
+        const auto photo_index=asset.revision.revision==2 ?
+            assets::photo_detached_houses::index(*display_document) : -1;
+        const auto gallery_vertical=photo_index>=0 ? growable_authored_vertical_scale(2,1.F,1.F,
+            building_visual_variation(gallery_seed,asset.document.growable.use).height_factor,false,true) : 1.F;
         if (!append_transformed(generated, mesh, parcel, 1.0F, 0.0F,
                 gallery_seed, asset.document.growable.use,
-                asset.document.growable.density,1.0F,nullptr,
-                !appearance_id.empty())) {
+                asset.document.growable.density,gallery_vertical,nullptr,
+                !appearance_id.empty() || photo_index>=0)) {
             if (error != nullptr) *error = "growable building gallery exceeded mesh limits";
             return false;
         }
@@ -2491,6 +2512,12 @@ bool build_growable_building_gallery_range_mesh(
         }
         append_lot_dressing(generated, parcel, *display_document, 1.0F, 0.0F,
             0.18F, gallery_building);
+        if(photo_index>=0) {
+            ParcelLifeDressingContext context;
+            context.photo_detached_index=photo_index;context.photo_detached_house_height=0;
+            context.building_occupancy=parcel.footprint;
+            photo_detached_lot::append(generated,parcel,context,0,gallery_seed);
+        }
         const auto half_width = static_cast<double>(parcel.footprint.width) * 0.5;
         const auto half_depth = static_cast<double>(parcel.footprint.depth) * 0.5;
         minimum_x = std::min(minimum_x, parcel.footprint.center_x - half_width);
@@ -2506,6 +2533,7 @@ bool build_growable_building_gallery_range_mesh(
     layout.center_z = (minimum_z + maximum_z) * 0.5;
     layout.width = maximum_x - minimum_x;
     layout.depth = maximum_z - minimum_z;
+    if(!generated.structural_values.empty())generated.structural_values.resize(generated.vertices.size(),0);
     output = std::move(generated);
     if (output_layout != nullptr) *output_layout = layout;
     if (error != nullptr) error->clear();

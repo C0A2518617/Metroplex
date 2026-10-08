@@ -38,6 +38,9 @@ public:
 private:
     void rebuild_revision_index();
     std::vector<PublishedBuildingAsset> assets_;
+    // Historical built-in revisions resolve saved bindings, but never appear
+    // as extra palette entries or new-growth candidates.
+    std::vector<PublishedBuildingAsset> legacy_revisions_;
     // Indices (not pointers) preserve lookup validity when the catalog is copied.
     std::vector<std::size_t> revision_index_;
 };

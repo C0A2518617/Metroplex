@@ -124,6 +124,11 @@ house44の通路、窓、給湯器、室外機、物置の戸前、駐車・搬�
 共通小物4種類を使用し、自然選択・直接建設・通常／非同期描画へ接続する。house44の完成敷地フラグやIDは流用しない。
 この棟も原寸固定の完成敷地として直接建設の最小面積規則に個別対応する。
 
+ユーザー指定の既存4棟更新は [photo_detached_houses.md](photo_detached_houses.md) を参照。
+slot 37 / 1 / 38 / 43 を同じUUIDのrevision 2へ置き換え、選択件数は82のまま。
+保存済みrevision 1は別の互換解決テーブルで旧形状・寸法を保持し、占有済み敷地を拡大しない。
+編集用AssetDocumentのrevisionは従来どおり0で、公開revisionとは区別する。
+
 ## 検証コマンドと範囲
 
 Windowsの受け入れ構成は **web-ui-release**。Developer PowerShellからリポジトリ直下で実行する。

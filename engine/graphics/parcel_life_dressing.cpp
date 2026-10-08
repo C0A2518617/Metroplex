@@ -1,6 +1,7 @@
 #include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/townhouse_lot.h"
 #include "engine/graphics/piloti_lot.h"
+#include "engine/graphics/photo_detached_lot.h"
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/japanese_signs.h"
 #include "engine/graphics/road_activity.h"
@@ -650,12 +651,13 @@ ParcelLifeDressingMetrics append_parcel_life_dressing(RoadRenderMesh& mesh,
         parcel.footprint.width <= 0.0 || parcel.footprint.depth <= 0.0)
         return metrics;
 
-    if(context.townhouse_frontage || context.piloti_frontage) {
+    if(context.townhouse_frontage || context.piloti_frontage || context.photo_detached_index>=0) {
         constexpr auto family=ParcelLifePropFamily::ResidentialDriveway;
         if(budget.family_filter && *budget.family_filter!=family)return metrics;
         RoadRenderMesh lot;
         const auto visual_seed=building.variation_seed==0?building.id:building.variation_seed;
-        const auto parts=context.piloti_frontage ?
+        const auto parts=context.photo_detached_index>=0 ?
+            photo_detached_lot::append(lot,original_parcel,context,ground_y,visual_seed) : context.piloti_frontage ?
             piloti_lot::append(lot,original_parcel,context,ground_y,visual_seed) :
             append_townhouse_lot(lot,original_parcel,context,ground_y,visual_seed);
         if(lot.vertices.size()>budget.max_vertices || lot.indices.size()>budget.max_indices || parts>budget.max_props)return metrics;
@@ -2131,6 +2133,9 @@ const ParcelLifeDressingCache::Result& ParcelLifeDressingCache::get(
     mix(context.building_mesh_present); mix(static_cast<bool>(context.sample_ground_height));
     mix(context.surface_only);
     mix(context.landscaped_backland);
+    mix(static_cast<std::uint32_t>(context.photo_detached_index));
+    mix(context.photo_detached_house_height.has_value());
+    if(context.photo_detached_house_height)mix(std::bit_cast<std::uint32_t>(*context.photo_detached_house_height));
     mix(context.piloti_frontage);
     mix(context.piloti_house_height.has_value());
     if(context.piloti_house_height)mix(std::bit_cast<std::uint32_t>(*context.piloti_house_height));

@@ -1496,6 +1496,13 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_piloti_house_review PROPERTIES LABELS "asset-builder;graphics;regression")
 endif()
 
+add_executable(metroplex_photo_detached_review tools/photo_detached_review.cpp)
+target_link_libraries(metroplex_photo_detached_review PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_photo_detached_review COMMAND metroplex_photo_detached_review "${CMAKE_SOURCE_DIR}/assets_source")
+    set_tests_properties(metroplex_photo_detached_review PROPERTIES LABELS "asset-builder;graphics;regression")
+endif()
+
 add_executable(metroplex_townhouse_lot_review tools/townhouse_lot_review.cpp)
 target_link_libraries(metroplex_townhouse_lot_review PRIVATE metroplex_engine)
 if(BUILD_TESTING)

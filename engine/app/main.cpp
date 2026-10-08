@@ -1,5 +1,6 @@
 #include "engine/graphics/townhouse_lot.h"
 #include "engine/graphics/piloti_lot.h"
+#include "engine/graphics/photo_detached_lot.h"
 #ifdef _WIN32
 #include <Windows.h>
 #include <shellapi.h>
@@ -4797,6 +4798,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (document != nullptr) {
                     context.townhouse_frontage=graphics::owns_townhouse_lot(*document);
                     context.piloti_frontage=assets::piloti_house::owns_lot(*document);
+                    context.photo_detached_index=binding->revision.revision==2 ?
+                        assets::photo_detached_houses::index(*document) : -1;
                     context.surface_override = binding->surface_override;
                     context.building_mesh_present =
                         rendered_authored_buildings.contains(building.id);
@@ -4806,13 +4809,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             document->growable.footprint_width,
                             document->growable.footprint_depth,
                             binding->scale, binding->offset_x, binding->offset_z);
-                    if (context.townhouse_frontage || context.piloti_frontage) {
+                    if (context.townhouse_frontage || context.piloti_frontage || context.photo_detached_index>=0) {
                         const auto& f=*context.building_occupancy;
                         const auto grounding=graphics::sample_building_grounding(&terrain_heightfield,
                             f.center_x,f.center_z,f.rotation,f.width,f.depth);
                         if (grounding.valid) {
                             if(context.townhouse_frontage)context.townhouse_house_height=grounding.placement_height;
                             if(context.piloti_frontage)context.piloti_house_height=grounding.placement_height;
+                            if(context.photo_detached_index>=0)context.photo_detached_house_height=grounding.placement_height;
                         }
                     }
                     // Follow the actual authored front landing, including
@@ -18110,6 +18114,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         context.building_occupancy=lot.footprint;
                         direct_building_ghost.structural_values.resize(direct_building_ghost.vertices.size(),0);
                         graphics::piloti_lot::append(direct_building_ghost,lot,context,0,spec->household_seed);
+                    }
+                    if (spec->completed_photo_detached>=0) {
+                        building::ParcelRecord lot; lot.footprint={0,0,spec->width,spec->depth,0};
+                        graphics::ParcelLifeDressingContext context;
+                        context.photo_detached_index=spec->completed_photo_detached;
+                        context.photo_detached_house_height=0;
+                        context.building_occupancy=lot.footprint;
+                        direct_building_ghost.structural_values.resize(direct_building_ghost.vertices.size(),0);
+                        graphics::photo_detached_lot::append(direct_building_ghost,lot,context,0,spec->household_seed);
                     }
                     direct_building_selection = key;
                     direct_building_quote = quote;
