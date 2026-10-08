@@ -26,9 +26,19 @@ house44を含む既存81棟のAssetDocumentは変更していない。
 |階段の頭上空間|実三角形に対する51領域のsweepで最小2.78 m（対象の歩行領域内）|
 |3階ロッジア|戸のレール前端〜手摺内側1.7175 m、シャッター箱上の暗い余白375 mm|
 |住居床高|3.30 / 6.34 m|
+|境界塀の高さ（敷地床上）|道路端0.55 m → 中間0.725 m → 奥側・背面0.90 m、笠木込み|
 |既存メタデータ|Residential / Low / level 1 / theme japan / scale 1のみ|
 
 座標はm、Y上、+Zが道路。玄関扉は左通路の奥にあり、車路と重ならない。
+境界塀は敷地床Y=.08 mを基準とし、道路端Z=2.30〜3.56は上端Y=.63、
+中間Z=1.20〜2.30はY=.805、奥Z=-5.16〜1.20と背面はY=.98 m。
+側塀のX位置・厚さ・端部、車路と歩行通路の検証空間は維持する。
+側塀と背面笠木は角で突き合わせ、敷地境界内に収める。
+背面塀の増高で旧位置の室外機が隠れるため、この機器だけを0.90 m上げ、既存メーターを隠さないよう0.40 m左へ移し、
+壁付けの三角ブラケットと配管接続を設けた。機器底Y=1.065、グリル下端Y=1.135 mで、
+背面塀上端からグリル下端まで155 mm。グリル前方の視認空間を三角形で検証する。
+既存給湯器・メーターの位置は維持し、筐体下端が塀より上にあることを検査する。
+メーカー指定の施工・保守寸法を認証するものではない。
 開口、柱、梁、段床、手摺、屋根勾配・笠木、雨樋、郵便・インターホン、照明、
 室外機・給湯器・配管は編集可能なAssetDocumentの部品。
 既存のチャコール外壁・オーク・モルタル画像を利用し、新規テクスチャ／シェーダは追加していない。
@@ -60,11 +70,11 @@ house44を含む既存81棟のAssetDocumentは変更していない。
 
 |実際のproduction出力|頂点|三角形|
 |---|---:|---:|
-|Near（基礎＋共通小物込み、車両なし）|10,938|5,880|
-|Compact（小物なし）|3,272|1,644|
+|Near（基礎＋共通小物込み、車両なし）|11,274|6,048|
+|Compact（小物なし）|3,288|1,652|
 |Far（専用シルエット＋基礎）|776|396|
 
-本体のfull / compact / detailは10,560 / 3,264 / 7,296頂点。
+本体のfull / compact / detailは10,896 / 3,280 / 7,616頂点。
 薄い外装面のcompact/detailは相補で、Nearだけのサービス部品は既存 `Domestic ` 分類を使う。
 小物はdetail_density .75未満で簡略化し、Farのsurface_onlyでは省略する。
 Farは細かいサッシ・家財・内部階段を省略し、開放車庫と濃色の躯体、淡いバルコニーを保持する。
@@ -88,7 +98,7 @@ python3 scripts/review_piloti_house.py --output out/piloti-house
 
 レビュー用PythonはPillowとBlenderを必要とする。3種類のLFS実画像を先にcheckoutする。
 出力には編集用 `charcoal-piloti-house.massetproj`、production mesh、front / three-quarter /
-rear / garage / compact / far / stair-cutawayのPNG、比較JPEGとハッシュ入り証拠JSONを含む。
+rear / garage / compact / far / stair-cutaway / wall-profile / rear-servicesのPNG、比較JPEGと境界寸法JPEGとハッシュ入り証拠JSONを含む。
 Blender Cycles **CPU**で実メッシュ・UV・既存アルベドを描画し、DX12の反射・発光・ポスト処理は再現しない。
 stair-cutawayは実モデルから外壁・屋根・住居前半の床などを非表示にした透視用切出しであり、
 階段の形状や階高を別途作り替えた図ではない。原画像自体はリポジトリへ複製しない。
@@ -106,10 +116,15 @@ stair-cutawayは実モデルから外壁・屋根・住居前半の床などを�
 3階の物干しは窓より前・天井と手摺の内側、ロッジア中央の立位空間は非干渉と検証する。
 完成Farキャッシュ作成後の建設開始／中間段階でも高さが段階的に変わることを検証する。
 
-重点11件中10件成功。成功: piloti_house_review、townhouse_lot_review、townhouse_theme_review、
+境界変更前の重点11件中10件成功。成功: piloti_house_review、townhouse_lot_review、townhouse_theme_review、
 residential_props_tests、direct_construction_tests、parcel_life_dressing_tests、asset_command_tests、
 asset_preview_tests、kansa_building_rebuild_tests、core_simulation_tests。
 parcel_dressing_worker_testsは既知の `completed residential parcels lost durable ground surfaces` で失敗。
 比較ではfd0fd6cのgrowable_buildings.cpp／parcel_life_dressing.cpp／async_parcel_dressing.cppを取り出して
 同じライブラリへリンクした実行ファイルでも同じ失敗を再現した。clean checkout全スイートの比較ではない。
 変更前growable生成器と現行生成器の全既存81棟のdeterministic_hashは一致（house44も一致）。
+
+境界変更の重点検証4件はすべて成功: piloti_house_review、direct_construction_tests、
+asset_preview_tests、residential_props_tests。前記11件の結果は境界変更前の検証履歴。
+境界更新後もFar・stair-cutawayのproduction meshは変更前とbyte単位で同一であり、
+その2枚は既存CPUレンダーを維持する。他の画像と編集プロジェクトは再生成する。

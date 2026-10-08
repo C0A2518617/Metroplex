@@ -104,6 +104,12 @@ static void inspect(const graphics::RoadRenderMesh& mesh,bool routes=true) {
             check(!overlap(b,{-.98,.16,-1.50,2.30,2.68,5.18}),"garage/drive route obstructed");
             check(!overlap(b,{-2.37,.16,-1.50,-1.39,2.20,5.18}),"pedestrian route obstructed");
             check(!overlap(b,{-1.55,6.39,2.72,1.55,8.30,3.92}),"upper loggia standing zone obstructed");
+            check(!overlap(b,{-1.425,1.13,-5.19,-.775,1.605,-4.85}),
+                "condenser grille outward visibility blocked by raised boundary");
+            check(!overlap(b,{-.40,1.355,-5.19,-.10,1.805,-4.425}),
+                "raised condenser must not mask existing meter access");
+            check(!overlap(b,{1.11,1.11,-5.19,1.61,1.93,-4.535}),
+                "heater front visibility blocked by raised boundary");
         }
         const auto& a=mesh.vertices[mesh.indices[i]].position;
         const auto& c=mesh.vertices[mesh.indices[i+1]].position;
@@ -146,6 +152,32 @@ int main(int argc,char** argv)try {
     }
     check(selectable,"natural selection can reach piloti");
     const auto& objects=house.document.objects;
+    unsigned side_caps=0,rear_caps=0,bracket_arms=0;
+    float grille_bottom=0,rear_wall_top=0;
+    for(const auto& o:objects) {
+        const float top=o.position[1]+o.dimensions[1]*.5F;
+        if(o.name=="Domestic piloti boundary cap") {
+            const float expected=o.position[2]>2.3F?.63F:o.position[2]>1.2F?.805F:.98F;
+            check(std::abs(top-expected)<1e-5F,"road-to-rear stepped cap heights");
+            check(std::abs(o.position[0])==3.01F && o.dimensions[0]==.17F,"boundary remains at original lateral position");
+            ++side_caps;
+        }
+        if(o.name=="Piloti stepped concrete boundary")
+            check(std::abs(o.position[1]-o.dimensions[1]*.5F-.08F)<1e-5F,"stepped boundary rests on site slab");
+        if(o.name=="Domestic piloti rear boundary cap") {
+            rear_wall_top=top;++rear_caps;
+            check(std::abs(top-.98F)<1e-5F,"rear boundary 0.90m above finished slab");
+        }
+        if(o.name=="Domestic piloti condenser grille")grille_bottom=o.position[1]-o.dimensions[1]*.5F;
+        if(o.name=="Domestic piloti condenser bracket arm") {
+            check(std::abs(top-1.065F)<1e-5F,"wall brackets support raised condenser base");++bracket_arms;
+        }
+        if(o.name=="Domestic piloti water heater" || o.name=="Domestic piloti meter cabinet")
+            check(o.position[1]-o.dimensions[1]*.5F>.98F,"existing utility housings stay visible above rear boundary");
+    }
+    check(side_caps==6 && rear_caps==1 && bracket_arms==2,"complete stepped boundaries and condenser mounts");
+    check(std::abs(grille_bottom-rear_wall_top-.155F)<1e-5F,"condenser grille clears raised wall by 155mm");
+    std::cout<<"boundary heights above slab: entrance=0.55 transition=0.725 rear=0.90 m; grille clearance=0.155 m\n";
     std::vector<Box> floor_slabs;
     for(const auto& o:objects)if(o.name=="Piloti residential floor front" ||
         o.name=="Piloti stair floor east strip" || o.name=="Piloti stair floor west strip" ||

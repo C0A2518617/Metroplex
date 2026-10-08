@@ -54,6 +54,8 @@ scene.view_settings.look = 'Medium High Contrast' if bpy.app.version < (4,0,0) e
 scene.view_settings.exposure = .35
 scene.view_settings.gamma = 1
 views = [
+    ('piloti-near','wall-profile',(14,-.8,1.3),(0,-.8,1.3),11.2),
+    ('piloti-near','rear-services',(0,-18,1.3),(0,-4.5,1.3),7.2),
     ('piloti-stair-cutaway','stair-cutaway',(8,-12,8),(.1,-2.7,3.5),8.6),
     ('piloti-with-van','front',(0,22,4.7),(0,0,4.7),11.0),
     ('piloti-with-van','three-quarter',(13,20,12),(0,0,4.3),13.6),
@@ -67,6 +69,8 @@ if '--views' in sys.argv:
     views=[view for view in views if view[1] in wanted]
 for stem,label,eye,target,scale in views:
     path=root/(stem+'.mesh')
+    scene.render.resolution_x=1600 if label in {'wall-profile','rear-services'} else 1100
+    scene.render.resolution_y=600 if label in {'wall-profile','rear-services'} else 1250
     cam.location=eye
     cam.rotation_euler=(Vector(target)-cam.location).to_track_quat('-Z','Y').to_euler()
     cam_data.ortho_scale=scale

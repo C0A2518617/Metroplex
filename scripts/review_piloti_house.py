@@ -60,6 +60,18 @@ for i, (name, label) in enumerate([
     draw.text(((i % 2)*800+20, y+893), label, font=small, fill='#142f36')
 draw.text((24, 1970), 'Dimensions and concealed layout are design assumptions. No structural certification or functional driveway claim.', font=small, fill='#344a50')
 sheet.save(out/'piloti-house-review.jpg', quality=93)
+boundary = Image.new('RGB', (1600, 1440), '#e9edee')
+bd = ImageDraw.Draw(boundary)
+bd.text((24, 17), 'Charcoal Piloti House | stepped boundary and rear services', font=font, fill='#142f36')
+bd.text((24, 52), 'Actual production mesh | Blender Cycles CPU | dimensions above the 0.08 m site slab', font=small, fill='#344a50')
+for name,y,label in [
+    ('wall-profile',110,'Side boundary: road end 0.55 m / transition 0.725 m / rear 0.90 m'),
+    ('rear-services',775,'Rear boundary 0.90 m | raised condenser grille starts 0.155 m above the wall'),
+]:
+    bd.text((24,y-27),label,font=small,fill='#142f36')
+    boundary.paste(Image.open(out/f'piloti-{name}-cpu.png').convert('RGB'),(0,y))
+bd.text((24, 1400), 'Existing entrance widths and lot limits retained. Geometry review; not equipment-installation or building-code certification.', font=small, fill='#344a50')
+boundary.save(out/'piloti-boundary-review.jpg', quality=93)
 evidence = {
     'renderer': 'Blender Cycles CPU', 'native_dx12': False,
     'source_base_commit': 'fd0fd6c068d27df3767b13ed2225c869790b3ac3',
@@ -69,6 +81,10 @@ evidence = {
     'stair_cutaway': 'Actual stair and landing components; outer walls, roof and front residential floors intentionally omitted.',
     'swept_stair_regions': 51, 'minimum_stair_headroom_m': 2.78,
     'upper_loggia_depth_m': 1.7175,
+    'boundary_update_base_commit': '9fa79ef091982a8a79e4023bc3bd4b3e4b8a2cf6',
+    'boundary_heights_above_slab_m': {'road_end': .55, 'transition': .725, 'rear': .90},
+    'condenser_grille_clearance_above_rear_wall_m': .155,
+    'condenser_shift_left_m': .40,
     'vehicle': 'Existing production style 4 tall van, review only; not part of the saved building or parking simulation.',
     'textures': 'Existing production charcoal siding, oak and mortar albedo; no substituted generated textures.',
     'limitations': ['CPU material approximation; DX12 reflections/emission/postprocess not emulated',

@@ -51,11 +51,23 @@ inline AssetDocument document() {
     box("Piloti complete site slab",{0,.04F,0},{6.16F,.08F,10.36F},concrete);
     box("Piloti garage and pedestrian floor",{0,.105F,-.15F},{5.58F,.05F,8.48F},concrete);
     for(float x:{-3.01F,3.01F}) {
-        box("Piloti low concrete boundary",{x,.34F,-.80F},{.14F,.52F,8.72F},concrete);
-        box("Domestic piloti boundary cap",{x,.61F,-.80F},{.17F,.04F,8.76F},concrete);
+        // Keep the road end low, then step up toward the rear. Heights above
+        // the .08 m site slab are .55 / .725 / .90 m including the cap.
+        for(const auto step:std::array<std::array<float,3>,3>{{
+            {2.30F,3.56F,.63F},{1.20F,2.30F,.805F},{-5.16F,1.20F,.98F}}}) {
+            const float height=step[2]-.11F;
+            box("Piloti stepped concrete boundary",{x,.08F+height*.5F,(step[0]+step[1])*.5F},
+                {.14F,height,step[1]-step[0]},concrete);
+            const float cap_start=step[0]-(step[0]<-5.F?.02F:0.F);
+            const float cap_end=step[1]+(step[1]>3.5F?.02F:0.F);
+            box("Domestic piloti boundary cap",{x,step[2]-.02F,(cap_start+cap_end)*.5F},
+                {.17F,.04F,cap_end-cap_start},concrete);
+        }
         box("Piloti side drainage gravel",{x*.965F,.09F,-.70F},{.13F,.02F,8.9F},gravel);
     }
-    box("Piloti rear boundary",{0,.34F,-5.08F},{6.0F,.52F,.14F},concrete);
+    // Butt the rear pieces into the side pieces without coplanar corner caps.
+    box("Piloti rear boundary",{0,.515F,-5.08F},{5.88F,.87F,.14F},concrete);
+    box("Domestic piloti rear boundary cap",{0,.96F,-5.08F},{5.85F,.04F,.17F},concrete);
     // Load path is visually continuous: side walls, six columns, deep cross
     // beams and slabs. Architectural depiction, not structural certification.
     for(float x:{-2.59F,2.59F})for(float z:{-4.02F,-1.60F,3.91F}) {
@@ -254,11 +266,20 @@ inline AssetDocument document() {
     box("Domestic piloti heater vent",{1.36F,1.82F,-4.51F},{.32F,.085F,.035F},seal);
     for(float x:{1.22F,1.49F})box("Domestic piloti heater pipe",{x,.70F,-4.38F},{.035F,.83F,.035F},silver);
     box("Domestic piloti meter cabinet",{-.25F,1.58F,-4.33F},{.30F,.45F,.16F},enamel);
-    box("Domestic piloti condenser",{-.65F,.46F,-4.62F},{.88F,.59F,.35F},enamel);
-    for(float x:{-.99F,-.32F})box("Domestic piloti condenser feet",{x,.15F,-4.62F},{.16F,.10F,.44F},concrete);
-    box("Domestic piloti condenser grille",{-.70F,.47F,-4.81F},{.65F,.47F,.025F},seal);
-    for(int i=0;i<10;++i)box("Domestic piloti condenser louvre",{-.70F,.265F+float(i)*.045F,-4.835F},{.65F,.012F,.014F},silver);
+    // Raise only the formerly floor-mounted condenser. Its entire grille is
+    // above the .98 m rear wall, on visible triangulated wall brackets. Shift
+    // .40 m left as well so the raised unit does not mask the existing meter.
+    box("Domestic piloti condenser",{-1.05F,1.36F,-4.62F},{.88F,.59F,.35F},enamel);
+    for(float x:{-1.39F,-.72F}) {
+        box("Domestic piloti condenser bracket plate",{x,.92F,-4.26F},{.08F,.40F,.05F},silver);
+        box("Domestic piloti condenser bracket arm",{x,1.0375F,-4.55F},{.07F,.055F,.57F},silver);
+        box("Domestic piloti condenser bracket brace",{x,.87F,-4.495F},{.035F,std::hypot(.30F,.45F),.035F},silver);
+        doc.objects.back().rotation_degrees[0]=-56.309932F;
+    }
+    box("Domestic piloti condenser grille",{-1.10F,1.37F,-4.81F},{.65F,.47F,.025F},seal);
+    for(int i=0;i<10;++i)box("Domestic piloti condenser louvre",{-1.10F,1.165F+float(i)*.045F,-4.835F},{.65F,.012F,.014F},silver);
     box("Domestic piloti service conduit",{-.99F,1.12F,-4.30F},{.08F,1.49F,.065F},enamel);
+    box("Domestic piloti condenser conduit elbow",{-.99F,1.36F,-4.39F},{.08F,.08F,.24F},enamel);
     // Expansion joints and channel drain never obstruct the open apron.
     for(float x:{-1.36F,1.45F})box("Domestic piloti apron joint",{x,.082F,4.63F},{.014F,.006F,1.06F},seal);
     box("Domestic piloti apron drain",{.62F,.083F,4.88F},{3.42F,.006F,.10F},silver);

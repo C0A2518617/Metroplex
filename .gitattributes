@@ -29,3 +29,6 @@ docs/visual-reviews/piloti-house-2026-10-08/piloti-garage-cpu.png -filter -diff 
 docs/visual-reviews/piloti-house-2026-10-08/piloti-stair-cutaway-cpu.png -filter -diff -merge -text
 docs/visual-reviews/piloti-house-2026-10-08/piloti-compact-cpu.png -filter -diff -merge -text
 docs/visual-reviews/piloti-house-2026-10-08/piloti-far-cpu.png -filter -diff -merge -text
+docs/visual-reviews/piloti-house-2026-10-08/piloti-wall-profile-cpu.png -filter -diff -merge -text
+docs/visual-reviews/piloti-house-2026-10-08/piloti-rear-services-cpu.png -filter -diff -merge -text
+docs/visual-reviews/piloti-house-2026-10-08/piloti-boundary-review.jpg -filter -diff -merge -text

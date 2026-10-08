@@ -6,6 +6,8 @@
 [Rear](piloti-rear-cpu.png) · [Empty garage](piloti-garage-cpu.png) ·
 [Stair cutaway](piloti-stair-cutaway-cpu.png) ·
 [Compact](piloti-compact-cpu.png) · [Far](piloti-far-cpu.png) ·
+[Boundary-height review](piloti-boundary-review.jpg) ·
+[Side profile](piloti-wall-profile-cpu.png) · [Rear services](piloti-rear-services-cpu.png) ·
 [Editable Asset Builder project](charcoal-piloti-house.massetproj)
 
 These are Blender Cycles **CPU** renders of the actual production mesh, shared
@@ -17,6 +19,14 @@ outer walls, roof and front floors are deliberate. The revised thin treads
 and sloping supports pass 51 swept-area headroom checks (minimum 2.78 m).
 The upper loggia has 1.7175 m standing depth, a dark ceiling/back-wall recess
 and a smaller recessed shutter box. Original review cameras are unchanged.
+
+The approved boundary variant retains the 0.55 m road end, steps through
+0.725 m, and reaches 0.90 m at the rear (all above the 0.08 m site slab).
+The condenser is raised 0.90 m on wall brackets and shifted 0.40 m left to
+keep the existing meter accessible. Its grille clears the rear wall by
+0.155 m; heater and meter positions remain unchanged. Entrance widths
+and lot bounds pass the geometry checks. Far and stair-cutaway exports are
+byte-identical to the previous review, so those two renders are retained.
 
 The parent inspected original IMG_3403.webp and supplied visual direction.
 This workspace did not receive the original image bytes. Dimensions, rear
