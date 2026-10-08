@@ -35,3 +35,17 @@ docs/visual-reviews/piloti-house-2026-10-08/piloti-boundary-review.jpg -filter -
 
 # User-authorized exact review-image exception; game asset LFS remains unchanged.
 docs/visual-reviews/photo-detached-2026-10-08/four-houses-lineup-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/four-houses-review.jpg -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-43-night-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-37-front-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-37-three-quarter-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-37-rear-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-1-front-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-1-three-quarter-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-1-rear-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-38-front-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-38-three-quarter-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-38-rear-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-43-front-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-43-three-quarter-cpu.png -filter -diff -merge -text
+docs/visual-reviews/photo-detached-2026-10-08/house-43-rear-cpu.png -filter -diff -merge -text
