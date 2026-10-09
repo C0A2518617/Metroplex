@@ -49,9 +49,29 @@ inline constexpr std::array<Item,2> ochre_house{{
 inline constexpr std::array<Item,1> kawara_house{{
     {rp::Kind::Pot,{3.85,.07,5.65},0},
 }};
+inline constexpr std::array<Item,1> colonnade_villa{{
+    {rp::Kind::Pot,{4.6,.08,4.2},0},
+}};
+inline constexpr std::array<Item,1> ochre_louver_house{{
+    {rp::Kind::Pot,{-3.8,.08,4.2},0},
+}};
+inline constexpr std::array<Item,3> modern_eaves_villa{{
+    {rp::Kind::Pot,{3.4,.44,2.0},0},
+    {rp::Kind::Delivery,{4.30,.06,3.60},0},
+    {rp::Kind::Water,{-6.72,.0475,-0.60},0},
+}};
+inline constexpr std::array<Item,3> yamate_tile_estate{{
+    {rp::Kind::Pot,{-0.5,2.02,2.8},0},
+    {rp::Kind::Delivery,{1.95,.06,5.75},0},
+    {rp::Kind::Cleaning,{-1.85,.06,5.75},0},
+}};
 inline std::span<const Item> layout(int index) {
     switch(index) {
     case 0:return kawara_house;
+    case 2:return colonnade_villa;
+    case 36:return ochre_louver_house;
+    case 3:return modern_eaves_villa;
+    case 4:return yamate_tile_estate;
     case 37:return broad_house;
     case 1:return stair_house;
     case 38:return balcony_house;

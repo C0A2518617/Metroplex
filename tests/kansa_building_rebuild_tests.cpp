@@ -151,11 +151,17 @@ int main() {
             require(valid,d.name+": "+validation_error);
             require(catalog[i].revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+i),"stable asset ID");
             const bool replaced_house=i==1U || i==37U || i==38U || i==43U;
-            require(catalog[i].revision.revision==(i==0?2U:replaced_house?3U:1U),"expected immutable published revision");
-            if(i==0) {
+            const bool photo_v2_house=i==0U || i==2U || i==36U;
+            const bool revised_estate=i==3U || i==4U;
+            require(catalog[i].revision.revision==(photo_v2_house?2U:replaced_house || revised_estate?3U:1U),"expected immutable published revision");
+            if(revised_estate)for(const std::uint64_t revision:{1U,2U})
+                require(revisions.resolve({d.id,revision})!=nullptr,"estate retains both historical revisions");
+            if(photo_v2_house) {
                 const auto* previous=revisions.resolve({d.id,1});
-                require(previous && previous->name=="Maple Detached" &&
-                    d.provenance.starts_with("Metroplex photo kawara v2"),"kawara replacement retains original archive");
+                require(previous!=nullptr,"photo replacement retains original archive");
+                if(i==0) require(previous->name=="Maple Detached" && d.provenance.starts_with("Metroplex photo kawara v2"),"kawara replacement retains original archive");
+                if(i==2) require(previous->name=="Canal Row House" && d.provenance.starts_with("Metroplex photo colonnade v2"),"colonnade replacement retains original archive");
+                if(i==36) require(previous->name=="Machiya Shop House" && d.provenance.starts_with("Metroplex photo ochre louver v2"),"ochre louver replacement retains original archive");
             }
             if(replaced_house) {
                 require(d.provenance.find("photo detached v2")!=std::string::npos,

@@ -415,6 +415,14 @@ int main() {
                 geometry_assets.push_back({previous,*legacy});
             }
         }
+        // Estate revisions preserve the exact original supported-lobby and
+        // generic-building contracts in old saves, alongside their photo v2.
+        for(const std::size_t index:{3U,4U})for(const std::uint64_t revision:{1U,2U}) {
+            const assets::AssetRevision previous{assets[index].revision.id,revision};
+            const auto* legacy=building_revisions.resolve(previous);
+            require(legacy!=nullptr,"estate historical geometry remains resolvable");
+            geometry_assets.push_back({previous,*legacy});
+        }
         {
             assets::GrowableBuildingCatalog anchor_catalog;anchor_catalog.reset_to_builtins();
             const auto anchor_root=std::filesystem::path(__FILE__).parent_path().parent_path()/"assets_source";
@@ -488,6 +496,18 @@ int main() {
         for(const auto& asset:geometry_assets) {
             const auto& doc=asset.document;std::string error;
             require(assets::validate(doc,&error),error.c_str());
+            if(doc.provenance.starts_with("Metroplex photo modern eaves villa v") ||
+                doc.provenance.starts_with("Metroplex photo yamate tile gate estate v")) {
+                const auto source_root=std::filesystem::path(__FILE__).parent_path().parent_path()/"assets_source";
+                graphics::RoadRenderMesh estate_mesh;
+                require(graphics::build_asset_preview_mesh(source_root,doc,estate_mesh,&error),error.c_str());
+                valid_preview(estate_mesh);
+                require(estate_mesh.vertices.size()<50000,"estate production mesh budget");
+                for(const auto& v:estate_mesh.vertices)
+                    require(std::abs(v.position[0])<=doc.growable.footprint_width*.5F+.001F &&
+                        std::abs(v.position[2])<=doc.growable.footprint_depth*.5F+.001F,"estate remains in reserved lot");
+                continue;
+            }
             if(doc.provenance.find("photo detached v2")!=std::string::npos) {
                 require(asset.revision.revision==2 || asset.revision.revision==3,"known photo-house revision");
                 if(asset.revision.revision==3)++photo_references;

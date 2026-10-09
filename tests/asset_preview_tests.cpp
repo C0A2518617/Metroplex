@@ -361,6 +361,22 @@ int main() {
     const auto* maple_archive=builtin_revisions.resolve(original_maple);
     CHECK(maple_archive && maple_archive->name=="Maple Detached");
     preview_assets.push_back({original_maple,*maple_archive});
+    const metroplex::assets::AssetRevision original_canal{builtins[2].revision.id,1};
+    const auto* canal_archive=builtin_revisions.resolve(original_canal);
+    CHECK(canal_archive && canal_archive->name=="Canal Row House");
+    preview_assets.push_back({original_canal,*canal_archive});
+    const metroplex::assets::AssetRevision original_machiya{builtins[36].revision.id,1};
+    const auto* machiya_archive=builtin_revisions.resolve(original_machiya);
+    CHECK(machiya_archive && machiya_archive->name=="Machiya Shop House");
+    preview_assets.push_back({original_machiya,*machiya_archive});
+    const metroplex::assets::AssetRevision original_sakura{builtins[3].revision.id,1};
+    const auto* sakura_archive=builtin_revisions.resolve(original_sakura);
+    CHECK(sakura_archive && sakura_archive->name=="Sakura Walkup");
+    preview_assets.push_back({original_sakura,*sakura_archive});
+    const metroplex::assets::AssetRevision original_riverside{builtins[4].revision.id,1};
+    const auto* riverside_archive=builtin_revisions.resolve(original_riverside);
+    CHECK(riverside_archive && riverside_archive->name=="Riverside Flats");
+    preview_assets.push_back({original_riverside,*riverside_archive});
     // Also compile both archived geometries below. Their exact material, roof
     // and aperture contracts still matter to saved revision1/2 buildings.
     for(const std::size_t index:{1U,37U,38U,43U}) {
@@ -945,15 +961,16 @@ int main() {
             CHECK(!piloti.indices.empty() && piloti.vertices.size()<20000);
             continue;
         }
-        if(catalog_index==0 && builtin.revision.revision==2) {
-            // Slot 0 is now the complete photographic kawara site; its older
-            // narrow-house grammar remains accessible through revision 1.
+        if(((catalog_index==0 || catalog_index==2 || catalog_index==36) && builtin.revision.revision==2) ||
+            ((catalog_index==3 || catalog_index==4) && builtin.revision.revision==3)) {
+            // Complete photographic sites keep the older narrow-house
+            // grammar accessible through revision 1.
             const auto& doc=builtin.document;
-            CHECK(builtin.revision.revision==2 && doc.provenance.starts_with("Metroplex photo kawara v2"));
+            CHECK(builtin.revision.revision==(catalog_index==3 || catalog_index==4?3U:2U));
             CHECK(metroplex::assets::validate(doc,&error));
-            RoadRenderMesh kawara;
-            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,kawara,&error));
-            CHECK(!kawara.indices.empty() && kawara.vertices.size()<50000);
+            RoadRenderMesh photo_mesh;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,photo_mesh,&error));
+            CHECK(!photo_mesh.indices.empty() && photo_mesh.vertices.size()<50000);
             continue;
         }
         const bool narrow_house = builtin.document.growable.use ==
@@ -1977,7 +1994,9 @@ int main() {
         "Storefront glazing: laundry","Storefront glazing: retail"};
     // Start from an ordinary apartment glazing quad so each exact storefront
     // name is the only marked family in this focused metadata/UV fixture.
-    auto storefront_source=gallery_catalog.assets()[3U].document;
+    const auto* apartment_source=gallery_catalog.resolve({gallery_catalog.assets()[3U].revision.id,1U});
+    CHECK(apartment_source!=nullptr && apartment_source->name=="Sakura Walkup");
+    auto storefront_source=*apartment_source;
     // This fixture renames a base material to probe storefront metadata. Its
     // copied builtin appearance overrides still name the original slot and
     // are irrelevant to this independently edited document.
@@ -2033,13 +2052,13 @@ int main() {
     for(std::size_t index=0;index<gallery_catalog.assets().size();++index) {
         const auto& doc=gallery_catalog.assets()[index].document;
         if(doc.name!="Corner Grocery" && doc.name!="Ekimae Tenant Building" &&
-            doc.name!="Shopping Street Hall" && doc.name!="Sakura Walkup" &&
+            doc.name!="Shopping Street Hall" && doc.name!="Modern Eaves Court Villa" &&
             doc.name!="Split Atrium Offices" && doc.name!="Neighborhood Cafe" && doc.name!="Market Arcade") continue;
         RoadRenderMesh body,complete;
         CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,doc,body,&error));
         CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(
             gallery_catalog,packaged_assets,index,1U,complete,nullptr,&error));
-        CHECK(complete.vertices.size()>body.vertices.size()); // foundation/lot still present
+        CHECK(complete.vertices.size()>body.vertices.size()); // lot dressing or household props still present
         const auto centers=metroplex::graphics::japanese_sign_face_centers(body);
         for(std::size_t i=0;i<body.vertices.size();++i) if(std::isfinite(centers[i])) {
             for(std::size_t j=i+1;j<std::min(body.vertices.size(),i+4);++j) {

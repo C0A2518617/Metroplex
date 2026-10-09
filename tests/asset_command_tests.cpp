@@ -277,7 +277,9 @@ int main() {
     for (std::size_t index=0;index<growables.size();++index) {
         const auto& asset=growables.assets()[index];
         const bool replaced_house=index==1U || index==37U || index==38U || index==43U;
-        CHECK(asset.revision.revision == (replaced_house?3U:1U) && validate(asset.document, &error));
+        const bool photo_v2_house=index==0U || index==2U || index==36U;
+        const bool revised_estate=index==3U || index==4U;
+        CHECK(asset.revision.revision == (replaced_house || revised_estate?3U:photo_v2_house?2U:1U) && validate(asset.document, &error));
         const auto use = asset.document.growable.use == GrowableBuildingUse::Residential ? 0U :
             asset.document.growable.use == GrowableBuildingUse::Commercial ? 1U :
             asset.document.growable.use == GrowableBuildingUse::Industrial ? 2U : 3U;

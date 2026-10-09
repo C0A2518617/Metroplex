@@ -24,6 +24,10 @@
 #include "engine/assets/older_neighborhood.h"
 #include "engine/assets/photo_detached_houses.h"
 #include "engine/assets/photo_house_0.h"
+#include "engine/assets/photo_house_2.h"
+#include "engine/assets/photo_house_36.h"
+#include "engine/assets/photo_house_3.h"
+#include "engine/assets/photo_house_4.h"
 
 namespace metroplex::assets {
 namespace {
@@ -1451,6 +1455,14 @@ static void replace_photo_detached_buildings(std::vector<PublishedBuildingAsset>
     }
     auto kawara=photo_house_0::document();
     assets[0]={{kawara.id,2U},std::move(kawara)};
+    auto colonnade=photo_house_2::document();
+    assets[2]={{colonnade.id,2U},std::move(colonnade)};
+    auto ochre=photo_house_36::document();
+    assets[36]={{ochre.id,2U},std::move(ochre)};
+    auto eaves_villa=photo_house_3::document();
+    assets[3]={{eaves_villa.id,3U},std::move(eaves_villa)};
+    auto tile_estate=photo_house_4::document();
+    assets[4]={{tile_estate.id,3U},std::move(tile_estate)};
 }
 
 static void append_older_neighborhood_buildings(std::vector<PublishedBuildingAsset>& catalog) {
@@ -1471,6 +1483,14 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     assets_ = make_legacy_builtin_buildings();
     legacy_revisions_.clear();
     legacy_revisions_.push_back(assets_[0]);
+    legacy_revisions_.push_back(assets_[2]);
+    legacy_revisions_.push_back(assets_[36]);
+    legacy_revisions_.push_back(assets_[3]);
+    legacy_revisions_.push_back(assets_[4]);
+    auto eaves_revision2=photo_house_3::revision2::document();
+    legacy_revisions_.push_back({{eaves_revision2.id,2U},std::move(eaves_revision2)});
+    auto yamate_revision2=photo_house_4::revision2::document();
+    legacy_revisions_.push_back({{yamate_revision2.id,2U},std::move(yamate_revision2)});
     for(const auto index:photo_detached_houses::indices) {
         legacy_revisions_.push_back(assets_[index]);
         auto charcoal=photo_detached_houses::revision2_document(index);

@@ -2644,6 +2644,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             (quality_index==44 || (quality_index==0 && arguments.find(L"--quality-house-eye")!=std::wstring::npos)) &&
             (arguments.find(L"--quality-house-eye")!=std::wstring::npos ||
              arguments.find(L"--quality-house-equipment")!=std::wstring::npos);
+        const bool quality_estate_eye = quality_kind==L"growable" && (quality_index==3 || quality_index==4) &&
+            arguments.find(L"--quality-house-eye")!=std::wstring::npos;
+        const auto quality_estate_view = argument_value(L"--quality-estate-view=");
+        if (!quality_estate_view.empty() && (!asset_utility_capture || quality_kind!=L"growable" ||
+            (quality_index!=3 && quality_index!=4) ||
+            (quality_estate_view!=L"front" && quality_estate_view!=L"left" &&
+             quality_estate_view!=L"right" && quality_estate_view!=L"roof")))
+            throw std::runtime_error("estate view requires a villa specimen and front, left, right or roof");
         const bool quality_shop_eye = quality_kind==L"growable" && quality_index==9 &&
             arguments.find(L"--quality-shop-eye")!=std::wstring::npos;
         const auto quality_view = argument_value(L"--quality-view=");
@@ -6893,13 +6901,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 camera.target_height=1.55;
                 camera.distance=camera.world_height*1.8;
             }
-            if (quality_house_eye) {
+            if (quality_house_eye || quality_estate_eye) {
                 // Complement the roof overview with a street-facing audit.
                 camera.allow_horizon=true;
                 camera.pitch=1.18;
                 camera.world_height=11.5;
                 camera.target_height=3.0;
-                if (arguments.find(L"--quality-house-equipment")!=std::wstring::npos) {
+                if(quality_estate_eye) {
+                    camera.pitch=1.50;
+                    camera.world_height=quality_index==3?13.5:14.8;
+                    camera.target_height=quality_index==3?3.1:4.0;
+                }
+                if (quality_house_eye && arguments.find(L"--quality-house-equipment")!=std::wstring::npos) {
                     // The single-specimen gallery rotates authored homes by pi.
                     camera.center_x-=1.12;
                     camera.center_y+=3.53;
@@ -6907,6 +6920,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     camera.world_height=2.2;
                     camera.pitch=1.40;
                 }
+                camera.distance=camera.world_height*1.8;
+            }
+            if (!quality_estate_view.empty()) {
+                camera.allow_horizon=true;
+                // The single-house gallery rotates authored geometry by pi.
+                camera.yaw=quality_estate_view==L"left" ? -std::numbers::pi*.5 :
+                    quality_estate_view==L"right" ? std::numbers::pi*.5 : 0.0;
+                camera.pitch=quality_estate_view==L"roof" ? .001 : 1.50;
+                camera.world_height=quality_estate_view==L"roof" ? 18.0 : 13.0;
+                camera.target_height=quality_estate_view==L"roof" ? 0.0 : layout.maximum_height*.5;
                 camera.distance=camera.world_height*1.8;
             }
             if (quality_kind==L"rail-grade" && quality_close && rail_grade_capture_portal_x) {
@@ -7910,7 +7933,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             rail_network.tick(utility_tick);
         }
         if (!japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
-            !(asset_utility_capture && (quality_kind==L"vehicle-style" || quality_house_eye || quality_shop_eye))) {
+            !(asset_utility_capture && (quality_kind==L"vehicle-style" || quality_house_eye || quality_estate_eye || !quality_estate_view.empty() || quality_shop_eye))) {
             (void)graphics::constrain_camera_to_terrain(
                 camera, terrain_heightfield, 0.0, 10.0, 2.0, camera_maximum_world_height());
         }
@@ -23621,7 +23644,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // Ground-following would move that target to the floor and
                 // raise the eye, changing the requested photographic view.
                 if (!japan_night_showcase && !pv_city_showcase && !capture_eye_locked &&
-                    !(asset_utility_capture && (quality_kind==L"vehicle-style" || quality_house_eye || quality_shop_eye))) {
+                    !(asset_utility_capture && (quality_kind==L"vehicle-style" || quality_house_eye || quality_estate_eye || !quality_estate_view.empty() || quality_shop_eye))) {
                     if (metro_overview_hash == 0U) overview_ground_surface.clear();
                     if (metro_ground_fallback.terrain.vertices.empty())
                         coarse_ground_surface.clear();

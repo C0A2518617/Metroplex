@@ -50,6 +50,12 @@ include(cmake/MetroplexShaders.cmake)
 
 set(METROPLEX_ENGINE_SOURCES
     engine/assets/photo_house_0.cpp
+    engine/assets/photo_house_2.cpp
+    engine/assets/photo_house_36.cpp
+    engine/assets/photo_house_3.cpp
+    engine/assets/photo_house_3_revision2.cpp
+    engine/assets/photo_house_4.cpp
+    engine/assets/photo_house_4_revision2.cpp
     engine/assets/older_neighborhood.cpp
     engine/app/population_city_fixture.cpp
     engine/app/rail_vertical_slice.cpp
@@ -210,6 +216,10 @@ set(METROPLEX_ENGINE_SOURCES
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
+# Keep the shared estate construction dependency explicit even when localized
+# MSVC /showIncludes output is not decoded by an existing Ninja build tree.
+set_source_files_properties(engine/assets/photo_house_3.cpp engine/assets/photo_house_4.cpp
+    PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/assets/estate_craft.h")
 target_sources(metroplex_engine PRIVATE engine/environment/environment.cpp)
 target_sources(metroplex_engine PRIVATE engine/environment/environment_runtime.cpp)
 target_include_directories(metroplex_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -1542,4 +1552,11 @@ target_link_libraries(metroplex_kawara_house_review PRIVATE metroplex_engine)
 if(BUILD_TESTING)
     add_test(NAME metroplex_kawara_house_review COMMAND metroplex_kawara_house_review "${CMAKE_SOURCE_DIR}/assets_source")
     set_tests_properties(metroplex_kawara_house_review PROPERTIES LABELS "asset-builder;graphics;regression")
+endif()
+
+add_executable(metroplex_new_photo_houses_review tools/new_photo_houses_review.cpp)
+target_link_libraries(metroplex_new_photo_houses_review PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_new_photo_houses_review COMMAND metroplex_new_photo_houses_review "${CMAKE_SOURCE_DIR}/assets_source")
+    set_tests_properties(metroplex_new_photo_houses_review PROPERTIES LABELS "asset-builder;graphics;regression")
 endif()

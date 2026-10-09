@@ -2,11 +2,11 @@
 
 更新日: 2026-10-09
 
-RCIOの組み込み建物84件と、建設可能な公共施設・ユーティリティ・公園・駅・鉄道車庫18件を対象に、建物・施設を一件ずつ作り込む計画の進捗を記録する。現在は **全102件・修正済み11件・未修正91件**。建設メニュー外の大型公共施設4件も別枠で記録し、それを含めると **全106件・修正済み11件・未修正95件**。
+RCIOの組み込み建物84件と、建設可能な公共施設・ユーティリティ・公園・駅・鉄道車庫18件を対象に、建物・施設を一件ずつ作り込む計画の進捗を記録する。現在は **全102件・修正済み15件・未修正87件**。建設メニュー外の大型公共施設4件も別枠で記録し、それを含めると **全106件・修正済み15件・未修正91件**。
 
 RCIOのIDは組み込みカタログのスロット番号（0始まり）。ジャンルはゲーム上の用途・密度、名前は現在のカタログ表示名を記載する。その他の施設には共通の数値カタログIDがないため、コード上の種類名を使った本計画用の識別子を記載する（`civic:サービス:規模`、`utility:種類`、`rail:種類`）。配置済み建物・施設の個体IDやアセットUUIDとは異なる。
 
-「修正済み」は、今回の計画で個別に作り込んだ次のRCIO9件と、ユーザー指定で修正済みとする駅2件を指す。その他の「未修正」は今後の対象であり、過去の一括調整や既存のモデル更新が一切ないという意味ではない。
+「修正済み」は、今回の計画で個別に作り込んだ次のRCIO13件と、ユーザー指定で修正済みとする駅2件を指す。その他の「未修正」は今後の対象であり、過去の一括調整や既存のモデル更新が一切ないという意味ではない。
 
 - ID44: Two Tone Townhouse — 最初に作り込んだ狭小住宅。自転車・物置・駐車場付き。
 - ID81: Charcoal Piloti House — 1階が駐車場、2階以上が住居の黒い3階建て。
@@ -17,8 +17,16 @@ RCIOのIDは組み込みカタログのスロット番号（0始まり）。ジ�
 - ID82: Teal Tile Shutter House — 青緑のタイル・シャッター・自販機がある古い店舗兼住宅風の建物。ゲーム上は低密度商業。
 - ID83: Ochre Workshop House — 黄土色の外壁・赤茶の瓦屋根・車庫がある古い住宅。
 - ID0: Shirakabe Kawara House — 旧Maple Detachedを置き換えた、白壁・濃茶の木組み・段違いの瓦屋根・丸窓・格子を持つ2階建て和風住宅。詳細は[制作記録](kawara_house.md)を参照。
+- ID2: Colonnade Wave Villa — 旧Canal Row Houseを置き換えた、波打つ天蓋、4本の古典主義風円柱、アイアンワーク門扉・手摺を備えたネオクラシカルな白い大邸宅。詳細は[制作記録](photo_houses_colonnade_and_louver.md)を参照。
+- ID36: Ochre Louver House — 旧Machiya Shop Houseを置き換えた、黄土色の土壁、黒の縦格子ルーバー、段違い切妻屋根、和の表札を持つ焼杉板塀と秋のモミジを備えた和モダン住宅。詳細は[制作記録](photo_houses_colonnade_and_louver.md)を参照。
+- ID3: Modern Eaves Court Villa — 旧Sakura Walkupを置き換えた、深い水平軒・木目羽目板軒天・ダウンライト・中央2層ガラス吹き抜けアトリウム・ダークストーン擁壁・自然石景石を持つモダン豪邸。詳細は[制作記録](photo_houses_modern_eaves_and_tile_gate.md)を参照。
+- ID4: Yamate Tile Gate Estate — 旧Riverside Flatsを置き換えた、和瓦葺き長屋門・総ボーダータイル擁壁・2連ビルトインガレージ・黒松庭園・パノラマバルコニーを持つ日本のお屋敷。詳細は[制作記録](photo_houses_modern_eaves_and_tile_gate.md)を参照。
 - rail:LocalThreeCar: ローカル駅 — 3両・2面2線。修正済みとして管理する。
 - rail:CentralTenCar: 中央駅 — 10両・2面4線。修正済みとして管理する。
+
+ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅としての納まりを基準に、
+実勾配の瓦屋根、開いた窓枠・門扉、高台の支持、連続する玄関動線を作り直した。
+件数は変わらない。[修正記録と比較画像](estate_refinement.md)。
 
 駅の地上・高架・地下は同じ駅種の構造違いとして扱い、別件に数えない。配色・LOD違い、旧セーブ用の駅形式、道路・線路・車両・小物、建設メニューに未採用の制作プロジェクトは対象件数に含めない。
 
@@ -28,9 +36,9 @@ RCIOのIDは組み込みカタログのスロット番号（0始まり）。ジ�
 | ---: | --- | --- | --- |
 | 0 | 住宅（低密度） | Shirakabe Kawara House | 修正済み |
 | 1 | 住宅（低密度） | Raised Entry Charcoal House | 修正済み |
-| 2 | 住宅（低密度） | Canal Row House | 未修正 |
-| 3 | 住宅（中密度） | Sakura Walkup | 未修正 |
-| 4 | 住宅（中密度） | Riverside Flats | 未修正 |
+| 2 | 住宅（低密度） | Colonnade Wave Villa | 修正済み |
+| 3 | 住宅（低密度） | Modern Eaves Court Villa | 修正済み |
+| 4 | 住宅（低密度） | Yamate Tile Gate Estate | 修正済み |
 | 5 | 住宅（中密度） | Garden Court | 未修正 |
 | 6 | 住宅（高密度） | Metro Residence | 未修正 |
 | 7 | 住宅（高密度） | Skyline Apartments | 未修正 |
@@ -62,7 +70,7 @@ RCIOのIDは組み込みカタログのスロット番号（0始まり）。ジ�
 | 33 | 商業（高密度） | Civic Market Tower | 未修正 |
 | 34 | オフィス（高密度） | Civic Step Offices | 未修正 |
 | 35 | オフィス（高密度） | Gateway Twin Offices | 未修正 |
-| 36 | 住宅（低密度） | Machiya Shop House | 未修正 |
+| 36 | 住宅（低密度） | Ochre Louver House | 修正済み |
 | 37 | 住宅（低密度） | Broad Charcoal Deck House | 修正済み |
 | 38 | 住宅（低密度） | White Loggia Charcoal House | 修正済み |
 | 39 | 商業（中密度） | Corner Passage | 未修正 |
