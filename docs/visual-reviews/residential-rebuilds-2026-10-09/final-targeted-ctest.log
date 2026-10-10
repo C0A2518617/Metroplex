@@ -1,0 +1,49 @@
+Internal ctest changing into directory: C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+Test project C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+      Start  93: metroplex_building_base_tests
+ 1/17 Test  #93: metroplex_building_base_tests ............   Passed    1.96 sec
+      Start  95: metroplex_kansa_building_rebuild_tests
+ 2/17 Test  #95: metroplex_kansa_building_rebuild_tests ...   Passed    3.63 sec
+      Start  97: metroplex_product_geometry_tests
+ 3/17 Test  #97: metroplex_product_geometry_tests .........   Passed    1.08 sec
+      Start 107: metroplex_core_simulation_tests
+ 4/17 Test #107: metroplex_core_simulation_tests ..........   Passed    4.08 sec
+      Start 110: metroplex_parcel_life_dressing_tests
+ 5/17 Test #110: metroplex_parcel_life_dressing_tests .....   Passed   27.70 sec
+      Start 121: metroplex_asset_preview_tests
+ 6/17 Test #121: metroplex_asset_preview_tests ............   Passed   19.09 sec
+      Start 126: metroplex_asset_command_tests
+ 7/17 Test #126: metroplex_asset_command_tests ............   Passed    0.15 sec
+      Start 203: metroplex_townhouse_theme_review
+ 8/17 Test #203: metroplex_townhouse_theme_review .........   Passed    5.77 sec
+      Start 204: metroplex_piloti_house_review
+ 9/17 Test #204: metroplex_piloti_house_review ............   Passed    2.68 sec
+      Start 205: metroplex_residential_rebuild_review
+10/17 Test #205: metroplex_residential_rebuild_review .....   Passed   28.68 sec
+      Start 206: metroplex_photo_detached_review
+11/17 Test #206: metroplex_photo_detached_review ..........   Passed    4.44 sec
+      Start 207: metroplex_photo_palette_review
+12/17 Test #207: metroplex_photo_palette_review ...........   Passed   14.99 sec
+      Start 208: metroplex_townhouse_lot_review
+13/17 Test #208: metroplex_townhouse_lot_review ...........   Passed    0.93 sec
+      Start 209: metroplex_direct_construction_tests
+14/17 Test #209: metroplex_direct_construction_tests ......   Passed    0.09 sec
+      Start 210: metroplex_residential_props_tests
+15/17 Test #210: metroplex_residential_props_tests ........   Passed    0.15 sec
+      Start 211: metroplex_older_neighborhood_review
+16/17 Test #211: metroplex_older_neighborhood_review ......   Passed    3.90 sec
+      Start 213: metroplex_new_photo_houses_review
+17/17 Test #213: metroplex_new_photo_houses_review ........   Passed    5.19 sec
+
+100% tests passed, 0 tests failed out of 17
+
+Label Time Summary:
+asset-builder    =  89.61 sec*proc (12 tests)
+async            =   1.96 sec*proc (1 test)
+building         =  27.70 sec*proc (1 test)
+cli              =   0.15 sec*proc (1 test)
+determinism      =  27.70 sec*proc (1 test)
+graphics         = 119.13 sec*proc (13 tests)
+regression       =  65.63 sec*proc (9 tests)
+
+Total Test time (real) = 124.59 sec

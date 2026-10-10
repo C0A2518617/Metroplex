@@ -1,0 +1,630 @@
+{
+  "executable_sha256": "351A7BF970D394EDA4756D17ABB8C62176F6D49804D5B516EDB4D5422A14BF36",
+  "build": "web-ui-release",
+  "captures": [
+    {
+      "sha256": "4EDE4708167BD310B22F76C52B62D72B574C86F30FE8F4EBD0D165201F0865B4",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-5-front.png",
+      "slot": 5
+    },
+    {
+      "sha256": "298120C39786BE99C9DDCDE3BCC8F09FA8DE1B4B0ED705B3633AE17C967C88BA",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-5-three-quarter.png",
+      "slot": 5
+    },
+    {
+      "sha256": "4B2AA6FA207F119A1EF9A5CFB140BAFE1AAEEF689285A5AC177343658F681C02",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-5-rear.png",
+      "slot": 5
+    },
+    {
+      "sha256": "9DABFFC8D9A6C513591F396F521EAA74B291F27F4D7F7BF7132E4307E24A3886",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-5-left.png",
+      "slot": 5
+    },
+    {
+      "sha256": "C2D45B434BAD006F32FD7B776FB5A81A4B8A63FB84E4826D95C8250901FF8C56",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-5-right.png",
+      "slot": 5
+    },
+    {
+      "sha256": "E324E6087832484F9B027D8DDF1A0B3544DFD17BE12F8FFF83C2A18E50E87E9C",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-5-roof.png",
+      "slot": 5
+    },
+    {
+      "sha256": "F33EC15496080A9425F6511A268CCBB002D98B33531632A04F09DC0CB6D6DF46",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-5-street.png",
+      "slot": 5
+    },
+    {
+      "sha256": "F3AF2555294E040DB7E86C3F00FBD86515F1218F248317D117F4220E5D1594FD",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-5-night.png",
+      "slot": 5
+    },
+    {
+      "sha256": "B45F52E161E0183499F7AB31280EF95EEC2593009A7E5535F66F71C872272A93",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-30-front.png",
+      "slot": 30
+    },
+    {
+      "sha256": "9A2AB53B767D268572150EDEF5D11495C20508FC10F16DA88A6662B0B355B4B6",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-30-three-quarter.png",
+      "slot": 30
+    },
+    {
+      "sha256": "EBCE5890A3B7E58C587B27DD40457F868BE1366B3C105CED7389B24DFA1158FC",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-30-rear.png",
+      "slot": 30
+    },
+    {
+      "sha256": "166754D6D9C955A6417B338522B531CD02D766B125F57D4A7EC8E720C2C0E440",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-30-left.png",
+      "slot": 30
+    },
+    {
+      "sha256": "2A0F8C39ABBAC30DB4EF900686BC66C896BD752447AE42AA5AD270946FD8AC83",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-30-right.png",
+      "slot": 30
+    },
+    {
+      "sha256": "86DA479AD6C376C297638DF0624A37340689A4A843AED4FF873537DD460D5F19",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-30-roof.png",
+      "slot": 30
+    },
+    {
+      "sha256": "B144201C233FB29D9C20D0F4746C7FB8870DA3F1AED66D1B97D024C801FA4A84",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-30-street.png",
+      "slot": 30
+    },
+    {
+      "sha256": "74AE382C8A5087C5EE6264A22DE6E6403EEDB0960BD7B84BF141A865BF2204AC",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-30-night.png",
+      "slot": 30
+    },
+    {
+      "sha256": "034B7599806798416583942714707F8B12424B305D11AB76FE6520155C45C693",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-55-front.png",
+      "slot": 55
+    },
+    {
+      "sha256": "3FD2DC89D8912ADF47CE6C8BB81CC8A1BF86C662A794143CE322109FE059726D",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-55-three-quarter.png",
+      "slot": 55
+    },
+    {
+      "sha256": "5E96C1DD390367EEDF67A043BB3C6C84BCC061EAB8CADAF9009F3722D9F35203",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-55-rear.png",
+      "slot": 55
+    },
+    {
+      "sha256": "A1A3CF90F5D2B7815930117AEC51B523FC0C50F5795033E6C16AB9DFC6685A8B",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-55-left.png",
+      "slot": 55
+    },
+    {
+      "sha256": "0C471A600F4F2BE0D84985F5A4302AB8531C63FC42E38AAB9C7CED98F8AE9D30",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-55-right.png",
+      "slot": 55
+    },
+    {
+      "sha256": "BA46C724A1F7E11E8412748DB2C2747AC840399653BB53CA93A25CF41A4E6F24",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-55-roof.png",
+      "slot": 55
+    },
+    {
+      "sha256": "929492BF23E35FD7C67BD6E42B35CCEA9AC388E1E9B00DA77FC8AEAF05D5BA72",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-55-street.png",
+      "slot": 55
+    },
+    {
+      "sha256": "088CF07E80DF8ED32C25A6C7365B95875189685E17F84489B47B0BA6950055A5",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-55-night.png",
+      "slot": 55
+    },
+    {
+      "sha256": "55081D8FD62C0F89C77FC19EF35E574ADA5EA738D81BD21B78F0FB394413E817",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-63-front.png",
+      "slot": 63
+    },
+    {
+      "sha256": "2969C58147BAC23EF0054EE5C5D3CA2FB598D929E2FE01073024BEF3ADDBA798",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-63-three-quarter.png",
+      "slot": 63
+    },
+    {
+      "sha256": "A9618C69DC018DBA2FF3FC7C38C24F3DE76317782E3E671E0E6471E111CCC159",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-63-rear.png",
+      "slot": 63
+    },
+    {
+      "sha256": "1EA189B77EED32AEDC5D0D125758DF5F4885CCCE7E27EBA1384AE97622500D63",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-63-left.png",
+      "slot": 63
+    },
+    {
+      "sha256": "AD5082FED075C1A53841DE58C83AEE6582012626F7E8CE52695BFF622308D33C",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-63-right.png",
+      "slot": 63
+    },
+    {
+      "sha256": "4EAB3EAE8FF5AADE4CB4BEF8A508DC91CA1AABF46CA53281B6D065CA813586EE",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-63-roof.png",
+      "slot": 63
+    },
+    {
+      "sha256": "B293435D8FD69F0D68BF6CC6EDC1321655029D5BCC5EBD165DE7BA1FF592653E",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-63-street.png",
+      "slot": 63
+    },
+    {
+      "sha256": "1EF28F6A9B5CA41D73F8A72BE1AEDB7325C30B73D8E31317B1AD9D2763A52929",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-63-night.png",
+      "slot": 63
+    },
+    {
+      "sha256": "7D5993E9CC735B9C8BAF98516B3D48B075C07C689F4D1E8DF7EBD2F82AC01B93",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-80-front.png",
+      "slot": 80
+    },
+    {
+      "sha256": "BF03CACA705CFA2159D9E21CF40577E2BE96655BAEB7462F21277B6630A3424C",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-80-three-quarter.png",
+      "slot": 80
+    },
+    {
+      "sha256": "349BC6E8993C95CB5A6ABE68DC822F054B8B9203F4ABBC10C74B35FD61A589DF",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-80-rear.png",
+      "slot": 80
+    },
+    {
+      "sha256": "658143F24DC631A2A0DB32239554F5DA5CF6C19EFAD56068696737507708AC52",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-80-left.png",
+      "slot": 80
+    },
+    {
+      "sha256": "0214DABA458A78F018ACCDBB5AA87C5F8EBD87AA071F7FE008C6FAFECA561176",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-80-right.png",
+      "slot": 80
+    },
+    {
+      "sha256": "44C36C23A5550DCF943D4594E16B7CB6E96949E36AA30C3D67267CCDD161477C",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-80-roof.png",
+      "slot": 80
+    },
+    {
+      "sha256": "C87C9652ACD36EE66673A2E70AEF700E7EDA41FA8AB6DB1D1B60289F8819095C",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-80-street.png",
+      "slot": 80
+    },
+    {
+      "sha256": "2E7C6739334452CDDC964695AF9297C2975D0BE7A39AE9FA6C012686D26D1032",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-80-night.png",
+      "slot": 80
+    },
+    {
+      "sha256": "D904C02B70CDBB4A70D20448A453518B7F59F15BF6AFE61BEEC2A2AF096257F3",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-6-front.png",
+      "slot": 6
+    },
+    {
+      "sha256": "B2826967057378F36FB563AE96A26281AAAB5872131DB8017C4E911792373756",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-6-three-quarter.png",
+      "slot": 6
+    },
+    {
+      "sha256": "610C85F6C64E47938D1484D361B66594D8DFBA7DCD468593F0208A580E3B8CCA",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-6-rear.png",
+      "slot": 6
+    },
+    {
+      "sha256": "063D07B2A107E3BB2A3048A14AAD69AA153B7D37ACB8FDD4B7B0726CA0E222B1",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-6-left.png",
+      "slot": 6
+    },
+    {
+      "sha256": "D4C24A4F464C6E1211557461632A7C8197953EE2168313A4B198A2DBE324E015",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-6-right.png",
+      "slot": 6
+    },
+    {
+      "sha256": "74DD25DA1EE54A997981164D480C786D3FE175244C22B8941188A700492D1678",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-6-roof.png",
+      "slot": 6
+    },
+    {
+      "sha256": "DAD99403981E232868C127B230823C9D24917BDBD631207CBCD06FD559CF0893",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-6-street.png",
+      "slot": 6
+    },
+    {
+      "sha256": "51D8BCBC19B71707D33447D440CE8A9795D78F6DC63F570574D38EBF158DDA26",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-6-night.png",
+      "slot": 6
+    },
+    {
+      "sha256": "C6C7C37B74128E603DDD5EC9EFE3FE9A321AC37E8A9375A350B0031925B77ABF",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-31-front.png",
+      "slot": 31
+    },
+    {
+      "sha256": "E87E59ED61FD19E07093A7D8E34C34AC9E92FC634E32298C6DFE4D746CCD977E",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-31-three-quarter.png",
+      "slot": 31
+    },
+    {
+      "sha256": "55E23A96569CF716432C4298C016575A3A76763A9EE3FBFB7985403257D28CA1",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-31-rear.png",
+      "slot": 31
+    },
+    {
+      "sha256": "D23CFB91DC77C4C587A6211F3D459445ABC5F238EE9F749400493AC4733629B6",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-31-left.png",
+      "slot": 31
+    },
+    {
+      "sha256": "0C36CDE60AF2CCE968EE4EBE469911B39F885C8BE17A6826A8DC852F61EF27B4",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-31-right.png",
+      "slot": 31
+    },
+    {
+      "sha256": "21C0B7468C390C67705830A547F6A6A91EA1FA7DB192ACAEC7E7C3A93E63011A",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-31-roof.png",
+      "slot": 31
+    },
+    {
+      "sha256": "2E187EB4230118FF9FB4BBA0DF48E2C0F1250E10CFEB5DC840CA4EAC9137E9A5",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-31-street.png",
+      "slot": 31
+    },
+    {
+      "sha256": "594310BA0A2D427FA796C426121EDD9847079A2EAFEE468235CF9C21637A5130",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-31-night.png",
+      "slot": 31
+    },
+    {
+      "sha256": "D1807AC4D170983CC0E5BAE4413DF356A498621331834B82AA54CC13783F5E73",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-61-front.png",
+      "slot": 61
+    },
+    {
+      "sha256": "B9799F9E1BCEE96F394B0FD0D169E68CE6085F5E2CCC9DA7BFBC74BEF8BBFD6A",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-61-three-quarter.png",
+      "slot": 61
+    },
+    {
+      "sha256": "6DD222A376DDAAE86CAF7D8D9EBC7AD581B90F058FFC480B4BA91178A4F306BF",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-61-rear.png",
+      "slot": 61
+    },
+    {
+      "sha256": "89AD5E941837A53699F4A7631156A4D2F8A3508EB0D12B4B974677DD4220EDB2",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-61-left.png",
+      "slot": 61
+    },
+    {
+      "sha256": "B91D2733531FD5D05847AD2508496EA915636205BA971E663EB37B5A3570ADD3",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-61-right.png",
+      "slot": 61
+    },
+    {
+      "sha256": "1366BBFEB64291AEE6C19F974A1FFD17FE2CA3245EB0F6B08978A190E2A3EFF6",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-61-roof.png",
+      "slot": 61
+    },
+    {
+      "sha256": "CD00B0F0AF45BE71DB364E8D522720F0AA1B6649543A0DB5AFAB9C2391AF9450",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-61-street.png",
+      "slot": 61
+    },
+    {
+      "sha256": "DF639EF62CD8BDA05900A02E7AEA86862A1B5AC87C111F934EAB583EE76571EF",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-61-night.png",
+      "slot": 61
+    },
+    {
+      "sha256": "85BFC4D49EA3469EA70EE6533501FA1AEE2D1AD5A342187C3CFB82A5A0B6874B",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-64-front.png",
+      "slot": 64
+    },
+    {
+      "sha256": "98B1155F6F01B8F0DE9A3C6E259C799918256B8EE7CB6FF76AE1C4E687693E68",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-64-three-quarter.png",
+      "slot": 64
+    },
+    {
+      "sha256": "FE0C66A9EFA3C9633998CE9F8643396E270820B06B78AC3E546DAA13E863EB26",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-64-rear.png",
+      "slot": 64
+    },
+    {
+      "sha256": "0CF2310A077C45DBE0050093CA16753F7B9A6715B21EA6CB90076E233D7886F8",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-64-left.png",
+      "slot": 64
+    },
+    {
+      "sha256": "C3ACEE9D75E9273EC3707386F7F9B493BDC0F378E7197CE27923825DEF7DEC9C",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-64-right.png",
+      "slot": 64
+    },
+    {
+      "sha256": "EDCA6438466B80849039404AA33740D45EF9BFF266A53376BCA526F6AB3C1D25",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-64-roof.png",
+      "slot": 64
+    },
+    {
+      "sha256": "35A8607E0D4A65CAF024622C73873C468DE9FFBE0BA8DAADE5BA06A6B99E61BC",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-64-street.png",
+      "slot": 64
+    },
+    {
+      "sha256": "A9215717BB7955AA2A692D6B60F6C305A69EE40771E74442D670BBD08BA39CC1",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-64-night.png",
+      "slot": 64
+    },
+    {
+      "sha256": "5C381FD40983053A69676A1F410101FF77E7F7F3B202B60E724CE75C2E53671A",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-7-front.png",
+      "slot": 7
+    },
+    {
+      "sha256": "03AD4A3C8F628DD241EE020CE03BE700BCC371405A472C477982F39D0FE2741E",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-7-three-quarter.png",
+      "slot": 7
+    },
+    {
+      "sha256": "3604B00AF425461FA1E0551D4641692B018F7A65BF19A8CE11AB3B69419483F7",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-7-rear.png",
+      "slot": 7
+    },
+    {
+      "sha256": "4B72E16BB36E6F5E6CCD9BAF3781497FAFD864CF8428EF9F16EE2930DA21F87A",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-7-left.png",
+      "slot": 7
+    },
+    {
+      "sha256": "BD53923AEC399CD1B6C3FFC4A171B1D7A54A438A55D6E6C3F248E742066375C1",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-7-right.png",
+      "slot": 7
+    },
+    {
+      "sha256": "EB5D7E7B93848982588629FA573A1CEB5724830098F77B7BE0F7987DAF44E0FE",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-7-roof.png",
+      "slot": 7
+    },
+    {
+      "sha256": "B6193E45FFC68B484DC1B534555BA052137FE94BA99330EC875F6DDD346AA32F",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-7-street.png",
+      "slot": 7
+    },
+    {
+      "sha256": "750B53CB3F8531D2AC1B69EF7430A07B6300E4C21313FE4A1A2E4A379F08CE97",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-7-night.png",
+      "slot": 7
+    },
+    {
+      "sha256": "CBCAC281057B52B8C7CD68C6C831FEB36DA7DDD5FE6DB2BC6259AF63F71174A6",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-40-front.png",
+      "slot": 40
+    },
+    {
+      "sha256": "17CD4D9C786C36931A400FF02157E5A2D349B2AA9391D074BCF151A2F3E09352",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-40-three-quarter.png",
+      "slot": 40
+    },
+    {
+      "sha256": "EF151955E98BBA9433E89E173A5E51BEE50A1251A40ADE62579793B621AA6A22",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-40-rear.png",
+      "slot": 40
+    },
+    {
+      "sha256": "4568A7CA5E409D4751B063DB1E4971D79883ED6ECBB11CE841258934402D28AC",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-40-left.png",
+      "slot": 40
+    },
+    {
+      "sha256": "5BEC9523A44F21B2CB892D39E71F4C153BA0E48F8D88345DFC9D8D3C3FC2C644",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-40-right.png",
+      "slot": 40
+    },
+    {
+      "sha256": "176639624A7376FB272AA2A08BBF51736B8806DF17653DD3E16A4DD44AA1FE61",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-40-roof.png",
+      "slot": 40
+    },
+    {
+      "sha256": "0B950273F171FBF3C351643DCC360748CAF209C0FFCB563FF29D2B2A2EA1288B",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-40-street.png",
+      "slot": 40
+    },
+    {
+      "sha256": "7752CF7764218553D96D5DB35999B49F9837E8EE5BBA388A1EDD5317096BFBFC",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-40-night.png",
+      "slot": 40
+    },
+    {
+      "sha256": "7DE40BA3338B4E89A116B4AB659CE091D370658579EA8BBCAC53A9426E359978",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-62-front.png",
+      "slot": 62
+    },
+    {
+      "sha256": "6BF06395062A6C27DBBE87EDE6686CBBA47D8A6EB5F49E949108457EA995267A",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-62-three-quarter.png",
+      "slot": 62
+    },
+    {
+      "sha256": "B268AAB408E078B1FEBF19AE72FA36221A8D90F55478E48F075548B0762BF6EA",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-62-rear.png",
+      "slot": 62
+    },
+    {
+      "sha256": "F5C8448E4DAD88B7EBC128141EAA768CF98370E94A46C46FFE889F3AF3C19C0A",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-62-left.png",
+      "slot": 62
+    },
+    {
+      "sha256": "088FD2DAC4FAC0A64569EB87BAA1BFD4DE504616DD02BFA5D9C0D85F9EA88AD2",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-62-right.png",
+      "slot": 62
+    },
+    {
+      "sha256": "BC16B4CAA6C3B5D902615E8C006288F546B037122DD8A1868E01CD2E9EFA7C70",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-62-roof.png",
+      "slot": 62
+    },
+    {
+      "sha256": "9BAF58583F22C00DA8D156D244AC3B7F3F3FB1E5F3E9099DFF63DD12643293EB",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-62-street.png",
+      "slot": 62
+    },
+    {
+      "sha256": "14990CA8A432F6F07384BB1047CD8D35A13657B36B01A2C69BC1ECECA5F4DB5F",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-62-night.png",
+      "slot": 62
+    },
+    {
+      "sha256": "E96E95F50CBEE0B9C5A26F03C1E010B5B38DECA7087D657A15BBB1B822F49575",
+      "view": "front",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-65-front.png",
+      "slot": 65
+    },
+    {
+      "sha256": "759CC3DA83F00667E2F0DD8FB629B880B0FDF174ACAFCC48AE5C7C3F130DD493",
+      "view": "three-quarter",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-65-three-quarter.png",
+      "slot": 65
+    },
+    {
+      "sha256": "FD91634CE741C59B0489BCFE7434E685F0E977F32B6AA973A2D32F04F92065C5",
+      "view": "rear",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-65-rear.png",
+      "slot": 65
+    },
+    {
+      "sha256": "D842DFC059EBE1F6AAFAC09A8C978E9B31FA02366267B0F2892EA787AC1F8F1F",
+      "view": "left",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-65-left.png",
+      "slot": 65
+    },
+    {
+      "sha256": "E664B0F18FF47E1113CE6721B4260F5B89505676F83E0F2F824E9809C2A6766F",
+      "view": "right",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-65-right.png",
+      "slot": 65
+    },
+    {
+      "sha256": "AB1367AA89B1F49B80773908F17D38094C7DF29E4D6BAA3B97FC06FB350A8658",
+      "view": "roof",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-65-roof.png",
+      "slot": 65
+    },
+    {
+      "sha256": "FDAA6BE08FB495DB65B5355ED286BEB6B44D868F697A1EAA6872D897FBFA829F",
+      "view": "street",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-65-street.png",
+      "slot": 65
+    },
+    {
+      "sha256": "A5025667C8BE2EB181AF4B66C00BF7D2B93FB720AEABAB577DBA25BB7F5539F3",
+      "view": "night",
+      "file": "out/visual-reviews/residential-rebuilds/dx12/house-65-night.png",
+      "slot": 65
+    }
+  ]
+}

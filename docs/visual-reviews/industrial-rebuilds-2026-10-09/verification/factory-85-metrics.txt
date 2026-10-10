@@ -1,0 +1,13 @@
+name=Prepared Food Factory
+slot=85
+revision=1
+objects=92
+materials=11
+near_vertices=3312
+compact_vertices=1252
+detail_vertices=2060
+far_vertices=2016
+near_triangles=1656
+far_triangles=1008
+width=24
+depth=24

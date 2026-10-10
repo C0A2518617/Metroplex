@@ -1,0 +1,13 @@
+name=Parkside Long Residence
+slot=64
+revision=2
+objects=153
+materials=13
+near_vertices=31840
+compact_vertices=5820
+detail_vertices=26020
+far_vertices=4580
+near_triangles=15884
+far_triangles=2254
+width=28
+depth=18

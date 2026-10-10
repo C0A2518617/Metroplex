@@ -1,0 +1,13 @@
+name=Timber Processing Yard
+slot=87
+revision=1
+objects=106
+materials=11
+near_vertices=4344
+compact_vertices=2304
+detail_vertices=2040
+far_vertices=2136
+near_triangles=2112
+far_triangles=1044
+width=26
+depth=28

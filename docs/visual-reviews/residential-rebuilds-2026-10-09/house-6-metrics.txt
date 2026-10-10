@@ -1,0 +1,13 @@
+name=Metro Residence
+slot=6
+revision=2
+objects=166
+materials=13
+near_vertices=23112
+compact_vertices=2628
+detail_vertices=20484
+far_vertices=3280
+near_triangles=11556
+far_triangles=1640
+width=15
+depth=14

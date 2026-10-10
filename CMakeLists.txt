@@ -49,6 +49,12 @@ include(CTest)
 include(cmake/MetroplexShaders.cmake)
 
 set(METROPLEX_ENGINE_SOURCES
+    engine/assets/industrial_small.cpp
+    engine/assets/industrial_medium.cpp
+    engine/assets/industrial_heavy.cpp
+    engine/assets/medium_residences.cpp
+    engine/assets/urban_residences.cpp
+    engine/assets/court_residences.cpp
     engine/assets/photo_house_0.cpp
     engine/assets/photo_house_2.cpp
     engine/assets/photo_house_36.cpp
@@ -1509,6 +1515,18 @@ if(BUILD_TESTING)
 endif()
 
 add_executable(metroplex_photo_detached_review tools/photo_detached_review.cpp)
+add_executable(metroplex_residential_rebuild_review tools/residential_rebuild_review.cpp)
+add_executable(metroplex_industrial_rebuild_review tools/industrial_rebuild_review.cpp)
+target_link_libraries(metroplex_industrial_rebuild_review PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_industrial_rebuild_review COMMAND metroplex_industrial_rebuild_review "${CMAKE_SOURCE_DIR}/assets_source")
+    set_tests_properties(metroplex_industrial_rebuild_review PROPERTIES LABELS "asset-builder;graphics;regression")
+endif()
+target_link_libraries(metroplex_residential_rebuild_review PRIVATE metroplex_engine)
+if(BUILD_TESTING)
+    add_test(NAME metroplex_residential_rebuild_review COMMAND metroplex_residential_rebuild_review "${CMAKE_SOURCE_DIR}/assets_source")
+    set_tests_properties(metroplex_residential_rebuild_review PROPERTIES LABELS "asset-builder;graphics;regression")
+endif()
 target_link_libraries(metroplex_photo_detached_review PRIVATE metroplex_engine)
 if(BUILD_TESTING)
     add_test(NAME metroplex_photo_detached_review COMMAND metroplex_photo_detached_review "${CMAKE_SOURCE_DIR}/assets_source")

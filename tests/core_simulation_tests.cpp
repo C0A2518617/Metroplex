@@ -1,6 +1,8 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/app/population_city_fixture.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/residential_rebuilds.h"
+#include "engine/assets/industrial_rebuilds.h"
 #include "engine/building/parcel_building.h"
 #include "engine/building/zoned_parcel_bridge.h"
 #include "engine/graphics/parcel_buildings.h"
@@ -1125,7 +1127,7 @@ void player_growable_bridge_scenario_tests() {
     building::ParcelBuildingSystem buildings(world.chunks().size(), config);
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
-    CHECK(catalog.size() == 84U);
+    CHECK(catalog.size() == 91U);
 
     // Older saves may contain the same rectangular parcel facing 180 degrees
     // away from its road. Rebuilding must migrate the occupied parcel in place,
@@ -1946,7 +1948,7 @@ void japan_commercial_growth_tests() {
     using namespace metroplex;
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
-    CHECK(catalog.size()==84U);
+    CHECK(catalog.size()==91U);
     struct AnchorCase {
         std::size_t catalog_index;
         const char* name;
@@ -2084,11 +2086,11 @@ void authored_growable_redevelopment_tests() {
     // Keep the redevelopment parcel large enough for a genuine high-density
     // authored asset. Otherwise a failed high-density bind can only exercise
     // the procedural fallback path, not the authored rebind assertions below.
-    config.chunk_world_size = 16.0;
+    config.chunk_world_size = 32.0;
     config.minimum_area = 20.0;
     config.minimum_frontage = 4.0;
-    config.maximum_frontage = 16.0;
-    config.usable_depth = 10.0;
+    config.maximum_frontage = 32.0;
+    config.usable_depth = 26.0;
     config.update_period = 1U;
     config.maximum_parcel_evaluations = 8U;
     config.maximum_building_evaluations = 8U;
@@ -2125,6 +2127,7 @@ void authored_growable_redevelopment_tests() {
     CHECK(system.metrics().redevelopment_count == 2U);
     const auto* high_binding = system.asset_binding(stable_id);
     CHECK(high_binding != nullptr && high_binding->revision != low_revision);
+    if(high_binding==nullptr)return; // Preserve the failed check without dereferencing a missing binding.
     const auto visual_revision = graphics::growable_building_mesh_revision(system, nullptr, 700U);
     for (std::uint64_t tick = 700U; tick < 720U; ++tick) (void)system.tick(tick, input, true);
     CHECK(graphics::growable_building_mesh_revision(system, nullptr, 720U) == visual_revision);
@@ -2187,7 +2190,7 @@ void authored_growable_redevelopment_tests() {
     CHECK(!night_mesh.vertices.empty() && night_metrics.authored_buildings==1U);
     CHECK(night_metrics.rendered_building_ids ==
         std::vector<building::BuildingId>{stable_id});
-    CHECK(night_metrics.dressed_props > 0U);
+    CHECK(night_metrics.dressed_props == 1U); // Only the permanent support foundation is added to the authored site.
     graphics::RoadRenderMesh compact_city_mesh;
     graphics::GrowableBuildingMeshMetrics compact_city_metrics;
     CHECK(graphics::build_growable_building_mesh(system, catalog,
@@ -2230,16 +2233,12 @@ void authored_growable_redevelopment_tests() {
     const auto* high_document=catalog.resolve(high_binding->revision);
     CHECK(high_document!=nullptr);
     if (high_document) {
-        const bool broad_residential = high_document->name == "Parkside Long Residence" ||
-            high_document->name == "Station Courtyard Residence";
-        const auto* balcony = broad_residential ? "Long residential balcony slab" :
-            "Apartment balcony slabs";
-        const auto* coping = broad_residential ? "Roof coping" :
-            "Urban roof coping sides";
-        for (const auto* name : {balcony, "Urban roof service plinth",
-                coping, "Urban window frames"})
-            CHECK(std::any_of(high_document->objects.begin(),high_document->objects.end(),
-                [&](const auto& o){return o.name.find(name)!=std::string::npos;}));
+        CHECK(assets::residential_rebuilds::owns_lot(*high_document));
+        CHECK(high_binding->revision.revision==2U && high_binding->scale==1.F);
+        // Per-plan openings, stairs, balcony support and roof geometry are
+        // verified on the actual meshes by residential_rebuild_review.
+        CHECK(std::any_of(high_document->objects.begin(),high_document->objects.end(),
+            [](const auto& o){return o.name.starts_with("Domestic ");}));
     }
     CHECK(night_metrics.facade_cornice_props == 0U);
     CHECK(night_metrics.residential_balcony_props == 0U);
@@ -2322,14 +2321,14 @@ void authored_growable_redevelopment_tests() {
 
     // Every industrial catalogue model owns its services. Exercise the actual
     // saved binding/runtime path across seeds, not only the preview document.
-    for (std::size_t industrial=15U;industrial<=21U;++industrial) {
+    for (const auto industrial:assets::industrial_rebuilds::indices) {
         auto fixture=system.capture_persistent_state();
         fixture.metrics.state_hash=0U; // Deliberately synthesized render fixture.
         fixture.asset_bindings.front().revision=catalog.assets()[industrial].revision;
         fixture.asset_bindings.front().scale=1.0F;
-        fixture.parcels.front().footprint.width=20.0;
-        fixture.parcels.front().footprint.depth=20.0;
-        fixture.parcels.front().area=400.0;
+        fixture.parcels.front().footprint.width=catalog.assets()[industrial].document.growable.footprint_width;
+        fixture.parcels.front().footprint.depth=catalog.assets()[industrial].document.growable.footprint_depth;
+        fixture.parcels.front().area=fixture.parcels.front().footprint.width*fixture.parcels.front().footprint.depth;
         fixture.parcels.front().land_use=building::BuildingUse::Industrial;
         fixture.buildings.front().land_use=building::BuildingUse::Industrial;
         fixture.buildings.front().use_shares={0,0,1,0,0};

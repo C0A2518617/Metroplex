@@ -1,0 +1,13 @@
+name=Canal Balcony Slab
+slot=61
+revision=2
+objects=253
+materials=12
+near_vertices=29400
+compact_vertices=6316
+detail_vertices=23084
+far_vertices=7740
+near_triangles=14628
+far_triangles=3852
+width=20
+depth=15

@@ -1,0 +1,819 @@
+Internal ctest changing into directory: C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+Test project C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+        Start   1: metroplex_achievement_tests
+  1/213 Test   #1: metroplex_achievement_tests ......................   Passed    0.04 sec
+        Start   2: metroplex_steam_runtime_tests
+  2/213 Test   #2: metroplex_steam_runtime_tests ....................   Passed    0.02 sec
+        Start   3: metroplex_steam_standalone_tests
+  3/213 Test   #3: metroplex_steam_standalone_tests .................   Passed    0.02 sec
+        Start   4: metroplex_environment_visual_tests
+  4/213 Test   #4: metroplex_environment_visual_tests ...............   Passed    0.11 sec
+        Start   5: metroplex_fire_smoke_visual_tests
+  5/213 Test   #5: metroplex_fire_smoke_visual_tests ................   Passed    0.09 sec
+        Start   6: metroplex_citizen_appearance_tests
+  6/213 Test   #6: metroplex_citizen_appearance_tests ...............   Passed    0.17 sec
+        Start   7: metroplex_gridlock_safety_tests
+  7/213 Test   #7: metroplex_gridlock_safety_tests ..................   Passed    0.20 sec
+        Start   8: metroplex_city_news_desk_tests
+  8/213 Test   #8: metroplex_city_news_desk_tests ...................   Passed    0.03 sec
+        Start   9: metroplex_environment_tests
+  9/213 Test   #9: metroplex_environment_tests ......................   Passed    0.03 sec
+        Start  10: metroplex_train_selection_tests
+ 10/213 Test  #10: metroplex_train_selection_tests ..................   Passed    0.15 sec
+        Start  11: metroplex_new200k_city_tests
+ 11/213 Test  #11: metroplex_new200k_city_tests .....................   Passed    4.39 sec
+        Start  12: metroplex_visual_inspector_tests
+ 12/213 Test  #12: metroplex_visual_inspector_tests .................   Passed    0.02 sec
+        Start  13: metroplex_building_debris_tests
+ 13/213 Test  #13: metroplex_building_debris_tests ..................   Passed    0.01 sec
+        Start  14: metroplex_music_player_tests
+ 14/213 Test  #14: metroplex_music_player_tests .....................   Passed    0.02 sec
+        Start  15: metroplex_population_demography_tests
+ 15/213 Test  #15: metroplex_population_demography_tests ............   Passed    0.01 sec
+        Start  16: metroplex_statistics_consistency_tests
+ 16/213 Test  #16: metroplex_statistics_consistency_tests ...........   Passed    0.01 sec
+        Start  17: metroplex_nuclear_facility_tests
+ 17/213 Test  #17: metroplex_nuclear_facility_tests .................   Passed    0.01 sec
+        Start  18: metroplex_disaster_tests
+ 18/213 Test  #18: metroplex_disaster_tests .........................   Passed    0.01 sec
+        Start  19: metroplex_economy_extensions_tests
+ 19/213 Test  #19: metroplex_economy_extensions_tests ...............   Passed    0.03 sec
+        Start  20: metroplex_business_cycle_news_tests
+ 20/213 Test  #20: metroplex_business_cycle_news_tests ..............   Passed    0.01 sec
+        Start  21: metroplex_terrain_cutout_geometry_tests
+ 21/213 Test  #21: metroplex_terrain_cutout_geometry_tests ..........   Passed    0.01 sec
+        Start  22: metroplex_road_earthwork_transition_tests
+ 22/213 Test  #22: metroplex_road_earthwork_transition_tests ........   Passed    0.02 sec
+        Start  23: metroplex_maintenance_cover_tests
+ 23/213 Test  #23: metroplex_maintenance_cover_tests ................   Passed    4.66 sec
+        Start  24: metroplex_road_surface_offset_tests
+ 24/213 Test  #24: metroplex_road_surface_offset_tests ..............   Passed    0.12 sec
+        Start  25: metroplex_building_placement_tests
+ 25/213 Test  #25: metroplex_building_placement_tests ...............   Passed    0.01 sec
+        Start  26: metroplex_parcel_material_classification_tests
+ 26/213 Test  #26: metroplex_parcel_material_classification_tests ...   Passed    0.01 sec
+        Start  27: metroplex_rooftop_equipment_tests
+ 27/213 Test  #27: metroplex_rooftop_equipment_tests ................   Passed    0.01 sec
+        Start  28: metroplex_disaster_water_mesh_tests
+ 28/213 Test  #28: metroplex_disaster_water_mesh_tests ..............   Passed    0.01 sec
+        Start  29: metroplex_tenant_appearance_tests
+ 29/213 Test  #29: metroplex_tenant_appearance_tests ................   Passed    0.01 sec
+        Start  30: metroplex_chiba_road_fixture_tests
+ 30/213 Test  #30: metroplex_chiba_road_fixture_tests ...............   Passed    0.01 sec
+        Start  31: metroplex_water_source_accounting_tests
+ 31/213 Test  #31: metroplex_water_source_accounting_tests ..........   Passed    0.01 sec
+        Start  32: metroplex_interchange_access_tests
+ 32/213 Test  #32: metroplex_interchange_access_tests ...............   Passed    0.01 sec
+        Start  33: metroplex_staged_building_geometry_tests
+ 33/213 Test  #33: metroplex_staged_building_geometry_tests .........   Passed    0.01 sec
+        Start  34: metroplex_sparse_hydrology_tests
+ 34/213 Test  #34: metroplex_sparse_hydrology_tests .................   Passed    0.01 sec
+        Start  35: metroplex_junction_signal_display_tests
+ 35/213 Test  #35: metroplex_junction_signal_display_tests ..........   Passed    0.06 sec
+        Start  36: metroplex_junction_walkway_clearance_tests
+ 36/213 Test  #36: metroplex_junction_walkway_clearance_tests .......   Passed    0.69 sec
+        Start  37: metroplex_actor_geometry_diagnostics_tests
+ 37/213 Test  #37: metroplex_actor_geometry_diagnostics_tests .......   Passed    0.01 sec
+        Start  38: central_station_access
+ 38/213 Test  #38: central_station_access ...........................   Passed    6.88 sec
+        Start  39: central_station_runtime
+ 39/213 Test  #39: central_station_runtime ..........................   Passed    1.91 sec
+        Start  40: metroplex_startup_loading
+ 40/213 Test  #40: metroplex_startup_loading ........................   Passed    0.63 sec
+        Start  41: metroplex_station_boarding_geometry_tests
+ 41/213 Test  #41: metroplex_station_boarding_geometry_tests ........   Passed    1.27 sec
+        Start  42: metroplex_station_site_reservation_tests
+ 42/213 Test  #42: metroplex_station_site_reservation_tests .........   Passed    0.37 sec
+        Start  43: metroplex_train_formation_clearance_tests
+ 43/213 Test  #43: metroplex_train_formation_clearance_tests ........   Passed    0.08 sec
+        Start  44: metroplex_station_civic_save_tests
+ 44/213 Test  #44: metroplex_station_civic_save_tests ...............   Passed    0.11 sec
+        Start  45: metroplex_station_equipment_tests
+ 45/213 Test  #45: metroplex_station_equipment_tests ................***Failed    0.32 sec
+layout=1 civic=0 heading=0 id=1 near equipment=6264 signs=1520 text=20712 medium equipment=1352
+layout=1 civic=0 heading=0 id=2 near equipment=6264 signs=1520 text=20712 medium equipment=1352
+layout=1 civic=0 heading=0.63 id=1 near equipment=6264 signs=1520 text=20712 medium equipment=1352
+layout=1 civic=0 heading=0.63 id=2 near equipment=6264 signs=1520 text=20712 medium equipment=1352
+layout=1 civic=0 heading=1.5708 id=1 near equipment=6264 signs=1520 text=20712 medium equipment=1352
+layout=1 civic=0 heading=1.5708 id=2 near equipment=6264 signs=1520 text=20712 medium equipment=1352
+suspended display body intersects support/brace bay
+
+        Start  46: metroplex_station_boundary_tests
+ 46/213 Test  #46: metroplex_station_boundary_tests .................   Passed    0.65 sec
+        Start  47: metroplex_station_steel_detail_tests
+ 47/213 Test  #47: metroplex_station_steel_detail_tests .............   Passed    1.84 sec
+        Start  48: metroplex_station_expansion_geometry_tests
+ 48/213 Test  #48: metroplex_station_expansion_geometry_tests .......   Passed    2.39 sec
+        Start  49: metroplex_rail_station_extension_tests
+ 49/213 Test  #49: metroplex_rail_station_extension_tests ...........   Passed    0.08 sec
+        Start  50: metroplex_station_extension_preview_tests
+ 50/213 Test  #50: metroplex_station_extension_preview_tests ........   Passed    0.30 sec
+        Start  51: metroplex_station_paid_access_tests
+ 51/213 Test  #51: metroplex_station_paid_access_tests ..............   Passed    8.62 sec
+        Start  52: metroplex_station_boarding_marks_tests
+ 52/213 Test  #52: metroplex_station_boarding_marks_tests ...........   Passed    0.16 sec
+        Start  53: metroplex_station_photo_details_tests
+ 53/213 Test  #53: metroplex_station_photo_details_tests ............***Failed    4.62 sec
+length=65.000000 heading=0.000000 side=1 LOD=0 station_triangles=60643 track_triangles=6224
+length=65.000000 heading=0.000000 side=1 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.000000 side=1 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=0.000000 side=2 LOD=0 station_triangles=60643 track_triangles=6224
+length=65.000000 heading=0.000000 side=2 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.000000 side=2 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=0.630000 side=1 LOD=0 station_triangles=60643 track_triangles=6224
+length=65.000000 heading=0.630000 side=1 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.630000 side=1 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=0.630000 side=2 LOD=0 station_triangles=60643 track_triangles=6224
+length=65.000000 heading=0.630000 side=2 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.630000 side=2 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=1.570796 side=1 LOD=0 station_triangles=60643 track_triangles=6224
+length=65.000000 heading=1.570796 side=1 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=1.570796 side=1 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=1.570796 side=2 LOD=0 station_triangles=60643 track_triangles=6224
+length=65.000000 heading=1.570796 side=2 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=1.570796 side=2 LOD=2 station_triangles=1708 track_triangles=0
+length=165.000000 heading=0.000000 side=1 LOD=0 station_triangles=90659 track_triangles=15388
+length=165.000000 heading=0.000000 side=1 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.000000 side=1 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=0.000000 side=2 LOD=0 station_triangles=90659 track_triangles=15388
+length=165.000000 heading=0.000000 side=2 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.000000 side=2 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=0.630000 side=1 LOD=0 station_triangles=90659 track_triangles=15388
+length=165.000000 heading=0.630000 side=1 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.630000 side=1 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=0.630000 side=2 LOD=0 station_triangles=90659 track_triangles=15388
+length=165.000000 heading=0.630000 side=2 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.630000 side=2 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=1.570796 side=1 LOD=0 station_triangles=90659 track_triangles=15388
+length=165.000000 heading=1.570796 side=1 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=1.570796 side=1 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=1.570796 side=2 LOD=0 station_triangles=90659 track_triangles=15388
+length=165.000000 heading=1.570796 side=2 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=1.570796 side=2 LOD=2 station_triangles=2428 track_triangles=0
+length=205.000000 heading=0.000000 side=1 LOD=0 station_triangles=102587 track_triangles=19296
+length=205.000000 heading=0.000000 side=1 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.000000 side=1 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=0.000000 side=2 LOD=0 station_triangles=102587 track_triangles=19296
+length=205.000000 heading=0.000000 side=2 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.000000 side=2 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=0.630000 side=1 LOD=0 station_triangles=102587 track_triangles=19296
+length=205.000000 heading=0.630000 side=1 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.630000 side=1 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=0.630000 side=2 LOD=0 station_triangles=102587 track_triangles=19296
+length=205.000000 heading=0.630000 side=2 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.630000 side=2 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=1.570796 side=1 LOD=0 station_triangles=102587 track_triangles=19296
+length=205.000000 heading=1.570796 side=1 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=1.570796 side=1 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=1.570796 side=2 LOD=0 station_triangles=102587 track_triangles=19296
+length=205.000000 heading=1.570796 side=2 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=1.570796 side=2 LOD=2 station_triangles=2764 track_triangles=0
+length=245.000000 heading=0.000000 side=1 LOD=0 station_triangles=115863 track_triangles=21760
+length=245.000000 heading=0.000000 side=1 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.000000 side=1 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=0.000000 side=2 LOD=0 station_triangles=115863 track_triangles=21760
+length=245.000000 heading=0.000000 side=2 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.000000 side=2 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=0.630000 side=1 LOD=0 station_triangles=115863 track_triangles=21760
+length=245.000000 heading=0.630000 side=1 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.630000 side=1 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=0.630000 side=2 LOD=0 station_triangles=115863 track_triangles=21760
+length=245.000000 heading=0.630000 side=2 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.630000 side=2 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=1.570796 side=1 LOD=0 station_triangles=115863 track_triangles=21760
+length=245.000000 heading=1.570796 side=1 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=1.570796 side=1 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=1.570796 side=2 LOD=0 station_triangles=115863 track_triangles=21760
+length=245.000000 heading=1.570796 side=2 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=1.570796 side=2 LOD=2 station_triangles=3052 track_triangles=0
+length=305.000000 heading=0.000000 side=1 LOD=0 station_triangles=132699 track_triangles=27368
+length=305.000000 heading=0.000000 side=1 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.000000 side=1 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=0.000000 side=2 LOD=0 station_triangles=132699 track_triangles=27368
+length=305.000000 heading=0.000000 side=2 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.000000 side=2 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=0.630000 side=1 LOD=0 station_triangles=132699 track_triangles=27368
+length=305.000000 heading=0.630000 side=1 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.630000 side=1 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=0.630000 side=2 LOD=0 station_triangles=132699 track_triangles=27368
+length=305.000000 heading=0.630000 side=2 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.630000 side=2 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=1.570796 side=1 LOD=0 station_triangles=132699 track_triangles=27368
+length=305.000000 heading=1.570796 side=1 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=1.570796 side=1 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=1.570796 side=2 LOD=0 station_triangles=132699 track_triangles=27368
+length=305.000000 heading=1.570796 side=2 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=1.570796 side=2 LOD=2 station_triangles=3460 track_triangles=0
+Photo detail geometry cases=90 (counts are not FPS measurements)
+live generic markers length=65.000000 drawn_door_boxes=12 stop_targets=2 actual_train_center=0 unknown_stock_suppression=passed
+live generic markers length=165.000000 drawn_door_boxes=12 stop_targets=2 actual_train_center=0 unknown_stock_suppression=passed
+live generic markers length=205.000000 drawn_door_boxes=12 stop_targets=2 actual_train_center=0 unknown_stock_suppression=passed
+live generic markers length=245.000000 drawn_door_boxes=12 stop_targets=2 actual_train_center=0 unknown_stock_suppression=passed
+live generic markers length=305.000000 drawn_door_boxes=12 stop_targets=2 actual_train_center=0 unknown_stock_suppression=passed
+excluded layout=2 mode=0 civic=0 bound=0: Local photo material leaked into excluded scope
+
+        Start  54: metroplex_station_catenary_detail_tests
+ 54/213 Test  #54: metroplex_station_catenary_detail_tests ..........   Passed    1.68 sec
+        Start  55: metroplex_station_polish_geometry_tests
+ 55/213 Test  #55: metroplex_station_polish_geometry_tests ..........   Passed    5.39 sec
+        Start  56: metroplex_station_mesh_allocation_tests
+ 56/213 Test  #56: metroplex_station_mesh_allocation_tests ..........   Passed    0.69 sec
+        Start  57: metroplex_station_module_tests
+ 57/213 Test  #57: metroplex_station_module_tests ...................   Passed    0.06 sec
+        Start  58: metroplex_station_module_geometry_tests
+ 58/213 Test  #58: metroplex_station_module_geometry_tests ..........   Passed   14.79 sec
+        Start  59: metroplex_station_module_integration_tests
+ 59/213 Test  #59: metroplex_station_module_integration_tests .......   Passed    0.10 sec
+        Start  60: metroplex_station_information_tests
+ 60/213 Test  #60: metroplex_station_information_tests ..............   Passed    5.42 sec
+        Start  61: metroplex_station_approach_tests
+ 61/213 Test  #61: metroplex_station_approach_tests .................   Passed    0.72 sec
+        Start  62: metroplex_station_static_equipment_tests
+ 62/213 Test  #62: metroplex_station_static_equipment_tests .........   Passed    0.85 sec
+        Start  63: metroplex_station_equipment_clearance_tests
+ 63/213 Test  #63: metroplex_station_equipment_clearance_tests ......   Passed   15.81 sec
+        Start  64: metroplex_station_pedestrian_routes_tests
+ 64/213 Test  #64: metroplex_station_pedestrian_routes_tests ........   Passed    0.59 sec
+        Start  65: metroplex_station_pedestrian_runtime_tests
+ 65/213 Test  #65: metroplex_station_pedestrian_runtime_tests .......   Passed    0.39 sec
+        Start  66: metroplex_station_pedestrian_render_tests
+ 66/213 Test  #66: metroplex_station_pedestrian_render_tests ........   Passed    0.11 sec
+        Start  67: metroplex_station_pedestrian_geometry_tests
+ 67/213 Test  #67: metroplex_station_pedestrian_geometry_tests ......   Passed   14.75 sec
+        Start  68: metroplex_station_pedestrian_integration_tests
+ 68/213 Test  #68: metroplex_station_pedestrian_integration_tests ...   Passed    0.78 sec
+        Start  69: metroplex_station_photo_material_tests
+ 69/213 Test  #69: metroplex_station_photo_material_tests ...........   Passed    0.03 sec
+        Start  70: metroplex_system_font_rasterization_tests
+ 70/213 Test  #70: metroplex_system_font_rasterization_tests ........   Passed    0.09 sec
+        Start  71: metroplex_world_visual_geometry_tests
+ 71/213 Test  #71: metroplex_world_visual_geometry_tests ............   Passed    0.28 sec
+        Start  72: metroplex_asset_catalog_tests
+ 72/213 Test  #72: metroplex_asset_catalog_tests ....................   Passed    0.07 sec
+        Start  73: metroplex_asset_payload_tests
+ 73/213 Test  #73: metroplex_asset_payload_tests ....................   Passed    0.08 sec
+        Start  74: metroplex_data_history_tests
+ 74/213 Test  #74: metroplex_data_history_tests .....................   Passed    0.01 sec
+        Start  75: metroplex_async_transport_tests
+ 75/213 Test  #75: metroplex_async_transport_tests ..................   Passed    0.45 sec
+        Start  76: metroplex_information_view_tests
+ 76/213 Test  #76: metroplex_information_view_tests .................   Passed    0.06 sec
+        Start  77: metroplex_building_pick_index_tests
+ 77/213 Test  #77: metroplex_building_pick_index_tests ..............   Passed    0.01 sec
+        Start  78: metroplex_city_derived_work_tests
+ 78/213 Test  #78: metroplex_city_derived_work_tests ................   Passed    0.02 sec
+        Start  79: metroplex_async_road_network_tests
+ 79/213 Test  #79: metroplex_async_road_network_tests ...............   Passed    0.11 sec
+        Start  80: metroplex_utility_coverage_cache_tests
+ 80/213 Test  #80: metroplex_utility_coverage_cache_tests ...........   Passed    0.03 sec
+        Start  81: metroplex_hachiyo_shoreline_continuity_tests
+ 81/213 Test  #81: metroplex_hachiyo_shoreline_continuity_tests .....   Passed   23.39 sec
+        Start  82: metroplex_lod_geometry_continuity_tests
+ 82/213 Test  #82: metroplex_lod_geometry_continuity_tests ..........   Passed    0.04 sec
+        Start  83: metroplex_growable_physical_bounds_tests
+ 83/213 Test  #83: metroplex_growable_physical_bounds_tests .........   Passed    0.12 sec
+        Start  84: metroplex_async_road_activity_tests
+ 84/213 Test  #84: metroplex_async_road_activity_tests ..............   Passed    9.23 sec
+        Start  85: metroplex_persistent_road_activity_work_tests
+ 85/213 Test  #85: metroplex_persistent_road_activity_work_tests ....   Passed   16.16 sec
+        Start  86: metroplex_local_road_traffic_tests
+ 86/213 Test  #86: metroplex_local_road_traffic_tests ...............   Passed   13.84 sec
+        Start  87: metroplex_junction_traffic_control_tests
+ 87/213 Test  #87: metroplex_junction_traffic_control_tests .........   Passed    0.06 sec
+        Start  88: metroplex_road_junction_wire_work_tests
+ 88/213 Test  #88: metroplex_road_junction_wire_work_tests ..........   Passed    0.13 sec
+        Start  89: metroplex_async_terrain_vegetation_tests
+ 89/213 Test  #89: metroplex_async_terrain_vegetation_tests .........   Passed    1.83 sec
+        Start  90: metroplex_async_zoning_overlay_tests
+ 90/213 Test  #90: metroplex_async_zoning_overlay_tests .............   Passed    0.26 sec
+        Start  91: metroplex_async_rail_mesh_tests
+ 91/213 Test  #91: metroplex_async_rail_mesh_tests ..................   Passed    0.89 sec
+        Start  92: metroplex_building_detail_tests
+ 92/213 Test  #92: metroplex_building_detail_tests ..................***Failed    0.03 sec
+appearance lost primary/secondary wall and roof contrast
+
+        Start  93: metroplex_building_base_tests
+ 93/213 Test  #93: metroplex_building_base_tests ....................   Passed    0.77 sec
+        Start  94: metroplex_parcel_dressing_worker_tests
+ 94/213 Test  #94: metroplex_parcel_dressing_worker_tests ...........***Failed    0.06 sec
+completed residential parcels lost durable ground surfaces
+
+        Start  95: metroplex_kansa_building_rebuild_tests
+ 95/213 Test  #95: metroplex_kansa_building_rebuild_tests ...........***Failed    1.98 sec
+Japanese building details: AC=25 sleeves=15 tanks=21
+6 Metro Residence objects=78 instances=624 vertices=15128
+7 Skyline Apartments objects=80 instances=981 vertices=23696
+10 Market Arcade objects=43 instances=57 vertices=1436
+11 Central Shops objects=179 instances=257 vertices=6320
+12 Station Mall objects=180 instances=232 vertices=5720
+13 Commerce Plaza objects=123 instances=279 vertices=7232
+14 Grand Department objects=109 instances=216 vertices=5472
+15 Repair Workshop objects=95 instances=137 vertices=3564
+16 Light Fabrication objects=93 instances=148 vertices=3816
+17 Local Warehouse objects=94 instances=135 vertices=3516
+18 Assembly Works objects=113 instances=154 vertices=3984
+19 Freight Processing objects=105 instances=155 vertices=4080
+20 Metro Foundry objects=81 instances=136 vertices=3828
+21 Automated Plant objects=96 instances=174 vertices=5016
+22 Startup Studio objects=57 instances=62 vertices=1556
+23 Civic Accountants objects=62 instances=72 vertices=1880
+24 Design House objects=56 instances=76 vertices=1976
+56 Shopping Street Hall objects=122 instances=150 vertices=3748
+58 Mitsuba Department Store objects=99 instances=146 vertices=3656
+59 Family Restaurant Hoshino objects=75 instances=115 vertices=2904
+60 Hikari Camera & Electronics objects=99 instances=189 vertices=4688
+city lot selects an asset
+
+        Start  96: metroplex_metropolitan_building_tests
+ 96/213 Test  #96: metroplex_metropolitan_building_tests ............   Passed   28.31 sec
+        Start  97: metroplex_product_geometry_tests
+ 97/213 Test  #97: metroplex_product_geometry_tests .................   Passed    0.89 sec
+        Start  98: metroplex_commuter_body_geometry_tests
+ 98/213 Test  #98: metroplex_commuter_body_geometry_tests ...........   Passed    0.07 sec
+        Start  99: metroplex_road_statistics_tests
+ 99/213 Test  #99: metroplex_road_statistics_tests ..................   Passed    0.02 sec
+        Start 100: metroplex_logging_tests
+100/213 Test #100: metroplex_logging_tests ..........................   Passed    0.03 sec
+        Start 101: metroplex_tests
+101/213 Test #101: metroplex_tests ..................................***Failed  465.64 sec
+FAIL: face_vertices == 16U
+FAIL: face_vertices == 16U
+FAIL: face_vertices == 16U
+FAIL: face_vertices == 16U
+Zoning 51k fill selection ms: 3.1174
+Civic station structural vertices=6780 equipment/sign vertices=996 lettering vertices=6776 guide glyphs=4960
+FAIL: central_station_vertices > 1024U && central_station_vertices <= 6144U
+Long station structural vertices=12072 equipment/sign vertices=23572 lettering vertices=6648 guide glyphs=9920
+FAIL: long_station_vertices < 8192U
+FAIL: long_station_equipment_vertices > 0U && long_station_equipment_vertices <= 4096U
+[2026-10-09 10:18:02.4455255] [Warning] Audio asset mapping missing for event 4
+[2026-10-09 10:18:02.4543118] [Info] retention-a-00
+[2026-10-09 10:18:02.4543815] [Warning] retention-b-00
+[2026-10-09 10:18:02.4548566] [Info] retention-a-01
+[2026-10-09 10:18:02.4566942] [Warning] retention-b-01
+[2026-10-09 10:18:02.4571053] [Info] retention-a-02
+[2026-10-09 10:18:02.4603144] [Warning] retention-b-02
+[2026-10-09 10:18:02.4607738] [Info] retention-a-03
+[2026-10-09 10:18:02.4618934] [Warning] retention-b-03
+[2026-10-09 10:18:02.4645241] [Info] retention-a-04
+[2026-10-09 10:18:02.4664774] [Warning] retention-b-04
+[2026-10-09 10:18:02.4672583] [Info] retention-a-05
+[2026-10-09 10:18:02.4719803] [Warning] retention-b-05
+[2026-10-09 10:18:02.4728806] [Info] retention-a-06
+[2026-10-09 10:18:02.4738951] [Warning] retention-b-06
+[2026-10-09 10:18:02.4792006] [Info] retention-a-07
+[2026-10-09 10:18:02.4809536] [Warning] retention-b-07
+[2026-10-09 10:18:02.4814755] [Info] retention-a-08
+[2026-10-09 10:18:02.4861258] [Warning] retention-b-08
+[2026-10-09 10:18:02.4866881] [Info] retention-a-09
+[2026-10-09 10:18:02.4880540] [Warning] retention-b-09
+[2026-10-09 10:18:02.4918419] [Info] retention-a-10
+[2026-10-09 10:18:02.4936204] [Warning] retention-b-10
+[2026-10-09 10:18:02.4942159] [Info] retention-a-11
+[2026-10-09 10:18:02.5005741] [Warning] retention-b-11
+[2026-10-09 10:18:02.5056277] [Fatal] restart-context-is-retained
+[2026-10-09 10:18:02.5140179] [Error] logging failure remains non-fatal
+save_catalog_50_legacy_migration_ms=358.595
+save_catalog_50_metadata_ms=63.1218
+metroplex_tests: 7 failure(s)
+
+        Start 102: metroplex_news_feed_ui
+102/213 Test #102: metroplex_news_feed_ui ...........................   Passed    0.10 sec
+        Start 103: metroplex_chart_transform_ui
+103/213 Test #103: metroplex_chart_transform_ui .....................   Passed    0.11 sec
+        Start 104: metroplex_performance_speed_ui
+104/213 Test #104: metroplex_performance_speed_ui ...................   Passed    0.06 sec
+        Start 105: metroplex_stage1_ui
+105/213 Test #105: metroplex_stage1_ui ..............................   Passed    0.06 sec
+        Start 106: metroplex_ui_icon_asset_verify
+106/213 Test #106: metroplex_ui_icon_asset_verify ...................   Passed    1.59 sec
+        Start 107: metroplex_core_simulation_tests
+107/213 Test #107: metroplex_core_simulation_tests ..................***Exception: SegFault  0.23 sec
+core: parcel foundation
+core: player growable bridge
+scenario-json: {"scenario":"road-zone-growable","zoneCells":384,"frontageCells":96,"parcels":12,"catalogAssets":84,"constructionStarts":12,"constructionCompletions":12,"underConstructionObserved":true}
+core: starter utilities
+scenario-json: {"scenario":"starter-utilities","waterSources":1,"waterTreatments":1,"sewageTreatments":1,"powerGenerators":1,"connections":9,"serviceOk":true}
+core: development scenarios
+core: building save continuation
+core: Japanese commercial growth
+core: authored growable redevelopment
+FAIL: high_binding != nullptr && high_binding->revision != low_revision
+FAIL: graphics::growable_building_body_revision(system, nullptr, 720U) != body_revision
+FAIL: graphics::growable_building_body_revision(system, nullptr, 720U) != body_revision
+FAIL: !night_mesh.vertices.empty() && night_metrics.authored_buildings==1U
+FAIL: night_metrics.rendered_building_ids == std::vector<building::BuildingId>{stable_id}
+FAIL: night_metrics.dressed_props > 0U
+FAIL: compact_city_metrics.compact_buildings == 1U
+FAIL: compact_city_mesh.vertices.size() < night_mesh.vertices.size()
+FAIL: omitted_count==1U && emitted_count==0U
+
+        Start 108: metroplex_population_city_fixture_tests
+108/213 Test #108: metroplex_population_city_fixture_tests ..........   Passed   39.82 sec
+        Start 109: metroplex_hachiyo_fixture_tests
+109/213 Test #109: metroplex_hachiyo_fixture_tests ..................   Passed    8.32 sec
+        Start 110: metroplex_parcel_life_dressing_tests
+110/213 Test #110: metroplex_parcel_life_dressing_tests .............***Failed    0.10 sec
+parcel_life_dressing_tests[40]: small mosaic no longer represents 95x45 mm units
+
+        Start 111: metroplex_japanese_road_sign_tests
+111/213 Test #111: metroplex_japanese_road_sign_tests ...............   Passed    0.02 sec
+        Start 112: metroplex_road_driveway_access_tests
+112/213 Test #112: metroplex_road_driveway_access_tests .............   Passed    0.02 sec
+        Start 113: metroplex_new200k_parking_access_tests
+113/213 Test #113: metroplex_new200k_parking_access_tests ...........   Passed    7.32 sec
+        Start 114: metroplex_asset_station_train_tests
+114/213 Test #114: metroplex_asset_station_train_tests ..............***Failed    0.45 sec
+Reference formation: 89798 vertices, 252360 indices
+FAIL C:\Users\toru3700X\Desktop\Metroplex\tests\asset_station_train_tests.cpp:1960: verticalMetrics.vertices > 2'000U && verticalMetrics.vertices < 80'000U
+
+        Start 115: metroplex_rail_line_builder_tests
+115/213 Test #115: metroplex_rail_line_builder_tests ................   Passed    0.02 sec
+        Start 116: metroplex_rail_vehicle_runtime_tests
+116/213 Test #116: metroplex_rail_vehicle_runtime_tests .............   Passed    0.94 sec
+        Start 117: metroplex_train_announcements_tests
+117/213 Test #117: metroplex_train_announcements_tests ..............   Passed    0.05 sec
+        Start 118: metroplex_rail_upgrade_tests
+118/213 Test #118: metroplex_rail_upgrade_tests .....................   Passed    0.02 sec
+        Start 119: metroplex_road_upgrade_tests
+119/213 Test #119: metroplex_road_upgrade_tests .....................   Passed    0.02 sec
+        Start 120: metroplex_render_benchmark_rail_fixture_tests
+120/213 Test #120: metroplex_render_benchmark_rail_fixture_tests ....   Passed    0.02 sec
+        Start 121: metroplex_asset_preview_tests
+121/213 Test #121: metroplex_asset_preview_tests ....................   Passed   16.12 sec
+        Start 122: metroplex_fallback_building_mesh_tests
+122/213 Test #122: metroplex_fallback_building_mesh_tests ...........   Passed    0.03 sec
+        Start 123: metroplex_civic_facility_render_tests
+123/213 Test #123: metroplex_civic_facility_render_tests ............   Passed    0.11 sec
+        Start 124: metroplex_utility_facility_render_tests
+124/213 Test #124: metroplex_utility_facility_render_tests ..........   Passed    0.26 sec
+        Start 125: metroplex_terrain_footprint_tests
+125/213 Test #125: metroplex_terrain_footprint_tests ................   Passed    0.13 sec
+        Start 126: metroplex_asset_command_tests
+126/213 Test #126: metroplex_asset_command_tests ....................***Failed    0.12 sec
+asset command check failed: asset.revision.revision == (replaced_house || revised_estate?3U:photo_v2_house?2U:1U) && validate(asset.document, &error)
+
+        Start 127: metroplex_terrain_render_staging_tests
+127/213 Test #127: metroplex_terrain_render_staging_tests ...........   Passed    2.04 sec
+        Start 128: metroplex_terrain_rocks_tests
+128/213 Test #128: metroplex_terrain_rocks_tests ....................   Passed    0.13 sec
+        Start 129: metroplex_terrain_blueprint_tests
+129/213 Test #129: metroplex_terrain_blueprint_tests ................   Passed   17.79 sec
+        Start 130: metroplex_newworld_shoreline_tests
+130/213 Test #130: metroplex_newworld_shoreline_tests ...............   Passed   15.74 sec
+        Start 131: metroplex_japan_playable_dem_tests
+131/213 Test #131: metroplex_japan_playable_dem_tests ...............   Passed    0.38 sec
+        Start 132: metroplex_pv_city_map_tests
+132/213 Test #132: metroplex_pv_city_map_tests ......................   Passed    0.04 sec
+        Start 133: metroplex_riparian_props_tests
+133/213 Test #133: metroplex_riparian_props_tests ...................   Passed    0.04 sec
+        Start 134: metroplex_riparian_dressing_tests
+134/213 Test #134: metroplex_riparian_dressing_tests ................   Passed    1.10 sec
+        Start 135: metroplex_forest_lod_tests
+135/213 Test #135: metroplex_forest_lod_tests .......................   Passed    0.27 sec
+        Start 136: metroplex_color_space_tests
+136/213 Test #136: metroplex_color_space_tests ......................   Passed    0.05 sec
+        Start 137: metroplex_vegetation_visibility_tests
+137/213 Test #137: metroplex_vegetation_visibility_tests ............   Passed    0.05 sec
+        Start 138: metroplex_save_recovery_tests
+138/213 Test #138: metroplex_save_recovery_tests ....................   Passed    0.45 sec
+        Start 139: metroplex_audio_contracts
+139/213 Test #139: metroplex_audio_contracts ........................   Passed    0.02 sec
+        Start 140: metroplex_voicevox_runtime_smoke
+140/213 Test #140: metroplex_voicevox_runtime_smoke .................   Passed    2.42 sec
+        Start 141: metroplex_population_utility_cadence_tests
+141/213 Test #141: metroplex_population_utility_cadence_tests .......   Passed    0.05 sec
+        Start 142: metroplex_road_distribution_tests
+142/213 Test #142: metroplex_road_distribution_tests ................   Passed    0.01 sec
+        Start 143: metroplex_product_service_snapshot_tests
+143/213 Test #143: metroplex_product_service_snapshot_tests .........   Passed    0.01 sec
+        Start 144: metroplex_building_long_smoke
+144/213 Test #144: metroplex_building_long_smoke ....................   Passed    5.84 sec
+        Start 145: metroplex_lifecycle_smoke
+145/213 Test #145: metroplex_lifecycle_smoke ........................   Passed    1.41 sec
+        Start 146: metroplex_fresh_process_save_create
+146/213 Test #146: metroplex_fresh_process_save_create ..............   Passed    0.02 sec
+        Start 147: metroplex_fresh_process_save_load
+147/213 Test #147: metroplex_fresh_process_save_load ................   Passed    0.01 sec
+        Start 148: metroplex_demo_transfer_create
+148/213 Test #148: metroplex_demo_transfer_create ...................   Passed    0.13 sec
+        Start 149: metroplex_demo_transfer_validate
+149/213 Test #149: metroplex_demo_transfer_validate .................   Passed    0.02 sec
+        Start 150: metroplex_demo_ending_create
+150/213 Test #150: metroplex_demo_ending_create .....................   Passed    0.12 sec
+        Start 151: metroplex_demo_transfer_executable_validate
+151/213 Test #151: metroplex_demo_transfer_executable_validate ......   Passed    0.26 sec
+        Start 152: metroplex_demo_countdown_ui_capture
+152/213 Test #152: metroplex_demo_countdown_ui_capture ..............   Passed   29.13 sec
+        Start 153: metroplex_demo_ending_ui_capture
+153/213 Test #153: metroplex_demo_ending_ui_capture .................   Passed   13.92 sec
+        Start 154: metroplex_utility_node_allocation_probe
+154/213 Test #154: metroplex_utility_node_allocation_probe ..........   Passed    0.01 sec
+        Start 155: metroplex_corridor_save_v2_create
+155/213 Test #155: metroplex_corridor_save_v2_create ................   Passed    0.02 sec
+        Start 156: metroplex_corridor_save_v2_load
+156/213 Test #156: metroplex_corridor_save_v2_load ..................   Passed    0.02 sec
+        Start 157: metroplex_road_builder_e2e_create
+157/213 Test #157: metroplex_road_builder_e2e_create ................   Passed    0.02 sec
+        Start 158: metroplex_road_builder_e2e_load
+158/213 Test #158: metroplex_road_builder_e2e_load ..................   Passed    0.02 sec
+        Start 159: metroplex_standard_acceptance_easy_create
+159/213 Test #159: metroplex_standard_acceptance_easy_create ........   Passed    0.12 sec
+        Start 160: metroplex_standard_acceptance_easy_load
+160/213 Test #160: metroplex_standard_acceptance_easy_load ..........   Passed    0.03 sec
+        Start 161: metroplex_standard_acceptance_normal_create
+161/213 Test #161: metroplex_standard_acceptance_normal_create ......   Passed    0.12 sec
+        Start 162: metroplex_standard_acceptance_normal_load
+162/213 Test #162: metroplex_standard_acceptance_normal_load ........   Passed    0.03 sec
+        Start 163: metroplex_standard_acceptance_hard_create
+163/213 Test #163: metroplex_standard_acceptance_hard_create ........   Passed    0.12 sec
+        Start 164: metroplex_standard_acceptance_hard_load
+164/213 Test #164: metroplex_standard_acceptance_hard_load ..........   Passed    0.03 sec
+        Start 165: metroplex_performance_statistics_tests
+165/213 Test #165: metroplex_performance_statistics_tests ...........   Passed    0.02 sec
+        Start 166: metroplex_mesh_visibility_tests
+166/213 Test #166: metroplex_mesh_visibility_tests ..................   Passed    0.07 sec
+        Start 167: metroplex_water_streaming_tests
+167/213 Test #167: metroplex_water_streaming_tests ..................   Passed   27.55 sec
+        Start 168: metroplex_upload_delta_tests
+168/213 Test #168: metroplex_upload_delta_tests .....................   Passed    0.02 sec
+        Start 169: metroplex_web_message_contract_tests
+169/213 Test #169: metroplex_web_message_contract_tests .............   Passed    0.02 sec
+        Start 170: metroplex_growth_economy_tests
+170/213 Test #170: metroplex_growth_economy_tests ...................   Passed   12.42 sec
+        Start 171: metroplex_progression_experience_tests
+171/213 Test #171: metroplex_progression_experience_tests ...........   Passed    0.06 sec
+        Start 172: metroplex_rail_experience_tests
+172/213 Test #172: metroplex_rail_experience_tests ..................   Passed    0.02 sec
+        Start 173: metroplex_interaction_experience_tests
+173/213 Test #173: metroplex_interaction_experience_tests ...........   Passed    0.02 sec
+        Start 174: metroplex_input_experience_tests
+174/213 Test #174: metroplex_input_experience_tests .................   Passed    0.02 sec
+        Start 175: metroplex_session_recovery_tests
+175/213 Test #175: metroplex_session_recovery_tests .................   Passed    0.14 sec
+        Start 176: metroplex_city_load_safety
+176/213 Test #176: metroplex_city_load_safety .......................   Passed    0.32 sec
+        Start 177: metroplex_web_ui_ready_handshake
+177/213 Test #177: metroplex_web_ui_ready_handshake .................   Passed    2.75 sec
+        Start 178: metroplex_title_ui_capture
+178/213 Test #178: metroplex_title_ui_capture .......................   Passed    9.50 sec
+        Start 179: metroplex_shinkyo_startup_regression
+179/213 Test #179: metroplex_shinkyo_startup_regression .............***Failed   71.69 sec
+[2026-10-09 10:21:48.8923479] [Info] Startup stage Preparing graphics: 0.000 s
+[2026-10-09 10:21:49.5435380] [Info] DirectX 12 indexed road pipeline initialized
+[2026-10-09 10:21:49.5475676] [Info] DirectX 12 terrain material pipeline initialized
+[2026-10-09 10:21:49.5550647] [Info] DirectX 12 HDR, TAA, multiscale bloom, half-resolution SSAO, and tone-map pipelines initialized
+[2026-10-09 10:21:49.5573387] [Info] DirectX 12 alpha-blended screen-space UI pipeline initialized
+[2026-10-09 10:21:50.6848309] [Info] Japanese road presentation textures uploaded to a shared DX12 texture array
+[2026-10-09 10:21:55.0686536] [Info] manifest building textures uploaded to a mipmapped shared DX12 texture array
+[2026-10-09 10:21:55.0839305] [Info] normal maps: begin WIC setup
+[2026-10-09 10:21:55.0852838] [Info] normal maps: begin normal_asphalt_fine_japan_02.png
+[2026-10-09 10:21:55.1144735] [Info] normal maps: source decoded or flat fallback
+[2026-10-09 10:21:55.1189048] [Info] normal maps: normalized mip chain complete
+[2026-10-09 10:21:55.1232667] [Info] normal maps: default resource allocated
+[2026-10-09 10:21:55.1243910] [Info] normal maps: upload resource mapped
+[2026-10-09 10:21:55.1252791] [Info] normal maps: copy submitted
+[2026-10-09 10:21:55.1267909] [Info] normal maps: copy fence completed
+[2026-10-09 10:21:55.1273259] [Info] normal maps: SRV created
+[2026-10-09 10:21:55.1281279] [Info] normal maps: begin normal_concrete_fine_01.png
+[2026-10-09 10:21:55.1580378] [Info] normal maps: source decoded or flat fallback
+[2026-10-09 10:21:55.1625758] [Info] normal maps: normalized mip chain complete
+[2026-10-09 10:21:55.1664910] [Info] normal maps: default resource allocated
+[2026-10-09 10:21:55.1677017] [Info] normal maps: upload resource mapped
+[2026-10-09 10:21:55.1687762] [Info] normal maps: copy submitted
+[2026-10-09 10:21:55.1700296] [Info] normal maps: copy fence completed
+[2026-10-09 10:21:55.1704612] [Info] normal maps: SRV created
+[2026-10-09 10:21:55.1712171] [Info] normal maps: both textures ready
+[2026-10-09 10:21:55.1715307] [Info] DirectX 12 device, swapchain, render targets, and synchronization initialized
+[2026-10-09 10:21:55.1946140] [Info] Metroplex started with DirectX 12 backend
+[2026-10-09 10:21:55.1951687] [Info] Metroplex build 0.1.0
+[2026-10-09 10:21:55.1956015] [Info] Startup stage Building city and transport network: 6.303 s
+[2026-10-09 10:21:59.9470788] [Info] Regional settlement: residents=10610421 occupied_jobs=4484638
+[2026-10-09 10:21:59.9477116] [Info] Playable city blueprint: 5760 blocks, 13770 parcels, 6917 roads in 4751.501 ms
+[2026-10-09 10:21:59.9481727] [Info] Startup stage Loading terrain and building assets: 11.056 s
+[2026-10-09 10:21:59.9676939] [Info] Regional civic network: 384 placed facilities across 96 districts
+[2026-10-09 10:22:00.2714192] [Info] Playable city parcel runtime: 11868 parcels, 11868 buildings in 303.020 ms
+[2026-10-09 10:22:00.2781359] [Info] Startup stage Preparing building geometry: 11.386 s
+[2026-10-09 10:22:13.3836208] [Info] Playable city authored mesh: 5202 buildings, 12041636 vertices (11999854 body vertices, 3175 skipped) in 13105.018 ms
+[2026-10-09 10:22:13.3841889] [Info] Startup stage Preparing streets and landscape: 24.492 s
+[2026-10-09 10:22:27.7458650] [Info] Playable city landscape/life dressing: 20912572 vertices, 172221 props in 14361.338 ms
+[2026-10-09 10:22:27.7465458] [Info] City dressing phases: landscape=9363.967 ms parcel_life=4990.085 ms
+[2026-10-09 10:22:27.7482317] [Info] Parcel ground ownership: 11868 properties, 3178880.339 m2, 2483 public footprints, 24 public polygons
+[2026-10-09 10:22:27.7485581] [Info] Parcel life family 0: 608 props / 122240 vertices / 550080 indices
+[2026-10-09 10:22:27.7489181] [Info] Parcel life family 1: 166 props / 25232 vertices / 113544 indices
+[2026-10-09 10:22:27.7492301] [Info] Parcel life family 2: 0 props / 0 vertices / 0 indices
+[2026-10-09 10:22:27.7497179] [Info] Parcel life family 3: 655 props / 102180 vertices / 479460 indices
+[2026-10-09 10:22:27.7500337] [Info] Parcel life family 4: 36 props / 2736 vertices / 13392 indices
+[2026-10-09 10:22:27.7507086] [Info] Parcel life family 5: 1630 props / 78240 vertices / 352080 indices
+[2026-10-09 10:22:27.7510642] [Info] Parcel life family 6: 370 props / 1719760 vertices / 8862240 indices
+[2026-10-09 10:22:27.7514747] [Info] Parcel life family 7: 12 props / 22872 vertices / 116208 indices
+[2026-10-09 10:22:27.7518650] [Info] Parcel life family 8: 57 props / 10032 vertices / 47196 indices
+[2026-10-09 10:22:27.7522014] [Info] Parcel life family 9: 72 props / 31248 vertices / 156816 indices
+[2026-10-09 10:22:27.7525788] [Info] Parcel life family 10: 53 props / 3286 vertices / 17172 indices
+[2026-10-09 10:22:27.7529071] [Info] Parcel life family 11: 9 props / 3852 vertices / 19062 indices
+[2026-10-09 10:22:27.7532407] [Info] Parcel life family 12: 64 props / 2560 vertices / 11520 indices
+[2026-10-09 10:22:27.7535787] [Info] Parcel life family 13: 0 props / 0 vertices / 0 indices
+[2026-10-09 10:22:27.7540501] [Info] Parcel life family 14: 0 props / 0 vertices / 0 indices
+[2026-10-09 10:22:27.7543655] [Info] Parcel life family 15: 0 props / 0 vertices / 0 indices
+[2026-10-09 10:22:27.7546872] [Info] Parcel life family 16: 0 props / 0 vertices / 0 indices
+[2026-10-09 10:22:27.7550107] [Info] Parcel life family 17: 9 props / 396 vertices / 2052 indices
+[2026-10-09 10:22:27.7553337] [Info] Parcel life family 18: 464 props / 157152 vertices / 472512 indices
+[2026-10-09 10:22:27.7556703] [Info] Parcel life family 19: 0 props / 0 vertices / 0 indices
+[2026-10-09 10:22:27.7559886] [Info] Parcel life family 20: 95 props / 1302450 vertices / 5263380 indices
+[2026-10-09 10:22:27.7562779] [Info] Parcel life family 21: 40 props / 676160 vertices / 2477400 indices
+[2026-10-09 10:22:27.7565539] [Info] Parcel life family 22: 15 props / 131520 vertices / 458820 indices
+[2026-10-09 10:22:27.7568440] [Info] Parcel life family 23: 0 props / 0 vertices / 0 indices
+[2026-10-09 10:22:27.7571739] [Info] Parcel life family 24: 128 props / 157312 vertices / 784128 indices
+[2026-10-09 10:22:27.7574917] [Info] Parcel life family 25: 0 props / 0 vertices / 0 indices
+[2026-10-09 10:22:27.7578034] [Info] Parcel life family 26: 1980 props / 91674 vertices / 287124 indices
+[2026-10-09 10:22:27.7581376] [Info] Parcel life family 27: 162015 props / 2293650 vertices / 11368410 indices
+[2026-10-09 10:22:27.7584473] [Info] Parcel life family 28: 2116 props / 124947 vertices / 346581 indices
+[2026-10-09 10:22:27.7587745] [Info] Parcel life family 29: 0 props / 0 vertices / 0 indices
+[2026-10-09 10:22:27.7591975] [Info] Parcel life family 30: 230 props / 146280 vertices / 451260 indices
+[2026-10-09 10:22:27.7595232] [Info] Parcel life family 31: 411 props / 522792 vertices / 1612764 indices
+[2026-10-09 10:22:27.7598305] [Info] Parcel life family 32: 905 props / 1590990 vertices / 8079840 indices
+[2026-10-09 10:22:27.7601288] [Info] Parcel life family 33: 81 props / 33372 vertices / 169128 indices
+[2026-10-09 10:22:27.9326966] [Warning] Asset project load skipped: C:\Users\toru3700X\Desktop\Metroplex\build\web-ui-release\bin\assets\projects\buildings\shirakabe-kawara-house.massetproj (truncated preview)
+[2026-10-09 10:22:28.1615980] [Info] Startup stage Finalizing terrain and waterways: 39.269 s
+[2026-10-09 10:22:28.1674762] [Info] Terrain generator: version 3, preset 0
+[2026-10-09 10:22:28.1679494] [Info] Terrain/Water: fixture 0, seed 5567949226808200280, 0 water cells, 0 bodies, 0.00 area, 8107 river segments
+[2026-10-09 10:22:28.8317541] [Info] Construction snapshot: revision=14399977312861557428 ms=597.716
+[2026-10-09 10:22:28.8437889] [Info] Road CSR rebuilt in 11.205 ms: 5053 nodes, 13834 edges
+[2026-10-09 10:22:29.4600601] [Info] Traffic assignment topology/cost generation 11971/1 dispatched in 236.992 ms, published max V/C 1.447
+[2026-10-09 10:22:29.4607880] [Info] Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; grid uses corner/width/depth clicks; O one-way; G grade; C cycles geometry; [ raises and ] lowers road elevation; B +6m overpass; T tunnel profile; N terrain profile; / select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Display: F11 toggles fullscreen. Mouse wheel zoom; hold WASD or middle-drag to smoothly pan; hold Q/E to rotate; hold R/F to change view angle; right-drag rotates an active building placement; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: Shift+F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: +/- raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, P population, Esc road mode. Diagnostic --diagnostic-city-keys (achievements disabled): I power generator, Shift+I selected-building fire, K treatment.
+[2026-10-09 10:22:45.4709392] [Info] Startup stage Preparing interface: 56.579 s
+[2026-10-09 10:22:45.4759086] [Info] WebView2 Runtime available
+[2026-10-09 10:22:45.7901432] [Info] Web UI loaded C:\Users\toru3700X\Desktop\Metroplex\build\web-ui-release\bin\web_ui\final.html
+[2026-10-09 10:22:48.0897025] [Info] Web UI bridge ready
+[2026-10-09 10:22:48.0905507] [Info] Startup stage Uploading city to graphics memory: 59.198 s
+[2026-10-09 10:22:48.0915284] [Info] City HUD visible
+[2026-10-09 10:22:48.1314813] [Info] Resident landscape base: vertices 10945 build/upload 38.84 ms
+[2026-10-09 10:22:48.2012272] [Info] initial rail mesh CPU move: vertices=384 indices=936 structural=384 move=0.001ms
+[2026-10-09 10:22:48.2183914] [Info] Road render update: 0 dirty segments, 0 pages, 3.627 ms, 0 upload bytes
+[2026-10-09 10:22:48.2190599] [Info] Road visual snapshot: 5053 nodes, 6917 segments, hash d82ec13462727f85, 825728 bytes
+[2026-10-09 10:22:48.3054300] [Info] initial road pages CPU: pages=4700 resident=4700 packed=true resources=3 total=86.049ms
+[2026-10-09 10:22:48.3061804] [Info] Construction bodies ready: tiles=360 rebuilt=360 ms=10157.350
+[2026-10-09 10:22:48.3277413] [Info] initial building pages CPU: pages=96 batches=12 dirty=12 created_buffers=12 upload_bytes=319968 catalog_wait=0.000ms catalog_build=0.000ms batch_build=0.837ms total=10.943ms
+[2026-10-09 10:22:51.1264881] [Info] initial authored mesh CPU: vertices=11559639 indices=36882525 ordered_indices=46132992 tiles=441 smoke=false smoke_ranges=0 rebuilt_blocks=1501 spatial=758.897ms stable=431.868ms tags=132.201ms smoke_scan=0.000ms uploads=1474.964ms (allocate=72.218ms delta=414.935ms queue=987.794ms) total=2797.929ms
+[2026-10-09 10:22:51.1874513] [Info] initial rail render upload: vertices=384 indices=936 bytes=22560 upload=1.635ms
+[2026-10-09 10:22:51.2132931] [Warning] HUD validation: "invalid:clusters:{\"viewport\":[854,480],\"overview\":{\"l\":5,\"t\":393.3,\"r\":133,\"b\":433.3,\"w\":128,\"h\":40},\"construction\":{\"l\":167,\"t\":393.3,\"r\":687,\"b\":433.3,\"w\":520,\"h\":40},\"management\":{\"l\":683,\"t\":393.3,\"r\":849,\"b\":433.3,\"w\":166,\"h\":40}}"
+[2026-10-09 10:22:59.2605079] [Info] Landscape overview ready: generator 3 band 3 grid 97 vertices 10945 river segments 0 bounds_ms=11077.584
+[2026-10-09 10:23:00.1724133] [Fatal] Metroplex terminated with error: Shinkyo HUD is not visible/interactive
+
+        Start 180: metroplex_hachiyo_loading_regression
+180/213 Test #180: metroplex_hachiyo_loading_regression .............   Passed   84.37 sec
+        Start 181: metroplex_startup_cancel_regression
+181/213 Test #181: metroplex_startup_cancel_regression ..............   Passed    8.14 sec
+        Start 182: metroplex_web_ui_f2_hud_regression
+182/213 Test #182: metroplex_web_ui_f2_hud_regression ...............   Passed   11.72 sec
+        Start 183: metroplex_100k_facility_preview_regression
+183/213 Test #183: metroplex_100k_facility_preview_regression .......   Passed   29.54 sec
+        Start 184: metroplex_props_hires_regression
+184/213 Test #184: metroplex_props_hires_regression .................   Passed   30.68 sec
+        Start 185: metroplex_city_live_restore_roundtrip
+185/213 Test #185: metroplex_city_live_restore_roundtrip ............   Passed    5.45 sec
+        Start 186: metroplex_utility_distribution_live
+186/213 Test #186: metroplex_utility_distribution_live ..............   Passed    5.58 sec
+        Start 187: metroplex_placed_asset_live_restore
+187/213 Test #187: metroplex_placed_asset_live_restore ..............   Passed    4.90 sec
+        Start 188: metroplex_fatal_diagnostic
+188/213 Test #188: metroplex_fatal_diagnostic .......................   Passed    4.21 sec
+        Start 189: metroplex_dx12_smoke
+189/213 Test #189: metroplex_dx12_smoke .............................   Passed    5.86 sec
+        Start 190: metroplex_dx12_vegetation_residency_smoke
+190/213 Test #190: metroplex_dx12_vegetation_residency_smoke ........   Passed    7.85 sec
+        Start 191: metroplex_dx12_road_visibility_smoke
+191/213 Test #191: metroplex_dx12_road_visibility_smoke .............   Passed    4.02 sec
+        Start 192: metroplex_dx12_authored_tiles_smoke
+192/213 Test #192: metroplex_dx12_authored_tiles_smoke ..............   Passed    4.99 sec
+        Start 193: metroplex_dx12_information_view_smoke
+193/213 Test #193: metroplex_dx12_information_view_smoke ............   Passed    4.42 sec
+        Start 194: metroplex_dx12_actor_instances_smoke
+194/213 Test #194: metroplex_dx12_actor_instances_smoke .............   Passed    3.90 sec
+        Start 195: metroplex_playable_city_night_capture
+195/213 Test #195: metroplex_playable_city_night_capture ............   Passed   16.99 sec
+        Start 196: metroplex_tamagawa_100k_capture
+196/213 Test #196: metroplex_tamagawa_100k_capture ..................   Passed   92.57 sec
+        Start 197: metroplex_tamagawa_day_cycle
+197/213 Test #197: metroplex_tamagawa_day_cycle .....................   Passed  117.14 sec
+        Start 198: metroplex_station_photo_regression
+198/213 Test #198: metroplex_station_photo_regression ...............   Passed   43.18 sec
+        Start 199: metroplex_photo_cursor_focus
+199/213 Test #199: metroplex_photo_cursor_focus .....................   Passed   40.30 sec
+        Start 200: metroplex_metropolis_aerial
+200/213 Test #200: metroplex_metropolis_aerial ......................   Passed   20.25 sec
+        Start 201: metroplex_photo_dof_edges
+201/213 Test #201: metroplex_photo_dof_edges ........................   Passed   40.70 sec
+        Start 202: metroplex_rail_cant_tests
+202/213 Test #202: metroplex_rail_cant_tests ........................   Passed    1.94 sec
+        Start 203: metroplex_townhouse_theme_review
+203/213 Test #203: metroplex_townhouse_theme_review .................   Passed    3.12 sec
+        Start 204: metroplex_piloti_house_review
+204/213 Test #204: metroplex_piloti_house_review ....................   Passed    0.52 sec
+        Start 205: metroplex_residential_rebuild_review
+205/213 Test #205: metroplex_residential_rebuild_review .............   Passed   18.72 sec
+        Start 206: metroplex_photo_detached_review
+206/213 Test #206: metroplex_photo_detached_review ..................   Passed    2.21 sec
+        Start 207: metroplex_photo_palette_review
+207/213 Test #207: metroplex_photo_palette_review ...................   Passed   12.17 sec
+        Start 208: metroplex_townhouse_lot_review
+208/213 Test #208: metroplex_townhouse_lot_review ...................   Passed    0.88 sec
+        Start 209: metroplex_direct_construction_tests
+209/213 Test #209: metroplex_direct_construction_tests ..............   Passed    0.46 sec
+        Start 210: metroplex_residential_props_tests
+210/213 Test #210: metroplex_residential_props_tests ................   Passed    1.55 sec
+        Start 211: metroplex_older_neighborhood_review
+211/213 Test #211: metroplex_older_neighborhood_review ..............   Passed    1.32 sec
+        Start 212: metroplex_kawara_house_review
+212/213 Test #212: metroplex_kawara_house_review ....................   Passed    0.57 sec
+        Start 213: metroplex_new_photo_houses_review
+213/213 Test #213: metroplex_new_photo_houses_review ................   Passed    2.65 sec
+
+95% tests passed, 11 tests failed out of 213
+
+Label Time Summary:
+acceptance       =   0.46 sec*proc (6 tests)
+actors           =   4.07 sec*proc (2 tests)
+asset-builder    =  95.59 sec*proc (16 tests)
+assets           =   1.67 sec*proc (2 tests)
+async            =  13.52 sec*proc (8 tests)
+audio            =   2.44 sec*proc (2 tests)
+blueprint        =  17.79 sec*proc (1 test)
+building         =   5.96 sec*proc (3 tests)
+buildings        =   4.99 sec*proc (1 test)
+charts           =   0.11 sec*proc (1 test)
+city             = 430.90 sec*proc (7 tests)
+civic            =   0.11 sec*proc (1 test)
+cli              =   0.12 sec*proc (1 test)
+concurrency      =   0.32 sec*proc (1 test)
+corridor         =   0.03 sec*proc (2 tests)
+culling          =   0.05 sec*proc (1 test)
+day-night        = 117.14 sec*proc (1 test)
+demo             =  43.57 sec*proc (6 tests)
+determinism      = 186.38 sec*proc (17 tests)
+diagnostics      =   0.01 sec*proc (1 test)
+dx12             = 453.97 sec*proc (19 tests)
+e2e              =   0.02 sec*proc (1 test)
+easy             =   0.15 sec*proc (2 tests)
+economy          =  12.42 sec*proc (1 test)
+effects          =   0.09 sec*proc (1 test)
+environment      =   0.11 sec*proc (1 test)
+experience       =   0.26 sec*proc (5 tests)
+failure          =   4.21 sec*proc (1 test)
+fresh-process    =   0.66 sec*proc (10 tests)
+geodata          =   0.42 sec*proc (2 tests)
+geometry         =   0.31 sec*proc (2 tests)
+graphics         = 261.51 sec*proc (70 tests)
+growth           =  12.42 sec*proc (1 test)
+hard             =   0.16 sec*proc (2 tests)
+information      =   4.42 sec*proc (1 test)
+instancing       =  11.75 sec*proc (2 tests)
+lifecycle        =   1.41 sec*proc (1 test)
+live-restore     =  10.35 sec*proc (2 tests)
+logging          =   0.03 sec*proc (1 test)
+long             =   5.84 sec*proc (1 test)
+materials        =   0.05 sec*proc (1 test)
+new-game         =   6.04 sec*proc (7 tests)
+news             =   0.10 sec*proc (1 test)
+normal           =   0.15 sec*proc (2 tests)
+payload          =   0.08 sec*proc (1 test)
+performance      =  40.28 sec*proc (11 tests)
+photo            = 124.18 sec*proc (3 tests)
+placement        =  61.45 sec*proc (4 tests)
+pv               =   0.04 sec*proc (1 test)
+rail             =  83.59 sec*proc (31 tests)
+recovery         =   0.45 sec*proc (1 test)
+regression       = 686.68 sec*proc (101 tests)
+road-builder     =   0.02 sec*proc (1 test)
+roads            =  21.00 sec*proc (4 tests)
+save             = 157.92 sec*proc (22 tests)
+shipping         =  16.93 sec*proc (5 tests)
+shoreline        =  15.74 sec*proc (1 test)
+smoke            =  31.04 sec*proc (6 tests)
+standard         =   0.46 sec*proc (6 tests)
+startup          = 176.44 sec*proc (5 tests)
+terrain          =  35.78 sec*proc (9 tests)
+transport        =   0.67 sec*proc (3 tests)
+ui               =  13.55 sec*proc (4 tests)
+unit             =   0.10 sec*proc (2 tests)
+utilities        =   5.85 sec*proc (3 tests)
+vegetation       =   7.85 sec*proc (1 test)
+visual           = 371.14 sec*proc (7 tests)
+voicevox         =   2.42 sec*proc (1 test)
+web-ui           = 283.63 sec*proc (13 tests)
+
+Total Test time (real) = 1594.40 sec
+
+The following tests FAILED:
+	 45 - metroplex_station_equipment_tests (Failed)
+	 53 - metroplex_station_photo_details_tests (Failed)
+	 92 - metroplex_building_detail_tests (Failed)
+	 94 - metroplex_parcel_dressing_worker_tests (Failed)
+	 95 - metroplex_kansa_building_rebuild_tests (Failed)
+	101 - metroplex_tests (Failed)
+	107 - metroplex_core_simulation_tests (SEGFAULT)
+	110 - metroplex_parcel_life_dressing_tests (Failed)
+	114 - metroplex_asset_station_train_tests (Failed)
+	126 - metroplex_asset_command_tests (Failed)
+	179 - metroplex_shinkyo_startup_regression (Failed)
+Errors while running CTest

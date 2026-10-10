@@ -1,0 +1,13 @@
+name=Metro Foundry
+slot=20
+revision=2
+objects=194
+materials=11
+near_vertices=6776
+compact_vertices=3336
+detail_vertices=3440
+far_vertices=4848
+near_triangles=3308
+far_triangles=2400
+width=28
+depth=28

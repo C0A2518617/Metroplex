@@ -71,7 +71,7 @@ inline std::optional<DirectBuildingSpec> direct_building_spec(const assets::Publ
     }
     const auto photo_index=assets::photo_building_sites::index(asset.document);
     if (photo_index>=0 && asset.revision.revision>=assets::photo_building_sites::minimum_revision(photo_index) && asset.revision.id==asset.document.id &&
-        (s.use==BuildingUse::Residential || s.use==BuildingUse::Commercial) && s.density==DevelopmentDensity::Low &&
+        (s.use==BuildingUse::Residential || s.use==BuildingUse::Commercial || s.use==BuildingUse::Industrial) &&
         m.minimum_scale==1 && m.maximum_scale==1) {
         // Canonical complete sites are reserved at original scale. Older saved
         // revisions keep their original occupancy through catalog resolution.
@@ -79,7 +79,9 @@ inline std::optional<DirectBuildingSpec> direct_building_spec(const assets::Publ
             if (assets::photo_building_sites::indices[i]!=static_cast<std::size_t>(photo_index))continue;
             const auto dimensions=assets::photo_building_sites::footprints[i];
             s.completed_photo_detached=photo_index;
-            s.photo_palette_variation=(photo_index>=82 || asset.revision.revision>=3) && asset.document.appearances.size()>1;
+            s.photo_palette_variation=(photo_index>=82 || asset.revision.revision>=3 ||
+                assets::residential_rebuilds::owns_lot(asset.document) ||
+                assets::industrial_rebuilds::owns_lot(asset.document)) && asset.document.appearances.size()>1;
             s.width=dimensions[0];s.depth=dimensions[1];
             s.household_seed=static_cast<std::uint64_t>(photo_index);
             break;

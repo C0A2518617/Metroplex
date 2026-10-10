@@ -28,6 +28,8 @@
 #include "engine/assets/photo_house_36.h"
 #include "engine/assets/photo_house_3.h"
 #include "engine/assets/photo_house_4.h"
+#include "engine/assets/residential_rebuilds.h"
+#include "engine/assets/industrial_rebuilds.h"
 
 namespace metroplex::assets {
 namespace {
@@ -1472,16 +1474,44 @@ static void append_older_neighborhood_buildings(std::vector<PublishedBuildingAss
     }
 }
 
+static void replace_residential_buildings(std::vector<PublishedBuildingAsset>& catalog) {
+    for(const auto slot:residential_rebuilds::indices) {
+        auto document=residential_rebuilds::document(slot);
+        catalog[slot]={{document.id,2U},std::move(document)};
+    }
+}
+
+static void rebuild_industrial_buildings(std::vector<PublishedBuildingAsset>& catalog) {
+    for(const auto slot:industrial_rebuilds::indices) {
+        auto document=industrial_rebuilds::document(slot);
+        PublishedBuildingAsset asset{{document.id,slot==15?4U:slot<84?3U:2U},std::move(document)};
+        if(slot<84)catalog[slot]=std::move(asset);
+        else catalog.push_back(std::move(asset));
+    }
+}
+
 std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     auto result=make_legacy_builtin_buildings();
     replace_photo_detached_buildings(result);
+    replace_residential_buildings(result);
     append_older_neighborhood_buildings(result);
+    rebuild_industrial_buildings(result);
     return result;
 }
 
 void GrowableBuildingCatalog::reset_to_builtins() {
     assets_ = make_legacy_builtin_buildings();
     legacy_revisions_.clear();
+    for(const auto slot:industrial_rebuilds::replaced_indices)legacy_revisions_.push_back(assets_[slot]);
+    auto workshop_revision2=industrial_rebuilds::with_appearances(industrial_small::revision2_workshop_document());
+    legacy_revisions_.push_back({{workshop_revision2.id,2U},std::move(workshop_revision2)});
+    auto workshop_revision3=industrial_rebuilds::with_appearances(industrial_small::revision3_workshop_document());
+    legacy_revisions_.push_back({{workshop_revision3.id,3U},std::move(workshop_revision3)});
+    for(const auto slot:industrial_rebuilds::indices)if(slot!=15) {
+        auto previous=industrial_rebuilds::previous_document(slot);
+        legacy_revisions_.push_back({{previous.id,slot<84?2U:1U},std::move(previous)});
+    }
+    for(const auto slot:residential_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
     legacy_revisions_.push_back(assets_[0]);
     legacy_revisions_.push_back(assets_[2]);
     legacy_revisions_.push_back(assets_[36]);
@@ -1497,7 +1527,9 @@ void GrowableBuildingCatalog::reset_to_builtins() {
         legacy_revisions_.push_back({{charcoal.id,2U},std::move(charcoal)});
     }
     replace_photo_detached_buildings(assets_);
+    replace_residential_buildings(assets_);
     append_older_neighborhood_buildings(assets_);
+    rebuild_industrial_buildings(assets_);
     rebuild_revision_index();
 }
 

@@ -1,0 +1,27 @@
+Review 5 Garden Court
+  Near=17832 Compact=4528 Detail=13304 Far=5808
+Review 6 Metro Residence
+  Near=23112 Compact=2628 Detail=20484 Far=3280
+Review 7 Skyline Apartments
+  Near=37776 Compact=3784 Detail=33992 Far=4540
+Review 30 Terrace Residence
+  Near=27912 Compact=3916 Detail=23996 Far=4600
+Review 31 Twin Court
+  Near=49368 Compact=5500 Detail=43868 Far=7028
+Review 40 Alley Court Flats
+  Near=14184 Compact=3740 Detail=10444 Far=4788
+Review 55 Neighbourhood Court Block
+  Near=25824 Compact=7604 Detail=18220 Far=7632
+Review 61 Canal Balcony Slab
+  Near=29400 Compact=6316 Detail=23084 Far=7740
+Review 62 Garden L Apartments
+  Near=17256 Compact=4056 Detail=13200 Far=5160
+Review 63 Open Court Apartments
+  Near=26856 Compact=5832 Detail=21024 Far=8832
+Review 64 Parkside Long Residence
+  Near=31840 Compact=5820 Detail=26020 Far=4580
+Review 65 Station Courtyard Residence
+  Near=41080 Compact=8556 Detail=32524 Far=7020
+Review 80 Sora Terrace Residence
+  Near=44780 Compact=9888 Detail=34892 Far=7708
+PASS: 13 residential revisions, immutable archives, editor/runtime/save, growth, rotated construction and LOD

@@ -1,0 +1,13 @@
+name=Refrigerated Distribution Depot
+slot=86
+revision=1
+objects=117
+materials=11
+near_vertices=3864
+compact_vertices=1684
+detail_vertices=2180
+far_vertices=2520
+near_triangles=1932
+far_triangles=1260
+width=28
+depth=28

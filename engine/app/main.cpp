@@ -2644,14 +2644,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             (quality_index==44 || (quality_index==0 && arguments.find(L"--quality-house-eye")!=std::wstring::npos)) &&
             (arguments.find(L"--quality-house-eye")!=std::wstring::npos ||
              arguments.find(L"--quality-house-equipment")!=std::wstring::npos);
-        const bool quality_estate_eye = quality_kind==L"growable" && (quality_index==3 || quality_index==4) &&
+        const bool quality_residential_rebuild = quality_kind==L"growable" && std::find(
+            assets::residential_rebuilds::indices.begin(),assets::residential_rebuilds::indices.end(),
+            quality_index)!=assets::residential_rebuilds::indices.end();
+        const bool quality_industrial_rebuild = quality_kind==L"growable" && quality_index>=0 &&
+            assets::industrial_rebuilds::contains(static_cast<std::size_t>(quality_index));
+        const bool quality_complete_site = quality_residential_rebuild || quality_industrial_rebuild;
+        const bool quality_estate_eye = quality_kind==L"growable" && (quality_index==3 || quality_index==4 || quality_complete_site) &&
             arguments.find(L"--quality-house-eye")!=std::wstring::npos;
         const auto quality_estate_view = argument_value(L"--quality-estate-view=");
         if (!quality_estate_view.empty() && (!asset_utility_capture || quality_kind!=L"growable" ||
-            (quality_index!=3 && quality_index!=4) ||
+            (quality_index!=3 && quality_index!=4 && !quality_complete_site) ||
             (quality_estate_view!=L"front" && quality_estate_view!=L"left" &&
-             quality_estate_view!=L"right" && quality_estate_view!=L"roof")))
-            throw std::runtime_error("estate view requires a villa specimen and front, left, right or roof");
+             quality_estate_view!=L"right" && quality_estate_view!=L"rear" && quality_estate_view!=L"roof")))
+            throw std::runtime_error("estate view requires a complete authored site and front, rear, left, right or roof");
         const bool quality_shop_eye = quality_kind==L"growable" && quality_index==9 &&
             arguments.find(L"--quality-shop-eye")!=std::wstring::npos;
         const auto quality_view = argument_value(L"--quality-view=");
@@ -6911,6 +6917,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     camera.pitch=1.50;
                     camera.world_height=quality_index==3?13.5:14.8;
                     camera.target_height=quality_index==3?3.1:4.0;
+                    if(quality_complete_site) {
+                        camera.world_height=std::max({layout.maximum_height*1.18,layout.width*.85,layout.depth*.85});
+                        camera.target_height=layout.maximum_height*.47;
+                    }
                 }
                 if (quality_house_eye && arguments.find(L"--quality-house-equipment")!=std::wstring::npos) {
                     // The single-specimen gallery rotates authored homes by pi.
@@ -6926,10 +6936,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 camera.allow_horizon=true;
                 // The single-house gallery rotates authored geometry by pi.
                 camera.yaw=quality_estate_view==L"left" ? -std::numbers::pi*.5 :
-                    quality_estate_view==L"right" ? std::numbers::pi*.5 : 0.0;
+                    quality_estate_view==L"right" ? std::numbers::pi*.5 :
+                    quality_estate_view==L"rear" ? std::numbers::pi : 0.0;
                 camera.pitch=quality_estate_view==L"roof" ? .001 : 1.50;
                 camera.world_height=quality_estate_view==L"roof" ? 18.0 : 13.0;
                 camera.target_height=quality_estate_view==L"roof" ? 0.0 : layout.maximum_height*.5;
+                if(quality_complete_site) {
+                    const auto aspect=static_cast<double>(window.width())/std::max(1U,window.height());
+                    const double horizontal=(quality_estate_view==L"left" || quality_estate_view==L"right") ? layout.depth : layout.width;
+                    camera.world_height=quality_estate_view==L"roof" ?
+                        std::max(layout.depth,layout.width/aspect)*1.2 :
+                        std::max(layout.maximum_height*1.18,horizontal/aspect*1.2);
+                }
                 camera.distance=camera.world_height*1.8;
             }
             if (quality_kind==L"rail-grade" && quality_close && rail_grade_capture_portal_x) {

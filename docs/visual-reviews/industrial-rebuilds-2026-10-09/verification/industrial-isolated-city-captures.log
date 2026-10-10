@@ -1,0 +1,29 @@
+[OUTPUT] 
+Internal ctest changing into directory: C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+
+[HANDLER_OUTPUT] 
+Test project C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+
+    Start 188: metroplex_fatal_diagnostic
+1/4 Test #188: metroplex_fatal_diagnostic ..............   Passed    3.92 sec
+    Start 195: metroplex_playable_city_night_capture
+2/4 Test #195: metroplex_playable_city_night_capture ...   Passed   15.89 sec
+    Start 196: metroplex_tamagawa_100k_capture
+3/4 Test #196: metroplex_tamagawa_100k_capture .........   Passed   82.97 sec
+    Start 198: metroplex_station_photo_regression
+4/4 Test #198: metroplex_station_photo_regression ......   Passed   38.15 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Label Time Summary:
+city           =  98.86 sec*proc (2 tests)
+determinism    =  98.86 sec*proc (2 tests)
+dx12           = 140.92 sec*proc (4 tests)
+failure        =   3.92 sec*proc (1 test)
+photo          =  38.15 sec*proc (1 test)
+regression     =  38.15 sec*proc (1 test)
+save           =  86.88 sec*proc (2 tests)
+shipping       =   3.92 sec*proc (1 test)
+visual         = 137.01 sec*proc (3 tests)
+
+Total Test time (real) = 140.97 sec

@@ -1,6 +1,7 @@
 #include "engine/graphics/asset_preview.h"
 
 #include "engine/assets/material_runtime.h"
+#include "engine/assets/industrial_interiors.h"
 
 #include <algorithm>
 #include <array>
@@ -55,6 +56,21 @@ std::optional<std::uint32_t> storefront_glazing_family(
     return static_cast<std::uint32_t>(found-names.begin());
 }
 
+std::optional<std::uint32_t> photographic_interior_family(
+    const assets::AssetMaterialSlot& material) noexcept {
+    if((material.texture!="industrial_workshop_interior_daynight_v01" &&
+        material.texture!="industrial_workshop_rooms_a_v02" &&
+        material.texture!="industrial_workshop_rooms_b_v02" &&
+        material.texture!="industrial_workshop_rooms_c_v02" &&
+        !std::any_of(assets::industrial_interiors::indices.begin(),assets::industrial_interiors::indices.end(),
+            [&](const auto slot){return material.texture==assets::industrial_interiors::texture(slot);})) ||
+        material.alpha_mode!=assets::AssetAlphaMode::Opaque)return {};
+    if(material.name=="Photographic interior: workshop rear wall")return 2U;
+    if(material.name.starts_with("Photographic interior: office"))return 0U;
+    if(material.name.starts_with("Photographic interior: workshop"))return 1U;
+    return {};
+}
+
 Point rotate_xyz(Point point, const std::array<float, 3>& degrees) noexcept {
     const float cx=std::cos(degrees[0]*radians_per_degree), sx=std::sin(degrees[0]*radians_per_degree);
     const float cy=std::cos(degrees[1]*radians_per_degree), sy=std::sin(degrees[1]*radians_per_degree);
@@ -92,6 +108,10 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material) no
         flags|=storefront_glazing_material_marker|
             (*storefront<<storefront_glazing_family_shift);
     }
+    // Same family bits, disjoint texture domain: storefronts are untextured;
+    // photographic interiors require the dedicated atlas at encoded slice 127.
+    if(const auto room=photographic_interior_family(*material))
+        flags|=storefront_glazing_material_marker|(*room<<storefront_glazing_family_shift);
     if (material->name=="Architectural clear glazing" && material->texture.empty() &&
         material->alpha_mode==assets::AssetAlphaMode::Opaque)
         flags|=clear_glazing_material_marker;
@@ -135,7 +155,9 @@ bool resolve_texture_slots(const std::filesystem::path& root,
                     if (error != nullptr) *error="missing texture: "+requested;
                     return false;
                 }
-                if (slice>=127U) { fail(error,"building texture slice limit exceeded"); return false; }
+                if (slice>=255U || (slice>=127U && !photographic_interior_family(document.materials[material_index]))) {
+                    fail(error,"building texture slice limit exceeded");return false;
+                }
                 slots[material_index]=slice+1U;
                 found=true;
                 break;
@@ -162,6 +184,7 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const auto encoded=material_index<texture_slots.size()?texture_slots[material_index]:0U;
     const auto flags=material_flags(material,encoded);
     auto asset_flags=asset_material_flags(material);
+    if(encoded>127U)asset_flags|=photographic_texture_high_bit_marker;
     if (encoded >= 15U && encoded <= 22U) {
         // Window quads reset UVs to zero. Give each authored opening a stable
         // identity instead of synchronizing every room on the same facade.
@@ -184,7 +207,8 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     std::array<std::array<float,2>,4> uv{{{0,repeat_v},{repeat_u,repeat_v},{repeat_u,0},{0,0}}};
     // The runtime frontage basis reads +X right-to-left from outside +Z.
     // Photographic repeats hid that convention; lettering must face readers.
-    if (material && material->texture.starts_with("sign_"))
+    if (material && (material->texture.starts_with("sign_") ||
+        material->texture.starts_with("industrial_rooms_")))
         for (auto& coordinate:uv) coordinate[0]=1.0F-coordinate[0];
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<4U;++corner) {
@@ -249,6 +273,12 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     // Keep the exact exterior and aperture-facing reveal geometry in every
     // compile mode, including the compact/detail complementary pair.
     unsigned visible_faces=63U;
+    if(object.name=="Workshop rear photographic feature wall [face +Z]" &&
+        photographic_interior_family(document.materials[object.face_materials[0]])==2U)
+        visible_faces=1U;
+    if(object.name.starts_with("Industrial photographic rear wall [face +Z]") &&
+        photographic_interior_family(document.materials[object.face_materials[0]]).has_value())
+        visible_faces=1U;
     if(document.growable.theme=="japan" &&
         document.growable.use==assets::GrowableBuildingUse::Residential &&
         document.growable.density==assets::GrowableBuildingDensity::Low &&
@@ -304,6 +334,8 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                     object.name.ends_with(" [face -Y]") ? 5U :
                     object.name.ends_with(" [face +Z]") ? 0U :
                     object.name.ends_with(" [face -Z]") ? 1U :
+                    object.name.ends_with(" [face +X]") ? 3U :
+                    object.name.ends_with(" [face -X]") ? 2U :
                     face_distance(positive) >= face_distance(negative) ? positive : negative;
                 if (limits.facade_detail_only ? face == outward : face != outward) continue;
             } else if (limits.facade_detail_only) continue;
@@ -315,7 +347,8 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         const auto scale=document.materials[material_index].texture_scale_m;
         const auto& face_material=document.materials[material_index];
         const bool sign=face_material.texture.starts_with("sign_");
-        const bool storefront=storefront_glazing_family(face_material).has_value();
+        const bool storefront=storefront_glazing_family(face_material).has_value() ||
+            photographic_interior_family(face_material).has_value();
         if (!append_quad(mesh,document,texture_slots,material_index,transformed,
             sign||storefront ? 1.0F : dimensions[face][0]/scale,
             sign||storefront ? 1.0F : dimensions[face][1]/scale,limits,error)) return false;
@@ -597,7 +630,9 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
     // coordinates in the unused profile word; the VS decodes then clears it.
     // No per-house light buffers, extra vertices or scene-wide point lights.
     const bool cafe=document.provenance.starts_with("Metroplex Komorebi retro kissaten v5;");
-    if (document.mesh_path=="models/houses/two_tone_attic_refined.obj" || cafe) {
+    const bool workshop=document.provenance.starts_with("Metroplex industrial small v2; Repair Workshop;") &&
+        document.provenance.find("photographic room proof v1")!=std::string::npos;
+    if (document.mesh_path=="models/houses/two_tone_attic_refined.obj" || cafe || workshop) {
         const float angle=document.transform.orientation_degrees*radians_per_degree;
         const float c=std::cos(angle), sn=std::sin(angle);
         for (auto& v:generated.vertices) {
@@ -605,12 +640,28 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
             const float z=v.position[2]/document.transform.size;
             const std::array<float,3> local{x*c+z*sn,
                 (v.position[1]-document.transform.ground_offset)/document.transform.size,-x*sn+z*c};
-            v.road_profile=cafe?0x80000000U:0xc0000000U;
+            v.road_profile=workshop?0x40000000U:cafe?0x80000000U:0xc0000000U;
             for(unsigned axis=0;axis<3;++axis) {
                 const auto q=static_cast<std::uint32_t>(std::lround(std::clamp((local[axis]+8.F)/16.F,0.F,1.F)*1023.F));
                 v.road_profile|=q<<(axis*10U);
             }
-            v.asset_material|=reference_house_lighting_marker;
+            v.asset_material|=workshop?architectural_lighting_material_marker:reference_house_lighting_marker;
+        }
+    }
+    const int industrial=assets::industrial_interiors::document_ordinal(document);
+    if(industrial>=0) {
+        const float angle=document.transform.orientation_degrees*radians_per_degree;
+        const float c=std::cos(angle),sn=std::sin(angle);
+        for(auto& v:generated.vertices) {
+            const float x=v.position[0]/document.transform.size,z=v.position[2]/document.transform.size;
+            const std::array<float,3> local{x*c+z*sn,
+                (v.position[1]-document.transform.ground_offset)/document.transform.size,-x*sn+z*c};
+            v.road_profile=0x20000000U|(static_cast<std::uint32_t>(industrial)<<24U);
+            for(unsigned axis=0;axis<3;++axis) {
+                const auto q=static_cast<std::uint32_t>(std::lround(std::clamp((local[axis]+32.F)/64.F,0.F,1.F)*255.F));
+                v.road_profile|=q<<(axis*8U);
+            }
+            v.asset_material|=architectural_lighting_material_marker;
         }
     }
     output=std::move(generated);

@@ -8893,7 +8893,10 @@ void production_inspection_tests() {
     CHECK(display_building_name(shop_entity, "大町", &identity_catalog.assets()[59].document) == "ほしの");
     auto industry_entity = building;
     industry_entity.land_use = building::BuildingUse::Industrial;
-    CHECK(display_building_name(industry_entity, "大町", &identity_catalog.assets()[17].document) == "港倉庫");
+    const auto* legacy_warehouse=identity_catalog.resolve({identity_catalog.assets()[17].revision.id,1U});
+    CHECK(legacy_warehouse!=nullptr);
+    if(legacy_warehouse)CHECK(display_building_name(industry_entity, "大町", legacy_warehouse) == "港倉庫");
+    CHECK(!display_building_name(industry_entity, "大町", &identity_catalog.assets()[17].document).empty());
 
     transport::RoadSourceSegment segment{};
     segment.id = 11U; segment.profile = transport::RoadProfile::Arterial; segment.capacity = 1000.0;

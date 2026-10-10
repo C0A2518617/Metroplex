@@ -1,0 +1,13 @@
+name=Station Courtyard Residence
+slot=65
+revision=2
+objects=187
+materials=13
+near_vertices=41080
+compact_vertices=8556
+detail_vertices=32524
+far_vertices=7020
+near_triangles=20504
+far_triangles=3474
+width=24
+depth=24

@@ -17,7 +17,7 @@
 | 環境 WAV（`scripts/prepare_audio_assets.ps1`） | SFX（`scripts/generate_project_sfx.py`、`sfx/generated.manifest`） |
 | 例: `examples/asset_builder/` | フォールバック建物メッシュ |
 
-カタログをここに複製しない。件数はコード: 成長 82 件（基本 58 + 追加 24）は `engine/assets/growable_buildings.cpp` の `SeedDefinition`。施設メッシュは `civic_facility_render.cpp` / `utility_facility_render.cpp`。連絡シート画像は `docs/model_catalog/images/`。専門的な制作メモは `references/production_guides/` にあるが、現行仕様の根拠にはしない。
+カタログをここに複製しない。成長建物は91件（住宅25・商業29・オフィス23・工業14）。正本は `engine/assets/growable_buildings.cpp` の基本定義と追加・改修文書。施設メッシュは `civic_facility_render.cpp` / `utility_facility_render.cpp`。連絡シート画像は `docs/model_catalog/images/`。専門的な制作メモは `references/production_guides/` にあるが、現行仕様の根拠にはしない。
 
 ## フォーマット
 

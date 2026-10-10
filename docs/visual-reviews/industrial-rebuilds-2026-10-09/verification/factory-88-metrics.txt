@@ -1,0 +1,13 @@
+name=Urban Printing Works
+slot=88
+revision=1
+objects=156
+materials=11
+near_vertices=5512
+compact_vertices=2712
+detail_vertices=2800
+far_vertices=3672
+near_triangles=2692
+far_triangles=1836
+width=18
+depth=22

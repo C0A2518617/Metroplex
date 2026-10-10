@@ -488,7 +488,7 @@ int main(int argc,char** argv) try {
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/new-photo-houses-review";
     std::filesystem::create_directories(output);
     assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
-    check(catalog.size()==84,"catalog size 84");
+    check(catalog.size()==91,"catalog size 91");
 
     test_colonnade_wave_villa(root,output,catalog);
     test_ochre_louver_house(root,output,catalog);

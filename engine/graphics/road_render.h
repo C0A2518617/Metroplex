@@ -44,11 +44,24 @@ inline constexpr std::uint32_t data_overlay_material_marker = 1U << 28U;
 inline constexpr std::uint32_t foliage_normal_material_marker = 1U << 27U;
 // Asset-preview-only opaque storefront glazing metadata. Bits 23--25 are
 // unused by authored building alpha/schedule/opening fields; consumers must
-// gate on the marker before decoding the two-bit family.
+// gate on the marker before decoding the two-bit family. Encoded texture 127
+// reuses this field for office/workshop/rear-wall photographic rooms; texture 0
+// retains the existing storefront meaning.
 inline constexpr std::uint32_t storefront_glazing_material_marker = 1U << 23U;
 inline constexpr std::uint32_t storefront_glazing_family_shift = 24U;
 inline constexpr std::uint32_t storefront_glazing_family_mask = 3U <<
     storefront_glazing_family_shift;
+// Photographic materials alone extend the texture number to eight bits. The
+// discriminator is bit 23 + bit 7, with clear-glazing bit 30 absent. Legacy
+// window hashes also use bit 7 but never bit 23; clear glazing has bit 30.
+inline constexpr std::uint32_t photographic_texture_high_bit_marker=1U<<7U;
+inline constexpr std::uint32_t authored_texture_index(const RoadRenderVertex& vertex) noexcept {
+    const auto low=(vertex.road_flags>>24U)&127U;
+    const bool extended=(vertex.asset_material&storefront_glazing_material_marker)!=0U &&
+        (vertex.asset_material&photographic_texture_high_bit_marker)!=0U &&
+        (vertex.asset_material&(1U<<30U))==0U;
+    return low|(extended?128U:0U);
+}
 // Standalone bit 25 (without storefront bit 23) retains reference-house local
 // coordinates in road_profile with top bits 11; the cafe uses 10. VS clears
 // profile before shading. Both preserve 30 bits of local metre coordinates.

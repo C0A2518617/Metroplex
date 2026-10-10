@@ -8,6 +8,8 @@
 #include "engine/graphics/broadleaf_tree.h"
 #include "engine/graphics/street_lighting.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/residential_rebuilds.h"
+#include "engine/assets/industrial_rebuilds.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include <cstring>
@@ -399,8 +401,21 @@ int main() {
         for(unsigned id=1;id<=5;++id) require(materials[id]>0,"all five materials reach live actor mesh");
         const auto assets=assets::make_builtin_growable_buildings();
         assets::GrowableBuildingCatalog building_revisions;building_revisions.reset_to_builtins();
-        require(assets.size()==84 && building_revisions.size()==84,"append-only catalogue has84 selectable entries");
+        require(assets.size()==91 && building_revisions.size()==91,"append-only catalogue has91 selectable entries");
         auto geometry_assets=assets;
+        geometry_assets.resize(84);
+        for(const auto slot:metroplex::assets::industrial_rebuilds::replaced_indices) {
+            const metroplex::assets::AssetRevision old{assets[slot].revision.id,1};
+            const auto* archived=building_revisions.resolve(old);
+            require(archived!=nullptr,"industrial revision 1 remains resolvable");
+            geometry_assets[slot]={old,*archived};
+        }
+        for(const auto slot:metroplex::assets::residential_rebuilds::indices) {
+            const metroplex::assets::AssetRevision old{assets[slot].revision.id,1};
+            const auto* archived=building_revisions.resolve(old);
+            require(archived!=nullptr,"original residential reference geometry remains resolvable");
+            geometry_assets[slot]={old,*archived};
+        }
         // Keep the exact legacy roof UV, aperture and reference-taxonomy
         // regressions alive for revision1 buildings already present in saves.
         // Compile the first photo geometry (revision2) alongside its palette

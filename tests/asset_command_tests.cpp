@@ -1,5 +1,7 @@
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/residential_rebuilds.h"
+#include "engine/assets/industrial_rebuilds.h"
 #include "tools/asset_cli/export_builtin.h"
 
 #include <algorithm>
@@ -175,7 +177,7 @@ int main() {
 
     GrowableBuildingCatalog growables;
     growables.reset_to_builtins();
-    CHECK(growables.size() == 84U);
+    CHECK(growables.size() == 91U);
     CHECK(!metroplex::asset_cli::editable_builtin(growables, growables.size()));
     for (std::size_t index = 73U; index <= 80U; ++index) {
         const auto& original = growables.assets()[index];
@@ -279,7 +281,8 @@ int main() {
         const bool replaced_house=index==1U || index==37U || index==38U || index==43U;
         const bool photo_v2_house=index==0U || index==2U || index==36U;
         const bool revised_estate=index==3U || index==4U;
-        CHECK(asset.revision.revision == (replaced_house || revised_estate?3U:photo_v2_house?2U:1U) && validate(asset.document, &error));
+        const bool revised_residence=residential_rebuilds::owns_lot(asset.document) || (industrial_rebuilds::owns_lot(asset.document) && index<84);
+        CHECK(asset.revision.revision == (index==15U?4U:industrial_rebuilds::contains(index)?(index<84U?3U:2U):replaced_house || revised_estate?3U:photo_v2_house || revised_residence?2U:1U) && validate(asset.document, &error));
         const auto use = asset.document.growable.use == GrowableBuildingUse::Residential ? 0U :
             asset.document.growable.use == GrowableBuildingUse::Commercial ? 1U :
             asset.document.growable.use == GrowableBuildingUse::Industrial ? 2U : 3U;
@@ -367,12 +370,17 @@ int main() {
         CHECK(calm>640U && calm<960U);
     }
     // Broad, shallow sites must select a fitting street wall, not a narrow
-    // tower that only fits the depth. This also checks all new use families.
+    // tower that only fits the depth. Completed apartment sites require their
+    // whole authored reservation and must reject this undersized parcel.
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office,
             GrowableBuildingUse::Residential}) {
         for (std::uint64_t seed = 0; seed < 32; ++seed) {
             const auto choice = growables.select(use, GrowableBuildingDensity::Medium,
                 2U, 14.0F, 10.0F, seed);
+            if(use==GrowableBuildingUse::Residential) {
+                CHECK(!choice.has_value());
+                continue;
+            }
             CHECK(choice.has_value());
             const auto& metadata = growables.resolve(choice->revision)->growable;
             CHECK(metadata.footprint_width * metadata.footprint_depth *

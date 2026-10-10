@@ -125,3 +125,20 @@ texture|123|japan_house_refine_siding_charcoal_v01|japan_house_refine_siding_cha
 texture|124|japan_house_refine_door_oak_v01|japan_house_refine_door_oak_v01.png|BaseColor|OpenAI|Sol built-in ImageGen 2026-10-06; prompt sidecar; 1m repeat|project-generated
 texture|125|cafe_refine_walnut_v01|cafe_refine_walnut_v01.png|BaseColor|OpenAI|Sol built-in ImageGen 2026-10-06; prompt sidecar|project-generated
 texture|126|cafe_refine_floor_v01|cafe_refine_floor_v01.png|BaseColor|OpenAI|Sol built-in ImageGen 2026-10-06; prompt sidecar|project-generated
+texture|127|industrial_workshop_interior_daynight_v01|industrial_workshop_interior_daynight_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; office-workshop day-night 2x2 atlas; prompt sidecar|project-generated
+texture|128|industrial_workshop_rooms_a_v02|industrial_workshop_rooms_a_v02.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; accounting and lathe day-night; prompt sidecar|project-generated
+texture|129|industrial_workshop_rooms_b_v02|industrial_workshop_rooms_b_v02.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; drafting and assembly day-night; prompt sidecar|project-generated
+texture|130|industrial_workshop_rooms_c_v02|industrial_workshop_rooms_c_v02.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; meeting and parts-store day-night; prompt sidecar|project-generated
+texture|131|industrial_rooms_fabrication_v01|industrial_rooms_fabrication_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|132|industrial_rooms_warehouse_v01|industrial_rooms_warehouse_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|133|industrial_rooms_assembly_v01|industrial_rooms_assembly_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|134|industrial_rooms_freight_v01|industrial_rooms_freight_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|135|industrial_rooms_foundry_v01|industrial_rooms_foundry_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|136|industrial_rooms_automation_v01|industrial_rooms_automation_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|137|industrial_rooms_textile_v01|industrial_rooms_textile_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|138|industrial_rooms_food_v01|industrial_rooms_food_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|139|industrial_rooms_coldstore_v01|industrial_rooms_coldstore_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|140|industrial_rooms_timber_v01|industrial_rooms_timber_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|141|industrial_rooms_printing_v01|industrial_rooms_printing_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|142|industrial_rooms_coatings_v01|industrial_rooms_coatings_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|143|industrial_rooms_recovery_v01|industrial_rooms_recovery_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated

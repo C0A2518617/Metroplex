@@ -1,0 +1,13 @@
+name=Assembly Works
+slot=18
+revision=2
+objects=169
+materials=11
+near_vertices=5016
+compact_vertices=2676
+detail_vertices=2340
+far_vertices=3144
+near_triangles=2508
+far_triangles=1572
+width=24
+depth=26

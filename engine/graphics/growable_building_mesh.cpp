@@ -529,7 +529,7 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
                 vertex.road_flags=(vertex.road_flags&~(0x7fU<<24U))|
                     ((generic_storefront_texture&0x7fU)<<24U);
             }
-            const auto texture_id = (vertex.road_flags >> 24U) & 0x7fU;
+            const auto texture_id = authored_texture_index(vertex);
             if (!explicit_appearance) {
                 const auto material_color = authored_building_material_color(
                     {vertex.color[0], vertex.color[1], vertex.color[2]}, texture_id,
@@ -768,6 +768,25 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             (document.growable.footprint_width-.04F)*scale,foundation_depth+.02F,
             (document.growable.footprint_depth-.04F)*scale,
             {.40F,.41F,.39F,1},authored_material_flags(.03F,.90F));
+        // A complete factory owns its yard and equipment. Only the foundry's
+        // authored exhaust outlet emits the existing occupancy-driven plume;
+        // no random roof stack is added to clean assembly/food/printing halls.
+        if(completed && layer!=LotDressingLayer::PermanentGround && industrial_activity.band &&
+            assets::industrial_rebuilds::index(document)==20) {
+            const auto outlet=std::find_if(document.objects.begin(),document.objects.end(),
+                [](const auto& o){return o.name=="Baghouse rain cowl";});
+            if(outlet!=document.objects.end() && mesh.vertices.size()+48U<=maximum_vertices && mesh.indices.size()+72U<=maximum_indices) {
+                const auto cs=static_cast<float>(std::cos(parcel.footprint.rotation));
+                const auto sn=static_cast<float>(std::sin(parcel.footprint.rotation));
+                const float x=outlet->position[0]*scale,z=outlet->position[2]*scale;
+                append_industrial_smoke(mesh,
+                    static_cast<float>(parcel.footprint.center_x)+cs*x-sn*z,
+                    ground_height+(outlet->position[1]+outlet->dimensions[1]*.5F+.01F)*scale,
+                    static_cast<float>(parcel.footprint.center_z)+sn*x+cs*z,
+                    static_cast<std::uint32_t>(seed),industrial_activity.plume_count);
+                if(phase2_metrics)phase2_metrics->industrial_exhaust_props+=industrial_activity.plume_count;
+            }
+        }
         return; // completed site or construction proxy owns its bounded entries
     }
     if(assets::piloti_house::owns_lot(document) && completed) {

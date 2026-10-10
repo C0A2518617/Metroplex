@@ -1,0 +1,13 @@
+name=Skyline Apartments
+slot=7
+revision=2
+objects=177
+materials=13
+near_vertices=37776
+compact_vertices=3784
+detail_vertices=33992
+far_vertices=4540
+near_triangles=18888
+far_triangles=2270
+width=20
+depth=16

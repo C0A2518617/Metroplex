@@ -66,7 +66,7 @@ int main(int argc,char** argv)try {
     const std::filesystem::path root=argv[1],output=argc==3?argv[2]:"out/kawara-house-review";
     std::filesystem::create_directories(output);
     assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();
-    check(catalog.size()==84,"replacement preserves catalog size");
+    check(catalog.size()==91,"catalog includes seven new industrial sites");
     const auto& a=catalog.assets()[0];
     check(a.revision.id==assets::photo_house_0::id() && a.revision.revision==2 && a.document.revision==0,"same UUID, published revision2, editable revision0");
     const auto* old=catalog.resolve({a.revision.id,1});

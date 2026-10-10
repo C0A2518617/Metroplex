@@ -1,4 +1,6 @@
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/residential_rebuilds.h"
+#include "engine/assets/industrial_rebuilds.h"
 #include "engine/assets/kansa_building_rebuild.h"
 #include "engine/assets/urban_architectural_expression.h"
 #include "engine/graphics/asset_preview.h"
@@ -54,7 +56,7 @@ int main() {
     try {
         using namespace metroplex;
         auto catalog=assets::make_builtin_growable_buildings();
-        require(catalog.size()==84,"catalog remains append-only");
+        require(catalog.size()==91,"catalog remains append-only");
         assets::GrowableBuildingCatalog revisions;revisions.reset_to_builtins();
         std::size_t wall_condensers=0,street_sleeves=0,header_tanks=0;
         for (const auto& asset:catalog) {
@@ -153,7 +155,19 @@ int main() {
             const bool replaced_house=i==1U || i==37U || i==38U || i==43U;
             const bool photo_v2_house=i==0U || i==2U || i==36U;
             const bool revised_estate=i==3U || i==4U;
-            require(catalog[i].revision.revision==(photo_v2_house?2U:replaced_house || revised_estate?3U:1U),"expected immutable published revision");
+            const bool industrial=assets::industrial_rebuilds::owns_lot(d);
+            if(industrial && i>=84) {require(catalog[i].revision.revision==2,"photographic industrial revision 2");continue;}
+            const bool revised_residence=assets::residential_rebuilds::owns_lot(d) || industrial;
+            require(catalog[i].revision.revision==(i==15U?4U:industrial?3U:photo_v2_house || revised_residence?2U:replaced_house || revised_estate?3U:1U),"expected immutable published revision");
+            if(revised_residence) {
+                const auto* previous=revisions.resolve({d.id,1});
+                require(previous!=nullptr,"residential replacement retains original archive");
+                // The tests below assert the original Kansa/urban-block parts;
+                // preserve that saved-geometry coverage. New plans are checked
+                // by metroplex_residential_rebuild_review.
+                catalog[i]={{previous->id,1},*previous};
+                continue;
+            }
             if(revised_estate)for(const std::uint64_t revision:{1U,2U})
                 require(revisions.resolve({d.id,revision})!=nullptr,"estate retains both historical revisions");
             if(photo_v2_house) {
@@ -330,7 +344,13 @@ int main() {
                 const auto level=density==assets::GrowableBuildingDensity::Low ? 1U :
                     density==assets::GrowableBuildingDensity::Medium ? 2U : 3U;
                 for(unsigned seed=0;seed<64;++seed) {
-                    const auto binding=selector.select(use,density,static_cast<std::uint8_t>(level),16,12,seed);
+                    // Completed apartment sites retain their authored metre scale
+                    // and require a parcel large enough for the entire site.
+                    const bool apartment=use==assets::GrowableBuildingUse::Residential &&
+                        density!=assets::GrowableBuildingDensity::Low;
+                    const bool industrial=use==assets::GrowableBuildingUse::Industrial;
+                    const auto binding=selector.select(use,density,static_cast<std::uint8_t>(level),
+                        industrial?32.F:apartment?28.F:16.F,industrial?28.F:apartment?24.F:12.F,seed);
                     require(binding.has_value(),"city lot selects an asset");
                     const auto* d=selector.resolve(binding->revision);
                     require(d!=nullptr,"selected published revision resolves");

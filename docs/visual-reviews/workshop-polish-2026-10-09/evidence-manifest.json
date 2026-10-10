@@ -1,0 +1,544 @@
+{
+  "specimen": "Repair Workshop / slot 15",
+  "before_revision": 3,
+  "after_revision": 4,
+  "backend": "DX12 / web-ui-release",
+  "capture_resolution": [
+    1920,
+    1080
+  ],
+  "comparison_processing": "Same fixed crop and Lanczos resize for both sides; no colour/exposure edits",
+  "camera": "quality-audit-fit; original appearance; estate front/rear or house-eye as recorded",
+  "texture": {
+    "generation": "built-in ImageGen",
+    "origins": {
+      "a": {
+        "generation_output": "C:\\Users\\toru3700X\\.codex\\generated_images\\01a11faa-0fab-7a62-b844-e333ecce9227\\exec-af9ac8a0-8e9a-4327-b606-247452defd3a.png",
+        "sha256": "E785147A4CB52610EF4564C9D927F4F79E7135E05795B4E45FA9161C5990DE63"
+      },
+      "b": {
+        "generation_output": "C:\\Users\\toru3700X\\.codex\\generated_images\\01a11faa-0fab-7a62-b844-e333ecce9227\\exec-fe86068b-410d-4a9c-9712-c3264a2a9664.png",
+        "sha256": "B14B05B560D8BD2BDD9462D3C5C9BEF9FE0562281D8350496A03F2379C303CBB"
+      },
+      "c": {
+        "generation_output": "C:\\Users\\toru3700X\\.codex\\generated_images\\01a11faa-0fab-7a62-b844-e333ecce9227\\exec-b9bb6701-473b-4e91-961d-9d8beab535fd.png",
+        "sha256": "D1E4F19C8E05866A5044A1490C3A5E7106D1A28BA6C18A3637C1A064EFFCFB14"
+      }
+    },
+    "size": [
+      1254,
+      1254
+    ],
+    "layout": "office/workshop columns, day/night rows",
+    "gpu_size": [
+      512,
+      512
+    ],
+    "extra_gpu_bytes_including_mips": 4194300,
+    "new_atlases": 3
+  },
+  "source_files": {
+    "engine/assets/industrial_small.cpp": "0D1EC2DC63B2C9F501DBB4CAABF69EC4BF0ABCBC46FE8CC0C9912D314A719DE3",
+    "engine/assets/industrial_small.h": "D8CF8A33A59A8466B2FF07FC027C49A6D30F1F423296176E10019C93BE36957F",
+    "engine/assets/growable_buildings.cpp": "C901623B5707839451F91FBBB5B2C7572C50ED14D3153DAF811E3D3CA611FA5C",
+    "engine/graphics/asset_preview.cpp": "86CE3FE12B41804D6B3F50D6A91F4B34BE9C3F4013DD390FE710D5391EEFB0CF",
+    "engine/graphics/road_render.h": "08BEC740FBAF5C0F4D29A3ECCE310C28AD41570E41F878DF0E7275744D64614A",
+    "engine/graphics/street_lighting.h": "71C4D70E54C4A6BAB66B998620A803BC313ED41B26C4815E848173145C34C36F",
+    "shaders/basic.hlsl": "858F0D0480292FAD7778A80228AC197115F022C92983E5C57B864EF7785FAAE3",
+    "shaders/reference_workshop_lighting.hlsli": "64D2ACACEF0611D1DBA1086FA444D054F98FD52923CDC7FE0DB642ED245BA2A6",
+    "cmake/MetroplexShaders.cmake": "5E74911AC1159473DB4B774B82870B6C8BC361E6C81546E16660427BE208BAA2",
+    "tools/industrial_rebuild_review.cpp": "E4CD10C622E2474B6908E386F4E43683FB4B068199D10B76F8E9049F580A07B4",
+    "tests/asset_preview_tests.cpp": "E002F7CE786D9ECC77729F288A7C1F6B9EF717FADC3AA7A566F0A5CC8191C7B2",
+    "tests/asset_command_tests.cpp": "269EC3A3C68F64E96CDF095B07D3B72074DA0AF73143EE8BF536ECAC67D13AA4",
+    "tests/kansa_building_rebuild_tests.cpp": "A49B8B6472F84796A8B24DDE5AC2203AE64D7D9F152CD19F9750797C4A19F2AE",
+    "assets_source/textures/buildings/textures.manifest": "9B1345C6DC9F1AC3E3531521CB9BF8710FB7B196B3F9B1FAB7701B57EBD1EB58",
+    "assets_source/textures/buildings/industrial_workshop_interior_daynight_v01.png": "FDDF3754E66674B8764C706F1B1EE0446FCFFD30D3B06CBB0D33AF95A06632A8",
+    "assets_source/textures/buildings/industrial_workshop_interior_daynight_v01.prompt.txt": "7E14A0DC749AD930A50F60991526497DDF21F65499135585B324FF3BFABC938D",
+    "assets_source/projects/buildings/repair-workshop.massetproj": "964B89BB146EE25C8617E383F04BF614A4176B8C6E0B5470734B6BC37434974F",
+    "assets_source/projects/buildings/archive/repair-workshop-revision2.massetproj": "357A4B176A832E81B3B532BC4DF3FE5E8F9E66DD225F122CE21A7E120918A8E4",
+    "scripts/capture_workshop_interior_proof.ps1": "A7D9946038ED02F51A5426603212EEBE05474A5A99417B90780375EEC0EA0CCD",
+    "scripts/review_workshop_polish.py": "570585B6B596892BDDC7F7DCC59DBE6468538F243470F664404355AA6F6EB018",
+    "assets_source/projects/buildings/archive/repair-workshop-revision3.massetproj": "1F56477BE3D22C9658FE7FC1FBB9941C37046445F7298238D44E95839AB083C7",
+    "engine/graphics/growable_building_mesh.cpp": "956E402BC7606990D8095B4ED5975C436AE22EB6E895BFC15F9C8A5363F967BE",
+    "docs/workshop_polish.md": "E5423CDDE790CEF387DD977522AD2B1238C617380FD9DD5A461BBBE20858DAD0",
+    "out/dev-check/build-20261009T135340Z-2a6771ca.log": "0C7B73139200E8F12B2DFD6A28C8FFEB5D43E833CCBB3019C5ADFC2AFCA96D6F",
+    "out/dev-check/build-20261009T135340Z-2a6771ca.log.summary.json": "589CF7C2D0FC418D5E4CF4D427411D36E47A3C33A00F55828D59B3FC818822C5",
+    "out/dev-check/workshop-polish-related-final.log": "72B88A5CED1F280CBD10DC63A80F8D4210C7BF970CE6353C3A49F8F70F9C8685",
+    "build/web-ui-release/out/industrial-rebuild-review/factory-15-metrics.txt": "917BF38FF68C6F5C0BF80A9F14823C243F9316170537B78773A00F691BA24A1F",
+    "assets_source/textures/buildings/industrial_workshop_rooms_a_v02.png": "E785147A4CB52610EF4564C9D927F4F79E7135E05795B4E45FA9161C5990DE63",
+    "assets_source/textures/buildings/industrial_workshop_rooms_a_v02.prompt.txt": "CDEA57A77CDBE5E81A49469DEBFCE6DD295EE4DFF652E88BA173DD557B640F2B",
+    "assets_source/textures/buildings/industrial_workshop_rooms_b_v02.png": "B14B05B560D8BD2BDD9462D3C5C9BEF9FE0562281D8350496A03F2379C303CBB",
+    "assets_source/textures/buildings/industrial_workshop_rooms_b_v02.prompt.txt": "CD29FE50CACFDF427AEB8C1E83633FF4B9A8CCDF9A0FEDF7D60415D43DE8826A",
+    "assets_source/textures/buildings/industrial_workshop_rooms_c_v02.png": "D1E4F19C8E05866A5044A1490C3A5E7106D1A28BA6C18A3637C1A064EFFCFB14",
+    "assets_source/textures/buildings/industrial_workshop_rooms_c_v02.prompt.txt": "AE15E8252C1EC37F89447881E5C1C17A84B27F13314E37D32B8C012F43E227AE"
+  },
+  "comparison_files": {
+    "additional-angles.jpg": "D1A992A2160AE1E859DEDFEC55A5CD43DD75AD06B9D96E1750F8194733EDA48E",
+    "comparison.jpg": "F2FEA486F6AB7A9426BD439F2AFE8C40AC1F3819C674DEAFE058B7C327ADD5B0",
+    "front-comparison.jpg": "10707924BC5D74CD1B7CAAF78B017A80F64251722BDCCED8F9B285BA732358CA",
+    "rear-and-closed.jpg": "F6E1D6836AD498B1798D002EAE4AE8D425F0750532520527085C43F4DA5BCB49",
+    "street-comparison.jpg": "232CA689621D1DF454290110EB09705397B3EC38817C0F6168954D991672F800"
+  },
+  "captures": {
+    "before": {
+      "revision": 3,
+      "slot": 15,
+      "phase": "before",
+      "executable": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\baseline\\metroplex.exe",
+      "executable_sha256": "99B97C680F36476E23D241C23CD6AB291B42F0A26106597B7F9562B3F12F08D6",
+      "captures": [
+        {
+          "sha256": "38C6BB7176B8BF933E557583E0E6E41D17E10139D947267310D50CED17F50B93",
+          "view": "three-quarter-day",
+          "camera": "three-quarter",
+          "hour": 12,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\three-quarter-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\three-quarter-day.png"
+        },
+        {
+          "sha256": "C4A7D4A039DF382FE858325138E75577D45E65D771E78381F7803A79A052B106",
+          "view": "three-quarter-night",
+          "camera": "three-quarter",
+          "hour": 21,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\three-quarter-night\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=21"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\three-quarter-night.png"
+        },
+        {
+          "sha256": "EA6FA3F7A7FDDA513AEF669078AD5A052421D97F07B968802437D7396259FC69",
+          "view": "front-day",
+          "camera": "front",
+          "hour": 12,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\front-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-estate-view=front"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\front-day.png"
+        },
+        {
+          "sha256": "79540D0AE8150239CAFF35BD6DB6A8D950B7F0C379D5336720C424D6C1A3A5DE",
+          "view": "front-night",
+          "camera": "front",
+          "hour": 21,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\front-night\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=21",
+            "--quality-estate-view=front"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\front-night.png"
+        },
+        {
+          "sha256": "B72222609E1C24355832E9AAC5C1A2B9EC8B3049AFD65C9AEBCDC9A355643706",
+          "view": "street-day",
+          "camera": "street",
+          "hour": 12,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\street-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-house-eye"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\street-day.png"
+        },
+        {
+          "sha256": "8532EAC5CB87C582EEDDEAAF2E399DE6AB25201AB3622651AEEE979DFD5C89D3",
+          "view": "street-night",
+          "camera": "street",
+          "hour": 21,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\street-night\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=21",
+            "--quality-house-eye"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\street-night.png"
+        },
+        {
+          "sha256": "18FF1FC909FB77EC2C8578D1537ADC150AA2114AA726CE260DFCBE1470F9405E",
+          "view": "rear-day",
+          "camera": "rear",
+          "hour": 12,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\rear-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-estate-view=rear"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\rear-day.png"
+        },
+        {
+          "sha256": "597D5EDC5FE3C2BA7F325FFF223FE0E854317CFCCBC92010F22FBEFFF1B3571A",
+          "view": "three-quarter-closed",
+          "camera": "three-quarter",
+          "hour": 2,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\three-quarter-closed\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=2"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\three-quarter-closed.png"
+        },
+        {
+          "sha256": "686A411C2E0556F87A0AF959516CD0DC172B74F54237FA3FEB1FC4C666533FD9",
+          "view": "left-day",
+          "camera": "left",
+          "hour": 12,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\left-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-estate-view=left"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\left-day.png"
+        },
+        {
+          "sha256": "5DB3EE09FCC6C2EAB99554834C75A4EFDEBF7733D599870021B5257A6BD555ED",
+          "view": "right-day",
+          "camera": "right",
+          "hour": 12,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\right-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-estate-view=right"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\right-day.png"
+        },
+        {
+          "sha256": "BB26DE48123AF3C211D0059A33C0E91B736A1CF268D853C8F2B61B1AB0E3737C",
+          "view": "roof-day",
+          "camera": "roof",
+          "hour": 12,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\roof-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-estate-view=roof"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\roof-day.png"
+        },
+        {
+          "sha256": "4F8723C6309D7DF857F0E71B2F5F052E13B2CF81F001A72709B1F94982F25F75",
+          "view": "rear-night",
+          "camera": "rear",
+          "hour": 21,
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\rear-night\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=21",
+            "--quality-estate-view=rear"
+          ],
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\before\\rear-night.png"
+        }
+      ],
+      "shaders": {
+        "foliage_depth_ps.cso": "0BCAF89C5B22C29B473D4A453D8FACBC36BC493E26B885A7A2C33AF26EAD22B4",
+        "ui_vs.cso": "2ACB3FA4B29955DC9183AFA7291D237300804E8BC47EBEEA159C051AF9BF8372",
+        "building_ps.cso": "37A904D03B7BAF3DA2689B89F1AA6CE7DAA8F871746D08808697C374E8AFB850",
+        "opaque_overlay_ps.cso": "D5361BBC608B9F089A8372AE14D89C39F41D3B5EDCEE3CDF0564A3FC966F0855",
+        "basic_ps.cso": "B3065BEBC5ADC07BDC1B19386496C529258DC0FAFABD496FB43E7F5F00997E12",
+        "basic_vs.cso": "FC52BAF9DB902C96682FCCC38D3E5183C5AADB2A8D054110D82DFE3BD671AC52",
+        "post_process_vs.cso": "C381192F0BE4901EB8F0BECE926F281BDBE0A2683E3058DF84232D6F3E43894D",
+        "opaque_overlay_depth_ps.cso": "E27FD221B8BDF6BFD92FCADDE5505E9EF89D87774509704A996B8394E91D6AB6",
+        "road_actor_vs.cso": "65EA097C64ABA22BF4AD2D067EEBB2D8915906828628758110649EDC9FEF64F6",
+        "photo_bokeh_ps.cso": "B66ABBA7A15AC9946E064059F0649B433D345EF30DFD4F8770DE2B8387320EBB",
+        "terrain_ps.cso": "70DA7FC5793C25A6D377F6A7309F7FC42EBE73FA4C4B1F693480364D657344BB",
+        "tone_map_ps.cso": "614E5FA6AF998CF97C2EE70A23883BA4270389496088202CF191444188414E76",
+        "ssao_ps.cso": "AF303BED202581E190F78B559A9EE2C4B5BCB68C389F9FD2C5B5B8CEDA5A92F1",
+        "bloom_extract_ps.cso": "74F8CB5EBAC1CDACCBF8D3A9604982712EC55ED2A23C4FB9D86750BA4C1EA398",
+        "foliage_transition_ps.cso": "077049246CEA818F524281AB37180DDEBD04E7AFAEC834CB62DD97A3ECA791C5",
+        "road_actor_instanced_vs.cso": "CF42D5599609B179BA31C3DC6C01401705DE04322DA0104F4E86F6DFBB134622",
+        "transparent_overlay_ps.cso": "C9D7C396E69FE80C595E60687DEA98FC90AEBB81F151640E69312D61615FE650",
+        "terrain_vs.cso": "04A1AF15F30F063AFBBD7883E90124641A803A2680503D43150C25CCD4B6FC75",
+        "bloom_downsample_ps.cso": "F5A5708347EF548F84D5A8ADC5AB5DAA602892016C229839B9876BCCD3EB66CC",
+        "foliage_instanced_vs.cso": "DEB9D930AB3353E92D7D81A20692C5EAC8168167A4B082EC9D5A5A4B9C6ABD0A",
+        "photo_prepare_ps.cso": "78035EDD6A8542C710546C0F38E1C869D4B532362A9047F3DC5EB669BA625FF9",
+        "temporal_ps.cso": "BDFE1485FB24FECAE7AC8A95344BF8C5A398C327ECC152079C5C1929C742C386",
+        "terrain_shadow_ps.cso": "009CD15F3FCF9B1374A7A5098DCC7DD14ADC7013B13F37F1D186D2F7660DAF93",
+        "authored_opaque_ps.cso": "E5606B9D519684B32735B9466C52CC4ED0F1E80E87102E7DF7450C4158B91959",
+        "building_vs.cso": "139E83517F7887472E2F555879B985A60C96593048736C457C920789F2D4F679",
+        "ui_ps.cso": "481D49FF895CB85A0AA23B24327422660CA371F5BE62B154D0C6891441B6A1F6"
+      },
+      "build": "web-ui-release"
+    },
+    "after": {
+      "build": "web-ui-release",
+      "revision": 4,
+      "phase": "after",
+      "captures": [
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\three-quarter-day.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\three-quarter-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12"
+          ],
+          "hour": 12,
+          "sha256": "3438F76A45F01C8A530673CB8CADC97B522C61C15E18555921974515D39D5AF8",
+          "view": "three-quarter-day",
+          "camera": "three-quarter"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\three-quarter-night.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\three-quarter-night\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=21"
+          ],
+          "hour": 21,
+          "sha256": "AA85AEC1124BC52A9FD8E0858256D4C7A0558E1979E9941A64F5921B1019EE3B",
+          "view": "three-quarter-night",
+          "camera": "three-quarter"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\front-day.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\front-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-estate-view=front"
+          ],
+          "hour": 12,
+          "sha256": "5696330661D440EA7F29285A519C3A154DE3BDF669AE15627A3D853EFA85344A",
+          "view": "front-day",
+          "camera": "front"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\front-night.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\front-night\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=21",
+            "--quality-estate-view=front"
+          ],
+          "hour": 21,
+          "sha256": "AD8544C464BCCC28EF9D0EFF00ADE1A5BA44D565C4F5CAAF8FF8C8457CFA3FC3",
+          "view": "front-night",
+          "camera": "front"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\street-day.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\street-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-house-eye"
+          ],
+          "hour": 12,
+          "sha256": "153DA82937352F1630290F36F01B3898EC113D0833A567ABCB68647EE5FDF500",
+          "view": "street-day",
+          "camera": "street"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\street-night.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\street-night\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=21",
+            "--quality-house-eye"
+          ],
+          "hour": 21,
+          "sha256": "9C85CA3E70CF289ACC93D293BC5D5490AA854D914ECFE7435B45E4C58F30C5AD",
+          "view": "street-night",
+          "camera": "street"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\rear-day.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\rear-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-estate-view=rear"
+          ],
+          "hour": 12,
+          "sha256": "EEBFE4F745D7557BCF0C65835D3E3D38ABD5B73836ECC95778E6C66EDB67FAAF",
+          "view": "rear-day",
+          "camera": "rear"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\three-quarter-closed.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\three-quarter-closed\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=2"
+          ],
+          "hour": 2,
+          "sha256": "7FEC4F3A42EAE04457885C04E22826485A1FA3D4F92EE6C50974EB471D3605A7",
+          "view": "three-quarter-closed",
+          "camera": "three-quarter"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\left-day.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\left-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-estate-view=left"
+          ],
+          "hour": 12,
+          "sha256": "72D7ACB7DD6AAE18FAD5A45E79348AA1957A656892C447265F5D5F5C3E412EF2",
+          "view": "left-day",
+          "camera": "left"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\right-day.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\right-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-estate-view=right"
+          ],
+          "hour": 12,
+          "sha256": "6AA02D93CF33B3F53E3F260910E482E1FBCB109F0089F7386EF906B3E5136E88",
+          "view": "right-day",
+          "camera": "right"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\roof-day.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\roof-day\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=12",
+            "--quality-estate-view=roof"
+          ],
+          "hour": 12,
+          "sha256": "E86820B1F30F4C918AF9F096E97648E2892D16B094272297E2F147B54EAC9986",
+          "view": "roof-day",
+          "camera": "roof"
+        },
+        {
+          "file": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\rear-night.png",
+          "arguments": [
+            "--asset-utility-capture=\"C:\\Users\\toru3700X\\Desktop\\Metroplex\\out\\visual-reviews\\workshop-polish\\after\\rear-night\"",
+            "--quality-kind=growable",
+            "--quality-index=15",
+            "--quality-audit-fit",
+            "--quality-appearance=original",
+            "--time-of-day=21",
+            "--quality-estate-view=rear"
+          ],
+          "hour": 21,
+          "sha256": "C5B52A889CD756F07F1522721FB30832F3C528EF8913902AD89F715BF3AB35BC",
+          "view": "rear-night",
+          "camera": "rear"
+        }
+      ],
+      "executable": "C:\\Users\\toru3700X\\Desktop\\Metroplex\\build\\web-ui-release\\bin\\metroplex.exe",
+      "executable_sha256": "5DC51E6574E9099E99E0CF6CB4B404653447D6C246878CD2E667BD027736719A",
+      "slot": 15,
+      "shaders": {
+        "authored_opaque_ps.cso": "3B154F88B0105A951D7CF0780696D585628F5741131CD8FE203ED3A8D5C90429",
+        "bloom_extract_ps.cso": "74F8CB5EBAC1CDACCBF8D3A9604982712EC55ED2A23C4FB9D86750BA4C1EA398",
+        "road_actor_instanced_vs.cso": "CF42D5599609B179BA31C3DC6C01401705DE04322DA0104F4E86F6DFBB134622",
+        "photo_prepare_ps.cso": "78035EDD6A8542C710546C0F38E1C869D4B532362A9047F3DC5EB669BA625FF9",
+        "terrain_ps.cso": "70DA7FC5793C25A6D377F6A7309F7FC42EBE73FA4C4B1F693480364D657344BB",
+        "bloom_downsample_ps.cso": "F5A5708347EF548F84D5A8ADC5AB5DAA602892016C229839B9876BCCD3EB66CC",
+        "basic_vs.cso": "FC52BAF9DB902C96682FCCC38D3E5183C5AADB2A8D054110D82DFE3BD671AC52",
+        "terrain_vs.cso": "04A1AF15F30F063AFBBD7883E90124641A803A2680503D43150C25CCD4B6FC75",
+        "transparent_overlay_ps.cso": "A3723D6310DDF9EA71C99F9E483C22F91D2E1DB25BAC5568EB1621674DD4B8A6",
+        "terrain_shadow_ps.cso": "009CD15F3FCF9B1374A7A5098DCC7DD14ADC7013B13F37F1D186D2F7660DAF93",
+        "ssao_ps.cso": "AF303BED202581E190F78B559A9EE2C4B5BCB68C389F9FD2C5B5B8CEDA5A92F1",
+        "foliage_transition_ps.cso": "B37F07B25FE4CCBC75CB068DD46D651F22753B6C82F7861F35EE4FBEB267EEA6",
+        "opaque_overlay_depth_ps.cso": "E27FD221B8BDF6BFD92FCADDE5505E9EF89D87774509704A996B8394E91D6AB6",
+        "photo_bokeh_ps.cso": "B66ABBA7A15AC9946E064059F0649B433D345EF30DFD4F8770DE2B8387320EBB",
+        "post_process_vs.cso": "C381192F0BE4901EB8F0BECE926F281BDBE0A2683E3058DF84232D6F3E43894D",
+        "tone_map_ps.cso": "614E5FA6AF998CF97C2EE70A23883BA4270389496088202CF191444188414E76",
+        "road_actor_vs.cso": "65EA097C64ABA22BF4AD2D067EEBB2D8915906828628758110649EDC9FEF64F6",
+        "basic_ps.cso": "EB42812B0B1B234BA9239396727F82AF4F2116302BFB4EC87FCCEE0992768719",
+        "foliage_instanced_vs.cso": "DEB9D930AB3353E92D7D81A20692C5EAC8168167A4B082EC9D5A5A4B9C6ABD0A",
+        "ui_ps.cso": "481D49FF895CB85A0AA23B24327422660CA371F5BE62B154D0C6891441B6A1F6",
+        "opaque_overlay_ps.cso": "519A387A4DAC5236F08CE1E55ACDEC95FC7AF71C6B34EB88A1FB4B12B50F3763",
+        "temporal_ps.cso": "BDFE1485FB24FECAE7AC8A95344BF8C5A398C327ECC152079C5C1929C742C386",
+        "ui_vs.cso": "2ACB3FA4B29955DC9183AFA7291D237300804E8BC47EBEEA159C051AF9BF8372",
+        "building_ps.cso": "37A904D03B7BAF3DA2689B89F1AA6CE7DAA8F871746D08808697C374E8AFB850",
+        "building_vs.cso": "139E83517F7887472E2F555879B985A60C96593048736C457C920789F2D4F679",
+        "foliage_depth_ps.cso": "0BCAF89C5B22C29B473D4A453D8FACBC36BC493E26B885A7A2C33AF26EAD22B4"
+      }
+    }
+  },
+  "limitations": [
+    "Shallow UV parallax, not full ray-box interior mapping.",
+    "Six room layouts; repeated uses share layouts across facades.",
+    "Rear workshop plate is occluded naturally at oblique bay views.",
+    "Camera restrictions and per-instance GPU timing were not implemented/measured."
+  ]
+}

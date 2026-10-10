@@ -2,11 +2,11 @@
 
 更新日: 2026-10-09
 
-RCIOの組み込み建物84件と、建設可能な公共施設・ユーティリティ・公園・駅・鉄道車庫18件を対象に、建物・施設を一件ずつ作り込む計画の進捗を記録する。現在は **全102件・修正済み15件・未修正87件**。建設メニュー外の大型公共施設4件も別枠で記録し、それを含めると **全106件・修正済み15件・未修正91件**。
+RCIOの組み込み建物91件と、建設可能な公共施設・ユーティリティ・公園・駅・鉄道車庫18件を対象に、建物・施設を一件ずつ作り込む計画の進捗を記録する。現在は **全109件・修正済み42件・未修正67件**。建設メニュー外の大型公共施設4件も別枠で記録し、それを含めると **全113件・修正済み42件・未修正71件**。
 
 RCIOのIDは組み込みカタログのスロット番号（0始まり）。ジャンルはゲーム上の用途・密度、名前は現在のカタログ表示名を記載する。その他の施設には共通の数値カタログIDがないため、コード上の種類名を使った本計画用の識別子を記載する（`civic:サービス:規模`、`utility:種類`、`rail:種類`）。配置済み建物・施設の個体IDやアセットUUIDとは異なる。
 
-「修正済み」は、今回の計画で個別に作り込んだ次のRCIO13件と、ユーザー指定で修正済みとする駅2件を指す。その他の「未修正」は今後の対象であり、過去の一括調整や既存のモデル更新が一切ないという意味ではない。
+「修正済み」は、今回の計画で個別に作り込んだ次のRCIO40件と、ユーザー指定で修正済みとする駅2件を指す。その他の「未修正」は今後の対象であり、過去の一括調整や既存のモデル更新が一切ないという意味ではない。
 
 - ID44: Two Tone Townhouse — 最初に作り込んだ狭小住宅。自転車・物置・駐車場付き。
 - ID81: Charcoal Piloti House — 1階が駐車場、2階以上が住居の黒い3階建て。
@@ -21,6 +21,10 @@ RCIOのIDは組み込みカタログのスロット番号（0始まり）。ジ�
 - ID36: Ochre Louver House — 旧Machiya Shop Houseを置き換えた、黄土色の土壁、黒の縦格子ルーバー、段違い切妻屋根、和の表札を持つ焼杉板塀と秋のモミジを備えた和モダン住宅。詳細は[制作記録](photo_houses_colonnade_and_louver.md)を参照。
 - ID3: Modern Eaves Court Villa — 旧Sakura Walkupを置き換えた、深い水平軒・木目羽目板軒天・ダウンライト・中央2層ガラス吹き抜けアトリウム・ダークストーン擁壁・自然石景石を持つモダン豪邸。詳細は[制作記録](photo_houses_modern_eaves_and_tile_gate.md)を参照。
 - ID4: Yamate Tile Gate Estate — 旧Riverside Flatsを置き換えた、和瓦葺き長屋門・総ボーダータイル擁壁・2連ビルトインガレージ・黒松庭園・パノラマバルコニーを持つ日本のお屋敷。詳細は[制作記録](photo_houses_modern_eaves_and_tile_gate.md)を参照。
+- ID5 / 6 / 7 / 30 / 31 / 40 / 55 / 61 / 62 / 63 / 64 / 65 / 80: 集合住宅13棟 — 中密度6棟・高密度7棟を、日本の団地・賃貸・マンションの個別類型からrevision 2へ再制作。外階段・外廊下・住戸玄関・バルコニー・中庭・完成敷地を作り分けた。[コンセプト・編集元・実機画像・比較・検証](residential_rebuilds.md)。
+- ID15–21 / 84–90: 工業14棟 — 既存7棟をrevision 2へ再制作し、新規7棟をrevision 1で追加。町工場、板金、物流、鋳物、ロボット、織物、食品、冷蔵、木材、印刷、塗料、金属回収を個別に設計。[コンセプト・参照資料・編集元・画像・検証](industrial_rebuilds.md)。
+- ID15: Repair Workshop — 写真室内のrevision 3実証後、revision 4で室内6種類、部屋ごとの点灯差、社名看板、立体作業台・工具箱、緑の歩行帯を仕上げた。[最新の実機比較と限界](workshop_polish.md)。件数は変わらない。
+- ID16–21 / 84–90: 残りの工業13棟 — 専用13アトラスの昼夜室内、奥の写真壁、支持された作業設備・照明を追加し、16–21はrevision 3、84–90はrevision 2へ更新。ID15のrevision 4を維持し、工業分22旧版を保存する。[実装・点灯時間・検証状況](industrial_interiors.md)。最終ビルド・関連8試験・DX12スモーク3試験と、写真面接合修正後の13棟の独立画像レビューは成功。最終深度処理修正版の再撮影156画像・変更前52画像と証拠梱包の照合も成功。件数は変わらない。
 - rail:LocalThreeCar: ローカル駅 — 3両・2面2線。修正済みとして管理する。
 - rail:CentralTenCar: 中央駅 — 10両・2面4線。修正済みとして管理する。
 
@@ -28,9 +32,22 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 実勾配の瓦屋根、開いた窓枠・門扉、高台の支持、連続する玄関動線を作り直した。
 件数は変わらない。[修正記録と比較画像](estate_refinement.md)。
 
+集合住宅13棟は、正式 `web-ui-release` ビルド、関連17テスト、旧版・保存互換・原寸配置・LODの検査、
+実機104画像の独立レビューを完了した。これで **住宅25件はすべて修正済み**。
+
+工業14棟の初回制作では、正式 `web-ui-release` ビルド、関連16テスト、旧7版の保存互換・原寸配置・LOD・動線・基礎の検査、実機112画像・Cycles140画像・旧7棟比較の独立レビューを完了した。**工業14件もすべて修正済み**。全体テストに残る既知の失敗と、都市撮影4件の分離再検証は制作記録に区別して記載する。13棟への写真室内展開は別の更新であり、受け入れ状況は[今回の記録](industrial_interiors.md)を参照する。
+
+| RCIO用途 | 全件 | 修正済み | 未修正 |
+| --- | ---: | ---: | ---: |
+| 住宅 | 25 | 25 | 0 |
+| 商業 | 29 | 1 | 28 |
+| オフィス | 23 | 0 | 23 |
+| 工業 | 14 | 14 | 0 |
+| 合計 | 91 | 40 | 51 |
+
 駅の地上・高架・地下は同じ駅種の構造違いとして扱い、別件に数えない。配色・LOD違い、旧セーブ用の駅形式、道路・線路・車両・小物、建設メニューに未採用の制作プロジェクトは対象件数に含めない。
 
-## RCIO一覧（84件）
+## RCIO一覧（91件）
 
 | ID | ジャンル | 名前 | 修正済みか |
 | ---: | --- | --- | --- |
@@ -39,9 +56,9 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 | 2 | 住宅（低密度） | Colonnade Wave Villa | 修正済み |
 | 3 | 住宅（低密度） | Modern Eaves Court Villa | 修正済み |
 | 4 | 住宅（低密度） | Yamate Tile Gate Estate | 修正済み |
-| 5 | 住宅（中密度） | Garden Court | 未修正 |
-| 6 | 住宅（高密度） | Metro Residence | 未修正 |
-| 7 | 住宅（高密度） | Skyline Apartments | 未修正 |
+| 5 | 住宅（中密度） | Garden Court | 修正済み |
+| 6 | 住宅（高密度） | Metro Residence | 修正済み |
+| 7 | 住宅（高密度） | Skyline Apartments | 修正済み |
 | 8 | 商業（低密度） | Corner Grocery | 未修正 |
 | 9 | 商業（低密度） | Neighborhood Cafe | 未修正 |
 | 10 | 商業（低密度） | Market Arcade | 未修正 |
@@ -49,13 +66,13 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 | 12 | 商業（中密度） | Station Mall | 未修正 |
 | 13 | 商業（高密度） | Commerce Plaza | 未修正 |
 | 14 | 商業（高密度） | Grand Department | 未修正 |
-| 15 | 工業（低密度） | Repair Workshop | 未修正 |
-| 16 | 工業（低密度） | Light Fabrication | 未修正 |
-| 17 | 工業（低密度） | Local Warehouse | 未修正 |
-| 18 | 工業（中密度） | Assembly Works | 未修正 |
-| 19 | 工業（中密度） | Freight Processing | 未修正 |
-| 20 | 工業（高密度） | Metro Foundry | 未修正 |
-| 21 | 工業（高密度） | Automated Plant | 未修正 |
+| 15 | 工業（低密度） | Repair Workshop | 修正済み |
+| 16 | 工業（低密度） | Light Fabrication | 修正済み |
+| 17 | 工業（低密度） | Local Warehouse | 修正済み |
+| 18 | 工業（中密度） | Assembly Works | 修正済み |
+| 19 | 工業（中密度） | Freight Processing | 修正済み |
+| 20 | 工業（高密度） | Metro Foundry | 修正済み |
+| 21 | 工業（高密度） | Automated Plant | 修正済み |
 | 22 | オフィス（低密度） | Startup Studio | 未修正 |
 | 23 | オフィス（低密度） | Civic Accountants | 未修正 |
 | 24 | オフィス（低密度） | Design House | 未修正 |
@@ -64,8 +81,8 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 | 27 | オフィス（中密度） | Crescent Tech | 未修正 |
 | 28 | オフィス（高密度） | Metroplex Tower | 未修正 |
 | 29 | オフィス（高密度） | Aurora Corporate | 未修正 |
-| 30 | 住宅（高密度） | Terrace Residence | 未修正 |
-| 31 | 住宅（高密度） | Twin Court | 未修正 |
+| 30 | 住宅（高密度） | Terrace Residence | 修正済み |
+| 31 | 住宅（高密度） | Twin Court | 修正済み |
 | 32 | 商業（高密度） | Railway Galleria | 未修正 |
 | 33 | 商業（高密度） | Civic Market Tower | 未修正 |
 | 34 | オフィス（高密度） | Civic Step Offices | 未修正 |
@@ -74,7 +91,7 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 | 37 | 住宅（低密度） | Broad Charcoal Deck House | 修正済み |
 | 38 | 住宅（低密度） | White Loggia Charcoal House | 修正済み |
 | 39 | 商業（中密度） | Corner Passage | 未修正 |
-| 40 | 住宅（中密度） | Alley Court Flats | 未修正 |
+| 40 | 住宅（中密度） | Alley Court Flats | 修正済み |
 | 41 | 商業（中密度） | Terrace Exchange | 未修正 |
 | 42 | オフィス（中密度） | Split Atrium Offices | 未修正 |
 | 43 | 住宅（低密度） | Lantern Gable House | 修正済み |
@@ -89,17 +106,17 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 | 52 | オフィス（中密度） | Rail Side Studio | 未修正 |
 | 53 | 商業（中密度） | Civic Terrace Block | 未修正 |
 | 54 | オフィス（中密度） | Canal Office Block | 未修正 |
-| 55 | 住宅（中密度） | Neighbourhood Court Block | 未修正 |
+| 55 | 住宅（中密度） | Neighbourhood Court Block | 修正済み |
 | 56 | 商業（低密度） | Shopping Street Hall | 未修正 |
 | 57 | オフィス（低密度） | Neighbourhood Clinic | 未修正 |
 | 58 | 商業（中密度） | Mitsuba Department Store | 未修正 |
 | 59 | 商業（低密度） | Family Restaurant Hoshino | 未修正 |
 | 60 | 商業（高密度） | Hikari Camera & Electronics | 未修正 |
-| 61 | 住宅（中密度） | Canal Balcony Slab | 未修正 |
-| 62 | 住宅（中密度） | Garden L Apartments | 未修正 |
-| 63 | 住宅（中密度） | Open Court Apartments | 未修正 |
-| 64 | 住宅（高密度） | Parkside Long Residence | 未修正 |
-| 65 | 住宅（高密度） | Station Courtyard Residence | 未修正 |
+| 61 | 住宅（中密度） | Canal Balcony Slab | 修正済み |
+| 62 | 住宅（中密度） | Garden L Apartments | 修正済み |
+| 63 | 住宅（中密度） | Open Court Apartments | 修正済み |
+| 64 | 住宅（高密度） | Parkside Long Residence | 修正済み |
+| 65 | 住宅（高密度） | Station Courtyard Residence | 修正済み |
 | 66 | 商業（低密度） | Covered Shopping Row | 未修正 |
 | 67 | 商業（低密度） | Market Street Terrace | 未修正 |
 | 68 | 商業（中密度） | Corner Retail Court | 未修正 |
@@ -114,10 +131,17 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 | 77 | オフィス（高密度） | Aster Blade Offices | 未修正 |
 | 78 | オフィス（高密度） | Nami Crown Offices | 未修正 |
 | 79 | オフィス（高密度） | Mirai Exchange | 未修正 |
-| 80 | 住宅（高密度） | Sora Terrace Residence | 未修正 |
+| 80 | 住宅（高密度） | Sora Terrace Residence | 修正済み |
 | 81 | 住宅（低密度） | Charcoal Piloti House | 修正済み |
 | 82 | 商業（低密度） | Teal Tile Shutter House | 修正済み |
 | 83 | 住宅（低密度） | Ochre Workshop House | 修正済み |
+| 84 | 工業（低密度） | Sawtooth Textile Works | 修正済み |
+| 85 | 工業（中密度） | Prepared Food Factory | 修正済み |
+| 86 | 工業（中密度） | Refrigerated Distribution Depot | 修正済み |
+| 87 | 工業（低密度） | Timber Processing Yard | 修正済み |
+| 88 | 工業（中密度） | Urban Printing Works | 修正済み |
+| 89 | 工業（高密度） | Coatings Chemical Works | 修正済み |
+| 90 | 工業（高密度） | Metal Recovery Works | 修正済み |
 
 ## 公共施設（4件）
 
@@ -160,7 +184,7 @@ ID3 / ID4 は同日 revision 3 へ再修正。Two Tone Townhouse の住宅とし
 
 ## 別枠：大型公共施設（4件・建設メニュー外）
 
-`CivicFacilityArchetype::Major`の4サービス。標準の公共施設とは別枠で管理し、建設可能な102件の集計には含めない。名前の「大型」は本計画で規模を区別するための表記。
+`CivicFacilityArchetype::Major`の4サービス。標準の公共施設とは別枠で管理し、建設可能な109件の集計には含めない。名前の「大型」は本計画で規模を区別するための表記。
 
 | ID | ジャンル | 名前 | 修正済みか |
 | --- | --- | --- | --- |

@@ -1,0 +1,13 @@
+name=Garden L Apartments
+slot=62
+revision=2
+objects=258
+materials=12
+near_vertices=17256
+compact_vertices=4056
+detail_vertices=13200
+far_vertices=5160
+near_triangles=8532
+far_triangles=2544
+width=19
+depth=18

@@ -1,0 +1,50 @@
+[OUTPUT] 
+Internal ctest changing into directory: C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+
+[HANDLER_OUTPUT] 
+Test project C:/Users/toru3700X/Desktop/Metroplex/build/web-ui-release
+
+      Start 121: metroplex_asset_preview_tests
+      Start 204: metroplex_piloti_house_review
+ 1/16 Test #204: metroplex_piloti_house_review ..............   Passed    0.57 sec
+      Start 207: metroplex_photo_detached_review
+ 2/16 Test #207: metroplex_photo_detached_review ............   Passed    2.20 sec
+      Start 208: metroplex_photo_palette_review
+ 3/16 Test #208: metroplex_photo_palette_review .............   Passed    7.06 sec
+      Start 212: metroplex_older_neighborhood_review
+ 4/16 Test #212: metroplex_older_neighborhood_review ........   Passed    1.34 sec
+      Start 213: metroplex_kawara_house_review
+ 5/16 Test #213: metroplex_kawara_house_review ..............   Passed    0.66 sec
+      Start 214: metroplex_new_photo_houses_review
+ 6/16 Test #121: metroplex_asset_preview_tests ..............   Passed   13.01 sec
+      Start 206: metroplex_residential_rebuild_review
+ 7/16 Test #214: metroplex_new_photo_houses_review ..........   Passed    2.88 sec
+      Start 205: metroplex_industrial_rebuild_review
+ 8/16 Test #205: metroplex_industrial_rebuild_review ........   Passed    7.40 sec
+      Start  95: metroplex_kansa_building_rebuild_tests
+ 9/16 Test  #95: metroplex_kansa_building_rebuild_tests .....   Passed    4.79 sec
+      Start  97: metroplex_product_geometry_tests
+10/16 Test  #97: metroplex_product_geometry_tests ...........   Passed    1.02 sec
+      Start   5: metroplex_fire_smoke_visual_tests
+11/16 Test   #5: metroplex_fire_smoke_visual_tests ..........   Passed    0.09 sec
+      Start 107: metroplex_core_simulation_tests
+12/16 Test #107: metroplex_core_simulation_tests ............   Passed    2.52 sec
+      Start 210: metroplex_direct_construction_tests
+13/16 Test #210: metroplex_direct_construction_tests ........   Passed    0.10 sec
+      Start  83: metroplex_growable_physical_bounds_tests
+14/16 Test  #83: metroplex_growable_physical_bounds_tests ...   Passed    0.17 sec
+      Start 126: metroplex_asset_command_tests
+15/16 Test #126: metroplex_asset_command_tests ..............   Passed    0.16 sec
+16/16 Test #206: metroplex_residential_rebuild_review .......   Passed   19.50 sec
+
+100% tests passed, 0 tests failed out of 16
+
+Label Time Summary:
+asset-builder    =  59.56 sec*proc (11 tests)
+cli              =   0.16 sec*proc (1 test)
+effects          =   0.09 sec*proc (1 test)
+graphics         =  59.49 sec*proc (11 tests)
+performance      =   0.17 sec*proc (1 test)
+regression       =  46.65 sec*proc (11 tests)
+
+Total Test time (real) =  32.52 sec

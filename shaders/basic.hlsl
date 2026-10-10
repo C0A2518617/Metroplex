@@ -249,9 +249,16 @@ PixelInput main(VertexInput input) {
         (input.assetMaterial&(1U<<25U))!=0U && (input.roadProfile&0xc0000000U)==0xc0000000U;
     const bool referenceCafe=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
         (input.assetMaterial&(1U<<25U))!=0U && (input.roadProfile&0xc0000000U)==0x80000000U;
+    const bool referenceWorkshop=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
+        (input.assetMaterial&(1U<<31U))!=0U && (input.roadProfile&0xc0000000U)==0x40000000U;
+    const bool referenceIndustrial=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
+        (input.assetMaterial&(1U<<31U))!=0U && (input.roadProfile&0xf0000000U)==0x20000000U;
+    const uint industrialIndex=(input.roadProfile>>24U)&15U;
+    const float3 industrialLocal=float3(input.roadProfile&255U,
+        (input.roadProfile>>8U)&255U,(input.roadProfile>>16U)&255U)*(64.0f/255.0f)-32.0f;
     const float3 houseLocal=float3(input.roadProfile&1023U,
         (input.roadProfile>>10U)&1023U,(input.roadProfile>>20U)&1023U)*(16.0f/1023.0f)-8.0f;
-    if(referenceHouse || referenceCafe) input.roadProfile=0U;
+    if(referenceHouse || referenceCafe || referenceWorkshop || referenceIndustrial) input.roadProfile=0U;
     // Only explicitly tagged hanging conductors move. Poles, attachments and
     // span endpoints remain fixed; UVs store span t and a stable span phase.
     // Static sun-shadow pages retain their last sampled cable position. The
@@ -413,12 +420,13 @@ PixelInput main(VertexInput input) {
     if(smoothActor) output.foliageNormal=normalize(float3(
         input.roadProfile & 1023U,(input.roadProfile >> 10U) & 1023U,
         (input.roadProfile >> 20U) & 1023U) * (2.0f/1023.0f)-1.0f);
-    if(referenceHouse || referenceCafe) output.foliageNormal=houseLocal;
+    if(referenceHouse || referenceCafe || referenceWorkshop) output.foliageNormal=houseLocal;
+    if(referenceIndustrial) output.foliageNormal=industrialLocal;
     // Interpolate the small camera-relative coordinates independently. Taking
     // derivatives after interpolation of absolute map coordinates loses the
     // sub-pixel differences on distant lots, turning flat walls into speckles.
     output.cameraRelativePosition = relative;
-    output.vegetationData = uint2(referenceHouse?0x484f5553U:referenceCafe?0x43414645U:0U, 0U);
+    output.vegetationData = uint2(referenceHouse?0x484f5553U:referenceCafe?0x43414645U:referenceWorkshop?0x53484f50U:referenceIndustrial?0x494e4455U:0U, referenceIndustrial?industrialIndex:0U);
     if (fire) {
         if (input.assetMaterial == 0x46495210U) output.materialTint.b=smokeAge;
         output.color.a = fireOpacity;
@@ -1003,6 +1011,8 @@ uint windowRoomHash(PixelInput input, float3 normal) {
 
 #include "reference_house_lighting.hlsli"
 #include "reference_cafe_lighting.hlsli"
+#include "reference_workshop_lighting.hlsli"
+#include "industrial_interior_lighting.hlsli"
 
 float windowCurtainTransmission(float2 uv, uint roomHash) {
     // Broad, derivative-filtered curtains: no fine stripe pattern to shimmer
@@ -1154,7 +1164,11 @@ float leafSprayMask(float2 p) {
     return shape;
 }
 void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
-    if (input.vegetationData.y == 0U) return;
+    // Authored factories reuse this word for their room schedule ordinal.
+    // The shared shadow pass must not interpret ordinal 3 as Far foliage.
+    if (input.vegetationData.y == 0U ||
+        (input.traffic == 254U && (input.assetMaterial & (1U << 31U)) != 0U &&
+            input.vegetationData.x == 0x494e4455U)) return;
     const float rawDistanceXZ = length(input.worldPosition.xz - viewOriginXZ);
     const float distanceXZ = rawDistanceXZ /
         max(decalTuning.z, .01f);
@@ -1765,12 +1779,22 @@ float4 shadeSurface(PixelInput input) {
         }
         const bool referenceHouse=input.vegetationData.x==0x484f5553U;
         const bool referenceCafe=input.vegetationData.x==0x43414645U;
+        const bool referenceWorkshop=input.vegetationData.x==0x53484f50U;
+        const bool referenceIndustrial=input.vegetationData.x==0x494e4455U;
         const bool cafeGlass=referenceCafe && is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial);
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
-        const uint encodedTexture = (input.roadFlags >> 24U) & 0x7fU;
+        // Photographic room atlases alone extend the seven-bit texture field.
+        // Bit 7 is otherwise a window seed; bit 30 distinguishes clear glazing.
+        const bool extendedRoomTexture=(input.assetMaterial&(1U<<23U))!=0U &&
+            (input.assetMaterial&(1U<<7U))!=0U && (input.assetMaterial&(1U<<30U))==0U;
+        const uint encodedTexture = ((input.roadFlags >> 24U) & 0x7fU) |
+            (extendedRoomTexture?128U:0U);
         const bool storefrontGlazing=encodedTexture==0U&&
             (input.assetMaterial&(1U<<23U))!=0U;
         const uint storefrontFamily=(input.assetMaterial>>24U)&3U;
+        const bool photographicInterior=encodedTexture>=127U && encodedTexture<=143U &&
+            (input.assetMaterial&(1U<<23U))!=0U && storefrontFamily<=2U && roadTextureSliceCount>=encodedTexture;
+        const bool photographicPane=photographicInterior && storefrontFamily<2U;
         const bool architecturalLighting=encodedTexture==0U && !parcelGroundSurface &&
             (input.assetMaterial&(1U<<31U))!=0U &&
             (input.assetMaterial&(1U<<22U))!=0U;
@@ -1781,6 +1805,7 @@ float4 shadeSurface(PixelInput input) {
         bool assetWindowGraphic = false;
         float glazingPaneMask = 0.0f;
         float windowSourceLuma = 0.0f;
+        float3 photographicRoom=0.0f.xxx;
         // The catalogue also contains untextured blue-grey window panes.
         // Only smooth, reflective, emissive pane materials qualify; concrete,
         // metal equipment and ground patches must not inherit glass radiance.
@@ -1814,7 +1839,7 @@ float4 shadeSurface(PixelInput input) {
         }
         // Parcel ground was already sampled above from its assetMaterial id.
         // Never multiply a second roadFlags texture over that result.
-        if (!parcelGroundSurface && input.traffic == 254U && encodedTexture != 0U &&
+        if (!photographicInterior && !parcelGroundSurface && input.traffic == 254U && encodedTexture != 0U &&
             (encodedTexture <= roadTextureSliceCount || encodedTexture == 121U)) {
             // Source materials are often photographic.  A positive LOD bias
             // keeps their micro-detail from turning into crawling pixel noise
@@ -1962,6 +1987,54 @@ float4 shadeSurface(PixelInput input) {
                 assetAlbedo=saturate(assetAlbedo*(.28f/max(reference,.005f)));
             }
         }
+        if(photographicInterior) {
+            // One square room per aperture. Preserve its physical aspect and
+            // keep all filtered taps inside one day/night atlas quadrant.
+            const float aspect=storefrontUvPhysicalAspect(input);
+            float2 roomUv=saturate(input.roadCoordinates);
+            if(aspect>1)roomUv.y=(roomUv.y-.5f)/aspect+.5f;
+            else roomUv.x=(roomUv.x-.5f)*aspect+.5f;
+            const float3 tangent=normalize(float3(normal.z,0,-normal.x)+1.e-6f);
+            const float3 roomEye=normalize(cameraEyeRelative-input.cameraRelativePosition);
+            const float faceView=max(.4f,abs(dot(roomEye,normal)));
+            float2 parallax=clamp(float2(dot(roomEye,tangent),-roomEye.y)/faceView,-1.5f,1.5f)*.025f;
+            if(encodedTexture>=128U) {
+                // Follow the aperture's actual UV orientation on every facade.
+                // Looking down shifts towards the pictured floor, including
+                // rotated side/rear windows and the physical rear-wall plate.
+                const float2 uvDx=ddx(input.roadCoordinates),uvDy=ddy(input.roadCoordinates);
+                const float3 worldDx=ddx(input.cameraRelativePosition),worldDy=ddy(input.cameraRelativePosition);
+                const float determinant=uvDx.x*uvDy.y-uvDx.y*uvDy.x;
+                if(abs(determinant)>1.e-12f) {
+                    const float3 uAxis=normalize((worldDx*uvDy.y-worldDy*uvDx.y)/determinant);
+                    const float3 vAxis=normalize((worldDy*uvDx.x-worldDx*uvDy.x)/determinant);
+                    parallax=-clamp(float2(dot(roomEye,uAxis)/max(aspect,.25f),dot(roomEye,vAxis))/faceView,
+                        -1.5f,1.5f)*.035f;
+                }
+            }
+            roomUv+=parallax;
+            const float footprint=max(length(ddx(roomUv)),length(ddy(roomUv)));
+            const float roomLod=clamp(log2(max(footprint*256.0f,1.0f))+.35f,0,6);
+            const float inset=max(.008f,exp2(roomLod)/256.0f);
+            roomUv=clamp(roomUv,inset,1-inset);
+            const float column=storefrontFamily==0U?0.0f:.5f;
+            const float3 dayRoom=roadTextures.SampleLevel(roadTextureSampler,
+                float3(roomUv*.5f+float2(column,0),float(encodedTexture-1U)),roomLod).rgb;
+            const float3 nightRoom=roadTextures.SampleLevel(roadTextureSampler,
+                float3(roomUv*.5f+float2(column,.5f),float(encodedTexture-1U)),roomLod).rgb;
+            const float roomNight=smoothstep(.08f,.70f,nightFactor);
+            photographicRoom=lerp(dayRoom,nightRoom,roomNight);
+            if(encodedTexture>=128U) {
+                const float border=min(min(roomUv.x,1-roomUv.x),min(roomUv.y,1-roomUv.y));
+                photographicRoom*=lerp(.82f,1.0f,smoothstep(.008f,.055f,border));
+            }
+            assetAlbedo=photographicRoom;
+            authoredEmissionColor=nightRoom;
+            const float luma=dot(nightRoom,float3(.2126f,.7152f,.0722f));
+            authoredEmissionMask=.62f+.38f*smoothstep(.02f,.45f,luma);
+            assetWindowGraphic=photographicPane;
+            glazingPaneMask=photographicPane?1.0f:0.0f;
+        }
         if (cinemaEnabled() && (encodedTexture == 41U ||
                 (parcelGroundSurface && (input.assetMaterial & 0x7fU) == 41U))) {
             // Parcel ground above already carries the real ID 54 meadow RGB
@@ -2004,7 +2077,7 @@ float4 shadeSurface(PixelInput input) {
                 barkHeight=lerp(barkHeight,barkLuma,barkFade);
             }
         }
-        if (assetWindowGraphic) {
+        if (assetWindowGraphic && !photographicInterior) {
             // Treat the photograph as a pane/frame mask, not a miniature room
             // pasted onto every opening. Bright mullions retain their authored
             // albedo; dark pane pixels receive a neutral absorptive glass base.
@@ -2210,6 +2283,20 @@ float4 shadeSurface(PixelInput input) {
         }
         if(referenceCafe) emissionSchedule=cafeOpening(lightPadding0*24.0f)*
             (input.foliageNormal.z>3.005f?nightFactor:1.0f);
+        if(referenceWorkshop) {
+            emissionSchedule=workshopOpening(lightPadding0*24.0f);
+            if(photographicPane && storefrontFamily==0U && encodedTexture>=128U) {
+                const float hour=lightPadding0*24.0f;
+                const float closing=encodedTexture==130U?19.5f:encodedTexture==129U?21.75f:22.5f;
+                emissionSchedule*=1-smoothstep(closing,closing+.5f,hour);
+            }
+            emissionTint=1.0f.xxx;
+        }
+        if(referenceIndustrial) {
+            emissionSchedule=industrialOpening(input.vegetationData.y,
+                photographicInterior && storefrontFamily==0U,lightPadding0*24.0f);
+            emissionTint=1.0f.xxx;
+        }
         float3 reflectedLight = saturate(assetAlbedo * lighting +
             specular * reflectivity * 0.12f * sunColor * daylight * shadow +
             moonSpecular * reflectivity * 0.10f * moonColor);
@@ -2244,6 +2331,8 @@ float4 shadeSurface(PixelInput input) {
             if ((assetWindowGraphic || analyticPane) && input.color.a >= .999f)
                 reflectionGuide=(.32f+reflectivity*.28f)*glazingPaneMask;
         }
+        if(photographicInterior)
+            reflectedLight=photographicRoom*lerp(.72f,.035f,nightFactor);
         if (assetWindowGraphic || analyticPane) {
             const float3 reflectedView = reflect(-viewToEye, normal);
             // Coating varies by room-sized cell, never by camera/LOD. Frames
@@ -2255,7 +2344,7 @@ float4 shadeSurface(PixelInput input) {
                 lerp(clamp(roughness,.12f,.32f),.18f,
                     wetness*saturate(normal.y)*.6f),dot(normal,viewToEye))*
                 glazingPaneMask*coating;
-            if(storefrontGlazing || publicGlazing) {
+            if(storefrontGlazing || publicGlazing || photographicPane) {
                 // A shop window transmits its shallow room at normal incidence
                 // and becomes environment-dominant only toward grazing angles.
                 // Split that energy here so the reflection cannot turn the
@@ -2298,6 +2387,20 @@ float4 shadeSurface(PixelInput input) {
             const float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));
             reflectedLight+=assetAlbedo*cafeIrradiance(local,localNormal,nightFactor)*
                 cafeOpening(lightPadding0*24.0f)*disasterTuning.w;
+        }
+        if(referenceWorkshop && !photographicInterior && nightFactor>.001f) {
+            const float3 local=input.foliageNormal;
+            const float3 crossed=cross(ddx(local),ddy(local));
+            const float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));
+            reflectedLight+=assetAlbedo*workshopIrradiance(local,localNormal)*
+                workshopOpening(lightPadding0*24.0f)*nightFactor*disasterTuning.w;
+        }
+        if(referenceIndustrial && !photographicInterior && nightFactor>.001f) {
+            const float3 local=input.foliageNormal;
+            const float3 crossed=cross(ddx(local),ddy(local));
+            const float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));
+            reflectedLight+=assetAlbedo*industrialIrradiance(input.vegetationData.y,local,localNormal)*
+                industrialOpening(input.vegetationData.y,false,lightPadding0*24.0f)*nightFactor*disasterTuning.w;
         }
         // Keep emissive energy in HDR.  Clamping it here made a bright office
         // window look merely white and left the tone-map pass nothing to bloom.

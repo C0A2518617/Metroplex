@@ -1,6 +1,9 @@
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
+#include "engine/assets/industrial_rebuilds.h"
+#include "engine/assets/industrial_interiors.h"
+#include "engine/assets/residential_rebuilds.h"
 #include "engine/assets/kansa_building_rebuild.h"
 #include "engine/assets/business_identity.h"
 #include "engine/assets/japan_large_facilities.h"
@@ -14,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -45,6 +49,17 @@ std::string read_text(const std::filesystem::path& path) {
     // Source contracts describe HLSL tokens, independent of checkout EOLs.
     text.erase(std::remove(text.begin(),text.end(),'\r'),text.end());
     return text;
+}
+bool same_render_mesh(const RoadRenderMesh& a,const RoadRenderMesh& b) {
+    if(a.indices!=b.indices || a.vertices.size()!=b.vertices.size())return false;
+    for(std::size_t i=0;i<a.vertices.size();++i) {
+        const auto& x=a.vertices[i];const auto& y=b.vertices[i];
+        if(!std::equal(std::begin(x.position),std::end(x.position),std::begin(y.position)) ||
+            !std::equal(std::begin(x.color),std::end(x.color),std::begin(y.color)) ||
+            !std::equal(std::begin(x.road_coordinates),std::end(x.road_coordinates),std::begin(y.road_coordinates)) ||
+            x.road_profile!=y.road_profile || x.road_flags!=y.road_flags || x.asset_material!=y.asset_material)return false;
+    }
+    return true;
 }
 struct TemporalHistoryBounds {
     float minimum;
@@ -357,6 +372,21 @@ int main() {
     metroplex::assets::GrowableBuildingCatalog builtin_revisions;
     builtin_revisions.reset_to_builtins();
     auto preview_assets=builtins;
+    // New industrial documents are checked in industrial_rebuild_review. Keep
+    // legacy material/part fixtures on the exact saved revision 1 documents.
+    preview_assets.resize(84);
+    for(const auto slot:metroplex::assets::industrial_rebuilds::replaced_indices) {
+        const metroplex::assets::AssetRevision old{builtins[slot].revision.id,1};
+        const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
+        preview_assets[slot]={old,*archived};
+    }
+    // Keep the detailed legacy facade fixtures meaningful for saved revision1
+    // apartments. The 13 new designs have their own production review test.
+    for(const auto slot:metroplex::assets::residential_rebuilds::indices) {
+        const metroplex::assets::AssetRevision old{builtins[slot].revision.id,1};
+        const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
+        preview_assets[slot]={old,*archived};
+    }
     const metroplex::assets::AssetRevision original_maple{builtins[0].revision.id,1};
     const auto* maple_archive=builtin_revisions.resolve(original_maple);
     CHECK(maple_archive && maple_archive->name=="Maple Detached");
@@ -389,7 +419,7 @@ int main() {
             preview_assets.push_back({previous,*legacy});
         }
     }
-    CHECK(builtins.size() == 84U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
+    CHECK(builtins.size() == 91U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     CHECK(builtins[42U].document.name == "Split Atrium Offices");
     CHECK(builtins[44U].document.name == "Two Tone Townhouse");
     CHECK(builtins[48U].document.name == "Business Street Slab");
@@ -2045,6 +2075,166 @@ int main() {
             return (vertex.asset_material&
                 metroplex::graphics::storefront_glazing_material_marker)!=0U;
         }));
+    // Room variants retain both previous revisions and the texture field's
+    // legacy window/clear-glazing bit meanings in Near and Far meshes.
+    {
+        const auto& current=gallery_catalog.assets()[15U];
+        CHECK(current.revision.revision==4U);
+        const auto* old=gallery_catalog.resolve({current.revision.id,2U});
+        CHECK(old && old->provenance.find("photographic room proof")==std::string::npos);
+        const auto* proof=gallery_catalog.resolve({current.revision.id,3U});
+        CHECK(proof && proof->materials[10].texture=="industrial_workshop_interior_daynight_v01");
+        metroplex::graphics::RoadRenderVertex discriminator;
+        discriminator.road_flags=16U<<24U;discriminator.asset_material=1U<<7U;
+        CHECK(metroplex::graphics::authored_texture_index(discriminator)==16U);
+        discriminator.asset_material|=metroplex::graphics::storefront_glazing_material_marker;
+        CHECK(metroplex::graphics::authored_texture_index(discriminator)==144U);
+        discriminator.asset_material|=metroplex::graphics::clear_glazing_material_marker;
+        CHECK(metroplex::graphics::authored_texture_index(discriminator)==16U);
+        for(const auto& source:{current.document,
+            metroplex::assets::industrial_rebuilds::distant_document(current.document)}) {
+            RoadRenderMesh room_mesh;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,source,room_mesh,&error));
+            std::array<unsigned,3> rooms{};
+            std::array<std::array<unsigned,2>,3> variants{};
+            for(const auto& v:room_mesh.vertices) {
+                CHECK((v.road_profile&0xc0000000U)==0x40000000U);
+                CHECK((v.asset_material&metroplex::graphics::architectural_lighting_material_marker)!=0U);
+                const auto texture=metroplex::graphics::authored_texture_index(v);
+                if(texture<128U || texture>130U)continue;
+                CHECK((v.asset_material&metroplex::graphics::storefront_glazing_material_marker)!=0U);
+                const auto family=(v.asset_material>>24U)&3U;
+                CHECK(family<3U);++rooms[family];
+                if(family<2U)++variants[texture-128U][family];
+                CHECK(v.road_coordinates[0]>=0 && v.road_coordinates[0]<=1);
+                CHECK(v.road_coordinates[1]>=0 && v.road_coordinates[1]<=1);
+            }
+            CHECK(rooms[0]>0 && rooms[1]>0 && rooms[2]==4U);
+            for(const auto& variant:variants)CHECK(variant[0]>0 && variant[1]>0);
+            CHECK(metroplex::graphics::collect_street_lamp_positions(room_mesh).empty());
+        }
+        RoadRenderMesh archived;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,*old,archived,&error));
+        CHECK(std::none_of(archived.vertices.begin(),archived.vertices.end(),[](const auto& v) {
+            return ((v.road_flags>>24U)&127U)==127U || v.road_profile!=0;
+        }));
+        CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,*proof,archived,&error));
+        CHECK(std::any_of(archived.vertices.begin(),archived.vertices.end(),[](const auto& v) {
+            return metroplex::graphics::authored_texture_index(v)==127U;
+        }));
+    }
+    // Every trade owns one stable atlas in Near and Far, while the prior
+    // published documents and their generated meshes remain exact archives.
+    for(std::size_t ordinal=0;ordinal<metroplex::assets::industrial_interiors::indices.size();++ordinal) {
+        const auto slot=metroplex::assets::industrial_interiors::indices[ordinal];
+        const auto& current=gallery_catalog.assets()[slot];
+        CHECK(current.revision.revision==(slot<84U?3U:2U));
+        CHECK(metroplex::assets::industrial_interiors::active(current.document));
+        const auto expected_texture=static_cast<unsigned>(131U+ordinal);
+        for(const auto& source:{current.document,
+            metroplex::assets::industrial_rebuilds::distant_document(current.document)}) {
+            RoadRenderMesh room_mesh;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,source,room_mesh,&error));
+            CHECK(!room_mesh.vertices.empty());
+            std::array<unsigned,3> families{};
+            for(const auto& v:room_mesh.vertices) {
+                CHECK((v.road_profile&0xf0000000U)==0x20000000U);
+                CHECK(((v.road_profile>>24U)&15U)==ordinal);
+                CHECK((v.asset_material&metroplex::graphics::architectural_lighting_material_marker)!=0U);
+                for(unsigned axis=0;axis<3;++axis) {
+                    const float local=float((v.road_profile>>(axis*8U))&255U)*(64.F/255.F)-32.F;
+                    CHECK(std::abs(local-std::clamp(v.position[axis],-32.F,32.F))<=32.F/255.F+.0001F);
+                }
+                const auto texture=metroplex::graphics::authored_texture_index(v);
+                if(texture<131U || texture>143U)continue;
+                CHECK(texture==expected_texture);
+                CHECK((v.asset_material&metroplex::graphics::storefront_glazing_material_marker)!=0U);
+                const auto family=(v.asset_material>>metroplex::graphics::storefront_glazing_family_shift)&3U;
+                CHECK(family<3U);++families[family];
+                for(const float uv:v.road_coordinates)CHECK(uv>=0.F && uv<=1.F);
+            }
+            // Foundry and food-production windows deliberately overlook the
+            // factory floor. Other trades include their actual office views.
+            if(slot!=20U && slot!=85U)CHECK(families[0]>0U);
+            CHECK(families[1]+families[2]>0U && families[2]>0U);
+            CHECK(metroplex::graphics::collect_street_lamp_positions(room_mesh).empty());
+            unsigned rear_vertices=0U,plates=0U;
+            for(const auto& object:source.objects) {
+                if(!object.name.starts_with("Industrial photographic rear wall [face +Z]"))continue;
+                ++plates;
+                auto isolated=source;isolated.objects={object};
+                RoadRenderMesh plate;
+                CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,isolated,plate,&error));
+                // The opening must not acquire opaque sides/back faces. This
+                // also covers the warehouse's office-family reception plate.
+                CHECK(plate.vertices.size()==4U && plate.indices.size()==6U);
+                const auto family=(plate.vertices.front().asset_material>>
+                    metroplex::graphics::storefront_glazing_family_shift)&3U;
+                CHECK(family==2U || (slot==17U && family==0U));
+                if(family==2U)rear_vertices+=4U;
+                std::array<float,2> low{1,1},high{0,0};
+                for(const auto& vertex:plate.vertices) {
+                    CHECK(metroplex::graphics::authored_texture_index(vertex)==expected_texture);
+                    for(unsigned axis=0;axis<2;++axis) {
+                        low[axis]=std::min(low[axis],vertex.road_coordinates[axis]);
+                        high[axis]=std::max(high[axis],vertex.road_coordinates[axis]);
+                    }
+                }
+                CHECK(low[0]==0.F && low[1]==0.F && high[0]==1.F && high[1]==1.F);
+            }
+            CHECK(plates>0U && families[2]==rear_vertices);
+            // A wide rear wall must not splice two independent photographic
+            // vanishing points through the middle of a loading aperture.
+            std::vector<std::array<float,3>> continuous_bays;
+            if(slot==20U)continuous_bays={{{-3.F,4.4F,-11.65F}},{{9.3F,3.7F,.74F}}};
+            if(slot==21U)continuous_bays={{{3.6F,5.2F,-11.65F}}};
+            if(slot==88U)continuous_bays={{{3.F,4.2F,-9.1F}}};
+            if(slot==89U)continuous_bays={{{-5.F,4.4F,-11.15F}},{{9.5F,3.8F,-.24F}}};
+            if(slot==90U)continuous_bays={{{-6.4F,5.4F,-11.6F}},{{4.2F,5.F,-11.6F}}};
+            for(const auto& bay:continuous_bays) {
+                CHECK(std::any_of(source.objects.begin(),source.objects.end(),[&](const auto& rear_panel) {
+                    return rear_panel.name.starts_with("Industrial photographic rear wall [face +Z]") &&
+                        std::abs(rear_panel.position[2]-bay[2])<.001F &&
+                        rear_panel.position[0]-rear_panel.dimensions[0]*.5F<=bay[0]-bay[1]*.5F+.001F &&
+                        rear_panel.position[0]+rear_panel.dimensions[0]*.5F>=bay[0]+bay[1]*.5F-.001F;
+                }));
+            }
+            if(slot==84U) {
+                unsigned northlights=0;
+                for(const auto& object:source.objects)if(object.name=="Sawtooth vertical northlight glazing") {
+                    ++northlights;
+                    for(const auto glazing_material:object.face_materials)
+                        CHECK(source.materials[glazing_material].texture!=metroplex::assets::industrial_interiors::texture(slot));
+                }
+                CHECK(northlights==4U);
+            }
+        }
+        const unsigned previous_revision=slot<84U?2U:1U;
+        const auto* previous=gallery_catalog.resolve({current.revision.id,previous_revision});
+        CHECK(previous && !metroplex::assets::industrial_interiors::active(*previous));
+        std::string filename=current.document.name;
+        for(auto& c:filename)c=c==' '?'-':static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        AssetDocument frozen;
+        CHECK(metroplex::assets::load_document(packaged_assets/"projects/buildings/archive"/
+            (filename+"-revision"+std::to_string(previous_revision)+".massetproj"),frozen,&error));
+        CHECK(metroplex::assets::deterministic_hash(frozen)==metroplex::assets::deterministic_hash(*previous));
+        CHECK(metroplex::assets::deterministic_hash(frozen)==metroplex::assets::deterministic_hash(
+            metroplex::assets::industrial_rebuilds::previous_document(slot)));
+        for(const bool distant:{false,true}) {
+            const auto source=distant?metroplex::assets::industrial_rebuilds::distant_document(*previous):*previous;
+            const auto archived=distant?metroplex::assets::industrial_rebuilds::distant_document(frozen):frozen;
+            CHECK(metroplex::assets::deterministic_hash(source)==metroplex::assets::deterministic_hash(archived));
+            RoadRenderMesh old_mesh,archive_mesh;
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,source,old_mesh,&error));
+            CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,archived,archive_mesh,&error));
+            CHECK(same_render_mesh(old_mesh,archive_mesh));
+            for(const auto& vertex:old_mesh.vertices) {
+                const auto texture=metroplex::graphics::authored_texture_index(vertex);
+                CHECK(texture<131U || texture>143U);
+                CHECK((vertex.road_profile&0xf0000000U)!=0x20000000U);
+            }
+        }
+    }
     // Integration regression: a valid document is insufficient. Gallery and
     // live city both append lot dressing AFTER compiling that document; the
     // retired threshold-name heuristic used to create a second entrance here.
@@ -2212,8 +2402,10 @@ int main() {
         for(const auto placeholder:{"sign_shop","sign_office","sign_factory"})
             CHECK(!metroplex::assets::uses_business_texture(asset.document,placeholder));
     }
-    constexpr std::array<std::size_t,20> signed_identity_indices{
-        8U,45U,49U,53U,66U,68U,69U,22U,23U,24U,25U,47U,70U,71U,72U,15U,17U,19U,20U,21U};
+    // Signed shops/offices keep the identity contract below. Factory polish
+    // also reuses authored company plates without renaming them per copy.
+    constexpr std::array<std::size_t,15> signed_identity_indices{
+        8U,45U,49U,53U,66U,68U,69U,22U,23U,24U,25U,47U,70U,71U,72U};
     unsigned identity_checks=0;
     for(const auto index:signed_identity_indices) {
         const auto& doc=gallery_catalog.assets()[index].document;
@@ -2897,7 +3089,7 @@ int main() {
         parcelGround.find("encodedGroundTexture==41U ? 53U")!=std::string::npos &&
         parcelGround.find("encodedGroundTexture-1U")!=std::string::npos);
     CHECK(shader.find(
-        "if (!parcelGroundSurface && input.traffic == 254U && encodedTexture != 0U")!=
+        "if (!photographicInterior && !parcelGroundSurface && input.traffic == 254U && encodedTexture != 0U")!=
         std::string::npos);
     // Source-level wiring contract only: real GPU captures still own visual
     // approval. The compact road heap stores leaf/bark at slices 13/14, while
