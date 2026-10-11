@@ -1,0 +1,51 @@
+{
+  "production_commit": "d0063d28d1d8aa11edcfec7ff1d56bff5c58b91a",
+  "scope": "Preserved final revision5 before any revision6 capture. Source photograph not transferred.",
+  "frames": [
+    {
+      "name": "whole-lot",
+      "revision": 5,
+      "samples": 32,
+      "png_sha256": "a0f71b46717a321d896b89aca93124e120b4b1a5b802217f90e1e66559f8321d",
+      "mesh_sha256": "a1894bcfa2656e70cdcfbf194cc290857d2d400571b172a5cdb69e0e13ee3d07",
+      "jpeg_sha256": "6c2315a56905177116f745fcacd2818c13f1298acd7cf140db66304fc1a9f769",
+      "source_snapshot_verified": true
+    },
+    {
+      "name": "maximum-zoom",
+      "revision": 5,
+      "samples": 32,
+      "png_sha256": "c634a00843ba9ef03dba591ba9c67f683868de509653f15ccc834f7ce27e4ead",
+      "mesh_sha256": "a1894bcfa2656e70cdcfbf194cc290857d2d400571b172a5cdb69e0e13ee3d07",
+      "jpeg_sha256": "11bbc00b5f301f052f84ac41b003858d024b1a221454e4216c47e503fa5c1462",
+      "source_snapshot_verified": true
+    },
+    {
+      "name": "day-entry",
+      "revision": 5,
+      "samples": 32,
+      "png_sha256": "bda46146441b10dae0cda3de71b66288c6276fcec19bc0e1180c1ea990641360",
+      "mesh_sha256": "a1894bcfa2656e70cdcfbf194cc290857d2d400571b172a5cdb69e0e13ee3d07",
+      "jpeg_sha256": "e671ac9d430821d22936657c63a4db1f7eaeca2f651b2527f5a3d01381d10f4b",
+      "source_snapshot_verified": true
+    },
+    {
+      "name": "night-open",
+      "revision": 5,
+      "samples": 32,
+      "png_sha256": "079d3fa524e7cba43fcd18d1947378b3645f622398d2b0ddd9c33ace51e4df09",
+      "mesh_sha256": "a1894bcfa2656e70cdcfbf194cc290857d2d400571b172a5cdb69e0e13ee3d07",
+      "jpeg_sha256": "5b75d82eb469011508c41441466278e4dcdb39a9113a665d0e42c0afe16bd5fb",
+      "source_snapshot_verified": true
+    },
+    {
+      "name": "closed",
+      "revision": 5,
+      "samples": 32,
+      "png_sha256": "a0d911a370aabb479f425c4d34ccafe10e3280d5e18f1997dfbc1d257157af7d",
+      "mesh_sha256": "a1894bcfa2656e70cdcfbf194cc290857d2d400571b172a5cdb69e0e13ee3d07",
+      "jpeg_sha256": "00f877da56c066531e7302b15fbf933dd198af148dd728fc8999bed2c8e82952",
+      "source_snapshot_verified": true
+    }
+  ]
+}

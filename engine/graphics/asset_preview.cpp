@@ -3,6 +3,7 @@
 #include "engine/assets/material_runtime.h"
 #include "engine/assets/industrial_interiors.h"
 #include "engine/assets/grocery_hybrid_materials.h"
+#include "engine/assets/grocery_market_lettering.h"
 #include "shaders/retail_operations.h"
 #include "shaders/retail_surface_wear.h"
 
@@ -201,7 +202,8 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const auto flags=material_flags(material,encoded);
     auto asset_flags=asset_material_flags(material,
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
-        document.provenance.starts_with("Metroplex grocery merchandising v5;"));
+        (document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
+         document.provenance.starts_with("Metroplex grocery market finish v6;")));
     if(encoded>127U)asset_flags|=photographic_texture_high_bit_marker;
     if (encoded >= 15U && encoded <= 22U) {
         // Window quads reset UVs to zero. Give each authored opening a stable
@@ -235,8 +237,11 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     if(material && material->alpha_mode==assets::AssetAlphaMode::Opaque &&
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery wear v4;") ||
-         document.provenance.starts_with("Metroplex grocery merchandising v5;"))) {
+         document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
+         document.provenance.starts_with("Metroplex grocery market finish v6;"))) {
         if(material->name=="Grocery restrained floor wear v4")surface_wear=1U;
+        if(material->name=="Grocery beige tiled floor wear v6" &&
+            document.provenance.starts_with("Metroplex grocery market finish v6;"))surface_wear=3U;
         if(material->name=="Grocery restrained wall wear v4")surface_wear=2U;
     }
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
@@ -347,7 +352,8 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         (document.provenance.starts_with("Metroplex grocery rebuild v2;") ||
          document.provenance.starts_with("Metroplex grocery operations v3;") ||
          document.provenance.starts_with("Metroplex grocery wear v4;") ||
-         document.provenance.starts_with("Metroplex grocery merchandising v5;")) &&
+         document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
+         document.provenance.starts_with("Metroplex grocery market finish v6;")) &&
         (object.name=="Grocery side wall below window" ||
          object.name=="Grocery side wall above window" ||
          object.name=="Grocery side rear window pier" ||
@@ -362,15 +368,25 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery operations v3;") ||
          document.provenance.starts_with("Metroplex grocery wear v4;") ||
-         document.provenance.starts_with("Metroplex grocery merchandising v5;")) &&
+         document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
+         document.provenance.starts_with("Metroplex grocery market finish v6;")) &&
         (object.name=="Grocery operations stored crate side [retail:stored]" ||
          object.name=="Grocery operations stored crate end [retail:stored]");
+    // Revision6 trolley baskets stack on real rim tops, just like stored crates.
+    // Preserve these basket wall/rim volumes in Compact and omit their Detail copy.
+    const bool grocery_market_basket_volume =
+        document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
+        document.provenance.starts_with("Metroplex grocery market finish v6;") &&
+        (object.name=="Grocery market stacked basket side [retail:trading]" ||
+         object.name=="Grocery market stacked basket end [retail:trading]" ||
+         object.name=="Grocery market basket exterior side rim [retail:trading]" ||
+         object.name=="Grocery market basket exterior end rim [retail:trading]");
     const auto rigid_first=mesh.vertices.size();
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
         if ((limits.compact_facade_panels || limits.facade_detail_only) &&
             !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name)) {
-            const int axis = (grocery_wall_volume || grocery_storage_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
+            const int axis = (grocery_wall_volume || grocery_storage_volume || grocery_market_basket_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
             if (axis >= 0) {
                 const std::size_t positive = axis == 0 ? 3U : 0U;
@@ -442,7 +458,8 @@ bool append_triangle(RoadRenderMesh& mesh, const assets::AssetDocument& document
     const auto flags=material_flags(&material,texture_slots[material_index]);
     const auto asset_flags=asset_material_flags(&material,
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
-        document.provenance.starts_with("Metroplex grocery merchandising v5;"));
+        (document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
+         document.provenance.starts_with("Metroplex grocery market finish v6;")));
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<3U;++corner) {
         const auto point=document_transform(points[corner],document);
@@ -525,7 +542,8 @@ bool grocery_operational_document(const assets::AssetDocument& document) noexcep
     return document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
         (document.provenance.starts_with("Metroplex grocery operations v3;") ||
          document.provenance.starts_with("Metroplex grocery wear v4;") ||
-         document.provenance.starts_with("Metroplex grocery merchandising v5;"));
+         document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
+         document.provenance.starts_with("Metroplex grocery market finish v6;"));
 }
 unsigned retail_object_role(std::string_view name) noexcept {
     if(name.find("[retail:sales]")!=std::string_view::npos)return 7U;
@@ -655,7 +673,8 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
     const auto flags=material_flags(material,texture_slots.empty()?0U:texture_slots.front());
     const auto asset_flags=asset_material_flags(material,
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
-        document.provenance.starts_with("Metroplex grocery merchandising v5;"));
+        (document.provenance.starts_with("Metroplex grocery merchandising v5;") ||
+         document.provenance.starts_with("Metroplex grocery market finish v6;")));
     for (const auto& face:faces) {
         if (mesh.vertices.size()+3U>limits.max_vertices || mesh.indices.size()+3U>limits.max_indices) {
             fail(error,"preview geometry limit exceeded"); return false;
@@ -722,6 +741,7 @@ bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
     RoadRenderMesh generated;
     if (!limits.facade_detail_only && !document.mesh_path.empty() && !append_obj(asset_root,document,texture_slots,generated,error,limits)) return false;
     if (!append_objects(generated,document,texture_slots,limits,error)) return false;
+    if (!assets::grocery_market_lettering::append(document,generated,limits,error)) return false;
     if (!limits.facade_detail_only && (generated.vertices.empty() || generated.indices.empty())) { fail(error,"asset has no drawable geometry"); return false; }
     // This authored house has bounded local illumination. Retain its metre
     // coordinates in the unused profile word; the VS decodes then clears it.

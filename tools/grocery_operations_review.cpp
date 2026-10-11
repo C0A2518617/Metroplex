@@ -1,4 +1,5 @@
 #include "engine/assets/photo_building_sites.h"
+#include "engine/assets/grocery_market_lettering.h"
 #include "shaders/retail_operations.h"
 #include "shaders/parcel_material.h"
 #include "engine/graphics/authored_surface_tags.h"
@@ -211,7 +212,7 @@ void role_compiler_contract(const assets::AssetDocument& document,const std::fil
         unsigned marked_faces=0;
         for(const auto& object:document.objects){auto fixture=document;fixture.objects={object};graphics::RoadRenderMesh mesh;check(graphics::build_asset_preview_mesh(root,fixture,mesh,&error),error);
             for(const auto& v:mesh.vertices)if((v.road_profile&0xf0000000U)==0x30000000U){++marked_faces;const auto semantic=(v.road_profile>>23U)&7U;
-                if(semantic==1)check(object.name=="Grocery complete original-scale paved lot" && std::abs(v.position[1]-(object.position[1]+object.dimensions[1]*.5F))<.0001F,"wear floor marker confined to real upward lot surface");
+                if(semantic==1 || (reviewed_revision==6 && semantic==3))check(object.name=="Grocery complete original-scale paved lot" && std::abs(v.position[1]-(object.position[1]+object.dimensions[1]*.5F))<.0001F,"wear floor marker confined to real upward lot surface");
                 else check(semantic==2 && object.name=="Grocery side wall below window" && std::abs(v.position[0]-(object.position[0]+(object.position[0]<0?-.5F:.5F)*object.dimensions[0]))<.0001F,"wall wear confined to exterior lower plaster faces");
             }
         }check(marked_faces==12,"exactly three original quad faces receive wear metadata without duplicated surfaces");
@@ -262,6 +263,21 @@ void merchandising_supports(const assets::AssetDocument& doc,const graphics::Roa
         }
     }
 }
+void market_supports(const assets::AssetDocument& doc,const graphics::RoadRenderMesh& mesh,float hour){
+    for(const auto& o:doc.objects){if(!o.name.starts_with("Grocery market "))continue;
+        const auto expected=o.name.starts_with("Grocery market crate ") && o.position[0]<0?1U:2U;
+        check(named_role(o.name)==expected,"crate supports follow their stock state and basket trolley trades Open/Closing");
+        if(!graphics::retail_role_visible(expected,graphics::retail_state(0,hour)))continue;
+        if(o.name.starts_with("Grocery market crate loadbearing body")){
+            for(double dx:{-.35,0.,.35})for(double dz:{-.35,0.,.35})check(horizontal_surface(mesh,o.position[0]+dx*o.dimensions[0],o.position[2]+dz*o.dimensions[2],o.position[1]-.5*o.dimensions[1],true),"reusable loadbearing crate rests on paving or previous crate");
+        }
+        if(o.name.starts_with("Grocery market basket trolley caster wheel"))check(horizontal_surface(mesh,o.position[0],o.position[2],o.position[1]-.5*o.dimensions[0],true),"basket caster contacts actual paving");
+        if(o.name.starts_with("Grocery market stacked basket floor")){
+            for(double dx:{-.15,.15})for(double dz:{-.17,.17})check(horizontal_surface(mesh,o.position[0]+dx,o.position[2]+dz,o.position[1]-.5*o.dimensions[1],true),"stacked basket floor has actual chassis or four lower rim contacts");
+        }
+    }
+    if(hour==12){for(const auto point:std::array<std::array<double,3>,2>{{{-1.24,.26,2.54},{.99,.74,1.48}}})check(horizontal_surface(mesh,point[0],point[2],point[1],true),"original produce deck reaches replacement loadbearing crate top");}
+}
 void operation_mesh_contract(const assets::AssetDocument& doc,const graphics::RoadRenderMesh& mesh,const std::filesystem::path&){
     std::array<std::size_t,8> raw{};
     for(std::size_t t=0;t<mesh.indices.size();t+=3){const auto& v=mesh.vertices[mesh.indices[t]];if(graphics::retail_profile(v.road_profile,v.asset_material)){
@@ -270,7 +286,7 @@ void operation_mesh_contract(const assets::AssetDocument& doc,const graphics::Ro
     std::array<unsigned,8> luminous{};for(const auto& v:mesh.vertices)if(graphics::retail_profile(v.road_profile,v.asset_material) && ((v.road_flags>>16U)&255U)>0)++luminous[graphics::retail_role(v.road_profile)];
     check(luminous[5]>0 && luminous[7]>0 && graphics::retail_light_factor(5,2)>.0F && graphics::retail_light_factor(7,2)==0,"Closing keeps task circuit and switches off actual sales/sign circuit");
     for(const float hour:{12.F,20.25F,22.F}){
-        const auto visible=visible_mesh(mesh,hour);if(reviewed_revision==5)merchandising_supports(doc,visible,hour);std::array<std::size_t,8> counts{};
+        const auto visible=visible_mesh(mesh,hour);if(reviewed_revision>=5)merchandising_supports(doc,visible,hour);if(reviewed_revision==6)market_supports(doc,visible,hour);std::array<std::size_t,8> counts{};
         for(std::size_t t=0;t<visible.indices.size();t+=3){const auto& v=visible.vertices[visible.indices[t]];if(graphics::retail_profile(v.road_profile,v.asset_material))++counts[graphics::retail_role(v.road_profile)];}
         for(unsigned role:{0U,5U,6U,7U})check(counts[role]==raw[role],"shell and physical lamp/sign geometry survive all clock states");
         check(counts[1]==(hour==12?raw[1]:0),"complete front stock exists only Open");
@@ -585,6 +601,71 @@ void merchandising_preservation(const assets::AssetDocument& current,const asset
         }
     }
 }
+void market_produce_preservation(const assets::AssetDocument& current,const assets::AssetDocument& archived,const std::filesystem::path& root){
+    const auto produce=[](const auto& o){return o.name.starts_with("Grocery loose ") || o.name.starts_with("Grocery photographic produce square subtray") || o.name.starts_with("Grocery inclined continuous tray backing") || o.name.starts_with("Grocery supported display deck");};
+    for(const auto& appearance:current.appearances){std::uint64_t seed=1;while(seed<65536 && assets::select_asset_appearance(current,seed)->id!=appearance.id)++seed;check(seed<65536,"market palette seed reachable");
+        for(unsigned lod=0;lod<4;++lod){auto now=assets::resolve_asset_appearance(current,seed).document;auto old=assets::resolve_asset_appearance(archived,seed).document;
+            graphics::AssetPreviewLimits limits;limits.compact_facade_panels=lod==1;limits.facade_detail_only=lod==2;
+            if(lod==3){now=assets::photo_building_sites::distant_document(now);old=assets::photo_building_sites::distant_document(old);}
+            std::vector<assets::AssetObject> kept_now,kept_old;
+            for(const auto& o:old.objects)if(produce(o)){const auto found=std::find_if(now.objects.begin(),now.objects.end(),[&](const auto& p){return p.name==o.name && p.position==o.position;});check(found!=now.objects.end(),"market retains original produce and atlas support object");kept_old.push_back(o);kept_now.push_back(*found);}
+            check(!kept_old.empty(),"market produce preservation has actual coverage");old.objects=std::move(kept_old);now.objects=std::move(kept_now);
+            graphics::RoadRenderMesh a,b;std::string error;check(graphics::build_asset_preview_mesh(root,now,a,&error,limits),error);check(graphics::build_asset_preview_mesh(root,old,b,&error,limits),error);
+            same_mesh(a,b,"market preserves original produce shapes atlas UV colors role metadata and display backing across palettes and LODs");
+        }
+    }
+}
+void market_rim_contract(const assets::AssetDocument& doc,const std::filesystem::path& root){
+    unsigned rims=0;std::string error;
+    for(const auto& o:doc.objects){const bool side=o.name.starts_with("Grocery market basket exterior side rim"),end=o.name.starts_with("Grocery market basket exterior end rim");if(!side&&!end)continue;++rims;
+        std::array<double,3> contact{o.position[0],o.position[1],o.position[2]};
+        if(side)contact[0]+=o.position[0]<-1.98F?o.dimensions[0]*.5:-o.dimensions[0]*.5;
+        else contact[2]+=o.position[2]<1.90F?o.dimensions[2]*.5:-o.dimensions[2]*.5;
+        for(unsigned lod=0;lod<3;++lod){auto d=lod==2?assets::photo_building_sites::distant_document(doc):doc;d.objects={o};graphics::AssetPreviewLimits limits;limits.compact_facade_panels=lod==1;graphics::RoadRenderMesh rim;
+            check(graphics::build_asset_preview_mesh(root,d,rim,&error,limits),error);check(surface_point(rim,contact),"actual rim mesh retains inward attachment surface in every LOD");
+            d.objects.clear();for(const auto& wall:doc.objects)if(wall.name.starts_with("Grocery market stacked basket side")||wall.name.starts_with("Grocery market stacked basket end"))d.objects.push_back(wall);
+            graphics::RoadRenderMesh walls;check(graphics::build_asset_preview_mesh(root,d,walls,&error,limits),error);check(surface_point(walls,contact),"rim inner surface touches an actual independent basket wall");
+        }
+        for(const auto& deck:doc.objects)if(deck.name.starts_with("Grocery supported display deck")){
+            bool intersects=true;for(unsigned axis=0;axis<3;++axis)intersects&=std::min(o.position[axis]+o.dimensions[axis]*.5F,deck.position[axis]+deck.dimensions[axis]*.5F)-std::max(o.position[axis]-o.dimensions[axis]*.5F,deck.position[axis]-deck.dimensions[axis]*.5F)>.00001F;
+            check(!intersects,"basket rim never intrudes into existing produce deck");
+        }
+    }check(rims==12,"three baskets retain twelve connected exterior rim pieces");
+}
+void market_lettering_contract(const assets::AssetDocument& doc,const std::filesystem::path& root){
+    namespace lettering=assets::grocery_market_lettering;
+    const auto labels=lettering::labels(doc);check(labels.size()==17,"six product and price pairs plus five banner labels");
+    for(const auto text:std::array<std::u32string_view,12>{U"小松菜",U"にんじん",U"キャベツ",U"トマト",U"みかん",U"じゃがいも",U"120円",U"180円",U"250円",U"198円",U"298円",U"199円"})check(std::count_if(labels.begin(),labels.end(),[&](const auto& label){return label.text==text;})==1,"all six original product names and numeric prices remain exact and unique");
+    unsigned open=0,trading=0;std::size_t quads=0;
+    for(const auto& label:labels){open+=label.operational_role==1;trading+=label.operational_role==2;quads+=lettering::quad_count(label);for(auto c:label.text)check(lettering::glyph(c)!=nullptr,"every displayed Japanese/price character has real glyph coverage");}
+    check(open==9 && trading==8,"banner/front prices OpenOnly, remaining price cards Trading");check(quads>1000 && quads*4<6000,"actual glyph ink has bounded production geometry");
+    std::string error;graphics::RoadRenderMesh glyphs;check(lettering::append(doc,glyphs,{},&error),error);check(glyphs.vertices.size()==quads*4 && glyphs.indices.size()==quads*6,"glyph quad count matches actual compiled ink");
+    const auto facing=[&](const auto& mesh){std::size_t vertex=0;
+        for(const auto& label:labels){const auto right=lettering::rotate({-1,0,0},label.rotation),up=lettering::rotate({0,1,0},label.rotation),normal=lettering::rotate({0,0,1},label.rotation);
+            const auto dot=[](const auto& a,const auto& b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];};
+            for(std::size_t q=0;q<lettering::quad_count(label);++q,vertex+=4){const auto& a=mesh.vertices[vertex];const auto& b=mesh.vertices[vertex+1];const auto& d=mesh.vertices[vertex+3];std::array<float,3> ab{},ad{};
+                for(unsigned axis=0;axis<3;++axis){ab[axis]=b.position[axis]-a.position[axis];ad[axis]=d.position[axis]-a.position[axis];}
+                check(dot(ab,right)>0 && dot(ad,up)>0,"glyph ink follows native screen-right negativeX and positiveY without mirroring");
+                const std::array<float,3> front{ad[1]*ab[2]-ad[2]*ab[1],ad[2]*ab[0]-ad[0]*ab[2],ad[0]*ab[1]-ad[1]*ab[0]};check(dot(front,normal)>0,"glyph winding faces its supporting paper front");
+            }
+        }
+    };facing(glyphs);
+    auto mirrored=glyphs;for(auto& v:mirrored.vertices)v.position[0]=-v.position[0];bool caught=false;try{facing(mirrored);}catch(const std::runtime_error&){caught=true;}check(caught,"glyph orientation check rejects mirrored actual ink negative fixture");
+    graphics::RoadRenderMesh baseline;
+    for(unsigned lod=0;lod<3;++lod){auto d=lod==2?assets::photo_building_sites::distant_document(doc):doc;graphics::AssetPreviewLimits limits;limits.compact_facade_panels=lod==1;
+        graphics::RoadRenderMesh mesh;check(graphics::build_asset_preview_mesh(root,d,mesh,&error,limits),error);check(mesh.vertices.size()>=glyphs.vertices.size(),"production LOD retains all glyph ink");
+        const auto offset=mesh.vertices.size()-glyphs.vertices.size();for(std::size_t i=0;i<glyphs.vertices.size();++i){const auto& a=mesh.vertices[offset+i];const auto& b=glyphs.vertices[i];
+            check(std::equal(a.position,a.position+3,b.position) && std::equal(a.color,a.color+4,b.color) && a.road_profile==b.road_profile && a.road_flags==b.road_flags && a.asset_material==b.asset_material,"actual production LOD retains unmirrored label ink, colors, state and opaque material");
+        }if(lod==0)baseline=std::move(mesh);
+    }
+    for(float degrees:{0.F,90.F,180.F,270.F}){auto d=doc;d.transform.orientation_degrees=degrees;graphics::RoadRenderMesh rotated;check(graphics::build_asset_preview_mesh(root,d,rotated,&error),error);
+        check(rotated.vertices.size()==baseline.vertices.size(),"document orientation preserves glyph topology");const double angle=degrees*std::numbers::pi/180.;
+        for(std::size_t i=baseline.vertices.size()-glyphs.vertices.size();i<baseline.vertices.size();++i){const auto& a=baseline.vertices[i].position;const auto& b=rotated.vertices[i].position;
+            check(std::abs(b[0]-(a[0]*std::cos(angle)-a[2]*std::sin(angle)))<.0002 && std::abs(b[2]-(a[0]*std::sin(angle)+a[2]*std::cos(angle)))<.0002 && std::abs(b[1]-a[1])<.0002,"document quarter-turns keep glyphs attached with same transform as card");
+        }
+    }
+    std::cout<<"  lettering_labels="<<labels.size()<<" glyph_quads="<<quads<<" glyph_vertices="<<glyphs.vertices.size()<<" orientations_checked=4\n";
+}
 void inspect_grocery(const std::filesystem::path& root,const std::filesystem::path& output,
     assets::GrowableBuildingCatalog& catalog,std::size_t ordinal) {
     const auto slot=std::array<std::size_t,1>{8}[ordinal];
@@ -600,6 +681,7 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     check(assets::validate(d,&error),error);
     if(reviewed_revision==4){const auto* previous=catalog.resolve({a.revision.id,3});check(previous && assets::deterministic_hash(*previous)==945709188779921004ULL,"exact immutable revision3 document");wear_geometry_parity(d,*previous,root);}
     if(reviewed_revision==5){const auto* previous=catalog.resolve({a.revision.id,4});check(previous && assets::deterministic_hash(*previous)==1033981243860193549ULL,"exact immutable revision4 document");merchandising_preservation(d,*previous,root);}
+    if(reviewed_revision==6){const auto* previous=catalog.resolve({a.revision.id,5});check(previous && assets::deterministic_hash(*previous)==3251828457918223303ULL,"exact immutable revision5 document");market_produce_preservation(d,*previous,root);}
     check(g.use==assets::GrowableBuildingUse::Commercial && g.density==assets::GrowableBuildingDensity::Low && g.level==1,"commercial low density and level 1 preserved");
     auto altered=d;altered.transform.size=.9F;check(!assets::photo_building_sites::owns_lot(altered),"edited transform cannot borrow canonical site policy");
     altered=d;altered.asset_type=assets::AssetBuilderType::Prop;check(!assets::photo_building_sites::owns_lot(altered),"prop metadata cannot borrow canonical grocery site policy");
@@ -664,7 +746,8 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     circulation(slot,near);circulation(slot,compact);circulation(slot,far);
     prop_support(slot,near);prop_support(slot,compact);
     role_compiler_contract(d,root);
-    if(reviewed_revision==5)merchandising_role_contract(d,root);
+    if(reviewed_revision>=5)merchandising_role_contract(d,root);
+    if(reviewed_revision==6){market_lettering_contract(d,root);market_rim_contract(d,root);}
     operation_mesh_contract(d,near,root);operation_mesh_contract(d,compact,root);
     operation_mesh_contract(assets::photo_building_sites::distant_document(d),far,root);
     auto always_closed=near;
@@ -689,7 +772,15 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     check(rejected,"route test detects missing floor negative fixture");
     check(graphics::build_asset_preview_mesh(root,*old,before,&error),error);
 
-    if(reviewed_revision==5){auto floating=d;const auto mast=std::find_if(floating.objects.begin(),floating.objects.end(),[](const auto& o){return o.name.starts_with("Grocery merchandising banner mast");});
+    if(reviewed_revision==6){
+        for(unsigned lod=0;lod<3;++lod){auto testdoc=lod==2?assets::photo_building_sites::distant_document(d):d;
+            std::erase_if(testdoc.objects,[](const auto& o){return o.name.starts_with("Grocery rear closed service door") || o.name=="Grocery rear service door pull";});
+            graphics::AssetPreviewLimits aperture_limits;aperture_limits.compact_facade_panels=lod==1;graphics::RoadRenderMesh aperture;
+            check(graphics::build_asset_preview_mesh(root,testdoc,aperture,&error,aperture_limits),error);
+            standing_area(visible_mesh(aperture,12),{.07,-2.25,.83,-1.85,.12,1.95},"rear glazed leaf group removed leaves real service aperture");
+        }
+    }
+    if(reviewed_revision>=5){auto floating=d;const auto mast=std::find_if(floating.objects.begin(),floating.objects.end(),[](const auto& o){return o.name.starts_with("Grocery merchandising banner mast");});
         check(mast!=floating.objects.end(),"floating mast negative fixture source");mast->position[1]+=.08F;graphics::RoadRenderMesh floating_mesh;
         check(graphics::build_asset_preview_mesh(root,floating,floating_mesh,&error),error);bool caught=false;
         try{merchandising_supports(floating,visible_mesh(floating_mesh,12),12);}catch(const std::runtime_error&){caught=true;}
@@ -824,7 +915,7 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
 }
 int main(int argc,char** argv) try {
     check(argc==2 || argc==3,"usage: grocery_operations_review assets_source [output]");
-    const std::filesystem::path root=argv[1],output=argc==3?argv[2]:(reviewed_revision==5?"out/visual-reviews/grocery-merchandising":reviewed_revision==4?"out/visual-reviews/grocery-wear":"out/visual-reviews/grocery-operations");
+    const std::filesystem::path root=argv[1],output=argc==3?argv[2]:(reviewed_revision==6?"out/visual-reviews/grocery-market-finish":reviewed_revision==5?"out/visual-reviews/grocery-merchandising":reviewed_revision==4?"out/visual-reviews/grocery-wear":"out/visual-reviews/grocery-operations");
     std::filesystem::create_directories(output);
     assets::GrowableBuildingCatalog catalog;catalog.reset_to_builtins();check(catalog.size()==91,"catalog includes industrial expansion");
     catalog_archive_lifecycle(catalog);

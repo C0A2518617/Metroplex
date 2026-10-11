@@ -58,7 +58,7 @@ RW_FN RetailSurfaceWear retail_surface_wear(RW_UINT semantic,float x,float y,flo
         RW_ABS(x)>8.0f||RW_ABS(z)>8.0f||y<0.0f||y>8.0f)return result;
     // Fine wear fades before it becomes unstable subpixel noise.
     const float fine=1.0f-retail_wear_smooth(.008f,.040f,RW_MAX(0.0f,footprint));
-    if(semantic==1U && ny>.70f && y>.07f && y<.18f) {
+    if((semantic==1U || semantic==3U) && ny>.70f && y>.07f && y<.18f) {
         const float noise=footprint>=.25f?.5f:retail_wear_noise((x+16.0f)*5.0f,(z+16.0f)*5.0f);
         const float grain=noise+(.5f-noise)*retail_wear_smooth(.08f,.25f,footprint);
         const float aisle=(1.0f-retail_wear_smooth(.18f,.62f,RW_ABS(x+.08f)))*
@@ -95,6 +95,20 @@ RW_FN RetailSurfaceWear retail_surface_wear(RW_UINT semantic,float x,float y,flo
         const float dark=fine*(.065f*feet+.035f*scuff+.045f*seam+.060f*crack)+.060f*drain*(.65f+.35f*grain);
         result.gain=RW_MAX(.88f,RW_MIN(1.025f,1.0f+.018f*aisle*(.7f+.3f*grain)-dark));
         result.roughness_delta=RW_MAX(-.04f,RW_MIN(.04f,-.028f*aisle+.025f*drain+.012f*feet*fine));
+        if(semantic==3U) {
+            // Rev6 only: 16cm beige tiles, 8mm joints; integrated at distance.
+            const float tx=(x+2.24f)/.16f,tz=(z+2.96f)/.16f;
+            const float fx=tx-RW_FLOOR(tx),fz=tz-RW_FLOOR(tz);
+            const float edge=RW_MIN(RW_MIN(fx,1.0f-fx),RW_MIN(fz,1.0f-fz))*.16f;
+            const float aa=RW_MAX(.0005f,RW_MAX(0.0f,footprint)*.5f);
+            const float joint=1.0f-retail_wear_smooth(.004f-aa,.004f+aa,edge);
+            const float distant=retail_wear_smooth(.025f,.10f,footprint);
+            const float coverage=joint+( .0975f-joint)*distant;
+            const float variance=(retail_wear_hash(RW_UINT(RW_MAX(0.0f,RW_FLOOR(tx)+64.0f)),
+                RW_UINT(RW_MAX(0.0f,RW_FLOOR(tz)+64.0f)))-.5f)*.04f*(1.0f-distant);
+            result.gain*=1.0f-.50f*coverage+variance;
+            result.roughness_delta+=.06f*coverage;
+        }
     }
     if(semantic==2U && RW_ABS(ny)<.25f && RW_ABS(nx)>.70f && y>.07f && y<1.30f) {
         const float noise=footprint>=.25f?.5f:retail_wear_noise((z+16.0f)*6.0f,(y+16.0f)*9.0f);

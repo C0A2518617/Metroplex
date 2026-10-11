@@ -163,7 +163,7 @@ int main() {
             const bool revised_residence=assets::residential_rebuilds::owns_lot(d) || industrial ||
                 assets::low_office_rebuilds::owns_lot(d) || assets::medium_office_rebuilds::owns_lot(d) ||
                 assets::high_office_rebuilds::owns_lot(d);
-            require(catalog[i].revision.revision==(i==8U?5U:i==15U?4U:industrial?3U:photo_v2_house || revised_residence?2U:replaced_house || revised_estate?3U:1U),"expected immutable published revision");
+            require(catalog[i].revision.revision==(i==8U?6U:i==15U?4U:industrial?3U:photo_v2_house || revised_residence?2U:replaced_house || revised_estate?3U:1U),"expected immutable published revision");
             if(revised_residence) {
                 const auto* previous=revisions.resolve({d.id,1});
                 require(previous!=nullptr,"residential replacement retains original archive");

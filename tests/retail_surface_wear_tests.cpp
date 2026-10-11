@@ -26,5 +26,18 @@ int main(){using namespace metroplex::graphics;
     CHECK(foot_near.gain<.97F && foot_far.gain>foot_near.gain && foot_far.roughness_delta<foot_near.roughness_delta);
     const auto clean_upper=retail_surface_wear(2,-1.96F,1.4F,-1.96F,-1,0,0,0);
     CHECK(clean_upper.gain==1 && clean_upper.roughness_delta==0);
+    // Tile semantic adds only authored paving modulation; older semantics stay bounded above.
+    const auto tile_joint=retail_surface_wear(3,-2.24F,.12F,-2.88F,0,1,0,0);
+    const auto tile_center=retail_surface_wear(3,-2.16F,.12F,-2.88F,0,1,0,0);
+    CHECK(tile_joint.gain<tile_center.gain*.65F);
+    CHECK(tile_joint.roughness_delta>tile_center.roughness_delta);
+    for(int i=0;i<160;++i){const float x=-2.24F+i*.003F;
+        auto near=retail_surface_wear(3,x,.12F,0,0,1,0,.003F);
+        auto far=retail_surface_wear(3,x,.12F,0,0,1,0,.2F);
+        auto old=retail_surface_wear(1,x,.12F,0,0,1,0,.2F);
+        CHECK(near.gain>.40F && near.gain<1.06F);
+        CHECK(std::abs(far.gain/old.gain-(1.F-.5F*.0975F))<.00001F);
+    }
+    CHECK(retail_surface_wear(3,0,.12F,0,0,-1,0,0).gain==1);
     std::cout<<"PASS restrained floor/wall wear bounds, semantic isolation, normals, distance fading and operation visibility\n";
 }

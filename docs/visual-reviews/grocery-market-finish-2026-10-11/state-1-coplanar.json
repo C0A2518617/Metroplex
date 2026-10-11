@@ -1,0 +1,9 @@
+{
+  "scope": "Axis-aligned or quarter-turn procedural boxes, all array instances; same outward normal, plane tolerance 0.1mm, positive-area rectangle overlap. Nine samples 2mm outside each overlapping face exclude locally occluded contacts; not a full-ray visibility or whole-triangle intersection proof. Coordinates Y-up. Production terrain foundation is not part of editable documents.",
+  "buildings": {
+    "8": {
+      "expanded_boxes": 231,
+      "candidates": []
+    }
+  }
+}

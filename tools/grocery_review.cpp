@@ -515,7 +515,7 @@ void construction(const assets::GrowableBuildingCatalog& catalog,const building:
 void catalog_archive_lifecycle(const assets::GrowableBuildingCatalog& catalog) {
     struct Snapshot {assets::AssetRevision revision;std::uint64_t hash;};
     std::vector<Snapshot> snapshots;
-    for(const std::uint64_t revision:{1U,2U,3U,4U,5U}) {
+    for(const std::uint64_t revision:{1U,2U,3U,4U,5U,6U}) {
         const assets::AssetRevision key{catalog.assets()[8].revision.id,revision};
         const auto* document=catalog.resolve(key);check(document!=nullptr,"all grocery revisions resolve");
         snapshots.push_back({key,assets::deterministic_hash(*document)});

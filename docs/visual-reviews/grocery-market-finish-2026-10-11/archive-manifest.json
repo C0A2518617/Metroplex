@@ -1,0 +1,226 @@
+{
+  "result": "PASS",
+  "scope": "Actual revision6 production meshes; Cycles CPU material/light approximation, not DX12. Full uncropped frames.",
+  "sources_after": {
+    "engine/assets/grocery_rebuild.h": "f12f5cb478938e1c0d5591525e2087baf6f8c90c7ac89d2c2d905e4d592589cb",
+    "engine/assets/greengrocer.h": "6c1b9efe5d54e18961c0aa59a55a6b103f68238af0f3de7b8030f33f0e2f0e1c",
+    "engine/assets/grocery_hybrid_materials.h": "e6590087ee82fe6b7a5a9eecce21a01a78bee123875f9eff193da637f8ee6d8e",
+    "scripts/grocery_material_contract.py": "82db8c450d09344650b39338eda3a44edd777d5832a98f6b841837ac8e7e7ce5",
+    "assets_source/textures/buildings/textures.manifest": "add96db31e739094e9c436f9f55bc450ddccde92677d350156a66864a428f210",
+    "shaders/parcel_material.h": "8066fe905e2daf67d6e4e2b457d667a04ad2e41a843cfd038fda02263b035423",
+    "shaders/basic.hlsl": "72679cc65089be61e88bf68a4633d85ffdad60c7b4bc074c34bb1053c84e9e1a",
+    "engine/graphics/road_render.h": "08bec740fbaf5c0f4d29a3ecce310c28ad41570e41f878df0e7275744d64614a",
+    "engine/graphics/dx12/dx12_renderer.cpp": "2dfccc0b2a1eef32b5895d381e138f1ea06909c3e62af77e2487d56c2b46d509",
+    "engine/assets/growable_buildings.cpp": "a7867a3e05b1077fb0d8bc4b20d6868f4d931bb72ca6546b796f37239b7d8dc7",
+    "engine/assets/photo_building_sites.h": "dce91e4a0478aa8c1085a4aacd16b21a0a338115b6d199081391ed7b100c40f0",
+    "engine/building/direct_construction.h": "ea5ebc02dc23e8b68fbb483f420d817bf59a3e53ad4d213b45ddb5e0c3f4047a",
+    "engine/building/parcel_building.cpp": "5e6758c02aa7a55b4cc8a72702adc7a39dd5d90ddedb083e9c47905b3ed118be",
+    "engine/graphics/asset_preview.cpp": "7c906fa0620e10f2d55d41c6b32cd82f20246dafcda3f2dc62dd3228282ca9b9",
+    "engine/graphics/growable_building_mesh.cpp": "956e402bc7606990d8095b4ed5975c436ae22eb6e895bfc15f9c8a5363f967be",
+    "engine/graphics/photo_detached_lot.h": "23c63fa069816dd863c734bddbaea2a573fc7544a51a352094479d9516d4f935",
+    "tools/grocery_review.cpp": "8bd3fbb65eaf06e9f572acf2e1f96df6090c6baf5274b5e8cf4df82c5c0b0e1b",
+    "scripts/review_grocery.py": "53170def93ae6b6dbf759e4ede45a7f550b23dd8a30ac72e607273c891d3dbd2",
+    "scripts/review_grocery_operations.py": "903036e3b1cfd232117dfc6a36054ec9c311f104730269280337684201bfe9cb",
+    "shaders/retail_operations.h": "6583597d4a6140a121f203b9ba6b0ceaad19d5d8138755f9d289546df7ac111c",
+    "engine/assets/grocery_operations.h": "04e8c0b5e343ede5609269b107770949c2d963c541e29191a7955275740750de",
+    "tools/grocery_operations_review.cpp": "fe9fdd72cc297fe4acab7f4931a096405afb73d4cef48a5d2a40f8afc609e7e1",
+    "cmake/MetroplexShaders.cmake": "c1ceb06fe19d20e48d95b126530778ce66a8db62a7e090311b775591ed25c13c",
+    "scripts/review_grocery_wear.py": "208cfb36425fceeffe9b7b712c14bd1d0e09d5c91a162f008629749f640fef91",
+    "shaders/retail_surface_wear.h": "e678412729c0f0b4d4edc7c274747aeaf882285ca2321f007879e4b53827986d",
+    "engine/assets/grocery_wear.h": "b4887f6da25487e979c0d9059f08b8a6dcb88568142ce9879bc1ea556f32b089",
+    "scripts/review_grocery_merchandising.py": "166ccea746ab318f178760ba97d9559796591bd814ed86764d481284979a2570",
+    "engine/assets/grocery_merchandising.h": "5413e107a4e3b5702241f3775fe3be5b4c31fc11ee09028d7c3a2d0734202f55",
+    "scripts/review_grocery_market_finish.py": "77a27109cfe4f818cb16713fa9beed5f827af8e6ac91004495a02b4cd18245b3",
+    "engine/assets/grocery_market_finish.h": "b476b8ef7cd88814f4f70b9fe413ac40e78e058d2a4401d09ec20ab151298e5c",
+    "engine/assets/grocery_market_lettering.h": "ec061a6575dce3e233f2b07c0716a2b088c9d01de9825c1833a8836612eef340",
+    "engine/assets/grocery_market_lettering_data.h": "feb551d8770fe4c3293d1c5b851c2f042ebe70d00e71a5f558b28468fd404d72",
+    "engine/assets/generate_grocery_market_lettering.py": "e936bb926b63799399afd0daf8e90a1e89f00dfcb950718d58b08ff8d18b7b9c",
+    "engine/assets/grocery_market_lettering.LICENSE": "875e65ac0327f9a5a2aca74b7de01ed99ad5f6d4e6958febbae116e203afe51f"
+  },
+  "frames": [
+    {
+      "label": "whole-lot",
+      "png_sha256": "64e350cfdcccd7641a3f177fb4626105884b3a67b2685339f1d18c7a8b770071",
+      "jpeg_sha256": "f290720fbac1a2a1939fd49880b2f98120432d7a32070070162e126bdc5f345f",
+      "mesh": "grocery-8-near.mesh",
+      "mesh_sha256": "38551ad4a40493c38e434f2847adbe5e2e384c0f51e45b3f35e162d9e71cf2f7",
+      "revision": 6,
+      "state": 1,
+      "samples": 32,
+      "static_role0_triangles": 1372
+    },
+    {
+      "label": "maximum-zoom",
+      "png_sha256": "d52e6733acf004ca68b3074b8e0ad80a82479ab4dfe5915037d50ad466439c3a",
+      "jpeg_sha256": "47e661f1e3788166cfbc4ee7fe3db6d864597587a1c7b73685acd5c80d75da0a",
+      "mesh": "grocery-8-near.mesh",
+      "mesh_sha256": "38551ad4a40493c38e434f2847adbe5e2e384c0f51e45b3f35e162d9e71cf2f7",
+      "revision": 6,
+      "state": 1,
+      "samples": 32,
+      "static_role0_triangles": 1372
+    },
+    {
+      "label": "day-entry",
+      "png_sha256": "f52191c5cd7299452486aaae4d5cced12d53fa2fe469ced00902ef8dc945f6f6",
+      "jpeg_sha256": "44f130090a5f6f70f2d337c53e27c8652976c543bcd85c8f1c6e58335f6d2b8d",
+      "mesh": "grocery-8-near.mesh",
+      "mesh_sha256": "38551ad4a40493c38e434f2847adbe5e2e384c0f51e45b3f35e162d9e71cf2f7",
+      "revision": 6,
+      "state": 1,
+      "samples": 32,
+      "static_role0_triangles": 1372
+    },
+    {
+      "label": "night-open",
+      "png_sha256": "0eced3837f803f4106e9c4e646309accbe3860390e91f1990ba9bd33124f82c6",
+      "jpeg_sha256": "2b35a9a886e71e0a3ea10b3ea2ac89fe4526cef396ebb5b3cc22a0ea63c1ae78",
+      "mesh": "grocery-8-near.mesh",
+      "mesh_sha256": "38551ad4a40493c38e434f2847adbe5e2e384c0f51e45b3f35e162d9e71cf2f7",
+      "revision": 6,
+      "state": 1,
+      "samples": 32,
+      "static_role0_triangles": 1372
+    },
+    {
+      "label": "closed",
+      "png_sha256": "095b50276117ab9234bc75d6d3f308bf329f45b794e11749988dfd313fc92db2",
+      "jpeg_sha256": "8cbbc351097a325c672342c240223be77ecd7e7e98fbfc51441eaf15cba06d0a",
+      "mesh": "grocery-8-near.mesh",
+      "mesh_sha256": "38551ad4a40493c38e434f2847adbe5e2e384c0f51e45b3f35e162d9e71cf2f7",
+      "revision": 6,
+      "state": 0,
+      "samples": 32,
+      "static_role0_triangles": 1372
+    },
+    {
+      "label": "closing",
+      "png_sha256": "c56c5242819cb9e85189b4f68773b77000226d22080166f8f1849c6596755804",
+      "jpeg_sha256": "c371f3dc73ed3f1e0771662d946b839dd081fd7bf3b001a2c239725569679b75",
+      "mesh": "grocery-8-near.mesh",
+      "mesh_sha256": "38551ad4a40493c38e434f2847adbe5e2e384c0f51e45b3f35e162d9e71cf2f7",
+      "revision": 6,
+      "state": 2,
+      "samples": 32,
+      "static_role0_triangles": 1372
+    },
+    {
+      "label": "compact-day",
+      "png_sha256": "f4be9c449beed63dd6da5e2b277c58035427bfade31d379187a4be901f1f5af4",
+      "jpeg_sha256": "c34060e64fe670bf3fc18898da3d737d1bc6da09538b3a7b4183d23350661a90",
+      "mesh": "grocery-8-compact.mesh",
+      "mesh_sha256": "39f8166734d90868be28f4a110501e28b598b38d08c8affc6f43b2df4415ca11",
+      "revision": 6,
+      "state": 1,
+      "samples": 32,
+      "static_role0_triangles": 652
+    },
+    {
+      "label": "far-day",
+      "png_sha256": "bfc99194092dfda725ebc4119eafd15a3759d45262e94a8ed8e6adf840ac6775",
+      "jpeg_sha256": "1803e17ad57e1156e0b7096423f8b0222caa20512a1c51df14c4f00d54f66cee",
+      "mesh": "grocery-8-far.mesh",
+      "mesh_sha256": "332837dd0c8b97318075efff617b59712442a621ee0559d24ace730d47f8cc45",
+      "revision": 6,
+      "state": 1,
+      "samples": 32,
+      "static_role0_triangles": 1372
+    },
+    {
+      "label": "far-closed",
+      "png_sha256": "6a5affbc167a6532682e7bf4414b3ce4650176793aa29c4d589c4c1687eadc66",
+      "jpeg_sha256": "0ff4bdb92daa59b447681bd606324a27cc28d1952f22155e32cac5b5e2a28c92",
+      "mesh": "grocery-8-far.mesh",
+      "mesh_sha256": "332837dd0c8b97318075efff617b59712442a621ee0559d24ace730d47f8cc45",
+      "revision": 6,
+      "state": 0,
+      "samples": 32,
+      "static_role0_triangles": 1372
+    }
+  ],
+  "comparisons": [
+    {
+      "label": "whole-lot",
+      "before_png_sha256": "a0f71b46717a321d896b89aca93124e120b4b1a5b802217f90e1e66559f8321d",
+      "camera_equal": true,
+      "retained_texture_identity_equal": true,
+      "removed_texture_ids": [
+        110,
+        111,
+        112,
+        113,
+        114,
+        115
+      ],
+      "replacement": "production glyph quads",
+      "before_source_snapshot_verified": true
+    },
+    {
+      "label": "maximum-zoom",
+      "before_png_sha256": "c634a00843ba9ef03dba591ba9c67f683868de509653f15ccc834f7ce27e4ead",
+      "camera_equal": true,
+      "retained_texture_identity_equal": true,
+      "removed_texture_ids": [
+        110,
+        111,
+        112,
+        113,
+        114,
+        115
+      ],
+      "replacement": "production glyph quads",
+      "before_source_snapshot_verified": true
+    },
+    {
+      "label": "day-entry",
+      "before_png_sha256": "bda46146441b10dae0cda3de71b66288c6276fcec19bc0e1180c1ea990641360",
+      "camera_equal": true,
+      "retained_texture_identity_equal": true,
+      "removed_texture_ids": [
+        110,
+        111,
+        112,
+        113,
+        114,
+        115
+      ],
+      "replacement": "production glyph quads",
+      "before_source_snapshot_verified": true
+    },
+    {
+      "label": "night-open",
+      "before_png_sha256": "079d3fa524e7cba43fcd18d1947378b3645f622398d2b0ddd9c33ace51e4df09",
+      "camera_equal": true,
+      "retained_texture_identity_equal": true,
+      "removed_texture_ids": [
+        110,
+        111,
+        112,
+        113,
+        114,
+        115
+      ],
+      "replacement": "production glyph quads",
+      "before_source_snapshot_verified": true
+    },
+    {
+      "label": "closed",
+      "before_png_sha256": "a0d911a370aabb479f425c4d34ccafe10e3280d5e18f1997dfbc1d257157af7d",
+      "camera_equal": true,
+      "retained_texture_identity_equal": true,
+      "removed_texture_ids": [
+        110,
+        111,
+        112,
+        113,
+        114,
+        115
+      ],
+      "replacement": "production glyph quads",
+      "before_source_snapshot_verified": true
+    }
+  ],
+  "static_geometry_check": "Near role0 triangles identical Open/Closing/Closed; shutter hides rear shelves in Closed images, retained static geometry is data evidence.",
+  "comparison_sha256": "288cb6eaeff8e95a17a88ed00dd18d8f8ed830efdb7177fe4531d2fe15a74128",
+  "lod_state_contact_sha256": "ee65a066f1b3155ee04753a253a1f8a3c37f68f01538ef6cee71d09694d5a8f4"
+}

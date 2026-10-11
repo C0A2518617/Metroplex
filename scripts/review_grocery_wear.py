@@ -71,7 +71,7 @@ def main():
             if profile>>28!=3 or not asset&(1<<31):continue
             semantic=(profile>>23)&7
             normal=(round(poly.normal.x),round(poly.normal.z),round(poly.normal.y))
-            axis=1 if semantic==1 else 0
+            axis=1 if semantic in (1,3) else 0
             for vi in poly.vertices:
                 pp=int(rows[vi][7]);decoded[vi]=np.array([(pp&255)*16/255-8,((pp>>8)&127)*8/127,((pp>>15)&255)*16/255-8],dtype=np.float32)
             constant=round(float(decoded[poly.vertices[0]][axis]),6)
@@ -79,11 +79,11 @@ def main():
             groups.setdefault(key,[]).append(poly)
         uv=mesh.uv_layers.new(name='Temporary shared wear mask UV')
         for number,((semantic,normal,constant,material_index),polys) in enumerate(groups.items()):
-            axes=(0,2) if semantic==1 else (2,1);constant_axis=1 if semantic==1 else 0
+            axes=(0,2) if semantic in (1,3) else (2,1);constant_axis=1 if semantic in (1,3) else 0
             vids=sorted({v for p in polys for v in p.vertices});coords=np.array([decoded[v] for v in vids])
             lo=coords[:,axes].min(axis=0);hi=coords[:,axes].max(axis=0);extent=hi-lo
             if min(extent)<1e-6:continue
-            size=1024 if semantic==1 else 512
+            size=1024 if semantic in (1,3) else 512
             xs=lo[0]+(np.arange(size,dtype=np.float32)+.5)/size*extent[0];ys=lo[1]+(np.arange(size,dtype=np.float32)+.5)/size*extent[1]
             x,y=np.meshgrid(xs,ys);points=np.empty((size*size,8),dtype=np.float32);points[:,0]=semantic
             points[:,1+axes[0]]=x.ravel();points[:,1+axes[1]]=y.ravel();points[:,1+constant_axis]=constant;points[:,4:7]=normal
