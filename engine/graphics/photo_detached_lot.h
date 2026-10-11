@@ -164,8 +164,13 @@ inline constexpr std::array<Item,2> high_office_79{{
     {rp::Kind::Bicycle,{-11.8,0.08,11},0},
     {rp::Kind::Pot,{10,0.08,11},0},
 }};
+// A shop broom is supported by the authored floor and clipped to the rear-side wall.
+inline constexpr std::array<Item,1> grocery_8{{
+    {rp::Kind::Cleaning,{-1.735,.1075,-.78},rp::tau*.5},
+}};
 inline std::span<const Item> layout(int index) {
     switch(index) {
+    case 8:return grocery_8;
     case 28:return high_office_28;
     case 29:return high_office_29;
     case 34:return high_office_34;

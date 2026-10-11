@@ -142,3 +142,5 @@ texture|140|industrial_rooms_timber_v01|industrial_rooms_timber_v01.png|BaseColo
 texture|141|industrial_rooms_printing_v01|industrial_rooms_printing_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
 texture|142|industrial_rooms_coatings_v01|industrial_rooms_coatings_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
 texture|143|industrial_rooms_recovery_v01|industrial_rooms_recovery_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-09; purpose-specific office-production day-night 2x2; prompt sidecar|project-generated
+texture|144|grocery_produce_atlas_v01|grocery_produce_atlas_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-11; opaque 3x2 produce atlas; prompt sidecar|project-generated
+texture|145|grocery_interior_daynight_v01|grocery_interior_daynight_v01.png|BaseColor|OpenAI|Built-in ImageGen 2026-10-11; opaque 2x2 shallow shop wall day-night atlas; prompt sidecar|project-generated

@@ -2,6 +2,7 @@
 
 #include "engine/assets/material_runtime.h"
 #include "engine/assets/industrial_interiors.h"
+#include "engine/assets/grocery_hybrid_materials.h"
 
 #include <algorithm>
 #include <array>
@@ -112,6 +113,10 @@ std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material) no
     // photographic interiors require the dedicated atlas at encoded slice 127.
     if(const auto room=photographic_interior_family(*material))
         flags|=storefront_glazing_material_marker|(*room<<storefront_glazing_family_shift);
+    if(assets::grocery_hybrid::produce_cell(*material))
+        flags|=storefront_glazing_material_marker|(3U<<storefront_glazing_family_shift);
+    if(const auto column=assets::grocery_hybrid::interior_column(*material))
+        flags|=storefront_glazing_material_marker|(*column<<storefront_glazing_family_shift);
     if (material->name=="Architectural clear glazing" && material->texture.empty() &&
         material->alpha_mode==assets::AssetAlphaMode::Opaque)
         flags|=clear_glazing_material_marker;
@@ -155,8 +160,16 @@ bool resolve_texture_slots(const std::filesystem::path& root,
                     if (error != nullptr) *error="missing texture: "+requested;
                     return false;
                 }
-                if (slice>=255U || (slice>=127U && !photographic_interior_family(document.materials[material_index]))) {
+                if (slice>=255U || (slice>=127U && !photographic_interior_family(document.materials[material_index]) &&
+                    !assets::grocery_hybrid::photographic(document.materials[material_index]))) {
                     fail(error,"building texture slice limit exceeded");return false;
+                }
+                const auto& grocery_material=document.materials[material_index];
+                if((assets::grocery_hybrid::produce_cell(grocery_material) &&
+                    slice+1U!=assets::grocery_hybrid::produce_encoded_texture) ||
+                   (assets::grocery_hybrid::interior_column(grocery_material) &&
+                    slice+1U!=assets::grocery_hybrid::interior_encoded_texture)) {
+                    fail(error,"grocery photographic texture slice contract mismatch");return false;
                 }
                 slots[material_index]=slice+1U;
                 found=true;
@@ -208,8 +221,11 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     // The runtime frontage basis reads +X right-to-left from outside +Z.
     // Photographic repeats hid that convention; lettering must face readers.
     if (material && (material->texture.starts_with("sign_") ||
-        material->texture.starts_with("industrial_rooms_")))
+        material->texture.starts_with("industrial_rooms_") ||
+        assets::grocery_hybrid::interior_column(*material).has_value()))
         for (auto& coordinate:uv) coordinate[0]=1.0F-coordinate[0];
+    if(material)if(const auto cell=assets::grocery_hybrid::produce_cell(*material))
+        for(auto& coordinate:uv)coordinate=assets::grocery_hybrid::produce_uv(*cell,coordinate[0],coordinate[1]);
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<4U;++corner) {
         const auto point=document_transform(local[corner],document);
@@ -241,6 +257,7 @@ bool authored_life_detail_part(std::string_view name) noexcept {
     // exhaust the body ceiling and replace entire later streets with fallback
     // boxes, losing their windows, material palette and authored roof shapes.
     return name.starts_with("Domestic ") ||
+        name.starts_with("Grocery loose ") ||
         name.starts_with("Japanese wall condenser") ||
         name.starts_with("Japanese condenser") ||
         name.starts_with("Japanese roof ") ||
@@ -309,12 +326,26 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
             return material_index<document.materials.size() &&
                 document.materials[material_index].texture.starts_with("sign_");
         });
+    // This open shop exposes both sides of its structural partitions. Keep
+    // those existing volumes in Compact; NearDetails must not repeat them.
+    // Exact revision provenance and UUID isolate the rule from old shops.
+    const bool grocery_wall_volume =
+        document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
+        document.provenance.starts_with("Metroplex grocery rebuild v2;") &&
+        (object.name=="Grocery side wall below window" ||
+         object.name=="Grocery side wall above window" ||
+         object.name=="Grocery side rear window pier" ||
+         object.name=="Grocery side front window pier" ||
+         object.name=="Grocery rear wall left of service opening" ||
+         object.name=="Grocery rear wall right of service opening" ||
+         object.name=="Grocery rear service opening lintel" ||
+         object.name=="Grocery storefront open lintel");
     const auto rigid_first=mesh.vertices.size();
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
         if ((limits.compact_facade_panels || limits.facade_detail_only) &&
             !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name)) {
-            const int axis = object.dimensions[0] <= .20F ? 0 :
+            const int axis = grocery_wall_volume ? -1 : object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
             if (axis >= 0) {
                 const std::size_t positive = axis == 0 ? 3U : 0U;
@@ -348,7 +379,8 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
         const auto& face_material=document.materials[material_index];
         const bool sign=face_material.texture.starts_with("sign_");
         const bool storefront=storefront_glazing_family(face_material).has_value() ||
-            photographic_interior_family(face_material).has_value();
+            photographic_interior_family(face_material).has_value() ||
+            assets::grocery_hybrid::photographic(face_material);
         if (!append_quad(mesh,document,texture_slots,material_index,transformed,
             sign||storefront ? 1.0F : dimensions[face][0]/scale,
             sign||storefront ? 1.0F : dimensions[face][1]/scale,limits,error)) return false;

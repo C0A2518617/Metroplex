@@ -163,7 +163,7 @@ int main() {
             const bool revised_residence=assets::residential_rebuilds::owns_lot(d) || industrial ||
                 assets::low_office_rebuilds::owns_lot(d) || assets::medium_office_rebuilds::owns_lot(d) ||
                 assets::high_office_rebuilds::owns_lot(d);
-            require(catalog[i].revision.revision==(i==15U?4U:industrial?3U:photo_v2_house || revised_residence?2U:replaced_house || revised_estate?3U:1U),"expected immutable published revision");
+            require(catalog[i].revision.revision==(i==15U?4U:industrial?3U:photo_v2_house || revised_residence || i==8U?2U:replaced_house || revised_estate?3U:1U),"expected immutable published revision");
             if(revised_residence) {
                 const auto* previous=revisions.resolve({d.id,1});
                 require(previous!=nullptr,"residential replacement retains original archive");
@@ -194,6 +194,13 @@ int main() {
                     require(assets::deterministic_hash(original)==assets::deterministic_hash(*previous),
                         "archived approved model remains an exact Kansa no-op");
                 }
+            }
+            if(i==8U) {
+                // Exact crate geometry and 4.5 x 6 m footprint below are rev1.
+                const auto* previous=revisions.resolve({d.id,1U});
+                require(previous!=nullptr,"original grocery revision remains resolvable");
+                catalog[i]={{previous->id,1U},*previous};
+                continue;
             }
             const bool dedicated_shop=i==8U || i==9U;
             require(d.provenance.starts_with("Metroplex kansa architecture rebuild ")==

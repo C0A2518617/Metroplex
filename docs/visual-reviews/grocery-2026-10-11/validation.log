@@ -1,0 +1,6 @@
+Review 8 Corner Grocery
+  construction tick=1 height=1.555
+  construction tick=81 height=2.0825
+  construction tick=159 height=3.60031
+  Near=8552 Compact=2680 Detail=5872 Far=5900
+PASS: grocery revision, immutable archives, editor/runtime/save, growth, rotated construction and LOD

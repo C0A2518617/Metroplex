@@ -17,6 +17,7 @@
 #include "engine/assets/metropolitan_buildings.h"
 #include "engine/assets/japan_large_facilities.h"
 #include "engine/assets/greengrocer.h"
+#include "engine/assets/grocery_rebuild.h"
 #include "engine/assets/retro_cafe.h"
 #include "engine/assets/japanese_home_life.h"
 #include "engine/assets/two_tone_house_refinement.h"
@@ -1514,6 +1515,12 @@ static void rebuild_high_office_buildings(std::vector<PublishedBuildingAsset>& c
     }
 }
 
+static void rebuild_grocery_building(std::vector<PublishedBuildingAsset>& catalog) {
+    auto document=catalog[8].document;
+    grocery_rebuild::rebuild(document);
+    catalog[8]={{document.id,2U},std::move(document)};
+}
+
 std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     auto result=make_legacy_builtin_buildings();
     replace_photo_detached_buildings(result);
@@ -1523,12 +1530,14 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     rebuild_low_office_buildings(result);
     rebuild_medium_office_buildings(result);
     rebuild_high_office_buildings(result);
+    rebuild_grocery_building(result);
     return result;
 }
 
 void GrowableBuildingCatalog::reset_to_builtins() {
     assets_ = make_legacy_builtin_buildings();
     legacy_revisions_.clear();
+    legacy_revisions_.push_back(assets_[8]);
     for(const auto slot:high_office_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
     for(const auto slot:medium_office_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
     for(const auto slot:low_office_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
@@ -1563,6 +1572,7 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     rebuild_low_office_buildings(assets_);
     rebuild_medium_office_buildings(assets_);
     rebuild_high_office_buildings(assets_);
+    rebuild_grocery_building(assets_);
     rebuild_revision_index();
 }
 

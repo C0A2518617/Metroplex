@@ -572,6 +572,8 @@ void asset_tests(bool check_payloads = true) {
         RequiredGeneratedTexture{124U,"japan_house_refine_door_oak_v01","japan_house_refine_door_oak_v01.png"},
         RequiredGeneratedTexture{125U,"cafe_refine_walnut_v01","cafe_refine_walnut_v01.png"},
         RequiredGeneratedTexture{126U,"cafe_refine_floor_v01","cafe_refine_floor_v01.png"},
+        RequiredGeneratedTexture{144U,"grocery_produce_atlas_v01","grocery_produce_atlas_v01.png"},
+        RequiredGeneratedTexture{145U,"grocery_interior_daynight_v01","grocery_interior_daynight_v01.png"},
     };
     for (const auto& expected : required_urban_surface_textures) {
         const auto* texture=textures.find(expected.id);
@@ -601,7 +603,10 @@ void asset_tests(bool check_payloads = true) {
             const bool campaign_program=texture.id==109U;
             const bool equipment_or_prop_atlas=texture.id==118U||texture.id==119U||texture.id==121U;
             const bool education_tenant_sign=texture.id==120U;
-            const auto expected_width = equipment_or_prop_atlas || education_tenant_sign ? 512U :
+            const bool grocery_produce=texture.id==144U;
+            const bool grocery_interior=texture.id==145U;
+            const auto expected_width = grocery_produce ? 1536U : grocery_interior ? 1254U :
+                equipment_or_prop_atlas || education_tenant_sign ? 512U :
                 storefront_interior ? 1536U : vertical_sign ? 256U :
                 campaign_landscape ? 2048U : campaign_portrait || produce_price ? 512U :
                 campaign_program ? 768U :
@@ -609,7 +614,8 @@ void asset_tests(bool check_payloads = true) {
                 (texture.name == "iron_plate" || texture.id >= 31U || generated_window_light) ?
                     1254U : 256U;
             CHECK(resident != nullptr && resident->width == expected_width &&
-                resident->height == (education_tenant_sign ? 128U : storefront_interior ? 1024U :
+                resident->height == (grocery_produce ? 1024U : grocery_interior ? 1254U :
+                    education_tenant_sign ? 128U : storefront_interior ? 1024U :
                     vertical_sign ? 1024U : campaign_portrait ? 2048U :
                     campaign_program ? 1024U : campaign_landscape ? 512U :
                     sign ? 256U : expected_width));

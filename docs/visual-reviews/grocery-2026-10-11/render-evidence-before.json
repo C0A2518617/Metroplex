@@ -1,0 +1,605 @@
+[
+  {
+    "source_sha256": {
+      "engine/assets/grocery_rebuild.h": "f12f5cb478938e1c0d5591525e2087baf6f8c90c7ac89d2c2d905e4d592589cb",
+      "engine/assets/greengrocer.h": "6c1b9efe5d54e18961c0aa59a55a6b103f68238af0f3de7b8030f33f0e2f0e1c",
+      "engine/assets/grocery_hybrid_materials.h": "e6590087ee82fe6b7a5a9eecce21a01a78bee123875f9eff193da637f8ee6d8e",
+      "scripts/grocery_material_contract.py": "82db8c450d09344650b39338eda3a44edd777d5832a98f6b841837ac8e7e7ce5",
+      "assets_source/textures/buildings/textures.manifest": "add96db31e739094e9c436f9f55bc450ddccde92677d350156a66864a428f210",
+      "shaders/parcel_material.h": "d796b4e7b342a994010c2c0302ef1d05d5a8a609e1ade18c5728997511706624",
+      "shaders/basic.hlsl": "2f56f6884d5ea400b03e5dfa90a0b0979ce2b1bd415944ef630e3109b0f93c68",
+      "engine/graphics/road_render.h": "08bec740fbaf5c0f4d29a3ecce310c28ad41570e41f878df0e7275744d64614a",
+      "engine/graphics/dx12/dx12_renderer.cpp": "56b7a8e9280bed98f523fbfa7e08ce3784e9966e13b85313e59599e00b844d22",
+      "engine/assets/growable_buildings.cpp": "1ac8b5b2451b55a72a0946e94bd1a337f615f7da1edfcf8994c4192c0197cfe3",
+      "engine/assets/photo_building_sites.h": "5a3d49a1893155dfd4c5b6b799e597b82416a64d2100ad525fceb79edc22b402",
+      "engine/building/direct_construction.h": "1f965519a38447fa3e435aafe496d612eb6de38faa6c4eced238b25452e53fd4",
+      "engine/building/parcel_building.cpp": "5e6758c02aa7a55b4cc8a72702adc7a39dd5d90ddedb083e9c47905b3ed118be",
+      "engine/graphics/asset_preview.cpp": "2b1a83df2ff6d19a9a1357e6693ee882a80be4b6a1e3c6cfec557e365f2a8b33",
+      "engine/graphics/growable_building_mesh.cpp": "956e402bc7606990d8095b4ed5975c436ae22eb6e895bfc15f9c8a5363f967be",
+      "engine/graphics/photo_detached_lot.h": "23c63fa069816dd863c734bddbaea2a573fc7544a51a352094479d9516d4f935",
+      "tools/grocery_review.cpp": "1041a68b6022a539afa056e33838e0eb188402286dfab8805fee84db7efca1de",
+      "scripts/review_grocery.py": "53170def93ae6b6dbf759e4ede45a7f550b23dd8a30ac72e607273c891d3dbd2"
+    },
+    "texture_identity": {
+      "3": {
+        "source": "concrete001.jpg",
+        "source_sha256": "621e4d4b3534b5c8c560efff21ecbfba1b8d813e104c4e8d45b35e13c3ec7179",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "73d64c5a1be93b506e59b0f5df1e8b1ac7ed1e9a818ddbddf033164b3711b61c"
+      },
+      "24": {
+        "source": "wooddeck_used.jpg",
+        "source_sha256": "0182d795c59f0b2b533534937a57ef7a72e35bd913c1f6eb4f8bdd2b9889eb52",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "0a85927c5280fdb47dc651965ddae636a4af109865f42822224dbbb0b99b1274"
+      },
+      "58": {
+        "source": "sign_grocery_aoba.png",
+        "source_sha256": "06312a9ae495781676efe4a596331595d77da26979c26103bcc6b630d6307ef4",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "e2e8d3c701671c7f7e5c14a408413fb0a72254a1e5fefdfcce5545040d66be3e"
+      },
+      "110": {
+        "source": "sign_price_komatsuna.png",
+        "source_sha256": "04263ecb67d86e8e7a7c24f11891176968f2ec70427f85ecf6b0f88e48adcfd0",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "e40aa46941ae6f84e5ad6264850773e667485f6883a79a9f39b2537d9081cd0b"
+      },
+      "111": {
+        "source": "sign_price_ninjin.png",
+        "source_sha256": "41c15afd43f35bf252966cadb0020ec5815b362a5cd87ff2c4c61da2cafb4af5",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "37b6412192117b32e14f9a755c1fc698cc42824c36ede2b6069e9b6a7b6f2bcf"
+      },
+      "112": {
+        "source": "sign_price_cabbage.png",
+        "source_sha256": "b0752e7261fb5a07faf49866c0a8e55faf0873d6dd99fd871e281f58cab1b6e3",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "f2783c8a9d964b0b5dc0c9de7363919ffc5ddbeaaceb877f295eaec85d16e08d"
+      },
+      "113": {
+        "source": "sign_price_tomato.png",
+        "source_sha256": "3bf9fb8f9e0d9c53c2b7b1461d4b569438dfe3fff3e1d6e09fa47872472cc49f",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "84225614dd1854327d56eedfcac770e1c5b5b3d3657156a4fcd862c989131190"
+      },
+      "114": {
+        "source": "sign_price_mikan.png",
+        "source_sha256": "9eedeb4309ced4c88d9dc648a3635a667068cd3ba7e63ebd89365d230a57f325",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "39dbf55b023106a6c3381186174057cf20ebce4152300708f133291711edb9fb"
+      },
+      "115": {
+        "source": "sign_price_potato.png",
+        "source_sha256": "2d8460c1b7cefb8160bec4b6d21be178aa302c4a4f1cee5086ba18ac5136e1f4",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "990f7cdd817990ec7f0990789c036d1e26cb0648dbc6b5de4ab9257cedbfa2fa"
+      },
+      "116": {
+        "source": "roof_metal_folded_smallshop_02.png",
+        "source_sha256": "61e72ec7a6c2aa893c1f9f3665427f2235baedebe673f8906be216fcf6e55372",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "1de89a4faaf4049c5dc223a0c6f1eb0585863ef7518e2c40d5da34ed5215e3a7"
+      },
+      "117": {
+        "source": "wall_sprayed_plaster_smallshop_02.png",
+        "source_sha256": "392a44e596c2919860a9bc68bc02b10ad8917bf47095ef05679d31be7e84832a",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "4924a6540cda9dfd577411e7bfef0dacf74862518add011550d9939ac1c184e9"
+      },
+      "144": {
+        "source": "grocery_produce_atlas_v01.png",
+        "source_sha256": "cac8af740f2a6d3ef402fb668249b08459a36e4fb8c9d2e14d6a5aec54f4c1d5",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "f97096cc3e442c320cb0fb5dfe0602b2674c999188559ca449cca8f95ca604bd"
+      },
+      "145": {
+        "source": "grocery_interior_daynight_v01.png",
+        "source_sha256": "9ca84be9c299331213a89556080d3ab63e61b6fb374844370f06fad682eb386a",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "6b00cbb0a364863de407c0691777e31dc05de13c8163eb12f5def42a12e89c2e"
+      }
+    },
+    "slot": 8,
+    "view": "front",
+    "binding_seed": 20,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "grocery-8-before.mesh",
+    "render_file": "grocery-8-front-before-cpu.png",
+    "mesh_sha256": "c1d168b70f34eccace6b4fcace92983c7c3ee14cdd567c743e820e68ed240f9c",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      161,
+      221,
+      839,
+      802
+    ],
+    "camera_position": [
+      0.0,
+      17.278200149536133,
+      2.1362464427948
+    ],
+    "native_camera_position": [
+      0.0,
+      2.1362464427948,
+      17.278200149536133
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      2.1362464427948
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 7.679199695587158,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "Actual production geometry/UV/texture slices; CPU material/lighting approximation with discrete day/night interior tiles, no native time blending, Windows DX12 or GPU timing verification"
+  },
+  {
+    "source_sha256": {
+      "engine/assets/grocery_rebuild.h": "f12f5cb478938e1c0d5591525e2087baf6f8c90c7ac89d2c2d905e4d592589cb",
+      "engine/assets/greengrocer.h": "6c1b9efe5d54e18961c0aa59a55a6b103f68238af0f3de7b8030f33f0e2f0e1c",
+      "engine/assets/grocery_hybrid_materials.h": "e6590087ee82fe6b7a5a9eecce21a01a78bee123875f9eff193da637f8ee6d8e",
+      "scripts/grocery_material_contract.py": "82db8c450d09344650b39338eda3a44edd777d5832a98f6b841837ac8e7e7ce5",
+      "assets_source/textures/buildings/textures.manifest": "add96db31e739094e9c436f9f55bc450ddccde92677d350156a66864a428f210",
+      "shaders/parcel_material.h": "d796b4e7b342a994010c2c0302ef1d05d5a8a609e1ade18c5728997511706624",
+      "shaders/basic.hlsl": "2f56f6884d5ea400b03e5dfa90a0b0979ce2b1bd415944ef630e3109b0f93c68",
+      "engine/graphics/road_render.h": "08bec740fbaf5c0f4d29a3ecce310c28ad41570e41f878df0e7275744d64614a",
+      "engine/graphics/dx12/dx12_renderer.cpp": "56b7a8e9280bed98f523fbfa7e08ce3784e9966e13b85313e59599e00b844d22",
+      "engine/assets/growable_buildings.cpp": "1ac8b5b2451b55a72a0946e94bd1a337f615f7da1edfcf8994c4192c0197cfe3",
+      "engine/assets/photo_building_sites.h": "5a3d49a1893155dfd4c5b6b799e597b82416a64d2100ad525fceb79edc22b402",
+      "engine/building/direct_construction.h": "1f965519a38447fa3e435aafe496d612eb6de38faa6c4eced238b25452e53fd4",
+      "engine/building/parcel_building.cpp": "5e6758c02aa7a55b4cc8a72702adc7a39dd5d90ddedb083e9c47905b3ed118be",
+      "engine/graphics/asset_preview.cpp": "2b1a83df2ff6d19a9a1357e6693ee882a80be4b6a1e3c6cfec557e365f2a8b33",
+      "engine/graphics/growable_building_mesh.cpp": "956e402bc7606990d8095b4ed5975c436ae22eb6e895bfc15f9c8a5363f967be",
+      "engine/graphics/photo_detached_lot.h": "23c63fa069816dd863c734bddbaea2a573fc7544a51a352094479d9516d4f935",
+      "tools/grocery_review.cpp": "1041a68b6022a539afa056e33838e0eb188402286dfab8805fee84db7efca1de",
+      "scripts/review_grocery.py": "53170def93ae6b6dbf759e4ede45a7f550b23dd8a30ac72e607273c891d3dbd2"
+    },
+    "texture_identity": {
+      "3": {
+        "source": "concrete001.jpg",
+        "source_sha256": "621e4d4b3534b5c8c560efff21ecbfba1b8d813e104c4e8d45b35e13c3ec7179",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "73d64c5a1be93b506e59b0f5df1e8b1ac7ed1e9a818ddbddf033164b3711b61c"
+      },
+      "24": {
+        "source": "wooddeck_used.jpg",
+        "source_sha256": "0182d795c59f0b2b533534937a57ef7a72e35bd913c1f6eb4f8bdd2b9889eb52",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "0a85927c5280fdb47dc651965ddae636a4af109865f42822224dbbb0b99b1274"
+      },
+      "58": {
+        "source": "sign_grocery_aoba.png",
+        "source_sha256": "06312a9ae495781676efe4a596331595d77da26979c26103bcc6b630d6307ef4",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "e2e8d3c701671c7f7e5c14a408413fb0a72254a1e5fefdfcce5545040d66be3e"
+      },
+      "110": {
+        "source": "sign_price_komatsuna.png",
+        "source_sha256": "04263ecb67d86e8e7a7c24f11891176968f2ec70427f85ecf6b0f88e48adcfd0",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "e40aa46941ae6f84e5ad6264850773e667485f6883a79a9f39b2537d9081cd0b"
+      },
+      "111": {
+        "source": "sign_price_ninjin.png",
+        "source_sha256": "41c15afd43f35bf252966cadb0020ec5815b362a5cd87ff2c4c61da2cafb4af5",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "37b6412192117b32e14f9a755c1fc698cc42824c36ede2b6069e9b6a7b6f2bcf"
+      },
+      "112": {
+        "source": "sign_price_cabbage.png",
+        "source_sha256": "b0752e7261fb5a07faf49866c0a8e55faf0873d6dd99fd871e281f58cab1b6e3",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "f2783c8a9d964b0b5dc0c9de7363919ffc5ddbeaaceb877f295eaec85d16e08d"
+      },
+      "113": {
+        "source": "sign_price_tomato.png",
+        "source_sha256": "3bf9fb8f9e0d9c53c2b7b1461d4b569438dfe3fff3e1d6e09fa47872472cc49f",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "84225614dd1854327d56eedfcac770e1c5b5b3d3657156a4fcd862c989131190"
+      },
+      "114": {
+        "source": "sign_price_mikan.png",
+        "source_sha256": "9eedeb4309ced4c88d9dc648a3635a667068cd3ba7e63ebd89365d230a57f325",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "39dbf55b023106a6c3381186174057cf20ebce4152300708f133291711edb9fb"
+      },
+      "115": {
+        "source": "sign_price_potato.png",
+        "source_sha256": "2d8460c1b7cefb8160bec4b6d21be178aa302c4a4f1cee5086ba18ac5136e1f4",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "990f7cdd817990ec7f0990789c036d1e26cb0648dbc6b5de4ab9257cedbfa2fa"
+      },
+      "116": {
+        "source": "roof_metal_folded_smallshop_02.png",
+        "source_sha256": "61e72ec7a6c2aa893c1f9f3665427f2235baedebe673f8906be216fcf6e55372",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "1de89a4faaf4049c5dc223a0c6f1eb0585863ef7518e2c40d5da34ed5215e3a7"
+      },
+      "117": {
+        "source": "wall_sprayed_plaster_smallshop_02.png",
+        "source_sha256": "392a44e596c2919860a9bc68bc02b10ad8917bf47095ef05679d31be7e84832a",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "4924a6540cda9dfd577411e7bfef0dacf74862518add011550d9939ac1c184e9"
+      },
+      "144": {
+        "source": "grocery_produce_atlas_v01.png",
+        "source_sha256": "cac8af740f2a6d3ef402fb668249b08459a36e4fb8c9d2e14d6a5aec54f4c1d5",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "f97096cc3e442c320cb0fb5dfe0602b2674c999188559ca449cca8f95ca604bd"
+      },
+      "145": {
+        "source": "grocery_interior_daynight_v01.png",
+        "source_sha256": "9ca84be9c299331213a89556080d3ab63e61b6fb374844370f06fad682eb386a",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "6b00cbb0a364863de407c0691777e31dc05de13c8163eb12f5def42a12e89c2e"
+      }
+    },
+    "slot": 8,
+    "view": "three-quarter",
+    "binding_seed": 20,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "grocery-8-before.mesh",
+    "render_file": "grocery-8-three-quarter-before-cpu.png",
+    "mesh_sha256": "c1d168b70f34eccace6b4fcace92983c7c3ee14cdd567c743e820e68ed240f9c",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      83,
+      194,
+      917,
+      887
+    ],
+    "camera_position": [
+      8.639100074768066,
+      12.958649635314941,
+      8.375596046447754
+    ],
+    "native_camera_position": [
+      8.639100074768066,
+      8.375596046447754,
+      12.958649635314941
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      2.1362464427948
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 9.598999977111816,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "Actual production geometry/UV/texture slices; CPU material/lighting approximation with discrete day/night interior tiles, no native time blending, Windows DX12 or GPU timing verification"
+  },
+  {
+    "source_sha256": {
+      "engine/assets/grocery_rebuild.h": "f12f5cb478938e1c0d5591525e2087baf6f8c90c7ac89d2c2d905e4d592589cb",
+      "engine/assets/greengrocer.h": "6c1b9efe5d54e18961c0aa59a55a6b103f68238af0f3de7b8030f33f0e2f0e1c",
+      "engine/assets/grocery_hybrid_materials.h": "e6590087ee82fe6b7a5a9eecce21a01a78bee123875f9eff193da637f8ee6d8e",
+      "scripts/grocery_material_contract.py": "82db8c450d09344650b39338eda3a44edd777d5832a98f6b841837ac8e7e7ce5",
+      "assets_source/textures/buildings/textures.manifest": "add96db31e739094e9c436f9f55bc450ddccde92677d350156a66864a428f210",
+      "shaders/parcel_material.h": "d796b4e7b342a994010c2c0302ef1d05d5a8a609e1ade18c5728997511706624",
+      "shaders/basic.hlsl": "2f56f6884d5ea400b03e5dfa90a0b0979ce2b1bd415944ef630e3109b0f93c68",
+      "engine/graphics/road_render.h": "08bec740fbaf5c0f4d29a3ecce310c28ad41570e41f878df0e7275744d64614a",
+      "engine/graphics/dx12/dx12_renderer.cpp": "56b7a8e9280bed98f523fbfa7e08ce3784e9966e13b85313e59599e00b844d22",
+      "engine/assets/growable_buildings.cpp": "1ac8b5b2451b55a72a0946e94bd1a337f615f7da1edfcf8994c4192c0197cfe3",
+      "engine/assets/photo_building_sites.h": "5a3d49a1893155dfd4c5b6b799e597b82416a64d2100ad525fceb79edc22b402",
+      "engine/building/direct_construction.h": "1f965519a38447fa3e435aafe496d612eb6de38faa6c4eced238b25452e53fd4",
+      "engine/building/parcel_building.cpp": "5e6758c02aa7a55b4cc8a72702adc7a39dd5d90ddedb083e9c47905b3ed118be",
+      "engine/graphics/asset_preview.cpp": "2b1a83df2ff6d19a9a1357e6693ee882a80be4b6a1e3c6cfec557e365f2a8b33",
+      "engine/graphics/growable_building_mesh.cpp": "956e402bc7606990d8095b4ed5975c436ae22eb6e895bfc15f9c8a5363f967be",
+      "engine/graphics/photo_detached_lot.h": "23c63fa069816dd863c734bddbaea2a573fc7544a51a352094479d9516d4f935",
+      "tools/grocery_review.cpp": "1041a68b6022a539afa056e33838e0eb188402286dfab8805fee84db7efca1de",
+      "scripts/review_grocery.py": "53170def93ae6b6dbf759e4ede45a7f550b23dd8a30ac72e607273c891d3dbd2"
+    },
+    "texture_identity": {
+      "3": {
+        "source": "concrete001.jpg",
+        "source_sha256": "621e4d4b3534b5c8c560efff21ecbfba1b8d813e104c4e8d45b35e13c3ec7179",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "73d64c5a1be93b506e59b0f5df1e8b1ac7ed1e9a818ddbddf033164b3711b61c"
+      },
+      "24": {
+        "source": "wooddeck_used.jpg",
+        "source_sha256": "0182d795c59f0b2b533534937a57ef7a72e35bd913c1f6eb4f8bdd2b9889eb52",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "0a85927c5280fdb47dc651965ddae636a4af109865f42822224dbbb0b99b1274"
+      },
+      "58": {
+        "source": "sign_grocery_aoba.png",
+        "source_sha256": "06312a9ae495781676efe4a596331595d77da26979c26103bcc6b630d6307ef4",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "e2e8d3c701671c7f7e5c14a408413fb0a72254a1e5fefdfcce5545040d66be3e"
+      },
+      "110": {
+        "source": "sign_price_komatsuna.png",
+        "source_sha256": "04263ecb67d86e8e7a7c24f11891176968f2ec70427f85ecf6b0f88e48adcfd0",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "e40aa46941ae6f84e5ad6264850773e667485f6883a79a9f39b2537d9081cd0b"
+      },
+      "111": {
+        "source": "sign_price_ninjin.png",
+        "source_sha256": "41c15afd43f35bf252966cadb0020ec5815b362a5cd87ff2c4c61da2cafb4af5",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "37b6412192117b32e14f9a755c1fc698cc42824c36ede2b6069e9b6a7b6f2bcf"
+      },
+      "112": {
+        "source": "sign_price_cabbage.png",
+        "source_sha256": "b0752e7261fb5a07faf49866c0a8e55faf0873d6dd99fd871e281f58cab1b6e3",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "f2783c8a9d964b0b5dc0c9de7363919ffc5ddbeaaceb877f295eaec85d16e08d"
+      },
+      "113": {
+        "source": "sign_price_tomato.png",
+        "source_sha256": "3bf9fb8f9e0d9c53c2b7b1461d4b569438dfe3fff3e1d6e09fa47872472cc49f",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "84225614dd1854327d56eedfcac770e1c5b5b3d3657156a4fcd862c989131190"
+      },
+      "114": {
+        "source": "sign_price_mikan.png",
+        "source_sha256": "9eedeb4309ced4c88d9dc648a3635a667068cd3ba7e63ebd89365d230a57f325",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "39dbf55b023106a6c3381186174057cf20ebce4152300708f133291711edb9fb"
+      },
+      "115": {
+        "source": "sign_price_potato.png",
+        "source_sha256": "2d8460c1b7cefb8160bec4b6d21be178aa302c4a4f1cee5086ba18ac5136e1f4",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "990f7cdd817990ec7f0990789c036d1e26cb0648dbc6b5de4ab9257cedbfa2fa"
+      },
+      "116": {
+        "source": "roof_metal_folded_smallshop_02.png",
+        "source_sha256": "61e72ec7a6c2aa893c1f9f3665427f2235baedebe673f8906be216fcf6e55372",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "1de89a4faaf4049c5dc223a0c6f1eb0585863ef7518e2c40d5da34ed5215e3a7"
+      },
+      "117": {
+        "source": "wall_sprayed_plaster_smallshop_02.png",
+        "source_sha256": "392a44e596c2919860a9bc68bc02b10ad8917bf47095ef05679d31be7e84832a",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "4924a6540cda9dfd577411e7bfef0dacf74862518add011550d9939ac1c184e9"
+      },
+      "144": {
+        "source": "grocery_produce_atlas_v01.png",
+        "source_sha256": "cac8af740f2a6d3ef402fb668249b08459a36e4fb8c9d2e14d6a5aec54f4c1d5",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "f97096cc3e442c320cb0fb5dfe0602b2674c999188559ca449cca8f95ca604bd"
+      },
+      "145": {
+        "source": "grocery_interior_daynight_v01.png",
+        "source_sha256": "9ca84be9c299331213a89556080d3ab63e61b6fb374844370f06fad682eb386a",
+        "render_resolution": [
+          512,
+          512
+        ],
+        "resize_filter": "Pillow BOX area approximation; native WIC Fant differs",
+        "render_png_sha256": "6b00cbb0a364863de407c0691777e31dc05de13c8163eb12f5def42a12e89c2e"
+      }
+    },
+    "slot": 8,
+    "view": "rear",
+    "binding_seed": 20,
+    "appearance": "legacy runtime seed styling",
+    "mesh_scope": "legacy runtime body and architectural lot on preserved old reservation",
+    "revision": 1,
+    "mesh": "grocery-8-before.mesh",
+    "render_file": "grocery-8-rear-before-cpu.png",
+    "mesh_sha256": "c1d168b70f34eccace6b4fcace92983c7c3ee14cdd567c743e820e68ed240f9c",
+    "coordinate_adapter": "native XYZ -> Blender XZY; reverse triangle winding; production UV unchanged",
+    "model_pixel_bounds": [
+      161,
+      221,
+      839,
+      802
+    ],
+    "camera_position": [
+      0.0,
+      -17.278200149536133,
+      2.1362464427948
+    ],
+    "native_camera_position": [
+      0.0,
+      2.1362464427948,
+      -17.278200149536133
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      2.1362464427948
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 7.679199695587158,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 32,
+    "adaptive_sampling": true,
+    "adaptive_min_samples": 4,
+    "adaptive_threshold": 0.03,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "Actual production geometry/UV/texture slices; CPU material/lighting approximation with discrete day/night interior tiles, no native time blending, Windows DX12 or GPU timing verification"
+  }
+]

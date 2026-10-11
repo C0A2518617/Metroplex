@@ -418,6 +418,14 @@ int main() {
             require(archived!=nullptr,"original residential reference geometry remains resolvable");
             geometry_assets[slot]={old,*archived};
         }
+        // Preserve the original dedicated-shop taxonomy on its saved revision.
+        // Current hybrid grocery geometry is covered by grocery_review.
+        {
+            const assets::AssetRevision old{assets[8].revision.id,1U};
+            const auto* archived=building_revisions.resolve(old);
+            require(archived!=nullptr,"original grocery geometry remains resolvable");
+            geometry_assets[8]={old,*archived};
+        }
         // Current offices have their own production contract in low_office_review;
         // retain the exact original facade taxonomy for existing saved revisions.
         for(const auto slot:metroplex::assets::low_office_rebuilds::indices) {

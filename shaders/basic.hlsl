@@ -1783,7 +1783,7 @@ float4 shadeSurface(PixelInput input) {
         const bool referenceIndustrial=input.vegetationData.x==0x494e4455U;
         const bool cafeGlass=referenceCafe && is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial);
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
-        // Photographic room atlases alone extend the seven-bit texture field.
+        // Named photographic room/produce atlases extend the seven-bit texture field.
         // Bit 7 is otherwise a window seed; bit 30 distinguishes clear glazing.
         const bool extendedRoomTexture=(input.assetMaterial&(1U<<23U))!=0U &&
             (input.assetMaterial&(1U<<7U))!=0U && (input.assetMaterial&(1U<<30U))==0U;
@@ -1792,9 +1792,15 @@ float4 shadeSurface(PixelInput input) {
         const bool storefrontGlazing=encodedTexture==0U&&
             (input.assetMaterial&(1U<<23U))!=0U;
         const uint storefrontFamily=(input.assetMaterial>>24U)&3U;
-        const bool photographicInterior=encodedTexture>=127U && encodedTexture<=143U &&
-            (input.assetMaterial&(1U<<23U))!=0U && storefrontFamily<=2U && roadTextureSliceCount>=encodedTexture;
-        const bool photographicPane=photographicInterior && storefrontFamily<2U;
+        // Grocery rev2 owns exactly two appended slices. Family3 produce is
+        // opaque local imagery and MUST NOT enter the room day/night branch.
+        const bool groceryProduce=encodedTexture==144U &&
+            (input.assetMaterial&(1U<<23U))!=0U && storefrontFamily==3U && roadTextureSliceCount>=144U;
+        const bool groceryInterior=encodedTexture==145U &&
+            (input.assetMaterial&(1U<<23U))!=0U && storefrontFamily<=1U && roadTextureSliceCount>=145U;
+        const bool photographicInterior=(encodedTexture>=127U && encodedTexture<=143U &&
+            (input.assetMaterial&(1U<<23U))!=0U && storefrontFamily<=2U && roadTextureSliceCount>=encodedTexture) || groceryInterior;
+        const bool photographicPane=photographicInterior && storefrontFamily<2U && !groceryInterior;
         const bool architecturalLighting=encodedTexture==0U && !parcelGroundSurface &&
             (input.assetMaterial&(1U<<31U))!=0U &&
             (input.assetMaterial&(1U<<22U))!=0U;
@@ -1840,7 +1846,7 @@ float4 shadeSurface(PixelInput input) {
         // Parcel ground was already sampled above from its assetMaterial id.
         // Never multiply a second roadFlags texture over that result.
         if (!photographicInterior && !parcelGroundSurface && input.traffic == 254U && encodedTexture != 0U &&
-            (encodedTexture <= roadTextureSliceCount || encodedTexture == 121U)) {
+            !groceryProduce && (encodedTexture <= roadTextureSliceCount || encodedTexture == 121U)) {
             // Source materials are often photographic.  A positive LOD bias
             // keeps their micro-detail from turning into crawling pixel noise
             // on deliberately simple low-poly utility geometry.
@@ -1987,10 +1993,23 @@ float4 shadeSurface(PixelInput input) {
                 assetAlbedo=saturate(assetAlbedo*(.28f/max(reference,.005f)));
             }
         }
+        if(groceryProduce) {
+            // Six opaque patches, UV cropped by the authoring adapter. Keep
+            // the complete photographed produce colour, not the legacy mean.
+            // Array uploads are512px; a 3% cell inset safely contains mip<=2.
+            const float2 grid=float2(3.0f,2.0f);
+            const float2 tile=floor(clamp(input.roadCoordinates,0.0f,.99999f)*grid);
+            const float2 localUv=clamp(input.roadCoordinates*grid-tile,.03f,.97f);
+            const float2 uv=(tile+localUv)/grid;
+            const float footprint=max(length(ddx(uv)),length(ddy(uv)));
+            const float lod=clamp(log2(max(footprint*512.0f,1.0f)),0.0f,2.0f);
+            assetAlbedo=roadTextures.SampleLevel(roadTextureSampler,
+                float3(uv,float(encodedTexture-1U)),lod).rgb*input.color.rgb;
+        }
         if(photographicInterior) {
             // One square room per aperture. Preserve its physical aspect and
             // keep all filtered taps inside one day/night atlas quadrant.
-            const float aspect=storefrontUvPhysicalAspect(input);
+            const float aspect=groceryInterior?1.0f:storefrontUvPhysicalAspect(input);
             float2 roomUv=saturate(input.roadCoordinates);
             if(aspect>1)roomUv.y=(roomUv.y-.5f)/aspect+.5f;
             else roomUv.x=(roomUv.x-.5f)*aspect+.5f;
@@ -2012,10 +2031,13 @@ float4 shadeSurface(PixelInput input) {
                         -1.5f,1.5f)*.035f;
                 }
             }
+            // Grocery uses one real interior backing wall behind actual
+            // shelves: keep its coherent crop stable, not fake pane parallax.
+            if(groceryInterior)parallax=0.0f.xx;
             roomUv+=parallax;
             const float footprint=max(length(ddx(roomUv)),length(ddy(roomUv)));
-            const float roomLod=clamp(log2(max(footprint*256.0f,1.0f))+.35f,0,6);
-            const float inset=max(.008f,exp2(roomLod)/256.0f);
+            const float roomLod=clamp(log2(max(footprint*256.0f,1.0f))+.35f,0,groceryInterior?2.0f:6.0f);
+            const float inset=max(groceryInterior?.03f:.008f,exp2(roomLod)/256.0f);
             roomUv=clamp(roomUv,inset,1-inset);
             const float column=storefrontFamily==0U?0.0f:.5f;
             const float3 dayRoom=roadTextures.SampleLevel(roadTextureSampler,
@@ -2281,6 +2303,7 @@ float4 shadeSurface(PixelInput input) {
                 (input.assetMaterial>>18U)&15U,lightPadding0*24.0f);
             emissionTint=1.0f.xxx;
         }
+        if(groceryInterior)emissionTint=1.0f.xxx;
         if(referenceCafe) emissionSchedule=cafeOpening(lightPadding0*24.0f)*
             (input.foliageNormal.z>3.005f?nightFactor:1.0f);
         if(referenceWorkshop) {

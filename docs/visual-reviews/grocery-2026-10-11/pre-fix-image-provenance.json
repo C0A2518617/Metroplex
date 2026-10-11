@@ -1,0 +1,20 @@
+{
+  "scope": "Initial authored production preview mesh only, before parcel fitting and shared Cleaning prop; Cycles CPU 4 samples; not final evidence or Windows/DX12. Shows ridge/fascia coplanar end faces and stretched produce before correction.",
+  "images": [
+    {
+      "file": "pre-fix-grocery-8-entry-cpu.jpg",
+      "sha256": "e70453b0d05db64938d380f44704e30e0110a375bcad90b1b3ce0a58d89589d7",
+      "raw_png_sha256": "0b20aa75cf41c6ae964b142ecb7230246e0ebce7e2c9f32715e5b95096441ced"
+    },
+    {
+      "file": "pre-fix-grocery-8-three-quarter-cpu.jpg",
+      "sha256": "a5b2b6efb3b704eb99f659bd05b5e23b27693e1eebe728c02c03bc62415876d0",
+      "raw_png_sha256": "d0eb67f363d8850ccd60b31b3e051b5ce439420ddc063e561b4e14ad52b16d71"
+    },
+    {
+      "file": "pre-fix-grocery-8-rear-cpu.jpg",
+      "sha256": "dad2ab3f89337807fccc8b1ce22a0c8a16a10a37f024e626ead5b6e46d54afcd",
+      "raw_png_sha256": "0d6813f1535cad78e60b7e22d4856b883d12ba85a988405d583bfdc21b638e3b"
+    }
+  ]
+}

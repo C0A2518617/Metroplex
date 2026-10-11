@@ -1,0 +1,39 @@
+{
+  "commit": "ac9ac2296ab6dce1d03a357c7541947256c2411c",
+  "checkout": "/workspace/Metroplex-grocery-baseline (detached worktree)",
+  "platform": "Linux-6.18.44-x86_64-with-glibc2.41",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "preset": "web-ui-release",
+  "font_backend": "metric-only; FreeType/Fontconfig development files absent",
+  "configure": "PATH=/tmp/metroplex-build-tools/bin:$PATH PYTHONPATH=/tmp/metroplex-build-tools cmake --preset web-ui-release",
+  "build": "PATH=/tmp/metroplex-build-tools/bin:$PATH PYTHONPATH=/tmp/metroplex-build-tools cmake --build build/web-ui-release -- -k 0 -j2",
+  "test": "PATH=/tmp/metroplex-build-tools/bin:$PATH PYTHONPATH=/tmp/metroplex-build-tools ctest --test-dir build/web-ui-release --output-on-failure -j4 --output-junit /workspace/Metroplex/out/grocery-baseline/baseline-ctest.xml",
+  "hash_build": "g++ -std=c++20 -O3 -DNDEBUG -I. docs/visual-reviews/high-offices-2026-10-11/catalog_hash.cpp build/web-ui-release/lib/libmetroplex_engine.a -pthread -o /workspace/Metroplex/out/grocery-baseline/catalog_hash",
+  "hash_run": "/workspace/Metroplex/out/grocery-baseline/catalog_hash assets_source > /workspace/Metroplex/out/grocery-baseline/baseline-catalog-hashes.json",
+  "hash_scope": "All91 IDs and all164 saved revisions, document deterministic hash and Near mesh position/color/UV/profile/flags/material/index/structural hash",
+  "lfs": {
+    "files": 179,
+    "bytes": 136992473,
+    "pointers": [],
+    "source": "Existing local Git LFS object cache; no network fetch or credential use"
+  },
+  "source_manifest": "baseline-source-sha256.json",
+  "ctest": {
+    "total": 187,
+    "passed": 170,
+    "failed": 16,
+    "not_run": 1,
+    "ctest_exit": 8
+  },
+  "all_target_build": {
+    "exit_code": 1,
+    "failed_targets": [
+      "metroplex",
+      "metroplex_render_benchmark"
+    ],
+    "reason": "Windows.h absent on Linux; all other buildable targets succeeded"
+  },
+  "source_stability": {
+    "changed_since_build_start": []
+  }
+}

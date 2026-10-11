@@ -1,0 +1,15 @@
+# Grocery revision 2 — regression comparison
+
+Baseline commit `ac9ac2296ab6dce1d03a357c7541947256c2411c` was built in a separate worktree using GCC14.2, `web-ui-release`, metric-only fonts, and the same138 materialized building textures. Other LFS asset categories remained unmaterialized. Baseline:187 tests,170 passed,16 failed,1 not run.
+
+The first candidate produced190 tests,172 passed,17 failed,1 not run. Its additional failure was `asset_preview_tests`: the old storefront-family fixture decoded only the low portion of the authored texture index, allowing new authored grocery faces to be counted as untextured family surfaces. The fixture now decodes the complete authored texture index and requires exactly texture0 before counting legacy families. The expected family set remains unchanged.
+
+Comparing complete failure output also found one additional dimension assertion inside the already-failing `asset_payload_tests` and `metroplex_tests`; comparing names alone would have missed it. Exact metadata for new texture144 (1536×1024 produce atlas) and145 (1254×1254 interior) was added. Existing texture expectations, including texture127, remain unchanged. No dimension tolerance or assertion threshold was loosened. Initial summaries, failure output, and reason differences are retained in the `initial-*.json` files.
+
+After the fixture corrections, the final pixel review found Compact awning stripes losing their outward surfaces. The final production change tags the12 awning stripe/valance parts with their intended faces. Dedicated checks verify actual triangle area, material, and UV coverage, and detect both former untagged cases as negative fixtures. The formal build and full suite were rerun after this final geometry change.
+
+**Final:190 tests,173 passed,16 pre-existing failures,1 not run; no new failures.** All three grocery tests pass within the aggregate. All17 common failed/not-run records have identical full reason text after normalizing only absolute checkout paths and timestamp prefixes. Assertion values, other numbers, and line order are preserved. See `failure-reason-comparison.json` and `test-comparison.json`.
+
+All164 baseline saved revisions retain identical document and Near mesh attribute/index hashes. The only added record is ID8 revision2; ID8 revision1 is unchanged. See `catalog-comparison.json`. Final source hashes, including test fixtures and the awning fix, were captured before the all-target build and verified unchanged after CTest. The13 known residential archive side effects were restored byte-for-byte from exact pre-test copies.
+
+All-target build exit code is1 because the unchanged Windows-only `metroplex` and `metroplex_render_benchmark` targets require `Windows.h`. All other buildable targets completed. CTest exit code is8. Full JUnit/build/CTest logs remain in `out/grocery-final3`; compact evidence is archived here. CPU image rendering ran concurrently, so timings are not performance comparisons. This does not establish Windows/DX12 production validation, city-wide GPU performance, or a clean master suite.

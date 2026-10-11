@@ -1,0 +1,16 @@
+name=Corner Grocery
+slot=8
+revision=2
+objects=259
+materials=32
+near_vertices=8552
+compact_vertices=2680
+detail_vertices=5872
+far_vertices=5900
+near_triangles=3800
+far_triangles=2888
+preview_seed=20
+appearance=grocery-natural-0
+document_hash=15913495342470678745
+width=4.5
+depth=6

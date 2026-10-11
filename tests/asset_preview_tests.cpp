@@ -411,6 +411,13 @@ int main() {
         const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
         preview_assets[slot]={old,*archived};
     }
+    // The crate/sphere/material-slot assertions below describe grocery rev1.
+    // Revision 2 hybrid produce and interior meshes have their own review.
+    {
+        const metroplex::assets::AssetRevision old{builtins[8].revision.id,1U};
+        const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
+        preview_assets[8]={old,*archived};
+    }
     const metroplex::assets::AssetRevision original_maple{builtins[0].revision.id,1};
     const auto* maple_archive=builtin_revisions.resolve(original_maple);
     CHECK(maple_archive && maple_archive->name=="Maple Detached");
@@ -2388,10 +2395,12 @@ int main() {
         }
     }
     for (const auto& vertex:japan_baseline_mesh.vertices) {
-        const auto texture=(vertex.road_flags>>24U)&0x7fU;
+        const auto texture=metroplex::graphics::authored_texture_index(vertex);
         CHECK(texture!=46U); // generic sign_shop must be resolved in the world path
         resolved_storefront_vertices+=texture>=58U&&texture<=69U?1U:0U;
-        if ((vertex.asset_material&
+        // This fixture counts untextured legacy parallax families only.
+        // Textured grocery interiors have their own production review.
+        if (texture==0U && (vertex.asset_material&
                 metroplex::graphics::storefront_glazing_material_marker)!=0U) {
             ++storefront_interior_vertices;
             const auto family=(vertex.asset_material&
@@ -2407,11 +2416,13 @@ int main() {
     CHECK(resolved_storefront_vertices>0U&&storefront_interior_vertices>0U);
     CHECK(storefront_families_seen==expected_storefront_families);
     for (std::size_t triangle=0U;triangle+2U<japan_baseline_mesh.indices.size();triangle+=3U) {
-        const auto first=(japan_baseline_mesh.vertices[
-            japan_baseline_mesh.indices[triangle]].road_flags>>24U)&0x7fU;
+        const auto first=metroplex::graphics::authored_texture_index(
+            japan_baseline_mesh.vertices[japan_baseline_mesh.indices[triangle]]);
         if (first<58U||first>69U) continue;
-        CHECK(((japan_baseline_mesh.vertices[japan_baseline_mesh.indices[triangle+1U]].road_flags>>24U)&0x7fU)==first);
-        CHECK(((japan_baseline_mesh.vertices[japan_baseline_mesh.indices[triangle+2U]].road_flags>>24U)&0x7fU)==first);
+        CHECK(metroplex::graphics::authored_texture_index(
+            japan_baseline_mesh.vertices[japan_baseline_mesh.indices[triangle+1U]])==first);
+        CHECK(metroplex::graphics::authored_texture_index(
+            japan_baseline_mesh.vertices[japan_baseline_mesh.indices[triangle+2U]])==first);
     }
     RoadRenderMesh repeated_japan_baseline;
     CHECK(metroplex::graphics::build_growable_building_mixed_street_mesh(
