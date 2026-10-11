@@ -5,6 +5,7 @@
 #include "junction_signal_phase.h"
 #include "maintenance_cover_material.h"
 #include "parcel_material.h"
+#include "retail_operations.h"
 #include "vegetation_lod.h"
 #include "information_view.hlsli"
 
@@ -253,12 +254,18 @@ PixelInput main(VertexInput input) {
         (input.assetMaterial&(1U<<31U))!=0U && (input.roadProfile&0xc0000000U)==0x40000000U;
     const bool referenceIndustrial=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
         (input.assetMaterial&(1U<<31U))!=0U && (input.roadProfile&0xf0000000U)==0x20000000U;
+    const bool referenceRetail=input.traffic==254U && (input.roadFlags&0x80000000U)!=0U &&
+        retail_profile(input.roadProfile,input.assetMaterial);
+    const uint retailMetadata=(retail_schedule_index(input.roadProfile)<<3U)|retail_role(input.roadProfile);
+    const float3 retailLocal=float3(float(input.roadProfile&255U)*(16.0f/255.0f)-8.0f,
+        float((input.roadProfile>>8U)&127U)*(8.0f/127.0f),
+        float((input.roadProfile>>15U)&255U)*(16.0f/255.0f)-8.0f);
     const uint industrialIndex=(input.roadProfile>>24U)&15U;
     const float3 industrialLocal=float3(input.roadProfile&255U,
         (input.roadProfile>>8U)&255U,(input.roadProfile>>16U)&255U)*(64.0f/255.0f)-32.0f;
     const float3 houseLocal=float3(input.roadProfile&1023U,
         (input.roadProfile>>10U)&1023U,(input.roadProfile>>20U)&1023U)*(16.0f/1023.0f)-8.0f;
-    if(referenceHouse || referenceCafe || referenceWorkshop || referenceIndustrial) input.roadProfile=0U;
+    if(referenceHouse || referenceCafe || referenceWorkshop || referenceIndustrial || referenceRetail) input.roadProfile=0U;
     // Only explicitly tagged hanging conductors move. Poles, attachments and
     // span endpoints remain fixed; UVs store span t and a stable span phase.
     // Static sun-shadow pages retain their last sampled cable position. The
@@ -422,11 +429,12 @@ PixelInput main(VertexInput input) {
         (input.roadProfile >> 20U) & 1023U) * (2.0f/1023.0f)-1.0f);
     if(referenceHouse || referenceCafe || referenceWorkshop) output.foliageNormal=houseLocal;
     if(referenceIndustrial) output.foliageNormal=industrialLocal;
+    if(referenceRetail) output.foliageNormal=retailLocal;
     // Interpolate the small camera-relative coordinates independently. Taking
     // derivatives after interpolation of absolute map coordinates loses the
     // sub-pixel differences on distant lots, turning flat walls into speckles.
     output.cameraRelativePosition = relative;
-    output.vegetationData = uint2(referenceHouse?0x484f5553U:referenceCafe?0x43414645U:referenceWorkshop?0x53484f50U:referenceIndustrial?0x494e4455U:0U, referenceIndustrial?industrialIndex:0U);
+    output.vegetationData = uint2(referenceHouse?0x484f5553U:referenceCafe?0x43414645U:referenceWorkshop?0x53484f50U:referenceIndustrial?0x494e4455U:referenceRetail?0x5245544cU:0U, referenceIndustrial?industrialIndex:referenceRetail?retailMetadata:0U);
     if (fire) {
         if (input.assetMaterial == 0x46495210U) output.materialTint.b=smokeAge;
         output.color.a = fireOpacity;
@@ -1168,7 +1176,7 @@ void clipFoliageLodTransition(PixelInput input, float2 viewOriginXZ) {
     // The shared shadow pass must not interpret ordinal 3 as Far foliage.
     if (input.vegetationData.y == 0U ||
         (input.traffic == 254U && (input.assetMaterial & (1U << 31U)) != 0U &&
-            input.vegetationData.x == 0x494e4455U)) return;
+            (input.vegetationData.x == 0x494e4455U || input.vegetationData.x == 0x5245544cU))) return;
     const float rawDistanceXZ = length(input.worldPosition.xz - viewOriginXZ);
     const float distanceXZ = rawDistanceXZ /
         max(decalTuning.z, .01f);
@@ -1258,7 +1266,20 @@ float4 japaneseRoadSignArt(PixelInput input) {
     return japaneseRoadSignAtlas.SampleBias(roadTextureSampler, float3(atlasUv, 0.0f), .15f);
 }
 
+bool authoredRetail(PixelInput input) {
+    return input.traffic==254U && input.vegetationData.x==0x5245544cU &&
+        (input.assetMaterial&0x80000000U)!=0U;
+}
+uint authoredRetailState(PixelInput input) {
+    return retail_state((input.vegetationData.y>>3U)&3U,lightPadding0*24.0f);
+}
+void clipRetailOperation(PixelInput input) {
+    if(authoredRetail(input))
+        clip(retail_role_visible(input.vegetationData.y&7U,authoredRetailState(input))?1.0f:-1.0f);
+}
+
 void foliageDepthPS(PixelInput input) {
+    clipRetailOperation(input);
     // Clear glazing contributes only a little reflected colour; its room and
     // furniture must remain visible and must not receive a solid pane shadow.
     if(is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial)) discard;
@@ -1470,6 +1491,7 @@ float4 shadePlume(PixelInput input,bool industrial) {
 }
 
 float4 shadeSurface(PixelInput input) {
+    clipRetailOperation(input);
     clipSmallOptionalProp(input, cameraOriginXZ);
     if (buildingFireParticle(input.assetMaterial)) {
         const float2 uv = input.roadCoordinates;
@@ -1781,6 +1803,9 @@ float4 shadeSurface(PixelInput input) {
         const bool referenceCafe=input.vegetationData.x==0x43414645U;
         const bool referenceWorkshop=input.vegetationData.x==0x53484f50U;
         const bool referenceIndustrial=input.vegetationData.x==0x494e4455U;
+        const bool referenceRetail=authoredRetail(input);
+        const uint retailState=referenceRetail?authoredRetailState(input):0U;
+        const float retailLighting=referenceRetail?retail_light_factor(input.vegetationData.y&7U,retailState):0.0f;
         const bool cafeGlass=referenceCafe && is_authored_clear_glazing(input.traffic,input.roadProfile,input.assetMaterial);
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
         // Named photographic room/produce atlases extend the seven-bit texture field.
@@ -2304,6 +2329,7 @@ float4 shadeSurface(PixelInput input) {
             emissionTint=1.0f.xxx;
         }
         if(groceryInterior)emissionTint=1.0f.xxx;
+        if(referenceRetail)emissionSchedule=retailLighting;
         if(referenceCafe) emissionSchedule=cafeOpening(lightPadding0*24.0f)*
             (input.foliageNormal.z>3.005f?nightFactor:1.0f);
         if(referenceWorkshop) {
@@ -2355,7 +2381,8 @@ float4 shadeSurface(PixelInput input) {
                 reflectionGuide=(.32f+reflectivity*.28f)*glazingPaneMask;
         }
         if(photographicInterior)
-            reflectedLight=photographicRoom*lerp(.72f,.035f,nightFactor);
+            reflectedLight=photographicRoom*lerp(.72f,
+                referenceRetail?(.008f+.027f*retailLighting):.035f,nightFactor);
         if (assetWindowGraphic || analyticPane) {
             const float3 reflectedView = reflect(-viewToEye, normal);
             // Coating varies by room-sized cell, never by camera/LOD. Frames
@@ -2424,6 +2451,58 @@ float4 shadeSurface(PixelInput input) {
             const float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));
             reflectedLight+=assetAlbedo*industrialIrradiance(input.vegetationData.y,local,localNormal)*
                 industrialOpening(input.vegetationData.y,false,lightPadding0*24.0f)*nightFactor*disasterTuning.w;
+        }
+        if(referenceRetail && !photographicInterior && nightFactor>.001f) {
+            const float3 p=input.foliageNormal;
+            const float3 crossed=cross(ddx(p),ddy(p));
+            float3 localNormal=crossed*rsqrt(max(dot(crossed,crossed),1.e-20f));
+            if(localNormal.y<-.01f)localNormal=-localNormal;
+            // Bounded interior bounce; the depth-tested shutter closes the
+            // frontage, and bounds keep this light off exterior side/rear faces.
+            const bool interior=p.x>-1.88f && p.x<1.38f && p.z>-2.02f && p.z<1.56f && p.y<2.95f;
+            const float work=retail_light_factor(5U,retailState);
+            if(interior) {
+                // Left ceiling and rear shelf remain on the closing-work
+                // circuit; the right ceiling belongs to the sales circuit.
+                const float3 leftDelta=p-float3(-.92f,2.645f,-.25f);
+                const float3 shelfDelta=p-float3(-1.17f,2.595f,-1.91f);
+                const float3 rightDelta=p-float3(.72f,2.645f,-.25f);
+                const float falloff=work*(.55f/(1.0f+dot(leftDelta,leftDelta))+
+                    .45f/(1.0f+dot(shelfDelta,shelfDelta)))+
+                    retail_light_factor(7U,retailState)*.55f/(1.0f+dot(rightDelta,rightDelta));
+                reflectedLight+=assetAlbedo*float3(.80f,.65f,.43f)*falloff*nightFactor*disasterTuning.w;
+            }
+            // Actual under-awning downlights illuminate the front produce
+            // and entry paving; this bounded pool does not reach neighbours.
+            if(p.x>-2.05f && p.x<1.95f && p.z>1.48f && p.z<2.94f && p.y<2.42f) {
+                for(uint fixture=0U;fixture<2U;++fixture) {
+                    const float3 delta=float3(fixture==0U?-1.60f:1.10f,2.4175f,2.40f)-p;
+                    const float distance2=max(dot(delta,delta),.01f);
+                    const float3 toLight=delta*rsqrt(distance2);
+                    const float cone=smoothstep(.45f,.85f,toLight.y);
+                    const float diffuse=saturate(dot(localNormal,toLight));
+                    const float bounded=saturate(1.0f-distance2/10.0f);
+                    reflectedLight+=assetAlbedo*float3(1.0f,.82f,.57f)*
+                        (3.2f*cone*diffuse*bounded/(1.0f+distance2))*
+                        retail_light_factor(7U,retailState)*nightFactor*disasterTuning.w;
+                }
+            }
+            // Sign washers are attached above the board, not floating lights.
+            if(p.x>-1.12f && p.x<.62f && p.z>1.60f && p.z<1.77f && p.y>2.68f && p.y<3.16f) {
+                for(uint fixture=0U;fixture<2U;++fixture) {
+                    const float3 delta=float3(fixture==0U?-.82f:.32f,3.0975f,1.81f)-p;
+                    const float distance2=max(dot(delta,delta),.01f);
+                    reflectedLight+=assetAlbedo*float3(.60f,.51f,.37f)*
+                        saturate(dot(localNormal,delta*rsqrt(distance2)))*saturate(1.0f-distance2)*
+                        retail_light_factor(7U,retailState)*nightFactor*disasterTuning.w;
+                }
+            }
+            // Small rear service/security pool exists only while closed.
+            if(p.z<-2.02f && p.z>-2.90f && p.y<2.45f) {
+                const float3 delta=p-float3(.45f,2.32f,-2.19f);
+                reflectedLight+=assetAlbedo*float3(.38f,.40f,.34f)*
+                    saturate(1.0f-dot(delta,delta)/5.0f)*retail_light_factor(6U,retailState)*nightFactor*disasterTuning.w;
+            }
         }
         // Keep emissive energy in HDR.  Clamping it here made a bright office
         // window look merely white and left the tone-map pass nothing to bloom.

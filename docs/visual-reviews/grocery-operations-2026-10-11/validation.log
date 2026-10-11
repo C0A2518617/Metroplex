@@ -1,0 +1,7 @@
+Review 8 Corner Grocery
+  construction tick=1 height=1.555
+  construction tick=81 height=2.0825
+  construction tick=159 height=3.60031
+  clock_state_updates=1441 shadow_transitions=3 filtered_triangle_checksum=4379312 initial_fixture_mesh_build_ms=0.164388 endpoint_cached_mesh_call_ms=0.433836 fixed_mesh_decode_ms=161.441 endpoint_mesh_build_calls=2 builds_inside_clock_loop=0 (CPU reuse fixture, not native frame profiler)
+  Near=10016 Compact=3124 Detail=6892 Far=7364
+PASS: grocery operations revision3, immutable archives, editor/runtime/save, growth, rotated construction and LOD

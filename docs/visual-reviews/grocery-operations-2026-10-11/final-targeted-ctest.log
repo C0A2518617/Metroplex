@@ -1,0 +1,20 @@
+Test project /workspace/Metroplex/build/web-ui-release
+    Start 187: metroplex_grocery_operations_review
+    Start 190: metroplex_grocery_review
+    Start 189: metroplex_grocery_material_contract_tests
+    Start 188: metroplex_grocery_material_tests
+1/5 Test #189: metroplex_grocery_material_contract_tests ...   Passed    0.07 sec
+    Start 186: metroplex_retail_operations_tests
+2/5 Test #186: metroplex_retail_operations_tests ...........   Passed    0.01 sec
+3/5 Test #188: metroplex_grocery_material_tests ............   Passed    0.12 sec
+4/5 Test #190: metroplex_grocery_review ....................   Passed    0.43 sec
+5/5 Test #187: metroplex_grocery_operations_review .........   Passed    1.15 sec
+
+100% tests passed out of 5
+
+Label Time Summary:
+asset-builder    =   1.80 sec*proc (5 tests)
+graphics         =   1.80 sec*proc (5 tests)
+regression       =   1.80 sec*proc (5 tests)
+
+Total Test time (real) =   1.15 sec

@@ -725,3 +725,30 @@ docs/visual-reviews/grocery-2026-10-11/pre-fix-grocery-8-compact-cpu.jpg -filter
 docs/visual-reviews/grocery-2026-10-11/pre-fix-grocery-8-entry-cpu.jpg -filter -diff -merge -text
 docs/visual-reviews/grocery-2026-10-11/pre-fix-grocery-8-rear-cpu.jpg -filter -diff -merge -text
 docs/visual-reviews/grocery-2026-10-11/pre-fix-grocery-8-three-quarter-cpu.jpg -filter -diff -merge -text
+
+# Exact grocery operations review images; game asset LFS rules are unchanged.
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-closed-compact-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-closed-entry-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-closed-far-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-closed-rear-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-closed-three-quarter-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-closing-compact-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-closing-entry-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-closing-far-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-closing-three-quarter-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-day-open-entry-before-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-day-open-entry-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-day-open-far-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-day-open-three-quarter-before-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-day-open-three-quarter-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-night-open-entry-before-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-night-open-entry-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-night-open-far-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-night-open-rear-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-night-open-three-quarter-before-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-8-night-open-three-quarter-comparison-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-operations-current-contact.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-operations-overview.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/grocery-operations-revision2-contact.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/pre-fix-night-open-sign-cpu.jpg -filter -diff -merge -text
+docs/visual-reviews/grocery-operations-2026-10-11/pre-fix-rear-task-light-cpu.jpg -filter -diff -merge -text

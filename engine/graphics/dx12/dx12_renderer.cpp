@@ -1,6 +1,7 @@
 #include "shaders/parcel_material.h"
 #include "shaders/vehicle_material.h"
 #include "shaders/junction_signal_phase.h"
+#include "shaders/retail_operations.h"
 #include <atomic>
 #include <bit>
 #include "engine/graphics/dx12/dx12_renderer.h"
@@ -6382,6 +6383,10 @@ void Dx12Renderer::render_frame() {
             shadow_key.push_back(std::bit_cast<std::uint64_t>(value.maximum_x));
             shadow_key.push_back(std::bit_cast<std::uint64_t>(value.maximum_y));
         };
+        // Grocery is the only authored operational store currently registered.
+        // Its three daily transitions refresh depth, not the immutable mesh.
+        // Do not include the unused overnight example schedule in this key.
+        shadow_key.push_back(retail_shadow_signature(light_constants[27]*24.0F,1U));
         shadow_key.push_back(active_cascades);
         shadow_key.push_back(visual_quality_);
         // Alpha-tested foliage depth depends on the resident texture arrays,

@@ -3,6 +3,7 @@
 #include "engine/assets/material_runtime.h"
 #include "engine/assets/industrial_interiors.h"
 #include "engine/assets/grocery_hybrid_materials.h"
+#include "shaders/retail_operations.h"
 
 #include <algorithm>
 #include <array>
@@ -331,7 +332,8 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     // Exact revision provenance and UUID isolate the rule from old shops.
     const bool grocery_wall_volume =
         document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
-        document.provenance.starts_with("Metroplex grocery rebuild v2;") &&
+        (document.provenance.starts_with("Metroplex grocery rebuild v2;") ||
+         document.provenance.starts_with("Metroplex grocery operations v3;")) &&
         (object.name=="Grocery side wall below window" ||
          object.name=="Grocery side wall above window" ||
          object.name=="Grocery side rear window pier" ||
@@ -340,12 +342,19 @@ bool append_box(RoadRenderMesh& mesh, const assets::AssetDocument& document,
          object.name=="Grocery rear wall right of service opening" ||
          object.name=="Grocery rear service opening lintel" ||
          object.name=="Grocery storefront open lintel");
+    // Stored crates carry the next tier on their rim top faces. Keeping only
+    // an outward face would remove the actual bearing surface in Compact.
+    const bool grocery_storage_volume =
+        document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
+        document.provenance.starts_with("Metroplex grocery operations v3;") &&
+        (object.name=="Grocery operations stored crate side [retail:stored]" ||
+         object.name=="Grocery operations stored crate end [retail:stored]");
     const auto rigid_first=mesh.vertices.size();
     for (std::size_t face=0;face<faces.size();++face) {
         if((visible_faces&(1U<<face))==0U) continue;
         if ((limits.compact_facade_panels || limits.facade_detail_only) &&
             !metropolitan_letter_volume(object.name) && !authored_life_detail_part(object.name)) {
-            const int axis = grocery_wall_volume ? -1 : object.dimensions[0] <= .20F ? 0 :
+            const int axis = (grocery_wall_volume || grocery_storage_volume) ? -1 : object.dimensions[0] <= .20F ? 0 :
                 object.dimensions[2] <= .20F ? 2 : -1;
             if (axis >= 0) {
                 const std::size_t positive = axis == 0 ? 3U : 0U;
@@ -494,10 +503,24 @@ bool append_sphere(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     return true;
 }
 
+bool grocery_operational_document(const assets::AssetDocument& document) noexcept {
+    return document.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+8) &&
+        document.provenance.starts_with("Metroplex grocery operations v3;");
+}
+unsigned retail_object_role(std::string_view name) noexcept {
+    if(name.find("[retail:sales]")!=std::string_view::npos)return 7U;
+    constexpr std::array<std::string_view,7> tags{"[retail:open]","[retail:trading]",
+        "[retail:closed]","[retail:stored]","[retail:task]","[retail:security]","[retail:sign]"};
+    for(unsigned i=0;i<tags.size();++i)if(name.find(tags[i])!=std::string_view::npos)return i+1;
+    return 0U;
+}
+
 bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const std::vector<std::uint32_t>& texture_slots, AssetPreviewLimits limits,
     std::string* error) {
+    const bool retail=grocery_operational_document(document);
     for (const auto& object:document.objects) {
+        const auto first_vertex=mesh.vertices.size();
         if (object.kind==assets::AssetObjectKind::ImportedMesh) continue;
         const bool life_detail=authored_life_detail_part(object.name);
         if(limits.compact_facade_panels && life_detail)continue;
@@ -520,6 +543,24 @@ bool append_objects(RoadRenderMesh& mesh, const assets::AssetDocument& document,
                         success=append_sphere(mesh,document,object,offset,texture_slots,limits,error);
                     if (!success) return false;
                 }
+        if(retail) {
+            const auto role=retail_object_role(object.name);
+            const float angle=document.transform.orientation_degrees*radians_per_degree;
+            const float c=std::cos(angle),sn=std::sin(angle);
+            for(std::size_t i=first_vertex;i<mesh.vertices.size();++i) {
+                auto& v=mesh.vertices[i];
+                const float x=v.position[0]/document.transform.size,z=v.position[2]/document.transform.size;
+                const auto quant=[](float value,float offset,float range,float maximum){
+                    return static_cast<std::uint32_t>(std::lround(std::clamp((value+offset)/range,0.F,1.F)*maximum));
+                };
+                // Explicit authored grocery schedule0, independent of palette/visual seed.
+                v.road_profile=0x10000000U|(role<<23U)|
+                    quant(x*c+z*sn,8.F,16.F,255.F)|
+                    (quant((v.position[1]-document.transform.ground_offset)/document.transform.size,0.F,8.F,127.F)<<8U)|
+                    (quant(-x*sn+z*c,8.F,16.F,255.F)<<15U);
+                v.asset_material|=architectural_lighting_material_marker;
+            }
+        }
     }
     return true;
 }

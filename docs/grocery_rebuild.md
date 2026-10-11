@@ -53,5 +53,5 @@ LODでは商品密度を示す画像を保持し、Near専用の少数の立体�
 
 新素材の実ファイルはローカルで使用できるが、LFS batchとデータ転送のHTTP 200後、登録verifyが403 Forbiddenで失敗する。空キャッシュからの取得は2枚とも404。
 [対象OID・容量・取得結果](visual-reviews/grocery-2026-10-11/lfs-delivery-status.json)を参照。ユーザー指示に従い別経路・認証変更で回避せず、ゲーム素材のLFS設定を維持し、未登録ポインタだけをpushしない。
-リモートは基準SHAのまま。ローカルcommitとそのgit bundle、素材2枚・SHA256・再開手順を受け渡しパッケージにして、一覧画像とともにLibraryへ新規保存する。保存ID・版・commit SHAは最終応答およびローカルの `out/grocery-handoff/` 記録へ残す。
+revision 2のローカルcommitは `0cfeab61a550a909959163a38120aaae5bd0289c`。リモートは基準SHAのまま。コード・素材の受け渡しZIPはLibraryへ保存されていない。確認画像だけを保存し、一覧画像は `libfile_a1deaf0371c4819199c5de2d63c808e2` version 0、昼夜比較は `libfile_42dfa141ece08191ab2a077af8e7c643` version 0。今回も画像以外のアップロードやLFS制約の回避は行わない。
 Linux/Cycles CPUとWindows/DX12本番は区別する。GPU時間・街区全体の性能は未計測で、頂点数の減少をGPU高速化と断定しない。

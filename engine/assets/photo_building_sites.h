@@ -12,6 +12,7 @@
 #include "engine/assets/medium_office_rebuilds.h"
 #include "engine/assets/high_office_rebuilds.h"
 #include "engine/assets/grocery_rebuild.h"
+#include "engine/assets/grocery_operations.h"
 
 namespace metroplex::assets::photo_building_sites {
 // Complete authored sites share fitting/support policy, not economic use or
@@ -39,7 +40,7 @@ inline constexpr auto footprints=[] {
     return result;
 }();
 inline int index(const AssetDocument& doc) {
-    if(grocery_rebuild::owns_lot(doc))return 8;
+    if(grocery_operations::owns_lot(doc) || grocery_rebuild::owns_lot(doc))return 8;
     const int high_office=high_office_rebuilds::index(doc);
     if(high_office>=0)return high_office;
     const int medium_office=medium_office_rebuilds::index(doc);
@@ -69,6 +70,7 @@ inline GrowableBuildingUse use(int slot) {
         slot==82?GrowableBuildingUse::Commercial:GrowableBuildingUse::Residential;
 }
 inline AssetDocument distant_document(const AssetDocument& doc) {
+    if(grocery_operations::owns_lot(doc))return grocery_operations::distant_document(doc);
     if(grocery_rebuild::owns_lot(doc))return grocery_rebuild::distant_document(doc);
     if(high_office_rebuilds::owns_lot(doc))return high_office_rebuilds::distant_document(doc);
     if(medium_office_rebuilds::owns_lot(doc))return medium_office_rebuilds::distant_document(doc);

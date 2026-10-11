@@ -18,6 +18,7 @@
 #include "engine/assets/japan_large_facilities.h"
 #include "engine/assets/greengrocer.h"
 #include "engine/assets/grocery_rebuild.h"
+#include "engine/assets/grocery_operations.h"
 #include "engine/assets/retro_cafe.h"
 #include "engine/assets/japanese_home_life.h"
 #include "engine/assets/two_tone_house_refinement.h"
@@ -1521,6 +1522,12 @@ static void rebuild_grocery_building(std::vector<PublishedBuildingAsset>& catalo
     catalog[8]={{document.id,2U},std::move(document)};
 }
 
+static void rebuild_grocery_operations(std::vector<PublishedBuildingAsset>& catalog) {
+    auto document=catalog[8].document;
+    grocery_operations::rebuild(document);
+    catalog[8]={{document.id,3U},std::move(document)};
+}
+
 std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     auto result=make_legacy_builtin_buildings();
     replace_photo_detached_buildings(result);
@@ -1531,6 +1538,7 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     rebuild_medium_office_buildings(result);
     rebuild_high_office_buildings(result);
     rebuild_grocery_building(result);
+    rebuild_grocery_operations(result);
     return result;
 }
 
@@ -1573,6 +1581,8 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     rebuild_medium_office_buildings(assets_);
     rebuild_high_office_buildings(assets_);
     rebuild_grocery_building(assets_);
+    legacy_revisions_.push_back(assets_[8]); // Frozen revision 2 geometry, materials and lot.
+    rebuild_grocery_operations(assets_);
     rebuild_revision_index();
 }
 

@@ -41,6 +41,7 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/information_view.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/parcel_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/retail_operations.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vegetation_lod.h"
             VERBATIM)
         add_custom_target(metroplex_foliage_shaders DEPENDS "${SHADER_OUTPUT_DIR}/foliage_depth_ps.cso")
@@ -75,6 +76,7 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/maintenance_cover_material.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vehicle_material.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/parcel_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/retail_operations.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/cinematic.hlsli"
             VERBATIM)
@@ -111,6 +113,7 @@ function(metroplex_add_shader_targets)
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain_material_field.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/atmosphere.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/parcel_material.h"
+                "${CMAKE_CURRENT_SOURCE_DIR}/shaders/retail_operations.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/vegetation_lod.h"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sun_shadow.hlsli"
                 "${CMAKE_CURRENT_SOURCE_DIR}/shaders/information_view.hlsli"

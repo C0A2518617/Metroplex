@@ -1,0 +1,42 @@
+{
+  "purpose": "Repeat verification after CPU renderer-only final changes; final4 build/test evidence is retained unchanged",
+  "source_diff": {
+    "changes_after_final4": [
+      {
+        "file": "scripts/review_grocery_operations.py",
+        "tested_hash": "73bc25c308e799a1e9bd325bb4f24d22a26d6309c7012fa3ed74dba3c7e1bd98",
+        "current_hash": "275b7c090ec8c7896d1139d6d6caf3e68fc0a84d7ab63f0624ef0196a8709b4a"
+      }
+    ],
+    "cpp_header_build_changes": []
+  },
+  "source_stability": {
+    "changed_during_post_renderer_checks": []
+  },
+  "rebuild_required": false,
+  "reason": "Only scripts/review_grocery_operations.py changed; no C++/header/CMake changes since final4 all-target build",
+  "ctest": {
+    "total": 192,
+    "passed": 175,
+    "failed": 16,
+    "not_run": 1,
+    "ctest_exit": 8
+  },
+  "targeted_tests": {
+    "total": 5,
+    "passed": 5,
+    "exit_code": 0
+  },
+  "failure_reasons": {
+    "normalization": [
+      "absolute /workspace/Metroplex-grocery-operations-baseline and /workspace/Metroplex checkout prefixes",
+      "bracketed YYYY-MM-DD HH:MM:SS.fraction timestamp prefixes"
+    ],
+    "compared_common_failure_records": 17,
+    "changed_reasons": [],
+    "all_common_failure_reasons_unchanged": true
+  },
+  "all166_catalog_records_equal_final4": true,
+  "raw_logs": "out/grocery-operations-post-renderer",
+  "source_manifest": "post-renderer-source-sha256.json"
+}

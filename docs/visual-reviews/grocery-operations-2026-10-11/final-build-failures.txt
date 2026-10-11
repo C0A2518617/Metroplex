@@ -1,0 +1,20 @@
+All-target build exit1. Only known Windows-only targets failed.
+
+FAILED: [code=1] CMakeFiles/metroplex.dir/engine/app/main.cpp.o
+/usr/bin/c++  -I/workspace/Metroplex/build/web-ui-release/generated -I/workspace/Metroplex -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -MD -MT CMakeFiles/metroplex.dir/engine/app/main.cpp.o -MF CMakeFiles/metroplex.dir/engine/app/main.cpp.o.d -o CMakeFiles/metroplex.dir/engine/app/main.cpp.o -c /workspace/Metroplex/engine/app/main.cpp
+In file included from /workspace/Metroplex/engine/app/diagnostic_city_input.h:3,
+                 from /workspace/Metroplex/engine/app/main.cpp:13:
+/workspace/Metroplex/engine/platform/windows/win32_window.h:3:10: fatal error: Windows.h: No such file or directory
+    3 | #include <Windows.h>
+      |          ^~~~~~~~~~~
+compilation terminated.
+[6/9] Building CXX object CMakeFiles/metroplex_render_benchmark.dir/engine/app/main.cpp.o
+FAILED: [code=1] CMakeFiles/metroplex_render_benchmark.dir/engine/app/main.cpp.o
+/usr/bin/c++ -DMETROPLEX_RENDER_BENCHMARK=1 -I/workspace/Metroplex/build/web-ui-release/generated -I/workspace/Metroplex -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -MD -MT CMakeFiles/metroplex_render_benchmark.dir/engine/app/main.cpp.o -MF CMakeFiles/metroplex_render_benchmark.dir/engine/app/main.cpp.o.d -o CMakeFiles/metroplex_render_benchmark.dir/engine/app/main.cpp.o -c /workspace/Metroplex/engine/app/main.cpp
+In file included from /workspace/Metroplex/engine/app/diagnostic_city_input.h:3,
+                 from /workspace/Metroplex/engine/app/main.cpp:13:
+/workspace/Metroplex/engine/platform/windows/win32_window.h:3:10: fatal error: Windows.h: No such file or directory
+    3 | #include <Windows.h>
+      |          ^~~~~~~~~~~
+compilation terminated.
+ninja: build stopped: cannot make progress due to previous errors.

@@ -1,0 +1,150 @@
+{
+  "sources": {
+    "engine/assets/grocery_rebuild.h": "f12f5cb478938e1c0d5591525e2087baf6f8c90c7ac89d2c2d905e4d592589cb",
+    "engine/assets/greengrocer.h": "6c1b9efe5d54e18961c0aa59a55a6b103f68238af0f3de7b8030f33f0e2f0e1c",
+    "engine/assets/grocery_hybrid_materials.h": "e6590087ee82fe6b7a5a9eecce21a01a78bee123875f9eff193da637f8ee6d8e",
+    "scripts/grocery_material_contract.py": "82db8c450d09344650b39338eda3a44edd777d5832a98f6b841837ac8e7e7ce5",
+    "assets_source/textures/buildings/textures.manifest": "add96db31e739094e9c436f9f55bc450ddccde92677d350156a66864a428f210",
+    "shaders/parcel_material.h": "8066fe905e2daf67d6e4e2b457d667a04ad2e41a843cfd038fda02263b035423",
+    "shaders/basic.hlsl": "10b158713fb34d7efbc3d1aa6dbbf3759dacd67c12d0ac90a30f0456cd672630",
+    "engine/graphics/road_render.h": "08bec740fbaf5c0f4d29a3ecce310c28ad41570e41f878df0e7275744d64614a",
+    "engine/graphics/dx12/dx12_renderer.cpp": "2dfccc0b2a1eef32b5895d381e138f1ea06909c3e62af77e2487d56c2b46d509",
+    "engine/assets/growable_buildings.cpp": "b554c60861fb580b81497e3e0315d6f7d7131072f0df7e09ad56e2e59cee6195",
+    "engine/assets/photo_building_sites.h": "530c694d649f3234db241528ef4ec63a8ce241499799fa50cf553d027d7265d0",
+    "engine/building/direct_construction.h": "57b90f7a59ab842036f3ce2d513723b35e3fe498c47c7251aff0fb4bc761c163",
+    "engine/building/parcel_building.cpp": "5e6758c02aa7a55b4cc8a72702adc7a39dd5d90ddedb083e9c47905b3ed118be",
+    "engine/graphics/asset_preview.cpp": "b2b968939fbc89dae77ebd757ecf95d7f04d7343b6743b2acbc5cc1c3ca6e3ad",
+    "engine/graphics/growable_building_mesh.cpp": "956e402bc7606990d8095b4ed5975c436ae22eb6e895bfc15f9c8a5363f967be",
+    "engine/graphics/photo_detached_lot.h": "23c63fa069816dd863c734bddbaea2a573fc7544a51a352094479d9516d4f935",
+    "tools/grocery_review.cpp": "9bafe4fd3c8531ed85eb84a2e5d3f8edf83fd208e36c46b389aa1a64df84607b",
+    "scripts/review_grocery.py": "53170def93ae6b6dbf759e4ede45a7f550b23dd8a30ac72e607273c891d3dbd2",
+    "scripts/review_grocery_operations.py": "275b7c090ec8c7896d1139d6d6caf3e68fc0a84d7ab63f0624ef0196a8709b4a",
+    "shaders/retail_operations.h": "554b586112c8db025d6de74844345901189610ee9755e3e5110b1a0975b0f5c4",
+    "engine/assets/grocery_operations.h": "04e8c0b5e343ede5609269b107770949c2d963c541e29191a7955275740750de",
+    "tools/grocery_operations_review.cpp": "64f6380d66963d41f3c43dc019576e5be47ec89ff71e90944549fec02f1abe86",
+    "cmake/MetroplexShaders.cmake": "8051ddafb7242c5a7872addbf65725f52fdc763503f3f9fefbc3492e5d8f7fd5"
+  },
+  "images": [
+    {
+      "file": "grocery-8-day-open-entry-comparison-cpu.jpg",
+      "sha256": "2d01b83d7aa10b05b58fc6a528ae18649b9b8fe3eb3b356043dafa4f0d117008",
+      "png_sha256": "9886ffeae6bfb26fd8ed04a44c39014a8b98b0635c8da7d5aa183b6e2a7e6552",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "file": "grocery-8-night-open-entry-comparison-cpu.jpg",
+      "sha256": "1e0c6615c186d0656562b9aaf63f36d510844ea69d4505900e1953a3f7663781",
+      "png_sha256": "f4a39485e626bc3b16321fb064922a3190b7d043a93a98bae4344e00ad2ca4f0",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "file": "grocery-8-closing-entry-comparison-cpu.jpg",
+      "sha256": "fd4ac3f5a90a9d41f6fca5a11727336d4d3648f948cf5f4e8e7c671212f25d9f",
+      "png_sha256": "7130bf71d01d3e1d0271ab1155cd0d4bb2ce9c4265982870b131bae7a896d9ef",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "file": "grocery-8-closed-entry-comparison-cpu.jpg",
+      "sha256": "a4aa3c4480590c6ce72f71397613ce759a77106fe1a53c20e156208773bf43b2",
+      "png_sha256": "76091dbec083a5c0205121ff17605ea1b4cb037b0b4295a30ac4cdac7eae0336",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "file": "grocery-8-day-open-three-quarter-comparison-cpu.jpg",
+      "sha256": "ce16cf26515c374d28cdcb4f79f5b407ce67471cfcb2ff9e2c4785b9a3132f5b",
+      "png_sha256": "1a42e81e3241b6877eb477f3ad0e17f6139371d87164f05468ad9c268b0050dc",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "file": "grocery-8-day-open-far-comparison-cpu.jpg",
+      "sha256": "b98fef2209b77386fb455f7cbc14b61da788260307cc88050ce27096117f60c0",
+      "png_sha256": "0920c03e09584f5729f533e5a94ae77a68042339429a73f2eaa03f3d7f72c418",
+      "mesh_sha256": "9469561f1b116c77b1ca2595b64d92eca7ffc03387c8845d93ed63d8685ccb64"
+    },
+    {
+      "file": "grocery-8-night-open-three-quarter-comparison-cpu.jpg",
+      "sha256": "345d7d858fc0946187ef73622b0a3edd6d39270c34219e123f320be991d118f3",
+      "png_sha256": "7091f114a1204cde4a8afe151cc1923e9649f336687776e231a9e9a8ab13d344",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "file": "grocery-8-night-open-far-comparison-cpu.jpg",
+      "sha256": "db322bcaff2684fdd18d4b907e1bac6a10877e0a1c348457ac2d302b6ea36844",
+      "png_sha256": "b4df363c61eb3863318c3bba752935fdae6acbf8514de8dea76d7f1fb41b0a14",
+      "mesh_sha256": "9469561f1b116c77b1ca2595b64d92eca7ffc03387c8845d93ed63d8685ccb64"
+    },
+    {
+      "file": "grocery-8-closing-three-quarter-comparison-cpu.jpg",
+      "sha256": "8591123d7f0b1abdba159e6026f4eaa9f1bbdeb262e233a71cf96b443a3de9b6",
+      "png_sha256": "5c790af59d38a5bedd67c9750705ba19a1814db22727849834506fd576dc15ae",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "file": "grocery-8-closing-far-comparison-cpu.jpg",
+      "sha256": "b1672fd184a9fe764087843e7e4797231e311c7d7ba8104cad70f853f8f27076",
+      "png_sha256": "24b9e000416355386a16e8891d7aa51e4286ac9e00a066c64a8cee78ba7ca023",
+      "mesh_sha256": "9469561f1b116c77b1ca2595b64d92eca7ffc03387c8845d93ed63d8685ccb64"
+    },
+    {
+      "file": "grocery-8-closed-three-quarter-comparison-cpu.jpg",
+      "sha256": "c360f497d0a25a4579542f3b2d1225d33f67af4c9264d2d9c612b40d52a295f5",
+      "png_sha256": "0f80e09b317a0c39a39c105d5dfaf9ebfc500a01c7fe71a71724853db277a9d9",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "file": "grocery-8-closed-far-comparison-cpu.jpg",
+      "sha256": "cfef7e89aa18e7d0d82e1a740212f7e87c7e2c47d61fb36146b669d8ecd9f7d5",
+      "png_sha256": "1242a85d23379e0cf641efdf710c68aa01ae486b139ce9014baed5b7e06d85f0",
+      "mesh_sha256": "9469561f1b116c77b1ca2595b64d92eca7ffc03387c8845d93ed63d8685ccb64"
+    },
+    {
+      "file": "grocery-8-night-open-rear-comparison-cpu.jpg",
+      "sha256": "682fa2aa9e5a86eee76941f458191d267a27a2f64924932a8245452c8de7a8c5",
+      "png_sha256": "5cebb3617ca7da5ce98f834951532d4b4af2b3fa936f25d21c120c4180a14ef2",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "file": "grocery-8-closed-rear-comparison-cpu.jpg",
+      "sha256": "cda428219ebe33e80a82725180418e5e0f774161c1cb27aa9c869e3b63626f6b",
+      "png_sha256": "aabe3c0ebe6ee4b7bbf51a89d637ad64dc6a18106db3aa5636b30139c1116283",
+      "mesh_sha256": "112dd1a8440129ff83d6a40d1c77a4bd4956354f5e614655e5087c33279051f7"
+    },
+    {
+      "file": "grocery-8-closing-compact-comparison-cpu.jpg",
+      "sha256": "cd005f02d2e9376cef115727872b46faa493d958dd527e81fb5617bdfff9af9e",
+      "png_sha256": "0249ab28be2620f064b0b5d9cb6e529cac67d65923f5b6209752b2da408e3acc",
+      "mesh_sha256": "4eb4f346b03fd5e1a333a864738cafe363f7326f578321ef89792319a2e488ac"
+    },
+    {
+      "file": "grocery-8-closed-compact-comparison-cpu.jpg",
+      "sha256": "523d92e164f6466bbfcc973540916260b7f206f7c32d3671de76e49a148c15cf",
+      "png_sha256": "4e21827872d6c66623cb563eff373b1913e8300bf46bbbf0e16a4e8257da87d8",
+      "mesh_sha256": "4eb4f346b03fd5e1a333a864738cafe363f7326f578321ef89792319a2e488ac"
+    },
+    {
+      "file": "grocery-8-day-open-entry-before-cpu.jpg",
+      "sha256": "2da5220520d4b6e499f109bcd7367c370c3e414ed32f281fa4c17f41c741ef63",
+      "png_sha256": "e21bbb7c02bdf9f747316a60fc6afd4705c02cbe95a53b9fe7322deb89bc1cf9",
+      "mesh_sha256": "252adec946378fee9d61ac5cdff35295bffb0ec7d2fbb93b3583b6999166ef35"
+    },
+    {
+      "file": "grocery-8-day-open-three-quarter-before-cpu.jpg",
+      "sha256": "91ae5db6ebe76deb288485fa92bf9007e22b6489c13864c570dab2261ac5edaf",
+      "png_sha256": "348b7a42ca8f6ee6ecab3716ca17c8fdd08ef4be842fa1e4ff72fbb7c0c1831f",
+      "mesh_sha256": "252adec946378fee9d61ac5cdff35295bffb0ec7d2fbb93b3583b6999166ef35"
+    },
+    {
+      "file": "grocery-8-night-open-entry-before-cpu.jpg",
+      "sha256": "e62300cf90f73beb2a382e165c6eeeaf3c9b32880778cb5b1c6ae75a84533f48",
+      "png_sha256": "4b0dcb2e0e9ec1b83e9b47f4b5d846693b3b292c5c6f89f5a209063accad2b5b",
+      "mesh_sha256": "252adec946378fee9d61ac5cdff35295bffb0ec7d2fbb93b3583b6999166ef35"
+    },
+    {
+      "file": "grocery-8-night-open-three-quarter-before-cpu.jpg",
+      "sha256": "c42501b4c2bea1a78fe31f1c9bcd382d89604e9a3dbcab26bc5f57db853580fd",
+      "png_sha256": "5d7c292b53565e0c10bf88e293bd47fdc8fa0c507ec44c1d68c5da2ff339dace",
+      "mesh_sha256": "252adec946378fee9d61ac5cdff35295bffb0ec7d2fbb93b3583b6999166ef35"
+    }
+  ],
+  "scope": "CPU material/light approximation, not Windows/DX12"
+}

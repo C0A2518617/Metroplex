@@ -368,7 +368,7 @@ void natural_binding(const assets::GrowableBuildingCatalog& catalog,const assets
     std::uint64_t seed=0;
     for(std::uint64_t candidate=1;candidate<1024 && !seed;++candidate) {
         const auto pick=catalog.select(g.use,g.density,g.level,float(footprint.width),float(footprint.depth),candidate,30,30);
-        if(pick && pick->revision==asset.revision)seed=candidate;
+        if(pick && pick->revision.id==asset.revision.id)seed=candidate;
     }
     check(seed!=0,"new plan reachable on a larger natural parcel");
     building::ParcelBuildingSystem world(1);world.set_growable_asset_catalog(&catalog);
@@ -382,8 +382,15 @@ void natural_binding(const assets::GrowableBuildingCatalog& catalog,const assets
     prototype.lifecycle=building::BuildingLifecycleState::Active;
     prototype.development_level=building::DevelopmentDensity::Low;
     const auto& parcel=world.parcels().front();const auto ref=world.create_building({parcel.id,parcel.generation},prototype);
+    // Manual create_building defers authored binding until catalog rebinding.
+    world.set_growable_asset_catalog(&catalog);
+    auto saved_natural=world.capture_persistent_state();
+    check(ref.id && !saved_natural.asset_bindings.empty(),"natural fixture has a binding");
+    saved_natural.asset_bindings.front().revision=asset.revision;
+    saved_natural.metrics.state_hash=0;
+    check(world.restore_persistent_state(saved_natural),"restore historical natural grocery binding");
     world.set_growable_asset_catalog(&catalog);const auto* binding=world.asset_binding(ref.id);
-    check(ref.id && binding && binding->revision==asset.revision && binding->scale==1 && !binding->player_placed,"natural world binds new full-size revision");
+    check(ref.id && binding && binding->revision==asset.revision && binding->scale==1 && !binding->player_placed,"restored natural world retains full-size revision2");
     check(world.validate_invariants() && world.buildings().front().use_shares[static_cast<std::size_t>(building::BuildingUse::Commercial)]==1.,"natural commercial shares and world invariants");
     const auto fitted=building::fitted_building_occupancy_footprint(footprint,g.footprint_width,g.footprint_depth,
         binding->scale,binding->offset_x,binding->offset_z);
@@ -506,18 +513,18 @@ void construction(const assets::GrowableBuildingCatalog& catalog,const building:
     }
 }
 void catalog_archive_lifecycle(const assets::GrowableBuildingCatalog& catalog) {
-    struct Snapshot {assets::AssetRevision revision;std::uint64_t current_hash,old_hash;};
+    struct Snapshot {assets::AssetRevision revision;std::uint64_t hash;};
     std::vector<Snapshot> snapshots;
-    for(auto slot:std::array<std::size_t,1>{8}){const auto& a=catalog.assets()[slot];
-        const auto* old=catalog.resolve({a.revision.id,1});check(old!=nullptr,"initial old revision exists");
-        snapshots.push_back({a.revision,assets::deterministic_hash(a.document),assets::deterministic_hash(*old)});}
+    for(const std::uint64_t revision:{1U,2U,3U}) {
+        const assets::AssetRevision key{catalog.assets()[8].revision.id,revision};
+        const auto* document=catalog.resolve(key);check(document!=nullptr,"all grocery revisions resolve");
+        snapshots.push_back({key,assets::deterministic_hash(*document)});
+    }
     const auto retained=[&](const assets::GrowableBuildingCatalog& candidate,const std::string& label){
         check(candidate.size()==catalog.size(),label+" catalog size");
-        for(const auto& saved:snapshots){const auto* old=candidate.resolve({saved.revision.id,1});
-            const auto* current=candidate.resolve(saved.revision);
-            check(old && assets::deterministic_hash(*old)==saved.old_hash,label+" immutable old geometry lot and palette");
-            check(current && assets::deterministic_hash(*current)==saved.current_hash,label+" current document preserved");}}
-    ;
+        for(const auto& saved:snapshots){const auto* document=candidate.resolve(saved.revision);
+            check(document && assets::deterministic_hash(*document)==saved.hash,
+                label+" immutable grocery revision geometry lot and palette");}};
     auto copied=catalog;retained(copied,"copy construction");
     auto moved=std::move(copied);retained(moved,"move construction");
     copied=moved;retained(copied,"copy assignment");
@@ -568,11 +575,14 @@ void palette_world_restore(building::ParcelBuildingSystem& world,const assets::G
 void inspect_grocery(const std::filesystem::path& root,const std::filesystem::path& output,
     assets::GrowableBuildingCatalog& catalog,std::size_t ordinal) {
     const auto slot=std::array<std::size_t,1>{8}[ordinal];
-    const auto& a=catalog.assets()[slot];const auto& d=a.document;const auto& g=d.growable;
+    const assets::AssetRevision archived_revision{catalog.assets()[slot].revision.id,2U};
+    const auto* archived=catalog.resolve(archived_revision);check(archived!=nullptr,"saved grocery revision2 resolves");
+    const assets::PublishedBuildingAsset a{archived_revision,*archived};
+    const auto& d=a.document;const auto& g=d.growable;
     const std::array<double,2> dimensions{4.5,6.0};
     const double width=dimensions[0],depth=dimensions[1];std::string error;
     std::cout<<"Review "<<slot<<" "<<d.name<<std::endl;
-    check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot) && a.revision.revision==2 && d.revision==0,"stable UUID/new immutable revision");
+    check(a.revision.id==assets::make_test_asset_uuid(0x47524F5741424C45ULL+slot) && a.revision.revision==2 && d.revision==0,"stable UUID/explicit saved revision2");
     check(assets::photo_building_sites::index(d)==static_cast<int>(slot) && assets::photo_building_sites::owns_lot(d),"complete site dispatch");
     check(assets::validate(d,&error),error);
     check(g.use==assets::GrowableBuildingUse::Commercial && g.density==assets::GrowableBuildingDensity::Low && g.level==1,"commercial low density and level 1 preserved");
@@ -584,25 +594,25 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     check(!assets::photo_building_sites::owns_lot(*old),"old binding retains old site policy");
     check(!building::find_direct_building(catalog,building::direct_building_key({a.revision.id,1})),"archive excluded from new construction");
     const auto filename=slug(d.name);
-    check(assets::save_document(root/"projects/buildings"/(filename+".massetproj"),d,&error),error);
+    const auto project=root/"projects/buildings/archive"/(filename+"-revision2.massetproj");
+    check(assets::save_document(project,d,&error),error);
     check(assets::save_document(root/"projects/buildings/archive"/(filename+"-revision1.massetproj"),*old,&error),error);
     assets::AssetDocument decoded;
-    check(assets::load_document(root/"projects/buildings"/(filename+".massetproj"),decoded,&error) &&
+    check(assets::load_document(project,decoded,&error) &&
         assets::deterministic_hash(decoded)==assets::deterministic_hash(d),"editable project roundtrip");
     std::vector<std::byte> runtime;assets::AssetRevision revision;
     check(assets::encode_runtime(d,a.revision,runtime,&error),error);
     check(assets::decode_runtime(runtime,decoded,revision,&error) && revision==a.revision &&
         assets::deterministic_hash(decoded)==assets::deterministic_hash(d),"published runtime roundtrip");
-    bool selected=false;
+    check(!building::find_direct_building(catalog,building::direct_building_key(a.revision)),"revision2 excluded from new construction");
     for(std::uint64_t seed=1;seed<512;++seed) {
         const auto p=catalog.select(g.use,g.density,g.level,float(width),float(depth),seed,30,30);
-        if(p && p->revision==a.revision){selected=true;check(p->scale==1,"natural scale 1");}
+        check(!p || p->revision!=a.revision,"revision2 excluded from new natural selection");
         for(const auto site:std::array<std::array<float,2>,2>{{{float(width-.1),float(depth)},{float(width),float(depth-.1)}}}) {
             const auto small=catalog.select(g.use,g.density,g.level,site[0],site[1],seed,30,30);
             check(!small || small->revision.id!=a.revision.id,"undersized sites reject new revision");
         }
     }
-    check(selected,"reachable through natural selection");
     natural_binding(catalog,a,root);
     graphics::RoadRenderMesh near,compact,detail,far,before;
     check(graphics::build_asset_preview_mesh(root,d,near,&error),error);
@@ -690,22 +700,25 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
     std::uint64_t preview_seed=17;
     while(assets::select_asset_appearance(d,preview_seed)->id!=d.appearances.front().id)++preview_seed;
     for(const double rotation:{0.,.37,std::numbers::pi*.5,std::numbers::pi}) {
-        building::ParcelBuildingSystem world(1);world.set_growable_asset_catalog(&catalog);int charges=0;
+        building::ParcelBuildingSystem world(1);world.set_growable_asset_catalog(&catalog);
         const building::ParcelFootprint footprint{0,0,width,depth,rotation};
-        const auto place=[&](double quote,bool pay) {
-            return building::commit_direct_building(world,catalog,building::direct_building_key(a.revision),
-                footprint,0,1,1,1,quote,100000,1,[]{return true;},[&](double){++charges;return pay;},preview_seed);
-        };
-        check(!place(spec.base_cost+1,true).id && charges==0,"stale quote does not charge");
-        const auto prepayment=world.capture_persistent_state();
-        const auto next_seed=world.direct_building_variation_seed(a.revision);
-        check(!place(spec.base_cost,false).id && world.buildings().empty() &&
-            world.metrics().state_hash==prepayment.metrics.state_hash && world.direct_building_variation_seed(a.revision)==next_seed,"failed payment preserves state and palette sequence");
-        const auto ref=place(spec.base_cost,true);check(ref.id && world.validate_invariants(),"direct world invariants");
+        // Seed a valid current placement, then restore the historical binding.
+        // Even create_direct_building intentionally rejects archived menu keys.
+        const auto& current=catalog.assets()[slot];
+        const auto current_spec=building::direct_building_spec(current);
+        check(current_spec.has_value(),"current grocery placement fixture available");
+        const auto ref=world.create_direct_building(0,1,footprint,1,current.revision,current_spec->base_cost,1,preview_seed);
+        check(ref.id && world.validate_invariants(),"current placement fixture invariants");
+        auto historical=world.capture_persistent_state();
+        check(historical.asset_bindings.size()==1,"one placement binding to restore");
+        historical.asset_bindings.front().revision=a.revision;
+        historical.metrics.state_hash=0;
+        check(world.restore_persistent_state(historical) && world.validate_invariants() &&
+            world.asset_binding(ref.id)->revision==a.revision,"saved revision2 fixture invariants");
         std::vector<std::uint8_t> bytes;building::ParcelBuildingPersistentState saved;
         check(persistence::encode_building_state(world.capture_persistent_state(),bytes) && persistence::decode_building_state(bytes,saved),"save codec");
         building::ParcelBuildingSystem loaded(1);loaded.set_growable_asset_catalog(&catalog);
-        check(loaded.restore_persistent_state(saved) && loaded.asset_binding(ref.id)->revision==a.revision,"new revision restored");
+        check(loaded.restore_persistent_state(saved) && loaded.asset_binding(ref.id)->revision==a.revision,"saved revision2 restored");
         if(rotation==0){construction(catalog,saved,root);asynchronous(world,catalog,root);palette_world_restore(world,catalog,a,saved,root);}
         check(saved.buildings.front().variation_seed==preview_seed,"fixed appearance seed saved");
         const auto ghost=assets::resolve_asset_appearance(d,preview_seed);
@@ -723,7 +736,6 @@ void inspect_grocery(const std::filesystem::path& root,const std::filesystem::pa
         ghost_context.photo_detached_house_height=0.F;ghost_context.building_occupancy=ghost_lot.footprint;
         ghost_mesh.structural_values.resize(ghost_mesh.vertices.size(),0);
         check(graphics::photo_detached_lot::append(ghost_mesh,ghost_lot,ghost_context,0,preview_seed)>0,"placement ghost includes shared supported props");
-        const auto charged=charges;check(!place(spec.base_cost,true).id && charges==charged,"collision rejects without charging");
         auto legacy=saved;legacy.asset_bindings.front().revision={a.revision.id,1};legacy.metrics.state_hash=0;
         const auto legacy_spec=*building::direct_building_spec({{a.revision.id,1},*old});
         legacy.parcels.front().footprint.width=legacy_spec.width;legacy.parcels.front().footprint.depth=legacy_spec.depth;
@@ -804,6 +816,6 @@ int main(int argc,char** argv) try {
         catch(const std::exception& e){++failures;std::cerr<<"FAIL slot "<<std::array<std::size_t,1>{8}[i]<<": "<<e.what()<<std::endl;}
     }
     check(failures==0,std::to_string(failures)+" grocery reviews failed");
-    std::cout<<"PASS: grocery revision, immutable archives, editor/runtime/save, growth, rotated construction and LOD\n";
+    std::cout<<"PASS: grocery revision2 archive, editor/runtime/save, restored natural bindings, rotated runtime and LOD\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}
