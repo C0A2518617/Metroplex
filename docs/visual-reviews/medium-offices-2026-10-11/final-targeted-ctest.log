@@ -1,0 +1,24 @@
+Test project /workspace/Metroplex/build/web-ui-release
+    Start 109: metroplex_parcel_life_dressing_tests
+    Start 186: metroplex_medium_office_review
+    Start 120: metroplex_asset_preview_tests
+    Start 185: metroplex_low_office_review
+1/6 Test #185: metroplex_low_office_review ..............   Passed    0.46 sec
+    Start  94: metroplex_kansa_building_rebuild_tests
+2/6 Test  #94: metroplex_kansa_building_rebuild_tests ...   Passed    0.40 sec
+    Start  96: metroplex_product_geometry_tests
+3/6 Test  #96: metroplex_product_geometry_tests .........   Passed    0.19 sec
+4/6 Test #120: metroplex_asset_preview_tests ............   Passed    2.75 sec
+5/6 Test #186: metroplex_medium_office_review ...........   Passed    3.56 sec
+6/6 Test #109: metroplex_parcel_life_dressing_tests .....   Passed   10.67 sec
+
+100% tests passed out of 6
+
+Label Time Summary:
+asset-builder    =   7.17 sec*proc (4 tests)
+building         =  10.67 sec*proc (1 test)
+determinism      =  10.67 sec*proc (1 test)
+graphics         =  17.84 sec*proc (5 tests)
+regression       =   4.43 sec*proc (3 tests)
+
+Total Test time (real) =  10.67 sec

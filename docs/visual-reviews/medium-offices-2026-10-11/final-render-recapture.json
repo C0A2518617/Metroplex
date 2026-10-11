@@ -1,0 +1,47 @@
+{
+  "stages": [
+    {
+      "reason": "54 Far major tank omission; 70 canopy column top 4cm below canopy",
+      "recaptured": {
+        "54": [
+          "far"
+        ],
+        "70": [
+          "all19"
+        ]
+      }
+    },
+    {
+      "reason": "26 roof connector overlaps upper landing; A-group coping corners overlap",
+      "recaptured": {
+        "25": [
+          "all19"
+        ],
+        "26": [
+          "all19"
+        ],
+        "27": [
+          "all19"
+        ]
+      }
+    },
+    {
+      "reason": "27 terrace floor overlaps lower wall tops, side parapet and coping butt joints",
+      "changed_export_meshes": [
+        "office-27-near.mesh",
+        "office-27-compact.mesh",
+        "office-27-far.mesh",
+        "office-27-palette-medium-a-27-0.mesh",
+        "office-27-palette-medium-a-27-1.mesh",
+        "office-27-palette-medium-a-27-2.mesh"
+      ],
+      "all_other_export_sha256_unchanged": true,
+      "recaptured": {
+        "27": [
+          "all19"
+        ]
+      }
+    }
+  ],
+  "final_review": "All 171 current frames and the 9-building overview visually reviewed after final geometry changes. Archive validates every recorded input mesh SHA256 against final production exports; 27 legacy comparison frames retained."
+}

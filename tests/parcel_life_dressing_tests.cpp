@@ -3,6 +3,7 @@
 #include "engine/graphics/parcel_ground_plan.h"
 #include "engine/graphics/opaque_hedge.h"
 #include "engine/assets/urban_building_details.h"
+#include "engine/assets/medium_office_rebuilds.h"
 
 #include <algorithm>
 #include <array>
@@ -746,8 +747,15 @@ int main(int argc, char** argv) {
     // Approved low residential materials remain byte-for-byte named as before.
     std::size_t membrane_count=0,tile_count=0,sidewall_assets=0,sidewall_boxes=0;
     std::set<std::string> sidewall_grammars;
-    for(const auto& published:assets::make_builtin_growable_buildings()) {
-        const auto& doc=published.document;
+    assets::GrowableBuildingCatalog urban_revisions;urban_revisions.reset_to_builtins();
+    for(const auto& published:urban_revisions.assets()) {
+        // This fixture pins the original urban material/sidewall routing.
+        // Rebuilt offices have individually authored finishes and production
+        // coverage in medium_office_review; old saves retain this exact route.
+        const auto* source=assets::medium_office_rebuilds::owns_lot(published.document) ?
+            urban_revisions.resolve({published.revision.id,1U}) : &published.document;
+        if(!source)return fail(40,"original medium-office material route unavailable");
+        const auto& doc=*source;
         std::string validation_error;
         if(!assets::validate(doc,&validation_error))return fail(44,"invalid urban catalogue: "+validation_error);
         std::size_t detail_boxes=0;

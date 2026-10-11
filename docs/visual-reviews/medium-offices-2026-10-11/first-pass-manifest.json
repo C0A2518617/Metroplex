@@ -1,0 +1,56 @@
+[
+  {
+    "source": "out/visual-reviews/medium-offices-first-pass/office-25-three-quarter-cpu.png",
+    "source_sha256": "1c53bee033b95adfb09c831207c3d14ffcabdd2f3080cacb357e3bd8a15b744c",
+    "jpeg": "first-pass-office-25-three-quarter.jpg",
+    "jpeg_sha256": "507cb1bfb10c978077d2ac9f5542cdcd35cfd17a0f52bd5be4659230e95ecf0e"
+  },
+  {
+    "source": "out/visual-reviews/medium-offices-first-pass/office-26-three-quarter-cpu.png",
+    "source_sha256": "8c800940887ee44d73d984a3b5c6dbe23f711bbc8deb47cf5395155c9ab4c60a",
+    "jpeg": "first-pass-office-26-three-quarter.jpg",
+    "jpeg_sha256": "96d5cb6f329c1edec0abf2179c0d9d65fd1c2edeacb9cd7d3c561673378813b4"
+  },
+  {
+    "source": "out/visual-reviews/medium-offices-first-pass/office-27-three-quarter-cpu.png",
+    "source_sha256": "d6573dbfbec175c20613954b2919f8e207f50e4bad3519f5907ee00e1c80cdb7",
+    "jpeg": "first-pass-office-27-three-quarter.jpg",
+    "jpeg_sha256": "163deace37dab56f54bf8114026ae66137ea011a101408d27b90fbb07d83210b"
+  },
+  {
+    "source": "out/visual-reviews/medium-offices-first-pass/office-42-three-quarter-cpu.png",
+    "source_sha256": "98fbed600e1b7c18e3df1d8fe5be1477d8f385d1433f819844b1e8caaf1b7c62",
+    "jpeg": "first-pass-office-42-three-quarter.jpg",
+    "jpeg_sha256": "fccfbb5f1650de9f4364e031925158d3070443e8816a1cce8352b695bd654d34"
+  },
+  {
+    "source": "out/visual-reviews/medium-offices-first-pass/office-51-three-quarter-cpu.png",
+    "source_sha256": "2cf2f59826c7fa5da655b95bcd884a7443cb2f8adbab3c81b86fc376c66c5e18",
+    "jpeg": "first-pass-office-51-three-quarter.jpg",
+    "jpeg_sha256": "6dd64e868e54da6b7360a789c14cee5ddfd499348e08a30f14f7296db36cbb8a"
+  },
+  {
+    "source": "out/visual-reviews/medium-offices-first-pass/office-52-three-quarter-cpu.png",
+    "source_sha256": "9ce57cb0f72d047b1f9f45ea25cf8a946f8776e25beed6191925b86fe56f9525",
+    "jpeg": "first-pass-office-52-three-quarter.jpg",
+    "jpeg_sha256": "2a2dbcf26c966347c2ee7437a85cd5a436913318d0846003c8369f42cd894881"
+  },
+  {
+    "source": "out/visual-reviews/medium-offices-first-pass/office-54-three-quarter-cpu.png",
+    "source_sha256": "190ecf532b740c89d73947b70a0fc8052e03c143bb9da98dcb8055e4e0c0b5dc",
+    "jpeg": "first-pass-office-54-three-quarter.jpg",
+    "jpeg_sha256": "8dd0dea74a7962fd62a538b9715363836a2c6fc9691f7660af88d4543e1c2e48"
+  },
+  {
+    "source": "out/visual-reviews/medium-offices-first-pass/office-70-three-quarter-cpu.png",
+    "source_sha256": "4fa1ff2c90093936d579f0cdebfd95d9bd263d0ceacb9fd347b9add429b3c81e",
+    "jpeg": "first-pass-office-70-three-quarter.jpg",
+    "jpeg_sha256": "348c56bfc42dfbb7823f2f6669ec94c4c90871170ab1cd0ce38c6433c4cc0550"
+  },
+  {
+    "source": "out/visual-reviews/medium-offices-first-pass/office-71-three-quarter-cpu.png",
+    "source_sha256": "456c366bee9e247100959e744e49a2b6a8048561ec42e293f4d8dc066bf5d963",
+    "jpeg": "first-pass-office-71-three-quarter.jpg",
+    "jpeg_sha256": "1e646dc1ed8c167e4ba3cd1bd0cf743ae1efe146c13d5ebaa56d9967a1d15fd4"
+  }
+]

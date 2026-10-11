@@ -31,6 +31,7 @@
 #include "engine/assets/residential_rebuilds.h"
 #include "engine/assets/industrial_rebuilds.h"
 #include "engine/assets/low_office_rebuilds.h"
+#include "engine/assets/medium_office_rebuilds.h"
 
 namespace metroplex::assets {
 namespace {
@@ -1498,6 +1499,13 @@ static void rebuild_low_office_buildings(std::vector<PublishedBuildingAsset>& ca
     }
 }
 
+static void rebuild_medium_office_buildings(std::vector<PublishedBuildingAsset>& catalog) {
+    for(const auto slot:medium_office_rebuilds::indices) {
+        auto document=medium_office_rebuilds::document(slot);
+        catalog[slot]={{document.id,2U},std::move(document)};
+    }
+}
+
 std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     auto result=make_legacy_builtin_buildings();
     replace_photo_detached_buildings(result);
@@ -1505,12 +1513,14 @@ std::vector<PublishedBuildingAsset> make_builtin_growable_buildings() {
     append_older_neighborhood_buildings(result);
     rebuild_industrial_buildings(result);
     rebuild_low_office_buildings(result);
+    rebuild_medium_office_buildings(result);
     return result;
 }
 
 void GrowableBuildingCatalog::reset_to_builtins() {
     assets_ = make_legacy_builtin_buildings();
     legacy_revisions_.clear();
+    for(const auto slot:medium_office_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
     for(const auto slot:low_office_rebuilds::indices)legacy_revisions_.push_back(assets_[slot]);
     for(const auto slot:industrial_rebuilds::replaced_indices)legacy_revisions_.push_back(assets_[slot]);
     auto workshop_revision2=industrial_rebuilds::with_appearances(industrial_small::revision2_workshop_document());
@@ -1541,6 +1551,7 @@ void GrowableBuildingCatalog::reset_to_builtins() {
     append_older_neighborhood_buildings(assets_);
     rebuild_industrial_buildings(assets_);
     rebuild_low_office_buildings(assets_);
+    rebuild_medium_office_buildings(assets_);
     rebuild_revision_index();
 }
 

@@ -2651,7 +2651,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             assets::industrial_rebuilds::contains(static_cast<std::size_t>(quality_index));
         const bool quality_low_office_rebuild = quality_kind==L"growable" && quality_index>=0 &&
             assets::low_office_rebuilds::contains(static_cast<std::size_t>(quality_index));
-        const bool quality_complete_site = quality_residential_rebuild || quality_industrial_rebuild || quality_low_office_rebuild;
+        const bool quality_medium_office_rebuild = quality_kind==L"growable" && quality_index>=0 &&
+            assets::medium_office_rebuilds::contains(static_cast<std::size_t>(quality_index));
+        const bool quality_complete_site = quality_residential_rebuild || quality_industrial_rebuild || quality_low_office_rebuild || quality_medium_office_rebuild;
         const bool quality_estate_eye = quality_kind==L"growable" && (quality_index==3 || quality_index==4 || quality_complete_site) &&
             arguments.find(L"--quality-house-eye")!=std::wstring::npos;
         const auto quality_estate_view = argument_value(L"--quality-estate-view=");

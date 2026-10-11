@@ -1,4 +1,5 @@
 #include "engine/assets/low_office_rebuilds.h"
+#include "engine/assets/medium_office_rebuilds.h"
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
@@ -395,6 +396,13 @@ int main() {
         const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
         preview_assets[slot]={old,*archived};
     }
+    // Keep the saved revision 1 medium-office shape/material fixtures intact.
+    // Current completed sites use the production-path medium_office_review.
+    for(const auto slot:metroplex::assets::medium_office_rebuilds::indices) {
+        const metroplex::assets::AssetRevision old{builtins[slot].revision.id,1};
+        const auto* archived=builtin_revisions.resolve(old);CHECK(archived);
+        preview_assets[slot]={old,*archived};
+    }
     const metroplex::assets::AssetRevision original_maple{builtins[0].revision.id,1};
     const auto* maple_archive=builtin_revisions.resolve(original_maple);
     CHECK(maple_archive && maple_archive->name=="Maple Detached");
@@ -444,9 +452,10 @@ int main() {
         }));
     }
     // Ordinary high-density infill must have straight full-height walls,
-    // rather than another tier/crown variation of the same landmark.
+    // rather than another tier/crown variation of the same landmark. Keep
+    // the original medium-office specimens on their saved revision 1 shapes.
     for (std::size_t i=45U;i<53U;++i) {
-        const auto& doc=builtins[i].document;
+        const auto& doc=preview_assets[i].document;
         CHECK(std::none_of(doc.objects.begin(),doc.objects.end(),[](const auto& o) {
             return o.name.find("setback")!=std::string::npos || o.name.find("crown")!=std::string::npos;
         }));

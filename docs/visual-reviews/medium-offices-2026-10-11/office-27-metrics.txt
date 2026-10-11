@@ -1,0 +1,16 @@
+name=Crescent Tech
+slot=27
+revision=2
+objects=227
+materials=11
+near_vertices=10440
+compact_vertices=5800
+detail_vertices=4640
+far_vertices=8184
+near_triangles=5220
+far_triangles=4092
+preview_seed=17
+appearance=medium-a-27-0
+document_hash=1445107761551825175
+width=20
+depth=20

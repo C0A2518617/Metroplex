@@ -1,0 +1,16 @@
+name=Metro Business Center
+slot=25
+revision=2
+objects=321
+materials=11
+near_vertices=15000
+compact_vertices=8260
+detail_vertices=6740
+far_vertices=11736
+near_triangles=7500
+far_triangles=5868
+preview_seed=17
+appearance=medium-a-25-0
+document_hash=3481082115459477689
+width=16
+depth=18

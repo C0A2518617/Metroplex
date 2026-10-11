@@ -83,8 +83,59 @@ inline constexpr std::array<Item,2> neighbourhood_clinic{{
     {rp::Kind::Bicycle,{-4.3,.08,5.7},0},
     {rp::Kind::Pot,{4.6,.08,3.3},0},
 }};
+inline constexpr std::array<Item,2> medium_office_25{{
+    {rp::Kind::Bicycle,{-4,0.16,5.1},0},
+    {rp::Kind::Pot,{-6.5,0.12,4.2},0},
+}};
+inline constexpr std::array<Item,2> medium_office_26{{
+    {rp::Kind::Bicycle,{2.8,0.16,5.1},0},
+    {rp::Kind::Pot,{-5.8,0.12,4.5},0},
+}};
+inline constexpr std::array<Item,2> medium_office_27{{
+    {rp::Kind::Bicycle,{-4,0.16,5.1},0},
+    {rp::Kind::Pot,{-8.5,0.12,4},0},
+}};
+inline constexpr std::array<Item,2> medium_office_54{{
+    {rp::Kind::Bicycle,{-5.6,0.08,5.2},0},
+    {rp::Kind::Pot,{5.3,0.08,4.7},0},
+}};
+inline constexpr std::array<Item,2> medium_office_70{{
+    {rp::Kind::Bicycle,{-7.4,0.08,4.4},0},
+    {rp::Kind::Pot,{7.8,0.08,4.5},0},
+}};
+inline constexpr std::array<Item,2> medium_office_71{{
+    {rp::Kind::Bicycle,{6.8,0.08,6.8},0},
+    {rp::Kind::Pot,{1,0.08,5.8},0},
+}};
+inline constexpr std::array<Item,4> medium_office_42{{
+    {rp::Kind::Bicycle,{-6.1,.08,6.5},rp::tau*.25},
+    {rp::Kind::Bicycle,{-4.9,.08,6.5},rp::tau*.25},
+    {rp::Kind::Pot,{-2.1,.08,6.9},0},
+    {rp::Kind::Pot,{2.1,.08,6.9},0},
+}};
+inline constexpr std::array<Item,3> medium_office_51{{
+    {rp::Kind::Bicycle,{-3.3,.08,5.3},rp::tau*.25},
+    {rp::Kind::Bicycle,{-2.1,.08,5.3},rp::tau*.25},
+    {rp::Kind::Pot,{0.5,.08,5.4},0},
+}};
+inline constexpr std::array<Item,3> medium_office_52{{
+    {rp::Kind::Bicycle,{-4.2,.08,7.8},rp::tau*.25},
+    {rp::Kind::Bicycle,{-3,.08,7.8},rp::tau*.25},
+    {rp::Kind::Pot,{1.2,.08,7.9},0},
+}};
 inline std::span<const Item> layout(int index) {
     switch(index) {
+    case 42:return medium_office_42;
+    case 51:return medium_office_51;
+    case 52:return medium_office_52;
+
+    case 25:return medium_office_25;
+    case 26:return medium_office_26;
+    case 27:return medium_office_27;
+    case 54:return medium_office_54;
+    case 70:return medium_office_70;
+    case 71:return medium_office_71;
+
     case 22:return startup_studio;
     case 23:return civic_accountants;
     case 24:return design_house;

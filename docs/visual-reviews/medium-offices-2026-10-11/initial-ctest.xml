@@ -1,0 +1,2450 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="186"
+	failures="20"
+	disabled="0"
+	skipped="1"
+	hostname="ad295a912694"
+	time="87"
+	timestamp="2026-10-11T00:35:07"
+	>
+	<testcase name="metroplex_achievement_tests" classname="metroplex_achievement_tests" time="0.00340038" status="run">
+		<properties/>
+		<system-out>Achievement eligibility, thresholds, save migration and Steam outbox passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_steam_runtime_tests" classname="metroplex_steam_runtime_tests" time="0.00332848" status="run">
+		<properties/>
+		<system-out>Steam disabled lifecycle and unavailable achievements passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_steam_standalone_tests" classname="metroplex_steam_standalone_tests" time="0.00376371" status="run">
+		<properties/>
+		<system-out>Steam disabled lifecycle and unavailable achievements passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_environment_visual_tests" classname="metroplex_environment_visual_tests" time="0.0945909" status="run">
+		<properties>
+			<property name="cmake_labels" value="environment;graphics;regression"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_fire_smoke_visual_tests" classname="metroplex_fire_smoke_visual_tests" time="0.0475737" status="run">
+		<properties>
+			<property name="cmake_labels" value="effects;graphics;regression"/>
+		</properties>
+		<system-out>Maximum fire payload: 45056 vertices, 67584 indices, 2478080 bytes including traffic tags
+Fire/smoke native geometry, anchors, lifecycle, LOD and determinism passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_citizen_appearance_tests" classname="metroplex_citizen_appearance_tests" time="0.200898" status="run">
+		<properties>
+			<property name="cmake_labels" value="actors;graphics;regression"/>
+		</properties>
+		<system-out>Ten citizen appearances: closed silhouettes, gait, LOD identity, normal road integration and cache reuse passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_gridlock_safety_tests" classname="metroplex_gridlock_safety_tests" time="0.231159" status="run">
+		<properties>
+			<property name="cmake_labels" value="performance;regression;save;transport"/>
+		</properties>
+		<system-out>one-way dead-end retained 4 stopped cars and their IDs for 60 seconds
+gridlock scaling nodes=64 edges=224 low_ms=0.164528 jam_ms=0.156636 searches=32 settled=1970 relaxed=3512
+gridlock scaling nodes=256 edges=960 low_ms=1.03435 jam_ms=0.79086 searches=32 settled=7908 relaxed=14983
+gridlock scaling nodes=1024 edges=3968 low_ms=2.34954 jam_ms=2.91523 searches=32 settled=32538 relaxed=63183
+gridlock numerical, bounded-work, persistence, economy and local-route tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_city_news_desk_tests" classname="metroplex_city_news_desk_tests" time="0.0193971" status="run">
+		<properties/>
+		<system-out>City desk: monthly pacing, 12-month comparison, frozen evidence, satire cooldown, missing/zero baseline, reset and bounded determinism passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_environment_tests" classname="metroplex_environment_tests" time="0.0157002" status="run">
+		<properties/>
+		<system-out>Environment 4096 source tiles: 3.78321 ms, 5040 field tiles
+Air/noise attenuation, downstream flow, cleanup, determinism, mixed drinking water, health and overlay tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_train_selection_tests" classname="metroplex_train_selection_tests" time="0.0962638" status="run">
+		<properties>
+			<property name="cmake_labels" value="rail;regression;ui"/>
+		</properties>
+		<system-out>train selection tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_new200k_city_tests" classname="metroplex_new200k_city_tests" time="11.9495" status="run">
+		<properties/>
+		<system-out>Initial demographic households=80007
+Physical housing: dwellings=91810 residents=200000 detached=6925 expansion flats=1196
+Generated New200K: buildings=8679 roads=1874 nodes=1216
+Railside infill: houses=7 parking=12
+Dense neighbourhoods: low houses=6925 compact=6925 parcel area=1.8261e+06 / 1638400, populated eastern tiles=35
+New200K: buildings=8679 roads=1874 connected_nodes=1216 high_rises=1
+</system-out>
+	</testcase>
+	<testcase name="metroplex_visual_inspector_tests" classname="metroplex_visual_inspector_tests" time="0.00538602" status="run">
+		<properties/>
+		<system-out>Visual Inspector validation, persistence and command boundary passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_building_debris_tests" classname="metroplex_building_debris_tests" time="0.00519349" status="run">
+		<properties/>
+		<system-out>Connected debris clusters, rigid deterministic collapse, grounded rubble and budgets PASS
+</system-out>
+	</testcase>
+	<testcase name="metroplex_music_player_tests" classname="metroplex_music_player_tests" time="0.0268926" status="run">
+		<properties/>
+		<system-out>Music player, pause, mute and new gameplay command boundaries passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_population_demography_tests" classname="metroplex_population_demography_tests" time="0.00460816" status="run">
+		<properties/>
+		<system-out>Population demography regressions passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_statistics_consistency_tests" classname="metroplex_statistics_consistency_tests" time="0.00565615" status="run">
+		<properties/>
+		<system-out>Statistics consistency regressions passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_nuclear_facility_tests" classname="metroplex_nuclear_facility_tests" time="0.0048704" status="run">
+		<properties/>
+		<system-out>Nuclear facility construction and asset-free rendering PASS
+</system-out>
+	</testcase>
+	<testcase name="metroplex_disaster_tests" classname="metroplex_disaster_tests" time="0.00463461" status="run">
+		<properties/>
+		<system-out>Generator ageing, nuclear meltdown and disaster progression PASS
+</system-out>
+	</testcase>
+	<testcase name="metroplex_economy_extensions_tests" classname="metroplex_economy_extensions_tests" time="0.0276374" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_business_cycle_news_tests" classname="metroplex_business_cycle_news_tests" time="0.00593305" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_terrain_cutout_geometry_tests" classname="metroplex_terrain_cutout_geometry_tests" time="0.00456299" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_road_earthwork_transition_tests" classname="metroplex_road_earthwork_transition_tests" time="0.00439902" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_maintenance_cover_tests" classname="metroplex_maintenance_cover_tests" time="7.1972" status="run">
+		<properties/>
+		<system-out>angle=0 curved=0 terrain=0 slope=0 gap_m=0.004,0.011
+angle=0 curved=0 terrain=0 slope=1 gap_m=0.00399995,0.0109999
+angle=0 curved=0 terrain=1 slope=0 gap_m=0.00387723,0.0113107
+angle=0 curved=1 terrain=0 slope=0 gap_m=0.004,0.011
+angle=0 curved=1 terrain=0 slope=1 gap_m=0.00399995,0.0109999
+angle=0 curved=1 terrain=1 slope=0 gap_m=0.00353824,0.0110436
+angle=0.37 curved=0 terrain=0 slope=0 gap_m=0.004,0.011
+angle=0.37 curved=0 terrain=0 slope=1 gap_m=0.00399995,0.0109999
+angle=0.37 curved=0 terrain=1 slope=0 gap_m=0.00358242,0.0111002
+angle=0.37 curved=1 terrain=0 slope=0 gap_m=0.004,0.011
+angle=0.37 curved=1 terrain=0 slope=1 gap_m=0.00399995,0.0109999
+angle=0.37 curved=1 terrain=1 slope=0 gap_m=0.00369694,0.0110878
+angle=1.5 curved=0 terrain=0 slope=0 gap_m=0.004,0.011
+angle=1.5 curved=0 terrain=0 slope=1 gap_m=0.00399995,0.0109999
+angle=1.5 curved=0 terrain=1 slope=0 gap_m=0.00396389,0.0110787
+angle=1.5 curved=1 terrain=0 slope=0 gap_m=0.004,0.011
+angle=1.5 curved=1 terrain=0 slope=1 gap_m=0.00399995,0.0109...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_road_surface_offset_tests" classname="metroplex_road_surface_offset_tests" time="0.123019" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_building_placement_tests" classname="metroplex_building_placement_tests" time="0.00371304" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_parcel_material_classification_tests" classname="metroplex_parcel_material_classification_tests" time="0.00793086" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_rooftop_equipment_tests" classname="metroplex_rooftop_equipment_tests" time="0.00520458" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_disaster_water_mesh_tests" classname="metroplex_disaster_water_mesh_tests" time="0.0270633" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_tenant_appearance_tests" classname="metroplex_tenant_appearance_tests" time="0.00640769" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_chiba_road_fixture_tests" classname="metroplex_chiba_road_fixture_tests" time="0.00716478" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_water_source_accounting_tests" classname="metroplex_water_source_accounting_tests" time="0.00891022" status="run">
+		<properties/>
+		<system-out>Water source allocation conserves public extraction and groundwater remainder
+</system-out>
+	</testcase>
+	<testcase name="metroplex_interchange_access_tests" classname="metroplex_interchange_access_tests" time="0.00529385" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_staged_building_geometry_tests" classname="metroplex_staged_building_geometry_tests" time="0.00381174" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_sparse_hydrology_tests" classname="metroplex_sparse_hydrology_tests" time="0.00414526" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_junction_signal_display_tests" classname="metroplex_junction_signal_display_tests" time="0.0923437" status="run">
+		<properties/>
+		<system-out>signal phases, clock parity and 18 rotated/reversed T/4/5-arm mesh cases passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_junction_walkway_clearance_tests" classname="metroplex_junction_walkway_clearance_tests" time="1.57256" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;regression;roads"/>
+		</properties>
+		<system-out>signals: passed
+utility footprints: passed
+acute walk: passed
+supported signals: passed
+reservation invalidation: passed
+curved utility supports: passed
+infeasible site reporting: passed
+terminal cutback invalidation: passed
+distant endpoint invalidation: passed
+sloped cabinet footings: passed
+clipped cabinet relocation: passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_actor_geometry_diagnostics_tests" classname="metroplex_actor_geometry_diagnostics_tests" time="0.00360366" status="run">
+		<properties>
+			<property name="cmake_labels" value="diagnostics;graphics;regression"/>
+		</properties>
+		<system-out>Actor geometry diagnostics tests passed
+</system-out>
+	</testcase>
+	<testcase name="central_station_access" classname="central_station_access" time="6.82723" status="run">
+		<properties/>
+		<system-out>central access: rotations, 10/12/15-car lengths, extension and restore passed
+</system-out>
+	</testcase>
+	<testcase name="central_station_runtime" classname="central_station_runtime" time="3.18319" status="run">
+		<properties/>
+		<system-out>support=0
+representative_mesh agents=36 vertices=22264 triangles=38344 cold_build_ms=20.3146 warm_median_ms=1.24034 warm_p95_ms=21.9008
+four-track queues, exact service boards, correct sill direction, aggregate isolation, extension passed; agents=0 tick_mean_ms=0.0805582 boarded=100 alighted=24
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_boarding_geometry_tests" classname="metroplex_station_boarding_geometry_tests" time="0.518726" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>layout=1 heading=0 lod=0 vertices=31532 deck_top=1.24
+layout=1 heading=0 lod=2 vertices=1248 deck_top=1.24
+layout=1 heading=0.61 lod=0 vertices=31532 deck_top=1.24
+layout=1 heading=0.61 lod=2 vertices=1248 deck_top=1.24
+layout=1 heading=1.5708 lod=0 vertices=31532 deck_top=1.24
+layout=1 heading=1.5708 lod=2 vertices=1248 deck_top=1.24
+layout=2 heading=0 lod=0 vertices=56612 deck_top=1.24
+layout=2 heading=0 lod=2 vertices=88 deck_top=1.24
+layout=2 heading=0.61 lod=0 vertices=56612 deck_top=1.24
+layout=2 heading=0.61 lod=2 vertices=88 deck_top=1.24
+layout=2 heading=1.5708 lod=0 vertices=56612 deck_top=1.24
+layout=2 heading=1.5708 lod=2 vertices=88 deck_top=1.24
+Station boarding geometry tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_site_reservation_tests" classname="metroplex_station_site_reservation_tests" time="0.466338" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>station site reservation checks passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_train_formation_clearance_tests" classname="metroplex_train_formation_clearance_tests" time="0.0529034" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_station_civic_save_tests" classname="metroplex_station_civic_save_tests" time="0.0859034" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Station civic-concourse save and migration tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_equipment_tests" classname="metroplex_station_equipment_tests" time="0.218491" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>layout=1 civic=0 heading=0 id=1 near equipment=6264 signs=1520 text=224 medium equipment=1352
+layout=1 civic=0 heading=0 id=2 near equipment=6264 signs=1520 text=224 medium equipment=1352
+layout=1 civic=0 heading=0.63 id=1 near equipment=6264 signs=1520 text=224 medium equipment=1352
+layout=1 civic=0 heading=0.63 id=2 near equipment=6264 signs=1520 text=224 medium equipment=1352
+layout=1 civic=0 heading=1.5708 id=1 near equipment=6264 signs=1520 text=224 medium equipment=1352
+layout=1 civic=0 heading=1.5708 id=2 near equipment=6264 signs=1520 text=224 medium equipment=1352
+suspended display body intersects support/brace bay
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_boundary_tests" classname="metroplex_station_boundary_tests" time="0.480618" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>layout=1 heading=0 id=1 boundary vertices near/medium/far=10120/4200/592
+layout=1 heading=0 id=2 boundary vertices near/medium/far=10120/4200/592
+layout=1 heading=0.63 id=1 boundary vertices near/medium/far=10120/4200/592
+layout=1 heading=0.63 id=2 boundary vertices near/medium/far=10120/4200/592
+layout=1 heading=1.5708 id=1 boundary vertices near/medium/far=10120/4200/592
+layout=1 heading=1.5708 id=2 boundary vertices near/medium/far=10120/4200/592
+layout=2 heading=0 id=1 boundary vertices near/medium/far=0/0/0
+layout=2 heading=0 id=2 boundary vertices near/medium/far=0/0/0
+layout=2 heading=0.63 id=1 boundary vertices near/medium/far=0/0/0
+layout=2 heading=0.63 id=2 boundary vertices near/medium/far=0/0/0
+layout=2 heading=1.5708 id=1 boundary vertices near/medium/far=0/0/0
+layout=2 heading=1.5708 id=2 boundary vertices near/medium/far=0/0/0
+Station boundary geometry tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_steel_detail_tests" classname="metroplex_station_steel_detail_tests" time="0.121957" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Local heading=0.000000 id=1 lod=0: actual number lettering missing on one longitudinal-facing side
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_expansion_geometry_tests" classname="metroplex_station_expansion_geometry_tests" time="1.69985" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>layout=1 length=65.000000 angle=0.000000 lod=0 vertices=31532 lights=8 bolts=32 boundary=10120
+layout=1 length=65.000000 angle=0.000000 lod=1 vertices=14924 lights=8 bolts=0 boundary=4200
+layout=1 length=65.000000 angle=0.000000 lod=2 vertices=1248 lights=0 bolts=0 boundary=592
+layout=1 length=65.000000 angle=0.630000 lod=0 vertices=31532 lights=8 bolts=32 boundary=10120
+layout=1 length=65.000000 angle=0.630000 lod=1 vertices=14924 lights=8 bolts=0 boundary=4200
+layout=1 length=65.000000 angle=0.630000 lod=2 vertices=1248 lights=0 bolts=0 boundary=592
+layout=1 length=65.000000 angle=1.570796 lod=0 vertices=31532 lights=8 bolts=32 boundary=10120
+layout=1 length=65.000000 angle=1.570796 lod=1 vertices=14924 lights=8 bolts=0 boundary=4200
+layout=1 length=65.000000 angle=1.570796 lod=2 vertices=1248 lights=0 bolts=0 boundary=592
+layout=1 length=165.000000 angle=0.000000 lod=0 vertices=60664 lights=16 bolts=32 boundary=24712
+layout=1 length=165.000000 angle=0.000000 lod=1 vertices=28164 lights=16 bolts=0 boundary=...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_rail_station_extension_tests" classname="metroplex_rail_station_extension_tests" time="0.0182831" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>rail station extension: independent presets, identity, atomic safety and restore passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_extension_preview_tests" classname="metroplex_station_extension_preview_tests" time="0.222085" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Station extension preview tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_paid_access_tests" classname="metroplex_station_paid_access_tests" time="0.0885845" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>length=65.000000 angle=0.000000 side=1 lod=0: IC reader label has no actual glyph triangles
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_boarding_marks_tests" classname="metroplex_station_boarding_marks_tests" time="0.0719183" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Truthful generic boarding marks passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_photo_details_tests" classname="metroplex_station_photo_details_tests" time="1.67531" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>length=65.000000 heading=0.000000 side=1 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=0.000000 side=1 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.000000 side=1 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=0.000000 side=2 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=0.000000 side=2 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.000000 side=2 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=0.630000 side=1 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=0.630000 side=1 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.630000 side=1 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=0.630000 side=2 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=0.630000 side=2 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=0.630000 side=2 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=1.570796 side=1 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=1.570796 side=1 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=1.570796 side=1 LOD=2 station_triangles=1708 track_triangles=0
+length=65.000000 heading=1.570796 side=2 LOD=0 station_triangles=30919 track_triangles=6224
+length=65.000000 heading=1.570796 side=2 LOD=1 station_triangles=14466 track_triangles=4568
+length=65.000000 heading=1.570796 side=2 LOD=2 station_triangles=1708 track_triangles=0
+length=165.000000 heading=0.000000 side=1 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=0.000000 side=1 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.000000 side=1 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=0.000000 side=2 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=0.000000 side=2 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.000000 side=2 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=0.630000 side=1 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=0.630000 side=1 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.630000 side=1 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=0.630000 side=2 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=0.630000 side=2 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=0.630000 side=2 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=1.570796 side=1 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=1.570796 side=1 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=1.570796 side=1 LOD=2 station_triangles=2428 track_triangles=0
+length=165.000000 heading=1.570796 side=2 LOD=0 station_triangles=58703 track_triangles=15388
+length=165.000000 heading=1.570796 side=2 LOD=1 station_triangles=24322 track_triangles=11020
+length=165.000000 heading=1.570796 side=2 LOD=2 station_triangles=2428 track_triangles=0
+length=205.000000 heading=0.000000 side=1 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=0.000000 side=1 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.000000 side=1 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=0.000000 side=2 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=0.000000 side=2 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.000000 side=2 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=0.630000 side=1 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=0.630000 side=1 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.630000 side=1 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=0.630000 side=2 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=0.630000 side=2 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=0.630000 side=2 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=1.570796 side=1 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=1.570796 side=1 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=1.570796 side=1 LOD=2 station_triangles=2764 track_triangles=0
+length=205.000000 heading=1.570796 side=2 LOD=0 station_triangles=70631 track_triangles=19296
+length=205.000000 heading=1.570796 side=2 LOD=1 station_triangles=28666 track_triangles=13608
+length=205.000000 heading=1.570796 side=2 LOD=2 station_triangles=2764 track_triangles=0
+length=245.000000 heading=0.000000 side=1 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=0.000000 side=1 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.000000 side=1 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=0.000000 side=2 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=0.000000 side=2 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.000000 side=2 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=0.630000 side=1 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=0.630000 side=1 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.630000 side=1 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=0.630000 side=2 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=0.630000 side=2 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=0.630000 side=2 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=1.570796 side=1 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=1.570796 side=1 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=1.570796 side=1 LOD=2 station_triangles=3052 track_triangles=0
+length=245.000000 heading=1.570796 side=2 LOD=0 station_triangles=81675 track_triangles=21760
+length=245.000000 heading=1.570796 side=2 LOD=1 station_triangles=32562 track_triangles=15592
+length=245.000000 heading=1.570796 side=2 LOD=2 station_triangles=3052 track_triangles=0
+length=305.000000 heading=0.000000 side=1 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=0.000000 side=1 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.000000 side=1 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=0.000000 side=2 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=0.000000 side=2 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.000000 side=2 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=0.630000 side=1 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=0.630000 side=1 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.630000 side=1 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=0.630000 side=2 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=0.630000 side=2 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=0.630000 side=2 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=1.570796 side=1 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=1.570796 side=1 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=1.570796 side=1 LOD=2 station_triangles=3460 track_triangles=0
+length=305.000000 heading=1.570796 side=2 LOD=0 station_triangles=98511 track_triangles=27368
+length=305.000000 heading=1.570796 side=2 LOD=1 station_triangles=38498 track_triangles=19616
+length=305.000000 heading=1.570796 side=2 LOD=2 station_triangles=3460 track_triangles=0
+Photo detail geometry cases=90 (counts are not FPS measurements)
+live generic markers length=65.000000: numeric detail LOD reduction changed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_catenary_detail_tests" classname="metroplex_station_catenary_detail_tests" time="1.39414" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>length=65.000000 heading=0.000000 lod=0 catenary_vertices=1664 portals=2 droppers=18
+length=65.000000 heading=0.000000 lod=1 catenary_vertices=624 portals=2 droppers=0
+length=65.000000 heading=0.630000 lod=0 catenary_vertices=1664 portals=2 droppers=18
+length=65.000000 heading=0.630000 lod=1 catenary_vertices=624 portals=2 droppers=0
+length=65.000000 heading=1.570796 lod=0 catenary_vertices=1664 portals=2 droppers=18
+length=65.000000 heading=1.570796 lod=1 catenary_vertices=624 portals=2 droppers=0
+length=165.000000 heading=0.000000 lod=0 catenary_vertices=4344 portals=5 droppers=50
+length=165.000000 heading=0.000000 lod=1 catenary_vertices=1592 portals=5 droppers=0
+length=165.000000 heading=0.630000 lod=0 catenary_vertices=4344 portals=5 droppers=50
+length=165.000000 heading=0.630000 lod=1 catenary_vertices=1592 portals=5 droppers=0
+length=165.000000 heading=1.570796 lod=0 catenary_vertices=4344 portals=5 droppers=50
+length=165.000000 heading=1.570796 lod=1 catenary_vertices=1592 portals=5 droppers=0
+length=...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_polish_geometry_tests" classname="metroplex_station_polish_geometry_tests" time="0.0446846" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>length=65.000000 angle=0.000000 parity=1 lod=0: direct platform portal label has no actual glyph triangles
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_mesh_allocation_tests" classname="metroplex_station_mesh_allocation_tests" time="0.021621" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>FAIL: warm name reserve increased retained capacity
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_module_tests" classname="metroplex_station_module_tests" time="0.00618786" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Station module authoring, transactions and occupied-union tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_module_geometry_tests" classname="metroplex_station_module_geometry_tests" time="7.80847" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Module geometry passed 270 rotation/parity/module/length/LOD cases; actual triangles, 2.10m headroom, 1.20m door/lobby routes. Elevator vertical transport remains static/unsimulated.
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_module_integration_tests" classname="metroplex_station_module_integration_tests" time="0.0499107" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Headless authority passed: normal collision rejection, explicit Anarchy, funds/IDs/graph enforcement, current-world recheck, stale rejection and finance rollback
+Extension Anarchy passed: spatial collision waived, funds and rail grade still enforced
+Module integration passed: installed-only occupancy, spatial bypass, structural rejection, ID continuity and Rail16 roundtrip. Headless module authority covered; Windows UI dispatch remains separate.
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_information_tests" classname="metroplex_station_information_tests" time="0.00292247" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>LED glyph ink missing or clipped by metrics
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_approach_tests" classname="metroplex_station_approach_tests" time="0.290159" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>amber LED face absent
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_static_equipment_tests" classname="metroplex_station_static_equipment_tests" time="0.0268039" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Near truthful lettering missing
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_equipment_clearance_tests" classname="metroplex_station_equipment_clearance_tests" time="10.5251" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>equipment clearance length=65.000000 angle=0.000000 parity=1 modules=0 lod=0 equipment_triangles=1073 queue_slots=34 actual_triangle_clearance_samples=65966
+equipment clearance length=65.000000 angle=0.000000 parity=1 modules=0 lod=1 equipment_triangles=328 queue_slots=34 actual_triangle_clearance_samples=65966
+equipment clearance length=65.000000 angle=0.000000 parity=1 modules=0 lod=2 equipment_triangles=0 queue_slots=34 actual_triangle_clearance_samples=65966
+equipment clearance length=65.000000 angle=0.000000 parity=1 modules=1 lod=0 equipment_triangles=1073 queue_slots=34 actual_triangle_clearance_samples=65966
+equipment clearance length=65.000000 angle=0.000000 parity=1 modules=1 lod=1 equipment_triangles=328 queue_slots=34 actual_triangle_clearance_samples=65966
+equipment clearance length=65.000000 angle=0.000000 parity=1 modules=1 lod=2 equipment_triangles=0 queue_slots=34 actual_triangle_clearance_samples=65966
+equipment clearance length=65.000000 angle=0.000000 parity=1 modules=2 lod=0 equipment_tri...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_pedestrian_routes_tests" classname="metroplex_station_pedestrian_routes_tests" time="0.424919" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Road furniture cold query 0.489897ms, 199 bounds from 4515 actual vertices; cache hit verified
+Rotated arterial thin-fence bounds retain every actual vertex and unchanged .36m clearance
+Station pedestrian route authoring and real sidewalk tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_pedestrian_runtime_tests" classname="metroplex_station_pedestrian_runtime_tests" time="0.234996" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Station pedestrian deterministic runtime tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_pedestrian_render_tests" classname="metroplex_station_pedestrian_render_tests" time="0.0628075" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Station pedestrian renderer passed stable identity/order, interpolation, normals, LOD/bounds/caps and idle pose checks
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_pedestrian_geometry_tests" classname="metroplex_station_pedestrian_geometry_tests" time="9.74382" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Actual road-sidewalk/apron/module triangle support, normal ground provenance and body clearance passed cases=32
+pedestrian geometry length=65.000000 angle=0.000000 parity=1 modules=0 lod=0 valid_queue_slots=34 actual_triangles=41217
+pedestrian geometry length=65.000000 angle=0.000000 parity=1 modules=0 lod=1 valid_queue_slots=34 actual_triangles=21412
+pedestrian geometry length=65.000000 angle=0.000000 parity=1 modules=0 lod=2 valid_queue_slots=34 actual_triangles=1714
+pedestrian geometry length=65.000000 angle=0.000000 parity=1 modules=1 lod=0 valid_queue_slots=34 actual_triangles=43197
+pedestrian geometry length=65.000000 angle=0.000000 parity=1 modules=1 lod=1 valid_queue_slots=34 actual_triangles=23356
+pedestrian geometry length=65.000000 angle=0.000000 parity=1 modules=1 lod=2 valid_queue_slots=34 actual_triangles=2998
+pedestrian geometry length=65.000000 angle=0.000000 parity=2 modules=0 lod=0 valid_queue_slots=34 actual_triangles=41217
+pedestrian geometry length=65.000000 angle=0.000000 parity=2 module...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_pedestrian_integration_tests" classname="metroplex_station_pedestrian_integration_tests" time="0.94958" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Access passed: no road, gap, highway, bridge, valid sidewalk and removed access
+Fixed-tick cadence/5x batch, render independence and tiny-cap aggregate equivalence passed
+Real exchange length=65 angle=0 parity=1 first_alight_tick=24 first_board_tick=77 passed
+Real exchange length=305 angle=0.63 parity=2 first_alight_tick=24 first_board_tick=77 passed
+Real disk save/load passed: aggregate authority preserved, ephemeral crowd reset/rebuilt
+Structural edit invalidation passed: 3-to15 extension, shop/lift install/remove, unknown formation
+Complete stable-ID journey normal_ground_placement=0 id=12 sidewalk=2076 gate=2434 stairs_bridge=2626 door_queue=4061 boarding=5365 disappeared_inside_train=5418 (20 Hz ticks)
+Complete stable-ID journey normal_ground_placement=1 id=12 sidewalk=2122 gate=2526 stairs_bridge=2718 door_queue=4153 boarding=5365 disappeared_inside_train=5418 (20 Hz ticks)
+Station pedestrian integration tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_station_photo_material_tests" classname="metroplex_station_photo_material_tests" time="0.052034" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;rail;regression"/>
+		</properties>
+		<system-out>Station material scalar bounds, coverage and shader routing passed; DX12 visual QA is separate
+</system-out>
+	</testcase>
+	<testcase name="metroplex_system_font_rasterization_tests" classname="metroplex_system_font_rasterization_tests" time="0.0203808" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;regression;ui"/>
+		</properties>
+		<system-out>Metric-only fallback: ASCII/CJK rasterization checks skipped explicitly
+World text IC: Near runs=0, Medium runs=0
+World text CENTRAL STATION: Near runs=0, Medium runs=0
+World text 蘇我駅: Near runs=0, Medium runs=0
+World text 東京方面 次は千葉: Near runs=0, Medium runs=0
+World text 南千住国際空港駅: Near runs=0, Medium runs=0
+System font rasterization regression tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_world_visual_geometry_tests" classname="metroplex_world_visual_geometry_tests" time="0.389702" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;regression;terrain"/>
+		</properties>
+		<system-out>World visual geometry: plate/sign projection, shore/LOD/edit, junction overlap and wire payload passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_asset_catalog_tests" classname="metroplex_asset_catalog_tests" time="0.00641989" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>FAIL: textures.definitions().size() == expected_texture_count
+asset catalog regressions: 1 failure(s)
+</system-out>
+	</testcase>
+	<testcase name="metroplex_asset_payload_tests" classname="metroplex_asset_payload_tests" time="0.00652296" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="assets;payload"/>
+		</properties>
+		<system-out>FAIL: textures.definitions().size() == expected_texture_count
+texture load: ground_compacted_earth_01: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/ground_compacted_earth_01.png
+FAIL: requested
+texture load: ground_weedy_soil_01: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/ground_weedy_soil_01.png
+FAIL: requested
+texture load: ground_gravel_mixed_01: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/ground_gravel_mixed_01.png
+FAIL: requested
+texture load: ground_gravel_mixed_02: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/ground_gravel_mixed_02.png
+FAIL: requested
+texture load: terrain_meadow_lowland_03: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/terrain_meadow_lowland_03.png
+FAIL: requested
+texture load: terrain_shore_alluvium_02: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/terrain_shore_alluvium_02.png
+FAIL: requested
+texture load: foliage_broadleaf_spray_02: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/foliage_broadleaf_spray_02.png
+FAIL: requested
+texture load: bark_zelkova_01: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/bark_zelkova_01.png
+FAIL: requested
+FAIL: textures.metrics().resident == expected_texture_count
+asset payload regressions: 10 failure(s)
+</system-out>
+	</testcase>
+	<testcase name="metroplex_data_history_tests" classname="metroplex_data_history_tests" time="0.0032822" status="run">
+		<properties/>
+		<system-out>data history regressions: 0 failure(s)
+</system-out>
+	</testcase>
+	<testcase name="metroplex_async_transport_tests" classname="metroplex_async_transport_tests" time="0.114086" status="run">
+		<properties>
+			<property name="cmake_labels" value="async;regression;transport"/>
+		</properties>
+		<system-out>asynchronous transport snapshot/publication/cadence tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_information_view_tests" classname="metroplex_information_view_tests" time="0.0136848" status="run">
+		<properties>
+			<property name="cmake_labels" value="performance;regression"/>
+		</properties>
+		<system-out>Information palette world coverage, sparse indexing and update tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_building_pick_index_tests" classname="metroplex_building_pick_index_tests" time="0.00363615" status="run">
+		<properties>
+			<property name="cmake_labels" value="performance;regression"/>
+		</properties>
+		<system-out>Building pick/cache tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_city_derived_work_tests" classname="metroplex_city_derived_work_tests" time="0.0496317" status="run">
+		<properties>
+			<property name="cmake_labels" value="performance;regression"/>
+		</properties>
+		<system-out>city derived work tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_async_road_network_tests" classname="metroplex_async_road_network_tests" time="0.0144233" status="run">
+		<properties>
+			<property name="cmake_labels" value="performance;regression"/>
+		</properties>
+		<system-out>Async road network tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_utility_coverage_cache_tests" classname="metroplex_utility_coverage_cache_tests" time="0.0135153" status="run">
+		<properties>
+			<property name="cmake_labels" value="performance;regression"/>
+		</properties>
+		<system-out>Utility topology identity and retained parcel broad phase passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_hachiyo_shoreline_continuity_tests" classname="metroplex_hachiyo_shoreline_continuity_tests" time="27.2064" status="run">
+		<properties>
+			<property name="cmake_labels" value="performance;regression"/>
+		</properties>
+		<system-out>band=CLOSE coarse=0 moved=0 edited=0
+band=CLOSE coarse=0 moved=1 edited=0
+band=CLOSE coarse=1 moved=0 edited=0
+band=CLOSE coarse=1 moved=1 edited=0
+band=BLOCK coarse=0 moved=0 edited=0
+band=BLOCK coarse=0 moved=1 edited=0
+band=BLOCK coarse=1 moved=0 edited=0
+band=BLOCK coarse=1 moved=1 edited=0
+band=DISTRICT coarse=0 moved=0 edited=0
+band=DISTRICT coarse=0 moved=1 edited=0
+band=DISTRICT coarse=1 moved=0 edited=0
+band=DISTRICT coarse=1 moved=1 edited=0
+band=CITY coarse=0 moved=0 edited=0
+band=CITY coarse=0 moved=1 edited=0
+band=CITY coarse=1 moved=0 edited=0
+band=CITY coarse=1 moved=1 edited=0
+band=METRO coarse=0 moved=0 edited=0
+band=METRO coarse=0 moved=1 edited=0
+band=METRO coarse=1 moved=0 edited=0
+band=METRO coarse=1 moved=1 edited=0
+resident step=1 edited=0
+resident step=4 edited=0
+resident step=8 edited=0
+band=CLOSE coarse=0 moved=0 edited=1
+band=CLOSE coarse=0 moved=1 edited=1
+band=CLOSE coarse=1 moved=0 edited=1
+band=CLOSE coarse=1 moved=1 edited=1
+band=BLOCK coarse=0 moved=0 edited=1
+band=BLOCK coars...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_lod_geometry_continuity_tests" classname="metroplex_lod_geometry_continuity_tests" time="0.0146024" status="run">
+		<properties>
+			<property name="cmake_labels" value="performance;regression"/>
+		</properties>
+		<system-out>LOD geometry continuity passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_growable_physical_bounds_tests" classname="metroplex_growable_physical_bounds_tests" time="0.089005" status="run">
+		<properties>
+			<property name="cmake_labels" value="performance;regression"/>
+		</properties>
+		<system-out>Physical authored bounds match renderer transforms and warm cache reuse
+</system-out>
+	</testcase>
+	<testcase name="metroplex_async_road_activity_tests" classname="metroplex_async_road_activity_tests" time="15.7026" status="run">
+		<properties>
+			<property name="cmake_labels" value="async;graphics;regression"/>
+		</properties>
+		<system-out>Reference liftback LOD 0: 16864 vertices, 20585 triangles
+Reference liftback LOD 1: 8954 vertices, 9525 triangles
+Reference liftback LOD 2: 1608 vertices, 1499 triangles
+retained-mesh digest V6 pass=0 before=c44696b6307101e4,256e8197e5d434f0,50375405ba5ab0b9 after=c44696b6307101e4,256e8197e5d434f0,50375405ba5ab0b9 changed=0
+parity V6 pass=0 cars=0/0 people=0/0 rejected=0/0 identities=4953163356653287321/4953163356653287321 vertices=2448/2448
+V6 activity parity pass=0 cached_ms=2.75095 reference_ms=2.49145 candidate_ms=0.005959 separation_ms=0.000681 geometry_ms=2.73678
+  cars=0 people=0 vertices=2448
+retained-mesh digest V6 pass=1 before=a3080fcc188d7420,79291a5c27c3b527,fd002b4819fc8129 after=a3080fcc188d7420,79291a5c27c3b527,fd002b4819fc8129 changed=0
+parity V6 pass=1 cars=64/64 people=64/64 rejected=0/0 identities=17245239648995169165/17245239648995169165 vertices=888155/888155
+V6 activity parity pass=1 cached_ms=512.272 reference_ms=954.896 candidate_ms=5.38549 separation_ms=1.33831 geometry_ms=505.532
+  ...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_persistent_road_activity_work_tests" classname="metroplex_persistent_road_activity_work_tests" time="19.4853" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;performance;regression;roads"/>
+		</properties>
+		<system-out>Persistent separation prefix snapshot=9e92c81fdff1e8f
+</system-out>
+	</testcase>
+	<testcase name="metroplex_local_road_traffic_tests" classname="metroplex_local_road_traffic_tests" time="16.3574" status="run">
+		<properties/>
+		<system-out>dense initial cars=27 peds=0
+dense grid moving samples per signal cycle: 5551,5706,6272,6348,5855,7241
+dense crossing samples: 0,0,0
+dense actual vehicle metres: 2678.3,2600.08,2947.26,3016.78,2664.73,3297.76
+dense initial cars=27 peds=24
+dense grid moving samples per signal cycle: 5551,5706,6272,6348,5855,7241
+dense crossing samples: 872,1412,1343
+dense actual vehicle metres: 2678.3,2600.08,2947.26,3016.78,2664.73,3297.76
+dense initial cars=30 peds=24
+dense grid moving samples per signal cycle: 11588,11768,10219,10576,10663,10840
+dense crossing samples: 114,0,0
+dense actual vehicle metres: 5615.08,5551.79,4814.84,4486.65,4943.29,5036.69
+Acute matrix: 12 conditions, 300 seconds each
+Short link: 8.28 m, 20 cars, 300 seconds, one-way=0, shallow bend=0, forward samples=0
+Short link: 16 m, 20 cars, 300 seconds, one-way=0, shallow bend=0, forward samples=0
+Short link: 27.5 m, 21 cars, 300 seconds, one-way=0, shallow bend=0, forward samples=0
+Short link: 27.5 m, 4 cars, 300 seconds, one-way=1, shallow bend=0, forwa...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_junction_traffic_control_tests" classname="metroplex_junction_traffic_control_tests" time="0.00717135" status="run">
+		<properties/>
+		<system-out>junction traffic control tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_road_junction_wire_work_tests" classname="metroplex_road_junction_wire_work_tests" time="0.152976" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;performance;regression;roads"/>
+		</properties>
+		<system-out>direct straight hash=3649308539516466574 vertices=16868 indices=26742 poles=0 spans=1 small_allocations=14 large_allocations=14 small_bytes=488 large_bytes=488 cold_ms=0.01327 warm_ms=0.00764525
+direct different_nodes hash=6680452997018457463 vertices=16388 indices=24582 poles=0 spans=0 small_allocations=7 large_allocations=7 small_bytes=328 large_bytes=328 cold_ms=0.00015 warm_ms=0.000517125
+direct height_gap hash=6680452997018457463 vertices=16388 indices=24582 poles=0 spans=0 small_allocations=7 large_allocations=7 small_bytes=328 large_bytes=328 cold_ms=0.00015 warm_ms=0.000442
+direct far_corner hash=6680452997018457463 vertices=16388 indices=24582 poles=0 spans=0 small_allocations=7 large_allocations=7 small_bytes=328 large_bytes=328 cold_ms=0.00016 warm_ms=0.000369125
+direct bend hash=4118372661983915376 vertices=17428 indices=29310 poles=1 spans=2 small_allocations=33 large_allocations=46 small_bytes=1632 large_bytes=394800 cold_ms=0.078158 warm_ms=0.0509206
+direct blocked hash=7667290976056585300 vert...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_async_terrain_vegetation_tests" classname="metroplex_async_terrain_vegetation_tests" time="0.780689" status="run">
+		<properties>
+			<property name="cmake_labels" value="async;graphics;regression"/>
+		</properties>
+		<system-out>async vegetation: immutable snapshots, population parity, cache reuse, bounded queue, stale rejection, reset PASS
+</system-out>
+	</testcase>
+	<testcase name="metroplex_async_zoning_overlay_tests" classname="metroplex_async_zoning_overlay_tests" time="0.0488401" status="run">
+		<properties>
+			<property name="cmake_labels" value="async;graphics;regression"/>
+		</properties>
+		<system-out>Async zoning ownership, parity, residency, occupancy, epochs and bounded queue PASS
+</system-out>
+	</testcase>
+	<testcase name="metroplex_async_rail_mesh_tests" classname="metroplex_async_rail_mesh_tests" time="0.171621" status="run">
+		<properties>
+			<property name="cmake_labels" value="async;graphics;regression"/>
+		</properties>
+		<system-out>async rail mesh: all checks passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_building_detail_tests" classname="metroplex_building_detail_tests" time="0.0274414" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="async;graphics;regression"/>
+		</properties>
+		<system-out>appearance lost primary/secondary wall and roof contrast
+</system-out>
+	</testcase>
+	<testcase name="metroplex_building_base_tests" classname="metroplex_building_base_tests" time="0.374896" status="run">
+		<properties>
+			<property name="cmake_labels" value="async;graphics;regression"/>
+		</properties>
+		<system-out>incremental building base geometry, reuse, terrain, deletion and async tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_parcel_dressing_worker_tests" classname="metroplex_parcel_dressing_worker_tests" time="0.037118" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="async;graphics;regression"/>
+		</properties>
+		<system-out>completed residential parcels lost durable ground surfaces
+</system-out>
+	</testcase>
+	<testcase name="metroplex_kansa_building_rebuild_tests" classname="metroplex_kansa_building_rebuild_tests" time="0.0707522" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Japanese building details: AC=20 sleeves=10 tanks=16
+expected immutable published revision
+</system-out>
+	</testcase>
+	<testcase name="metroplex_metropolitan_building_tests" classname="metroplex_metropolitan_building_tests" time="7.11617" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>90 large city sites, 55 metropolitan selections
+28 Metroplex Tower: 278 objects, 21592 vertices, height=84
+33 Civic Market Tower: 349 objects, 19656 vertices, height=57.55
+73 Neon Lane Tenants: 163 objects, 5544 vertices, 36 solid letter strokes
+74 Koyo Entertainment: 189 objects, 7344 vertices, 44 solid letter strokes
+75 Luna Corner: 141 objects, 5736 vertices, 26 solid letter strokes
+76 Hoshi Department Tower: 276 objects, 10560 vertices, 72 solid letter strokes
+77 Aster Blade Offices: 251 objects, 10536 vertices, 66 solid letter strokes
+78 Nami Crown Offices: 187 objects, 8568 vertices, 39 solid letter strokes
+79 Mirai Exchange: 232 objects, 10944 vertices, 57 solid letter strokes
+80 Sora Terrace Residence: 292 objects, 13152 vertices, 72 solid letter strokes
+</system-out>
+	</testcase>
+	<testcase name="metroplex_product_geometry_tests" classname="metroplex_product_geometry_tests" time="0.331704" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>Mitsuba Department Store objects=99 vertices=3656 indices=5424
+Family Restaurant Hoshino objects=75 vertices=2904 indices=4284
+Hikari Camera &amp; Electronics objects=99 vertices=4688 indices=6972
+supported common lobby assembly
+</system-out>
+	</testcase>
+	<testcase name="metroplex_commuter_body_geometry_tests" classname="metroplex_commuter_body_geometry_tests" time="0.0442062" status="run">
+		<properties/>
+		<system-out>Recesses, open doors, tucked section, winding and clearance pass
+</system-out>
+	</testcase>
+	<testcase name="metroplex_road_statistics_tests" classname="metroplex_road_statistics_tests" time="0.00629564" status="run">
+		<properties>
+			<property name="cmake_labels" value="regression;transport"/>
+		</properties>
+		<system-out>road statistics equivalence tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_logging_tests" classname="metroplex_logging_tests" time="0.00553879" status="run">
+		<properties>
+			<property name="cmake_labels" value="logging;regression"/>
+		</properties>
+		<system-out>[2026-10-11 00:35:43.843149031] [Info] visible-before-shutdown
+[2026-10-11 00:35:43.843208531] [Trace] trace-before-shutdown
+[2026-10-11 00:35:43.843212026] [Warning] warning-before-shutdown
+[2026-10-11 00:35:43.843213909] [Error] error-before-shutdown
+[2026-10-11 00:35:43.843234400] [Fatal] fatal-before-shutdown
+[2026-10-11 00:35:43.843255611] [Info] replacement-written
+logging visibility tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_tests" classname="metroplex_tests" time="2.2876" status="fail">
+		<failure message="Subprocess aborted"/>
+		<properties/>
+		<system-out>FAIL: textures.definitions().size() == expected_texture_count
+texture load: ground_compacted_earth_01: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/ground_compacted_earth_01.png
+FAIL: requested
+texture load: ground_weedy_soil_01: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/ground_weedy_soil_01.png
+FAIL: requested
+texture load: ground_gravel_mixed_01: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/ground_gravel_mixed_01.png
+FAIL: requested
+texture load: ground_gravel_mixed_02: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/ground_gravel_mixed_02.png
+FAIL: requested
+texture load: terrain_meadow_lowland_03: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/terrain_meadow_lowland_03.png
+FAIL: requested
+texture load: terrain_shore_alluvium_02: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/terrain_shore_alluvium_02.png
+FAIL: requested
+texture load: foliage_broadleaf_spray_02: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/foliage_broadleaf_spray_02.png
+FAIL: requested
+texture load: bark_zelkova_01: invalid JPEG signature: /workspace/Metroplex/assets_source/textures/roads/bark_zelkova_01.png
+FAIL: requested
+FAIL: textures.metrics().resident == expected_texture_count
+[2026-10-11 00:35:46.124212205] [Warning] UI icon atlas unavailable; using built-in neutral fallback: failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
+UI icon atlas load: failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
+FAIL: loaded
+FAIL: atlas-&gt;entries.size() == semantic_count * ui_icon_raster_sizes.size()
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: entry.pixel_width == size &amp;&amp; entry.pixel_height == size
+FAIL: entry.icon == icon
+FAIL: system.resolve(UiIcon::Roads, 17.0F).pixel_width == 20U
+FAIL: system.resolve(UiIcon::Roads, 25.0F).pixel_width == 32U
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: zoning_hashes[left] != zoning_hashes[right]
+FAIL: decode_ui_icon_atlas_payload(encoded, decoded, &amp;message)
+FAIL: decoded.valid()
+FAIL: encode_ui_icon_atlas_payload(decoded, &amp;message) == encoded
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  failed to open runtime asset: /workspace/Metroplex/build/web-ui-release/assets/ui/icons/metroplex_ui_icons.masset
+</system-out>
+	</testcase>
+	<testcase name="metroplex_news_feed_ui" classname="metroplex_news_feed_ui" time="0.158268" status="run">
+		<properties>
+			<property name="cmake_labels" value="news;regression;web-ui"/>
+		</properties>
+		<system-out>Independent city clock progress, rollover, invalid values and accessibility checks passed
+City Feed archive/filter/paging/news-priority checks passed
+Expanded news evidence, destinations, satire labels, missing data and percent/point distinctions passed
+Numeric articles and stationary button identity regression passed
+Challenge refresh cannot abort downstream news updates
+City demand and missing-land diagnosis remain independent
+</system-out>
+	</testcase>
+	<testcase name="metroplex_chart_transform_ui" classname="metroplex_chart_transform_ui" time="0.282216" status="run">
+		<properties>
+			<property name="cmake_labels" value="charts;regression;web-ui"/>
+		</properties>
+		<system-out>Chart monthly / annualized / YoY, missing values, units, cropping, signed SVG axis and original-value regressions passed
+48 utility histories, capacity forecasts and deduplicated diagnostic subscriptions passed
+1492 percent traffic values remain within the chart axis
+Camera-frame world-anchor projection, clipping and hidden overlays passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_performance_speed_ui" classname="metroplex_performance_speed_ui" time="0.0959089" status="run">
+		<properties>
+			<property name="cmake_labels" value="regression;web-ui"/>
+		</properties>
+		<system-out>Performance speed HUD checks passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_stage1_ui" classname="metroplex_stage1_ui" time="0.090934" status="run">
+		<properties>
+			<property name="cmake_labels" value="regression;web-ui"/>
+		</properties>
+		<system-out>Stage 1 marker UI: reveal delay, click identity, removal, DOM limit, HUD hiding, audio test passed
+Utility contract UI: cost, capacity, suspend/resume messages, legacy and hidden-HUD handling passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_ui_icon_asset_verify" classname="metroplex_ui_icon_asset_verify" time="2.88279" status="run">
+		<properties>
+			<property name="cmake_labels" value="assets;determinism;ui"/>
+		</properties>
+		<system-out>verified UI icon atlas /workspace/Metroplex/build/web-ui-release/generated/assets/ui/icons/metroplex_ui_icons.masset
+icons=75 entries=375 atlas=512x1024 pages=1 pixel_bytes=524288 asset_bytes=530336 content_hash=14646205233663215287
+</system-out>
+	</testcase>
+	<testcase name="metroplex_core_simulation_tests" classname="metroplex_core_simulation_tests" time="1.31577" status="run">
+		<properties/>
+		<system-out>core: parcel foundation
+core: player growable bridge
+scenario-json: {"scenario":"road-zone-growable","zoneCells":384,"frontageCells":96,"parcels":12,"catalogAssets":91,"constructionStarts":12,"constructionCompletions":12,"underConstructionObserved":true}
+core: starter utilities
+scenario-json: {"scenario":"starter-utilities","waterSources":1,"waterTreatments":1,"sewageTreatments":1,"powerGenerators":1,"connections":9,"serviceOk":true}
+core: development scenarios
+core: building save continuation
+core: Japanese commercial growth
+core: authored growable redevelopment
+core: staggered construction permits
+core: utilities
+core: shared utility node allocation
+core: freight
+core: transport
+core: regional/save
+metroplex_core_simulation_tests: all checks passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_population_city_fixture_tests" classname="metroplex_population_city_fixture_tests" time="27.6023" status="run">
+		<properties>
+			<property name="cmake_labels" value="city;determinism;graphics"/>
+		</properties>
+		<system-out>Station hierarchy: low belt=46 shoulders=43 anchors=7
+100K grouped low-rise plots=101 shallow station infill=15
+100K production landscape: vertices=1640382 indices=5259312
+Station edge pockets=8 target areas=1,1,2
+Station market: shops=3 walks=3
+100K street infill: plots=48 area=2966.43m2
+Station skyline: highrise=64
+100K Tamagawa: buildings=1894 highrise=7 roads=1134
+100K rail edge: shops=12 retained station spans=4
+Regional runtime growables: authored=1581 urban_blocks=11 designs=31 largest_family=686
+Shinkyo settlement: housing units=3.93616e+06 vacancy=0.101457 job capacity=5.192e+06
+Shinkyo hierarchy: landmarks=3 tall=107 outer_high=0 outer_mean=3.27628 core_mean=20.8278
+Shinkyo: residents=10610421 jobs=4484638 buildings=11868
+50K mature tree budget: trees=151 compact_crowns=138 compact_six=0 compact_ten=138 compact_vertex_delta=5244 vertices=1106412 indices=3499947
+[residential landscape metrics] courts=48 court_cells=180 candidates=82 untreated=34 coverage_tiles=14 suburban_candidates=41 suburban_court...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_hachiyo_fixture_tests" classname="metroplex_hachiyo_fixture_tests" time="12.5718" status="run">
+		<properties>
+			<property name="cmake_labels" value="city;determinism"/>
+		</properties>
+		<system-out>Hachiyo runtime growables: authored=15820 new_urban_blocks=779 families=66 eligible_rco=402,863,293 selected_rco=283,343,153 urban_eligible_rco=402,842,293 urban_selected_rco=283,338,153 neighboring_same_use_pairs=11514 repeated_models=4363 urban_neighbor_pairs=178 repeated_urban_models=36
+Hachiyo Central: people=20891267 buildings=5225 towers=98
+Nishihara: people=9685983 buildings=2518 towers=50
+Higashihama: people=7855666 buildings=2130 towers=53
+Kitamori: people=8373577 buildings=2084 towers=33
+Minato: people=5147914 buildings=1469 towers=46
+Haruno: people=10737916 buildings=2590 towers=54
+Aoba: people=8922684 buildings=2240 towers=32
+Shiramine: people=8384993 buildings=2066 towers=41
+Hachiyo adaptive ground: vertices=325713 triangles=579315 lane_probes=356 pavement_probes=352 extent=131072 mesh_bytes=17767089
+Hachiyo adaptive ground: vertices=515219 triangles=905298 lane_probes=356 pavement_probes=352 extent=262144 mesh_bytes=27971643
+Hachiyo adaptive ground: vertices=515280 triangles=905429 lane_probes=3...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_parcel_life_dressing_tests" classname="metroplex_parcel_life_dressing_tests" time="0.0654982" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="building;determinism;graphics"/>
+		</properties>
+		<system-out>parcel_life_dressing_tests[40]: urban waterproof roof affected approved house or lost metre scale
+</system-out>
+	</testcase>
+	<testcase name="metroplex_japanese_road_sign_tests" classname="metroplex_japanese_road_sign_tests" time="0.00530575" status="run">
+		<properties/>
+		<system-out>Japanese road signs: 96 front/rear projection cases passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_road_driveway_access_tests" classname="metroplex_road_driveway_access_tests" time="0.0042521" status="run">
+		<properties/>
+		<system-out>Driveway ramps preserve road lanes, opposite sidewalks and cache invalidation
+</system-out>
+	</testcase>
+	<testcase name="metroplex_new200k_parking_access_tests" classname="metroplex_new200k_parking_access_tests" time="6.78844" status="run">
+		<properties/>
+		<system-out>Parking capture seed=22031288989921355 x=134.1 z=638.5 rotation=3.14159 width=3.1 depth=5.6 road=411
+Parking capture seed=22031288989921355 x=592.898 z=629.716 rotation=2.63875 width=3.1 depth=5.6 road=425
+New200K parking seed=22031288989921355 parking_lots=63 road_accesses=63
+Parking capture seed=200000 x=635.845 z=627.5 rotation=3.14159 width=3.1 depth=5.6 road=437
+Parking capture seed=200000 x=1012.61 z=629.877 rotation=2.63875 width=3.1 depth=5.6 road=444
+Parking capture seed=200000 x=1088.04 z=632.981 rotation=3.64444 width=3.1 depth=5.6 road=447
+Parking capture seed=200000 x=626.9 z=684.5 rotation=0 width=3.1 depth=5.6 road=454
+New200K parking seed=200000 parking_lots=73 road_accesses=73
+Parking driveway checks=136 failures=0
+</system-out>
+	</testcase>
+	<testcase name="metroplex_asset_station_train_tests" classname="metroplex_asset_station_train_tests" time="0.356975" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="asset-builder;rail"/>
+		</properties>
+		<system-out>Reference formation: 63678 vertices, 174000 indices
+FAIL /workspace/Metroplex/tests/asset_station_train_tests.cpp:2019: alignedDisplayVertices &gt; 0U
+</system-out>
+	</testcase>
+	<testcase name="metroplex_rail_line_builder_tests" classname="metroplex_rail_line_builder_tests" time="0.0306041" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_rail_vehicle_runtime_tests" classname="metroplex_rail_vehicle_runtime_tests" time="1.56204" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_train_announcements_tests" classname="metroplex_train_announcements_tests" time="0.00574243" status="run">
+		<properties/>
+		<system-out>train announcement sequence passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_rail_upgrade_tests" classname="metroplex_rail_upgrade_tests" time="0.0319817" status="run">
+		<properties/>
+		<system-out>rail upgrade: curves, station ports, service/depot protection, elevations and stale plans passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_road_upgrade_tests" classname="metroplex_road_upgrade_tests" time="0.00579846" status="run">
+		<properties/>
+		<system-out>road upgrade: replacement, curves, elevations, custom routing, no-op, stale plans, rollback and widening clearance passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_render_benchmark_rail_fixture_tests" classname="metroplex_render_benchmark_rail_fixture_tests" time="0.018003" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_asset_preview_tests" classname="metroplex_asset_preview_tests" time="0.0949771" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics"/>
+		</properties>
+		<system-out>asset preview check failed at line 464: body!=doc.objects.end() &amp;&amp; body-&gt;dimensions[0]&gt;=doc.growable.footprint_width*.90F
+</system-out>
+	</testcase>
+	<testcase name="metroplex_fallback_building_mesh_tests" classname="metroplex_fallback_building_mesh_tests" time="0.01093" status="run">
+		<properties>
+			<property name="cmake_labels" value="building;determinism;graphics"/>
+		</properties>
+		<system-out>fallback building atlas: 23 distinct archetypes, 24598 vertices, 12218 triangles
+</system-out>
+	</testcase>
+	<testcase name="metroplex_civic_facility_render_tests" classname="metroplex_civic_facility_render_tests" time="0.130931" status="run">
+		<properties>
+			<property name="cmake_labels" value="civic;determinism;graphics"/>
+		</properties>
+		<system-out>civic service=0 major=0 vertices=8108 height=14.1
+civic service=0 major=1 vertices=12156 height=20.4
+civic service=1 major=0 vertices=13408 height=7.02
+civic service=1 major=1 vertices=23680 height=20.9
+civic service=2 major=0 vertices=11264 height=7.82
+civic service=2 major=1 vertices=25836 height=25.1
+civic service=3 major=0 vertices=13844 height=10.05
+civic service=3 major=1 vertices=20276 height=15.87
+</system-out>
+	</testcase>
+	<testcase name="metroplex_utility_facility_render_tests" classname="metroplex_utility_facility_render_tests" time="0.275542" status="run">
+		<properties>
+			<property name="cmake_labels" value="determinism;graphics;utilities"/>
+		</properties>
+		<system-out>utility facility render vertices=6666 14028 13990 5436 12684 3040 3972 5568 10440 13800 4554 
+</system-out>
+	</testcase>
+	<testcase name="metroplex_terrain_footprint_tests" classname="metroplex_terrain_footprint_tests" time="0.108674" status="run">
+		<properties>
+			<property name="cmake_labels" value="determinism;placement;terrain"/>
+		</properties>
+		<system-out>terrain footprint extrema tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_asset_command_tests" classname="metroplex_asset_command_tests" time="0.174906" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;cli"/>
+		</properties>
+		<system-out>Medium street-wall selection use=2 calm=680/1024
+Medium street-wall selection use=8 calm=921/1024
+</system-out>
+	</testcase>
+	<testcase name="metroplex_terrain_render_staging_tests" classname="metroplex_terrain_render_staging_tests" time="3.48635" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_terrain_rocks_tests" classname="metroplex_terrain_rocks_tests" time="0.0494532" status="run">
+		<properties/>
+		<system-out>terrain rock geometry and placement contracts passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_terrain_blueprint_tests" classname="metroplex_terrain_blueprint_tests" time="21.1689" status="run">
+		<properties>
+			<property name="cmake_labels" value="blueprint;determinism;terrain"/>
+		</properties>
+		<system-out>Alpine peak revision summit=261.72 upper=148.492 toe=0
+Alpine final cross section q=0.48 min=383.058 max=638.656 grade=0.668854 gullies=25 valid=256
+Alpine final cross section q=0.66 min=197.497 max=468.571 grade=0.538096 gullies=19 valid=256
+metroplex_terrain_blueprint_tests: all checks passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_newworld_shoreline_tests" classname="metroplex_newworld_shoreline_tests" time="21.7538" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;shoreline;terrain"/>
+		</properties>
+		<system-out>focus=-1348.08,-700.293 bank_samples=8363 maximum_fallback_error_m=0.0394154 worst=-1408,-686 bank=-40.427 error_above_half_m=0 ground_vertices=208543
+largest_two_metre_crossbank_rise=0.417797 at=-1420.97,-431.192 bank=-3.67218
+mouth_bend_m=276.072 final_ten_segment_drop_m=1.74548
+v12_mouth_width_m=57.5 fan_width_m=43.8317 upstream_width_m=15.2777
+v12_confluence_faces=145 deepest_main_overlap_m=-0.386515
+edited_bank_samples=5 nearest_edited_bank_m=13.983 edited_bank_intersection_error_m=0.0219841
+</system-out>
+	</testcase>
+	<testcase name="metroplex_japan_playable_dem_tests" classname="metroplex_japan_playable_dem_tests" time="0.371505" status="run">
+		<properties>
+			<property name="cmake_labels" value="geodata;save;terrain"/>
+		</properties>
+		<system-out>Japan playable DEM, ocean, preview and edited save passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_pv_city_map_tests" classname="metroplex_pv_city_map_tests" time="0.00338042" status="run">
+		<properties>
+			<property name="cmake_labels" value="geodata;graphics;pv"/>
+		</properties>
+		<system-out>PV model families, dimensions, and landmark envelopes passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_riparian_props_tests" classname="metroplex_riparian_props_tests" time="0.0183554" status="run">
+		<properties>
+			<property name="cmake_labels" value="determinism;geometry;graphics;terrain"/>
+		</properties>
+		<system-out>Riparian prop models passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_riparian_dressing_tests" classname="metroplex_riparian_dressing_tests" time="1.91832" status="run">
+		<properties>
+			<property name="cmake_labels" value="determinism;graphics;placement;terrain"/>
+		</properties>
+		<system-out>Riparian dressing placement passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_forest_lod_tests" classname="metroplex_forest_lod_tests" time="0.312253" status="run">
+		<properties>
+			<property name="cmake_labels" value="determinism;geometry;graphics;terrain"/>
+		</properties>
+		<system-out>Tree 0 pitch 25 Near/Mid/Far 9.72937/11.8892/12.501
+Tree 0 pitch 50 Near/Mid/Far 12.6037/16.6344/12.9407
+Tree 0 pitch 80 Near/Mid/Far 13.4712/18.0783/13.9025
+Tree 1 pitch 25 Near/Mid/Far 6.29676/8.06971/8.2109
+Tree 1 pitch 50 Near/Mid/Far 5.41254/6.92385/6.04491
+Tree 1 pitch 80 Near/Mid/Far 3.64488/4.78951/3.39392
+Tree 2 pitch 25 Near/Mid/Far 14.8236/15.1773/14.3587
+Tree 2 pitch 50 Near/Mid/Far 16.5022/18.3914/14.2052
+Tree 2 pitch 80 Near/Mid/Far 18.0018/21.6747/16.4355
+Tree 3 pitch 25 Near/Mid/Far 15.5312/17.6163/16.2763
+Tree 3 pitch 50 Near/Mid/Far 13.4797/16.7222/13.5585
+Tree 3 pitch 80 Near/Mid/Far 12.3414/15.0646/11.591
+Forest LOD prototypes passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_color_space_tests" classname="metroplex_color_space_tests" time="0.00322915" status="run">
+		<properties>
+			<property name="cmake_labels" value="graphics;materials;unit"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_vegetation_visibility_tests" classname="metroplex_vegetation_visibility_tests" time="0.0763058" status="run">
+		<properties>
+			<property name="cmake_labels" value="culling;graphics;terrain;unit"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_save_recovery_tests" classname="metroplex_save_recovery_tests" time="0.024676" status="run">
+		<properties>
+			<property name="cmake_labels" value="recovery;save;shipping"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_population_utility_cadence_tests" classname="metroplex_population_utility_cadence_tests" time="0.00781084" status="run">
+		<properties/>
+		<system-out>population_utility_cadence_tests: all checks passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_road_distribution_tests" classname="metroplex_road_distribution_tests" time="0.00557029" status="run">
+		<properties/>
+		<system-out>Road districts, isolation, direction, independent networks and contract messages passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_product_service_snapshot_tests" classname="metroplex_product_service_snapshot_tests" time="0.0315701" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_building_long_smoke" classname="metroplex_building_long_smoke" time="7.05686" status="run">
+		<properties>
+			<property name="cmake_labels" value="building;determinism;long"/>
+		</properties>
+		<system-out>{"requested_buildings":1000,"buildings":1000,"parcels":1000,"ticks":10000,"simulation_ms":7051.93,"batch_ms":0.098758,"memory_bytes":476814,"bytes_per_building":476.814,"visible_instances":750,"draw_calls":42,"lod_near":333,"lod_medium":334,"lod_far":333,"texture_memory_bytes":7340032,"state_hash":10833777298892112680,"stable":true}
+</system-out>
+	</testcase>
+	<testcase name="metroplex_lifecycle_smoke" classname="metroplex_lifecycle_smoke" time="1.6664" status="run">
+		<properties>
+			<property name="cmake_labels" value="determinism;lifecycle"/>
+		</properties>
+		<system-out>{"workload":"lifecycle","scenario":"Baseline Growth","population":100000,"chunks":64,"ticks":64,"runtime_ms":82.441734,"population_growth":0.000000000,"peak_unemployment":0.261625,"peak_housing_vacancy":0.130556,"peak_road_vc":37.497825,"peak_freight_cost":14.775905,"peak_water_unmet":0.000000,"peak_power_unserved":0.000000,"peak_fiscal_stress":0.000000,"minimum_cash":10000.000000,"regional_value_gap":0.009775,"construction_starts":0,"construction_completions":0,"redevelopments":0,"abandonments":0,"demolitions":0,"memory_bytes":550456,"stable":true,"deterministic":true,"save_continuation":true,"trigger_observed":true,"pass":true,"failure_tick":0,"final_state_hash":"3353f98cdba8c6f5","replay_state_hash":"3353f98cdba8c6f5","failure_reason":""}
+{"workload":"lifecycle","scenario":"Mature Stable City","population":100000,"chunks":64,"ticks":64,"runtime_ms":81.814365,"population_growth":0.000000000,"peak_unemployment":0.261625,"peak_housing_vacancy":0.130556,"peak_road_vc":37.497825,"peak_freight_cost":14.775905,"p...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_fresh_process_save_create" classname="metroplex_fresh_process_save_create" time="0.0112125" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_fresh_process_save_load" classname="metroplex_fresh_process_save_load" time="0.00704958" status="run">
+		<properties>
+			<property name="cmake_labels" value="fresh-process;save"/>
+		</properties>
+		<system-out>validated build=1.0.0 mode=2 tick=8
+</system-out>
+	</testcase>
+	<testcase name="metroplex_demo_transfer_create" classname="metroplex_demo_transfer_create" time="0.103479" status="run">
+		<properties>
+			<property name="cmake_labels" value="demo;fresh-process;save"/>
+		</properties>
+		<system-out>demo-transfer-created difficulty=normal population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=7603655179935079956
+</system-out>
+	</testcase>
+	<testcase name="metroplex_demo_transfer_validate" classname="metroplex_demo_transfer_validate" time="0.00661178" status="run">
+		<properties>
+			<property name="cmake_labels" value="demo;fresh-process;save"/>
+		</properties>
+		<system-out>demo-transfer-validated population=14 world_hash=7603655179935079956
+</system-out>
+	</testcase>
+	<testcase name="metroplex_demo_ending_create" classname="metroplex_demo_ending_create" time="0.107025" status="run">
+		<properties>
+			<property name="cmake_labels" value="demo;fresh-process;save"/>
+		</properties>
+		<system-out>demo-transfer-created difficulty=normal population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=16173661194909113562
+</system-out>
+	</testcase>
+	<testcase name="metroplex_demo_transfer_executable_validate" classname="metroplex_demo_transfer_executable_validate" time="0" status="notrun">
+		<skipped message="Unable to find executable"/>
+		<properties>
+			<property name="cmake_labels" value="demo;fresh-process;save"/>
+		</properties>
+		<system-out>Unable to find executable: /workspace/Metroplex/build/web-ui-release/bin/metroplex</system-out>
+	</testcase>
+	<testcase name="metroplex_utility_node_allocation_probe" classname="metroplex_utility_node_allocation_probe" time="0.00934977" status="run">
+		<properties>
+			<property name="cmake_labels" value="regression;shipping;utilities"/>
+		</properties>
+		<system-out>validated aggregate=1 facility=2 next=3
+</system-out>
+	</testcase>
+	<testcase name="metroplex_corridor_save_v2_create" classname="metroplex_corridor_save_v2_create" time="0.00916194" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_corridor_save_v2_load" classname="metroplex_corridor_save_v2_load" time="0.00214871" status="run">
+		<properties>
+			<property name="cmake_labels" value="corridor;determinism;fresh-process;save"/>
+		</properties>
+		<system-out>validated corridor save v2 rev1=11364949972641588844 rev2=11823998967939118914
+</system-out>
+	</testcase>
+	<testcase name="metroplex_road_builder_e2e_create" classname="metroplex_road_builder_e2e_create" time="0.0125771" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_road_builder_e2e_load" classname="metroplex_road_builder_e2e_load" time="0.00398623" status="run">
+		<properties>
+			<property name="cmake_labels" value="corridor;e2e;fresh-process;road-builder;save"/>
+		</properties>
+		<system-out>validated road builder rev1=16352594357855566862 rev2=17061958550408099467 custom_segments=2
+</system-out>
+	</testcase>
+	<testcase name="metroplex_standard_acceptance_easy_create" classname="metroplex_standard_acceptance_easy_create" time="0.045852" status="run">
+		<properties>
+			<property name="cmake_labels" value="acceptance;easy;new-game;standard"/>
+		</properties>
+		<system-out>acceptance-created difficulty=easy population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=18084095290784762276
+</system-out>
+	</testcase>
+	<testcase name="metroplex_standard_acceptance_easy_load" classname="metroplex_standard_acceptance_easy_load" time="0.0501196" status="run">
+		<properties>
+			<property name="cmake_labels" value="acceptance;easy;fresh-process;new-game;save;standard"/>
+		</properties>
+		<system-out>acceptance-validated difficulty=easy population=14 revenue=12.0389 stations=2 services=1 tutorial=complete hash=18084095290784762276
+</system-out>
+	</testcase>
+	<testcase name="metroplex_standard_acceptance_normal_create" classname="metroplex_standard_acceptance_normal_create" time="0.105529" status="run">
+		<properties>
+			<property name="cmake_labels" value="acceptance;new-game;normal;standard"/>
+		</properties>
+		<system-out>acceptance-created difficulty=normal population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=12342172504020963610
+</system-out>
+	</testcase>
+	<testcase name="metroplex_standard_acceptance_normal_load" classname="metroplex_standard_acceptance_normal_load" time="0.0299686" status="run">
+		<properties>
+			<property name="cmake_labels" value="acceptance;fresh-process;new-game;normal;save;standard"/>
+		</properties>
+		<system-out>acceptance-validated difficulty=normal population=14 revenue=12.0389 stations=2 services=1 tutorial=complete hash=12342172504020963610
+</system-out>
+	</testcase>
+	<testcase name="metroplex_standard_acceptance_hard_create" classname="metroplex_standard_acceptance_hard_create" time="0.106" status="run">
+		<properties>
+			<property name="cmake_labels" value="acceptance;hard;new-game;standard"/>
+		</properties>
+		<system-out>acceptance-created difficulty=hard population=14 revenue=12.0389 buildings=9 rail_services=1 tutorial=complete growth=natural input_adapter=semantic-api hash=10212799665588577188
+</system-out>
+	</testcase>
+	<testcase name="metroplex_standard_acceptance_hard_load" classname="metroplex_standard_acceptance_hard_load" time="0.0636248" status="run">
+		<properties>
+			<property name="cmake_labels" value="acceptance;fresh-process;hard;new-game;save;standard"/>
+		</properties>
+		<system-out>acceptance-validated difficulty=hard population=14 revenue=12.0389 stations=2 services=1 tutorial=complete hash=10212799665588577188
+</system-out>
+	</testcase>
+	<testcase name="metroplex_performance_statistics_tests" classname="metroplex_performance_statistics_tests" time="0.00665242" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_mesh_visibility_tests" classname="metroplex_mesh_visibility_tests" time="0.0828707" status="run">
+		<properties/>
+		<system-out>mesh visibility and Hi-Res passed
+prepared frustum equivalence: 192000 bounds passed
+cascaded sun coverage, metric depth and texel stability passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_water_streaming_tests" classname="metroplex_water_streaming_tests" time="22.0514" status="run">
+		<properties/>
+		<system-out>water streaming parity: 96 wet, 66 dry; reference 1185.59 ms, streamed 853.938 ms
+</system-out>
+	</testcase>
+	<testcase name="metroplex_upload_delta_tests" classname="metroplex_upload_delta_tests" time="0.00560085" status="run">
+		<properties/>
+		<system-out>upload delta tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_web_message_contract_tests" classname="metroplex_web_message_contract_tests" time="0.00177143" status="run">
+		<properties/>
+		<system-out>web message contract passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_growth_economy_tests" classname="metroplex_growth_economy_tests" time="10.2874" status="run">
+		<properties>
+			<property name="cmake_labels" value="economy;growth;regression"/>
+		</properties>
+		<system-out>Shinkyo unit contract: resident capacity=11799994 residents=10610421 authored dwellings=3936156 synchronized dwellings=3936156 vacancy=0.101457
+service/utility transition: fire delivered 8 -&gt; 6, fire cost 5.6 -&gt; 3.15, utility cost 177 -&gt; 35, balance -291.461 -&gt; -139.305
+easy rural: pop=212 dwellings=86 cash=636793 revenue=284.949 balance=-284.432 expense=569.381 capex=7415.4 fire=1 waste=1; dense: pop=1487 dwellings=596 cash=662258 revenue=1805.65 balance=1220.01 expense=585.637 capex=7415.4 fire=1 waste=1
+normal rural: pop=212 dwellings=86 cash=483561 revenue=283.88 balance=-385.98 expense=669.86 capex=8724 fire=1 waste=1; dense: pop=1487 dwellings=596 cash=508907 revenue=1799.22 balance=1110.23 expense=688.985 capex=8724 fire=1 waste=1
+hard rural: pop=212 dwellings=86 cash=378621 revenue=282.751 balance=-554.574 expense=837.325 capex=10468.8 fire=1 waste=1; dense: pop=1487 dwellings=596 cash=403809 revenue=1792.43 balance=931.2 expense=861.231 capex=10468.8 fire=1 waste=1
+normal stabilized rural: pop=212 ca...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_progression_experience_tests" classname="metroplex_progression_experience_tests" time="0.00233644" status="run">
+		<properties>
+			<property name="cmake_labels" value="experience;regression"/>
+		</properties>
+		<system-out>progression experience tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_rail_experience_tests" classname="metroplex_rail_experience_tests" time="0.0045344" status="run">
+		<properties>
+			<property name="cmake_labels" value="experience;regression"/>
+		</properties>
+		<system-out>rail ledger month=0 fares=13655.4 costs=5768.88 revenue=91448 baseline cost=3308 rail cost=9076.88 cash=5.09103e+06
+rail monthly balance: fares=13655.4 costs=5768.88 city revenue=91448
+</system-out>
+	</testcase>
+	<testcase name="metroplex_interaction_experience_tests" classname="metroplex_interaction_experience_tests" time="0.00152709" status="run">
+		<properties>
+			<property name="cmake_labels" value="experience;regression"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_input_experience_tests" classname="metroplex_input_experience_tests" time="0.00143823" status="run">
+		<properties>
+			<property name="cmake_labels" value="experience;regression"/>
+		</properties>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="metroplex_session_recovery_tests" classname="metroplex_session_recovery_tests" time="0.00410458" status="run">
+		<properties>
+			<property name="cmake_labels" value="experience;regression;save"/>
+		</properties>
+		<system-out>session recovery tests passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_city_load_safety" classname="metroplex_city_load_safety" time="0.174843" status="run">
+		<properties>
+			<property name="cmake_labels" value="concurrency;regression;save"/>
+		</properties>
+		<system-out>load reservation bytes=1805331 file bytes=135975
+160 concurrent reads + corrupt/truncated/trailing inputs: failures=0
+</system-out>
+	</testcase>
+	<testcase name="metroplex_rail_cant_tests" classname="metroplex_rail_cant_tests" time="1.77216" status="run">
+		<properties/>
+		<system-out>largest actual wheel/rail triangle gap m=0.00306113
+100k samples ms=0.705792 checksum=-8000
+cant geometry, reversal, S bend, station, grade, save and LOD checks passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_townhouse_theme_review" classname="metroplex_townhouse_theme_review" time="1.15027" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics"/>
+		</properties>
+		<system-out>PASS: protected slots/vertices, six actual roof coatings, six coherent themes, bounded microvariation, 2048 seeds, runtime roundtrip/reorder, full/compact/detail geometry
+</system-out>
+	</testcase>
+	<testcase name="metroplex_piloti_house_review" classname="metroplex_piloti_house_review" time="0.24086" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>boundary heights above slab: entrance=0.55 transition=0.725 rear=0.90 m; grille clearance=0.155 m
+stair swept regions=51 minimum headroom=2.78 m
+body near=10896 compact=3280 detail=7616 vertices
+production near vertices=11274 triangles=6048
+production compact vertices=3288 triangles=1652
+production far vertices=776 triangles=396
+PASS: catalogue, editable roundtrip, real-size selection, routes/clearance, bounds, compact save, rotations, support/clipping, shared props, LOD and budgets
+</system-out>
+	</testcase>
+	<testcase name="metroplex_industrial_rebuild_review" classname="metroplex_industrial_rebuild_review" time="0.141308" status="fail">
+		<failure message="Failed"/>
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Review 15 Repair Workshop
+FAIL: frozen original industrial archive
+</system-out>
+	</testcase>
+	<testcase name="metroplex_residential_rebuild_review" classname="metroplex_residential_rebuild_review" time="7.97234" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Review 5 Garden Court
+  Near=17832 Compact=4528 Detail=13304 Far=5808
+Review 6 Metro Residence
+  Near=23112 Compact=2628 Detail=20484 Far=3280
+Review 7 Skyline Apartments
+  Near=37776 Compact=3784 Detail=33992 Far=4540
+Review 30 Terrace Residence
+  Near=27912 Compact=3916 Detail=23996 Far=4600
+Review 31 Twin Court
+  Near=49368 Compact=5500 Detail=43868 Far=7028
+Review 40 Alley Court Flats
+  Near=14184 Compact=3740 Detail=10444 Far=4788
+Review 55 Neighbourhood Court Block
+  Near=25824 Compact=7604 Detail=18220 Far=7632
+Review 61 Canal Balcony Slab
+  Near=29400 Compact=6316 Detail=23084 Far=7740
+Review 62 Garden L Apartments
+  Near=17256 Compact=4056 Detail=13200 Far=5160
+Review 63 Open Court Apartments
+  Near=26856 Compact=5832 Detail=21024 Far=8832
+Review 64 Parkside Long Residence
+  Near=31840 Compact=5820 Detail=26020 Far=4580
+Review 65 Station Courtyard Residence
+  Near=41080 Compact=8556 Detail=32524 Far=7020
+Review 80 Sora Terrace Residence
+  Near=44780 Compact=9888 Detail=34892 Far=7708
+PASS: 13 residen...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_photo_detached_review" classname="metroplex_photo_detached_review" time="0.874012" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>review house 37 Broad Charcoal Deck House
+house-37 near body=7488 total=9214 triangles=6876
+house-37 compact body=1136 total=1826 triangles=1728
+house-37 far body=1160 total=1160 triangles=588
+review house 1 Raised Entry Charcoal House
+house-1 near body=9320 total=9712 triangles=5252
+house-1 compact body=1184 total=1428 triangles=968
+house-1 far body=1400 total=1400 triangles=708
+review house 38 White Loggia Charcoal House
+house-38 near body=9376 total=11266 triangles=8032
+house-38 compact body=2304 total=3306 triangles=2868
+house-38 far body=1232 total=1232 triangles=624
+review house 43 Lantern Gable House
+house-43 near body=11700 total=12232 triangles=6716
+house-43 compact body=2544 total=2960 triangles=1942
+house-43 far body=1484 total=1484 triangles=744
+PASS: 78 unchanged hashes, four exact archives, catalog identity, editable roundtrips, legacy fitting, natural selection, price/overlap/save, rotations, support/clipping, cache/worker parity, production LOD and construction stages
+</system-out>
+	</testcase>
+	<testcase name="metroplex_photo_palette_review" classname="metroplex_photo_palette_review" time="2.93509" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>house 37 photo-charcoal-37 target=52% observed=52.085% seed=2
+house 37 broad-warm-stone target=26% observed=25.945% seed=1
+house 37 broad-clay-taupe target=16% observed=15.915% seed=28
+house 37 broad-warm-white target=6% observed=6.055% seed=13
+house 1 photo-charcoal-1 target=64% observed=64.065% seed=1
+house 1 raised-navy-slate target=24% observed=23.635% seed=2
+house 1 raised-warm-gray target=12% observed=12.3% seed=27
+house 38 charcoal-white-loggia target=72% observed=72.115% seed=1
+house 38 loggia-steel-blue target=18% observed=17.99% seed=8
+house 38 loggia-greige target=10% observed=9.895% seed=4
+house 43 photo-charcoal-43 target=58% observed=58.335% seed=1
+house 43 lantern-umber-gray target=27% observed=26.77% seed=4
+house 43 lantern-midnight-blue target=15% observed=14.895% seed=2
+Maximum seed-dependent production position rounding=1.90734863e-06 m
+PASS:13 weighted palettes,80,000 deterministic samples,protected finishes,all3LOD geometry/UV,charcoal equivalence,saved colors,rotation,cache isolation,and...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_townhouse_lot_review" classname="metroplex_townhouse_lot_review" time="0.999849" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics"/>
+		</properties>
+		<system-out>Actual production kei envelope including mirrors/bumpers: 1.667 x 3.48717 m
+Household 0 narrow: 2070v / 3668t; mid 1214v / 2076t
+Household 1 narrow: 24v / 36t; mid 24v / 36t
+Household 2 narrow: 104v / 156t; mid 88v / 132t
+Far lot narrow: 112v / 168t
+Lot only: 344 vertices / 516 triangles / 43 parts
+narrow vertices=5272 triangles=2966
+Household 0 roomy: 2172v / 3836t; mid 1316v / 2244t
+Household 1 roomy: 2156v / 3844t; mid 1054v / 1764t
+Household 2 roomy: 300v / 468t; mid 210v / 320t
+Far lot roomy: 312v / 468t
+Lot only: 1436 vertices / 2172 triangles / 168 parts
+roomy vertices=6364 triangles=4622
+Production ground-plan matrix: 150 lot/scale/rotation/neighbor scenarios passed
+PASS: production placement/road edge, rotations, seeded determinism, original/clipped bounds, car envelope, slope rejection, save placement, surface LOD
+</system-out>
+	</testcase>
+	<testcase name="metroplex_direct_construction_tests" classname="metroplex_direct_construction_tests" time="0.0666008" status="run">
+		<properties/>
+		<system-out>Direct construction validation, payment, collision, rotation, save/load, legacy and growth passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_residential_props_tests" classname="metroplex_residential_props_tests" time="0.123629" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>PASS: ten prop kinds, canonical bounds, rigid transforms, split supports, materials, LOD, second building and OBJ export
+</system-out>
+	</testcase>
+	<testcase name="metroplex_older_neighborhood_review" classname="metroplex_older_neighborhood_review" time="0.541072" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>review house 82 Teal Tile Shutter House
+house-82 near body=15684 total=16136 triangles=8552
+house-82 compact body=1796 total=2148 triangles=1472
+house-82 far body=800 total=800 triangles=408
+review house 83 Ochre Workshop House
+house-83 near body=14212 total=14548 triangles=7612
+house-83 compact body=1524 total=1754 triangles=1112
+house-83 far body=740 total=740 triangles=372
+PASS: 82 unchanged document hashes, two append-only identities, editable roundtrips, natural fitting, paid placement/save, rotations, open routes, support/clipping, cache/worker parity, production LOD and construction stages
+</system-out>
+	</testcase>
+	<testcase name="metroplex_kawara_house_review" classname="metroplex_kawara_house_review" time="0.315752" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>editable objects=509 near=29184 compact=3540
+near vertices=29372 triangles=13404
+compact vertices=3728 triangles=1886
+far vertices=6528 triangles=3088
+PASS: archive, editable/runtime roundtrips, growth, payment rollback, rotated placement/save, routes, bounds, LOD, prop support
+</system-out>
+	</testcase>
+	<testcase name="metroplex_new_photo_houses_review" classname="metroplex_new_photo_houses_review" time="1.0231" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>[Review] Testing Slot 2: Colonnade Wave Villa...
+  Colonnade Villa near=14020 compact=6708 detail=7312
+[Review] Testing Slot 36: Ochre Louver House...
+  Ochre House near=8328 compact=3088 detail=5240
+[Review] Testing Slot 3: Modern Eaves Court Villa...
+  Modern Eaves Villa near=10870 compact=6078 detail=4792
+[Review] Testing Slot 4: Yamate Tile Gate Estate...
+  Yamate Tile Estate near=26236 compact=5688 detail=20548
+PASS: All checks passed for Slots 2, 36, 3, and 4!
+</system-out>
+	</testcase>
+	<testcase name="metroplex_low_office_review" classname="metroplex_low_office_review" time="0.761782" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Review 22 Startup Studio
+  construction tick=1 height=1.555
+  construction tick=81 height=3.94
+  construction tick=159 height=7.055
+  Near=6744 Compact=3264 Detail=3480 Far=3984
+Review 23 Civic Accountants
+  construction tick=1 height=8.11
+  construction tick=81 height=8.11
+  construction tick=159 height=7.52844
+  Near=7764 Compact=3524 Detail=4240 Far=4284
+Review 24 Design House
+  construction tick=1 height=1.555
+  construction tick=81 height=2.755
+  construction tick=159 height=4.86125
+  Near=4920 Compact=3160 Detail=1760 Far=3648
+Review 57 Neighbourhood Clinic
+  construction tick=1 height=8.11
+  construction tick=81 height=8.11
+  construction tick=159 height=4.06438
+  Near=4320 Compact=2600 Detail=1720 Far=3024
+PASS: 4 low-office revisions, immutable archives, editor/runtime/save, growth, rotated construction and LOD
+</system-out>
+	</testcase>
+	<testcase name="metroplex_medium_office_review" classname="metroplex_medium_office_review" time="3.27113" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Review 25 Metro Business Center
+  construction tick=1 height=8.11
+  construction tick=81 height=12.215
+  construction tick=159 height=17.4519
+  Near=14952 Compact=8232 Detail=6720 Far=11688
+Review 26 Harbor Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=10.59
+  construction tick=159 height=14.405
+  Near=15696 Compact=8956 Detail=6740 Far=13056
+Review 27 Crescent Tech
+  construction tick=1 height=8.11
+  construction tick=81 height=8.965
+  construction tick=159 height=11.3581
+  Near=10296 Compact=5676 Detail=4620 Far=8040
+Review 42 Split Atrium Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=10.175
+  construction tick=159 height=13.6269
+  Near=15384 Compact=10104 Detail=5280 Far=13392
+Review 51 Local Business House
+  construction tick=1 height=1.555
+  construction tick=81 height=5.845
+  construction tick=159 height=10.6269
+  Near=8640 Compact=5640 Detail=3000 Far=7512
+Review 52 Rail Side Studio
+  construction tick=1 height=8.11
+  construction tick=81 height=10.42...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+</testsuite>

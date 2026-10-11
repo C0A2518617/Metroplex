@@ -1,0 +1,16 @@
+name=Harbor Offices
+slot=26
+revision=2
+objects=419
+materials=11
+near_vertices=15744
+compact_vertices=8984
+detail_vertices=6760
+far_vertices=13104
+near_triangles=7872
+far_triangles=6552
+preview_seed=17
+appearance=medium-a-26-0
+document_hash=17943355852578076165
+width=18
+depth=20

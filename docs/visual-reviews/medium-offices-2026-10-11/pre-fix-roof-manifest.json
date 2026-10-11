@@ -1,0 +1,10 @@
+{
+  "slot": 26,
+  "view": "roof",
+  "problem": "Coplanar roof connecting deck and top landing overlap, visible black rectangle",
+  "image": "pre-fix-office-26-roof.jpg",
+  "jpeg_sha256": "8273127522aea5208f7e9ae04425126fc915ea02c3c3d10d9c3c2a6f90917dab",
+  "source_png_sha256": "ba17679ea71ef7a39ee835f5b0195a3e37208060c89dea32777954b061bc3773",
+  "pre_fix_mesh_sha256": "1f2b85a14298f4208e27df5c5b6c7229a906005a4c6b13fd83c065bacf46ea1e",
+  "renderer": "Blender 4.3.2 Cycles CPU; max32 adaptive samples"
+}

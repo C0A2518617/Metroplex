@@ -1,0 +1,10 @@
+{
+  "slot": 54,
+  "view": "far",
+  "problem": "Large rooftop water tank and its plinth were omitted from Far",
+  "image": "pre-fix-office-54-far.jpg",
+  "jpeg_sha256": "ba4b10d6493209912950e86c3ad4d30d23ad627fb00000696cde4e6e303902bc",
+  "source_png_sha256": "c20d91349d3d82c8617488328dc4b645a89aa1679ef0052929e5cc142a1504b8",
+  "pre_fix_mesh_sha256": "8c40926b41ec66052260a8f03303f317793df9dc9e5cccc063f61c3a090f6d73",
+  "renderer": "Blender 4.3.2 Cycles CPU, same comparison camera as final; max32 adaptive samples"
+}

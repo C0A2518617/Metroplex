@@ -1,0 +1,16 @@
+name=Canal Office Block
+slot=54
+revision=2
+objects=186
+materials=12
+near_vertices=14064
+compact_vertices=8784
+detail_vertices=5280
+far_vertices=11880
+near_triangles=7032
+far_triangles=5940
+preview_seed=18
+appearance=original
+document_hash=13966769144250099446
+width=16
+depth=16

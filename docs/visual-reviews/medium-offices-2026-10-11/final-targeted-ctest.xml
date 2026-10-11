@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++"
+	tests="6"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname="ad295a912694"
+	time="10"
+	timestamp="2026-10-11T01:19:06"
+	>
+	<testcase name="metroplex_kansa_building_rebuild_tests" classname="metroplex_kansa_building_rebuild_tests" time="0.40289" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Japanese building details: AC=20 sleeves=10 tanks=16
+6 Metro Residence objects=78 instances=624 vertices=15128
+7 Skyline Apartments objects=80 instances=981 vertices=23696
+10 Market Arcade objects=43 instances=57 vertices=1436
+11 Central Shops objects=179 instances=257 vertices=6320
+12 Station Mall objects=180 instances=232 vertices=5720
+13 Commerce Plaza objects=123 instances=279 vertices=7232
+14 Grand Department objects=109 instances=216 vertices=5472
+15 Repair Workshop objects=95 instances=137 vertices=3564
+16 Light Fabrication objects=93 instances=148 vertices=3816
+17 Local Warehouse objects=94 instances=135 vertices=3516
+18 Assembly Works objects=113 instances=154 vertices=3984
+19 Freight Processing objects=105 instances=155 vertices=4080
+20 Metro Foundry objects=81 instances=136 vertices=3828
+21 Automated Plant objects=96 instances=174 vertices=5016
+22 Startup Studio objects=57 instances=62 vertices=1556
+23 Civic Accountants objects=62 instances=72 vertices=1880
+24 Design House objects=56 instances=76 v...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_product_geometry_tests" classname="metroplex_product_geometry_tests" time="0.187238" status="run">
+		<properties/>
+		<system-out>Mitsuba Department Store objects=99 vertices=3656 indices=5424
+Family Restaurant Hoshino objects=75 vertices=2904 indices=4284
+Hikari Camera &amp; Electronics objects=99 vertices=4688 indices=6972
+Cedar Cottage roof OBJ width=4.16 declared=4.16
+Cedar Cottage objects=104 vertices=3188 indices=4398
+Compact Hipped House roof OBJ width=5.06 declared=5.06
+Narrow Mono House roof OBJ width=3.86 declared=3.86
+Product geometry: normals, winding, wheels, reference buildings, dwell doors and demand-based exchange passed
+</system-out>
+	</testcase>
+	<testcase name="metroplex_parcel_life_dressing_tests" classname="metroplex_parcel_life_dressing_tests" time="10.6696" status="run">
+		<properties>
+			<property name="cmake_labels" value="building;determinism;graphics"/>
+		</properties>
+		<system-out>urban sidewall assets=14 added_boxes=92
+Parcel-life families=34 natural_samples=2560 average_props=5.42 max_props=14 max_vertices=38383 max_indices=158556 budget_rejections=0
+</system-out>
+	</testcase>
+	<testcase name="metroplex_asset_preview_tests" classname="metroplex_asset_preview_tests" time="2.74527" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics"/>
+		</properties>
+		<system-out>Garden Court objects=67 triangles=1928
+Greengrocer mesh vertices=17904 indices=22068
+Metro Business Center objects=47 triangles=1448
+Harbor Offices objects=67 triangles=2256
+Crescent Tech objects=61 triangles=2976
+Aurora Corporate objects=76 triangles=7436
+Terrace Residence objects=85 triangles=4908
+Twin Court objects=84 triangles=7216
+Railway Galleria objects=98 triangles=4236
+Civic Step Offices objects=82 triangles=3876
+Gateway Twin Offices objects=87 triangles=8700
+Corner Passage objects=86 triangles=2432
+Alley Court Flats objects=62 triangles=1328
+Terrace Exchange objects=72 triangles=1440
+Split Atrium Offices objects=65 triangles=1980
+Two Tone Townhouse objects=200 instances=300 triangles=2438
+Ekimae Tenant Building objects=79 triangles=4512
+Shopping Street Block objects=75 triangles=3960
+Station Side Offices objects=61 triangles=5784
+Business Street Slab objects=68 triangles=4428
+Shotengai Terrace objects=67 triangles=1584
+Corner Clinic Shops objects=73 triangles=2268
+Local Business House objects=61 tri...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="metroplex_low_office_review" classname="metroplex_low_office_review" time="0.462926" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Review 22 Startup Studio
+  construction tick=1 height=1.555
+  construction tick=81 height=3.94
+  construction tick=159 height=7.055
+  Near=6744 Compact=3264 Detail=3480 Far=3984
+Review 23 Civic Accountants
+  construction tick=1 height=8.11
+  construction tick=81 height=8.11
+  construction tick=159 height=7.52844
+  Near=7764 Compact=3524 Detail=4240 Far=4284
+Review 24 Design House
+  construction tick=1 height=1.555
+  construction tick=81 height=2.755
+  construction tick=159 height=4.86125
+  Near=4920 Compact=3160 Detail=1760 Far=3648
+Review 57 Neighbourhood Clinic
+  construction tick=1 height=8.11
+  construction tick=81 height=8.11
+  construction tick=159 height=4.06438
+  Near=4320 Compact=2600 Detail=1720 Far=3024
+PASS: 4 low-office revisions, immutable archives, editor/runtime/save, growth, rotated construction and LOD
+</system-out>
+	</testcase>
+	<testcase name="metroplex_medium_office_review" classname="metroplex_medium_office_review" time="3.56198" status="run">
+		<properties>
+			<property name="cmake_labels" value="asset-builder;graphics;regression"/>
+		</properties>
+		<system-out>Review 25 Metro Business Center
+  construction tick=1 height=8.11
+  construction tick=81 height=12.215
+  construction tick=159 height=17.4519
+  Near=15000 Compact=8260 Detail=6740 Far=11736
+Review 26 Harbor Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=10.59
+  construction tick=159 height=14.405
+  Near=15744 Compact=8984 Detail=6760 Far=13104
+Review 27 Crescent Tech
+  construction tick=1 height=8.11
+  construction tick=81 height=8.965
+  construction tick=159 height=11.3581
+  Near=10440 Compact=5800 Detail=4640 Far=8184
+Review 42 Split Atrium Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=10.175
+  construction tick=159 height=13.6269
+  Near=15384 Compact=10104 Detail=5280 Far=13392
+Review 51 Local Business House
+  construction tick=1 height=1.555
+  construction tick=81 height=5.845
+  construction tick=159 height=10.6269
+  Near=8640 Compact=5640 Detail=3000 Far=7512
+Review 52 Rail Side Studio
+  construction tick=1 height=8.11
+  construction tick=81 height=10.42...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+</testsuite>

@@ -1,0 +1,920 @@
+[
+  {
+    "slot": 25,
+    "view": "three-quarter",
+    "binding_seed": 0,
+    "appearance": "medium-a-25-0",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-25-near.mesh",
+    "render_file": "office-25-three-quarter-cpu.png",
+    "mesh_sha256": "3c490e78b1ea24155fe42b7bb72f9ae12a356a9d617f72ab033935718af64fa8",
+    "camera_position": [
+      23.76405143737793,
+      35.64607620239258,
+      26.267927169799805
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      9.105000495910645
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 26.40450096130371,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 25,
+    "view": "front",
+    "binding_seed": 0,
+    "appearance": "medium-a-25-0",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-25-near.mesh",
+    "render_file": "office-25-front-cpu.png",
+    "mesh_sha256": "3c490e78b1ea24155fe42b7bb72f9ae12a356a9d617f72ab033935718af64fa8",
+    "camera_position": [
+      0.0,
+      47.52810287475586,
+      9.105000495910645
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      9.105000495910645
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 21.12360191345215,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 25,
+    "view": "rear",
+    "binding_seed": 0,
+    "appearance": "medium-a-25-0",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-25-near.mesh",
+    "render_file": "office-25-rear-cpu.png",
+    "mesh_sha256": "3c490e78b1ea24155fe42b7bb72f9ae12a356a9d617f72ab033935718af64fa8",
+    "camera_position": [
+      0.0,
+      -47.52810287475586,
+      9.105000495910645
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      9.105000495910645
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 21.12360191345215,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 26,
+    "view": "three-quarter",
+    "binding_seed": 0,
+    "appearance": "medium-a-26-0",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-26-near.mesh",
+    "render_file": "office-26-three-quarter-cpu.png",
+    "mesh_sha256": "e8c497a0f72694c42b2c3a05a0fbe4a691dd3d6daeb032f25d01a88d97190a9c",
+    "camera_position": [
+      25.956449508666992,
+      38.93467330932617,
+      26.2263240814209
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.479999542236328
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 28.840499877929688,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 26,
+    "view": "front",
+    "binding_seed": 0,
+    "appearance": "medium-a-26-0",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-26-near.mesh",
+    "render_file": "office-26-front-cpu.png",
+    "mesh_sha256": "e8c497a0f72694c42b2c3a05a0fbe4a691dd3d6daeb032f25d01a88d97190a9c",
+    "camera_position": [
+      0.0,
+      51.912899017333984,
+      7.479999542236328
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.479999542236328
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 23.072399139404297,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 26,
+    "view": "rear",
+    "binding_seed": 0,
+    "appearance": "medium-a-26-0",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-26-near.mesh",
+    "render_file": "office-26-rear-cpu.png",
+    "mesh_sha256": "e8c497a0f72694c42b2c3a05a0fbe4a691dd3d6daeb032f25d01a88d97190a9c",
+    "camera_position": [
+      0.0,
+      -51.912899017333984,
+      7.479999542236328
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.479999542236328
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 23.072399139404297,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 27,
+    "view": "three-quarter",
+    "binding_seed": 0,
+    "appearance": "medium-a-27-0",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-27-near.mesh",
+    "render_file": "office-27-three-quarter-cpu.png",
+    "mesh_sha256": "50605af6f2a224b5059cdfb929af0131abedb8361b8707e40297a3347b6f428e",
+    "camera_position": [
+      25.969499588012695,
+      38.95425033569336,
+      24.610748291015625
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      5.854999542236328
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 28.854999542236328,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 27,
+    "view": "front",
+    "binding_seed": 0,
+    "appearance": "medium-a-27-0",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-27-near.mesh",
+    "render_file": "office-27-front-cpu.png",
+    "mesh_sha256": "50605af6f2a224b5059cdfb929af0131abedb8361b8707e40297a3347b6f428e",
+    "camera_position": [
+      0.0,
+      51.93899917602539,
+      5.854999542236328
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      5.854999542236328
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 23.083999633789062,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 27,
+    "view": "rear",
+    "binding_seed": 0,
+    "appearance": "medium-a-27-0",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-27-near.mesh",
+    "render_file": "office-27-rear-cpu.png",
+    "mesh_sha256": "50605af6f2a224b5059cdfb929af0131abedb8361b8707e40297a3347b6f428e",
+    "camera_position": [
+      0.0,
+      -51.93899917602539,
+      5.854999542236328
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      5.854999542236328
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 23.083999633789062,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 42,
+    "view": "three-quarter",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-42-near.mesh",
+    "render_file": "office-42-three-quarter-cpu.png",
+    "mesh_sha256": "f10c0057c5d734700d34350e5442ff072db3f14e10960df7ca47e74518f7d346",
+    "camera_position": [
+      23.333398818969727,
+      35.000099182128906,
+      23.916898727416992
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.065000057220459
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 25.92599868774414,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 42,
+    "view": "front",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-42-near.mesh",
+    "render_file": "office-42-front-cpu.png",
+    "mesh_sha256": "f10c0057c5d734700d34350e5442ff072db3f14e10960df7ca47e74518f7d346",
+    "camera_position": [
+      0.0,
+      46.66679763793945,
+      7.065000057220459
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.065000057220459
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 20.740798950195312,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 42,
+    "view": "rear",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-42-near.mesh",
+    "render_file": "office-42-rear-cpu.png",
+    "mesh_sha256": "f10c0057c5d734700d34350e5442ff072db3f14e10960df7ca47e74518f7d346",
+    "camera_position": [
+      0.0,
+      -46.66679763793945,
+      7.065000057220459
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.065000057220459
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 20.740798950195312,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 51,
+    "view": "three-quarter",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-51-near.mesh",
+    "render_file": "office-51-three-quarter-cpu.png",
+    "mesh_sha256": "ccae6304e664d0d7f8a22ef3dcae768f3cbfa5e31f3f48d6dde03bc4c0a76fd5",
+    "camera_position": [
+      19.418399810791016,
+      29.127599716186523,
+      19.48940086364746
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      5.465000152587891
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 21.576000213623047,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 51,
+    "view": "front",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-51-near.mesh",
+    "render_file": "office-51-front-cpu.png",
+    "mesh_sha256": "ccae6304e664d0d7f8a22ef3dcae768f3cbfa5e31f3f48d6dde03bc4c0a76fd5",
+    "camera_position": [
+      0.0,
+      38.83679962158203,
+      5.465000152587891
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      5.465000152587891
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 17.260799407958984,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 51,
+    "view": "rear",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-51-near.mesh",
+    "render_file": "office-51-rear-cpu.png",
+    "mesh_sha256": "ccae6304e664d0d7f8a22ef3dcae768f3cbfa5e31f3f48d6dde03bc4c0a76fd5",
+    "camera_position": [
+      0.0,
+      -38.83679962158203,
+      5.465000152587891
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      5.465000152587891
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 17.260799407958984,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 52,
+    "view": "three-quarter",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-52-near.mesh",
+    "render_file": "office-52-three-quarter-cpu.png",
+    "mesh_sha256": "4fb97ac2e9f0f3fd01bfcdd24b2a4f88ef4c610c0b161198f33e47ce84a76194",
+    "camera_position": [
+      25.94339942932129,
+      38.91510009765625,
+      26.051898956298828
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.315000057220459
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 28.825998306274414,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 52,
+    "view": "front",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-52-near.mesh",
+    "render_file": "office-52-front-cpu.png",
+    "mesh_sha256": "4fb97ac2e9f0f3fd01bfcdd24b2a4f88ef4c610c0b161198f33e47ce84a76194",
+    "camera_position": [
+      0.0,
+      51.88679885864258,
+      7.315000057220459
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.315000057220459
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 23.06079864501953,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 52,
+    "view": "rear",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-52-near.mesh",
+    "render_file": "office-52-rear-cpu.png",
+    "mesh_sha256": "4fb97ac2e9f0f3fd01bfcdd24b2a4f88ef4c610c0b161198f33e47ce84a76194",
+    "camera_position": [
+      0.0,
+      -51.88679885864258,
+      7.315000057220459
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.315000057220459
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 23.06079864501953,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 54,
+    "view": "three-quarter",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-54-near.mesh",
+    "render_file": "office-54-three-quarter-cpu.png",
+    "mesh_sha256": "e428bb95d0a8b787f8b21d3cf5920a4c1bd0081413bb8a82e266a107688c7228",
+    "camera_position": [
+      24.351299285888672,
+      36.52695083618164,
+      26.917049407958984
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      9.329999923706055
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 27.05699920654297,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 54,
+    "view": "front",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-54-near.mesh",
+    "render_file": "office-54-front-cpu.png",
+    "mesh_sha256": "e428bb95d0a8b787f8b21d3cf5920a4c1bd0081413bb8a82e266a107688c7228",
+    "camera_position": [
+      0.0,
+      48.702598571777344,
+      9.329999923706055
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      9.329999923706055
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 21.645599365234375,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 54,
+    "view": "rear",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-54-near.mesh",
+    "render_file": "office-54-rear-cpu.png",
+    "mesh_sha256": "e428bb95d0a8b787f8b21d3cf5920a4c1bd0081413bb8a82e266a107688c7228",
+    "camera_position": [
+      0.0,
+      -48.702598571777344,
+      9.329999923706055
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      9.329999923706055
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 21.645599365234375,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 70,
+    "view": "three-quarter",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-70-near.mesh",
+    "render_file": "office-70-three-quarter-cpu.png",
+    "mesh_sha256": "6e88fa4b2257f8c437e18cc7577cbfbfdb47845baccf4c88038c0f93d63c2aab",
+    "camera_position": [
+      28.55339813232422,
+      42.83009719848633,
+      26.816898345947266
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      6.194999694824219
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 31.725997924804688,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 70,
+    "view": "front",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-70-near.mesh",
+    "render_file": "office-70-front-cpu.png",
+    "mesh_sha256": "6e88fa4b2257f8c437e18cc7577cbfbfdb47845baccf4c88038c0f93d63c2aab",
+    "camera_position": [
+      0.0,
+      57.10679626464844,
+      6.194999694824219
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      6.194999694824219
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 25.38079833984375,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 70,
+    "view": "rear",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-70-near.mesh",
+    "render_file": "office-70-rear-cpu.png",
+    "mesh_sha256": "6e88fa4b2257f8c437e18cc7577cbfbfdb47845baccf4c88038c0f93d63c2aab",
+    "camera_position": [
+      0.0,
+      -57.10679626464844,
+      6.194999694824219
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      6.194999694824219
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 25.38079833984375,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 71,
+    "view": "three-quarter",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-71-near.mesh",
+    "render_file": "office-71-three-quarter-cpu.png",
+    "mesh_sha256": "7859ef7ce2df878ddc57646df52575337cca90bf293f59754dfbd5a01c9216b0",
+    "camera_position": [
+      28.55339813232422,
+      42.83009719848633,
+      28.3218994140625
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.699999809265137
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 31.725997924804688,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 71,
+    "view": "front",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-71-near.mesh",
+    "render_file": "office-71-front-cpu.png",
+    "mesh_sha256": "7859ef7ce2df878ddc57646df52575337cca90bf293f59754dfbd5a01c9216b0",
+    "camera_position": [
+      0.0,
+      57.10679626464844,
+      7.699999809265137
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.699999809265137
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 25.38079833984375,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  },
+  {
+    "slot": 71,
+    "view": "rear",
+    "binding_seed": 0,
+    "appearance": "original",
+    "mesh_scope": "First-pass production asset preview compiler: body and authored hardscape only; shared props and world placement not included",
+    "revision": 2,
+    "mesh": "office-71-near.mesh",
+    "render_file": "office-71-rear-cpu.png",
+    "mesh_sha256": "7859ef7ce2df878ddc57646df52575337cca90bf293f59754dfbd5a01c9216b0",
+    "camera_position": [
+      0.0,
+      -57.10679626464844,
+      7.699999809265137
+    ],
+    "camera_target": [
+      0.0,
+      0.0,
+      7.699999809265137
+    ],
+    "projection": "ORTHO",
+    "ortho_scale": 25.38079833984375,
+    "resolution": [
+      1000,
+      1000
+    ],
+    "samples": 4,
+    "cycles_seed": 44,
+    "night": false,
+    "sun_energy": 2.200000047683716,
+    "world_strength": 0.6499999761581421,
+    "renderer": "Blender 4.3.2 Cycles CPU",
+    "limitation": "CPU material approximation; no Windows DX12, GPU timing or native lighting verification"
+  }
+]

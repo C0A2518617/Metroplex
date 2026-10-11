@@ -1,0 +1,46 @@
+Review 25 Metro Business Center
+  construction tick=1 height=8.11
+  construction tick=81 height=12.215
+  construction tick=159 height=17.4519
+  Near=15000 Compact=8260 Detail=6740 Far=11736
+Review 26 Harbor Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=10.59
+  construction tick=159 height=14.405
+  Near=15744 Compact=8984 Detail=6760 Far=13104
+Review 27 Crescent Tech
+  construction tick=1 height=8.11
+  construction tick=81 height=8.965
+  construction tick=159 height=11.3581
+  Near=10440 Compact=5800 Detail=4640 Far=8184
+Review 42 Split Atrium Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=10.175
+  construction tick=159 height=13.6269
+  Near=15384 Compact=10104 Detail=5280 Far=13392
+Review 51 Local Business House
+  construction tick=1 height=1.555
+  construction tick=81 height=5.845
+  construction tick=159 height=10.6269
+  Near=8640 Compact=5640 Detail=3000 Far=7512
+Review 52 Rail Side Studio
+  construction tick=1 height=8.11
+  construction tick=81 height=10.425
+  construction tick=159 height=14.0956
+  Near=15456 Compact=9636 Detail=5820 Far=13344
+Review 54 Canal Office Block
+  construction tick=1 height=8.11
+  construction tick=81 height=12.49
+  construction tick=159 height=17.9675
+  Near=14064 Compact=8784 Detail=5280 Far=11880
+Review 70 Horizontal Office House
+  construction tick=1 height=8.11
+  construction tick=81 height=9.355
+  construction tick=159 height=12.0894
+  Near=10368 Compact=6368 Detail=4000 Far=8472
+Review 71 Civic L Offices
+  construction tick=1 height=8.11
+  construction tick=81 height=10.86
+  construction tick=159 height=14.9113
+  Near=16944 Compact=10804 Detail=6140 Far=14616
+PASS: 9 medium-office revisions, immutable archives, editor/runtime/save, growth, rotated construction and LOD

@@ -1,4 +1,5 @@
 #include "engine/assets/low_office_rebuilds.h"
+#include "engine/assets/medium_office_rebuilds.h"
 #include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/assets/residential_rebuilds.h"
@@ -282,7 +283,7 @@ int main() {
         const bool replaced_house=index==1U || index==37U || index==38U || index==43U;
         const bool photo_v2_house=index==0U || index==2U || index==36U;
         const bool revised_estate=index==3U || index==4U;
-        const bool revised_residence=low_office_rebuilds::owns_lot(asset.document) || residential_rebuilds::owns_lot(asset.document) || (industrial_rebuilds::owns_lot(asset.document) && index<84);
+        const bool revised_residence=medium_office_rebuilds::owns_lot(asset.document) || low_office_rebuilds::owns_lot(asset.document) || residential_rebuilds::owns_lot(asset.document) || (industrial_rebuilds::owns_lot(asset.document) && index<84);
         CHECK(asset.revision.revision == (index==15U?4U:industrial_rebuilds::contains(index)?(index<84U?3U:2U):replaced_house || revised_estate?3U:photo_v2_house || revised_residence?2U:1U) && validate(asset.document, &error));
         const auto use = asset.document.growable.use == GrowableBuildingUse::Residential ? 0U :
             asset.document.growable.use == GrowableBuildingUse::Commercial ? 1U :
@@ -307,9 +308,9 @@ int main() {
         CHECK(current_selected);
     }
     const auto selected = growables.select(GrowableBuildingUse::Office,
-        GrowableBuildingDensity::Medium, 2U, 7.0F, 9.0F, 42U);
+        GrowableBuildingDensity::Medium, 2U, 16.0F, 18.0F, 42U);
     const auto repeated = growables.select(GrowableBuildingUse::Office,
-        GrowableBuildingDensity::Medium, 2U, 7.0F, 9.0F, 42U);
+        GrowableBuildingDensity::Medium, 2U, 16.0F, 18.0F, 42U);
     CHECK(selected.has_value() && repeated.has_value() &&
         selected->revision == repeated->revision && selected->scale == repeated->scale);
     CHECK(!growables.select(GrowableBuildingUse::Office,
@@ -342,21 +343,39 @@ int main() {
     CHECK(narrow_high_commercial_assets.size() == 6U);
     CHECK(narrow_high_commercial_assets.count("Civic Market Tower") == 0U);
     CHECK(narrow_high_commercial_assets.count("Hikari Camera & Electronics") == 1U);
-    // Both existing and new street-wall assets must fit ordinary narrow lots.
+    // The old street-wall shape and weighting contracts still apply to saved
+    // revision 1 offices; keep these fixtures on an explicit legacy catalog.
+    const auto legacy_office_root=std::filesystem::temp_directory_path()/
+        "metroplex_medium_office_legacy_selection";
+    std::filesystem::remove_all(legacy_office_root);
+    PublishedAssetCatalog legacy_office_documents;
+    for(const auto slot:medium_office_rebuilds::indices) {
+        const AssetRevision old{growables.assets()[slot].revision.id,1U};
+        const auto* archived=growables.resolve(old);
+        CHECK(archived!=nullptr);
+        AssetRevision published;
+        CHECK(legacy_office_documents.publish(*archived,legacy_office_root,published,&error));
+        CHECK(published==old);
+    }
+    GrowableBuildingCatalog legacy_offices;
+    legacy_offices.append(legacy_office_documents);
+    std::filesystem::remove_all(legacy_office_root);
+    // Existing commercial and archived office street walls fit narrow lots.
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office}) {
+        const auto& catalog=use==GrowableBuildingUse::Office?legacy_offices:growables;
         std::set<std::string> streets;
         for (std::uint64_t seed=0;seed<512;++seed) {
-            const auto pick=growables.select(use,GrowableBuildingDensity::Medium,2U,7.0F,9.0F,seed);
+            const auto pick=catalog.select(use,GrowableBuildingDensity::Medium,2U,7.0F,9.0F,seed);
             CHECK(pick.has_value());
-            streets.insert(growables.resolve(pick->revision)->name);
+            streets.insert(catalog.resolve(pick->revision)->name);
         }
         CHECK(streets.size()==6U);
         // Keep all six families, but ordinary continuous street walls must
         // form the majority; sculptural accents must not become the city.
         std::size_t calm=0U;
         for (std::uint64_t seed=0;seed<1024;++seed) {
-            const auto pick=growables.select(use,GrowableBuildingDensity::Medium,2U,7.0F,9.0F,seed);
-            const auto* street_document=growables.resolve(pick->revision);
+            const auto pick=catalog.select(use,GrowableBuildingDensity::Medium,2U,7.0F,9.0F,seed);
+            const auto* street_document=catalog.resolve(pick->revision);
             const auto has=[&](const char* name) {
                 return std::any_of(street_document->objects.begin(),street_document->objects.end(),
                     [name](const auto& object) { return object.name==name; });
@@ -370,15 +389,39 @@ int main() {
             << " calm=" << calm << "/1024\n";
         CHECK(calm>640U && calm<960U);
     }
+    // Every current office must grow on its complete authored site at scale 1.
+    for(std::size_t i=0;i<medium_office_rebuilds::indices.size();++i) {
+        const auto slot=medium_office_rebuilds::indices[i];
+        const auto& current=growables.assets()[slot];
+        const auto& g=current.document.growable;
+        CHECK(current.revision.revision==2U && g.use==GrowableBuildingUse::Office &&
+            g.density==GrowableBuildingDensity::Medium && g.level==2U);
+        CHECK(g.footprint_width==medium_office_rebuilds::footprints[i][0] &&
+            g.footprint_depth==medium_office_rebuilds::footprints[i][1]);
+        CHECK(g.minimum_scale==1.F && g.maximum_scale==1.F);
+        bool selected_current=false;
+        for(std::uint64_t seed=0;seed<1024;++seed) {
+            const auto pick=growables.select(g.use,g.density,g.level,
+                g.footprint_width,g.footprint_depth,seed);
+            CHECK(pick.has_value() && pick->scale==1.F && pick->revision.revision==2U);
+            const auto* picked=growables.resolve(pick->revision);
+            CHECK(picked && picked->growable.footprint_width<=g.footprint_width &&
+                picked->growable.footprint_depth<=g.footprint_depth);
+            selected_current|=pick->revision==current.revision;
+        }
+        CHECK(selected_current);
+    }
+    CHECK(!growables.select(GrowableBuildingUse::Office,
+        GrowableBuildingDensity::Medium,2U,7.F,9.F,42U));
     // Broad, shallow sites must select a fitting street wall, not a narrow
-    // tower that only fits the depth. Completed apartment sites require their
+    // tower that only fits the depth. Completed office and apartment sites require their
     // whole authored reservation and must reject this undersized parcel.
     for (const auto use : {GrowableBuildingUse::Commercial, GrowableBuildingUse::Office,
             GrowableBuildingUse::Residential}) {
         for (std::uint64_t seed = 0; seed < 32; ++seed) {
             const auto choice = growables.select(use, GrowableBuildingDensity::Medium,
                 2U, 14.0F, 10.0F, seed);
-            if(use==GrowableBuildingUse::Residential) {
+            if(use==GrowableBuildingUse::Residential || use==GrowableBuildingUse::Office) {
                 CHECK(!choice.has_value());
                 continue;
             }

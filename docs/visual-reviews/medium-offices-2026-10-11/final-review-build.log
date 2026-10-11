@@ -1,0 +1,51 @@
+[0/2] Re-checking globbed directories...
+[1/5] Building CXX object CMakeFiles/metroplex_engine.dir/engine/assets/medium_office_a.cpp.o
+/workspace/Metroplex/engine/assets/medium_office_a.cpp: In member function ‘void metroplex::assets::medium_office_a::{anonymous}::Builder::elevation(float, float, float, float, int, float, uint16_t)’:
+/workspace/Metroplex/engine/assets/medium_office_a.cpp:32:17: warning: conversion from ‘int’ to ‘float’ may change value [-Wconversion]
+   32 |   float pitch=w/n,x=-w/2+pitch/2,lo=y+.85F,hi=y+h-.48F,hh=hi-lo;
+      |                 ^
+/workspace/Metroplex/engine/assets/medium_office_a.cpp: In function ‘metroplex::assets::AssetDocument metroplex::assets::medium_office_a::{anonymous}::make(std::size_t, bool)’:
+/workspace/Metroplex/engine/assets/medium_office_a.cpp:60:155: warning: conversion from ‘int’ to ‘float’ may change value [-Wconversion]
+   60 |  Builder b(slot,far);int floors=slot==25?5:slot==26?4:3;float w=slot==25?11.8F:slot==26?11.F:15.F,front=3.F,back=slot==25?-7.F:-8.F,storey=3.25F,top=.12F+floors*storey;
+      |                                                                                                                                                           ^~~~~~
+/workspace/Metroplex/engine/assets/medium_office_a.cpp:66:53: warning: conversion from ‘int’ to ‘float’ may change value [-Wconversion]
+   66 |  for(int floor=0;floor<floors;++floor){float y=.12F+floor*storey,ff=front-(slot==27?floor*1.5F:0),dep=ff-back,cz=(ff+back)/2;
+      |                                                     ^~~~~
+/workspace/Metroplex/engine/assets/medium_office_a.cpp:66:85: warning: conversion from ‘int’ to ‘float’ may change value [-Wconversion]
+   66 |  for(int floor=0;floor<floors;++floor){float y=.12F+floor*storey,ff=front-(slot==27?floor*1.5F:0),dep=ff-back,cz=(ff+back)/2;
+      |                                                                                     ^~~~~
+/workspace/Metroplex/engine/assets/medium_office_a.cpp:107:172: warning: conversion from ‘int’ to ‘float’ may change value [-Wconversion]
+  107 |   float sx=6.35F;b.box("External stair ground approach pad",{sx,.11F,-.35F},{1.45F,.06F,1.25F},b.base);for(int level=0;level<4;++level){sx=level%2?7.6F:6.35F;float y=.12F+level*storey,z0=level%2?-3.88F:-1.0F,dir=level%2?1.F:-1.F,landing=level%2?-.43F:-4.45F,landingLift=level==3?.10F:0.F;
+      |                                                                                                                                                                            ^~~~~
+/workspace/Metroplex/engine/assets/medium_office_a.cpp:110:72: warning: conversion from ‘int’ to ‘float’ may change value [-Wconversion]
+  110 |    for(int i=0;i<18;++i)b.box("External stair supported tread",{sx,y+(i+1)*storey/18,z0+dir*i*.17F},{1.F,.07F,.22F},b.trim);
+      |                                                                      ~~^~~
+/workspace/Metroplex/engine/assets/medium_office_a.cpp:110:93: warning: conversion from ‘int’ to ‘float’ may change value [-Wconversion]
+  110 |    for(int i=0;i<18;++i)b.box("External stair supported tread",{sx,y+(i+1)*storey/18,z0+dir*i*.17F},{1.F,.07F,.22F},b.trim);
+      |                                                                                             ^
+/workspace/Metroplex/engine/assets/medium_office_a.cpp:113:68: warning: conversion from ‘int’ to ‘float’ may change value [-Wconversion]
+  113 |     for(int i:{0,8,17})b.box("External stair rail post",{sx+dx,y+(i+1)*storey/18+.5F,z0+dir*i*.17F},{.045F,1.F,.045F},b.trim);
+      |                                                                  ~~^~~
+/workspace/Metroplex/engine/assets/medium_office_a.cpp:113:93: warning: conversion from ‘int’ to ‘float’ may change value [-Wconversion]
+  113 |     for(int i:{0,8,17})b.box("External stair rail post",{sx+dx,y+(i+1)*storey/18+.5F,z0+dir*i*.17F},{.045F,1.F,.045F},b.trim);
+      |                                                                                             ^
+[2/5] Linking CXX static library lib/libmetroplex_engine.a
+[3/5] Building CXX object CMakeFiles/metroplex_medium_office_review.dir/tools/medium_office_review.cpp.o
+/workspace/Metroplex/tools/medium_office_review.cpp: In function ‘void {anonymous}::terrace_surface_tiling(const metroplex::assets::AssetDocument&)’:
+/workspace/Metroplex/tools/medium_office_review.cpp:195:47: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+  195 |             const double x=object.position[0]+ix*object.array_spacing[0],z=object.position[2]+iz*object.array_spacing[2];
+      |                                               ^~
+/workspace/Metroplex/tools/medium_office_review.cpp:195:95: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+  195 |             const double x=object.position[0]+ix*object.array_spacing[0],z=object.position[2]+iz*object.array_spacing[2];
+      |                                                                                               ^~
+/workspace/Metroplex/tools/medium_office_review.cpp:196:65: warning: conversion from ‘unsigned int’ to ‘std::array<float, 3>::value_type’ {aka ‘float’} may change value [-Wconversion]
+  196 |             Surface face{x-hx,x+hx,z-hz,z+hz,object.position[1]+iy*object.array_spacing[1]+object.dimensions[1]*.5,object.name};
+      |                                                                 ^~
+/workspace/Metroplex/tools/medium_office_review.cpp: In function ‘void {anonymous}::palette_world_restore(metroplex::building::ParcelBuildingSystem&, const metroplex::assets::GrowableBuildingCatalog&, const metroplex::assets::PublishedBuildingAsset&, const metroplex::building::ParcelBuildingPersistentState&, const std::filesystem::__cxx11::path&)’:
+/workspace/Metroplex/tools/medium_office_review.cpp:512:17: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  512 |                 if(!semantic)continue;++architectural;
+      |                 ^~
+/workspace/Metroplex/tools/medium_office_review.cpp:512:39: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  512 |                 if(!semantic)continue;++architectural;
+      |                                       ^~
+[4/5] Linking CXX executable bin/metroplex_medium_office_review
